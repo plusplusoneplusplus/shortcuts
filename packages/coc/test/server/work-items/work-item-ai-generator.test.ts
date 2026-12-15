@@ -15,8 +15,8 @@ import {
     buildImproveItemPrompt,
     createWorkItemAiGenerators,
 } from '../../../src/server/work-items/work-item-ai-generator';
-import type { NewItemDraftContext, ImproveItemDraftContext } from '../../../src/server/routes/work-item-ai-routes';
-import { MAX_CLARIFICATION_ROUNDS } from '../../../src/server/routes/work-item-ai-routes';
+import type { NewItemDraftContext, ImproveItemDraftContext } from '../../../src/server/work-items/work-item-ai-ops';
+import { MAX_CLARIFICATION_ROUNDS } from '../../../src/server/work-items/work-item-ai-ops';
 import { createMockSDKService, createFailingMock } from '../../helpers/mock-sdk-service';
 
 // ============================================================================

@@ -371,7 +371,7 @@ All `sendMessage()` implementations return `effectiveModel?: string` in `IInvoca
 1. Explicit `task.config.model`
 2. `PerRepoPreferences.defaultModels[mode]` (per-mode override)
 3. `PerRepoPreferences.defaultModel` (repo-wide default)
-4. CLI default (`undefined`)
+4. CLI default (`undefined`). When the Copilot CLI's default is a model the account lacks, the request runner reruns the turn on `auto` and reports it as `effectiveModel`; an explicitly chosen model fails instead.
 
 Automatic effort-tier choices use the destination provider's model catalog at enqueue
 (or at execution for Auto provider routing). `available-effort-tier.ts` rejects missing,

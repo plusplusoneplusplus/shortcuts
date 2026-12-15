@@ -6,15 +6,17 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
-import { ChatKind, ChatMode, CommandKind, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
+import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { watchOne } from '../helpers/rpc-watch';
 import { headIsListedOut, registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
 import type { ChatActions } from '../../src/server/processes/chat-actions';
 import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
 import { PadConflictError, type ChatSettingsOps } from '../../src/server/processes/chat-settings-ops';
 import { APIError } from '../../src/server/errors';
 import type { TurnActions } from '../../src/server/processes/turn-actions-ops';
+import type { ChatMessageOps } from '../../src/server/processes/chat-message-ops';
 import type { QueueOps } from '../../src/server/queue/queue-ops';
 
 const QUEUED_TASKS = new Set(['task-1', 'task-5']);
@@ -84,6 +86,27 @@ describe('turnToMessage', () => {
     });
 });
 
+describe('turnToMessage: compactions', () => {
+    it('puts a provider compaction inside its turn, updated in place as it settles', () => {
+        const message = turnToMessage('p1', turn(4, 'assistant', '', {
+            timeline: [
+                { type: 'content', timestamp: new Date(), content: 'Reading.' },
+                { type: 'compaction', timestamp: new Date(Date.UTC(2026, 11, 12, 21)), compaction: { id: 'c1', phase: 'started', trigger: 'threshold', tokensBefore: 180000 } },
+                { type: 'compaction', timestamp: new Date(Date.UTC(2026, 11, 12, 21)), compaction: { id: 'c1', phase: 'completed', trigger: 'threshold', tokensBefore: 180000, tokensAfter: 40000 } },
+                { type: 'content', timestamp: new Date(), content: 'Done.' },
+            ],
+        }));
+        expect(message.parts.map(p => [p.id, p.kind.case])).toEqual([['text-1', 'text'], ['compaction-c1', 'compaction'], ['text-2', 'text']]);
+        expect(message.parts[1].kind.value).toMatchObject({ phase: CompactionPhase.DONE, source: CompactionSource.PROVIDER, trigger: 'threshold', tokensBefore: 180000n, tokensAfter: 40000n });
+    });
+
+    it('makes a /compact result turn a message holding only a COMMAND compaction part', () => {
+        const message = turnToMessage('p1', turn(5, 'assistant', 'Context compacted — removed 12 messages, freed ~3400 tokens', { displayOnly: true, compactionSummary: 'Summary.' }));
+        expect(message.parts.map(p => p.kind.case)).toEqual(['compaction']);
+        expect(message.parts[0].kind.value).toMatchObject({ id: 't5', phase: CompactionPhase.DONE, source: CompactionSource.COMMAND, messagesRemoved: 12n, tokensRemoved: 3400n, summary: 'Summary.' });
+    });
+});
+
 describe('headIsListedOut', () => {
     const head = (over: Record<string, unknown> = {}) => ({
         id: 'c', type: 'chat', status: 'completed', archived: false, startTime: new Date('2026-12-01T00:00:00Z'),
@@ -131,7 +154,6 @@ describe('Connect RPC: ChatService', () => {
     let queueCalls: unknown[][] = [];
     /** Task bodies CreateChat enqueued. */
     let enqueued: unknown[] = [];
-    let restServer: http.Server;
     /** Canned REST answers for a test, keyed by `METHOD url`; they may also change the fake store. */
     let restReplies: Record<string, () => { status?: number; body: unknown }>;
     /** UpdateChat writes, as `[op, id, value]`. */
@@ -208,29 +230,20 @@ describe('Connect RPC: ChatService', () => {
         fs.mkdirSync(path.join(tmpDir, 'repos', PROJECT), { recursive: true });
         fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [], orchestratorProcessId: 'orch', adoptedAt: '2026-12-12T10:00:00Z' }));
 
-        restServer = http.createServer((req, res) => {
-            let body = '';
-            req.on('data', c => { body += c; });
-            req.on('end', () => {
-                rest.push({ method: req.method ?? '', url: req.url ?? '', body: body ? JSON.parse(body) : undefined });
-                const canned = restReplies[`${req.method} ${req.url}`];
-                if (canned) {
-                    const reply = canned();
-                    res.writeHead(reply.status ?? 200, { 'content-type': 'application/json' });
-                    res.end(JSON.stringify(reply.body));
-                    return;
-                }
-                if (req.url?.includes('missing')) {
-                    res.writeHead(404, { 'content-type': 'application/json' });
-                    res.end(JSON.stringify({ error: 'Process not found' }));
-                    return;
-                }
-                res.writeHead(200, { 'content-type': 'application/json' });
-                res.end('{}');
-            });
-        });
-        await new Promise<void>(resolve => restServer.listen(0, '127.0.0.1', resolve));
-        const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
+        // Send and note ops that record each call by its former REST shape and answer from restReplies.
+        const messageOp = async (id: string, kind: 'message' | 'note', body: Record<string, unknown>, workspaceId?: string) => {
+            const url = `/api/processes/${encodeURIComponent(id)}/${kind}${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''}`;
+            rest.push({ method: 'POST', url, body });
+            const canned = restReplies[`POST ${url}`];
+            const reply = canned ? canned() : url.includes('missing') ? { status: 404, body: { error: 'Process not found' } } : { body: {} };
+            const answer = reply.body as { error?: string; code?: string };
+            if ((reply.status ?? 200) >= 400) {throw new APIError(reply.status!, answer.error ?? '', answer.code);}
+            return reply.body as never;
+        };
+        const messages = {
+            sendMessage: (id: string, body: Record<string, unknown>, workspaceId?: string) => messageOp(id, 'message', body, workspaceId),
+            retargetNote: (id: string, body: Record<string, unknown>, workspaceId?: string) => messageOp(id, 'note', body, workspaceId),
+        } as unknown as ChatMessageOps;
 
         updates = [];
         completeCalls = [];
@@ -304,6 +317,7 @@ describe('Connect RPC: ChatService', () => {
         const handleRpc = createRpcHandler(router => {
             const impl = registerChatService(router, {
             turnActions,
+            machineName: () => 'test-box',
             queue: {
                 task: async (id: string) => QUEUED_TASKS.has(id) ? { row: { id, type: 'chat', status: 'queued' }, position: 0 } : undefined,
                 cancel: (id: string) => { queueCalls.push(['cancel', id]); return { cancelled: true }; },
@@ -312,19 +326,7 @@ describe('Connect RPC: ChatService', () => {
                 providerChoices: async (id: string) => { queueCalls.push(['providerChoices', id]); return ['auto', 'codex']; },
                 setProvider: async (id: string, provider: string) => { queueCalls.push(['setProvider', id, provider]); return { task: { id } }; },
             } as unknown as QueueOps,
-            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl,
-            // The private send / note handlers, answered by the fake REST server so the old wire stays visible.
-            messageRoutes: [{
-                method: 'POST',
-                pattern: /^\/api\/processes\/[^/]+\/(message|note)$/,
-                handler: async (req: http.IncomingMessage, res: http.ServerResponse) => {
-                    let body = '';
-                    for await (const chunk of req) {body += String(chunk);}
-                    const answer = await fetch(`${restUrl}${req.url}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
-                    res.writeHead(answer.status, { 'content-type': 'application/json' });
-                    res.end(await answer.text());
-                },
-            }],
+            dataDir: tmpDir, store, messages,
             pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions, chatSettings,
             skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
             promptSuggestions: {
@@ -363,7 +365,7 @@ describe('Connect RPC: ChatService', () => {
     });
 
     afterEach(async () => {
-        for (const server of [rpcServer, restServer]) {
+        for (const server of [rpcServer]) {
             server.closeAllConnections();
             await new Promise<void>(resolve => server.close(() => resolve()));
         }
@@ -440,6 +442,29 @@ describe('Connect RPC: ChatService', () => {
         expect((await chats().getChat({ id: 'r1' })).chat?.workRepoIds).toEqual(['ws-repo']);
         expect((await chats().getChat({ id: 'g1' })).chat?.workRepoIds).toEqual([]);
         expect((await chats().getChat({ id: 't1' })).chat?.workRepoIds).toEqual([]);
+    });
+
+    it('says where a chat runs and carries its latest /compact run', async () => {
+        addProcess({ id: 'r2', workspaceId: 'ws-repo', title: 'Repo chat' }, { metadata: { compaction: { state: 'completed', messagesRemoved: 3, summary: 'S' } } } as Partial<AIProcess>);
+        addProcess({ id: 's1', workspaceId: 'sandbox-abc', title: 'Sandbox chat' });
+        const { chat: repo } = await chats().getChat({ id: 'r2' });
+        expect(repo?.runLocation).toMatchObject({ kind: RunLocationKind.SERVER, machine: 'test-box' });
+        expect(repo?.compaction).toMatchObject({ state: 'completed', messagesRemoved: 3, summary: 'S' });
+        // No sandbox record left (this store has no database): the sandbox was deleted.
+        const { chat: sandbox } = await chats().getChat({ id: 's1' });
+        expect(sandbox?.runLocation).toMatchObject({ kind: RunLocationKind.SERVER_SANDBOX, machine: 'test-box', sandboxId: 'abc', sandboxState: SandboxState.REMOVED });
+        expect((await chats().getChat({ id: 'g1' })).chat?.compaction).toBeUndefined();
+    });
+
+    it('shows /compact results in the transcript but no other display-only turn', async () => {
+        addProcess({ id: 'c1', workspaceId: GLOBAL, title: 'Compacted' }, {}, [
+            turn(0, 'user', 'Hi'),
+            turn(1, 'assistant', 'Hello'),
+            turn(2, 'assistant', 'Context compacted — removed 2 messages, freed ~50 tokens', { displayOnly: true }),
+            turn(3, 'assistant', 'A display-only note', { displayOnly: true }),
+        ]);
+        const { messages } = await chats().listMessages({ chatId: 'c1' });
+        expect(messages.map(m => [m.id, m.parts[0]?.kind.case])).toEqual([['t0', 'text'], ['t1', 'text'], ['t2', 'compaction']]);
     });
 
     it('gets a chat with its model and pending question, and pages messages newest first', async () => {
@@ -881,12 +906,12 @@ describe('Connect RPC: ChatService', () => {
             await expect(chats().runCommand({ chatId: 'missing', name: 'kusto' })).rejects.toMatchObject({ code: Code.NotFound });
         });
 
-        it('WatchChat sends removals when a rewind drops messages', async () => {
+        it('a chat subscription sends removals when a rewind drops messages', async () => {
             const controller = new AbortController();
             const events: string[] = [];
             const reading = (async () => {
                 try {
-                    for await (const res of chats().watchChat({ chatId: 'g1' }, { signal: controller.signal })) {
+                    for await (const res of watchOne(baseUrl, { case: 'chat', value: { chatId: 'g1' } }, controller.signal)) {
                         const e = res.event;
                         events.push(e.case === 'message' ? `message:${e.value.id}` : e.case === 'removedMessageId' ? `removed:${e.value}` : String(e.case));
                         if (e.case === 'removedMessageId') {controller.abort();}
@@ -902,12 +927,12 @@ describe('Connect RPC: ChatService', () => {
         });
     });
 
-    it('WatchChats sends the list, synced, then changes and removals', async () => {
+    it('a chats subscription sends the list, synced, then changes and removals', async () => {
         const controller = new AbortController();
         const events: string[] = [];
         const reading = (async () => {
             try {
-                for await (const res of chats().watchChats({}, { signal: controller.signal })) {
+                for await (const res of watchOne(baseUrl, { case: 'chats', value: {} }, controller.signal)) {
                     events.push(res.event.case === 'chat' ? `chat:${res.event.value.id}:${res.event.value.title}` : `${res.event.case}:${res.event.case === 'removedChatId' ? res.event.value : ''}`);
                     if (res.event.case === 'removedChatId') {controller.abort();}
                 }
@@ -923,13 +948,14 @@ describe('Connect RPC: ChatService', () => {
         expect(events).toEqual(['heartbeat:', 'chat:g1:Trip plan', 'chat:g2:Failing', 'synced:', 'chat:g2:Renamed', 'removedChatId:g2']);
     });
 
-    it('WatchChat sends the chat, then new messages whole and streamed text as part updates', async () => {
+    it('a chat subscription sends the chat, then new messages whole and streamed text as part updates', async () => {
         const controller = new AbortController();
         const events: string[] = [];
         const reading = (async () => {
             try {
-                for await (const res of chats().watchChat({ chatId: 'g1' }, { signal: controller.signal })) {
+                for await (const res of watchOne(baseUrl, { case: 'chat', value: { chatId: 'g1' } }, controller.signal)) {
                     const e = res.event;
+                    if (e.case === 'heartbeat') {continue;}
                     events.push(e.case === 'message' ? `message:${e.value.id}:${e.value.parts[0]?.kind.value ?? ''}:${e.value.streaming}`
                         : e.case === 'part' ? `part:${e.value.messageId}:${e.value.part?.kind.value}` : String(e.case));
                     if (e.case === 'message' && e.value.id === 't3' && !e.value.streaming) {controller.abort();}
@@ -984,7 +1010,7 @@ describe('Connect RPC: ChatService', () => {
     it('warms the search index once in the background at startup', async () => {
         expect(searchedFor).toEqual([]);
         registerChatService({ service: () => undefined } as unknown as Parameters<typeof registerChatService>[0],
-            { dataDir: tmpDir, store, getLocalBaseUrl: () => 'http://127.0.0.1:1', searchWarmupMs: 0 });
+            { dataDir: tmpDir, store, searchWarmupMs: 0 });
         await expect.poll(() => searchedFor.includes('warmup')).toBe(true);
     });
 

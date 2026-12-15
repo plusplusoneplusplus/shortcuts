@@ -1,7 +1,7 @@
 //! What the conversation search index holds for each turn.
 //!
 //! A stored user turn starts with blocks the server injects (chat style,
-//! selected skills, chat mode). They are not what the user typed, so search
+//! selected skills, chat mode, ask_user resume instructions). They are not what the user typed, so search
 //! must not match them or show them in a snippet. The triggers here index a
 //! user turn's own text only: the same result as `visiblePromptText` in
 //! coc-shared. Other roles are indexed as stored.
@@ -27,7 +27,8 @@
 
 /// Must match `INJECTED_PROMPT_BLOCK_TAGS` in coc-shared
 /// `src/chat/visible-prompt-text.ts`. forge's search tests check each tag.
-const INJECTED_PROMPT_BLOCK_TAGS: [&str; 3] = ["chat-style", "coc-chat-mode", "selected_skills"];
+const INJECTED_PROMPT_BLOCK_TAGS: [&str; 4] =
+    ["chat-style", "coc-chat-mode", "selected_skills", "coc-ask-user-resume"];
 
 /// The server adds each block at most once, so one pass per tag is enough.
 const STRIP_PASSES: usize = INJECTED_PROMPT_BLOCK_TAGS.len();
@@ -201,14 +202,16 @@ pub(super) fn conversation_search_update_trigger() -> String {
 
 /// The triggers before schema v44 indexed the whole stored turn; before v45
 /// they indexed a thread result turn's instructions and raw JSON; before v46
-/// a PR auto-fix turn's prompt.
+/// they kept the `<coc-ask-user-resume>` block; before v47 they indexed a PR
+/// auto-fix turn's prompt.
 pub(super) const DROP_RAW_CONTENT_TRIGGERS: &str = "
             DROP TRIGGER IF EXISTS conversation_search_ai;
             DROP TRIGGER IF EXISTS conversation_search_au;
         ";
 
 /// Re-index user turns that start with an injected block, so turns indexed
-/// before schema v44 stop matching and showing the hidden text. Thread result
+/// before schema v44 (v46 for `<coc-ask-user-resume>`) stop matching and
+/// showing the hidden text. Thread result
 /// turns are left to [`reindex_thread_result_turns`].
 pub(super) fn reindex_user_turns_with_injected_blocks() -> String {
     let affected = format!(
@@ -242,7 +245,7 @@ pub(super) fn reindex_thread_result_turns() -> String {
     )
 }
 
-/// Re-index PR auto-fix turns, so turns indexed before schema v46 stop
+/// Re-index PR auto-fix turns, so turns indexed before schema v47 stop
 /// matching and showing the repair prompt.
 pub(super) fn reindex_pr_auto_fix_turns() -> String {
     let affected = format!("SELECT id FROM conversation_turns t WHERE {}", is_pr_auto_fix("t"));

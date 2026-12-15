@@ -5,18 +5,19 @@ import { createConnectRouter, ConnectError, Code } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
 import { CompareBase,
     API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
-    type WatchChatsResponse,
+    EventService, type SubscriptionSchema, type WatchResponse,
 } from '../src';
-import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
+import type { MessageInitShape } from '@bufbuild/protobuf';
+import { ChecksState, DeviceService, DocumentKind, DocumentService, recordDocumentId, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
 import { ChangeStage, FileStatus, GitService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService, ReviewEvent, ReviewThreadKind, ReviewVote } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
 import { CommandKind, ExtensionKind, ExtensionService, ExtensionSetting } from '../src';
 import { InstallAction, SkillOrigin } from '../src';
-import { ChatMode, DeliveryMode, Role } from '../src';
+import { ChatMode, CompactionPhase, CompactionSource, DeliveryMode, Role, RunLocationKind } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
 import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
-import { AdminService, LogLevel, SettingScopeKind, SettingService, SettingSource } from '../src';
+import { AdminService, SettingScopeKind, SettingService, SettingSource } from '../src';
 import { CheckoutState, ContextKind } from '../src';
 import { CommentService, decodeCommentId } from '../src';
 import { fromJson, toJson } from '@bufbuild/protobuf';
@@ -34,6 +35,15 @@ async function generatedServices(): Promise<DescService[]> {
         }
     }
     return services;
+}
+
+
+/** One EventService.Watch subscription as a stream; stream heartbeats come through as `heartbeat` events. */
+async function* watchOne(baseUrl: string, target: MessageInitShape<typeof SubscriptionSchema>['target'], signal: AbortSignal): AsyncGenerator<{ event: WatchResponse['event'] }> {
+    const events = createCocClient(EventService, createCocTransport({ baseUrl }));
+    for await (const res of events.watch({ subscriptions: [{ id: 's', target }] }, { signal })) {
+        yield { event: res.event };
+    }
 }
 
 describe('mock services cover the protos', () => {
@@ -88,6 +98,23 @@ describe('mock CoC server', () => {
         expect(info?.name).toBe('Mock CoC');
     });
 
+    it('serves run locations and compaction markers', async () => {
+        const chats = client(ChatService);
+        const { chat: api } = await chats.getChat({ id: 'chat-coc-api' });
+        expect(api?.runLocation).toMatchObject({ kind: RunLocationKind.SERVER_SANDBOX, machine: 'mock-server', branch: 'coc/move-api-to-protobuf', sandboxState: SandboxState.READY });
+        expect(api?.compaction?.state).toBe('completed');
+        const { chat: ci } = await chats.getChat({ id: 'chat-coc-ci' });
+        expect(ci?.runLocation).toMatchObject({ kind: RunLocationKind.REMOTE_SANDBOX, machine: 'Mac', unreachable: true });
+        const { chat: project } = await chats.getChat({ id: 'chat-coc-project' });
+        expect(project?.runLocation?.kind).toBe(RunLocationKind.SERVER);
+        const { messages } = await chats.listMessages({ chatId: 'chat-coc-api' });
+        const compactions = messages.flatMap(m => m.parts).flatMap(p => p.kind.case === 'compaction' ? [p.kind.value] : []);
+        expect(compactions.map(c => c.source)).toEqual([CompactionSource.COMMAND, CompactionSource.PROVIDER]);
+        expect(compactions.every(c => c.phase === CompactionPhase.DONE)).toBe(true);
+        // The TodoWrite message stays the thread's latest assistant message.
+        expect(messages.filter(m => m.role === Role.ASSISTANT).at(-1)?.id).toBe('msg-api-1');
+    });
+
     it('lists every RPC it serves, so clients detect features by name', async () => {
         const { server: info } = await client(ServerService).getServer({});
         expect(info?.methods).toContain('coc.v1.ChatService/ListChats');
@@ -96,15 +123,6 @@ describe('mock CoC server', () => {
         // Every method of every generated service (the mock serves them all).
         const expected = (await generatedServices()).flatMap(s => s.methods.map(m => `${s.typeName}/${m.name}`));
         expect(new Set(info?.methods)).toEqual(new Set(expected));
-    });
-
-    it('lists projects pinned first and pages them', async () => {
-        const projects = client(ProjectService);
-        const first = await projects.listProjects({ pageSize: 1 });
-        expect(first.projects.map(p => p.name)).toEqual(['CoC']);
-        const second = await projects.listProjects({ pageSize: 1, pageToken: first.nextPageToken });
-        expect(second.projects.map(p => p.name)).toEqual(['Blog']);
-        expect(second.nextPageToken).toBe('');
     });
 
     it('updates only masked project fields and rejects unknown ones', async () => {
@@ -157,12 +175,25 @@ describe('mock CoC server', () => {
         expect((await devices.listDevices({})).devices.map(d => d.name)).toEqual(['Tablet']);
     });
 
+    it('reads the HTML artifact a chat links as artifact://art-kyoto by its bare record id', async () => {
+        const docs = client(DocumentService);
+        const { messages } = await client(ChatService).listMessages({ chatId: 'chat-global-1' });
+        const text = messages.flatMap(m => m.parts).map(p => p.kind.case === 'text' ? p.kind.value : '').join('\n');
+        expect(text).toContain('(artifact://art-kyoto)');
+        const byChat = await docs.getDocument({ id: 'art-kyoto', chatId: 'chat-global-1' });
+        expect(byChat.document).toMatchObject({ id: recordDocumentId('global-workspace-00', 'art-kyoto'), format: 'html', title: 'Kyoto plan', chatId: 'chat-global-1' });
+        expect(byChat.content).toContain('<h1>Kyoto in 4 days</h1>');
+        expect((await docs.getDocument({ id: 'art-kyoto' })).document?.id).toBe(byChat.document?.id);
+        expect((await docs.listDocuments({ versionsOf: 'art-kyoto' })).documents.map(d => d.revision)).toEqual(['1']);
+        await expect(docs.getDocument({ id: 'art-nope', chatId: 'chat-global-1' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+
     it('lists, reads, edits with a revision check, and creates documents', async () => {
         const docs = client(DocumentService);
         const listed = await docs.listDocuments({ projectId: 'proj-coc' });
         expect(listed.documents.map(d => d.id)).toEqual(['doc-plan', 'doc-snippet', 'doc-page', 'doc-logo', 'doc-photo', 'doc-diagram']);
         expect((await docs.listDocuments({ chatId: 'chat-coc-api', kind: DocumentKind.ARTIFACT })).documents).toHaveLength(2);
-        expect((await docs.listDocuments({})).documents.map(d => d.id)).toEqual(['doc-kyoto']);
+        expect((await docs.listDocuments({})).documents.map(d => d.id)).toEqual([recordDocumentId('global-workspace-00', 'art-kyoto'), 'doc-kyoto']);
         const { document, content } = await docs.getDocument({ id: 'doc-plan' });
         expect(content).toContain('# iOS app plan');
         const updated = await docs.updateDocument({ id: 'doc-plan', content: '# New', baseRevision: document!.revision });
@@ -179,19 +210,6 @@ describe('mock CoC server', () => {
         const note = await docs.createDocument({ repoId: 'repo-shortcuts', kind: DocumentKind.NOTE, path: 'Ideas/Todo.md', content: '# Todo' });
         expect(note.document).toMatchObject({ kind: DocumentKind.NOTE, title: 'Todo', path: 'Ideas/Todo.md' });
         await expect(docs.createDocument({ kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });
-    });
-
-    it('searches notes by name and text, and deletes notes but not artifacts', async () => {
-        const docs = client(DocumentService);
-        await docs.createDocument({ repoId: 'repo-shortcuts', kind: DocumentKind.NOTE, path: 'Ideas/Rocket.md', content: '# Ideas\nA rocket to the moon' });
-        const found = await docs.searchDocuments({ repoId: 'repo-shortcuts', query: 'rocket' });
-        expect(found.results.map(r => [r.document?.path, r.line])).toEqual([['Ideas/Rocket.md', 0], ['Ideas/Rocket.md', 2]]);
-        expect(found.results[1]?.highlights).toEqual([expect.objectContaining({ start: 2, length: 6 })]);
-        const id = found.results[0]!.document!.id;
-        await docs.deleteDocument({ id });
-        await expect(docs.getDocument({ id })).rejects.toMatchObject({ code: Code.NotFound });
-        await expect(docs.deleteDocument({ id: 'doc-plan' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        await expect(docs.searchDocuments({ query: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('filters chats by project and kind and hides done ones by default', async () => {
@@ -228,7 +246,7 @@ describe('mock CoC server', () => {
             const wholeMessages = new Set<string>();
             const watching = (async () => {
                 try {
-                    for await (const res of chats.watchChat({ chatId: 'chat-global-1' }, { signal: controller.signal })) {
+                    for await (const res of watchOne(slow.url, { case: 'chat', value: { chatId: 'chat-global-1' } }, controller.signal)) {
                         if (res.event.case === 'message') {
                             wholeMessages.add(res.event.value.id);
                         }
@@ -282,11 +300,12 @@ describe('mock CoC server', () => {
     it('WatchChats sends the full set, synced, then whole chats and deletions', async () => {
         const chats = client(ChatService);
         const controller = new AbortController();
-        const events: WatchChatsResponse['event'][] = [];
-        const stream = chats.watchChats({}, { signal: controller.signal });
+        const events: WatchResponse['event'][] = [];
+        const stream = watchOne(server.url, { case: 'chats', value: {} }, controller.signal);
         const reading = (async () => {
             try {
                 for await (const res of stream) {
+                    if (res.event.case === 'heartbeat') {continue;}
                     events.push(res.event);
                     if (res.event.case === 'removedChatId') {controller.abort();}
                 }
@@ -317,7 +336,8 @@ describe('mock CoC server', () => {
         const seen: string[] = [];
         const reading = (async () => {
             try {
-                for await (const res of projects.watchProjects({}, { signal: controller.signal })) {
+                for await (const res of watchOne(server.url, { case: 'projects', value: {} }, controller.signal)) {
+                    if (res.event.case === 'heartbeat') {continue;}
                     seen.push(res.event.case === 'project' ? `project:${res.event.value.name}` : `${res.event.case}`);
                     if (res.event.case === 'removedProjectId') {
                         controller.abort();
@@ -347,7 +367,9 @@ describe('mock CoC server', () => {
             const events: string[] = [];
             const reading = (async () => {
                 try {
-                    for await (const res of chats.watchChats({ projectId: 'proj-blog' }, { signal: controller.signal })) {
+                    for await (const res of watchOne(quiet.url, { case: 'chats', value: { projectId: 'proj-blog' } }, controller.signal)) {
+                        // The stream opens with a heartbeat; count the ones after synced.
+                        if (res.event.case === 'heartbeat' && !events.includes('synced')) {continue;}
                         events.push(res.event.case ?? '');
                         if (res.event.case === 'heartbeat') {
                             controller.abort();
@@ -763,13 +785,13 @@ describe('mock CoC server', () => {
         await sbx.deleteSandbox({ id: 'sbx-1', force: true });
         expect((await sbx.listSandboxes({})).sandboxes.map(s => s.id)).toEqual(['sbx-2']);
     });
-    it('adds, tests, connects, updates and removes remote servers', async () => {
+    it('adds, tests, reconnects, updates and removes remote servers', async () => {
         const rs = client(RemoteServerService);
         expect((await rs.listRemoteServers({})).servers.map(s => s.label)).toEqual(['Mac', 'Cloud VM']);
         expect(await rs.testRemoteServer({ kind: RemoteServerKind.URL, address: 'http://offline:4000' })).toMatchObject({ online: false });
         await expect(rs.addRemoteServer({ kind: RemoteServerKind.SSH, address: 'box' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         const added = (await rs.addRemoteServer({ kind: RemoteServerKind.SSH, label: 'Box', address: 'box', localPort: 4100 })).server!;
-        const on = (await rs.connectRemoteServer({ id: added.id })).server!;
+        const on = (await rs.reconnectRemoteServer({ id: added.id })).server!;
         expect(on).toMatchObject({ status: RemoteServerStatus.ONLINE, effectiveUrl: 'http://127.0.0.1:4100' });
         expect((await rs.restartRemoteServer({ id: added.id })).message).not.toBe('');
         expect((await rs.reconnectRemoteServer({ id: added.id })).server?.status).toBe(RemoteServerStatus.ONLINE);
@@ -779,16 +801,13 @@ describe('mock CoC server', () => {
         expect(added.addedAt).toBeDefined();
         const renamed = await rs.updateRemoteServer({ server: { id: added.id, label: 'Big box' }, updateMask: { paths: ['label'] } });
         expect(renamed.server).toMatchObject({ label: 'Big box', address: 'box' });
-        expect((await rs.disconnectRemoteServer({ id: added.id })).server?.status).toBe(RemoteServerStatus.IDLE);
         await rs.removeRemoteServer({ id: added.id });
-        await expect(rs.connectRemoteServer({ id: added.id })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(rs.reconnectRemoteServer({ id: added.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
     it('reads and writes settings at every scope', async () => {
         const settings = client(SettingService);
         const v = (json: Parameters<typeof fromJson<typeof ValueSchema>>[1]) => fromJson(ValueSchema, json);
         const json = (m: { [k: string]: Parameters<typeof toJson<typeof ValueSchema>>[1] }) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, toJson(ValueSchema, x)]));
-        const sbx = await settings.listSettingDefinitions({ tab: 'sandboxes' });
-        expect(sbx.definitions.map(d => d.key)).toEqual(['sandboxes.hostEnabled', 'sandboxes.maxSandboxes']);
         const server = { kind: SettingScopeKind.SERVER };
         const before = await settings.getSettings({ scope: server, keys: ['theme', 'serve.port'] });
         expect(json(before.values)).toEqual({ theme: 'dark', 'serve.port': 4000 });
@@ -815,12 +834,8 @@ describe('mock CoC server', () => {
         await expect(settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(settings.getSettings({ scope: { kind: SettingScopeKind.CHAT, id: 'c' } })).rejects.toMatchObject({ code: Code.Unimplemented });
     });
-    it('reads logs and restarts', async () => {
+    it('restarts', async () => {
         const admin = client(AdminService);
-        const logs = await admin.listLogs({ minLevel: LogLevel.WARN });
-        expect(logs.entries.map(e => e.level)).toEqual([LogLevel.ERROR, LogLevel.WARN]);
-        expect(logs.entries[0].fields).toEqual({ line: 5 });
-        expect((await admin.listLogs({ query: 'line 2', limit: 5 })).entries.map(e => e.message)).toEqual(['mock log line 2']);
         await admin.restartServer({});
     });
 });
@@ -950,7 +965,7 @@ describe('mock CoC server: chat parity features', () => {
         const removed: string[] = [];
         const reading = (async () => {
             try {
-                for await (const res of chats().watchChat({ chatId: id }, { signal: controller.signal })) {
+                for await (const res of watchOne(server.url, { case: 'chat', value: { chatId: id } }, controller.signal)) {
                     if (res.event.case === 'removedMessageId') {removed.push(res.event.value);}
                 }
             } catch (err) { if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;} }
@@ -1158,7 +1173,7 @@ describe('mock EnvironmentService', () => {
         const { environment: updated } = await svc.updateSavedEnvironment({ environment: { id: environment.id, name: 'Python' }, updateMask: { paths: ['name'] }, setSecrets: {}, removeSecrets: ['KEY'] });
         expect(updated).toMatchObject({ name: 'Python', secretNames: [] });
         await svc.deleteSavedEnvironment({ id: environment.id });
-        expect(() => svc.getSavedEnvironment({ id: environment.id })).toThrow(/not found/);
+        expect((await svc.listSavedEnvironments({})).environments.map((e: any) => e.id)).not.toContain(environment.id);
     });
 });
 

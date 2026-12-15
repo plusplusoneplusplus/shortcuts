@@ -21,11 +21,8 @@ import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { Route } from '../types';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
-import { getServerLogger } from '../logging/server-logger';
 import { startWorkspaceGitInfoRefresh } from '../workspaces/workspace-ops';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
-import { registerApiProcessRoutes } from '../routes/api-process-routes';
-import { registerBrowseHelperRoute } from '../workspaces/server-fs';
 import type { ApiRouteContext } from '../routes/api-shared';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
@@ -226,7 +223,7 @@ export function stripExcludedFields(process: any, exclude?: string[]): any {
 // ============================================================================
 
 /**
- * Mutates the `routes` array in-place.
+ * Starts the background jobs behind the chat and git RPCs. Registers no routes.
  */
 export function registerApiRoutes(
     routes: Route[], store: ProcessStore, bridge?: QueueExecutorBridge,
@@ -238,68 +235,13 @@ export function registerApiRoutes(
     createCopilotMcpClient?: ApiRouteContext['createCopilotMcpClient'],
     mcpTokenStore?: ApiRouteContext['mcpTokenStore'],
     prepareChatWorkspace?: ApiRouteContext['prepareChatWorkspace'],
-    chatMessageRoutes?: Route[],
 ): void {
-    // Wrap routes.push to automatically log API mutations (POST/PATCH/DELETE).
-    const MUTATION_METHODS = new Set(['POST', 'PATCH', 'DELETE']);
-    const _origPush = routes.push.bind(routes);
-    (routes as any).push = (...items: Route[]) => {
-        for (const route of items) {
-            const method = (route.method || 'GET').toUpperCase();
-            if (MUTATION_METHODS.has(method)) {
-                const orig = route.handler;
-                _origPush({
-                    ...route,
-                    handler: async (req: http.IncomingMessage, res: http.ServerResponse, match?: RegExpMatchArray) => {
-                        const pathname = url.parse(req.url || '/').pathname || '/';
-                        const parts = pathname.split('/').filter(Boolean);
-                        const resource = parts[1] || 'unknown';
-                        const id = parts[2] ? decodeURIComponent(parts[2]) : undefined;
-                        getServerLogger().info(
-                            { method, resource, ...(id !== undefined ? { id } : {}) },
-                            'API mutation'
-                        );
-                        return orig(req, res, match);
-                    },
-                });
-            } else {
-                _origPush(route);
-            }
-        }
-        return routes.length;
-    };
-
-    try {
-        const gitOpsStore = new GitOpsStore({ dataDir: dataDir ?? undefined });
-        gitOpsStore.markStaleRunningJobs().catch(() => {});
-
-        const resolvedDb = db ?? store.getDatabase();
-
-        const ctx: ApiRouteContext = {
-            routes,
-            store,
-            bridge,
-            dataDir,
-            getWsServer,
-            activeWorkspaceTracker: activeWorkspaceTracker ?? new ActiveWorkspaceTracker(),
-            toolInventoryStore,
-            createCopilotMcpClient,
-            mcpTokenStore,
-            gitOpsStore,
-            db: resolvedDb,
-            cronEnabled,
-            getLiveFeatureFlags,
-            prepareChatWorkspace,
-            chatMessageRoutes,
-        };
-
-        const tracker = ctx.activeWorkspaceTracker!;
-        startWorkspaceGitInfoRefresh(store, () => tracker.getSnapshot().activeWorkspaceIds);
-        registerBrowseHelperRoute(routes);
-        registerApiProcessRoutes(ctx);
-    } finally {
-        (routes as any).push = _origPush;
-    }
+    // No REST routes are left here: chats are ChatService (/rpc). This only
+    // starts the background jobs the chat and git RPCs rely on.
+    const gitOpsStore = new GitOpsStore({ dataDir: dataDir ?? undefined });
+    gitOpsStore.markStaleRunningJobs().catch(() => {});
+    const tracker = activeWorkspaceTracker ?? new ActiveWorkspaceTracker();
+    startWorkspaceGitInfoRefresh(store, () => tracker.getSnapshot().activeWorkspaceIds);
 }
 
 // ============================================================================

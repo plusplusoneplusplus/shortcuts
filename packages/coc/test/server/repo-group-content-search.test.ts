@@ -355,7 +355,6 @@ suiteIfGit('GET /api/repo-groups/:id/search/content', () => {
         repoTreeService = new RepoTreeService(dataDir, { fileListCacheTtlMs: 60_000 }, store);
 
         const handleRpc = createRpcHandler(router => registerFileService(router, {
-            getLocalBaseUrl: () => baseUrl,
             notes: {} as never,
             repos: { tree: repoTreeService, isDeleteEnabled: () => true },
             projectFiles: createProjectFileOps({ dataDir }),

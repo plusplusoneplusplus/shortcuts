@@ -84,7 +84,7 @@ async function guard<T>(run: () => T | Promise<T>, fallback = Code.InvalidArgume
 
 export function createRemoteServerService(deps: RemoteServerServiceDeps): ServiceImpl<typeof RemoteServerService> {
     const { runtime, transfer, changed } = deps.remoteServers;
-    /** Connect, disconnect and reconnect answer only runtime state; the list has the whole record. */
+    /** Reconnect answers only runtime state; the list has the whole record. */
     const reread = (id: string) => {
         const found = runtime.list().find(s => s.id === id);
         if (!found) {throw notFound(id);}
@@ -141,8 +141,6 @@ export function createRemoteServerService(deps: RemoteServerServiceDeps): Servic
             };
         },
 
-        connectRemoteServer: (req) => action(req.id, () => runtime.connect(req.id)),
-        disconnectRemoteServer: (req) => action(req.id, () => runtime.disconnect(req.id)),
         reconnectRemoteServer: (req) => action(req.id, () => runtime.reconnect(req.id)),
 
         async restartRemoteServer(req) {

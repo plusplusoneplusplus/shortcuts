@@ -1,13 +1,13 @@
 import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import * as fs from 'fs';
 import * as path from 'path';
-import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { create, equals } from '@bufbuild/protobuf';
 import {
     EnvironmentSchema, MAX_REORDER_PROJECTS, ModelChoiceSchema, ProjectReorderError, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
     applyProjectReorder, moveProjectToFront, sortProjectsByOrder,
-    type ModelChoice, type Project, type WatchProjectsResponse,
+    type ModelChoice, type Project, type ProjectWatches, type WatchProjectsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
@@ -17,6 +17,7 @@ import { createProjectContextMethods } from './project-context-service';
 import { createChatListMethods } from './chat-list-service';
 import { countRalphAwaitingInput } from './ralph-rpc';
 import type { ChatListOps } from '../processes/chat-list-ops';
+import type { ProjectPauseOps } from '../workspaces/project-pause';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { EnvironmentStore } from '../environments/environment-store';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
@@ -61,6 +62,8 @@ export interface ProjectServiceDeps {
     listingDeps?: RemoteRepoListingDeps;
     /** Chat folders, group pins, pin order and read state (chat-list RPCs). */
     chatList?: ChatListOps;
+    /** Pause / resume (UpdateProject "paused_at") and RestartProjectChat; absent = Unimplemented. */
+    pause?: ProjectPauseOps;
 }
 
 /** A workspace with every display field (ListRepos `all`). */
@@ -86,6 +89,7 @@ const UPDATABLE = new Set([
     'instructions',
     'member_chats_in_repos',
     'name',
+    'paused_at',
     'pinned',
     'project_chat_model',
     'repos',
@@ -180,7 +184,7 @@ function rethrow(err: unknown): never {
  * members are its repos. Pins live in the group file so they follow the user
  * to every client.
  */
-export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): ServiceImpl<typeof ProjectService> {
+export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): ServiceImpl<typeof ProjectService> & ProjectWatches {
     const { dataDir, store } = deps;
 
     /** Every project (archived too) as the order sorts it: id, name, pinned. */
@@ -223,11 +227,13 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             sortOrder: sortOrder ?? orderEntries(workspaces.keys()).findIndex(e => e.id === id),
             adoptedAt: toTimestamp(file.adoptedAt),
             threadMarks: Object.fromEntries(Object.entries(file.threadMarks ?? {}).map(([threadId, mark]) =>
-                [threadId, create(ThreadMarkSchema, { resolved: mark.resolved, markedAt: toTimestamp(mark.at) })])),
+                [threadId, create(ThreadMarkSchema, { resolved: mark.resolved, markedAt: toTimestamp(mark.at), remindAt: toTimestamp(mark.remindAt) })])),
             sandboxSetup: Object.fromEntries(Object.entries(file.sandboxSetup ?? {}).map(([repoId, setup]) =>
                 [repoId, create(RepoSandboxSetupSchema, { command: setup.command ?? '', copy: setup.copy ?? [] })])),
             memberChatsInRepos: file.memberChatsInRepos === true,
             pinnedFiles: file.pinnedFiles ?? [],
+            pausedAt: toTimestamp(file.pausedAt),
+            pausedChatIds: file.pausedChats ?? [],
         });
     }
 
@@ -268,17 +274,9 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         ];
     }
 
-    const impl: ServiceImpl<typeof ProjectService> = {
+    const impl: ServiceImpl<typeof ProjectService> & ProjectWatches = {
         ...createProjectContextMethods(deps),
         ...createChatListMethods(deps.chatList, scopeId => countRalphAwaitingInput(deps.dataDir, scopeId)),
-        async listProjects(req) {
-            const projects = await listAll(req.includeArchived);
-            const start = Number.parseInt(req.pageToken || '0', 10) || 0;
-            const size = req.pageSize > 0 ? req.pageSize : projects.length;
-            const end = start + size;
-            return { projects: projects.slice(start, end), nextPageToken: end < projects.length ? String(end) : '' };
-        },
-
         async getProject(req) {
             return { project: await load(req.id) };
         },
@@ -310,6 +308,18 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             } catch (err) {
                 rethrow(err);
             }
+        },
+
+        async restartProjectChat(req) {
+            if (!req.projectId) {throw new ConnectError('project_id is required', Code.InvalidArgument);}
+            if (!deps.pause) {throw new ConnectError('restarting the project chat is not available on this server', Code.Unimplemented);}
+            if (!isRepoGroupWorkspaceId(req.projectId) || !readRepoGroup(dataDir, req.projectId)) {throw new ConnectError(`project ${req.projectId} not found`, Code.NotFound);}
+            try {
+                await deps.pause.restartProjectChat(req.projectId);
+            } catch (err) {
+                throw new ConnectError(err instanceof Error ? err.message : String(err), Code.FailedPrecondition);
+            }
+            return {};
         },
 
         async updateProject(req) {
@@ -357,11 +367,19 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     // One stamp per call: a mark carries the server's time, and the first adopt or mark adopts the project.
                     if (markEntries.length === 0) {await updateRepoGroupThreads(dataDir, input.id, { adopt: true });}
                     for (const [threadId, mark] of markEntries) {
-                        await updateRepoGroupThreads(dataDir, input.id, { adopt: has('adopted_at'), mark: { threadId, resolved: mark.resolved } });
+                        await updateRepoGroupThreads(dataDir, input.id, { adopt: has('adopted_at'), mark: { threadId, resolved: mark.resolved, ...(mark.remindAt ? { remindAt: timestampDate(mark.remindAt).toISOString() } : {}) } });
                     }
                 }
             } catch (err) {
                 rethrow(err);
+            }
+            if (has('paused_at')) {
+                if (!deps.pause) {throw new ConnectError('pausing projects is not available on this server', Code.Unimplemented);}
+                try {
+                    await (input.pausedAt ? deps.pause.pause(input.id) : deps.pause.resume(input.id));
+                } catch (err) {
+                    throw new ConnectError(err instanceof Error ? err.message : String(err), Code.FailedPrecondition);
+                }
             }
             // A pin or unpin lands the project on top of its new section.
             if (has('pinned') && input.pinned !== wasPinned) {await saveOrder(current => moveProjectToFront(current, input.id));}

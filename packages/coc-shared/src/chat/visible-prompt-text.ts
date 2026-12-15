@@ -1,12 +1,20 @@
 /**
- * Server-injected blocks the server puts in front of a stored user prompt:
- * the chat-style block, the selected-skills directive and the mode directive.
- * They are shown as chips in the transcript but are not what the user typed,
- * so titles and previews must never show them. The conversation search index
- * strips the same blocks in SQL (coc-native `store/search_index.rs`); keep the
- * two lists equal.
+ * Wraps the server's instructions in the user turn that delivers an ask_user
+ * answer submitted after the asking turn ended (built by
+ * `buildAskUserResumeMessage` in coc `llm-tools/ask-user-resume.ts`). The
+ * model gets the instructions; the user sees only the questions and answers.
  */
-export const INJECTED_PROMPT_BLOCK_TAGS = ['chat-style', 'coc-chat-mode', 'selected_skills'] as const;
+export const ASK_USER_RESUME_BLOCK_TAG = 'coc-ask-user-resume';
+
+/**
+ * Server-injected blocks the server puts in front of a stored user prompt:
+ * the chat-style block, the selected-skills directive, the mode directive and
+ * the ask_user resume instructions. They are shown as chips in the transcript
+ * but are not what the user typed, so titles and previews must never show
+ * them. The conversation search index strips the same blocks in SQL
+ * (coc-native `store/search_index.rs`); keep the two lists equal.
+ */
+export const INJECTED_PROMPT_BLOCK_TAGS = ['chat-style', 'coc-chat-mode', 'selected_skills', ASK_USER_RESUME_BLOCK_TAG] as const;
 
 /**
  * The user's own text from a stored prompt, prompt preview or user turn.

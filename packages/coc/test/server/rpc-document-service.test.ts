@@ -25,6 +25,8 @@ describe('Connect RPC: DocumentService', () => {
     let kusto: boolean;
     let a1: CanvasRecord;
     let img: CanvasRecord;
+    /** What the remoteChats dep answers for `remote-chat`. */
+    let remoteHost: { baseUrl: string; chatId: string } | undefined;
 
     const at = (record: CanvasRecord, iso: string) => {
         // Pin updatedAt so the newest-first order is deterministic.
@@ -36,6 +38,7 @@ describe('Connect RPC: DocumentService', () => {
     beforeEach(async () => {
         rest = [];
         kusto = false;
+        remoteHost = undefined;
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-docs-'));
         canvases = registerCanvasRoutes([], dataDir, undefined, undefined, () => kusto);
         a1 = canvases.records.createCanvas({ workspaceId: PROJECT, title: 'a1', type: 'markdown', content: '# Hello', processId: 'chat-1', editor: 'ai' });
@@ -61,7 +64,10 @@ describe('Connect RPC: DocumentService', () => {
             order: async () => {},
             search: async () => ({ results: [{ path: 'Plans/Launch.md', matches: [{ line: 0, text: 'Launch.md' }, { line: 3, text: 'We launch on Friday' }] }], truncated: false }),
         };
-        const handleRpc = createRpcHandler(router => registerDocumentService(router, { store, canvases, notes }));
+        const handleRpc = createRpcHandler(router => registerDocumentService(router, {
+            store, canvases, notes,
+            remoteChats: { remoteChatHost: chatId => (chatId === 'remote-chat' ? remoteHost : undefined) },
+        }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
@@ -157,27 +163,64 @@ describe('Connect RPC: DocumentService', () => {
         await expect(docs().createDocument({ projectId: PROJECT, kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
-    it('searches artifact titles and notes by name and text', async () => {
-        const found = await docs().searchDocuments({ projectId: PROJECT, query: 'launch' });
-        expect(found.results.map(r => [r.document?.kind, r.document?.path, r.line, r.snippet])).toEqual([
-            [DocumentKind.NOTE, 'Plans/Launch.md', 0, 'Launch'],
-            [DocumentKind.NOTE, 'Plans/Launch.md', 3, 'We launch on Friday'],
-        ]);
-        expect(found.results[1]?.highlights.map(h => [h.start, h.length])).toEqual([[3, 6]]);
-        const titles = await docs().searchDocuments({ projectId: PROJECT, query: 'img' });
-        expect(titles.results.map(r => r.document?.kind)).toEqual([DocumentKind.ARTIFACT]);
-        await expect(docs().searchDocuments({ projectId: PROJECT, query: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
-    });
-
-    it('deletes a note and refuses to delete an artifact', async () => {
-        await docs().deleteDocument({ id: encodeDocumentId({ kind: 'note', workspaceId: PROJECT, path: 'Plans/Launch.md' }) });
-        expect(rest.at(-1)).toMatchObject({ method: 'notes.remove', url: 'Plans/Launch.md' });
-        await expect(docs().deleteDocument({ id: idOf(a1) }))
-            .rejects.toMatchObject({ code: Code.FailedPrecondition });
-    });
-
     it('treats a malformed id as not found', async () => {
         expect(() => decodeDocumentId('garbage')).toThrow(/not found/);
         await expect(docs().getDocument({ id: 'garbage' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+
+    describe('bare record ids (artifact:// links)', () => {
+        it('reads an artifact and its versions by record id alone, returning its full id', async () => {
+            const { document, content } = await docs().getDocument({ id: a1.id });
+            expect(document?.id).toBe(idOf(a1));
+            expect(content).toBe('# Hello');
+            await docs().updateDocument({ id: idOf(a1), content: '# Two' });
+            expect((await docs().getDocument({ id: a1.id, revision: '1' })).content).toBe('# Hello');
+            expect((await docs().listDocuments({ versionsOf: a1.id })).documents.map(d => d.revision)).toEqual(['2', '1']);
+        });
+
+        it('resolves the workspace from chat_id, and prefers the chat\'s own record across workspaces', async () => {
+            const mine = canvases.records.createCanvas({ id: 'dup-plan', workspaceId: PROJECT, title: 'mine', type: 'html', content: '<p>mine</p>', processId: 'chat-1', editor: 'ai' });
+            const other = canvases.records.createCanvas({ id: 'dup-plan', workspaceId: 'repo-other', title: 'other', type: 'html', content: '<p>other</p>', processId: 'chat-2', editor: 'ai' });
+            expect(canvases.records.findWorkspaceIds('dup-plan').sort()).toEqual([PROJECT, 'repo-other'].sort());
+            // chat-1 is on this server: its workspace.
+            expect((await docs().getDocument({ id: mine.id, chatId: 'chat-1' })).content).toBe('<p>mine</p>');
+            // chat-2 is not a known process: the record it wrote, found across workspaces.
+            const found = await docs().getDocument({ id: other.id, chatId: 'chat-2' });
+            expect([found.document?.repoId, found.content]).toEqual(['repo-other', '<p>other</p>']);
+            // A canvas record id works too.
+            kusto = true;
+            const q = await docs().createDocument({ projectId: PROJECT, kind: DocumentKind.CANVAS, format: 'kusto', title: 'Q', content: '{}' });
+            const ref = decodeDocumentId(q.document!.id);
+            expect((await docs().getDocument({ id: ref.kind === 'artifact' ? ref.artifactId : '' })).document?.kind).toBe(DocumentKind.CANVAS);
+        });
+
+        it('is NOT_FOUND when no workspace has the record', async () => {
+            await expect(docs().getDocument({ id: 'art-missing' })).rejects.toMatchObject({ code: Code.NotFound });
+            await expect(docs().getDocument({ id: 'art-missing', chatId: 'chat-1' })).rejects.toMatchObject({ code: Code.NotFound });
+            await expect(docs().listDocuments({ versionsOf: 'art-missing' })).rejects.toMatchObject({ code: Code.NotFound });
+            await expect(docs().getDocument({ id: '../escape' })).rejects.toMatchObject({ code: Code.NotFound });
+        });
+
+        it('proxies a remote sandbox thread\'s record to that server\'s DocumentService', async () => {
+            const remoteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-docs-remote-'));
+            const remoteCanvases = registerCanvasRoutes([], remoteDir, undefined, undefined, () => false);
+            remoteCanvases.records.createCanvas({ id: 'art-remote', workspaceId: 'sandbox-abc', title: 'Remote', type: 'html', content: '<p>remote</p>', processId: 'host-chat', editor: 'ai' });
+            const remoteStore = { getProcess: async (id: string) => (id === 'host-chat' ? { id, metadata: { workspaceId: 'sandbox-abc' } } : undefined) } as unknown as ProcessStore;
+            const handle = createRpcHandler(router => registerDocumentService(router, { store: remoteStore, canvases: remoteCanvases, notes: {} as NotesFileOps }));
+            const remote = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(404); res.end(); } });
+            await new Promise<void>(resolve => remote.listen(0, '127.0.0.1', resolve));
+            try {
+                remoteHost = { baseUrl: `http://127.0.0.1:${(remote.address() as AddressInfo).port}`, chatId: 'host-chat' };
+                const { document, content } = await docs().getDocument({ id: 'art-remote', chatId: 'remote-chat' });
+                expect([document?.title, content, document?.chatId]).toEqual(['Remote', '<p>remote</p>', 'host-chat']);
+                expect((await docs().listDocuments({ versionsOf: 'art-remote', chatId: 'remote-chat' })).documents.map(d => d.revision)).toEqual(['1']);
+                await expect(docs().getDocument({ id: 'art-gone', chatId: 'remote-chat' })).rejects.toMatchObject({ code: Code.NotFound });
+            } finally {
+                remote.closeAllConnections();
+                await new Promise<void>(resolve => remote.close(() => resolve()));
+                remoteCanvases.dispose();
+                fs.rmSync(remoteDir, { recursive: true, force: true });
+            }
+        });
     });
 });

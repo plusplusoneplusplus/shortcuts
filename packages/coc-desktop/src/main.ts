@@ -121,7 +121,7 @@ let desktopLogger: RotatingFileLogger | null = null;
 /**
  * AC-01/03/04: shared DevTunnel Electron glue. Null until lazily created on
  * win32. Owns the host manager, modal lifecycle, config persistence, and menu
- * snapshot — the logic that used to be duplicated with container-main.ts.
+ * snapshot.
  */
 let devTunnel: DevTunnelGlue | null = null;
 let messagesNotifier: { stop(): void } | null = null;

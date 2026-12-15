@@ -65,8 +65,6 @@ export function createProgram(): Command {
         .option('--log-level <level>', 'Log level: trace, debug, info, warn, error, fatal', 'info')
         .option('--log-dir <path>', 'Directory for .ndjson log files (default: <data-dir>/logs)')
         .option('--no-color', 'Disable colored output')
-        .option('--container-url <url>', 'Connect to container in call-home mode (agent registers to container)')
-        .option('--container-agent-name <name>', 'Agent name for container registration (default: hostname)')
         .option('--mcp', 'Serve the local MCP endpoint at /mcp (Streamable HTTP) for this run', false)
         .action(async (opts: Record<string, unknown>) => {
             // Settle the config file before anything reads it, so a separate
@@ -171,6 +169,25 @@ export function createProgram(): Command {
 
             const { executeWipeData } = await import('./commands/wipe-data');
             const exitCode = await executeWipeData(options);
+            process.exit(exitCode);
+        });
+
+    admin
+        .command('compact-db')
+        .description('Store tool output once per chat turn and optionally VACUUM processes.db (stop the server first)')
+        .option('--vacuum', 'Then swap in a compacted copy without free pages (keeps processes.db.pre-vacuum.bak)', false)
+        .option('--batch-size <n>', 'Rows per write transaction', (v: string) => parseInt(v, 10))
+        .option('-d, --data-dir <path>', 'Data directory for process storage')
+        .option('--no-color', 'Disable colored output')
+        .action(async (opts: Record<string, unknown>) => {
+            const config = resolveConfig();
+            applyGlobalOptions(opts);
+            const { executeCompactDb } = await import('./commands/compact-db');
+            const exitCode = await executeCompactDb({
+                dataDir: (opts.dataDir as string | undefined) ?? config.serve?.dataDir,
+                vacuum: Boolean(opts.vacuum),
+                batchSize: opts.batchSize as number | undefined,
+            });
             process.exit(exitCode);
         });
 

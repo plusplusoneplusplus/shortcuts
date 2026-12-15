@@ -1,6 +1,8 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { ChatKind, ChatMode, ChatSchema, ChatState, MessageSchema, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
+import { ChatKind, ChatMode, ChatSchema, ChatState, CompactionPhase, CompactionSource, MessageSchema, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
+import { sandboxRunLocation, serverRunLocation } from '../run-location';
+import { recordDocumentId } from '../document-ids';
 import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
 import { ChecksState, PullRequestState } from '../gen/coc/v1/pull_request_pb';
 import { DocumentKind, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
@@ -27,6 +29,11 @@ export interface MockData {
 const MINUTE = 60_000;
 
 /** A small, fixed data set: two projects, a few chats in each state, and global chats. */
+/** The mock server's machine name in run locations. */
+export const MOCK_MACHINE = 'mock-server';
+/** The workspace global chats (and their artifacts) live in. */
+export const MOCK_GLOBAL_WORKSPACE = 'global-workspace-00';
+
 export function defaultMockData(now: Date = new Date()): MockData {
     const at = (minutesAgo: number) => timestampFromDate(new Date(now.getTime() - minutesAgo * MINUTE));
     const sonnet = create(ModelChoiceSchema, { provider: 'claude', model: 'sonnet', effort: 'medium' });
@@ -62,12 +69,16 @@ export function defaultMockData(now: Date = new Date()): MockData {
 
     const chat = (init: MessageInitShape<typeof ChatSchema> & { id: string; title: string; minutesAgo: number }) => {
         const { minutesAgo, ...rest } = init;
-        return create(ChatSchema, { kind: ChatKind.CHAT, state: ChatState.IDLE, model: sonnet, mode: ChatMode.AUTOPILOT, contextPercent: 12, createdAt: at(minutesAgo + 30), updatedAt: at(minutesAgo), ...rest });
+        return create(ChatSchema, { kind: ChatKind.CHAT, state: ChatState.IDLE, model: sonnet, mode: ChatMode.AUTOPILOT, contextPercent: 12, createdAt: at(minutesAgo + 30), updatedAt: at(minutesAgo),
+            runLocation: serverRunLocation(MOCK_MACHINE), ...rest });
     };
     const chats = [
         chat({ id: 'chat-coc-project', kind: ChatKind.PROJECT_CHAT, projectId: 'proj-coc', title: 'CoC', preview: 'Started two threads for the iOS app.', minutesAgo: 2 }),
         chat({ id: 'chat-coc-api', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Move the API to Protobuf', state: ChatState.WORKING, statusLine: 'Running tests', minutesAgo: 1,
             workRepoIds: ['repo-shortcuts'],
+            // Runs in its own sandbox on this server; compacted once by /compact.
+            runLocation: sandboxRunLocation({ machine: MOCK_MACHINE, sandboxId: 'sbxapi', branch: 'coc/move-api-to-protobuf', sandboxStatus: 'ready' }),
+            compaction: { state: 'completed', startedAt: at(4), completedAt: at(4), messagesRemoved: 42, tokensRemoved: 61000, summary: 'Protos for Project, Chat and Provider are done; contract tests next.' },
             pullRequests: [{ number: 1312, url: 'https://github.com/example/shortcuts/pull/1312', title: 'coc-api: chat search, PR badges and schedules', state: PullRequestState.OPEN, checks: ChecksState.FAILING, repo: 'example/shortcuts', repoId: 'repo-shortcuts' }] }),
         chat({ id: 'chat-coc-icon', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Add an app icon', state: ChatState.NEEDS_YOU, unread: true, minutesAgo: 5,
             pendingQuestion: { id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true }, pendingQuestions: [{ id: 'q-icon', text: 'Which icon style?', options: ['Monogram', 'Glyph'], recommended: 0, allowText: true }] }),
@@ -75,11 +86,15 @@ export function defaultMockData(now: Date = new Date()): MockData {
             pendingQuestion: { id: 'q-release-day', text: 'Which day should the release go out?', options: ['Monday', 'Wednesday', 'Friday'], recommended: 1, allowText: true },
             pendingQuestions: [{ id: 'q-release-day', text: 'Which day should the release go out?', options: ['Monday', 'Wednesday', 'Friday'], recommended: 1, allowText: true }, { id: 'q-release-platforms', text: 'Which platforms should it ship on?', options: ['macOS', 'Windows', 'Linux'], recommended: -1, multiple: true }] }),
         chat({ id: 'chat-coc-ci', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Speed up CI', state: ChatState.REVIEW, minutesAgo: 60,
+            // A sandbox on a remote server that did not answer the last listing.
+            runLocation: sandboxRunLocation({ serverId: 'server-mac', machine: 'Mac', sandboxId: 'sbxci', branch: 'coc/speed-up-ci', sandboxStatus: 'ready', online: false }),
             pullRequests: [
                 { number: 1306, url: 'https://github.com/example/shortcuts/pull/1306', title: 'ci: cache the native build', state: PullRequestState.OPEN, checks: ChecksState.FAILING, repo: 'example/shortcuts', repoId: 'repo-shortcuts' },
                 { number: 1300, url: 'https://github.com/example/shortcuts/pull/1300', title: 'ci: split the test jobs', state: PullRequestState.MERGED, repo: 'example/shortcuts', repoId: 'repo-shortcuts' },
             ] }),
         chat({ id: 'chat-coc-old', kind: ChatKind.THREAD, projectId: 'proj-coc', parentChatId: 'chat-coc-project', title: 'Fix the login bug', state: ChatState.DONE, minutesAgo: 600,
+            // Its sandbox was closed; the work stays on its branch.
+            runLocation: sandboxRunLocation({ machine: MOCK_MACHINE, sandboxId: 'sbxlogin', branch: 'coc/fix-login', sandboxStatus: 'parked' }),
             pullRequests: [{ number: 1290, url: 'https://github.com/example/shortcuts/pull/1290', title: 'Fix the login bug', state: PullRequestState.MERGED, repo: 'example/shortcuts', repoId: 'repo-shortcuts' }] }),
         chat({ id: 'chat-global-1', title: 'Plan a trip to Kyoto', pinned: true, preview: 'Here is a 4-day plan.', minutesAgo: 30 }),
         chat({ id: 'chat-global-2', title: 'Explain Connect RPC', state: ChatState.FAILED, statusLine: 'Usage limit reached', minutesAgo: 240, mode: ChatMode.ASK,
@@ -105,6 +120,18 @@ export function defaultMockData(now: Date = new Date()): MockData {
         create(MessageSchema, { id: 'msg-2b', chatId: 'chat-coc-project', role: Role.USER, createdAt: at(8),
             relatedChat: { chatId: 'chat-coc-old', title: 'Fix the login bug', role: 'from_thread' },
             parts: [{ id: 'p1', kind: { case: 'text', value: 'The login fix is merged in PR 1290.' } }] }),
+        // Compactions: a /compact run is a message of its own; a provider's
+        // automatic one is a part inside the turn it happened in.
+        create(MessageSchema, { id: 'msg-api-c1', chatId: 'chat-coc-api', role: Role.ASSISTANT, createdAt: at(4), parts: [
+            { id: 'compaction', kind: { case: 'compaction', value: { id: 'msg-api-c1', phase: CompactionPhase.DONE, source: CompactionSource.COMMAND,
+                messagesRemoved: 42n, tokensRemoved: 61000n, at: at(4), summary: 'Protos for Project, Chat and Provider are done; contract tests next.' } } },
+        ] }),
+        create(MessageSchema, { id: 'msg-api-c2', chatId: 'chat-coc-api', role: Role.ASSISTANT, createdAt: at(3), parts: [
+            { id: 'p1', kind: { case: 'text', value: 'Reading the generated client to check the field names.' } },
+            { id: 'compaction-auto-1', kind: { case: 'compaction', value: { id: 'auto-1', phase: CompactionPhase.DONE, source: CompactionSource.PROVIDER,
+                trigger: 'threshold', tokensBefore: 182000n, tokensAfter: 41000n, at: at(3) } } },
+            { id: 'p2', kind: { case: 'text', value: 'The names match the protos.' } },
+        ] }),
         // A thread's latest assistant message carries the provider's own todo
         // list (Claude TodoWrite), so clients can show it as the thread's checklist.
         create(MessageSchema, { id: 'msg-api-1', chatId: 'chat-coc-api', role: Role.ASSISTANT, createdAt: at(2), parts: [
@@ -127,8 +154,8 @@ export function defaultMockData(now: Date = new Date()): MockData {
         create(MessageSchema, { id: 'msg-4', chatId: 'chat-global-1', role: Role.USER, createdAt: at(31),
             parts: [{ id: 'p1', kind: { case: 'text', value: 'Plan 4 days in Kyoto.' } }] }),
         create(MessageSchema, { id: 'msg-5', chatId: 'chat-global-1', role: Role.ASSISTANT, createdAt: at(30), parts: [
-            { id: 'p1', kind: { case: 'text', value: 'Here is a 4-day plan.\n\n**Day 1:** Higashiyama.' } },
-            { id: 'p2', kind: { case: 'artifact', value: { id: 'art-kyoto', title: 'Kyoto plan', mimeType: 'text/markdown' } } },
+            { id: 'p1', kind: { case: 'text', value: 'Here is a 4-day plan.\n\n**Day 1:** Higashiyama.\n\nThe whole plan: [Kyoto plan](artifact://art-kyoto)' } },
+            { id: 'p2', kind: { case: 'artifact', value: { id: 'art-kyoto', title: 'Kyoto plan', mimeType: 'text/html' } } },
         ] }),
     ];
 
@@ -154,6 +181,9 @@ export function defaultMockData(now: Date = new Date()): MockData {
         doc({ id: 'note-launch', kind: DocumentKind.NOTE, title: 'Launch', path: 'Plans/Launch.md', repoId: 'repo-shortcuts' },
             '# Launch\n\nShip it on Friday.\n', 300),
         doc({ id: 'doc-kyoto', title: 'Kyoto itinerary', chatId: 'chat-global-1' }, '# Kyoto\n\nDay 1: Fushimi Inari.\n', 30),
+        // The HTML artifact msg-5 links as `artifact://art-kyoto`; GetDocument takes the bare record id.
+        doc({ id: recordDocumentId(MOCK_GLOBAL_WORKSPACE, 'art-kyoto'), title: 'Kyoto plan', chatId: 'chat-global-1', format: 'html' },
+            '<!DOCTYPE html>\n<html><body><h1>Kyoto in 4 days</h1><ol><li>Higashiyama</li><li>Arashiyama</li><li>Fushimi Inari</li><li>Nara</li></ol></body></html>\n', 29),
         doc({ id: 'doc-page', title: 'Status page', projectId: 'proj-coc', format: 'html' },
             '<!DOCTYPE html>\n<html><body><h1>CoC status</h1><p>All systems normal.</p></body></html>\n', 40),
         doc({ id: 'doc-logo', title: 'Logo', projectId: 'proj-coc', format: 'svg' },

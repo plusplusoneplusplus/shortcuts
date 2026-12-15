@@ -1,11 +1,11 @@
 /**
- * A chat's live activity over ChatService.WatchChat (`activity: true`), the
- * RPC that replaced the `GET /api/processes/:id/stream` SSE route, read as
+ * A chat's live activity over EventService.Watch (a chat subscription with
+ * `activity: true`), the RPC that replaced the `GET /api/processes/:id/stream` SSE route, read as
  * the same `{ event, data }` pairs the SSE frames carried.
  */
 
 import type { JsonValue } from '@bufbuild/protobuf';
-import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { watchOne } from './rpc-watch';
 
 export interface ActivityEvent { event: string; data: any }
 
@@ -21,12 +21,11 @@ export async function collectChatActivity(origin: string, chatId: string, option
     until?: (event: ActivityEvent) => boolean;
     timeoutMs?: number;
 } = {}): Promise<ActivityEvent[]> {
-    const chats = createCocClient(ChatService, createCocTransport({ baseUrl: origin }));
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), options.timeoutMs ?? 10_000);
     const events: ActivityEvent[] = [];
     try {
-        for await (const res of chats.watchChat({ chatId, activity: true, workspaceId: options.workspaceId ?? '' }, { signal: abort.signal })) {
+        for await (const res of watchOne(origin, { case: 'chat', value: { chatId, activity: true, workspaceId: options.workspaceId ?? '' } }, abort.signal)) {
             if (res.event.case !== 'activity') {continue;}
             const event = { event: res.event.value.kind, data: (res.event.value.data ?? {}) as JsonValue as any };
             events.push(event);

@@ -6,13 +6,15 @@ import {
     WorkItemStatus, WorkItemType,
     type ModelChoice, type WorkItem,
 } from '@plusplusoneplusplus/coc-api';
-import type { WorkItemOps } from '../routes/work-item-wiring';
+import type { WorkItemOps, WorkItemOpScope } from '../work-items/work-item-ops';
+import { bodyWorkspaceId } from '../work-items/work-item-scope';
+import { toConnectError } from './api-error';
 import type { MyWorkOps } from '../workspaces/my-work-ops';
 import type { Task as MyWorkTask } from '../workspaces/my-work-tasks';
 import { MY_WORK_WORKSPACE_ID } from '../workspaces/my-work-workspace';
 
 export interface WorkItemServiceDeps {
-    /** The work item route handlers, run in process (they are not served over HTTP). */
+    /** The work item operations. */
     ops: WorkItemOps;
     /** The My Work lists, served under repo id `my_work`; that id answers NotFound without it. */
     myWork?: MyWorkOps;
@@ -167,7 +169,7 @@ const required = (value: string, name: string) => {
     return value;
 };
 
-/** The run settings body the execute route reads, from a composer model choice. */
+/** The run settings body the execute op reads, from a composer model choice. */
 export function runSettings(model: ModelChoice | undefined): Record<string, unknown> {
     if (!model) {return {};}
     if (model.auto) {return { autoProviderRouting: true };}
@@ -181,79 +183,81 @@ export function runSettings(model: ModelChoice | undefined): Record<string, unkn
 /** Where a request's items live: the shared origin, or one repo checkout. */
 interface Scope { repoId: string; originId: string }
 
-/** Item-relative sub-path and method of each action, after `/work-items/<id>`. */
-const ACTIONS: Partial<Record<WorkItemAction, { suffix: string; method?: string }>> = {
-    [WorkItemAction.UNSPECIFIED]: { suffix: '/execute' },
-    [WorkItemAction.SUBMIT_PULL_REQUEST]: { suffix: '/submit-pr' },
-    [WorkItemAction.AI_REVIEW]: { suffix: '/ai-review' },
-    [WorkItemAction.RESOLVE_COMMENTS]: { suffix: '/resolve-comments' },
-    [WorkItemAction.REQUEST_CHANGES]: { suffix: '/request-changes' },
-    [WorkItemAction.REFINE_PLAN]: { suffix: '/plan/refine' },
-    [WorkItemAction.AI_IMPROVE]: { suffix: '/ai-draft' },
-    [WorkItemAction.APPLY_AI_DRAFT]: { suffix: '/ai-draft/apply' },
-    [WorkItemAction.CONVERT_TO_GITHUB]: { suffix: '/convert-to-github' },
-    [WorkItemAction.CONVERT_TO_LOCAL]: { suffix: '/convert-to-local' },
+/** The ops each plain item action calls, as (scope, id, input). */
+type ItemAction = (ops: WorkItemOps, op: WorkItemOpScope, id: string, body: Record<string, any>) => Promise<unknown>;
+const ACTIONS: Partial<Record<WorkItemAction, ItemAction>> = {
+    [WorkItemAction.UNSPECIFIED]: (ops, op, id, body) => ops.execute(op, id, body),
+    [WorkItemAction.SUBMIT_PULL_REQUEST]: (ops, op, id, body) => ops.submitPr(op, id, body),
+    [WorkItemAction.AI_REVIEW]: (ops, op, id, body) => ops.aiReview(op, id, body),
+    [WorkItemAction.RESOLVE_COMMENTS]: (ops, op, id, body) => ops.resolveComments(op, id, body),
+    [WorkItemAction.REQUEST_CHANGES]: (ops, op, id, body) => ops.requestChanges(op, id, body),
+    [WorkItemAction.REFINE_PLAN]: (ops, op, id, body) => ops.refinePlan(op, id, body),
+    [WorkItemAction.AI_IMPROVE]: (ops, op, id, body) => ops.draftImprovement(op, id, body as never),
+    [WorkItemAction.APPLY_AI_DRAFT]: (ops, op, id, body) => ops.applyDraft(op, id, body as never),
+    [WorkItemAction.CONVERT_TO_GITHUB]: (ops, op, id) => ops.convertToGitHub(op, id),
+    [WorkItemAction.CONVERT_TO_LOCAL]: (ops, op, id) => ops.convertToLocal(op, id),
 };
 
+/** Runs an op call, turning its APIErrors into ConnectErrors. */
+async function connect<T>(work: () => T | Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (error) {
+        throw toConnectError(error);
+    }
+}
+
 export function createWorkItemService(deps: WorkItemServiceDeps): ServiceImpl<typeof WorkItemService> {
+    const { ops } = deps;
     const scopeOf = (req: { repoId: string; originId: string }): Scope => {
         if (!req.repoId && !req.originId) {throw new ConnectError('repo_id is required', Code.InvalidArgument);}
         return { repoId: req.repoId, originId: req.originId };
     };
-    const root = (s: Scope, family = 'work-items') => s.originId
-        ? `/api/origins/${encodeURIComponent(s.originId)}/${family}`
-        : `/api/workspaces/${encodeURIComponent(s.repoId)}/${family}`;
-    /** Adds the checkout to an origin-scoped call: query always, body for writes. */
-    const call = <T>(s: Scope, method: string, pathname: string, query?: URLSearchParams, body?: Record<string, unknown>) => {
-        const q = new URLSearchParams(query);
-        if (s.originId && s.repoId) {q.set('workspaceId', s.repoId);}
-        const target = q.size ? `${pathname}?${q}` : pathname;
-        const withRepo = body && s.originId && s.repoId ? { ...body, workspaceId: s.repoId } : body;
-        return deps.ops.json<T>(method, target, method === 'GET' || method === 'DELETE' ? undefined : (withRepo ?? {}));
-    };
-    const itemPath = (s: Scope, id: string) => `${root(s)}/${encodeURIComponent(required(id, 'id'))}`;
-    const get = async (s: Scope, id: string) => toWorkItem(await call<WorkItemJson>(s, 'GET', itemPath(s, id)), s.repoId);
-    const input = (value: JsonObject | undefined): Record<string, unknown> => ({ ...(value ?? {}) });
+    /** The ops scope: an origin (with its checkout, when named) or a workspace. */
+    const opScope = (s: Scope, body?: Record<string, unknown>): WorkItemOpScope => s.originId
+        ? { kind: 'origins', scopeId: s.originId, workspaceId: s.repoId || bodyWorkspaceId(body) }
+        : { kind: 'workspaces', scopeId: s.repoId };
+    const itemId = (id: string) => required(id, 'id');
+    const get = async (s: Scope, id: string) => toWorkItem(await ops.getWorkItem(opScope(s), itemId(id)) as WorkItemJson, s.repoId);
+    const input = (value: JsonObject | undefined): Record<string, any> => ({ ...(value ?? {}) });
     const myWork = createMyWorkItems(deps.myWork);
     const isMyWork = (req: { repoId: string }) => req.repoId === MY_WORK_WORKSPACE_ID;
 
     const repoItems: ServiceImpl<typeof WorkItemService> = {
         async listWorkItems(req) {
             const s = scopeOf(req);
-            const q = new URLSearchParams();
+            const op = opScope(s);
             const statuses = req.statuses.map(st => STATUS_NAME.get(st)).filter((st): st is string => !!st);
+            const query: Record<string, string> = {};
             const type = TYPE_NAME.get(req.type);
-            if (type) {q.set('type', type);}
-            if (req.query.trim()) {q.set('q', req.query.trim());}
-            if (req.tracker) {q.set('tracker', req.tracker);}
+            if (type) {query.type = type;}
+            if (req.query.trim()) {query.q = req.query.trim();}
+            if (req.tracker) {query.tracker = req.tracker;}
 
             if (req.view === WorkItemListView.TREE) {
-                if (statuses.length) {q.set('status', statuses.join(','));}
-                if (req.includeArchived) {q.set('includeArchived', 'true');}
-                if (req.includeDone) {q.set('includeDone', 'true');}
-                const tree = await call<JsonObject>(s, 'GET', `${root(s)}/tree`, q);
-                return { tree: json(tree) };
+                if (statuses.length) {query.status = statuses.join(',');}
+                if (req.includeArchived) {query.includeArchived = 'true';}
+                if (req.includeDone) {query.includeDone = 'true';}
+                return { tree: json(await ops.getWorkItemTree(op, query)) };
             }
             if (req.view === WorkItemListView.SYNC_STATUS) {
-                const sq = new URLSearchParams(req.syncProvider ? { provider: req.syncProvider } : {});
-                const status = await call<JsonObject>(s, 'GET', `${root(s)}/sync/status`, sq);
-                return { syncStatus: json(status) };
+                return { syncStatus: json(await ops.getSyncStatus(op, req.syncProvider ? { provider: req.syncProvider } : {})) };
             }
 
-            if (req.source) {q.set('source', req.source);}
+            if (req.source) {query.source = req.source;}
             const priority = PRIORITY_NAME.get(req.priority);
-            if (priority) {q.set('priority', priority);}
-            if (req.tags.length) {q.set('tags', req.tags.join(','));}
-            if (req.refresh) {q.set('force', 'true');}
+            if (priority) {query.priority = priority;}
+            if (req.tags.length) {query.tags = req.tags.join(',');}
+            if (req.refresh) {query.force = 'true';}
             const size = Math.min(req.pageSize > 0 ? req.pageSize : 50, 200);
-            q.set('limit', String(size));
+            query.limit = String(size);
 
             if (req.view === WorkItemListView.GROUPED) {
-                const result = await call<{ groups: Record<string, { items: WorkItemJson[]; total: number; hasMore: boolean }> }>(s, 'GET', `${root(s)}/grouped`, q);
+                const result = await ops.listWorkItemsGrouped(op, query);
                 return {
                     groups: Object.entries(result.groups ?? {}).map(([status, group]) => ({
                         status,
-                        workItems: group.items.map(w => toWorkItem(w, s.repoId)),
+                        workItems: group.items.map(w => toWorkItem(w as WorkItemJson, s.repoId)),
                         total: group.total,
                         hasMore: group.hasMore,
                     })),
@@ -261,11 +265,11 @@ export function createWorkItemService(deps: WorkItemServiceDeps): ServiceImpl<ty
             }
 
             const offset = Number.parseInt(req.pageToken || '0', 10) || 0;
-            q.set('offset', String(offset));
-            if (statuses.length) {q.set('status', statuses.join(','));}
-            const result = await call<{ items: WorkItemJson[]; total: number; hasMore: boolean }>(s, 'GET', root(s), q);
+            query.offset = String(offset);
+            if (statuses.length) {query.status = statuses.join(',');}
+            const result = await ops.listWorkItems(op, query);
             return {
-                workItems: result.items.map(w => toWorkItem(w, s.repoId)),
+                workItems: result.items.map(w => toWorkItem(w as WorkItemJson, s.repoId)),
                 nextPageToken: result.hasMore ? String(offset + result.items.length) : '',
                 total: result.total,
             };
@@ -273,22 +277,21 @@ export function createWorkItemService(deps: WorkItemServiceDeps): ServiceImpl<ty
 
         async getWorkItem(req) {
             const s = scopeOf(req);
-            const path = itemPath(s, req.id);
+            const op = opScope(s);
+            const id = itemId(req.id);
             const [workItem, planVersion, planVersions, planComparison, chatBinding] = await Promise.all([
-                get(s, req.id),
+                get(s, id),
                 req.planVersion > 0 && !req.comparePlanVersion
-                    ? call<JsonObject>(s, 'GET', `${path}/plan/versions/${req.planVersion}`) : undefined,
-                req.includePlanVersions ? call<JsonObject[]>(s, 'GET', `${path}/plan/versions`) : undefined,
+                    ? ops.getPlanVersion(op, id, req.planVersion) : undefined,
+                req.includePlanVersions ? ops.listPlanVersions(op, id) : undefined,
                 req.planVersion > 0 && req.comparePlanVersion > 0
-                    ? call<JsonObject>(s, 'GET', `${path}/plan/versions/compare`,
-                        new URLSearchParams({ base: String(req.planVersion), target: String(req.comparePlanVersion) }))
+                    ? ops.comparePlanVersions(op, id, { base: String(req.planVersion), target: String(req.comparePlanVersion) })
                     : undefined,
                 req.includeChatBinding
-                    ? call<JsonObject>(s, 'GET', `${root(s, 'work-item-chat-bindings')}/${encodeURIComponent(req.id)}`)
-                        .catch((error: unknown) => {
-                            if (error instanceof ConnectError && error.code === Code.NotFound) {return undefined;}
-                            throw error;
-                        })
+                    ? ops.getChatBinding(op, id).catch((error: unknown) => {
+                        if (toConnectError(error).code === Code.NotFound) {return undefined;}
+                        throw error;
+                    })
                     : undefined,
             ]);
             return {
@@ -303,7 +306,7 @@ export function createWorkItemService(deps: WorkItemServiceDeps): ServiceImpl<ty
         async createWorkItem(req) {
             const s = scopeOf(req);
             const details = input(req.details);
-            const fields: Record<string, unknown> = {
+            const fields: Record<string, any> = {
                 ...(req.title ? { title: req.title } : {}),
                 ...(req.description ? { description: req.description } : {}),
                 ...(TYPE_NAME.get(req.type) ? { type: TYPE_NAME.get(req.type) } : {}),
@@ -312,22 +315,22 @@ export function createWorkItemService(deps: WorkItemServiceDeps): ServiceImpl<ty
                 ...(req.parentId ? { parentId: req.parentId } : {}),
                 ...details,
             };
-            let created: WorkItemJson;
+            let created: unknown;
             switch (req.source) {
                 case CreateWorkItemSource.CHAT:
-                    created = await call<WorkItemJson>({ repoId: required(s.repoId, 'repo_id'), originId: '' }, 'POST', `${root({ repoId: s.repoId, originId: '' })}/from-chat`, undefined, fields);
+                    created = await ops.createFromChat(required(s.repoId, 'repo_id'), fields);
                     break;
                 case CreateWorkItemSource.GITHUB_ISSUE:
-                    created = await call<WorkItemJson>(s, 'POST', `${root(s)}/import-from-github`, undefined, fields);
+                    created = await ops.importFromGitHub(opScope(s, fields), fields);
                     break;
                 case CreateWorkItemSource.AZURE_BOARDS:
-                    created = await call<WorkItemJson>(s, 'POST', `${root(s)}/import-from-azure-boards`, undefined, fields);
+                    created = await ops.importFromAzureBoards(opScope(s, fields), fields);
                     break;
                 default:
                     if (typeof fields.title !== 'string' || !fields.title.trim()) {throw new ConnectError('title is required', Code.InvalidArgument);}
-                    created = await call<WorkItemJson>(s, 'POST', root(s), undefined, { type: 'work-item', ...fields });
+                    created = await ops.createWorkItem(opScope(s, fields), { type: 'work-item', ...fields });
             }
-            return { workItem: toWorkItem(created, s.repoId) };
+            return { workItem: toWorkItem(created as WorkItemJson, s.repoId) };
         },
 
         async updateWorkItem(req) {
@@ -339,9 +342,9 @@ export function createWorkItemService(deps: WorkItemServiceDeps): ServiceImpl<ty
             const unknown = paths.filter(p => !UPDATABLE.has(p));
             if (unknown.length) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
             const has = (p: string) => paths.includes(p);
-            const path = itemPath(s, w.id);
+            const id = itemId(w.id);
 
-            const patch: Record<string, unknown> = has('details') ? input(w.details) : {};
+            const patch: Record<string, any> = has('details') ? input(w.details) : {};
             if (has('title')) {patch.title = required(w.title.trim(), 'title');}
             if (has('description')) {patch.description = w.description;}
             if (has('status')) {
@@ -353,22 +356,23 @@ export function createWorkItemService(deps: WorkItemServiceDeps): ServiceImpl<ty
             if (has('tags')) {patch.tags = w.tags;}
             if (has('parent_id')) {patch.parentId = w.parentId || null;}
             if (has('success_criteria')) {patch.successCriteria = w.successCriteria;}
-            if (Object.keys(patch).length) {await call(s, 'PATCH', path, undefined, patch);}
-            if (has('plan')) {await call(s, 'PUT', `${path}/plan`, undefined, { content: required(w.plan, 'plan'), resolvedBy: 'user' });}
-            if (has('pinned')) {await call(s, 'PATCH', `${path}/pin`, undefined, { pinned: w.pinned });}
-            if (has('archived')) {await call(s, 'PATCH', `${path}/archive`, undefined, { archived: w.archived });}
-            return { workItem: await get(s, w.id) };
+            if (Object.keys(patch).length) {await ops.updateWorkItem(opScope(s, patch), id, patch);}
+            if (has('plan')) {await ops.updatePlan(opScope(s), id, { content: required(w.plan, 'plan'), resolvedBy: 'user' });}
+            if (has('pinned')) {await ops.setPinned(opScope(s), id, { pinned: w.pinned });}
+            if (has('archived')) {await ops.setArchived(opScope(s), id, { archived: w.archived });}
+            return { workItem: await get(s, id) };
         },
 
         async deleteWorkItem(req) {
             const s = scopeOf(req);
-            await call(s, 'DELETE', itemPath(s, req.id));
+            await ops.deleteWorkItem(opScope(s), itemId(req.id));
             return {};
         },
 
         async runWorkItem(req) {
             const s = scopeOf(req);
             const body = input(req.input);
+            const op = opScope(s, body);
             const aiAction = req.action === WorkItemAction.AI_DRAFT || req.action === WorkItemAction.AI_IMPROVE || req.action === WorkItemAction.APPLY_AI_DRAFT;
             if (aiAction && (!s.originId || !s.repoId)) {throw new ConnectError('AI drafts need origin_id and repo_id', Code.InvalidArgument);}
             const changeAction = req.action === WorkItemAction.CREATE_CHANGE || req.action === WorkItemAction.UPDATE_CHANGE;
@@ -376,52 +380,53 @@ export function createWorkItemService(deps: WorkItemServiceDeps): ServiceImpl<ty
             let result: unknown;
             switch (req.action) {
                 case WorkItemAction.AI_DRAFT:
-                    result = await call(s, 'POST', `${root(s)}/ai-draft`, undefined, body);
+                    result = await ops.draftNewItem(op, body as never);
                     return { result: json(result) };
                 case WorkItemAction.RESTORE_PLAN_VERSION: {
                     const version = Number(body.version);
                     if (!Number.isInteger(version) || version < 1) {throw new ConnectError('input.version is required', Code.InvalidArgument);}
                     delete body.version;
-                    result = await call(s, 'POST', `${itemPath(s, req.id)}/plan/versions/${version}/restore`, undefined, body);
+                    result = await ops.restorePlanVersion(op, itemId(req.id), version, body);
                     break;
                 }
                 case WorkItemAction.CREATE_CHANGE:
-                    result = await call(s, 'POST', `${itemPath(s, req.id)}/changes`, undefined, body);
+                    result = await ops.createChange(op, itemId(req.id), body);
                     break;
                 case WorkItemAction.UPDATE_CHANGE: {
                     const changeId = typeof body.changeId === 'string' ? body.changeId : '';
                     delete body.changeId;
-                    result = await call(s, 'PATCH', `${itemPath(s, req.id)}/changes/${encodeURIComponent(required(changeId, 'input.changeId'))}`, undefined, body);
+                    result = await ops.updateChange(op, itemId(req.id), required(changeId, 'input.changeId'), body);
                     break;
                 }
                 case WorkItemAction.BIND_CHAT:
-                    result = await call(s, 'POST', root(s, 'work-item-chat-bindings'), undefined, { ...body, workItemId: required(req.id, 'id') });
+                    result = await ops.bindChat(op, { ...body, workItemId: itemId(req.id) });
                     return { result: json(result) };
                 case WorkItemAction.UNBIND_CHAT:
-                    await call(s, 'DELETE', `${root(s, 'work-item-chat-bindings')}/${encodeURIComponent(required(req.id, 'id'))}`);
+                    await ops.unbindChat(op, itemId(req.id));
                     return {};
                 case WorkItemAction.START_FRESH_CHAT:
-                    result = await call(s, 'POST', `${root(s, 'work-item-chat-bindings')}/${encodeURIComponent(required(req.id, 'id'))}/fresh`, undefined, body);
+                    result = await ops.startFreshChat(op, itemId(req.id));
                     return { result: json(result) };
                 default: {
                     const action = ACTIONS[req.action];
                     if (!action) {throw new ConnectError(`unknown action ${req.action}`, Code.InvalidArgument);}
                     const payload = req.action === WorkItemAction.UNSPECIFIED ? { ...runSettings(req.model), ...body } : body;
-                    result = await call(s, action.method ?? 'POST', `${itemPath(s, req.id)}${action.suffix}`, undefined, payload);
+                    result = await action(ops, op, itemId(req.id), payload);
                 }
             }
             return { workItem: await get(s, req.id), result: json(result) };
         },
     };
 
+    const pick = (req: { repoId: string }) => isMyWork(req) ? myWork : repoItems;
     return {
-        listWorkItems: (req, ctx) => (isMyWork(req) ? myWork : repoItems).listWorkItems(req, ctx),
-        getWorkItem: (req, ctx) => (isMyWork(req) ? myWork : repoItems).getWorkItem(req, ctx),
-        createWorkItem: (req, ctx) => (isMyWork(req) ? myWork : repoItems).createWorkItem(req, ctx),
-        updateWorkItem: (req, ctx) => (isMyWork(req) ? myWork : repoItems).updateWorkItem(req, ctx),
-        deleteWorkItem: (req, ctx) => (isMyWork(req) ? myWork : repoItems).deleteWorkItem(req, ctx),
-        runWorkItem: (req, ctx) => (isMyWork(req) ? myWork : repoItems).runWorkItem(req, ctx),
-    };
+        listWorkItems: (req, ctx) => connect(() => pick(req).listWorkItems(req, ctx)),
+        getWorkItem: (req, ctx) => connect(() => pick(req).getWorkItem(req, ctx)),
+        createWorkItem: (req, ctx) => connect(() => pick(req).createWorkItem(req, ctx)),
+        updateWorkItem: (req, ctx) => connect(() => pick(req).updateWorkItem(req, ctx)),
+        deleteWorkItem: (req, ctx) => connect(() => pick(req).deleteWorkItem(req, ctx)),
+        runWorkItem: (req, ctx) => connect(() => pick(req).runWorkItem(req, ctx)),
+    } as ServiceImpl<typeof WorkItemService>;
 }
 
 export function registerWorkItemService(router: ConnectRouter, deps: WorkItemServiceDeps): void {

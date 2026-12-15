@@ -16,6 +16,7 @@ import { clonePath } from '@plusplusoneplusplus/coc-sandboxes';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
 import { EnvironmentStore } from '../../../src/server/environments/environment-store';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
@@ -232,6 +233,23 @@ describe('repo sandbox host', () => {
         await store.addProcess({ id: 'p2', status: 'completed', metadata: { workspaceId: 'other' } } as any);
         const got = (await request(baseUrl, `/api/sandboxes/${sandbox.id}`)).json().sandbox;
         expect(got.chats).toEqual([{ processId: 'p1', title: 'Fix it', status: 'completed' }]);
+    });
+
+    it('lists the artifacts each chat in the sandbox saved, newest first', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        await store.addProcess({ id: 'p1', title: 'Plan it', status: 'completed', metadata: { workspaceId: sandbox.workspaceId } } as any);
+        await store.addProcess({ id: 'p2', title: 'Other', status: 'completed', metadata: { workspaceId: sandbox.workspaceId } } as any);
+        const canvases = new CanvasStore(dataDir);
+        canvases.createCanvas({ workspaceId: sandbox.workspaceId, title: 'Plan', content: '# Plan', processId: 'p1' });
+        await new Promise(resolve => setTimeout(resolve, 5));
+        canvases.createCanvas({ workspaceId: sandbox.workspaceId, title: 'Mock', content: '<p>hi</p>', type: 'html', processId: 'p1' });
+        canvases.createCanvas({ workspaceId: 'elsewhere', title: 'Not here', content: 'x', processId: 'p1' });
+        const chats = (await request(baseUrl, `/api/sandboxes/${sandbox.id}`)).json().sandbox.chats as Array<{ processId: string; artifacts?: unknown[] }>;
+        expect(chats.find(c => c.processId === 'p1')?.artifacts).toEqual([
+            { id: expect.any(String), title: 'Mock', kind: 'html' },
+            { id: expect.any(String), title: 'Plan', kind: 'markdown' },
+        ]);
+        expect(chats.find(c => c.processId === 'p2')?.artifacts).toBeUndefined();
     });
 
     describe('thread row reply preview', () => {

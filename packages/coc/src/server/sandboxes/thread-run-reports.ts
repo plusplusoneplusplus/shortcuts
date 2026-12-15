@@ -2,9 +2,17 @@
  * Hands a project thread's finished run back to the chat that started it
  * (usually the project's orchestrator), so that chat can tell the user.
  *
- * - A completed or failed run is queued into the parent chat as a new turn
- *   (`deliverOnce`, never steered) carrying fixed instructions and the result
- *   JSON, which the dashboard shows as a "Result from ‹thread›" row.
+ * - A completed or failed run goes into the parent chat as a message carrying
+ *   fixed instructions and the result JSON, which the dashboard shows as a
+ *   "Result from ‹thread›" row.
+ * - With batching on (`chat.threadResultBatching`), a result steers into the
+ *   parent's running turn when that turn is itself about thread results.
+ *   Otherwise it is held in memory (the report pass retries it) and posted
+ *   with the other held results as ONE message, so the chat writes one reply:
+ *   at once for a failed run or a thread waiting on the user's answer, or when
+ *   no other thread of that chat is running,
+ *   else after a quiet window, never later than the max wait, and never while
+ *   the chat answers the user or the user wrote in the last minute.
  * - A cancelled run, or a parent the user stopped, gets a display-only notice
  *   instead: it never wakes or resumes the parent.
  * - The receipt is a hash of the exact parent, thread and run, so a retry
@@ -15,7 +23,10 @@
 
 import { createHash } from 'node:crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import { buildDashboardChatReference, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, THREAD_RESULT_RECEIPT_PREFIX, type ThreadResultReport } from '@plusplusoneplusplus/coc-shared/coc';
+import {
+    buildDashboardChatReference, isThreadResultReceipt, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, THREAD_RESULT_RECEIPT_PREFIX,
+    THREAD_RESULTS_INSTRUCTIONS, type ThreadResultBatch, type ThreadResultReport,
+} from '@plusplusoneplusplus/coc-shared/coc';
 import {
     emitDeliveryEvents,
     ReviewDeliveryRejectedError,
@@ -77,6 +88,7 @@ const OUTCOME_WORDS: Record<ThreadResultReport['outcome'], string> = {
     completed: 'finished',
     failed: 'failed',
     cancelled: 'was cancelled',
+    waiting: 'is waiting for your answer',
 };
 
 /** Display-only text for a cancelled run or a stopped parent. */
@@ -92,20 +104,142 @@ export function threadResultNotice(result: ThreadResultReport): string {
     return lines.join('\n\n');
 }
 
+/** How finished thread runs are batched into one parent turn (`chat.threadResultBatching`). */
+export interface ThreadResultBatching {
+    enabled: boolean;
+    /** Post once no new result arrived for this long, while other threads still run. */
+    windowMs: number;
+    /** Post at the latest this long after the first held result. */
+    maxWaitMs: number;
+    /** Hold while the user wrote in the chat this recently. */
+    quietMs: number;
+}
+
+export const DEFAULT_THREAD_RESULT_BATCHING: ThreadResultBatching = {
+    enabled: true, windowMs: 30_000, maxWaitMs: 180_000, quietMs: 60_000,
+};
+
 export interface ThreadRunReporterDeps {
     store: Pick<ProcessStore, 'getProcess'> & Parameters<typeof emitDeliveryEvents>[0];
     delivery: Pick<ProcessMessageDeliveryService, 'deliverOnce' | 'deliverNoticeOnce'>;
     /** Starts a buffered message when the parent chat is idle. */
     recoverPendingMessages?: (workspaceId: string, processId: string) => Promise<void>;
+    /** Live batching settings; without it every result is its own turn. */
+    batching?: () => ThreadResultBatching;
+    /** The parent chat's active (running or queued) queue task, if any. */
+    activeTask?: (processId: string) => { status: string; relayRequestId?: string } | undefined;
+    now?: () => number;
 }
 
-export function createThreadRunReporter(deps: ThreadRunReporterDeps): (report: ThreadRunReport) => Promise<ThreadRunReportOutcome> {
+/**
+ * Hands each finished thread run to the chat that started it. `endPass` runs
+ * after every report pass with the parents that still have running threads,
+ * and posts the batches that are ready.
+ */
+export interface ThreadRunReporter {
+    (report: ThreadRunReport): Promise<ThreadRunReportOutcome>;
+    endPass(runningParents: ReadonlySet<string>): Promise<void>;
+}
+
+/** Key of a parent chat in `endPass`'s running set. */
+export function threadParentKey(projectId: string, parentProcessId: string): string {
+    return `${projectId}\u0000${parentProcessId}`;
+}
+
+interface HeldResult { receipt: string; result: ThreadResultReport; at: number }
+interface HeldBatch { projectId: string; parentProcessId: string; items: Map<string, HeldResult>; firstAt: number; lastAt: number }
+
+/** The receipt of several results posted together: stable for the same set. */
+export function threadBatchReceipt(receipts: string[]): string {
+    const digest = createHash('sha256').update(JSON.stringify([...receipts].sort())).digest('hex');
+    return `${THREAD_RESULT_RECEIPT_PREFIX}${digest}`;
+}
+
+/** One message for several results: the plural rules, then one JSON object listing them. */
+export function threadResultsContent(items: Array<{ receipt: string; result: ThreadResultReport }>): string {
+    const titles = items.map(item => item.result.title);
+    const batch: ThreadResultBatch = {
+        title: titles.length > 2 ? `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)}` : titles.join(' and '),
+        summary: items.map(({ result }) => `${result.title}: ${OUTCOME_WORDS[result.outcome]}`).join('\n'),
+        results: items.map(({ receipt, result }) => ({ ...result, receipt })),
+    };
+    return `${THREAD_RESULTS_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify(batch)}`;
+}
+
+function isThreadResultTask(task: { relayRequestId?: string } | undefined): boolean {
+    return isThreadResultReceipt(task?.relayRequestId);
+}
+
+/** The user typed in the chat within `quietMs` (relayed and server turns don't count). */
+function userActive(parent: AIProcess, now: number, quietMs: number): boolean {
+    const turns = parent.conversationTurns ?? [];
+    for (let i = turns.length - 1; i >= 0; i--) {
+        const turn = turns[i];
+        if (turn.role !== 'user' || turn.turnSource || turn.relayRequestId) continue;
+        return now - new Date(turn.timestamp).getTime() < quietMs;
+    }
+    return false;
+}
+
+/** True when a result's receipt is already in the chat (alone, steered, queued or inside a batch). */
+function alreadyDelivered(parent: AIProcess, receipt: string): boolean {
+    const seen = (message: { relayRequestId?: string; content?: string }) =>
+        message.relayRequestId === receipt || !!message.content?.includes(receipt);
+    return (parent.conversationTurns ?? []).some(turn => turn.role === 'user' && seen(turn))
+        || (parent.pendingMessages ?? []).some(seen);
+}
+
+export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunReporter {
+    const now = deps.now ?? Date.now;
+    const held = new Map<string, HeldBatch>();
+    /** Receipts posted inside a batch, until their next report marks them reported. */
+    const posted = new Set<string>();
+
     const notice = async (report: ThreadRunReport, result: ThreadResultReport, receiptId: string): Promise<ThreadRunReportOutcome> => {
         const state = await deps.delivery.deliverNoticeOnce(report.projectId, report.parentProcessId, `${receiptId}-notice`,
             threadResultNotice(result));
         return state === 'delivered' ? { state: 'reported' } : { state: 'wait', reason: 'The chat is busy; the notice waits until it is idle.' };
     };
-    return async report => {
+
+    const deliver = async (projectId: string, parentProcessId: string, receiptId: string, content: string, steer: boolean) => {
+        const delivered = await deps.delivery.deliverOnce(projectId, parentProcessId, receiptId,
+            { content, displayContent: content, ...(steer ? { steer: true } : {}) });
+        emitDeliveryEvents(deps.store, parentProcessId, delivered.events);
+        if (delivered.path === 'buffered') await deps.recoverPendingMessages?.(projectId, parentProcessId);
+    };
+
+    const flush = async (batch: HeldBatch): Promise<void> => {
+        const items = [...batch.items.values()];
+        held.delete(threadParentKey(batch.projectId, batch.parentProcessId));
+        const steer = isThreadResultTask(deps.activeTask?.(batch.parentProcessId));
+        try {
+            if (items.length === 1) {
+                await deliver(batch.projectId, batch.parentProcessId, items[0].receipt, threadResultContent(items[0].result), steer);
+            } else {
+                await deliver(batch.projectId, batch.parentProcessId, threadBatchReceipt(items.map(item => item.receipt)),
+                    threadResultsContent(items), steer);
+            }
+            for (const item of items) posted.add(item.receipt);
+        } catch (error) {
+            // Not posted: the next report pass offers these runs again.
+            if (!(error instanceof ReviewDeliveryRejectedError)) throw error;
+        }
+    };
+
+    const ready = async (batch: HeldBatch, othersRunning: boolean, settings: ThreadResultBatching): Promise<boolean> => {
+        const at = now();
+        // Needs the user: never held behind other threads.
+        if ([...batch.items.values()].some(item => item.result.outcome === 'failed' || item.result.outcome === 'waiting')) return true;
+        if (at - batch.firstAt >= settings.maxWaitMs) return true;
+        const parent = await deps.store.getProcess(batch.parentProcessId, batch.projectId);
+        if (!parent) return true; // Delivery reports the problem.
+        const task = deps.activeTask?.(batch.parentProcessId);
+        if (task && !isThreadResultTask(task)) return false; // Answering the user: don't interrupt.
+        if (userActive(parent, at, settings.quietMs)) return false;
+        return !othersRunning || at - batch.lastAt >= settings.windowMs;
+    };
+
+    const reporter = (async (report: ThreadRunReport): Promise<ThreadRunReportOutcome> => {
         const parent = await deps.store.getProcess(report.parentProcessId, report.projectId);
         // The parent must still be the same chat in the same project: results never cross projects.
         if (!parent || parent.id !== report.parentProcessId || parent.archived
@@ -116,17 +250,37 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): (report: T
         const receiptId = threadRunReceipt(report);
         try {
             if (report.outcome === 'cancelled') return await notice(report, result, receiptId);
-            const content = threadResultContent(result);
-            const delivered = await deps.delivery.deliverOnce(report.projectId, report.parentProcessId, receiptId,
-                { content, displayContent: content });
-            emitDeliveryEvents(deps.store, report.parentProcessId, delivered.events);
-            if (delivered.path === 'buffered') await deps.recoverPendingMessages?.(report.projectId, report.parentProcessId);
-            return { state: 'reported' };
+            const settings = deps.batching?.();
+            if (posted.delete(receiptId) || (settings?.enabled && alreadyDelivered(parent, receiptId))) return { state: 'reported' };
+            // A stopped parent is never resumed by a result: show it instead.
+            if (parent.status === 'cancelled' || parent.status === 'cancelling') throw new ReviewParentStoppedError('Review parent has been stopped');
+            const task = deps.activeTask?.(report.parentProcessId);
+            if (!settings?.enabled || isThreadResultTask(task)) {
+                // Already replying about thread results: this one joins that reply.
+                await deliver(report.projectId, report.parentProcessId, receiptId, threadResultContent(result), !!settings?.enabled);
+                return { state: 'reported' };
+            }
+            const key = threadParentKey(report.projectId, report.parentProcessId);
+            const at = now();
+            const batch = held.get(key) ?? { projectId: report.projectId, parentProcessId: report.parentProcessId, items: new Map(), firstAt: at, lastAt: at };
+            if (!batch.items.has(receiptId)) {
+                batch.items.set(receiptId, { receipt: receiptId, result, at });
+                batch.lastAt = at;
+            }
+            held.set(key, batch);
+            return { state: 'wait', reason: 'Held to post with other thread results.' };
         } catch (error) {
             if (!(error instanceof ReviewDeliveryRejectedError)) throw error;
-            // A stopped parent is never resumed by a result: show it instead.
             if (error instanceof ReviewParentStoppedError) return notice(report, result, receiptId);
             return { state: 'failed', reason: error.message };
         }
+    }) as ThreadRunReporter;
+
+    reporter.endPass = async runningParents => {
+        const settings = deps.batching?.() ?? DEFAULT_THREAD_RESULT_BATCHING;
+        for (const [key, batch] of [...held]) {
+            if (!settings.enabled || await ready(batch, runningParents.has(key), settings)) await flush(batch);
+        }
     };
+    return reporter;
 }

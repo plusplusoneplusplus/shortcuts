@@ -24,6 +24,7 @@ import { computeReplyPreview, type AIProcess, type ProcessStore } from '@plusplu
 import {
     SandboxError,
     SandboxManager,
+    clonePath,
     parseSandboxRepoUrl,
     repoKey,
     type GitCredentialSource,
@@ -40,6 +41,8 @@ import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestR
 import { environmentRepoKey, type EnvironmentStore } from '../environments/environment-store';
 import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
 import { threadRunSummary } from './thread-final-reply';
+import { CanvasStore } from '../canvas/canvas-store';
+import { artifactKindOf } from '../artifacts/artifact-types';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
@@ -132,6 +135,7 @@ export class SandboxService {
     private readonly firstChatWaits = new Map<string, Promise<void>>();
     /** processId -> the latest finished run's preview, keyed by that run's end. */
     private readonly finalPreviews = new Map<string, { stamp: string; preview: string | undefined }>();
+    private canvases?: CanvasStore;
 
     constructor(private readonly options: SandboxServiceOptions) {
         this.now = options.now ?? (() => new Date().toISOString());
@@ -469,13 +473,22 @@ export class SandboxService {
 
     /**
      * What closing the sandbox would cut short (see {@link SandboxCloseCheck}),
-     * for the dashboard's confirmation. A parked sandbox has nothing left to lose.
+     * for the dashboard's confirmation. A parked sandbox reports the commits only
+     * its kept branch has, which removing it would lose.
      */
     async closeCheck(id: string): Promise<SandboxCloseCheck> {
         const record = this.manager.get(id);
         this.assertEnabled(record);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         const check: SandboxCloseCheck = { running: [], waiting: [], repos: [] };
+        if (record.status === 'parked') {
+            for (const repo of record.repos) {
+                if (repo.readOnly) {continue;}
+                const unpushedCommits = await this.unpushedCommits(repo, clonePath(path.dirname(record.rootPath), repo.url), record.branch);
+                if (unpushedCommits > 0) {check.repos.push({ name: repo.name, uncommitted: false, unpushedCommits });}
+            }
+            return check;
+        }
         if (record.status !== 'ready') {return check;}
         const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
         for (const proc of processes.filter(p => !isSupersededRun(p))) {
@@ -496,10 +509,10 @@ export class SandboxService {
     }
 
     /** Commits on the sandbox branch that no remote branch has (not pushed, so in no PR). */
-    private async unpushedCommits(repo: SandboxRepo): Promise<number> {
+    private async unpushedCommits(repo: SandboxRepo, cwd = repo.path, ref = 'HEAD'): Promise<number> {
         if (!repo.baseSha) {return 0;}
         try {
-            const count = (await this.manager.git(['rev-list', '--count', `${repo.baseSha}..HEAD`, '--not', '--remotes'], repo.path)).trim();
+            const count = (await this.manager.git(['rev-list', '--count', `${repo.baseSha}..${ref}`, '--not', '--remotes'], cwd)).trim();
             return Number(count) || 0;
         } catch {
             return 0;
@@ -870,7 +883,30 @@ export class SandboxService {
         const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
             .catch(() => []);
         const chats = await this.withStatusLines(record.workspaceId, processes.map(proc => toSandboxChat(proc)));
-        return { ...record, chats };
+        return { ...record, chats: this.withArtifacts(record.workspaceId, chats) };
+    }
+
+    /** Adds the artifacts each chat saved (newest first), for its thread row's outputs. */
+    private withArtifacts(workspaceId: string, chats: SandboxChat[]): SandboxChat[] {
+        if (chats.length === 0) {return chats;}
+        let descriptors;
+        try {
+            descriptors = (this.canvases ??= new CanvasStore(this.options.dataDir)).listArtifacts(workspaceId);
+        } catch {
+            return chats;
+        }
+        const byChat = new Map<string, NonNullable<SandboxChat['artifacts']>>();
+        for (const descriptor of descriptors) {
+            const kind = artifactKindOf(descriptor);
+            if (!kind || !descriptor.processId) {continue;}
+            const list = byChat.get(descriptor.processId) ?? [];
+            list.push({ id: descriptor.id, title: descriptor.title, kind });
+            byChat.set(descriptor.processId, list);
+        }
+        return byChat.size === 0 ? chats : chats.map(chat => {
+            const artifacts = byChat.get(chat.processId);
+            return artifacts ? { ...chat, artifacts } : chat;
+        });
     }
 }
 

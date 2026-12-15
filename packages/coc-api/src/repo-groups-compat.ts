@@ -34,7 +34,7 @@ export interface RepoGroupModelChoiceJson {
 }
 
 export interface RepoGroupSandboxSetupJson { command?: string; copy?: string[] }
-export interface RepoGroupThreadMarkJson { resolved: boolean; at: string }
+export interface RepoGroupThreadMarkJson { resolved: boolean; at: string; remindAt?: string }
 
 export interface RepoGroupDetailsJson {
     id: string;
@@ -54,6 +54,10 @@ export interface RepoGroupDetailsJson {
     usageLimitAutoRetry?: boolean;
     memberChatsInRepos?: boolean;
     environmentId?: string;
+    /** When the project was paused; absent = running. */
+    pausedAt?: string;
+    /** Chats the pause stopped mid-turn. */
+    pausedChatIds?: string[];
 }
 
 export interface RepoGroupCreateJson {
@@ -144,7 +148,7 @@ export function repoGroupDetailsJson(p: Project): RepoGroupDetailsJson {
         ...(p.environmentId ? { runOn: { serverId: p.environmentId } } : {}),
         ...(p.projectChatId ? { orchestratorProcessId: p.projectChatId } : {}),
         ...(p.adoptedAt ? { adoptedAt: iso(p.adoptedAt) } : {}),
-        ...(marks.length ? { threadMarks: Object.fromEntries(marks.map(([id, m]) => [id, { resolved: m.resolved, at: iso(m.markedAt) ?? '' }])) } : {}),
+        ...(marks.length ? { threadMarks: Object.fromEntries(marks.map(([id, m]) => [id, { resolved: m.resolved, at: iso(m.markedAt) ?? '', ...(m.remindAt ? { remindAt: iso(m.remindAt) } : {}) }])) } : {}),
         ...(setups.length ? { sandboxSetup: Object.fromEntries(setups.map(([id, s]) => [id, { ...(s.command ? { command: s.command } : {}), ...(s.copy.length ? { copy: s.copy } : {}) }])) } : {}),
         ...(p.icon ? { projectIcon: p.icon } : {}),
         ...(p.color ? { projectColor: p.color } : {}),
@@ -155,6 +159,8 @@ export function repoGroupDetailsJson(p: Project): RepoGroupDetailsJson {
         ...(p.usageLimitAutoRetry !== undefined ? { usageLimitAutoRetry: p.usageLimitAutoRetry } : {}),
         ...(p.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
         ...(p.savedEnvironmentId ? { environmentId: p.savedEnvironmentId } : {}),
+        ...(p.pausedAt ? { pausedAt: iso(p.pausedAt) } : {}),
+        ...(p.pausedChatIds.length ? { pausedChatIds: p.pausedChatIds } : {}),
     };
 }
 
@@ -231,12 +237,14 @@ export function createRepoGroupsFacade(rpc: Client<typeof ProjectService>) {
         },
 
         /** Stamp the project's adoptedAt (once), or resolve / reopen one thread. */
-        async updateThreads(groupId: string, body: { adopt: true } | { threadId: string; resolved: boolean }): Promise<Pick<RepoGroupDetailsJson, 'adoptedAt' | 'threadMarks'>> {
+        async updateThreads(groupId: string, body: { adopt: true } | { threadId: string; resolved: boolean; remindAt?: string }): Promise<Pick<RepoGroupDetailsJson, 'adoptedAt' | 'threadMarks'>> {
             const project = create(ProjectSchema, { id: groupId });
             const paths: string[] = [];
             if ('threadId' in body) {
                 paths.push('thread_marks');
-                project.threadMarks = { [body.threadId]: create(ThreadMarkSchema, { resolved: body.resolved }) };
+                project.threadMarks = { [body.threadId]: create(ThreadMarkSchema, {
+                    resolved: body.resolved, ...(body.remindAt ? { remindAt: timestampFromDate(new Date(body.remindAt)) } : {}),
+                }) };
             } else {
                 paths.push('adopted_at');
             }

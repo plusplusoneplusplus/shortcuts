@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import * as http from 'http';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import type { Route } from '../../../src/server/types';
-import { createRouter } from '../../../src/server/shared/router';
-import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
+import type { WorkItemOps } from '../../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from '../helpers/work-item-ops-request';
+import { createWorkItemCrudOps } from '../../../src/server/work-items/work-item-crud-ops';
 import { SqliteWorkItemStore } from '../../../src/server/work-items/work-item-store';
 import type { WorkItem } from '../../../src/server/work-items/types';
 import {
@@ -140,8 +139,7 @@ function makeWorkItem(overrides: Partial<WorkItem>): WorkItem {
 
 let tmpDir: string;
 let store: SqliteWorkItemStore;
-let server: http.Server | undefined;
-let baseUrl: string;
+let ops: Partial<WorkItemOps> | undefined;
 
 async function configureAzureBoards(): Promise<void> {
     await writeProvidersConfig({
@@ -158,10 +156,9 @@ async function configureAzureBoards(): Promise<void> {
     });
 }
 
-function makeServer(transport: FakeAzureBoardsTransport, getSyncEnabled: () => boolean = () => true): http.Server {
-    const routes: Route[] = [];
-    registerWorkItemRoutes({
-        routes,
+function makeOps(transport: FakeAzureBoardsTransport, getSyncEnabled: () => boolean = () => true): Partial<WorkItemOps> {
+    const ops: Partial<WorkItemOps> = {};
+    Object.assign(ops, createWorkItemCrudOps({
         workItemStore: store,
         processStore: {
             getWorkspaces: async () => [{
@@ -179,54 +176,17 @@ function makeServer(transport: FakeAzureBoardsTransport, getSyncEnabled: () => b
             resolveAccessToken: async () => 'azure-cli-access-token',
         }),
         azureBoardsTransport: transport,
-    });
-    return http.createServer(createRouter({ routes, spaHtml: '' }));
+    }));
+    return ops;
 }
 
-async function startServer(transport: FakeAzureBoardsTransport, getSyncEnabled?: () => boolean): Promise<void> {
-    server = makeServer(transport, getSyncEnabled);
-    await new Promise<void>((resolve, reject) => {
-        server!.on('error', reject);
-        server!.listen(0, '127.0.0.1', () => {
-            const addr = server!.address() as any;
-            baseUrl = `http://127.0.0.1:${addr.port}`;
-            resolve();
-        });
-    });
+async function useOps(transport: FakeAzureBoardsTransport, getSyncEnabled?: () => boolean): Promise<void> {
+    ops = makeOps(transport, getSyncEnabled);
 }
 
-async function stopServer(): Promise<void> {
-    if (!server) return;
-    await new Promise<void>(resolve => server!.close(() => resolve()));
-    server = undefined;
-}
 
 async function request(method: string, urlPath: string, body?: unknown): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const payload = body === undefined ? undefined : JSON.stringify(body);
-        const urlObj = new URL(urlPath, baseUrl);
-        const req = http.request({
-            hostname: urlObj.hostname,
-            port: urlObj.port,
-            path: urlObj.pathname + urlObj.search,
-            method,
-            headers: payload
-                ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }
-                : {},
-        }, res => {
-            const chunks: Buffer[] = [];
-            res.on('data', (chunk: Buffer) => chunks.push(chunk));
-            res.on('end', () => {
-                const raw = Buffer.concat(chunks).toString('utf-8');
-                let parsed: any = raw;
-                try { parsed = raw ? JSON.parse(raw) : undefined; } catch { /* keep raw */ }
-                resolve({ status: res.statusCode!, body: parsed });
-            });
-        });
-        req.on('error', reject);
-        if (payload) req.write(payload);
-        req.end();
-    });
+    return callWorkItemOp(ops!, method, urlPath, body);
 }
 
 beforeEach(async () => {
@@ -236,7 +196,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-    await stopServer();
     await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
@@ -268,7 +227,7 @@ describe('Azure Boards-backed work item edits', () => {
             },
         }));
         const transport = new FakeAzureBoardsTransport();
-        await startServer(transport);
+        await useOps(transport);
 
         const res = await request('POST', `/api/workspaces/${REPO_ID}/work-items`, {
             title: 'New Azure Feature',
@@ -344,7 +303,7 @@ describe('Azure Boards-backed work item edits', () => {
         transport.set([
             { id: 102, revision: 3, title: 'PBI', state: 'New', workItemType: 'Product Backlog Item', updatedAt: NOW, url: htmlUrl(102), relations: [{ rel: 'System.LinkTypes.Hierarchy-Reverse', url: relationUrl(101) }] },
         ]);
-        await startServer(transport);
+        await useOps(transport);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/pbi-1`, {
             title: 'Updated PBI',
@@ -404,7 +363,7 @@ describe('Azure Boards-backed work item edits', () => {
         const transport = new FakeAzureBoardsTransport();
         transport.set([{ id: 100, revision: 1, title: 'Azure Epic', state: 'Active', workItemType: 'Epic', updatedAt: NOW, url: htmlUrl(100) }]);
         transport.failNextUpdate = new Error('remote validation rejected the patch');
-        await startServer(transport);
+        await useOps(transport);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             title: 'Local title that should not persist',
@@ -432,7 +391,7 @@ describe('Azure Boards-backed work item edits', () => {
         }));
         const transport = new FakeAzureBoardsTransport();
         transport.set([{ id: 100, revision: 1, title: 'Azure Epic', state: 'Active', workItemType: 'Epic', updatedAt: NOW, url: htmlUrl(100) }]);
-        await startServer(transport, () => false);
+        await useOps(transport, () => false);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             title: 'Local-only while sync disabled',
@@ -473,7 +432,7 @@ describe('Azure Boards-backed work item edits', () => {
             updatedAt: NOW,
             url: htmlUrl(100),
         }]);
-        await startServer(transport);
+        await useOps(transport);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             title: 'Stale local title',
@@ -532,7 +491,7 @@ describe('Azure Boards-backed work item edits', () => {
             updatedAt: NOW,
             url: htmlUrl(100),
         }]);
-        await startServer(transport);
+        await useOps(transport);
 
         const res = await request('PATCH', `/api/workspaces/${REPO_ID}/work-items/epic-1`, {
             title: 'Resolved local title',

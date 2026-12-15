@@ -18,6 +18,13 @@ describe('visiblePromptText', () => {
         expect(visiblePromptText(text)).toBe('Fix the build');
     });
 
+    it('drops the ask_user resume instructions and keeps the answers', () => {
+        const text = '<coc-ask-user-resume>\nYour earlier turn ended.\n</coc-ask-user-resume>\n\n1. Question: "Which DB?"\n   Answer: postgres';
+        expect(visiblePromptText(text)).toBe('1. Question: "Which DB?"\n   Answer: postgres');
+        expect(buildPromptPreview(text)).toBe('1. Question: "Which DB?"\n   Answer: postgres');
+        expect(visiblePromptText('Why is <coc-ask-user-resume>x</coc-ask-user-resume> here?')).toBe('Why is <coc-ask-user-resume>x</coc-ask-user-resume> here?');
+    });
+
     it('returns empty for a preview cut inside a block', () => {
         // promptPreview is cut at 80 characters, before the closing tag.
         const cut = `${STYLE_BLOCK}\n\nFix the build`.substring(0, 77) + '...';

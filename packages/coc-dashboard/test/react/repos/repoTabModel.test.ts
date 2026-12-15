@@ -41,12 +41,8 @@ describe('getRepoQueueAccessibleLabel', () => {
 });
 
 describe('getRepoDisplayName', () => {
-    it('prefixes the agent name for container repos', () => {
-        expect(getRepoDisplayName({ name: 'repo', agentName: 'dev2' })).toBe('dev2:repo');
-    });
-    it('returns the bare name without an agent', () => {
+    it('returns the bare name', () => {
         expect(getRepoDisplayName({ name: 'repo' })).toBe('repo');
-        expect(getRepoDisplayName({ name: 'repo', agentName: '' })).toBe('repo');
     });
 });
 

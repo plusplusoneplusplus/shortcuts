@@ -12,8 +12,8 @@ import { create, type JsonObject } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { Client } from '@connectrpc/connect';
 import {
-    ChatListDetailSchema, ChatView,
-    type Chat, type ChatListDetail, type ChatService,
+    ChatCompactionSchema, ChatListDetailSchema, ChatView,
+    type Chat, type ChatCompaction, type ChatListDetail, type ChatService,
 } from './gen/coc/v1/chat_pb';
 import { MessageView } from './gen/coc/v1/turn_pb';
 import { tokenUsageFromProto, tokenUsageToProto, turnFromProto, type TurnJson } from './turns';
@@ -72,6 +72,16 @@ export interface ChatDetailOptions {
  * summaries-index entry. Index-only fields (activity, previews, compaction,
  * resolution) come from the entry or, for a process, from its metadata.
  */
+/** A process's `metadata.compaction` record (the latest /compact run) as a ChatCompaction. */
+export function chatCompactionToProto(compaction: Rec | undefined): ChatCompaction | undefined {
+    if (!compaction) {return undefined;}
+    return create(ChatCompactionSchema, {
+        state: str(compaction.state), taskId: str(compaction.taskId), priorStatus: str(compaction.priorStatus),
+        startedAt: ts(compaction.startedAt), completedAt: ts(compaction.completedAt), customInstructions: str(compaction.customInstructions),
+        messagesRemoved: num(compaction.messagesRemoved), tokensRemoved: num(compaction.tokensRemoved), error: str(compaction.error), summary: str(compaction.summary),
+    });
+}
+
 export function chatDetailToProto(record: Rec, options: ChatDetailOptions = {}): ChatListDetail {
     const meta = obj(record.metadata) ?? {};
     const bot = obj(record.botControl);
@@ -99,11 +109,7 @@ export function chatDetailToProto(record: Rec, options: ChatDetailOptions = {}):
         activityAt: ts(record.activityAt),
         lastReplyPreview: str(record.lastReplyPreview),
         liveStatus: str(record.liveStatus) || str(meta.liveStatus),
-        compaction: compaction ? {
-            state: str(compaction.state), taskId: str(compaction.taskId), priorStatus: str(compaction.priorStatus),
-            startedAt: ts(compaction.startedAt), completedAt: ts(compaction.completedAt), customInstructions: str(compaction.customInstructions),
-            messagesRemoved: num(compaction.messagesRemoved), tokensRemoved: num(compaction.tokensRemoved), error: str(compaction.error), summary: str(compaction.summary),
-        } : undefined,
+        compaction: chatCompactionToProto(compaction),
         resolution: resolution ? { resolved: resolution.resolved === true, at: ts(resolution.at) } : undefined,
         pendingQuestionCount: pendingAsk ?? 0,
         workspaceId: str(record.workspaceId) || str(meta.workspaceId),

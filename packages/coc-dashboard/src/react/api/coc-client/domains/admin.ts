@@ -1,8 +1,6 @@
 import type {
   AdminImportMode,
-  AdminImportPreviewResponse,
   AdminImportResponse,
-  AdminTokenResponse,
 } from '@plusplusoneplusplus/coc-shared/coc';
 import type { CocRequestOptions, NormalizedCocClientOptions, QueryPrimitive, RequestAdapter } from '../types';
 import { buildApiUrl } from '../url';
@@ -18,21 +16,10 @@ export class AdminClient {
     return this.fetchRaw('/admin/export', { method: 'GET', signal: options?.signal });
   }
 
-  previewImport(payload: unknown): Promise<AdminImportPreviewResponse> {
-    return this.transport.request<AdminImportPreviewResponse>('/admin/import/preview', {
-      method: 'POST',
-      body: payload,
-    });
-  }
-
-  getImportToken(): Promise<AdminTokenResponse> {
-    return this.transport.request<AdminTokenResponse>('/admin/import-token');
-  }
-
-  importData(payload: unknown, options: { token: string; mode: AdminImportMode }): Promise<AdminImportResponse> {
+  importData(payload: unknown, options: { mode: AdminImportMode }): Promise<AdminImportResponse> {
     return this.transport.request<AdminImportResponse>('/admin/import', {
       method: 'POST',
-      query: { confirm: options.token, mode: options.mode },
+      query: { mode: options.mode },
       body: payload,
     });
   }

@@ -39,7 +39,8 @@ import { normalizeToolForDisplay } from './tool-calls/toolNormalization';
 import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import { WhisperCollapsedGroup } from './tool-calls/WhisperCollapsedGroup';
 import { RelayRow } from './RelayRow';
-import { isRelayToolName, relayItemFromToolCall, relayItemFromTurn, type RelayItem } from './relayMessages';
+import { isRelayToolName, relayItemFromToolCall, relayItemsFromTurn, type RelayItem } from './relayMessages';
+import { ThreadBatchRow } from './ThreadBatchRow';
 import { dispatchOpenWhisperDiff } from '../whisper-diff/whisperDiffEvent';
 import { detectCommitsByToolCallId, type DetectedCommit } from './commitDetection';
 import { CommitStrip } from './CommitStrip';
@@ -95,6 +96,8 @@ function escapeAttr(value: string): string {
 
 interface ConversationTurnBubbleProps {
     turn: ClientConversationTurn;
+    /** Thread results that steered into the reply this thread result turn started (counted in its chip). */
+    steeredResults?: RelayItem[];
     /** Full canonical response when this bubble displays one steering section. */
     logicalTurn?: ClientConversationTurn;
     /** Queue task ID — when provided, enables lazy image fetching for turns with imagesCount */
@@ -1393,8 +1396,13 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
 export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
     // A message another chat posted here (or a thread's result handed back) is
     // not something the user typed: one quiet "From …" row, not a user bubble.
-    const relay = relayItemFromTurn(props.turn);
-    if (relay) return <RelayRow items={[relay]} wsId={props.wsId} />;
+    // Several thread results posted together get one "Results from N threads" row.
+    const relays = relayItemsFromTurn(props.turn);
+    const steered = props.steeredResults ?? [];
+    if (relays.length > 1 || (relays.length === 1 && steered.length)) {
+        return <ThreadBatchRow items={relays} chipItems={[...relays, ...steered]} wsId={props.wsId} />;
+    }
+    if (relays.length === 1) return <RelayRow items={relays} wsId={props.wsId} />;
     return <TurnBubble {...props} />;
 }
 
@@ -2273,6 +2281,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             chatStyle={injectedBlocks.chatStyle}
                             selectedSkills={injectedBlocks.selectedSkills}
                             skillNames={injectedBlocks.selectedSkillNames}
+                            askUserResume={injectedBlocks.askUserResume}
                         />
                     )}
                     {isUser && turn.repoGroupContext && (

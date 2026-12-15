@@ -27,7 +27,6 @@ export function sideNoteRestOverRpc(options: SideNoteOpsOptions): SideNoteRestRe
         registerChatService(router, {
             dataDir: options.dataDir,
             store: options.store ?? ({} as ProcessStore),
-            getLocalBaseUrl: () => 'http://127.0.0.1:1',
             searchWarmupMs: -1,
             sideNotes: createSideNoteOps(options),
         });

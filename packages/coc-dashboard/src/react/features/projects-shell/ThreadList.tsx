@@ -4,6 +4,8 @@
  * sort by last update or creation), groups of thread rows, a ⋯ menu on each
  * row (open in a new window, rename, mark read or unread, pin, resolve,
  * archive), a state dot and a blue dot on threads with an unread result.
+ * When a thread changes state its row slides to its new group, its dot
+ * pings and the row flashes (threadRowMotion; none under reduced motion).
  */
 
 import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
@@ -13,6 +15,7 @@ import { ThreadStageDot } from './ThreadStateDot';
 import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type ThreadHostState } from './threadConnection';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
+import { useThreadRowMotion } from './threadRowMotion';
 import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
 import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { useReposOptional } from '../../contexts/ReposContext';
@@ -36,11 +39,13 @@ export interface ThreadItem {
     /** Pull requests bound to a local chat, by repo workspace and number (shown only; they don't move the row's group). */
     boundPrs?: Array<{ workspaceId: string; number: string }>;
     /** Artifacts the thread saved, newest first: a count chip on the row that lists them. */
-    artifacts?: Array<{ id: string; title: string }>;
+    artifacts?: ThreadArtifact[];
     /** The thread's last Resolve / Reopen. */
     resolution?: ThreadResolution;
     /** Shown under Resolved (see {@link isThreadResolved}). */
     resolved?: boolean;
+    /** Set aside until this time: the row sits under "Reminder set" (see {@link activeReminder}). */
+    remindAt?: string;
     /** A finished local chat whose last result has not been read; undefined when read state does not apply. */
     unread?: boolean;
     /** Where the thread runs: an icon beside the time, the machine in its tip. */
@@ -133,7 +138,10 @@ function useLivePullRequestStates(items: ThreadItem[]): ThreadItem[] {
     });
 }
 
-/** The overview's stages, top to bottom. Resolved starts collapsed. */
+/** The group a set-aside thread sits in until its reminder is due. */
+export const REMINDER_GROUP = 'Reminder set';
+
+/** The overview's stages, top to bottom. Reminder set and Resolved start collapsed. */
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
     { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
     { label: 'Failed', matches: i => !i.resolved && i.state === 'failed' },
@@ -141,6 +149,7 @@ export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches:
     { label: 'Working', matches: i => (i.state === 'working' || i.state === 'queued') && !isStalledByOfflineHost(i) },
     { label: 'Offline', matches: isStalledByOfflineHost },
     { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !hasPullRequestsToReview(i.pullRequests) },
+    { label: REMINDER_GROUP, collapsed: true, matches: i => !!i.remindAt },
     { label: 'Resolved', collapsed: true, matches: i => i.state === 'cancelled' || !!i.resolved },
 ];
 
@@ -178,7 +187,16 @@ export function groupThreads(items: readonly ThreadItem[], query: string, view: 
     let groups: ThreadGroup[];
     if (view.groupBy === 'none') groups = [{ label: '', collapsed: false, items: sorted }];
     else if (view.groupBy === 'date') groups = DATE_GROUPS.map(label => ({ label, collapsed: false, items: sorted.filter(i => dateGroup(at(i), now) === label) }));
-    else groups = THREAD_GROUPS.map(g => ({ label: g.label, collapsed: g.collapsed === true, items: sorted.filter(g.matches) }));
+    else {
+        // A set-aside thread shows only under Reminder set, soonest first.
+        const due = (i: ThreadItem) => Date.parse(i.remindAt ?? '') || 0;
+        groups = THREAD_GROUPS.map(g => ({
+            label: g.label, collapsed: g.collapsed === true,
+            items: g.label === REMINDER_GROUP
+                ? sorted.filter(g.matches).sort((a, b) => due(a) - due(b))
+                : sorted.filter(i => !i.remindAt && g.matches(i)),
+        }));
+    }
     return groups.filter(g => g.items.length > 0);
 }
 
@@ -198,7 +216,26 @@ export interface ThreadActions {
     /** Mark a finished local chat read or unread. */
     onMarkRead?: (id: string, read: boolean) => void;
     /** Open an artifact shown on a row. */
-    onOpenArtifact?: (id: string, title: string) => void;
+    onOpenArtifact?: (artifact: ThreadArtifact) => void;
+    /** Set the thread aside for `days` (0 cancels its reminder). */
+    onRemind?: (id: string, days: number) => void;
+}
+
+/** The "Remind me" choices on a row's ⋯ menu, in days. */
+export const REMINDER_CHOICES: ReadonlyArray<{ id: string; label: string; days: number }> = [
+    { id: 'remind-1', label: 'Remind me tomorrow', days: 1 },
+    { id: 'remind-3', label: 'Remind me in 3 days', days: 3 },
+    { id: 'remind-7', label: 'Remind me next week', days: 7 },
+];
+
+/** "Fri", or "Dec 22" when it is more than a week out: when a reminder comes due. */
+export function reminderLabel(iso: string, now = Date.now()): string {
+    const t = Date.parse(iso);
+    if (!Number.isFinite(t)) return '';
+    const d = new Date(t);
+    return t - now < 6 * 86_400_000
+        ? d.toLocaleDateString(undefined, { weekday: 'short' })
+        : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 /** Sandbox threads live on another server: only Resolve / Reopen applies to them. */
@@ -220,6 +257,10 @@ export function threadMenuItems(item: ThreadItem, actions: Omit<ThreadActions, '
     if (local && actions.onMarkRead && item.unread !== undefined) items.push({ id: 'read', label: item.unread ? 'Mark as read' : 'Mark as unread', key: 'u' });
     if (local && pinned !== null) items.push({ id: 'pin', label: pinned ? 'Unpin' : 'Pin', key: 'p' });
     if (actions.onMark && canResolve(item)) items.push({ id: 'resolve', label: item.resolved ? 'Reopen' : 'Resolve', key: 'e' });
+    if (actions.onRemind && !item.resolved) {
+        if (item.remindAt) items.push({ id: 'remind-0', label: 'Cancel reminder', separatorBefore: true });
+        else REMINDER_CHOICES.forEach((c, i) => items.push({ id: c.id, label: c.label, ...(i === 0 ? { separatorBefore: true } : {}) }));
+    }
     if (local && actions.onArchive) items.push({ id: 'archive', label: 'Archive', key: 'a', separatorBefore: true });
     return items;
 }
@@ -309,6 +350,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
     });
     const pins = useContext(ProjectPinsContext);
     const groups = groupThreads(items, query, view);
+    const motion = useThreadRowMotion(items);
 
     const changeView = (next: ThreadViewOptions) => { setView(next); writeThreadView(next); };
     const toggleGroup = (label: string) => setCollapsed(prev => {
@@ -323,6 +365,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
         else if (id === 'pin') pins?.togglePin(pinKey({ kind: 'chat', taskId: item.id }));
         else if (id === 'resolve') actions.onMark?.(item.id, !item.resolved);
         else if (id === 'archive') actions.onArchive?.([item.id]);
+        else if (id.startsWith('remind-')) actions.onRemind?.(item.id, Number(id.slice('remind-'.length)));
     };
 
     return (
@@ -333,14 +376,14 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                     className="min-w-0 flex-1 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                 <ViewOptionsButton view={view} onChange={changeView} />
             </div>
-            <div className={'min-h-0 flex-1 overflow-y-auto px-2 pb-2'} data-testid="projects-panel-threads">
+            <div className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="projects-panel-threads">
                 {groups.length === 0 && (
                     <div className="px-2 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{query ? 'No threads match.' : 'No threads yet.'}</div>
                 )}
                 {groups.map(group => (
                     <div key={group.label || 'all'} data-testid="projects-panel-group">
                         {group.label && (
-                            <button type="button" onClick={() => toggleGroup(group.label)} aria-expanded={!collapsed.has(group.label)}
+                            <button type="button" ref={motion.ref('header', group.label)} onClick={() => toggleGroup(group.label)} aria-expanded={!collapsed.has(group.label)}
                                 className="flex w-full items-center gap-1 px-2 pb-1 pt-2.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                                 <span>{group.label} · {group.items.length}{moreResolved && group.label === 'Resolved' ? '+' : ''}</span>
                                 <span aria-hidden="true" className="text-[10px]">{collapsed.has(group.label) ? '›' : '⌄'}</span>
@@ -350,10 +393,10 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                             const pinned = pins && isLocalChat(item) ? pins.pinned.includes(pinKey({ kind: 'chat', taskId: item.id })) : null;
                             const menuItems = threadMenuItems(item, actions, pinned);
                             return (
-                                <div key={item.id} data-testid="projects-panel-thread-item"
+                                <div key={item.id} ref={motion.ref('row', item.id)} data-testid="projects-panel-thread-item"
                                     className={cn('group/thread relative flex items-start rounded-lg hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]',
                                         item.id === taskId && 'bg-[#e8e8e8] dark:bg-[#2f2f33]')}>
-                                    <span className="mt-2 flex h-5 w-7 flex-none items-center justify-center"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} host={item.hostState} /></span>
+                                    <span ref={motion.ref('dot', item.id)} className="mt-2 flex h-5 w-7 flex-none items-center justify-center"><ThreadStageDot stage={itemStage(item)} failed={item.state === 'failed'} host={item.hostState} /></span>
                                     {renaming === item.id && actions.onRename
                                         ? <span className="flex min-w-0 flex-1 py-2 pr-2"><RenameField title={item.title} onSubmit={title => actions.onRename!(item.id, title)} onDone={() => setRenaming(null)} /></span>
                                         : (
@@ -367,7 +410,9 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                                 <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && 'group-hover/thread:invisible')}>
                                                     {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}
                                                     {item.location && <RunLocationIcon location={item.location} testId="projects-thread-location" />}
-                                                    {timeAgo(item.activityAt)}
+                                                    {item.remindAt
+                                                        ? <span data-testid="projects-thread-reminder">Reminder {reminderLabel(item.remindAt)}</span>
+                                                        : timeAgo(item.activityAt)}
                                                 </span>
                                             </button>
                                             <ThreadRowOutputs item={item} onOpenArtifact={actions.onOpenArtifact} />
@@ -395,10 +440,33 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
     );
 }
 
+/** An artifact a thread saved, as its row lists it. */
+export interface ThreadArtifact {
+    id: string;
+    title: string;
+    /** markdown, code, svg, excalidraw, html or image; picks the icon. */
+    kind?: string;
+    /** Where it is stored when not in the project's own workspace: a sandbox's workspace, and the server that hosts it. */
+    source?: { workspaceId: string; baseUrl?: string; selectionId?: string };
+}
+
 const ARTIFACT_ICON = <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="5" y="2" width="8.5" height="10" rx="1.5" /><path d="M3 5v8a1.5 1.5 0 0 0 1.5 1.5H10" /></svg>;
+const KIND_ICONS: Record<string, React.ReactNode> = {
+    markdown: <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M4 1.75h5.5L12.5 4.75v9.5H4z" /><path d="M6 7.5h4.5M6 10h4.5" /></svg>,
+    html: <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" /><path d="M1.75 5.75h12.5" /></svg>,
+    code: <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" /></svg>,
+    image: <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" /><circle cx="5.5" cy="6.25" r="1.25" /><path d="m2 12 4-4 3 3 2-2 3 3" /></svg>,
+};
+KIND_ICONS.svg = KIND_ICONS.image;
+KIND_ICONS.excalidraw = KIND_ICONS.image;
+
+/** The icon for an artifact's kind (the generic artifact icon when unknown). */
+export function artifactIcon(kind?: string): React.ReactNode {
+    return (kind && KIND_ICONS[kind]) || ARTIFACT_ICON;
+}
 
 /** A row's outputs under its status line: its PRs with CI state, and a chip that lists its artifacts. */
-function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (id: string, title: string) => void }) {
+function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (artifact: ThreadArtifact) => void }) {
     const prs = [
         ...(item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } })),
         ...(item.boundPrs ?? []).map(pr => ({ key: `${pr.workspaceId}#${pr.number}`, ref: pr })),
@@ -414,8 +482,8 @@ function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenAr
             )}
             {artifacts.length > 0 && (
                 <div className="relative h-5 w-fit">
-                    <RowMenuButton items={artifacts.map(a => ({ id: a.id, label: a.title || 'Untitled' }))} name={`${item.title} artifacts`}
-                        onSelect={id => onOpenArtifact!(id, artifacts.find(a => a.id === id)?.title || 'Untitled')}
+                    <RowMenuButton items={artifacts.map(a => ({ id: a.id, label: a.title || 'Untitled', icon: artifactIcon(a.kind) }))} name={`${item.title} artifacts`}
+                        onSelect={id => { const artifact = artifacts.find(a => a.id === id); if (artifact) onOpenArtifact!(artifact); }}
                         buttonTestId="projects-thread-artifacts" menuTestId="projects-thread-artifacts-menu" itemTestIdPrefix="projects-thread-artifact-"
                         trigger={{
                             label: artifacts.length === 1 ? '1 artifact' : `${artifacts.length} artifacts`,
@@ -432,16 +500,16 @@ function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenAr
  * An opened thread's outputs bar: one pill per artifact, or nothing. Its pull
  * requests stay on its row in the list; the opened header leaves them out.
  */
-export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (id: string, title: string) => void }) {
+export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (artifact: ThreadArtifact) => void }) {
     const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];
     if (artifacts.length === 0) return null;
     return (
         <div role="list" aria-label="Outputs" data-testid="projects-thread-outputs-bar" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-0.5">
             {artifacts.map(a => (
                 <span role="listitem" key={a.id} className="min-w-0">
-                    <button type="button" onClick={() => onOpenArtifact!(a.id, a.title || 'Untitled')} data-testid="projects-thread-outputs-artifact" title={a.title || 'Untitled'}
+                    <button type="button" onClick={() => onOpenArtifact!(a)} data-testid="projects-thread-outputs-artifact" title={a.title || 'Untitled'}
                         className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[11.5px] text-[#1e1e1e] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#e0e0e0] dark:hover:bg-[#2a2d2e]">
-                        {ARTIFACT_ICON}<span className="truncate">{a.title || 'Untitled'}</span>
+                        {artifactIcon(a.kind)}<span className="truncate">{a.title || 'Untitled'}</span>
                     </button>
                 </span>
             ))}

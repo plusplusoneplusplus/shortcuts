@@ -5,6 +5,7 @@ package coc.v1;
 import "coc/v1/common.proto";
 import "coc/v1/pull_request.proto";
 import "coc/v1/ralph.proto";
+import "coc/v1/sandbox.proto";
 import "coc/v1/side_note.proto";
 import "coc/v1/turn.proto";
 import "coc/v1/queue.proto";
@@ -98,20 +99,6 @@ service ChatService {
   rpc ReplySideNote(ReplySideNoteRequest) returns (ReplySideNoteResponse);
   rpc DeleteSideNote(DeleteSideNoteRequest) returns (DeleteSideNoteResponse);
   rpc QuickAsk(QuickAskRequest) returns (QuickAskResponse);
-  // WatchChats streams changes to chats matching the filter: first every
-  // matching chat, then `synced`, then each chat again whenever it changes,
-  // and removals. Idle streams get a heartbeat every 15 seconds.
-  // Deprecated: subscribe through EventService.Watch instead; this RPC goes
-  // away once clients have moved.
-  rpc WatchChats(WatchChatsRequest) returns (stream WatchChatsResponse);
-  // WatchChat streams one chat. The server subscribes to changes before it
-  // sends the first event, so nothing between the two is lost. It sends the
-  // Chat first, then each Message whole the first time it is sent, then
-  // PartUpdates for that message while a reply streams. Idle streams get a
-  // heartbeat every 15 seconds.
-  // Deprecated: subscribe through EventService.Watch instead; this RPC goes
-  // away once clients have moved.
-  rpc WatchChat(WatchChatRequest) returns (stream WatchChatResponse);
 }
 
 enum ChatKind {
@@ -213,6 +200,14 @@ message Chat {
   // UpdateChat mask "note" (path relative to the notes root; a per-section
   // chat stays inside its section).
   ChatNote note = 37;
+  // Where the chat runs: this server's project folder or a sandbox (here or
+  // on a remote server), with the sandbox branch and whether its host can be
+  // reached. Set on GetChat, WatchChat and list rows.
+  RunLocation run_location = 38;
+  // The chat's latest /compact run (queued, running, done or failed); unset
+  // when it never compacted. Set on GetChat and WatchChat. Finished runs
+  // also appear in the transcript as a message with a compaction part.
+  ChatCompaction compaction = 39;
 }
 
 message AutoCompact {
@@ -505,7 +500,48 @@ message Part {
     Question question = 5;
     ArtifactRef artifact = 6;
     Image image = 7;
+    // The chat's context was summarized here. A /compact run is a message of
+    // its own with only this part; a provider's automatic compaction is a
+    // part inside the assistant message whose turn it happened in.
+    Compaction compaction = 8;
   }
+}
+
+// A context compaction, for drawing an "Earlier messages summarized" divider.
+message Compaction {
+  // Stable within the chat.
+  string id = 1;
+  CompactionPhase phase = 2;
+  CompactionSource source = 3;
+  // Provider compactions: threshold, overflow or other; empty for /compact.
+  string trigger = 4;
+  // Context tokens before and after, when known.
+  optional int64 tokens_before = 5;
+  optional int64 tokens_after = 6;
+  // /compact runs: messages dropped and tokens freed.
+  optional int64 messages_removed = 7;
+  optional int64 tokens_removed = 8;
+  // When it finished (or started, while it runs).
+  google.protobuf.Timestamp at = 9;
+  // The summary the provider wrote, when it kept one.
+  string summary = 10;
+  // Why it failed (phase FAILED).
+  string error = 11;
+}
+
+enum CompactionPhase {
+  COMPACTION_PHASE_UNSPECIFIED = 0;
+  COMPACTION_PHASE_STARTED = 1;
+  COMPACTION_PHASE_DONE = 2;
+  COMPACTION_PHASE_FAILED = 3;
+}
+
+enum CompactionSource {
+  COMPACTION_SOURCE_UNSPECIFIED = 0;
+  // The /compact command (CompactChat), typed or queued.
+  COMPACTION_SOURCE_COMMAND = 1;
+  // The provider compacted on its own during a turn.
+  COMPACTION_SOURCE_PROVIDER = 2;
 }
 
 message ToolCall {

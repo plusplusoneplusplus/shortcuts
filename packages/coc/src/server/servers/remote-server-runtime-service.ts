@@ -50,10 +50,6 @@ export const STALE_TUNNEL_HEALTH_MISSES = 2;
  */
 export const LIST_HEALTH_REFRESH_MS = 15_000;
 
-export type RemoteServerDisconnectResult =
-    | (RemoteServerRuntime & { kind: 'devtunnel'; tunnelId: string })
-    | ({ kind: 'ssh' } & SshConnectionState);
-
 export interface RemoteServerRestartOutcome {
     server: RemoteServer;
     result: RemoteRestartResult;
@@ -174,28 +170,6 @@ export class RemoteServerRuntimeService {
         this.assertManagedServer(server, 'connect');
         await this.connectManaged(server);
         return this.toRuntime(server);
-    }
-
-    disconnect(id: string): RemoteServerDisconnectResult | undefined {
-        const server = this.options.store.get(id);
-        if (!server) {
-            return undefined;
-        }
-        this.assertManagedServer(server, 'disconnect');
-        if (server.kind === 'ssh') {
-            const state = this.options.sshConnector?.disconnect(server.id) ?? {
-                serverId: server.id,
-                host: server.host,
-                localPort: server.localPort,
-                status: 'idle' as const,
-            };
-            return { kind: 'ssh', ...state };
-        }
-        return {
-            serverId: server.id,
-            kind: 'devtunnel',
-            ...this.options.connector.disconnect(server.tunnelId),
-        };
     }
 
     async reconnect(id: string): Promise<RemoteServerRuntime | undefined> {
@@ -452,7 +426,7 @@ export class RemoteServerRuntimeService {
         }
     }
 
-    private assertManagedServer(server: RemoteServer, action: 'connect' | 'disconnect' | 'reconnect'): asserts server is DevTunnelRemoteServer | SshRemoteServer {
+    private assertManagedServer(server: RemoteServer, action: 'connect' | 'reconnect'): asserts server is DevTunnelRemoteServer | SshRemoteServer {
         if (server.kind === 'url') {
             throw new RemoteServerActionError(400, `Direct URL servers do not support ${action}`);
         }

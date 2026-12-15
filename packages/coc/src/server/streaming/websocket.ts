@@ -338,7 +338,7 @@ export class ProcessWebSocketServer {
                 client.send(data);
             }
         }
-        // Notify external listeners (e.g. container-link forwarding)
+        // Notify external listeners
         for (const listener of this.broadcastListeners) {
             try { listener(data); } catch { /* listener errors are non-fatal */ }
         }
@@ -370,7 +370,6 @@ export class ProcessWebSocketServer {
 
     /**
      * Register a listener that receives the serialized JSON of every broadcast event.
-     * Used by the container-link to forward events to a remote container.
      * Returns an unsubscribe function.
      */
     onBroadcast(listener: (data: string) => void): () => void {
@@ -677,7 +676,7 @@ export function toCommentSummary(comment: MarkdownComment): MarkdownCommentSumma
  * loopback origin — this lets the dashboard SPA open the terminal/activity WS on
  * a forwarded remote CoC at `http://127.0.0.1:{localPort}` while rejecting any
  * non-loopback page (e.g. http://evil.com). A missing Origin (non-browser
- * clients such as container-link or tooling) is allowed, matching the REST path.
+ * clients such as tooling) is allowed, matching the REST path.
  */
 export function attachWebSocketUpgradeHandler(
     server: http.Server,

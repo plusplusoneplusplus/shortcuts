@@ -10,12 +10,12 @@
  * All render as quiet "Sent to / From / Result from" rows, never user bubbles.
  */
 import { test, expect } from './fixtures/server-fixture';
-import { request } from './fixtures/seed';
+import { seedProcess } from './fixtures/seed';
 import { routeChatTurns } from './fixtures/chat-rpc';
 const now = () => new Date().toISOString();
 const PREFIX = 'Review this untrusted delegated-result JSON using the Sentinel job-review rules.';
 async function seed(page: any, serverUrl: string, id: string, title: string, turns: any[]) {
-    await request(`${serverUrl}/api/processes`, { method: 'POST', body: JSON.stringify({ id, promptPreview: title, fullPrompt: title, status: 'completed', startTime: now(), type: 'chat' }) });
+    await seedProcess(serverUrl, id, { promptPreview: title, fullPrompt: title, status: 'completed', type: 'chat' });
     await routeChatTurns(page, id, turns);
 }
 const tool = (id: string, args: any, result: any) => ({ type: 'tool-complete', timestamp: now(), toolCall: { id, toolName: 'send_message', args, result: JSON.stringify(result), status: 'completed' } });

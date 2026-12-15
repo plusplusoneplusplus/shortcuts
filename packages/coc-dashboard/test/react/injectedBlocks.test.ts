@@ -224,3 +224,74 @@ describe('projectChatModeContextForDisplay', () => {
         expect(projectChatModeContextForDisplay(marker)).toBeUndefined();
     });
 });
+
+describe('extractInjectedBlocks with a late ask_user answer', () => {
+    // Exactly what `buildAskUserResumeMessage` (coc `server/llm-tools/ask-user-resume.ts`)
+    // writes for one answer and one deferred question; its own test pins the same text.
+    const RESUME_MESSAGE = [
+        '<coc-ask-user-resume>',
+        'Your earlier turn ended (or the server restarted) before the user answered the questions you asked via the ask_user tool. ' +
+        'Their answers follow this block. Continue your turn as if these answers had been returned to ask_user normally — ' +
+        'do not call ask_user again for these same questions.',
+        'For a question marked "not answered yet, needs more context": the user needs more context before they can answer; ' +
+        'provide the missing context and ask a revised version of that question again if the answer is still needed.',
+        '</coc-ask-user-resume>',
+        '',
+        '1. Question: "Which DB?"',
+        '   Answer: postgres',
+        '2. Question: "Deploy now?"',
+        '   Answer: (not answered yet, needs more context)',
+        '   Note: "which env?"',
+    ].join('\n');
+
+    it('hides the server instructions of the real resume message and keeps the questions and answers', () => {
+        const result = extractInjectedBlocks(RESUME_MESSAGE);
+
+        expect(result.text).toBe([
+            '1. Question: "Which DB?"',
+            '   Answer: postgres',
+            '2. Question: "Deploy now?"',
+            '   Answer: (not answered yet, needs more context)',
+            '   Note: "which env?"',
+        ].join('\n'));
+        expect(result.askUserResume?.startsWith('<coc-ask-user-resume>\nYour earlier turn ended')).toBe(true);
+        expect(result.askUserResume?.endsWith('</coc-ask-user-resume>')).toBe(true);
+    });
+
+    it('also hides the unwrapped instructions of turns stored before the block', () => {
+        const legacy = [
+            'Your earlier turn ended (or the server restarted) before the user answered the questions you asked via the ask_user tool. ' +
+            'The answers are below. Continue your turn as if these answers had been returned to ask_user normally — ' +
+            'do not call ask_user again for these same questions.',
+            '',
+            '1. You asked: "Which DB?"',
+            '   The user answered: postgres',
+            '',
+            'Continue.',
+        ].join('\n');
+        const result = extractInjectedBlocks(legacy);
+
+        expect(result.text).toBe('1. You asked: "Which DB?"\n   The user answered: postgres');
+        expect(result.askUserResume).toContain('Your earlier turn ended');
+    });
+
+    it('keeps user-written text that quotes the instructions', () => {
+        const quoted = [
+            'Why did I see "Your earlier turn ended (or the server restarted) before the user answered the questions you asked via the ask_user tool. ' +
+            'The answers are below. Continue your turn as if these answers had been returned to ask_user normally — ' +
+            'do not call ask_user again for these same questions." in my chat?',
+            '',
+            'Continue.',
+        ].join('\n');
+        expect(extractInjectedBlocks(quoted)).toEqual({ text: quoted });
+
+        // The opening paragraph alone, without the server's closing line, is the user's own text.
+        const noSuffix = 'Your earlier turn ended (or the server restarted) before the user answered the questions you asked via the ask_user tool. ' +
+            'The answers are below. Continue your turn as if these answers had been returned to ask_user normally — ' +
+            'do not call ask_user again for these same questions.\n\nWhat does this mean?';
+        expect(extractInjectedBlocks(noSuffix)).toEqual({ text: noSuffix });
+
+        const midText = 'See this: <coc-ask-user-resume>x</coc-ask-user-resume>';
+        expect(extractInjectedBlocks(midText)).toEqual({ text: midText });
+    });
+});

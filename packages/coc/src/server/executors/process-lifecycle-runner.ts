@@ -28,6 +28,7 @@ import type {
     TaskExecutionResult,
     TurnSource,
 } from '@plusplusoneplusplus/forge';
+import { processResultText } from '@plusplusoneplusplus/forge';
 import type {
     Attachment,
     StoredEffortTiersMap,
@@ -73,6 +74,7 @@ import { rehydrateImagesIfNeeded } from './image-store';
 import { cleanupChatAttachmentTempDir } from './chat-image-policy';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
 import { finalizeOrphanedProcess } from '../processes/finalize-orphaned-turn';
+import { clearStaleRestartError } from '../processes/restart-intent';
 import { turnProviderAttribution } from '../processes/active-provider-session';
 import { bindDetectedSandboxPullRequests, recordDetectedSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { bindDetectedPullRequestTargetsForProcess } from '../processes/bind-detected-pull-requests';
@@ -1037,7 +1039,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                                 return {
                                     status: 'cancelled' as const,
                                     endTime: new Date(),
-                                    result: typeof result === 'string' ? result : JSON.stringify(result),
+                                    result: processResultText(result),
                                     ...(sessionId ? { sdkSessionId: sessionId } : {}),
                                     metadata: finalMetadata,
                                     ...(tokenLimit !== undefined ? { tokenLimit } : {}),
@@ -1059,7 +1061,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                             return {
                                 status: 'completed' as const,
                                 endTime: new Date(),
-                                result: typeof result === 'string' ? result : JSON.stringify(result),
+                                ...clearStaleRestartError(current.error),
+                                result: processResultText(result),
                                 ...(sessionId ? { sdkSessionId: sessionId } : {}),
                                 metadata: finalMetadata,
                                 ...(tokenLimit !== undefined ? { tokenLimit } : {}),

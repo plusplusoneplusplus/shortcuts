@@ -11,12 +11,13 @@ import {
     AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment,
-    type Answer, type Attachment, type Chat, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
-    type WatchChatResponse, type WatchChatsResponse,
+    chatCompactionToProto, commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
+    type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
+    type ChatWatches, type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { HTTP_STATUS_HEADER, TURN_ACTION_ERROR_CODE_HEADER } from '@plusplusoneplusplus/coc-api';
-import { connectCodeForStatus, dispatchInProcess } from './in-process-routes';
-import type { Route } from '../types';
+import { connectCodeForStatus } from './api-error';
+import type { ChatMessageOps } from '../processes/chat-message-ops';
 import { readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { readAutoCompact } from '../processes/auto-compact';
 import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settings-ops';
@@ -24,7 +25,8 @@ import type { ChatPad as StoredPad } from '../pad/pad-store';
 import { APIError } from '../errors';
 import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessHead, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
-import { isSandboxWorkspaceId } from '../sandboxes/sandbox-service';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX } from '../sandboxes/sandbox-service';
+import { serverMachineName } from '../sandboxes/machine-name';
 import { sandboxRepoIds } from '../sandboxes/sandbox-repo-ids';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
 import type { ChatPullRequests } from './chat-pull-requests';
@@ -54,8 +56,8 @@ export interface ChatServiceDeps {
     searchWarmupMs?: number;
     dataDir: string;
     store: ProcessStore;
-    /** This server's own origin (unused since sends run in process; kept for callers). */
-    getLocalBaseUrl?: () => string;
+    /** This server's name for Chat.run_location (its configured name or short host name). */
+    machineName?: () => string;
     /** Least time between two re-reads of a watch stream, ms. Default 1000. */
     pollMs?: number;
     /** Change signals: WatchChats re-reads only after a chats change (plus a slow resync). Without it, it re-reads every pollMs. */
@@ -94,8 +96,8 @@ export interface ChatServiceDeps {
     chatTerminal?: LaunchChatTerminal;
     /** Quick Ask side-notes and answers; the RPCs answer Unimplemented without it. */
     sideNotes?: SideNoteOps;
-    /** Private table of the follow-up message and note retarget handlers; SendMessage and UpdateChat "note" are Unimplemented without it. */
-    messageRoutes?: Route[];
+    /** Follow-up message and note retarget ops; SendMessage and UpdateChat "note" are Unimplemented without it. */
+    messages?: ChatMessageOps;
     /** Projects' aggregated chat feed (ListChats project_feed); Unimplemented without it. */
     projectActivity?: Pick<ProjectActivityOps, 'chatFeed'>;
 }
@@ -346,6 +348,19 @@ function toolPart(call: ToolCall): Part {
     });
 }
 
+type Rec = Record<string, unknown>;
+const recordOf = (v: unknown): Rec | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? v as Rec : undefined);
+
+/** The latest /compact run, from the process metadata or the summaries index. */
+function compactionRecordOf(entry: ProcessIndexEntry, process?: AIProcess): Rec | undefined {
+    return recordOf(recordOf(process?.metadata)?.compaction) ?? recordOf((entry as unknown as Rec).compaction);
+}
+
+/** Turns a transcript shows: real turns, plus /compact results (as compaction messages). */
+function shownAsMessage(turn: ConversationTurn): boolean {
+    return !turn.displayOnly || isCompactionResultTurn(turn);
+}
+
 /** A conversation turn as a message: text and tool calls in timeline order, with stable part ids. */
 export function turnToMessage(chatId: string, turn: ConversationTurn, questions: PendingAskUserQuestion[] = []): Message {
     const parts: Part[] = [];
@@ -365,6 +380,10 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
         for (const item of timeline) {
             if (item.type === 'content' && item.content) {
                 addText(item.content);
+            } else if (item.type === 'compaction' && item.compaction) {
+                const part = providerCompactionPart(item.compaction, item.timestamp);
+                const at = parts.findIndex(p => p.id === part.id);
+                if (at < 0) {parts.push(part);} else {parts[at] = part;}
             } else if (item.toolCall && (item.type === 'tool-start' || item.type === 'tool-complete' || item.type === 'tool-failed')) {
                 const at = toolIndex.get(item.toolCall.id);
                 // Copilot's finished rows carry no arguments: keep the ones the call started with.
@@ -381,6 +400,8 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
                 }
             }
         }
+    } else if (isCompactionResultTurn(turn)) {
+        parts.push(commandCompactionPart(turn));
     } else {
         addText(turn.role === 'user' ? stripInjectedUserBlocks(turn.content ?? '') : turn.content ?? '');
     }
@@ -431,7 +452,7 @@ export function entryOf(p: AIProcess): ProcessIndexEntry {
  * chat and every other chat there is a thread. Reads come from the process
  * store; writes call this server's REST routes.
  */
-export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps): ServiceImpl<typeof ChatService> {
+export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps): ServiceImpl<typeof ChatService> & ChatWatches {
     const { dataDir, store } = deps;
     const pollMs = deps.pollMs ?? 1000;
     const heartbeatMs = deps.heartbeatMs ?? 15_000;
@@ -494,6 +515,22 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             queued: queuedOf(process),
             usageLimit: usageLimitOf(process),
             contextPercent: contextPercentOf(process),
+            runLocation: runLocationOf(entry.workspaceId),
+            compaction: chatCompactionToProto(compactionRecordOf(entry, process)),
+        });
+    }
+
+    /** Where a chat in this workspace runs: this server's folder, or a sandbox it hosts. */
+    function runLocationOf(workspaceId: string): RunLocation {
+        const machine = (deps.machineName ?? serverMachineName)();
+        if (!isSandboxWorkspaceId(workspaceId)) {return serverRunLocation(machine);}
+        const record = readSandboxRecordByWorkspace(store, workspaceId);
+        return sandboxRunLocation({
+            machine,
+            sandboxId: record?.id ?? workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length),
+            branch: record?.branch,
+            // No record left: the sandbox was deleted.
+            sandboxStatus: record?.status ?? 'removed',
         });
     }
 
@@ -643,7 +680,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const history = await store.getProcessHistory(process.id, undefined, { limit, light: true, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
         const turns = history?.page.turns ?? process.conversationTurns ?? [];
         const questions = process.pendingAskUser ?? [];
-        const messages = turns.filter(t => !t.displayOnly).map(t => turnToMessage(process.id, t, questions));
+        const messages = turns.filter(shownAsMessage).map(t => turnToMessage(process.id, t, questions));
         const next = history?.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
         return { messages, next };
     }
@@ -672,20 +709,20 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return settingsOrThrow(() => turnActions().rewind(chatId, turnIndex));
     }
 
-    /** Runs one of the private message handlers (send, note retarget); error answers become ConnectErrors carrying the HTTP status and error code. */
-    async function messageRoute(method: string, target: string, body: unknown): Promise<Record<string, unknown>> {
-        if (!deps.messageRoutes) {throw new ConnectError('this server can\'t send messages', Code.Unimplemented);}
-        const answer = await dispatchInProcess(deps.messageRoutes, method, target, body);
-        const json = (answer.body && typeof answer.body === 'object' ? answer.body : {}) as Record<string, unknown>;
-        if (answer.status >= 400) {
-            const message = typeof json.error === 'string' && json.error ? json.error : `HTTP ${answer.status}`;
-            const code = answer.status === 410 ? Code.FailedPrecondition : connectCodeForStatus(answer.status);
+    /** Runs a message op (send, note retarget); an APIError becomes a ConnectError carrying the HTTP status and error code. */
+    async function messageOp<T>(run: (ops: ChatMessageOps) => Promise<T>): Promise<T> {
+        if (!deps.messages) {throw new ConnectError('this server can\'t send messages', Code.Unimplemented);}
+        try {
+            return await run(deps.messages);
+        } catch (error) {
+            const status = error instanceof APIError ? error.statusCode : 500;
+            const message = error instanceof Error && error.message ? error.message : `HTTP ${status}`;
+            const code = status === 410 ? Code.FailedPrecondition : connectCodeForStatus(status);
             throw new ConnectError(message, code, {
-                [HTTP_STATUS_HEADER]: String(answer.status),
-                ...(typeof json.code === 'string' && json.code ? { [TURN_ACTION_ERROR_CODE_HEADER]: json.code } : {}),
+                [HTTP_STATUS_HEADER]: String(status),
+                ...(error instanceof APIError && error.code ? { [TURN_ACTION_ERROR_CODE_HEADER]: error.code } : {}),
             });
         }
-        return json;
     }
 
     /** Sends a follow-up and answers with the user message as stored (or as queued), the chat and how it was delivered. */
@@ -697,8 +734,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const extra = options.extra ?? {};
         const delivery = options.delivery === DeliveryMode.STEER ? 'immediate'
             : options.delivery === DeliveryMode.QUEUE || typeof extra.deliveryMode !== 'string' ? 'enqueue' : undefined;
-        const query = options.workspaceId ? `?workspaceId=${encodeURIComponent(options.workspaceId)}` : '';
-        const result = await messageRoute('POST', `/api/processes/${encodeURIComponent(chatId)}/message${query}`, {
+        const result = await messageOp(ops => ops.sendMessage(chatId, {
             ...extra,
             content: text,
             ...(options.model?.provider ? { provider: options.model.provider } : {}),
@@ -709,8 +745,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             ...(options.attachments?.length ? { attachments: options.attachments } : {}),
             ...(options.images?.length ? { images: options.images } : {}),
             ...(options.skills?.length ? { skillNames: options.skills } : {}),
-        });
-        const deliveryInfo = result as JsonObject;
+        }, options.workspaceId));
+        const deliveryInfo = result as unknown as JsonObject;
         if (options.deliveryOnly) {return { delivery: deliveryInfo };}
         const { chat, process } = await load(chatId);
         const queued = chat.queued.find(q => !before.has(q.id));
@@ -783,7 +819,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }
     }
 
-    const impl: ServiceImpl<typeof ChatService> = {
+    const impl: ServiceImpl<typeof ChatService> & ChatWatches = {
         ...sideNoteHandlers(deps.sideNotes),
         ...createRalphRpc({ ops: deps.ralphSessions, dataDir }),
         async listChats(req) {
@@ -919,9 +955,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
             if (paths.includes('note')) {
                 if (!input.note?.path) {throw new ConnectError('note.path is required', Code.InvalidArgument);}
-                await messageRoute('POST', `/api/processes/${encodeURIComponent(input.id)}/note`, {
-                    notePath: input.note.path, ...(input.note.title ? { noteTitle: input.note.title } : {}),
-                });
+                const note = input.note;
+                await messageOp(ops => ops.retargetNote(input.id, {
+                    notePath: note.path, ...(note.title ? { noteTitle: note.title } : {}),
+                }));
                 if (paths.length === 1) {return { chat: await loadFull(input.id) };}
             }
             const queuePaths = paths.filter(isChatQueuePath);
@@ -1033,7 +1070,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             });
             if (!history) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
             const questions = history.process.pendingAskUser ?? [];
-            const messages = history.page.turns.filter(t => !t.displayOnly).map(t => turnToMessage(req.chatId, t, questions));
+            const messages = history.page.turns.filter(shownAsMessage).map(t => turnToMessage(req.chatId, t, questions));
             const next = history.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
             return { messages: messages.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
         },

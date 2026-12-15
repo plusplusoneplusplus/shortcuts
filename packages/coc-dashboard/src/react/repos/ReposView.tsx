@@ -15,7 +15,6 @@ import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { useMyWorkEnabled } from '../hooks/feature-flags/useMyWorkEnabled';
 import { MobileScopeList } from './MobileScopeList';
 import { RepoDetail } from '../features/repo-detail/RepoDetail';
-import { ContainerSessionView, CONTAINER_DEFAULT_REPO_ID } from '../features/container-session/ContainerSessionView';
 import { MyWorkView, MY_WORK_WORKSPACE_ID } from './MyWorkView';
 import { RepoGroupView } from './RepoGroupView';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
@@ -72,22 +71,11 @@ export function ReposView() {
     const remoteGroupAvailable = !parseRemoteCloneKey(state.selectedRepoId)
         || remoteGroupWorkspaces.some(ws => getWorkspaceSelectionId(ws) === state.selectedRepoId);
 
-    // Container default session — smart routing chat
-    const isContainerDefault = state.selectedRepoId === CONTAINER_DEFAULT_REPO_ID;
-
-    const selectedRepo = findRepoBySelectionId(
-        repos.filter(r => !state.currentAgentId || !r.workspace.agentId || r.workspace.agentId === state.currentAgentId),
-        state.selectedRepoId,
-    ) || findRepoBySelectionId(repos, state.selectedRepoId);
+    const selectedRepo = findRepoBySelectionId(repos, state.selectedRepoId);
 
     return (
         <div id="view-repos" className={`flex ${heightClass} overflow-hidden`}>
-            {isContainerDefault ? (
-                // ── Container Default: smart routing chat ──
-                <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1e1e1e] overflow-hidden">
-                    <ContainerSessionView />
-                </main>
-            ) : isMyWork ? (
+            {isMyWork ? (
                 // ── My Work: notes-based workspace with sync/summary toolbar ──
                 <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1e1e1e] overflow-hidden">
                     <MyWorkView />
@@ -110,7 +98,7 @@ export function ReposView() {
                 hasSelection && selectedRepo ? (
                     <div className="flex-1 min-w-0 min-h-0 flex flex-col">
                         <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1e1e1e] overflow-hidden">
-                            <RepoDetail key={`${getRepoSelectionId(selectedRepo)}-${state.currentAgentId ?? ''}`} repo={selectedRepo} repos={repos} onRefresh={fetchRepos} />
+                            <RepoDetail key={getRepoSelectionId(selectedRepo)} repo={selectedRepo} repos={repos} onRefresh={fetchRepos} />
                         </main>
                     </div>
                 ) : (
@@ -124,7 +112,7 @@ export function ReposView() {
                     {selectedRepo ? (
                         // Desktop uses a chromeless body because the remote chip and
                         // clone tabs live in the global TopBar.
-                        <RepoDetail chromeless key={`${getRepoSelectionId(selectedRepo)}-${state.currentAgentId ?? ''}`} repo={selectedRepo} repos={repos} onRefresh={fetchRepos} />
+                        <RepoDetail chromeless key={getRepoSelectionId(selectedRepo)} repo={selectedRepo} repos={repos} onRefresh={fetchRepos} />
                     ) : (
                         <div id="repo-detail-empty" data-testid="repo-detail-empty" className="flex-1 flex items-center justify-center text-sm text-[#848484]">
                             Select a repository to view details

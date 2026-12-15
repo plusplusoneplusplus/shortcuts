@@ -36,7 +36,7 @@ Its core packages are `coc` and `forge`, plus a shared client library (`coc-clie
 | LLM Tools | [llm-tools.md](references/llm-tools.md) | Tool registry, per-invocation factories, permissions, web search |
 | SDK Wrapper | [sdk-wrapper.md](references/sdk-wrapper.md) | `coc-agent-sdk` package: Copilot + Codex providers, `ISDKService`, `SDKServiceRegistry`, session lifecycle, streaming state machine, MCP config, model registry |
 | Process Store | [process-store.md](references/process-store.md) | SQLite schema, FTS5 search, seen-state, pin/archive, prompt autocomplete |
-| REST API | [rest-api.md](references/rest-api.md) | Endpoint catalog organized by domain |
+| API | [rest-api.md](references/rest-api.md) | Connect RPC services catalog, conventions, and the remaining REST routes |
 | Streaming & Real-Time | [streaming-architecture.md](references/streaming-architecture.md) | SSE, WebSocket, ProcessStore event channels, container relay |
 | Dashboard SPA · Shell | [spa/shell.md](references/spa/shell.md) | Entry point, module tree, routing, contexts, hooks, pop-outs, feature flags, coc-client |
 | Desktop Browser Demonstrations | [browser-demos.md](references/browser-demos.md) | Opt-in action recording, privacy, popup lineage, owner review, explain-only attachment turns and unsent lifecycle |

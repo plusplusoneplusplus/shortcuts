@@ -6,12 +6,13 @@
  */
 
 import { LOCAL_SANDBOX_SERVER_ID, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { ProjectService } from '@plusplusoneplusplus/coc-api';
+import { ChatMode, ChatService, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor } from '../../api/cocClient';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { createRepoGroup, deleteRepoGroup, getRepoGroup, updateRepoGroup, type RepoGroupDetails } from '../../repos/repoGroupService';
 import { registerWorkspace } from '../../repos/repositoryService';
 import { serverFiles } from '../../api/files';
+import { pinProjectFile, uploadProjectFile } from './projectFilesService';
 
 /** Last path segment of a folder path, on either separator. */
 export function folderName(folderPath: string): string {
@@ -106,7 +107,53 @@ export async function setProjectPinned(projectId: string, pinned: boolean, baseU
     await projectRpc(baseUrl).updateProject({ project: { id: projectId, pinned }, updateMask: { paths: ['pinned'] } });
 }
 
+/**
+ * Pause or resume a project. Pausing stops every running turn in the project
+ * chat and its local threads and holds new ones; resuming lets them run and
+ * tells each stopped chat to continue.
+ */
+export async function setProjectPaused(projectId: string, paused: boolean, baseUrl?: string): Promise<void> {
+    await projectRpc(baseUrl).updateProject({
+        project: { id: projectId, ...(paused ? { pausedAt: { seconds: BigInt(Math.floor(Date.now() / 1000)), nanos: 0 } } : {}) },
+        updateMask: { paths: ['paused_at'] },
+    });
+}
+
+/** Stop the project chat's turn and close its provider process; its next turn starts a new one on the same session. */
+export async function restartProjectChat(projectId: string, baseUrl?: string): Promise<void> {
+    await projectRpc(baseUrl).restartProjectChat({ projectId });
+}
+
 /** Save a section's new project order on its server (the given projects take the places they hold). */
 export async function reorderProjects(projectIds: string[], baseUrl?: string): Promise<void> {
     await projectRpc(baseUrl).reorderProjects({ projectIds });
+}
+
+/**
+ * Hand a new project its goal: dropped files go into the project files folder
+ * and are pinned, then the goal starts the project chat (the coordinator),
+ * naming the files. Returns the new chat's id.
+ */
+export async function startProjectWithGoal(projectId: string, goal: string, files: readonly File[], baseUrl?: string): Promise<string> {
+    const text = goal.trim();
+    if (!text) throw new Error('Describe what you want to work on.');
+    const saved: string[] = [];
+    for (const file of files) {
+        const entry = await uploadProjectFile(projectId, '', file, baseUrl);
+        await pinProjectFile(projectId, entry.path, true, baseUrl);
+        saved.push(entry.path);
+    }
+    const res = await createRpcClient(ChatService, rpcTargetForBaseUrl(baseUrl)).createChat({
+        projectId, mode: ChatMode.ASK, text: goalPrompt(text, saved),
+    });
+    const id = res.chat?.id;
+    if (!id) throw new Error('The project chat did not start.');
+    return id;
+}
+
+/** The project chat's first message: the goal, then the files it came with. */
+export function goalPrompt(goal: string, files: readonly string[]): string {
+    const text = goal.trim();
+    if (files.length === 0) return text;
+    return `${text}\n\nFiles I added to the project files (pinned): ${files.map(f => `\`${f}\``).join(', ')}`;
 }

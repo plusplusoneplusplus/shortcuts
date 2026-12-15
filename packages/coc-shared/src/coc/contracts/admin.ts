@@ -20,11 +20,6 @@ export interface AdminAutoProviderRoutingConfig {
   fallbackProvider?: AdminConcreteAgentProvider;
 }
 
-export interface AdminTokenResponse {
-  token: string;
-  expiresIn: number;
-}
-
 export interface AdminResolvedConfig {
   model?: string;
   parallel?: number;
@@ -218,7 +213,6 @@ export interface RuntimeDashboardConfig {
     browserAnnotationEnabled?: boolean;
     browserHumanTakeoverEnabled?: boolean;
     mcpOauthEnabled: boolean;
-    containerDefaultAgentEnabled: boolean;
     codexEnabled: boolean;
     claudeEnabled: boolean;
     opencodeEnabled: boolean;
@@ -263,6 +257,8 @@ export interface RuntimeDashboardConfig {
     composerWordHintEnabled: boolean;
     /** Whether chat composers show the local voice dictation mic button (feature flag, default off). */
     voiceDictationEnabled: boolean;
+    /** Whether dictation plays start/stop/error tones (`voice.sounds`, default on). */
+    voiceSoundsEnabled: boolean;
     /**
      * Whether this CoC server supports isolated Git worktree execution for Work
      * Item / Ralph launches. Doubles as the remote-target capability signal.
@@ -308,18 +304,6 @@ export interface RuntimeDashboardConfig {
   };
   hostname?: string;
   bindAddress?: string;
-}
-
-export interface AdminImportPreviewResponse {
-  valid: boolean;
-  error?: string;
-  preview?: {
-    processCount?: number;
-    workspaceCount?: number;
-    queueFileCount?: number;
-    sampleProcessIds?: string[];
-    [key: string]: unknown;
-  };
 }
 
 export interface AdminImportResponse {

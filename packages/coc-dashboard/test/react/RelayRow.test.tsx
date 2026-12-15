@@ -6,13 +6,15 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import { SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, THREAD_RESULTS_INSTRUCTIONS } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     isRelayToolName,
     parseDelegatedResultJson,
     relayItemFromToolCall,
     relayItemFromTurn,
+    relayItemsFromTurn,
     relayPreview,
+    steeredThreadResults,
 } from '../../src/react/features/chat/conversation/relayMessages';
 import { RelayRow } from '../../src/react/features/chat/conversation/RelayRow';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
@@ -263,5 +265,94 @@ describe('ConversationTurnBubble with relay turns', () => {
     it('leaves assistant turns alone', () => {
         render(<ConversationTurnBubble turn={{ role: 'assistant', content: review('{}'), timeline: [] } as any} />);
         expect(screen.queryByTestId('relay-row')).toBeNull();
+    });
+});
+
+describe('thread results posted together', () => {
+    const batch = (results: object[]) => `${THREAD_RESULTS_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({
+        title: 'Fix Safari export and Speed up chat list', summary: 'x', results })}`;
+    const turn = {
+        role: 'user', turnIndex: 7, timeline: [],
+        content: batch([
+            { title: 'Fix Safari export', outcome: 'completed', summary: 'Fixed the Blob download.', receipt: 'r1',
+                links: ['#chat-references/s/w/q1', 'https://github.com/a/b/pull/1631'],
+                pullRequests: [{ name: 'app', url: 'https://github.com/a/b/pull/1631', state: 'merged' }] },
+            { title: 'Speed up chat list', outcome: 'failed', summary: 'partial', reason: 'Host unreachable.', receipt: 'r2',
+                links: ['#chat-references/s/w/q2'] },
+        ]),
+    };
+
+    it('reads one relay item per thread, with its outcome, link and pull request', () => {
+        const items = relayItemsFromTurn(turn);
+        expect(items).toEqual([
+            expect.objectContaining({ key: 'turn-7-0', kind: 'result', content: 'Fixed the Blob download.', pullRequest: 'PR 1631 merged',
+                target: { orchestrator: false, title: 'Fix Safari export', href: '#chat-references/s/w/q1' } }),
+            expect.objectContaining({ key: 'turn-7-1', error: 'Failed', content: 'Host unreachable.',
+                target: { orchestrator: false, title: 'Speed up chat list', href: '#chat-references/s/w/q2' } }),
+        ]);
+        // A single result and a typed turn keep their old shape.
+        expect(relayItemsFromTurn({ role: 'user', content: 'hi' })).toEqual([]);
+        expect(relayItemsFromTurn({ role: 'user', content: `${THREAD_RESULT_PREFIX}\n{"title":"One"}` })).toHaveLength(1);
+    });
+
+    it('shows a "Results from N threads" row whose chip lists the threads and opens each one', () => {
+        render(<ConversationTurnBubble turn={turn as any} />);
+        expect(document.querySelector('.turn-bubble')).toBeNull();
+        const row = screen.getByTestId('thread-batch-row');
+        expect(row.textContent).toContain('Results from');
+        expect(row.querySelectorAll('[data-mark="done"]').length).toBe(1);
+        expect(row.querySelectorAll('[data-mark="failed"]').length).toBe(1);
+        fireEvent.click(screen.getByTestId('threads-chip'));
+        const links = screen.getAllByTestId('threads-chip-item');
+        expect(links.map(link => [link.textContent, link.getAttribute('href')])).toEqual([
+            ['Fix Safari exportPR 1631 merged', '#chat-references/s/w/q1'],
+            ['Speed up chat listFailed', '#chat-references/s/w/q2'],
+        ]);
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('threads-chip-menu')).toBeNull();
+    });
+
+    it('opens every result on the accent rail from the chevron', () => {
+        render(<ConversationTurnBubble turn={turn as any} />);
+        expect(screen.queryByTestId('relay-row-items')).toBeNull();
+        fireEvent.click(screen.getByTestId('thread-batch-toggle'));
+        expect(screen.queryByTestId('relay-row-summary')).toBeNull();
+        expect(screen.getAllByTestId('relay-item')).toHaveLength(2);
+        expect(screen.getAllByTestId('relay-view-link').map(link => link.getAttribute('href')))
+            .toEqual(['#chat-references/s/w/q1', '#chat-references/s/w/q2']);
+    });
+});
+
+describe('results steered into a reply', () => {
+    const result = (title: string, turnIndex: number, steered = false) => ({ role: 'user', turnIndex, timeline: [], ...(steered ? { steered: true } : {}),
+        content: `${THREAD_RESULT_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({ title, outcome: 'completed', summary: 'Done.', links: [`#t/${turnIndex}`] })}` });
+
+    it('counts steered results with the turn that started the reply, until the next turn starts one', () => {
+        const turns = [result('A', 0), { role: 'assistant', turnIndex: 1 }, result('B', 2, true), { role: 'assistant', turnIndex: 3 },
+            { role: 'user', turnIndex: 4, content: 'hi' }, result('C', 5, true), result('D', 6)];
+        const extra = steeredThreadResults(turns as never);
+        expect(extra.map(items => items.map(item => item.target.title))).toEqual([['B'], [], [], [], [], [], []]);
+    });
+
+    it('shows a single result with steered ones as a "N threads" row', () => {
+        const steered = relayItemsFromTurn(result('Add dark mode', 2, true));
+        render(<ConversationTurnBubble turn={result('Fix Safari export', 0) as any} steeredResults={steered} />);
+        fireEvent.click(screen.getByTestId('threads-chip'));
+        expect(screen.getByTestId('threads-chip').textContent).toContain('2 threads');
+        expect(screen.getAllByTestId('threads-chip-item').map(item => item.textContent)).toEqual(['Fix Safari export', 'Add dark mode']);
+        fireEvent.click(screen.getByTestId('thread-batch-toggle'));
+        expect(screen.getAllByTestId('relay-item')).toHaveLength(1);
+    });
+});
+
+describe('a thread waiting on the user', () => {
+    it('shows an orange dot and "Needs your answer" with the thread\'s question', () => {
+        const content = `${THREAD_RESULT_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({
+            title: 'Pick a DB', outcome: 'waiting', summary: 'Postgres or SQLite?', reason: 'Waiting for the user\'s answer.', links: ['#t/1'] })}`;
+        render(<ConversationTurnBubble turn={{ role: 'user', content, timeline: [] } as any} />);
+        expect(document.querySelector('[data-mark="waiting"]')).not.toBeNull();
+        expect(screen.getByTestId('relay-row-waiting').textContent).toContain('Needs your answer');
+        expect(screen.getByTestId('relay-item-text').textContent).toContain('Postgres or SQLite?');
+        expect(screen.queryByTestId('relay-row-error')).toBeNull();
     });
 });

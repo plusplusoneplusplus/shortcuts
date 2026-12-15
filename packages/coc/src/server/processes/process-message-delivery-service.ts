@@ -464,7 +464,8 @@ export class ProcessMessageDeliveryService {
                 provider: binding.provider as ChatProvider,
                 ...(proc.status === 'cancelled' ? { resumeSessionId: binding.sessionId } : {}),
                 relayRequestId: receiptId, requestReceiptId: receiptId,
-                deliveryMode: 'enqueue', pasteExternalized: false,
+                // A cross-chat follow-up steers into the running turn, like a local one.
+                deliveryMode: 'immediate', pasteExternalized: false,
             }, receiptId, { respectQueueBarriers: true }, validate);
         });
     }
@@ -505,7 +506,11 @@ export class ProcessMessageDeliveryService {
         workspaceId: string,
         processId: string,
         receiptId: string,
-        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'> & { respectQueueBarriers?: boolean },
+        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'> & {
+            respectQueueBarriers?: boolean;
+            /** Join the chat's running turn when it can take a steer; otherwise queue as usual. */
+            steer?: boolean;
+        },
         validateAdmission?: (process: AIProcess | undefined) => void,
     ): Promise<DeliveryResult> {
         return this.deliverReceipt(workspaceId, processId, receiptId, input, 'review', validateAdmission);
@@ -521,7 +526,7 @@ export class ProcessMessageDeliveryService {
 
     private async deliverReceipt(
         workspaceId: string, processId: string, receiptId: string,
-        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'> & { respectQueueBarriers?: boolean },
+        input: Pick<FollowUpMessageInput, 'content' | 'displayContent' | 'turnSource'> & { respectQueueBarriers?: boolean; steer?: boolean },
         kind: 'review' | 'pr-repair',
         validateAdmission?: (process: AIProcess | undefined) => void,
     ): Promise<DeliveryResult> {
@@ -580,7 +585,7 @@ export class ProcessMessageDeliveryService {
                 if (!proc) throw new ReviewDeliveryRejectedError('Review parent is unavailable');
             }
             return this.deliverAdmitted(proc, {
-                ...input, relayRequestId: receiptId, deliveryMode: 'enqueue', pasteExternalized: false,
+                ...input, relayRequestId: receiptId, deliveryMode: input.steer && !prRepair ? 'immediate' : 'enqueue', pasteExternalized: false,
                 mode,
             }, receiptId, prRepair ? { queuePriority: 'high', respectQueueBarriers: true }
                 : input.respectQueueBarriers ? { respectQueueBarriers: true } : {}, validateAdmission);

@@ -2,7 +2,6 @@ syntax = "proto3";
 
 package coc.v1;
 
-import "coc/v1/common.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -17,10 +16,6 @@ service DocumentService {
   // merge, and retry.
   rpc UpdateDocument(UpdateDocumentRequest) returns (UpdateDocumentResponse);
   rpc CreateDocument(CreateDocumentRequest) returns (CreateDocumentResponse);
-  // SearchDocuments finds notes by name and text, and artifacts by title.
-  rpc SearchDocuments(SearchDocumentsRequest) returns (SearchDocumentsResponse);
-  // DeleteDocument deletes a note. Artifacts can't be deleted (FAILED_PRECONDITION).
-  rpc DeleteDocument(DeleteDocumentRequest) returns (DeleteDocumentResponse);
   // RunDocument runs a Kusto canvas's query on the server and saves the
   // result into the canvas. FAILED_PRECONDITION while Kusto is turned off,
   // INVALID_ARGUMENT for any other document.
@@ -82,7 +77,9 @@ message ListDocumentsRequest {
   DocumentKind kind = 4;
   // An artifact or canvas id: list its saved versions instead, newest
   // first, without content. Each one's revision names the version; read it
-  // with GetDocument and that revision. The scope fields are ignored.
+  // with GetDocument and that revision. Takes a bare record id too, resolved
+  // like GetDocumentRequest.id with chat_id; the other scope fields are
+  // ignored.
   string versions_of = 5;
 }
 
@@ -92,9 +89,17 @@ message ListDocumentsResponse {
 }
 
 message GetDocumentRequest {
+  // A document id, or a bare artifact or canvas record id (the <id> of an
+  // `artifact://<id>`, `coc://artifact/<id>`, `canvas://<id>` or
+  // `coc://canvas/<id>` link in chat text). A bare id is looked up in
+  // chat_id's workspace, then (for a thread in a sandbox on another server)
+  // on that server, then in every workspace on this server. NOT_FOUND when
+  // none has it. The returned document carries its full id.
   string id = 1;
   // Artifacts and canvases: read this saved version instead of the latest.
   string revision = 2;
+  // The chat whose message holds the link; only used for a bare record id.
+  string chat_id = 3;
 }
 
 message GetDocumentResponse {
@@ -136,38 +141,6 @@ message CreateDocumentRequest {
 message CreateDocumentResponse {
   Document document = 1;
 }
-
-message SearchDocumentsRequest {
-  // Same scope as ListDocumentsRequest.
-  string project_id = 1;
-  string repo_id = 2;
-  string chat_id = 3;
-  string query = 4;
-  // Default 50, at most 200.
-  int32 limit = 5;
-}
-
-message SearchDocumentsResponse {
-  // Name and title matches first, then text matches.
-  repeated DocumentSearchResult results = 1;
-  // There were more matches than limit.
-  bool truncated = 2;
-}
-
-message DocumentSearchResult {
-  Document document = 1;
-  // 1-based line of a text match; 0 when the name or title matched.
-  int32 line = 2;
-  // The matching line, or the title.
-  string snippet = 3;
-  repeated TextRange highlights = 4;
-}
-
-message DeleteDocumentRequest {
-  string id = 1;
-}
-
-message DeleteDocumentResponse {}
 
 message RunDocumentRequest {
   string id = 1;

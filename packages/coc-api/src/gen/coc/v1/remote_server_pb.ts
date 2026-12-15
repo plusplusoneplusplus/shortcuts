@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/remote_server.proto.
  */
 export const file_coc_v1_remote_server: GenFile = /*@__PURE__*/
-  fileDesc("Chpjb2MvdjEvcmVtb3RlX3NlcnZlci5wcm90bxIGY29jLnYxIo0DCgxSZW1vdGVTZXJ2ZXISCgoCaWQYASABKAkSDQoFbGFiZWwYAiABKAkSJgoEa2luZBgDIAEoDjIYLmNvYy52MS5SZW1vdGVTZXJ2ZXJLaW5kEg8KB2FkZHJlc3MYBCABKAkSEgoKbG9jYWxfcG9ydBgFIAEoBRIqCgZzdGF0dXMYBiABKA4yGi5jb2MudjEuUmVtb3RlU2VydmVyU3RhdHVzEhUKDWVmZmVjdGl2ZV91cmwYByABKAkSEgoKcHVibGljX3VybBgIIAEoCRISCgpsYXN0X2Vycm9yGAkgASgJEjMKD2xhc3RfY2hlY2tlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPc2VydmVyX2lkZW50aXR5GAsgASgJEiwKCGFkZGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLbAgoSUmVtb3RlU2VydmVySGVhbHRoEhEKCXNlcnZlcl9pZBgBIAEoCRIOCgZvbmxpbmUYAiABKAgSJgoEa2luZBgDIAEoDjIYLmNvYy52MS5SZW1vdGVTZXJ2ZXJLaW5kEhUKDWVmZmVjdGl2ZV91cmwYBCABKAkSEgoKcHVibGljX3VybBgFIAEoCRISCgpsb2NhbF9wb3J0GAYgASgFEg8KB3ZlcnNpb24YByABKAkSDgoGY29tbWl0GAggASgJEhMKC3NlcnZlcl9uYW1lGAkgASgJEhcKD3NlcnZlcl9pZGVudGl0eRgKIAEoCRIWCg51cHRpbWVfc2Vjb25kcxgLIAEoAxIVCg1wcm9jZXNzX2NvdW50GAwgASgFEg0KBWVycm9yGA0gASgJEi4KCmNoZWNrZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhoKGExpc3RSZW1vdGVTZXJ2ZXJzUmVxdWVzdCJCChlMaXN0UmVtb3RlU2VydmVyc1Jlc3BvbnNlEiUKB3NlcnZlcnMYASADKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyInQKFkFkZFJlbW90ZVNlcnZlclJlcXVlc3QSJgoEa2luZBgBIAEoDjIYLmNvYy52MS5SZW1vdGVTZXJ2ZXJLaW5kEg0KBWxhYmVsGAIgASgJEg8KB2FkZHJlc3MYAyABKAkSEgoKbG9jYWxfcG9ydBgEIAEoBSI/ChdBZGRSZW1vdGVTZXJ2ZXJSZXNwb25zZRIkCgZzZXJ2ZXIYASABKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyInIKGVVwZGF0ZVJlbW90ZVNlcnZlclJlcXVlc3QSJAoGc2VydmVyGAEgASgLMhQuY29jLnYxLlJlbW90ZVNlcnZlchIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siQgoaVXBkYXRlUmVtb3RlU2VydmVyUmVzcG9uc2USJAoGc2VydmVyGAEgASgLMhQuY29jLnYxLlJlbW90ZVNlcnZlciInChlSZW1vdmVSZW1vdGVTZXJ2ZXJSZXF1ZXN0EgoKAmlkGAEgASgJIhwKGlJlbW92ZVJlbW90ZVNlcnZlclJlc3BvbnNlImYKF1Rlc3RSZW1vdGVTZXJ2ZXJSZXF1ZXN0EiYKBGtpbmQYASABKA4yGC5jb2MudjEuUmVtb3RlU2VydmVyS2luZBIPCgdhZGRyZXNzGAIgASgJEhIKCmxvY2FsX3BvcnQYAyABKAUiiwEKGFRlc3RSZW1vdGVTZXJ2ZXJSZXNwb25zZRIOCgZvbmxpbmUYASABKAgSDwoHdmVyc2lvbhgCIAEoCRITCgtzZXJ2ZXJfbmFtZRgDIAEoCRINCgVlcnJvchgEIAEoCRIqCgZoZWFsdGgYBSABKAsyGi5jb2MudjEuUmVtb3RlU2VydmVySGVhbHRoIigKGkNvbm5lY3RSZW1vdGVTZXJ2ZXJSZXF1ZXN0EgoKAmlkGAEgASgJIkMKG0Nvbm5lY3RSZW1vdGVTZXJ2ZXJSZXNwb25zZRIkCgZzZXJ2ZXIYASABKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyIisKHURpc2Nvbm5lY3RSZW1vdGVTZXJ2ZXJSZXF1ZXN0EgoKAmlkGAEgASgJIkYKHkRpc2Nvbm5lY3RSZW1vdGVTZXJ2ZXJSZXNwb25zZRIkCgZzZXJ2ZXIYASABKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyIigKGlJlc3RhcnRSZW1vdGVTZXJ2ZXJSZXF1ZXN0EgoKAmlkGAEgASgJIi4KG1Jlc3RhcnRSZW1vdGVTZXJ2ZXJSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJIioKHFJlY29ubmVjdFJlbW90ZVNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkiRQodUmVjb25uZWN0UmVtb3RlU2VydmVyUmVzcG9uc2USJAoGc2VydmVyGAEgASgLMhQuY29jLnYxLlJlbW90ZVNlcnZlciIqChxHZXRSZW1vdGVTZXJ2ZXJIZWFsdGhSZXF1ZXN0EgoKAmlkGAEgASgJIksKHUdldFJlbW90ZVNlcnZlckhlYWx0aFJlc3BvbnNlEioKBmhlYWx0aBgBIAEoCzIaLmNvYy52MS5SZW1vdGVTZXJ2ZXJIZWFsdGgimQEKFlRyYW5zZmVyQ29tbWl0c1JlcXVlc3QSGAoQc291cmNlX3NlcnZlcl9pZBgBIAEoCRIWCg5zb3VyY2VfcmVwb19pZBgCIAEoCRIMCgRzaGFzGAMgAygJEhgKEHRhcmdldF9zZXJ2ZXJfaWQYBCABKAkSFgoOdGFyZ2V0X3JlcG9faWQYBSABKAkSDQoFc3Rhc2gYBiABKAgigAEKF1RyYW5zZmVyQ29tbWl0c1Jlc3BvbnNlEiMKBnJlc3VsdBgBIAEoCzITLmNvYy52MS5SdW5SZXNwb25zZRIjCgZzb3VyY2UYAiABKAsyEy5jb2MudjEuUGF0Y2hTb3VyY2USGwoTdGFyZ2V0X3NlcnZlcl9sYWJlbBgDIAEoCSqRAQoQUmVtb3RlU2VydmVyS2luZBIiCh5SRU1PVEVfU0VSVkVSX0tJTkRfVU5TUEVDSUZJRUQQABIaChZSRU1PVEVfU0VSVkVSX0tJTkRfVVJMEAESIQodUkVNT1RFX1NFUlZFUl9LSU5EX0RFVl9UVU5ORUwQAhIaChZSRU1PVEVfU0VSVkVSX0tJTkRfU1NIEAMq4gEKElJlbW90ZVNlcnZlclN0YXR1cxIkCiBSRU1PVEVfU0VSVkVSX1NUQVRVU19VTlNQRUNJRklFRBAAEh0KGVJFTU9URV9TRVJWRVJfU1RBVFVTX0lETEUQARIjCh9SRU1PVEVfU0VSVkVSX1NUQVRVU19DT05ORUNUSU5HEAISHwobUkVNT1RFX1NFUlZFUl9TVEFUVVNfT05MSU5FEAMSIAocUkVNT1RFX1NFUlZFUl9TVEFUVVNfT0ZGTElORRAEEh8KG1JFTU9URV9TRVJWRVJfU1RBVFVTX0ZBSUxFRBAFMp0IChNSZW1vdGVTZXJ2ZXJTZXJ2aWNlElgKEUxpc3RSZW1vdGVTZXJ2ZXJzEiAuY29jLnYxLkxpc3RSZW1vdGVTZXJ2ZXJzUmVxdWVzdBohLmNvYy52MS5MaXN0UmVtb3RlU2VydmVyc1Jlc3BvbnNlElIKD0FkZFJlbW90ZVNlcnZlchIeLmNvYy52MS5BZGRSZW1vdGVTZXJ2ZXJSZXF1ZXN0Gh8uY29jLnYxLkFkZFJlbW90ZVNlcnZlclJlc3BvbnNlElsKElVwZGF0ZVJlbW90ZVNlcnZlchIhLmNvYy52MS5VcGRhdGVSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiIuY29jLnYxLlVwZGF0ZVJlbW90ZVNlcnZlclJlc3BvbnNlElsKElJlbW92ZVJlbW90ZVNlcnZlchIhLmNvYy52MS5SZW1vdmVSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiIuY29jLnYxLlJlbW92ZVJlbW90ZVNlcnZlclJlc3BvbnNlElUKEFRlc3RSZW1vdGVTZXJ2ZXISHy5jb2MudjEuVGVzdFJlbW90ZVNlcnZlclJlcXVlc3QaIC5jb2MudjEuVGVzdFJlbW90ZVNlcnZlclJlc3BvbnNlEl4KE0Nvbm5lY3RSZW1vdGVTZXJ2ZXISIi5jb2MudjEuQ29ubmVjdFJlbW90ZVNlcnZlclJlcXVlc3QaIy5jb2MudjEuQ29ubmVjdFJlbW90ZVNlcnZlclJlc3BvbnNlEmcKFkRpc2Nvbm5lY3RSZW1vdGVTZXJ2ZXISJS5jb2MudjEuRGlzY29ubmVjdFJlbW90ZVNlcnZlclJlcXVlc3QaJi5jb2MudjEuRGlzY29ubmVjdFJlbW90ZVNlcnZlclJlc3BvbnNlEl4KE1Jlc3RhcnRSZW1vdGVTZXJ2ZXISIi5jb2MudjEuUmVzdGFydFJlbW90ZVNlcnZlclJlcXVlc3QaIy5jb2MudjEuUmVzdGFydFJlbW90ZVNlcnZlclJlc3BvbnNlEmQKFVJlY29ubmVjdFJlbW90ZVNlcnZlchIkLmNvYy52MS5SZWNvbm5lY3RSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiUuY29jLnYxLlJlY29ubmVjdFJlbW90ZVNlcnZlclJlc3BvbnNlEmQKFUdldFJlbW90ZVNlcnZlckhlYWx0aBIkLmNvYy52MS5HZXRSZW1vdGVTZXJ2ZXJIZWFsdGhSZXF1ZXN0GiUuY29jLnYxLkdldFJlbW90ZVNlcnZlckhlYWx0aFJlc3BvbnNlElIKD1RyYW5zZmVyQ29tbWl0cxIeLmNvYy52MS5UcmFuc2ZlckNvbW1pdHNSZXF1ZXN0Gh8uY29jLnYxLlRyYW5zZmVyQ29tbWl0c1Jlc3BvbnNlYgZwcm90bzM", [file_coc_v1_git, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("Chpjb2MvdjEvcmVtb3RlX3NlcnZlci5wcm90bxIGY29jLnYxIo0DCgxSZW1vdGVTZXJ2ZXISCgoCaWQYASABKAkSDQoFbGFiZWwYAiABKAkSJgoEa2luZBgDIAEoDjIYLmNvYy52MS5SZW1vdGVTZXJ2ZXJLaW5kEg8KB2FkZHJlc3MYBCABKAkSEgoKbG9jYWxfcG9ydBgFIAEoBRIqCgZzdGF0dXMYBiABKA4yGi5jb2MudjEuUmVtb3RlU2VydmVyU3RhdHVzEhUKDWVmZmVjdGl2ZV91cmwYByABKAkSEgoKcHVibGljX3VybBgIIAEoCRISCgpsYXN0X2Vycm9yGAkgASgJEjMKD2xhc3RfY2hlY2tlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPc2VydmVyX2lkZW50aXR5GAsgASgJEiwKCGFkZGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLbAgoSUmVtb3RlU2VydmVySGVhbHRoEhEKCXNlcnZlcl9pZBgBIAEoCRIOCgZvbmxpbmUYAiABKAgSJgoEa2luZBgDIAEoDjIYLmNvYy52MS5SZW1vdGVTZXJ2ZXJLaW5kEhUKDWVmZmVjdGl2ZV91cmwYBCABKAkSEgoKcHVibGljX3VybBgFIAEoCRISCgpsb2NhbF9wb3J0GAYgASgFEg8KB3ZlcnNpb24YByABKAkSDgoGY29tbWl0GAggASgJEhMKC3NlcnZlcl9uYW1lGAkgASgJEhcKD3NlcnZlcl9pZGVudGl0eRgKIAEoCRIWCg51cHRpbWVfc2Vjb25kcxgLIAEoAxIVCg1wcm9jZXNzX2NvdW50GAwgASgFEg0KBWVycm9yGA0gASgJEi4KCmNoZWNrZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhoKGExpc3RSZW1vdGVTZXJ2ZXJzUmVxdWVzdCJCChlMaXN0UmVtb3RlU2VydmVyc1Jlc3BvbnNlEiUKB3NlcnZlcnMYASADKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyInQKFkFkZFJlbW90ZVNlcnZlclJlcXVlc3QSJgoEa2luZBgBIAEoDjIYLmNvYy52MS5SZW1vdGVTZXJ2ZXJLaW5kEg0KBWxhYmVsGAIgASgJEg8KB2FkZHJlc3MYAyABKAkSEgoKbG9jYWxfcG9ydBgEIAEoBSI/ChdBZGRSZW1vdGVTZXJ2ZXJSZXNwb25zZRIkCgZzZXJ2ZXIYASABKAsyFC5jb2MudjEuUmVtb3RlU2VydmVyInIKGVVwZGF0ZVJlbW90ZVNlcnZlclJlcXVlc3QSJAoGc2VydmVyGAEgASgLMhQuY29jLnYxLlJlbW90ZVNlcnZlchIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siQgoaVXBkYXRlUmVtb3RlU2VydmVyUmVzcG9uc2USJAoGc2VydmVyGAEgASgLMhQuY29jLnYxLlJlbW90ZVNlcnZlciInChlSZW1vdmVSZW1vdGVTZXJ2ZXJSZXF1ZXN0EgoKAmlkGAEgASgJIhwKGlJlbW92ZVJlbW90ZVNlcnZlclJlc3BvbnNlImYKF1Rlc3RSZW1vdGVTZXJ2ZXJSZXF1ZXN0EiYKBGtpbmQYASABKA4yGC5jb2MudjEuUmVtb3RlU2VydmVyS2luZBIPCgdhZGRyZXNzGAIgASgJEhIKCmxvY2FsX3BvcnQYAyABKAUiiwEKGFRlc3RSZW1vdGVTZXJ2ZXJSZXNwb25zZRIOCgZvbmxpbmUYASABKAgSDwoHdmVyc2lvbhgCIAEoCRITCgtzZXJ2ZXJfbmFtZRgDIAEoCRINCgVlcnJvchgEIAEoCRIqCgZoZWFsdGgYBSABKAsyGi5jb2MudjEuUmVtb3RlU2VydmVySGVhbHRoIigKGlJlc3RhcnRSZW1vdGVTZXJ2ZXJSZXF1ZXN0EgoKAmlkGAEgASgJIi4KG1Jlc3RhcnRSZW1vdGVTZXJ2ZXJSZXNwb25zZRIPCgdtZXNzYWdlGAEgASgJIioKHFJlY29ubmVjdFJlbW90ZVNlcnZlclJlcXVlc3QSCgoCaWQYASABKAkiRQodUmVjb25uZWN0UmVtb3RlU2VydmVyUmVzcG9uc2USJAoGc2VydmVyGAEgASgLMhQuY29jLnYxLlJlbW90ZVNlcnZlciIqChxHZXRSZW1vdGVTZXJ2ZXJIZWFsdGhSZXF1ZXN0EgoKAmlkGAEgASgJIksKHUdldFJlbW90ZVNlcnZlckhlYWx0aFJlc3BvbnNlEioKBmhlYWx0aBgBIAEoCzIaLmNvYy52MS5SZW1vdGVTZXJ2ZXJIZWFsdGgimQEKFlRyYW5zZmVyQ29tbWl0c1JlcXVlc3QSGAoQc291cmNlX3NlcnZlcl9pZBgBIAEoCRIWCg5zb3VyY2VfcmVwb19pZBgCIAEoCRIMCgRzaGFzGAMgAygJEhgKEHRhcmdldF9zZXJ2ZXJfaWQYBCABKAkSFgoOdGFyZ2V0X3JlcG9faWQYBSABKAkSDQoFc3Rhc2gYBiABKAgigAEKF1RyYW5zZmVyQ29tbWl0c1Jlc3BvbnNlEiMKBnJlc3VsdBgBIAEoCzITLmNvYy52MS5SdW5SZXNwb25zZRIjCgZzb3VyY2UYAiABKAsyEy5jb2MudjEuUGF0Y2hTb3VyY2USGwoTdGFyZ2V0X3NlcnZlcl9sYWJlbBgDIAEoCSqRAQoQUmVtb3RlU2VydmVyS2luZBIiCh5SRU1PVEVfU0VSVkVSX0tJTkRfVU5TUEVDSUZJRUQQABIaChZSRU1PVEVfU0VSVkVSX0tJTkRfVVJMEAESIQodUkVNT1RFX1NFUlZFUl9LSU5EX0RFVl9UVU5ORUwQAhIaChZSRU1PVEVfU0VSVkVSX0tJTkRfU1NIEAMq4gEKElJlbW90ZVNlcnZlclN0YXR1cxIkCiBSRU1PVEVfU0VSVkVSX1NUQVRVU19VTlNQRUNJRklFRBAAEh0KGVJFTU9URV9TRVJWRVJfU1RBVFVTX0lETEUQARIjCh9SRU1PVEVfU0VSVkVSX1NUQVRVU19DT05ORUNUSU5HEAISHwobUkVNT1RFX1NFUlZFUl9TVEFUVVNfT05MSU5FEAMSIAocUkVNT1RFX1NFUlZFUl9TVEFUVVNfT0ZGTElORRAEEh8KG1JFTU9URV9TRVJWRVJfU1RBVFVTX0ZBSUxFRBAFMtQGChNSZW1vdGVTZXJ2ZXJTZXJ2aWNlElgKEUxpc3RSZW1vdGVTZXJ2ZXJzEiAuY29jLnYxLkxpc3RSZW1vdGVTZXJ2ZXJzUmVxdWVzdBohLmNvYy52MS5MaXN0UmVtb3RlU2VydmVyc1Jlc3BvbnNlElIKD0FkZFJlbW90ZVNlcnZlchIeLmNvYy52MS5BZGRSZW1vdGVTZXJ2ZXJSZXF1ZXN0Gh8uY29jLnYxLkFkZFJlbW90ZVNlcnZlclJlc3BvbnNlElsKElVwZGF0ZVJlbW90ZVNlcnZlchIhLmNvYy52MS5VcGRhdGVSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiIuY29jLnYxLlVwZGF0ZVJlbW90ZVNlcnZlclJlc3BvbnNlElsKElJlbW92ZVJlbW90ZVNlcnZlchIhLmNvYy52MS5SZW1vdmVSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiIuY29jLnYxLlJlbW92ZVJlbW90ZVNlcnZlclJlc3BvbnNlElUKEFRlc3RSZW1vdGVTZXJ2ZXISHy5jb2MudjEuVGVzdFJlbW90ZVNlcnZlclJlcXVlc3QaIC5jb2MudjEuVGVzdFJlbW90ZVNlcnZlclJlc3BvbnNlEl4KE1Jlc3RhcnRSZW1vdGVTZXJ2ZXISIi5jb2MudjEuUmVzdGFydFJlbW90ZVNlcnZlclJlcXVlc3QaIy5jb2MudjEuUmVzdGFydFJlbW90ZVNlcnZlclJlc3BvbnNlEmQKFVJlY29ubmVjdFJlbW90ZVNlcnZlchIkLmNvYy52MS5SZWNvbm5lY3RSZW1vdGVTZXJ2ZXJSZXF1ZXN0GiUuY29jLnYxLlJlY29ubmVjdFJlbW90ZVNlcnZlclJlc3BvbnNlEmQKFUdldFJlbW90ZVNlcnZlckhlYWx0aBIkLmNvYy52MS5HZXRSZW1vdGVTZXJ2ZXJIZWFsdGhSZXF1ZXN0GiUuY29jLnYxLkdldFJlbW90ZVNlcnZlckhlYWx0aFJlc3BvbnNlElIKD1RyYW5zZmVyQ29tbWl0cxIeLmNvYy52MS5UcmFuc2ZlckNvbW1pdHNSZXF1ZXN0Gh8uY29jLnYxLlRyYW5zZmVyQ29tbWl0c1Jlc3BvbnNlYgZwcm90bzM", [file_coc_v1_git, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.RemoteServer
@@ -411,74 +411,6 @@ export const TestRemoteServerResponseSchema: GenMessage<TestRemoteServerResponse
   messageDesc(file_coc_v1_remote_server, 11);
 
 /**
- * @generated from message coc.v1.ConnectRemoteServerRequest
- */
-export type ConnectRemoteServerRequest = Message<"coc.v1.ConnectRemoteServerRequest"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-};
-
-/**
- * Describes the message coc.v1.ConnectRemoteServerRequest.
- * Use `create(ConnectRemoteServerRequestSchema)` to create a new message.
- */
-export const ConnectRemoteServerRequestSchema: GenMessage<ConnectRemoteServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 12);
-
-/**
- * @generated from message coc.v1.ConnectRemoteServerResponse
- */
-export type ConnectRemoteServerResponse = Message<"coc.v1.ConnectRemoteServerResponse"> & {
-  /**
-   * @generated from field: coc.v1.RemoteServer server = 1;
-   */
-  server?: RemoteServer | undefined;
-};
-
-/**
- * Describes the message coc.v1.ConnectRemoteServerResponse.
- * Use `create(ConnectRemoteServerResponseSchema)` to create a new message.
- */
-export const ConnectRemoteServerResponseSchema: GenMessage<ConnectRemoteServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 13);
-
-/**
- * @generated from message coc.v1.DisconnectRemoteServerRequest
- */
-export type DisconnectRemoteServerRequest = Message<"coc.v1.DisconnectRemoteServerRequest"> & {
-  /**
-   * @generated from field: string id = 1;
-   */
-  id: string;
-};
-
-/**
- * Describes the message coc.v1.DisconnectRemoteServerRequest.
- * Use `create(DisconnectRemoteServerRequestSchema)` to create a new message.
- */
-export const DisconnectRemoteServerRequestSchema: GenMessage<DisconnectRemoteServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 14);
-
-/**
- * @generated from message coc.v1.DisconnectRemoteServerResponse
- */
-export type DisconnectRemoteServerResponse = Message<"coc.v1.DisconnectRemoteServerResponse"> & {
-  /**
-   * @generated from field: coc.v1.RemoteServer server = 1;
-   */
-  server?: RemoteServer | undefined;
-};
-
-/**
- * Describes the message coc.v1.DisconnectRemoteServerResponse.
- * Use `create(DisconnectRemoteServerResponseSchema)` to create a new message.
- */
-export const DisconnectRemoteServerResponseSchema: GenMessage<DisconnectRemoteServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 15);
-
-/**
  * @generated from message coc.v1.RestartRemoteServerRequest
  */
 export type RestartRemoteServerRequest = Message<"coc.v1.RestartRemoteServerRequest"> & {
@@ -493,7 +425,7 @@ export type RestartRemoteServerRequest = Message<"coc.v1.RestartRemoteServerRequ
  * Use `create(RestartRemoteServerRequestSchema)` to create a new message.
  */
 export const RestartRemoteServerRequestSchema: GenMessage<RestartRemoteServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 16);
+  messageDesc(file_coc_v1_remote_server, 12);
 
 /**
  * @generated from message coc.v1.RestartRemoteServerResponse
@@ -510,7 +442,7 @@ export type RestartRemoteServerResponse = Message<"coc.v1.RestartRemoteServerRes
  * Use `create(RestartRemoteServerResponseSchema)` to create a new message.
  */
 export const RestartRemoteServerResponseSchema: GenMessage<RestartRemoteServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 17);
+  messageDesc(file_coc_v1_remote_server, 13);
 
 /**
  * @generated from message coc.v1.ReconnectRemoteServerRequest
@@ -527,7 +459,7 @@ export type ReconnectRemoteServerRequest = Message<"coc.v1.ReconnectRemoteServer
  * Use `create(ReconnectRemoteServerRequestSchema)` to create a new message.
  */
 export const ReconnectRemoteServerRequestSchema: GenMessage<ReconnectRemoteServerRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 18);
+  messageDesc(file_coc_v1_remote_server, 14);
 
 /**
  * @generated from message coc.v1.ReconnectRemoteServerResponse
@@ -544,7 +476,7 @@ export type ReconnectRemoteServerResponse = Message<"coc.v1.ReconnectRemoteServe
  * Use `create(ReconnectRemoteServerResponseSchema)` to create a new message.
  */
 export const ReconnectRemoteServerResponseSchema: GenMessage<ReconnectRemoteServerResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 19);
+  messageDesc(file_coc_v1_remote_server, 15);
 
 /**
  * @generated from message coc.v1.GetRemoteServerHealthRequest
@@ -561,7 +493,7 @@ export type GetRemoteServerHealthRequest = Message<"coc.v1.GetRemoteServerHealth
  * Use `create(GetRemoteServerHealthRequestSchema)` to create a new message.
  */
 export const GetRemoteServerHealthRequestSchema: GenMessage<GetRemoteServerHealthRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 20);
+  messageDesc(file_coc_v1_remote_server, 16);
 
 /**
  * @generated from message coc.v1.GetRemoteServerHealthResponse
@@ -578,7 +510,7 @@ export type GetRemoteServerHealthResponse = Message<"coc.v1.GetRemoteServerHealt
  * Use `create(GetRemoteServerHealthResponseSchema)` to create a new message.
  */
 export const GetRemoteServerHealthResponseSchema: GenMessage<GetRemoteServerHealthResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 21);
+  messageDesc(file_coc_v1_remote_server, 17);
 
 /**
  * @generated from message coc.v1.TransferCommitsRequest
@@ -628,7 +560,7 @@ export type TransferCommitsRequest = Message<"coc.v1.TransferCommitsRequest"> & 
  * Use `create(TransferCommitsRequestSchema)` to create a new message.
  */
 export const TransferCommitsRequestSchema: GenMessage<TransferCommitsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 22);
+  messageDesc(file_coc_v1_remote_server, 18);
 
 /**
  * @generated from message coc.v1.TransferCommitsResponse
@@ -660,7 +592,7 @@ export type TransferCommitsResponse = Message<"coc.v1.TransferCommitsResponse"> 
  * Use `create(TransferCommitsResponseSchema)` to create a new message.
  */
 export const TransferCommitsResponseSchema: GenMessage<TransferCommitsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_remote_server, 23);
+  messageDesc(file_coc_v1_remote_server, 19);
 
 /**
  * @generated from enum coc.v1.RemoteServerKind
@@ -784,24 +716,6 @@ export const RemoteServerService: GenService<{
     methodKind: "unary";
     input: typeof TestRemoteServerRequestSchema;
     output: typeof TestRemoteServerResponseSchema;
-  },
-  /**
-   * ConnectRemoteServer opens the tunnel or forward, or reopens a stale one.
-   *
-   * @generated from rpc coc.v1.RemoteServerService.ConnectRemoteServer
-   */
-  connectRemoteServer: {
-    methodKind: "unary";
-    input: typeof ConnectRemoteServerRequestSchema;
-    output: typeof ConnectRemoteServerResponseSchema;
-  },
-  /**
-   * @generated from rpc coc.v1.RemoteServerService.DisconnectRemoteServer
-   */
-  disconnectRemoteServer: {
-    methodKind: "unary";
-    input: typeof DisconnectRemoteServerRequestSchema;
-    output: typeof DisconnectRemoteServerResponseSchema;
   },
   /**
    * RestartRemoteServer asks the remote CoC process to restart itself.

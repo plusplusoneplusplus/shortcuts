@@ -23,7 +23,7 @@ import { emitDeliveryEvents, ProcessMessageDeliveryService, type FollowUpMessage
 
 export function createSendMessageCapability(store: ProcessStore, bridge: QueueExecutorBridge): SendMessageFn {
     return async (input) => {
-        const { processId, content, mode, model, effort, deliveryMode, relayFrom, attachments } = input;
+        const { processId, content, mode, model, effort, deliveryMode, relayFrom, attachments, relayRequestId } = input;
         let proc = await store.getProcess(processId);
         if (!proc && isQueueProcessId(processId)) {
             proc = await store.getProcess(toTaskId(processId));
@@ -31,7 +31,8 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
         if (!proc) {
             throw new Error(`Process '${processId}' not found.`);
         }
-        const resolvedDeliveryMode: 'immediate' | 'enqueue' = deliveryMode === 'immediate' || deliveryMode === 'steer' ? 'immediate' : 'enqueue';
+        // Cross-chat messages steer unless the caller explicitly queues.
+        const resolvedDeliveryMode: 'immediate' | 'enqueue' = deliveryMode === 'enqueue' ? 'enqueue' : 'immediate';
         const previousMode = normalizeChatModeOrDefault(proc.metadata?.mode);
         // An omitted mode keeps the conversation's current mode.
         const followUpMode = await resolveFollowUpMode(store, proc.id, mode);
@@ -61,6 +62,7 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
             ...(model ? { model } : {}),
             ...(effort ? { effort } : {}),
             ...(relayFrom ? { relayFrom } : {}),
+            ...(relayRequestId ? { relayRequestId } : {}),
             ...(uploads?.sdkAttachments.length ? {
                 attachments: uploads.sdkAttachments,
                 imageTempDir: uploads.imageTempDir,

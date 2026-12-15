@@ -186,9 +186,9 @@ describe('CoC MCP chat tools', () => {
         expect(get).toHaveBeenCalledTimes(1);
     });
 
-    it('send_message with thread posts a follow-up, steering when asked', async () => {
+    it('send_message with thread posts a follow-up as a steer', async () => {
         const api = makeClient();
-        const { json } = await call(api, 'send_message', { thread: 'queue_t1', content: 'more', mode: 'autopilot', delivery: 'steer' });
+        const { json } = await call(api, 'send_message', { thread: 'queue_t1', content: 'more', mode: 'autopilot' });
         expect(json).toEqual({ thread: 'queue_t1', delivery: 'queued' });
         expect(api.chat.sendMessage).toHaveBeenCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, mode: ChatMode.AUTOPILOT });
         const wrong = await call(api, 'send_message', { thread: 'queue_t1', content: 'more', workspaceId: 'ws1' });
@@ -196,14 +196,14 @@ describe('CoC MCP chat tools', () => {
         expect(wrong.text).toContain('only apply to a new thread');
     });
 
-    it('send_message follow-ups steer by default, and queue when they change a per-turn setting', async () => {
+    it('send_message follow-ups always steer, also when they change a per-turn setting', async () => {
         const api = makeClient();
         await call(api, 'send_message', { thread: 'queue_t1', content: 'more' });
         expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER });
         await call(api, 'send_message', { thread: 'queue_t1', content: 'more', model: 'gpt-x' });
-        expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.QUEUE, model: { model: 'gpt-x', effort: '' } });
+        expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, model: { model: 'gpt-x', effort: '' } });
         await call(api, 'send_message', { thread: 'queue_t1', content: 'more', mode: 'ask', delivery: 'queue' });
-        expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.QUEUE, mode: ChatMode.ASK });
+        expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, mode: ChatMode.ASK });
     });
 
     it('send_message reports a follow-up that joined the running turn as steered', async () => {

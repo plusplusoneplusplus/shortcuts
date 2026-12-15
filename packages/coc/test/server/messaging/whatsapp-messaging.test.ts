@@ -1,16 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import * as http from 'node:http';
-import type { AddressInfo } from 'node:net';
 import type { MessagingRequestOptions } from '@plusplusoneplusplus/coc-native';
 import type { BotOptions } from '@plusplusoneplusplus/coc-connector/whatsapp';
-import type { Route } from '../../../src/server/types';
 import { WhatsAppMessagingManager, WhatsAppNotConnectedError } from '../../../src/server/messaging/whatsapp-messaging-manager';
-import { registerWhatsAppMessagingRoutes } from '../../../src/server/messaging/whatsapp-messaging-handler';
+import { createWhatsAppMessaging } from '../../../src/server/messaging/whatsapp-messaging-handler';
+import { messagingOpsFetch } from '../helpers/messaging-ops-fetch';
 
 const directories: string[] = [];
-const servers: http.Server[] = [];
 
 function directory(): string {
     const dir = fs.mkdtempSync(path.join(process.cwd(), '.whatsapp-test-'));
@@ -34,8 +31,6 @@ function fakeBot() {
 }
 
 afterEach(async () => {
-    await Promise.all(servers.splice(0).map(server => new Promise<void>((resolve, reject) =>
-        server.close(err => err ? reject(err) : resolve()))));
     for (const dir of directories.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -397,30 +392,22 @@ describe('WhatsAppMessagingManager', () => {
     });
 });
 
-describe('WhatsApp messaging HTTP routes', () => {
+describe('WhatsApp messaging connection ops', () => {
     async function setup() {
         const dir = directory();
         const fake = fakeBot();
         const manager = new WhatsAppMessagingManager(dir, { createBot: fake.createBot });
-        const routes: Route[] = [];
-        registerWhatsAppMessagingRoutes(routes, { dataDir: dir, manager });
-        const server = http.createServer((req, res) => {
-            const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
-            const route = routes.find(item => item.method === req.method && item.pattern.test(pathname));
-            if (route) void Promise.resolve(route.handler(req, res, pathname.match(route.pattern)!));
-            else { res.writeHead(404); res.end(); }
-        });
-        servers.push(server);
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/messaging/whatsapp`;
+        const { ops } = createWhatsAppMessaging({ dataDir: dir, manager });
+        const fetch = messagingOpsFetch({ whatsapp: ops });
+        const base = '/api/messaging/whatsapp';
         const post = (endpoint: string, body: unknown) => fetch(base + endpoint, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
         });
-        return { base, post, fake, manager };
+        return { base, fetch, post, fake, manager };
     }
 
     it('validates configuration, connects on enable and serves group management', async () => {
-        const { base, post, fake, manager } = await setup();
+        const { base, fetch, post, fake, manager } = await setup();
         expect(await (await fetch(base + '/status')).json()).toMatchObject({ enabled: false, status: 'disconnected' });
         expect((await post('/reconnect', {})).status).toBe(409);
         expect((await fetch(base + '/groups')).status).toBe(409);

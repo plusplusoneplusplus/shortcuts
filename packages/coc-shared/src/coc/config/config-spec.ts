@@ -220,6 +220,35 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-usage-limit-auto-retry',
             },
         }),
+        /** Post several project thread results that finish close together as one orchestrator message. */
+        threadResultBatching: {
+            enabled: bool({
+                default: true, runtime: 'live',
+                ui: {
+                    tab: 'chat', group: 'aiModes', order: 52, label: 'Batch thread results',
+                    hint: 'When several project threads finish close together, the chat that started them gets one message and writes one reply. A failed thread, or the last running one, posts at once; results never interrupt a reply to you.',
+                    testId: 'toggle-thread-result-batching',
+                },
+            }),
+            /** Seconds without a new result before a batch posts while other threads still run. */
+            windowSeconds: setting({
+                value: { kind: 'number', integer: true, min: 0, max: 600 }, default: 30, runtime: 'live',
+                ui: {
+                    tab: 'chat', group: 'aiModes', order: 53, label: 'Batch quiet window (seconds)', dependsOn: 'chat.threadResultBatching.enabled',
+                    hint: 'While other threads are still running, held results post once no new one has arrived for this long.',
+                    control: { type: 'number', min: 0 }, testId: 'input-thread-result-window',
+                },
+            }),
+            /** Seconds after the first held result by which a batch always posts. */
+            maxWaitSeconds: setting({
+                value: { kind: 'number', integer: true, min: 0, max: 3600 }, default: 180, runtime: 'live',
+                ui: {
+                    tab: 'chat', group: 'aiModes', order: 54, label: 'Batch max wait (seconds)', dependsOn: 'chat.threadResultBatching.enabled',
+                    hint: 'Held results always post this long after the first one arrived.',
+                    control: { type: 'number', min: 0 }, testId: 'input-thread-result-max-wait',
+                },
+            }),
+        },
         /** Continue a chat turn that a server restart cut off, shortly after the server starts again. */
         restartAutoResume: bool({
             default: true, runtime: 'live',
@@ -558,6 +587,15 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-voice-dictation-enabled',
             },
         }),
+        /** Short start/stop/error tones while dictating. On by default. */
+        sounds: bool({
+            default: true, runtime: 'live', runtimeFlag: 'voiceSoundsEnabled',
+            ui: {
+                tab: 'voice', group: 'voice', order: 15, label: 'Play start and stop sounds',
+                hint: 'A short tone when the mic starts and stops listening, and a low tone if dictation fails.',
+                dependsOn: 'voice.enabled', testId: 'toggle-voice-sounds-enabled',
+            },
+        }),
         engine: enumOf({
             values: ['whisper-cpp', 'foundry-local'] as const, default: 'whisper-cpp', runtime: 'live',
             ui: {
@@ -813,10 +851,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-llm-tool-system-one-enabled',
             },
         }),
-    },
-    /** Container default agent — smart routing session. Disabled by default. */
-    containerDefaultAgent: {
-        enabled: bool({ default: false, runtime: 'live', runtimeFlag: 'containerDefaultAgentEnabled' }),
     },
     /** Auto agent provider routing configuration. */
     agentProviderRouting: {

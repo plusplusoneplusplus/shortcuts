@@ -1,5 +1,5 @@
 import { create, type JsonObject, type JsonValue } from '@bufbuild/protobuf';
-import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { ConnectRouter, ServiceImpl } from '@connectrpc/connect';
 import {
     AdminService, DataStatsSchema, LogEntrySchema, LogLevel, WatchLogsResponseSchema,
@@ -8,7 +8,7 @@ import {
 import type { AdminDataOps } from '../admin/admin-data-ops';
 import type { WipeResult } from '../storage/data-wiper';
 import {
-    getLogEmitter, getLogHistory, levelToNum, type LogEntry as CapturedLogEntry, type LogHistoryOptions, type LogLevel as CapturedLevel,
+    getLogEmitter, getLogHistory, levelToNum, type LogEntry as CapturedLogEntry, type LogLevel as CapturedLevel,
 } from '../logging/server-log-capture';
 
 export interface AdminServiceDeps {
@@ -57,18 +57,6 @@ export function createAdminService(deps: AdminServiceDeps): ServiceImpl<typeof A
     const levelOf = (level: LogLevel): CapturedLevel | undefined => (LEVEL_NAMES[level] || undefined) as CapturedLevel | undefined;
 
     return {
-        listLogs(req) {
-            const opts: LogHistoryOptions = {};
-            const level = levelOf(req.minLevel);
-            if (level) {opts.level = level;}
-            if (req.component) {opts.component = req.component;}
-            if (req.sessionId) {opts.sessionId = req.sessionId;}
-            if (req.query) {opts.search = req.query;}
-            if (req.before) {opts.before = timestampDate(req.before).toISOString();}
-            if (req.limit > 0) {opts.limit = Math.min(req.limit, 1000);}
-            return { entries: getLogHistory(opts).map(e => toLogEntry(e as LogEntryJson)) };
-        },
-
         async *watchLogs(req, context): AsyncGenerator<WatchLogsResponse> {
             const level = levelOf(req.minLevel);
             const sessionId = req.sessionId || undefined;

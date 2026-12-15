@@ -14,7 +14,6 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 
 // Mock getApiBase before importing the hook
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));

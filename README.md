@@ -138,7 +138,6 @@ In an existing clone, run `git submodule update --init --recursive` before `npm 
 | [`coc-api`](packages/coc-api/) | Protobuf + Connect API: generated TypeScript client, server types and mock server |
 | [`coc-connector`](packages/coc-connector/) | Teams and WhatsApp connectors |
 | [`coc-native`](packages/coc-native/) | Rust/N-API addon: file search, Git, indexing, auth, messaging |
-| [`coccontainer`](packages/coccontainer/) | Gateway aggregating multiple CoC instances |
 | [`coc-desktop`](packages/coc-desktop/) | Electron desktop app |
 | `tiptap-kit`, `tiptap-react`, `tiptap-embeds` | Editor packages ([npm](https://www.npmjs.com/package/@plusplusoneplusplus/tiptap-kit), own repositories) |
 

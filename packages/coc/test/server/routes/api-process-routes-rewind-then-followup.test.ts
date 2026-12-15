@@ -19,7 +19,8 @@ import { registerTurnActionTestRoutes } from '../helpers/turn-actions-routes';
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
+import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
+import { registerChatMessageTestRoutes } from '../helpers/chat-message-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
@@ -158,14 +159,14 @@ describe('rewind then follow-up: the resumed session is the post-rewind one', ()
         };
 
         const routes: Route[] = [];
-        registerApiProcessRoutes({
+        const apiCtx: ApiRouteContext = {
             routes,
-            chatMessageRoutes: routes,
             store,
             bridge,
             dataDir: '/tmp/test-coc',
             gitOpsStore: {} as any,
-        });
+        };
+        registerChatMessageTestRoutes(routes, apiCtx);
         registerTurnActionTestRoutes(routes, { store });
 
         const router = createRouter({ routes });

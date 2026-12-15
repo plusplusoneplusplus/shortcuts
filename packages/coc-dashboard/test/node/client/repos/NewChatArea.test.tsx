@@ -61,7 +61,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     getFeatureValue: () => false,
     isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => mockRalphEnabled,
     isSentinelEnabled: () => mockSentinelEnabled,

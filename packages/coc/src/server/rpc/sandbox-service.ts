@@ -6,6 +6,7 @@ import {
 import type { CreateSandboxRequest, SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxError, type SandboxService as SandboxHost } from '../sandboxes/sandbox-service';
 import type { RemoteProjectChats } from '../sandboxes/remote-project-chats';
+import { serverMachineName } from '../sandboxes/machine-name';
 
 /**
  * The sandbox host and the project-thread links, once the server made them
@@ -38,7 +39,11 @@ const sandboxId = (id: string) => {
     return id;
 };
 
-export function createSandboxService(deps: SandboxServiceDeps): ServiceImpl<typeof SandboxService> {
+/**
+ * `machineName` names this server in a local sandbox thread's run location
+ * (its configured name or short host name).
+ */
+export function createSandboxService(deps: SandboxServiceDeps, machineName: () => string = serverMachineName): ServiceImpl<typeof SandboxService> {
     const host = () => {
         if (!deps.host) {throw new ConnectError('This server does not host sandboxes', Code.Unavailable);}
         return deps.host;
@@ -53,6 +58,7 @@ export function createSandboxService(deps: SandboxServiceDeps): ServiceImpl<type
         if (!deps.threads) {throw new ConnectError('Sandbox threads are unavailable on this server', Code.Unavailable);}
         return deps.threads;
     };
+    const machine = () => machineName();
     const projectId = (id: string) => {
         if (!id) {throw new ConnectError('a project id is required', Code.InvalidArgument);}
         return id;
@@ -83,7 +89,9 @@ export function createSandboxService(deps: SandboxServiceDeps): ServiceImpl<type
 
         getSandbox: req => run(async () => {
             const id = sandboxId(req.id);
-            const sandbox = await hosting().get(id);
+            const sandbox = await host().get(id);
+            // This server's own sandboxes stay readable while hosting is off.
+            if (!sandbox?.local) {hosting();}
             if (!sandbox || sandbox.status === 'removed') {throw new ConnectError('Sandbox not found', Code.NotFound);}
             return {
                 sandbox: sandboxMessage(sandbox),
@@ -114,7 +122,7 @@ export function createSandboxService(deps: SandboxServiceDeps): ServiceImpl<type
         })),
 
         listSandboxThreads: req => run(async () => ({
-            threads: (await threads().list(projectId(req.projectId))).map(sandboxThreadMessage),
+            threads: (await threads().list(projectId(req.projectId))).map(t => sandboxThreadMessage(t, machine())),
         })),
 
         createSandboxThread: req => run(async () => {
@@ -125,7 +133,7 @@ export function createSandboxService(deps: SandboxServiceDeps): ServiceImpl<type
                 ...(req.reasoningEffort ? { reasoningEffort: req.reasoningEffort } : {}),
                 ...(req.effortTier ? { effortTier: req.effortTier } : {}), ...(req.title ? { title: req.title } : {}),
             };
-            return { thread: sandboxThreadMessage(await threads().start(projectId(req.projectId), body)) };
+            return { thread: sandboxThreadMessage(await threads().start(projectId(req.projectId), body), machine()) };
         }),
 
         applySandboxThread: req => run(async () => {
@@ -143,6 +151,6 @@ export function createSandboxService(deps: SandboxServiceDeps): ServiceImpl<type
     };
 }
 
-export function registerSandboxService(router: ConnectRouter, deps: SandboxServiceDeps): void {
-    router.service(SandboxService, createSandboxService(deps));
+export function registerSandboxService(router: ConnectRouter, deps: SandboxServiceDeps, machineName?: () => string): void {
+    router.service(SandboxService, createSandboxService(deps, machineName));
 }

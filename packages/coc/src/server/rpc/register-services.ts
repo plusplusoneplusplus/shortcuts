@@ -42,7 +42,6 @@ import { createProjectSearchOps } from '../workspaces/project-search-ops';
 export interface RpcServerContext {
     dataDir: string;
     store: ChatServiceDeps['store'];
-    getLocalBaseUrl: () => string;
     /** Values for ServerService.GetServer. */
     server: Omit<ServerServiceDeps, 'dataDir' | 'stats'>;
     /** Values for DeviceService pairing. */
@@ -82,7 +81,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     const chatRpc = registerChatService(router, {
         dataDir: ctx.dataDir,
         store: ctx.store,
-        getLocalBaseUrl: ctx.getLocalBaseUrl,
+        machineName: ctx.server.getName,
         changes: ctx.changes,
         pullRequests: createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
         activity: deps.chatActivity,
@@ -92,7 +91,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         chatSettings: deps.chatSettings,
         chatTerminal: deps.chatTerminal,
         chatUpdates: deps.chatUpdates,
-        messageRoutes: deps.chatMessageRoutes,
+        messages: deps.chatMessages,
         projectActivity: deps.projectActivity,
         promptSuggestions: deps.promptSuggestions,
         queue: deps.queue,
@@ -116,6 +115,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         canvases: ctx.canvases,
         canvasExtensions: ctx.canvasExtensions,
         notes: ctx.notes,
+        remoteChats: { remoteChatHost: chatId => deps.sandboxes.threads?.remoteChatHost(chatId) },
     });
 
     registerEnvironmentService(router, {
@@ -130,7 +130,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     });
 
     registerFileService(router, {
-        getLocalBaseUrl: ctx.getLocalBaseUrl,
         noteChats: deps.noteChats,
         notes: ctx.notes,
         notesRoots: deps.notesRoots,
@@ -153,7 +152,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...deps.gitWrites,
     });
 
-    const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingRoutes, { channels: ctx.teamsChannels });
+    const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingConnections, { channels: ctx.teamsChannels });
 
     const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes });
 
@@ -169,7 +168,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         remoteServers: deps.remoteServers,
     });
 
-    registerSandboxService(router, deps.sandboxes);
+    registerSandboxService(router, deps.sandboxes, ctx.server.getName);
 
     registerServerService(router, {
         ...ctx.server,

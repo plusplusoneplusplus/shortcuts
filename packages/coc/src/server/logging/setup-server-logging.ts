@@ -3,7 +3,7 @@
  *
  * Wires the Pino logger stack into the coc-server capture chain so that
  * request logs, AI-service logs, and Claude-SDK logs all flow into:
- *   - the in-process ring buffer that feeds AdminService ListLogs/WatchLogs
+ *   - the in-process ring buffer that feeds AdminService WatchLogs
  *     (via the `setServerLogger()` capture proxy), and
  *   - the optional `<logDir>/*.ndjson` files.
  *

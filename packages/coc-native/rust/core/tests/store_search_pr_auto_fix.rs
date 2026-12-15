@@ -143,10 +143,10 @@ fn pr_auto_fix_index_follows_turn_source_updates() {
 }
 
 #[test]
-fn upgrading_from_v45_reindexes_pr_auto_fix_turns() {
+fn upgrading_from_v46_reindexes_pr_auto_fix_turns() {
     let directory = tempdir().unwrap();
     let database = open(&directory);
-    // A v45 database: its triggers indexed a PR auto-fix turn's prompt.
+    // A v46 database: its triggers indexed a PR auto-fix turn's prompt.
     database
         .exec(
             "DROP TRIGGER conversation_search_ai;
@@ -154,7 +154,7 @@ fn upgrading_from_v45_reindexes_pr_auto_fix_turns() {
              CREATE TRIGGER conversation_search_ai AFTER INSERT ON conversation_turns BEGIN
                  INSERT INTO conversation_search(rowid, content) VALUES (new.id, trim(new.content));
              END;
-             PRAGMA user_version = 45;",
+             PRAGMA user_version = 46;",
         )
         .unwrap();
     add_turn(&database, 0, "user", CONFLICT_PROMPT, Some(&conflict_source()));

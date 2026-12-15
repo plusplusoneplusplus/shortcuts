@@ -107,14 +107,6 @@ export function createRemoteServerRestClient(target: { apiBase: string; fetch?: 
                 error: health?.error ?? '', health: toHealth(health),
             };
         },
-        async connectRemoteServer(req: Json) {
-            await call(`${id(req.id)}/connect`, 'POST');
-            return { server: await reread(req.id) };
-        },
-        async disconnectRemoteServer(req: Json) {
-            await call(`${id(req.id)}/disconnect`, 'POST');
-            return { server: await reread(req.id) };
-        },
         async reconnectRemoteServer(req: Json) {
             const runtime = await call(`${id(req.id)}/reconnect`, 'POST');
             return { server: runtime ? toServer({ ...runtime, id: runtime.id ?? runtime.serverId ?? req.id }) : await reread(req.id) };

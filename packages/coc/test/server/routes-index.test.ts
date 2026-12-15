@@ -170,7 +170,6 @@ function makeOpts(overrides: Partial<RegisterRoutesOptions> = {}): RegisterRoute
         scheduleManager: makeScheduleManager(),
         dataDir: '/tmp/coc-test',
         configPath: undefined,
-        tokenTtlMs: undefined,
         globalWorkspaceRootPath: '/tmp/global',
         resolvedAiService: {} as any,
         getWsServer: () => wsServer,
@@ -349,7 +348,6 @@ describe('registerAllRoutes', () => {
                 config: opts.runtimeConfigService, teams: composition!.teamsMessagingManager,
                 store: opts.store, dataDir: tmpDir, execution, onResult: expect.any(Function),
                 decisionService: opts.decisionService,
-                routes: expect.any(Array),
             });
             expect(getConfig().features?.teamsReactionDelegation).toBeUndefined();
             expect(opts.runtimeConfigService!.config.defaultProvider).toBe('copilot');
@@ -725,8 +723,8 @@ describe('registerAllRoutes', () => {
 
         const patterns = routes.map(r => (typeof r.pattern === 'string' ? r.pattern : r.pattern.toString()));
 
-        // Processes
-        expect(patterns.some(p => p.includes('/api/processes'))).toBe(true);
+        // Processes are RPC-only (ChatService); no REST routes remain.
+        expect(patterns.some(p => p.includes('/api/processes'))).toBe(false);
         // Schedules (nested under /api/workspaces/:id/schedules)
         expect(patterns.some(p => p.includes('schedules'))).toBe(true);
         // Task files and task generation are RPC-only (FileService, ChatService.CreateChat).
@@ -735,7 +733,7 @@ describe('registerAllRoutes', () => {
         expect(patterns.some(p => p.includes('/api/admin'))).toBe(true);
         // Agent providers are RPC-only (ProviderService); no REST routes remain.
         expect(patterns.some(p => p.includes('/api/agent-providers'))).toBe(false);
-        // Logs are RPC-only (AdminService ListLogs/WatchLogs).
+        // Logs are RPC-only (AdminService WatchLogs).
         expect(patterns.some(p => p.includes('/api/logs'))).toBe(false);
         // Remote servers are RPC-only (RemoteServerService); no REST routes remain.
         expect(patterns.some(p => p.includes('/api/servers'))).toBe(false);

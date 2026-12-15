@@ -5,6 +5,11 @@ name: Release
 # Fires for stable tags (v1.2.3) and pre-release tags (v1.2.3-alpha.1, -beta.2, -rc.1, ...).
 # Pre-release tags produce a non-draft GitHub Release marked as pre-release.
 # Stable tags produce a draft GitHub Release.
+#
+# The nightly schedule runs only build-native, on main. A tag run can restore
+# Rust caches saved on its own ref or on the default branch, never from an
+# earlier tag, so without these main-saved caches every release compiled the
+# whole dependency tree from scratch on every target.
 on:
   push:
     tags:
@@ -16,6 +21,8 @@ on:
         description: 'Existing release tag to build, for example v3.4.8-alpha.1'
         required: true
         type: string
+  schedule:
+    - cron: '17 9 * * *'
 
 # create-release needs the injected GITHUB_TOKEN to create a GitHub Release;
 # build-docker needs it to push to ghcr.io.
@@ -103,8 +110,6 @@ jobs:
             container: node:24-bookworm
           - runner: macos-latest
             triple: darwin-arm64
-          - runner: macos-15-intel
-            triple: darwin-x64
           - runner: windows-latest
             triple: win32-x64-msvc
           - runner: windows-11-arm
@@ -125,6 +130,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      # Tag runs restore what the nightly main run saved (same job id + key).
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
@@ -173,6 +179,7 @@ jobs:
 
   build-mac:
     needs: [dependency-security, build-native]
+    if: github.event_name != 'schedule'
     runs-on: macos-latest
     steps:
       - name: Checkout code
@@ -243,6 +250,7 @@ jobs:
   # AC-04 — Windows installer (.exe via nsis). Mirrors build-mac.
   build-win:
     needs: [dependency-security, build-native]
+    if: github.event_name != 'schedule'
     runs-on: windows-latest
     steps:
       - name: Checkout code
@@ -293,10 +301,6 @@ jobs:
         run: npm run dist:win
         working-directory: packages/coc-desktop
 
-      - name: Build CoCContainer Windows distributable
-        run: npm run dist:win:container
-        working-directory: packages/coc-desktop
-
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -311,6 +315,7 @@ jobs:
   # Tags: v3.4.8 → 3.4.8, 3.4, latest; v3.4.8-alpha.1 → 3.4.8-alpha.1 only.
   build-docker:
     needs: [dependency-security, build-native]
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -441,10 +446,9 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          # Ship the CoC installers only: no loose .node binaries, and no
-          # CoCContainer build (an internal variant, not a public download).
+          # Ship the CoC installers only: no loose .node binaries.
           mapfile -t files < <(find artifacts -type f \( -name '*.dmg' -o -name '*.exe' \) \
-            ! -name 'CoCContainer*' ! -name '*.node' | sort)
+            ! -name '*.node' | sort)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "::error::No artifacts were downloaded for the release."
             exit 1

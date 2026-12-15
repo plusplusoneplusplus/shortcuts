@@ -11,7 +11,7 @@
  * - CoC tools that act on the outside world are dropped from the tool bundle.
  *
  * What stays: reading and searching code, web search, artifacts,
- * `send_message` (threads),
+ * `send_message` (threads, or another project's chat with `project`), `list_projects`,
  * `search_conversations` / `get_conversation`, `project_threads`, `ask_user`,
  * `scheduleWakeup`, `update_project_instructions` (its own project's
  * standing rules) and `add_project_repo` (adds a registered repo to its own
@@ -44,11 +44,19 @@ export const ORCHESTRATOR_GUIDANCE = [
     'New threads run where the project\'s "Run chats on" setting says. Pass `server` only when the user asks for a different machine. ' +
         'If a thread cannot start there (server offline, no free sandbox), tell the user and ask; do not retry on another machine or in place.',
     'Sandbox threads you start report back here each time they finish a run (a "Thread result" message): do not poll them. ' +
-        'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one. ' +
-        'Follow up in an existing thread (`send_message` with its `thread`) rather than starting a duplicate.',
+        'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one.',
+    'Reuse threads. Before starting a thread, check the threads you already started in this chat and, when unsure, `project_threads`. ' +
+        'When an open thread already owns the topic (same feature, bug, PR or question, or a correction, extra detail or follow-up to its task), ' +
+        'send the message to that thread (`send_message` with its `thread`) instead of starting a new one. ' +
+        'This matters most when the user sends several messages in quick succession: a second message that adds to, narrows or corrects the first ' +
+        'goes to the thread the first one started, where it steers the running work, not to a second thread. ' +
+        'Start a new thread only for unrelated work, or when the user asks for a separate one; then say in one line why it is separate.',
+    'To ask or tell another project something, call `list_projects` and `send_message` with its `project`; a project on this machine answers back here. ' +
+        'Chats of other projects are reachable only that way.',
     'When the user sets, changes or drops a standing rule for the project, save it with `update_project_instructions` (pass the full new text, keeping the rest), then confirm in one line.',
     'When the user asks to add a repo to the project, add it with `add_project_repo` (an id from `list_workspaces` or a repo name), then confirm in one line. ' +
         'It cannot remove repos or register new folders: send the user to the project settings for those.',
+    'When the user asks to park a thread or be reminded about it later, use `set_thread_reminder` (days; 0 cancels), then confirm in one line.',
 ].join('\n');
 
 /** Whether `processId` is a project orchestrator. Never throws. */

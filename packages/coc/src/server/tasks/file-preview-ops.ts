@@ -17,6 +17,7 @@ import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { resolveTaskRoot } from './task-root-resolver';
 import { resolveRepoGroupReadRoots, resolveRepoGroupRelativeFileTargets, resolveRequestedFilePath, TRUSTED_READ_ONLY_DIRS } from './tasks-handler-utils';
 import { getRepoDataPath } from '../paths';
+import { sandboxCheckoutRoots } from '../sandboxes/sandbox-repo-ids';
 
 export const HTML_EMBED_MAX_BYTES = 4 * 1024 * 1024;
 /** Text cap for previews (Files tab, file previews, workspace-file editor loads). */
@@ -203,6 +204,20 @@ export function createFilePreviewOps(store: ProcessStore, dataDir: string): File
             }
             resolvedPath = resolvedMember.path;
             resolvedWorkspaceId = resolvedMember.member.workspaceId;
+        }
+
+        if (!requestedPathIsAbsolute) {
+            // A sandbox's root holds one folder per repo checkout, and its chats
+            // run inside one of them: anchor a relative path at the first
+            // checkout that has it, else fall back to the sandbox root.
+            for (const checkout of sandboxCheckoutRoots(store, ws.id)) {
+                const candidate = resolveRequestedFilePath(filePath, path.resolve(checkout));
+                if (!isWithinDirectory(candidate, path.resolve(checkout))) {continue;}
+                if (await realpathIfExists(candidate) !== null) {
+                    resolvedPath = candidate;
+                    break;
+                }
+            }
         }
 
         const roots = [wsRoot, ...repoGroupReadRoots.map(member => member.rootPath), ...TRUSTED_PREVIEW_DIRS, dataDir, taskRoot.absolutePath];

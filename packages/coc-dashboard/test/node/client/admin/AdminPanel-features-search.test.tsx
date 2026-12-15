@@ -20,7 +20,6 @@ const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }));
 
 vi.mock('../../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    isContainerMode: () => false,
     getApiBase: () => routing.apiBase,
     isRalphEnabled: () => false,
     isServersEnabled: () => false,

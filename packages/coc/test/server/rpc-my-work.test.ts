@@ -32,7 +32,7 @@ describe('Connect RPC: My Work items on WorkItemService', () => {
         writeActionItems('# Action Items\n');
         writeFollowUps('# Follow Ups\n');
         const handleRpc = createRpcHandler(router => registerWorkItemService(router, {
-            getLocalBaseUrl: () => 'http://127.0.0.1:9', myWork: createMyWorkOps(dataDir),
+            myWork: createMyWorkOps(dataDir),
         }));
         server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

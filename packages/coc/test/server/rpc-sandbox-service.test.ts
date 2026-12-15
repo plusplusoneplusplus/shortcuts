@@ -107,6 +107,13 @@ describe('Connect RPC: SandboxService', () => {
         await expect(client().getSandbox({ id: 'abc123' })).rejects.toMatchObject({ code: Code.PermissionDenied });
     });
 
+    it('still reads this server\'s own sandbox while hosting is off', async () => {
+        host.enabled = false;
+        host.get.mockResolvedValueOnce({ ...info, local: true });
+        const { closeCheck } = await client().getSandbox({ id: 'abc123', closeCheck: true });
+        expect(closeCheck?.repos).not.toHaveLength(0);
+    });
+
     it('maps capacity with usage, cache and sign-ins', async () => {
         const capacity = await client().getSandboxCapacity({});
         expect(capacity).toMatchObject({ state: SandboxCapacityState.LOW_DISK, max: 5, active: 2, maxPerRepo: 2, freeBytes: 10n, minFreeBytes: 20n });

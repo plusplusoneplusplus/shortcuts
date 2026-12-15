@@ -1,0 +1,123 @@
+/**
+ * Pause, resume and restart for a project (Projects look).
+ *
+ * Pause holds every new turn in the project: the queues of the project's own
+ * workspace and of its local sandbox threads are paused (queued messages,
+ * wake-ups and thread results wait there), and every chat running a turn is
+ * stopped and remembered. Resume releases the queues and sends each stopped
+ * chat a "continue" message. Remote sandbox threads keep running; their
+ * results reach the project chat's held queue.
+ *
+ * Restart stops the project chat's turn and closes its warm provider process,
+ * so its next turn starts a new process on the same session.
+ *
+ * Every effect is injected so this module stays free of server wiring.
+ */
+
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { readRepoGroup, setRepoGroupPaused } from './repo-group-workspace';
+
+export const PROJECT_RESUME_MESSAGE = 'The project was paused while you were working and has now resumed. Continue where you left off.';
+
+/** A chat in one of the project's local sandboxes. */
+export interface LocalProjectThread {
+    workspaceId: string;
+}
+
+export interface ProjectPauseDeps {
+    dataDir: string;
+    store: Pick<ProcessStore, 'getProcessSummaries'>;
+    /** Pause / resume one workspace's queue. */
+    pauseQueue(workspaceId: string): Promise<unknown>;
+    resumeQueue(workspaceId: string): Promise<unknown>;
+    /** Stop a chat's running turn. */
+    cancelChat(processId: string): Promise<unknown>;
+    /** Send a follow-up message to a chat (queued behind the resumed queue). */
+    sendMessage(processId: string, content: string): Promise<unknown>;
+    /** The project's sandbox threads on this server. */
+    localThreads?(projectId: string): Promise<LocalProjectThread[]>;
+    /** Close a chat's warm provider process on every provider. */
+    closeWarm?(processId: string): Promise<void>;
+    now?(): Date;
+    log?(message: string): void;
+}
+
+export interface ProjectPauseOps {
+    pause(projectId: string): Promise<void>;
+    resume(projectId: string): Promise<void>;
+    restartProjectChat(projectId: string): Promise<void>;
+    /** Pause again the queues of every paused project (queues start unpaused after a server restart). */
+    reapply(projectIds: string[]): Promise<void>;
+}
+
+const RUNNING = new Set(['running', 'cancelling']);
+
+export function createProjectPauseOps(deps: ProjectPauseDeps): ProjectPauseOps {
+    const log = deps.log ?? (() => undefined);
+
+    async function workspacesOf(projectId: string): Promise<string[]> {
+        const threads = await deps.localThreads?.(projectId).catch(() => []) ?? [];
+        return [...new Set([projectId, ...threads.map(t => t.workspaceId).filter(Boolean)])];
+    }
+
+    async function runningChats(workspaceId: string): Promise<string[]> {
+        if (!deps.store.getProcessSummaries) return [];
+        const { entries } = await deps.store.getProcessSummaries({ workspaceId });
+        return entries.filter(e => RUNNING.has(e.status)).map(e => e.id);
+    }
+
+    async function each(ids: string[], what: string, run: (id: string) => Promise<unknown>): Promise<string[]> {
+        const done: string[] = [];
+        for (const id of ids) {
+            try {
+                await run(id);
+                done.push(id);
+            } catch (err) {
+                log(`[ProjectPause] ${what} ${id} failed: ${err instanceof Error ? err.message : String(err)}`);
+            }
+        }
+        return done;
+    }
+
+    function requireProject(projectId: string) {
+        const file = readRepoGroup(deps.dataDir, projectId);
+        if (!file) throw new Error(`project ${projectId} not found`);
+        return file;
+    }
+
+    return {
+        async pause(projectId) {
+            requireProject(projectId);
+            const workspaces = await workspacesOf(projectId);
+            // Hold new turns first, so nothing starts between the stop and the hold.
+            await each(workspaces, 'pause queue', deps.pauseQueue);
+            const running = (await Promise.all(workspaces.map(runningChats))).flat();
+            const stopped = await each(running, 'stop chat', deps.cancelChat);
+            await setRepoGroupPaused(deps.dataDir, projectId, { pausedAt: (deps.now?.() ?? new Date()).toISOString(), pausedChats: stopped });
+            log(`[ProjectPause] paused ${projectId}: ${workspaces.length} queue(s), ${stopped.length} chat(s) stopped`);
+        },
+
+        async resume(projectId) {
+            requireProject(projectId);
+            const before = await setRepoGroupPaused(deps.dataDir, projectId, null);
+            await each(await workspacesOf(projectId), 'resume queue', deps.resumeQueue);
+            const sent = await each(before?.pausedChats ?? [], 'continue chat', id => deps.sendMessage(id, PROJECT_RESUME_MESSAGE));
+            log(`[ProjectPause] resumed ${projectId}: ${sent.length} chat(s) continued`);
+        },
+
+        async restartProjectChat(projectId) {
+            const chatId = requireProject(projectId).orchestratorProcessId;
+            if (!chatId) throw new Error('the project chat has not started yet');
+            if ((await runningChats(projectId)).includes(chatId)) await deps.cancelChat(chatId);
+            await deps.closeWarm?.(chatId);
+            log(`[ProjectPause] restarted project chat ${chatId} of ${projectId}`);
+        },
+
+        async reapply(projectIds) {
+            for (const projectId of projectIds) {
+                if (!readRepoGroup(deps.dataDir, projectId)?.pausedAt) continue;
+                await each(await workspacesOf(projectId), 'pause queue', deps.pauseQueue);
+            }
+        },
+    };
+}

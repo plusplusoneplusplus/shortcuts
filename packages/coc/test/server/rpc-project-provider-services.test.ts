@@ -6,13 +6,14 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
-import { ProjectService, ProviderService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { EventService, ProjectService, ProviderService, createCocClient, createCocTransport, createEventService, type Project } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService, type ProjectServiceDeps } from '../../src/server/rpc/project-service';
 import { registerProviderService } from '../../src/server/rpc/provider-service';
 import { readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { watchOne } from '../helpers/rpc-watch';
 
 /** The workspace registry slice repo groups use, in memory. */
 function memoryStore(): ProcessStore {
@@ -46,6 +47,20 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
     }
 
     const client = <T extends DescService>(service: T) => createCocClient(service, createCocTransport({ baseUrl }));
+    /** The projects watch's first snapshot, in the order it lists them. */
+    async function listed(includeArchived = false): Promise<Project[]> {
+        const controller = new AbortController();
+        const out: Project[] = [];
+        try {
+            for await (const { event } of watchOne(baseUrl, { case: 'projects', value: { includeArchived } }, controller.signal)) {
+                if (event.case === 'project') {out.push(event.value);}
+                if (event.case === 'synced') {break;}
+            }
+        } finally {
+            controller.abort();
+        }
+        return out;
+    }
 
     beforeEach(async () => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-projects-'));
@@ -64,7 +79,8 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         codexChecks = 0;
         const runtimeConfigService = new RuntimeConfigService({ fileConfig: { codex: { enabled: true }, claude: { enabled: false } } });
         const handleRpc = createRpcHandler(router => {
-            registerProjectService(router, deps);
+            const projectRpc = registerProjectService(router, deps);
+            router.service(EventService, createEventService({ watchProjects: projectRpc.watchProjects, heartbeatMs: deps.heartbeatMs }));
             registerProviderService(router, {
                 agentProviders: {
                     runtimeConfigService,
@@ -124,7 +140,7 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         await expect(projects.createProject({ name: 'X', repoIds: ['nope'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(projects.createProject({ name: 'X', repoIds: ['ws-app'], icon: 'Bad Icon' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(projects.createProject({ name: ' ', repoIds: ['ws-app'] })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        expect((await projects.listProjects({})).projects).toEqual([]);
+        expect(await listed()).toEqual([]);
     });
 
     it('updates only the masked fields, stores pins in the project, and lists pinned first', async () => {
@@ -140,11 +156,7 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         expect(readRepoGroup(tmpDir, a.id)?.pinnedAt).toBeTruthy();
         expect(readRepoGroup(tmpDir, a.id)?.models?.threads).toEqual({ provider: 'claude', model: 'opus', reasoningEffort: 'high' });
 
-        const listed = await projects.listProjects({});
-        expect(listed.projects.map(p => p.id)).toEqual([a.id, b.id]);
-        const page1 = await projects.listProjects({ pageSize: 1 });
-        expect(page1.projects.map(p => p.id)).toEqual([a.id]);
-        expect((await projects.listProjects({ pageSize: 1, pageToken: page1.nextPageToken })).projects.map(p => p.id)).toEqual([b.id]);
+        expect((await listed()).map(p => p.id)).toEqual([a.id, b.id]);
     });
 
     it('saves the user order with ReorderProjects; pins land on top of Pinned; new projects come first', async () => {
@@ -154,7 +166,7 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         const a = await make('Alpha');
         const b = await make('Beta');
         const c = await make('Gamma');
-        const ids = async () => (await projects.listProjects({})).projects.map(p => p.id);
+        const ids = async () => (await listed()).map(p => p.id);
         // Nothing saved: by name.
         expect(await ids()).toEqual([a, b, c]);
 
@@ -174,14 +186,14 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         expect(await ids()).toEqual([a, c, b]);
         // A list mixing sections swaps their places, but pinned projects still list first.
         await projects.reorderProjects({ projectIds: [b, a] });
-        expect((await projects.listProjects({})).projects.map(p => [p.id, p.pinned])).toEqual([[c, true], [a, true], [b, false]]);
+        expect((await listed()).map(p => [p.id, p.pinned])).toEqual([[c, true], [a, true], [b, false]]);
         expect((await projects.getProject({ id: c })).project!.sortOrder).toBe(0);
         await projects.reorderProjects({ projectIds: [a, c] });
 
         // A new project goes first among the unpinned.
         const d = await make('Delta');
         expect(await ids()).toEqual([a, c, d, b]);
-        expect((await projects.listProjects({})).projects.map(p => p.sortOrder)).toEqual([0, 1, 2, 3]);
+        expect((await listed()).map(p => p.sortOrder)).toEqual([0, 1, 2, 3]);
 
         const err = await projects.reorderProjects({ projectIds: [a, a] }).catch(e => e);
         expect(ConnectError.from(err).code).toBe(Code.InvalidArgument);
@@ -224,12 +236,42 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         const projects = client(ProjectService);
         const a = (await projects.createProject({ name: 'Old', repoIds: ['ws-app'] })).project!;
         await projects.updateProject({ project: { id: a.id, archivedAt: { seconds: 1n } }, updateMask: { paths: ['archived_at'] } });
-        expect((await projects.listProjects({})).projects).toEqual([]);
-        expect((await projects.listProjects({ includeArchived: true })).projects[0].archivedAt).toBeDefined();
+        expect(await listed()).toEqual([]);
+        expect((await listed(true))[0].archivedAt).toBeDefined();
         await expect(projects.updateProject({ project: { id: a.id }, updateMask: { paths: ['project_chat_id'] } }))
             .rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(projects.updateProject({ project: { id: a.id }, updateMask: { paths: [] } }))
             .rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('pauses and resumes through UpdateProject "paused_at" and restarts the project chat', async () => {
+        const projects = client(ProjectService);
+        const a = (await projects.createProject({ name: 'Busy', repoIds: ['ws-app'] })).project!;
+        await expect(projects.updateProject({ project: { id: a.id, pausedAt: { seconds: 1n } }, updateMask: { paths: ['paused_at'] } }))
+            .rejects.toMatchObject({ code: Code.Unimplemented });
+        const pause = {
+            pause: vi.fn(async (id: string) => {
+                const { setRepoGroupPaused } = await import('../../src/server/workspaces/repo-group-workspace');
+                await setRepoGroupPaused(tmpDir, id, { pausedAt: '2026-12-15T07:00:00.000Z', pausedChats: ['c1'] });
+            }),
+            resume: vi.fn(async (id: string) => {
+                const { setRepoGroupPaused } = await import('../../src/server/workspaces/repo-group-workspace');
+                await setRepoGroupPaused(tmpDir, id, null);
+            }),
+            restartProjectChat: vi.fn(async () => undefined),
+            reapply: vi.fn(async () => undefined),
+        };
+        deps.pause = pause;
+        const paused = (await projects.updateProject({ project: { id: a.id, pausedAt: { seconds: 1n } }, updateMask: { paths: ['paused_at'] } })).project!;
+        expect(pause.pause).toHaveBeenCalledWith(a.id);
+        expect(paused.pausedAt).toBeDefined();
+        expect(paused.pausedChatIds).toEqual(['c1']);
+        const resumed = (await projects.updateProject({ project: { id: a.id }, updateMask: { paths: ['paused_at'] } })).project!;
+        expect(pause.resume).toHaveBeenCalledWith(a.id);
+        expect(resumed.pausedAt).toBeUndefined();
+        await projects.restartProjectChat({ projectId: a.id });
+        expect(pause.restartProjectChat).toHaveBeenCalledWith(a.id);
+        await expect(projects.restartProjectChat({ projectId: 'group-none' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
     it('answers NotFound for unknown and deleted projects', async () => {
@@ -244,14 +286,16 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
             .rejects.toMatchObject({ code: Code.NotFound });
     });
 
-    it('WatchProjects streams the list, synced, changes, removals and heartbeats', async () => {
+    it('a projects subscription streams the list, synced, changes, removals and heartbeats', async () => {
         const projects = client(ProjectService);
         const a = (await projects.createProject({ name: 'Alpha', repoIds: ['ws-app'] })).project!;
         const controller = new AbortController();
         const events: string[] = [];
         const reading = (async () => {
             try {
-                for await (const res of projects.watchProjects({}, { signal: controller.signal })) {
+                for await (const res of watchOne(baseUrl, { case: 'projects', value: {} }, controller.signal)) {
+                    // The stream opens with a heartbeat.
+                    if (res.event.case === 'heartbeat' && events.length === 0) {continue;}
                     events.push(res.event.case === 'project' ? `project:${res.event.value.name}` : String(res.event.case));
                     if (res.event.case === 'heartbeat' && events.includes('removedProjectId')) {
                         controller.abort();

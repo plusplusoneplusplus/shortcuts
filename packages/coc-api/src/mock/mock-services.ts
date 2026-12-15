@@ -13,6 +13,7 @@ import { DocumentKind, DocumentService, DocumentSchema, type Document } from '..
 import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
 import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
 import { snippetAround } from '../search';
+import { parseDocumentId } from '../document-ids';
 import { encodePairingQr } from '../pairing';
 import { MAX_REORDER_PROJECTS, ProjectReorderError, applyProjectReorder, moveProjectToFront, sortProjectsByOrder } from '../project-order';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
@@ -20,11 +21,11 @@ import { API_VERSION } from '../api-version';
 import { servedMethods } from '../methods';
 import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { EventService } from '../gen/coc/v1/event_pb';
-import { createEventService } from '../events';
+import { createEventService, type ChatWatches, type ProjectWatches } from '../events';
 import { ServerChangeFeed, watchChanges } from '../change-feed';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { taskChatRequest, taskQueue } from './mock-queue';
-import { defaultMockData, type MockData } from './fixtures';
+import { defaultMockData, MOCK_MACHINE, type MockData } from './fixtures';
 import { FileService } from '../gen/coc/v1/file_pb';
 import { createMockFileService } from './mock-files';
 import { mockProjectFeed } from './mock-project-activity';
@@ -42,7 +43,6 @@ import { createMockEnvironmentService, defaultMockEnvironments } from './mock-en
 import { createMockSkills, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
-import { createMockContainerMethods } from './mock-container';
 import { applyMockProjectGroupMask, mockCreateProjectRepos } from './mock-project-groups';
 import { createMockDelegationMethods } from './mock-delegation';
 import { RemoteServerService } from '../gen/coc/v1/remote_server_pb';
@@ -62,6 +62,7 @@ import { createMockChatList } from './mock-chat-list';
 import { createMockSideNotes } from './mock-side-notes';
 import { QueueSchema, QueueStatsSchema } from '../gen/coc/v1/queue_pb';
 import type { Timestamp } from '@bufbuild/protobuf/wkt';
+import { serverRunLocation } from '../run-location';
 
 /** One mock queue's controls (the mock keeps no waiting chats). */
 class MockQueueControls {
@@ -393,22 +394,17 @@ export function createMockServices(options: MockServiceOptions = {}) {
         getTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
         getTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
             excludedNonCompleted: 0, excludedNoFirstToken: 0, excludedNoTokenUsage: 0, generatedAt: timestampFromDate(new Date()) }),
-        ...createMockContainerMethods(),
         ...createMockDelegationMethods(),
         ...createMockTerminals(),
         ...createMockVoice(),
     };
 
-    const project: ServiceImpl<typeof ProjectService> = {
+    const project: ServiceImpl<typeof ProjectService> & ProjectWatches = {
         ...createMockProjectContext(defaultMockContext(store.data.projects), id => store.project(id)),
         ...createMockRepos(() => store.data.repos),
         ...createMockChatList(() => store.data.chats),
-        listProjects: (req) => {
-            const all = store.data.projects.filter(p => req.includeArchived || !p.archivedAt).sort(bySortOrder);
-            const { items, next } = page(all, req.pageSize, req.pageToken);
-            return { projects: items, nextPageToken: next };
-        },
         getProject: (req) => ({ project: store.project(req.id) }),
+        restartProjectChat: (req) => { store.project(req.projectId); return {}; },
         createProject: (req) => {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}
             const unknownRepo = req.repos.find(r => !req.repoIds.includes(r.id));
@@ -579,7 +575,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
-    const chat: ServiceImpl<typeof ChatService> = {
+    const chat: ServiceImpl<typeof ChatService> & ChatWatches = {
         listChats: (req) => {
             if (req.projectFeed) {
                 const project = store.data.projects.find(p => p.id === req.projectId);
@@ -617,7 +613,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 id: store.id('chat'), kind, state: ChatState.IDLE, title: req.title || req.text.slice(0, 60) || req.attachments[0]?.name || 'Untitled chat',
                 projectId: req.projectId, repoId: req.repoId, model: req.model, mode: req.mode || ChatMode.AUTOPILOT,
                 parentChatId: kind === ChatKind.THREAD ? project?.projectChatId ?? '' : '',
-                preview: req.text.slice(0, 120), createdAt: now, updatedAt: now,
+                preview: req.text.slice(0, 120), createdAt: now, updatedAt: now, runLocation: serverRunLocation(MOCK_MACHINE),
             });
             if (task) {created.queue = taskQueue(created.id, task);}
             const attachments = keptAttachments(req.attachments);
@@ -1020,8 +1016,12 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
-    const documentEntry = (id: string) => {
-        const entry = store.data.documents.find(d => d.document.id === id);
+    /** By document id, or by a bare record id (an `artifact://<id>` link), the chat's own record first. */
+    const documentEntry = (id: string, chatId = '') => {
+        const recordId = (d: Document) => { const ref = parseDocumentId(d.id); return ref?.kind === 'artifact' ? ref.artifactId : undefined; };
+        const byRecord = store.data.documents.filter(d => recordId(d.document) === id);
+        const entry = store.data.documents.find(d => d.document.id === id)
+            ?? byRecord.find(d => chatId && d.document.chatId === chatId) ?? byRecord[0];
         if (!entry) {throw new ConnectError(`document ${id} not found`, Code.NotFound);}
         return entry;
     };
@@ -1035,7 +1035,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         listDocuments: (req) => {
             // The mock keeps no history: a document's only version is its latest.
             if (req.versionsOf) {
-                const entry = documentEntry(req.versionsOf);
+                const entry = documentEntry(req.versionsOf, req.chatId);
                 if (entry.document.kind === DocumentKind.NOTE) {throw new ConnectError('notes have no saved versions', Code.InvalidArgument);}
                 return { documents: [entry.document] };
             }
@@ -1047,7 +1047,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             };
         },
         getDocument: (req) => {
-            const entry = documentEntry(req.id);
+            const entry = documentEntry(req.id, req.chatId);
             if (req.revision && req.revision !== entry.document.revision) {throw new ConnectError(`version ${req.revision} not found`, Code.NotFound);}
             return { document: entry.document, content: entry.content };
         },
@@ -1079,27 +1079,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
             });
             store.data.documents.push({ document, content: req.content });
             return { document };
-        },
-        searchDocuments: (req) => {
-            if (!req.query.trim()) {throw new ConnectError('query is required', Code.InvalidArgument);}
-            const limit = Math.min(req.limit > 0 ? req.limit : 50, 200);
-            const inside = store.data.documents.filter(d => inScope(d.document, req));
-            const byName = inside.flatMap(d => {
-                const hit = snippetAround(d.document.title, req.query, 10_000);
-                return hit ? [{ document: d.document, line: 0, ...hit }] : [];
-            });
-            const byText = inside.filter(d => d.document.kind === DocumentKind.NOTE).flatMap(d => d.content.split('\n').flatMap((text, i) => {
-                const hit = snippetAround(text, req.query, 10_000);
-                return hit ? [{ document: d.document, line: i + 1, ...hit }] : [];
-            }));
-            const all = [...byName, ...byText];
-            return { results: all.slice(0, limit), truncated: all.length > limit };
-        },
-        deleteDocument: (req) => {
-            const entry = documentEntry(req.id);
-            if (entry.document.kind !== DocumentKind.NOTE) {throw new ConnectError('only notes can be deleted', Code.FailedPrecondition);}
-            store.data.documents.splice(store.data.documents.indexOf(entry), 1);
-            return {};
         },
         runDocument: (req) => {
             const entry = documentEntry(req.id);

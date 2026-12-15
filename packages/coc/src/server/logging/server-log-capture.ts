@@ -1,6 +1,6 @@
 /**
  * In-process ring buffer + EventEmitter for live server log streaming.
- * All coc-server log calls are captured here so AdminService ListLogs/WatchLogs
+ * All coc-server log calls are captured here so AdminService WatchLogs
  * can serve live entries and history without requiring a log file.
  */
 

@@ -14,20 +14,19 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import * as http from 'http';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import type { Route } from '../../../src/server/types';
-import { createRouter } from '../../../src/server/shared/router';
-import { registerWorkItemRoutes } from '../../../src/server/routes/work-item-routes';
-import { registerWorkItemAiRoutes } from '../../../src/server/routes/work-item-ai-routes';
+import type { WorkItemOps } from '../../../src/server/work-items/work-item-ops';
+import { callWorkItemOp } from '../helpers/work-item-ops-request';
+import { createWorkItemCrudOps } from '../../../src/server/work-items/work-item-crud-ops';
+import { createWorkItemAiOps } from '../../../src/server/work-items/work-item-ai-ops';
 import type {
     GenerateNewItemDraftFn,
     GenerateImproveItemDraftFn,
     AiDraftResponse,
     NewItemDraftContext,
-} from '../../../src/server/routes/work-item-ai-routes';
+} from '../../../src/server/work-items/work-item-ai-ops';
 import { SqliteWorkItemStore, createWorkItemStorageScopeResolver } from '../../../src/server/work-items/work-item-store';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
@@ -37,8 +36,7 @@ import { sharedTestDatabase } from '../../helpers/test-database';
 
 let tmpDir: string;
 let store: SqliteWorkItemStore;
-let server: http.Server;
-let baseUrl: string;
+let ops: Partial<WorkItemOps> | undefined;
 let hierarchyEnabled = true;
 
 const WS = 'hierarchy-test-ws';
@@ -53,85 +51,47 @@ function testProcessStore() {
     } as any;
 }
 
-function makeServer(
+function makeOps(
     generateNewItemDraft?: GenerateNewItemDraftFn,
     generateImproveItemDraft?: GenerateImproveItemDraftFn,
-): http.Server {
-    const routes: Route[] = [];
+): Partial<WorkItemOps> {
+    const ops: Partial<WorkItemOps> = {};
     const processStore = testProcessStore();
-    registerWorkItemAiRoutes({
-        routes,
+    Object.assign(ops, createWorkItemAiOps({
         workItemStore: store,
         processStore,
         getAiAuthoringEnabled: () => true,
         getHierarchyEnabled: () => hierarchyEnabled,
         generateNewItemDraft,
         generateImproveItemDraft,
-    });
+    }));
     // Pass the same hierarchy flag so container types and parentId are accepted.
-    registerWorkItemRoutes({
-        routes,
+    Object.assign(ops, createWorkItemCrudOps({
         workItemStore: store,
         processStore,
         getHierarchyEnabled: () => hierarchyEnabled,
-    });
-    const handler = createRouter({ routes, spaHtml: '' });
-    return http.createServer(handler);
+    }));
+    return ops;
 }
 
-async function startServer(): Promise<void> {
-    return new Promise((resolve, reject) => {
-        server.on('error', reject);
-        server.listen(0, '127.0.0.1', () => {
-            const addr = server.address() as any;
-            baseUrl = `http://127.0.0.1:${addr.port}`;
-            resolve();
-        });
-    });
-}
 
-async function stopServer(): Promise<void> {
-    return new Promise(resolve => server.close(() => resolve()));
-}
 
 async function request(
     method: string,
     urlPath: string,
     body?: unknown,
 ): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const urlObj = new URL(urlPath, baseUrl);
-        const opts: http.RequestOptions = {
-            hostname: urlObj.hostname,
-            port: urlObj.port,
-            path: urlObj.pathname + urlObj.search,
-            method,
-            headers: body ? { 'Content-Type': 'application/json' } : {},
-        };
-        const req = http.request(opts, (res) => {
-            const chunks: Buffer[] = [];
-            res.on('data', (c: Buffer) => chunks.push(c));
-            res.on('end', () => {
-                const raw = Buffer.concat(chunks).toString('utf-8');
-                let parsed: any = null;
-                try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-                resolve({ status: res.statusCode!, body: parsed });
-            });
-        });
-        req.on('error', reject);
-        const requestBody = (
-            method === 'POST' &&
-            urlPath === AI_DRAFT_PATH &&
-            body &&
-            typeof body === 'object' &&
-            !Array.isArray(body) &&
-            !Object.prototype.hasOwnProperty.call(body, 'workspaceId')
-        )
-            ? { ...(body as Record<string, unknown>), workspaceId: WS }
-            : body;
-        if (requestBody) req.write(JSON.stringify(requestBody));
-        req.end();
-    });
+    const requestBody = (
+        method === 'POST' &&
+        urlPath === AI_DRAFT_PATH &&
+        body &&
+        typeof body === 'object' &&
+        !Array.isArray(body) &&
+        !Object.prototype.hasOwnProperty.call(body, 'workspaceId')
+    )
+        ? { ...(body as Record<string, unknown>), workspaceId: WS }
+        : body;
+    return callWorkItemOp(ops!, method, urlPath, requestBody);
 }
 
 // Draft response with child tasks (simulates hierarchy-aware AI output)
@@ -163,12 +123,10 @@ describe('AI Authoring — hierarchy-enabled route acceptance', () => {
             dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
             scopeResolver: createWorkItemStorageScopeResolver(testProcessStore()),
         });
-        server = makeServer(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
-        await startServer();
+        ops = makeOps(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
     });
 
     afterEach(async () => {
-        await stopServer();
         await fs.rm(tmpDir, { recursive: true, force: true });
     });
 
@@ -200,10 +158,8 @@ describe('AI Authoring — hierarchy-enabled route acceptance', () => {
     });
 
     it('rejects "epic" type when hierarchy is disabled', async () => {
-        await stopServer();
         hierarchyEnabled = false;
-        server = makeServer(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
-        await startServer();
+        ops = makeOps(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
 
         const res = await request('POST', AI_DRAFT_PATH, {
             prompt: 'Build an epic',
@@ -214,10 +170,8 @@ describe('AI Authoring — hierarchy-enabled route acceptance', () => {
     });
 
     it('rejects "pbi" type when hierarchy is disabled', async () => {
-        await stopServer();
         hierarchyEnabled = false;
-        server = makeServer(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
-        await startServer();
+        ops = makeOps(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
 
         const res = await request('POST', AI_DRAFT_PATH, {
             prompt: 'Build a PBI',
@@ -241,12 +195,10 @@ describe('AI Authoring — hierarchy-enabled route acceptance', () => {
 
     it('passes hierarchyEnabled=true to the generator context', async () => {
         const capturedCtx: NewItemDraftContext[] = [];
-        await stopServer();
-        server = makeServer(
+        ops = makeOps(
             async (ctx) => { capturedCtx.push(ctx); return DRAFT_WITH_CHILDREN; },
             async () => DRAFT_WITH_CHILDREN,
         );
-        await startServer();
 
         await request('POST', AI_DRAFT_PATH, {
             prompt: 'Add auth',
@@ -257,12 +209,10 @@ describe('AI Authoring — hierarchy-enabled route acceptance', () => {
 
     it('passes parentId to the generator when provided', async () => {
         const capturedCtx: NewItemDraftContext[] = [];
-        await stopServer();
-        server = makeServer(
+        ops = makeOps(
             async (ctx) => { capturedCtx.push(ctx); return DRAFT_WITH_CHILDREN; },
             async () => DRAFT_WITH_CHILDREN,
         );
-        await startServer();
 
         await request('POST', AI_DRAFT_PATH, {
             prompt: 'Add auth PBI under feature',
@@ -285,12 +235,10 @@ describe('AI Authoring — full hierarchy-enabled approval round-trip (AC-04 DoD
             dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
             scopeResolver: createWorkItemStorageScopeResolver(testProcessStore()),
         });
-        server = makeServer(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
-        await startServer();
+        ops = makeOps(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
     });
 
     afterEach(async () => {
-        await stopServer();
         await fs.rm(tmpDir, { recursive: true, force: true });
     });
 
@@ -373,42 +321,16 @@ describe('AI Authoring — full hierarchy-enabled approval round-trip (AC-04 DoD
         expect(childInBRes.body.error).toMatch(/parent work item not found/i);
     });
 
-    it('approval does not start Ralph or any execution — no /execute endpoint called', async () => {
-        // Record any calls that hit an execution-related path
-        const executionCalls: string[] = [];
-
-        await stopServer();
-        server = makeServer(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
-        // Wrap the handler to spy on requests
-        const routes: Route[] = [];
-        registerWorkItemAiRoutes({
-            routes,
-            workItemStore: store,
-            processStore: testProcessStore(),
-            getAiAuthoringEnabled: () => true,
-            getHierarchyEnabled: () => true,
-            generateNewItemDraft: async () => DRAFT_WITH_CHILDREN,
-        });
-        registerWorkItemRoutes({
-            routes,
-            workItemStore: store,
-            processStore: testProcessStore(),
-            getHierarchyEnabled: () => true,
-        });
-        const baseHandler = createRouter({ routes, spaHtml: '' });
-        const spyServer = http.createServer((req, res) => {
-            if (req.url?.includes('/execute') || req.url?.includes('/ralph')) {
-                executionCalls.push(req.url);
-            }
-            baseHandler(req, res);
-        });
-        await new Promise<void>((resolve, reject) => {
-            spyServer.on('error', reject);
-            spyServer.listen(0, '127.0.0.1', () => {
-                const addr = spyServer.address() as any;
-                baseUrl = `http://127.0.0.1:${addr.port}`;
-                resolve();
-            });
+    it('approval does not start Ralph or any execution — no execute op called', async () => {
+        // Record every op the flow calls
+        const calledOps: string[] = [];
+        const real = makeOps(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
+        ops = new Proxy(real, {
+            get(target, name: string) {
+                const op = (target as Record<string, unknown>)[name];
+                if (typeof op !== 'function') {return op;}
+                return (...args: unknown[]) => { calledOps.push(name); return op(...args); };
+            },
         });
 
         // Simulate the approval flow: draft → create parent → create children
@@ -431,10 +353,8 @@ describe('AI Authoring — full hierarchy-enabled approval round-trip (AC-04 DoD
             });
         }
 
-        // No execution-related endpoints should have been called
-        expect(executionCalls).toHaveLength(0);
-
-        await new Promise<void>(resolve => spyServer.close(() => resolve()));
+        // Only drafting and creation ran; nothing executed
+        expect(calledOps).toEqual(['draftNewItem', 'createWorkItem', ...draftRes.body.childTasks.map(() => 'createWorkItem')]);
     });
 });
 
@@ -450,17 +370,15 @@ describe('AI Authoring — hierarchy-disabled checklist fallback (AC-04 DoD 2)',
             dataDir: tmpDir, db: sharedTestDatabase(tmpDir),
             scopeResolver: createWorkItemStorageScopeResolver(testProcessStore()),
         });
-        server = makeServer(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
-        await startServer();
+        ops = makeOps(async () => DRAFT_WITH_CHILDREN, async () => DRAFT_WITH_CHILDREN);
     });
 
     afterEach(async () => {
-        await stopServer();
         await fs.rm(tmpDir, { recursive: true, force: true });
     });
 
     it('ai-draft still returns childTasks even when hierarchy is disabled', async () => {
-        // The server returns the raw draft — it's the client (WorkItemAiComposer) that
+        // The ops returns the raw draft — it's the client (WorkItemAiComposer) that
         // folds childTasks into a plan checklist when hierarchy is disabled.
         // The route should not strip childTasks from the response.
         const res = await request('POST', AI_DRAFT_PATH, {
@@ -473,12 +391,10 @@ describe('AI Authoring — hierarchy-disabled checklist fallback (AC-04 DoD 2)',
 
     it('passes hierarchyEnabled=false to the generator context', async () => {
         const capturedCtx: NewItemDraftContext[] = [];
-        await stopServer();
-        server = makeServer(
+        ops = makeOps(
             async (ctx) => { capturedCtx.push(ctx); return DRAFT_WITH_CHILDREN; },
             async () => DRAFT_WITH_CHILDREN,
         );
-        await startServer();
 
         await request('POST', AI_DRAFT_PATH, {
             prompt: 'Add auth',
