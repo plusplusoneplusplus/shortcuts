@@ -26,6 +26,7 @@ import {
 } from './desktop-logging';
 import { splashDataUrl } from './splash';
 import { messagesChatHash, startMessagesNotifier } from './messages-notifier';
+import { startProjectNotifier } from './project-notifier';
 import { detectAgentClis, missingAgentClis, runFirstRunPreflight } from './agent-preflight';
 import { EXECUTABLE_PATHS_GET_CHANNEL, EXECUTABLE_PATHS_SET_CHANNEL, getExecutablePathsState, pathEnvKey, readExecutableSearchPaths, saveExecutablePaths, type DesktopServerPathsStatus } from './executable-search-paths';
 import { isBrowserEmbedder } from './browser-webview-guard';
@@ -125,6 +126,7 @@ let desktopLogger: RotatingFileLogger | null = null;
  */
 let devTunnel: DevTunnelGlue | null = null;
 let messagesNotifier: { stop(): void } | null = null;
+let projectNotifier: { stop(): void } | null = null;
 /** The Report an Issue… modal window, while open (all platforms). */
 let reportIssueModalWindow: BrowserWindow | null = null;
 /** Guard so the Report an Issue… IPC handlers are registered only once. */
@@ -923,6 +925,32 @@ function startTeamsNotifications(serverUrl: string): void {
     });
 }
 
+/**
+ * Project notifications (a thread needs input, a turn finished), from the
+ * local server's EventService stream, filtered there by each project's
+ * Notifications switches. Shown only while the window is not focused.
+ */
+function startProjectNotifications(serverUrl: string): void {
+    projectNotifier?.stop();
+    projectNotifier = startProjectNotifier({
+        baseUrl: serverUrl,
+        show: ({ title, body, onClick }) => {
+            const notification = new Notification({ title, body, silent: false });
+            notification.on('click', onClick);
+            if (Notification.isSupported()) notification.show();
+            return { close: () => notification.close() };
+        },
+        isFocused: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused(),
+        openHash: hash => {
+            if (!mainWindow || mainWindow.isDestroyed()) return;
+            mainWindow.show();
+            mainWindow.focus();
+            mainWindow.webContents.executeJavaScript(`window.location.hash = ${JSON.stringify(hash)}`).catch(() => undefined);
+        },
+        log: line => process.stdout.write(`${line}\n`),
+    });
+}
+
 /** Lazily create the DevTunnel glue with CoC Desktop's identity. */
 function getDevTunnelGlue(): DevTunnelGlue {
     if (!devTunnel) {
@@ -1097,6 +1125,7 @@ async function bootstrap(): Promise<void> {
         await showServedSpa(serverHandle.url);
         void refreshMcpServerMenuState();
         startTeamsNotifications(serverHandle.url);
+        startProjectNotifications(serverHandle.url);
         // AC-05: a tray to show/hide + quit, now that a window exists.
         createTray();
         // AC-01/03/04 (Windows only): construct the DevTunnel host manager and,
@@ -1188,6 +1217,8 @@ app.on('before-quit', (event) => {
 app.on('will-quit', () => {
     messagesNotifier?.stop();
     messagesNotifier = null;
+    projectNotifier?.stop();
+    projectNotifier = null;
     unregisterScreenshotShortcut(globalShortcut);
 });
 

@@ -3,9 +3,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import { create, equals } from '@bufbuild/protobuf';
+import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
 import {
-    EnvironmentSchema, MAX_REORDER_PROJECTS, ModelChoiceSchema, ProjectReorderError, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
+    EnvironmentSchema, MAX_REORDER_PROJECTS, ModelChoiceSchema, ProjectNotificationSchema, ProjectReorderError, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
     applyProjectReorder, moveProjectToFront, sortProjectsByOrder,
     type GetProjectUsageResponse, type ModelChoice, type Project, type ProjectWatches, type TokenUsage as TokenUsageMessage, type WatchProjectsResponse,
 } from '@plusplusoneplusplus/coc-api';
@@ -19,6 +19,7 @@ import { createChatListMethods } from './chat-list-service';
 import { countRalphAwaitingInput } from './ralph-rpc';
 import type { ChatListOps } from '../processes/chat-list-ops';
 import type { ProjectPauseOps } from '../workspaces/project-pause';
+import { notificationStream, type ProjectNotifier } from '../workspaces/project-notifications';
 import { PROJECT_USAGE_MAX_CHAT_IDS, type ProjectUsage, type ProjectUsageOps } from '../workspaces/project-usage';
 import { toTokenUsageMessage } from './server-service';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
@@ -69,6 +70,33 @@ export interface ProjectServiceDeps {
     pause?: ProjectPauseOps;
     /** GetProjectUsage; absent = Unimplemented. */
     usage?: ProjectUsageOps;
+    /** EventService "notifications"; absent = Unimplemented. */
+    notifier?: ProjectNotifier;
+}
+
+/** EventService "notifications" events from the project notifier. */
+export async function* watchProjectNotifications(notifier: ProjectNotifier, signal: AbortSignal): AsyncIterable<{ event: { case: 'notification'; value: MessageInitShape<typeof ProjectNotificationSchema> } }> {
+    for await (const n of notificationStream(notifier, signal)) {
+        yield {
+            event: {
+                case: 'notification',
+                value: {
+                    projectId: n.projectId, projectName: n.projectName, chatId: n.chatId, kind: n.kind, title: n.title, body: n.body,
+                    projectChat: n.projectChat, threadId: n.threadId, at: timestampFromDate(n.at),
+                },
+            },
+        };
+    }
+}
+
+/** UpdateProject "notifications": the switches that are set; none = defaults. */
+function notificationSwitches(n: Project['notifications']): { needsInput?: boolean; projectChat?: boolean; threads?: boolean } | null {
+    const out = {
+        ...(n?.needsInput !== undefined ? { needsInput: n.needsInput } : {}),
+        ...(n?.projectChat !== undefined ? { projectChat: n.projectChat } : {}),
+        ...(n?.threads !== undefined ? { threads: n.threads } : {}),
+    };
+    return Object.keys(out).length > 0 ? out : null;
 }
 
 /** ProjectUsage -> GetProjectUsageResponse. */
@@ -106,6 +134,7 @@ function fullRepo(w: WorkspaceListEntry) {
 
 /** Fields UpdateProject may write, by proto field name. */
 const UPDATABLE = new Set([
+    'notifications',
     'adopted_at',
     'archived_at',
     'color',
@@ -258,6 +287,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             memberChatsInRepos: file.memberChatsInRepos === true,
             pinnedFiles: file.pinnedFiles ?? [],
             pausedAt: toTimestamp(file.pausedAt),
+            ...(file.notifications ? { notifications: { ...file.notifications } } : {}),
             pausedChatIds: file.pausedChats ?? [],
         });
     }
@@ -396,6 +426,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     ...(models ? { models } : {}),
                     ...(has('usage_limit_auto_retry') ? { usageLimitAutoRetry: input.usageLimitAutoRetry ?? null } : {}),
                     ...(has('environment_id') ? { runOn: input.environmentId ? { serverId: input.environmentId } : null } : {}),
+                    ...(has('notifications') ? { notifications: notificationSwitches(input.notifications) } : {}),
                     ...(has('saved_environment_id') ? { environmentId: await checkSavedEnvironment(dataDir, input.savedEnvironmentId) } : {}),
                 }, { exclusiveWriter: deps.exclusiveWriter?.() === true });
                 if (!updated) {throw new ConnectError(`project ${input.id} not found`, Code.NotFound);}

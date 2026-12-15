@@ -10,7 +10,7 @@ import { Code, ConnectError, type HandlerContext, type ServiceImpl } from '@conn
 import type { WatchChatRequest, WatchChatResponseSchema, WatchChatsRequest, WatchChatsResponseSchema } from './gen/coc/v1/chat_pb';
 import type { ChangesRequest, EventService, Subscription, WatchResponseSchema } from './gen/coc/v1/event_pb';
 import type { MessagingService } from './gen/coc/v1/messaging_pb';
-import type { WatchProjectsRequest, WatchProjectsResponseSchema } from './gen/coc/v1/project_pb';
+import type { ProjectNotificationsRequest, WatchProjectsRequest, WatchProjectsResponseSchema } from './gen/coc/v1/project_pb';
 
 /** A per-resource watch: a server stream that only EventService.Watch serves. */
 export type WatchHandler<Req, Res> = (req: Req, context: HandlerContext) => AsyncIterable<Res>;
@@ -41,6 +41,8 @@ export interface EventSources {
     watchMessages?: MessagingImpl['watchMessages'];
     /** The `changes` target, usually `watchChanges` over the server's change feed. */
     watchChanges?: (req: ChangesRequest, context: HandlerContext) => AsyncIterable<AnyEvent>;
+    /** The `notifications` target: project notifications as `{ event: { case: 'notification', value } }`. */
+    watchNotifications?: (req: ProjectNotificationsRequest, context: HandlerContext) => AsyncIterable<AnyEvent>;
     /** Stream heartbeat interval while nothing else is sent; default 15 s. */
     heartbeatMs?: number;
 }
@@ -68,6 +70,8 @@ function eventsOf(sub: Subscription, sources: EventSources, context: HandlerCont
             return wrapMessaging(sources.watchMessages(target.value, context));
         case 'changes':
             return sources.watchChanges ? sources.watchChanges(target.value, context) : unimplemented('changes');
+        case 'notifications':
+            return sources.watchNotifications ? sources.watchNotifications(target.value, context) : unimplemented('notifications');
         default:
             return { case: 'ended', value: { code: codeName(Code.InvalidArgument), message: 'subscription has no target' } };
     }
@@ -83,7 +87,7 @@ async function* wrapMessaging(source: AsyncIterable<unknown>): AsyncIterable<Any
     }
 }
 
-const PASSED = new Set(['chat', 'removedChatId', 'message', 'part', 'removedMessageId', 'activity', 'project', 'removedProjectId', 'messaging', 'synced', 'changed']);
+const PASSED = new Set(['chat', 'removedChatId', 'message', 'part', 'removedMessageId', 'activity', 'project', 'removedProjectId', 'messaging', 'synced', 'changed', 'notification']);
 
 export function createEventService(sources: EventSources): ServiceImpl<typeof EventService> {
     const heartbeatMs = sources.heartbeatMs ?? 15_000;
