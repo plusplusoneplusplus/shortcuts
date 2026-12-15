@@ -56,6 +56,7 @@ export function openChatStream(client: CocClient, processId: string, options: Ch
     };
 
     const fail = (error: unknown) => {
+        abort?.abort();
         if (closed) {return;}
         stream.onerror?.(error);
         dispatch('error', {});
@@ -64,8 +65,11 @@ export function openChatStream(client: CocClient, processId: string, options: Ch
 
     const connect = () => {
         if (closed) {return;}
+        clearTimeout(retry);
+        abort?.abort();
         abort = new AbortController();
-        const signal = abort.signal;
+        const attempt = abort;
+        const signal = attempt.signal;
         void (async () => {
             let opened = false;
             try {
@@ -106,6 +110,8 @@ export function openChatStream(client: CocClient, processId: string, options: Ch
                 if (!closed && !signal.aborted) {fail(new Error('chat stream ended'));}
             } catch (error) {
                 if (!closed && !signal.aborted) {fail(error);}
+            } finally {
+                attempt.abort();
             }
         })();
     };

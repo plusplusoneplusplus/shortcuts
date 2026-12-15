@@ -28,6 +28,7 @@ const { clearDraftMock, mockUnarchiveChat, promoteToRalphMock } = hoisted;
 
 vi.mock('../../../src/react/features/chat/hooks/useDraftStore', () => ({
     clearDraft: hoisted.clearDraftMock,
+    setDraft: vi.fn(),
 }));
 
 vi.mock('../../../src/react/contexts/ChatPreferencesContext', () => ({

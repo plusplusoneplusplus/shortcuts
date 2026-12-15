@@ -60,6 +60,12 @@ transports run `streamChatActivity` (`streaming/sse-handler.ts`) through a sink,
 match; `rpc/chat-activity.ts` adapts the sink to the RPC stream. The SSE route stays until the
 chat REST reads are deleted.
 
+Chat, server-change, and project-notification Watch consumers abort each HTTP request
+before reconnecting or giving up, including a subscription ending while the shared
+response stays open. Disposal also cancels pending retries. This frees abandoned
+connections; independent live streams across tabs still share the browser's HTTP/1.1
+per-origin connection limit.
+
 `chunk` events carry token-sized deltas. Each provider asks for them: Claude sets
 `includePartialMessages` and `ClaudePartialTextStream` turns main-agent `stream_event` text
 deltas into chunks, then skips the finished message's already-streamed text. Copilot sessions get

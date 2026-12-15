@@ -3,7 +3,7 @@
  * shows exactly what the server did with the message.
  */
 /* @vitest-environment jsdom */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 
@@ -30,6 +30,11 @@ import type { UseSendMessageOptions } from '../../../src/react/features/chat/hoo
 import { ChatPreferencesProvider } from '../../../src/react/contexts/ChatPreferencesContext';
 import { parseSlashCommands, META_COMMANDS } from '../../../src/react/features/chat/slash-command-parser';
 import { projectSteeringSections } from '../../../src/react/features/chat/conversation/steeringSections';
+import { useFileAttachments } from '../../../src/react/features/chat/hooks/useFileAttachments';
+import { useTextPaste } from '../../../src/react/features/chat/hooks/useTextPaste';
+import { useAttachedContext } from '../../../src/react/features/chat/hooks/useAttachedContext';
+import { getDraft } from '../../../src/react/features/chat/hooks/useDraftStore';
+import { takePendingAttachments } from '../../../src/react/features/chat/hooks/pendingSendStore';
 
 const WORKSPACE = 'ws-test';
 const PROCESS = 'proc-1';
@@ -73,12 +78,15 @@ function wrapper({ children }: { children: React.ReactNode }) {
 }
 
 beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
     compactSpy.mockReset();
     sendSpy.mockReset().mockResolvedValue({});
     getClientSpy.mockClear();
     // Deterministic completion path for normal sends (no EventSource → refresh).
     (globalThis as any).EventSource = undefined;
 });
+afterEach(() => vi.restoreAllMocks());
 
 function turnsHolder() {
     const state = { turns: [] as any[] };
@@ -89,6 +97,230 @@ function turnsHolder() {
 }
 
 describe('useSendMessage — steer while running', () => {
+    it.each(['uuid', 'storage'])('sends even when %s is unavailable', async unavailable => {
+        if (unavailable === 'uuid') vi.stubGlobal('crypto', {});
+        else {
+            vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage blocked'); });
+            vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('Storage blocked'); });
+        }
+        try {
+            const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'send anyway' } });
+            const { result } = renderHook(() => useSendMessage(options), { wrapper });
+            await act(async () => { await result.current.sendFollowUp(); });
+            expect(sendSpy).toHaveBeenCalledTimes(1);
+            expect(options.setError).not.toHaveBeenCalledWith(expect.stringContaining('Could not save'));
+        } finally { vi.unstubAllGlobals(); }
+    });
+
+    it('restores failed images, paste and context after newer attachments without duplicating text', async () => {
+        let reject!: (error: Error) => void;
+        sendSpy.mockImplementation(() => new Promise((_resolve, fail) => { reject = fail; }));
+        const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'sent words' } });
+        const file = (id: string) => ({ id, name: `${id}.png`, mimeType: 'image/png', category: 'image' as const,
+            size: 1, dataUrl: `data:image/png;base64,${id}` });
+        const { result } = renderHook(() => {
+            const files = useFileAttachments();
+            const paste = useTextPaste();
+            const context = useAttachedContext();
+            const send = useSendMessage({ ...options, images: files.images, toPayload: files.toPayload,
+                getPastedContent: () => paste.pastedContent, getAttachedContext: context.getItems,
+                clearImages: files.clearAttachments, clearPaste: paste.clearPaste, clearAttachedContext: context.clear,
+                getComposerAttachments: () => ({ files: files.attachments, paste: paste.pastedContent, context: context.getItems() }),
+                restoreComposerAttachments: snapshot => {
+                    files.appendRestoredAttachments(snapshot.files);
+                    paste.restorePaste(snapshot.paste);
+                    context.restore(snapshot.context);
+                },
+            });
+            return { files, paste, context, send };
+        }, { wrapper });
+        act(() => {
+            result.current.files.restoreAttachments([file('old')]);
+            result.current.paste.restorePaste('old paste');
+            result.current.context.add(1, 'user', 'old context');
+        });
+        let send!: Promise<void>;
+        act(() => { send = result.current.send.sendFollowUp(); });
+        expect(result.current.files.attachments).toEqual([]);
+        act(() => {
+            result.current.files.restoreAttachments([file('new')]);
+            result.current.paste.restorePaste('new paste');
+            result.current.context.add(2, 'user', 'new context');
+            options.followUpInputRef.current = 'new draft';
+        });
+        await act(async () => { reject(new Error('offline')); await send; });
+        expect(result.current.files.attachments.map(item => item.id)).toEqual(['new', 'old']);
+        expect(result.current.paste.pastedContent).toBe('new paste\n\nold paste');
+        expect(result.current.context.items.map(item => item.snippet)).toEqual(['new context', 'old context']);
+        expect(options.followUpInputRef.current).toBe('new draft\n\nsent words');
+    });
+
+    it('recovers a send that fails after navigating to another chat without a reload', async () => {
+        let reject!: (error: Error) => void;
+        sendSpy.mockImplementation(() => new Promise((_resolve, fail) => { reject = fail; }));
+        const options = makeOptions({ isActiveGeneration: true, draftKey: 'return-chat',
+            followUpInputRef: { current: 'recover on return' }, restoreComposerAttachments: vi.fn(),
+            getComposerAttachments: () => ({ files: [], paste: 'old paste', context: [] }) });
+        const { result, rerender } = renderHook(
+            ({ processId }) => useSendMessage({ ...options, processId }),
+            { initialProps: { processId: PROCESS }, wrapper },
+        );
+        let send!: Promise<void>;
+        act(() => { send = result.current.sendFollowUp(); });
+        rerender({ processId: 'other-chat' });
+        vi.mocked(options.setFollowUpInput).mockClear();
+        await act(async () => { reject(new Error('offline')); await send; });
+        expect(options.setFollowUpInput).not.toHaveBeenCalled();
+        expect(options.restoreComposerAttachments).not.toHaveBeenCalled();
+        expect(getDraft('return-chat')?.text).toBe('recover on return');
+        expect(takePendingAttachments('return-chat')).toEqual([{ files: [], paste: 'old paste', context: [] }]);
+        expect(takePendingAttachments('return-chat')).toEqual([]);
+    });
+
+    it('keeps an unconfirmed queued send visible, blocks repeat submission, and accepts late success once', async () => {
+        vi.useFakeTimers();
+        try {
+            let resolve!: (value: unknown) => void;
+            sendSpy.mockImplementation(() => new Promise(done => { resolve = done; }));
+            const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'keep this text' } });
+            const { result } = renderHook(() => useSendMessage(options), { wrapper });
+            let send!: Promise<void>;
+            act(() => { send = result.current.sendFollowUp(); });
+            expect(result.current.pendingSend).toBeNull();
+            expect(options.setFollowUpInput).toHaveBeenCalledWith('');
+            options.followUpInputRef.current = 'keep this text';
+            await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+            expect(result.current.pendingSend?.slow).toBe(true);
+            await act(async () => { await result.current.sendFollowUp(); });
+            expect(sendSpy).toHaveBeenCalledTimes(1);
+            await expect(result.current.sendFollowUp(undefined, 'enqueue', { throwOnError: true }))
+                .rejects.toThrow('still awaiting confirmation');
+            await act(async () => { resolve({ delivery: 'queued' }); await send; });
+            expect(result.current.pendingSend).toBeNull();
+            expect(options.setFollowUpInput).toHaveBeenCalledWith('');
+            expect(sendSpy).toHaveBeenCalledTimes(1);
+            expect(options.lastFailedMessageRef.current).toBe('');
+        } finally { vi.useRealTimers(); }
+    });
+
+    it('does not clear text restored by Stop before Send acknowledges it', async () => {
+        let resolve!: (value: unknown) => void;
+        sendSpy.mockImplementation(() => new Promise(done => { resolve = done; }));
+        const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'keep me' } });
+        const { result } = renderHook(() => useSendMessage(options), { wrapper });
+        let send!: Promise<void>;
+        act(() => { send = result.current.sendFollowUp(); });
+        act(() => result.current.onQueuedMessagesRestored(['keep me']));
+        vi.mocked(options.setFollowUpInput).mockClear();
+        vi.mocked(options.clearImages).mockClear();
+        await act(async () => { resolve({ delivery: 'queued' }); await send; });
+        expect(options.setFollowUpInput).not.toHaveBeenCalledWith('');
+        expect(options.clearImages).not.toHaveBeenCalled();
+    });
+
+    it('does not erase a newer draft after late success or failure', async () => {
+        let resolve!: (value: unknown) => void;
+        sendSpy.mockImplementation(() => new Promise(done => { resolve = done; }));
+        const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'first' } });
+        const { result } = renderHook(() => useSendMessage(options), { wrapper });
+        let send!: Promise<void>;
+        act(() => { send = result.current.sendFollowUp(); });
+        vi.mocked(options.setFollowUpInput).mockClear();
+        vi.mocked(options.clearImages).mockClear();
+        options.followUpInputRef.current = 'new draft';
+        await act(async () => { resolve({ delivery: 'queued' }); await send; });
+        expect(options.setFollowUpInput).not.toHaveBeenCalled();
+        expect(options.clearImages).not.toHaveBeenCalled();
+        sendSpy.mockRejectedValueOnce(new Error('offline'));
+        await act(async () => { await result.current.sendFollowUp(); });
+        expect(options.followUpInputRef.current).toBe('new draft');
+        expect(options.setFollowUpInput).toHaveBeenLastCalledWith('new draft');
+        expect(options.setError).toHaveBeenLastCalledWith('offline');
+        expect(result.current.pendingSend).toBeNull();
+    });
+
+    it('does not clear new attachments added while the send is unconfirmed', async () => {
+        let resolve!: (value: unknown) => void;
+        sendSpy.mockImplementation(() => new Promise(done => { resolve = done; }));
+        const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'first' } });
+        const { result, rerender } = renderHook(
+            ({ images }) => useSendMessage({ ...options, images }),
+            { initialProps: { images: [] as string[] }, wrapper },
+        );
+        let send!: Promise<void>;
+        act(() => { send = result.current.sendFollowUp(); });
+        vi.mocked(options.clearImages).mockClear();
+        vi.mocked(options.setFollowUpInput).mockClear();
+        rerender({ images: ['data:image/png;base64,new'] });
+        await act(async () => { resolve({ delivery: 'queued' }); await send; });
+        expect(options.clearImages).not.toHaveBeenCalled();
+        expect(options.setFollowUpInput).not.toHaveBeenCalled();
+    });
+
+    it('keeps an idle send visible and applies its late acknowledgement only once', async () => {
+        vi.useFakeTimers();
+        try {
+            let resolve!: (value: unknown) => void;
+            sendSpy.mockImplementation(() => new Promise(done => { resolve = done; }));
+            const options = makeOptions({ followUpInputRef: { current: 'start this reply' } });
+            const { result } = renderHook(() => useSendMessage(options), { wrapper });
+            let send!: Promise<void>;
+            act(() => { send = result.current.sendFollowUp(undefined, 'enqueue', { waitForCompletion: false }); });
+            await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+            expect(result.current.pendingSend).toMatchObject({ text: 'start this reply', slow: true });
+            expect(options.setFollowUpInput).toHaveBeenCalledExactlyOnceWith('');
+            await act(async () => { await result.current.sendFollowUp(); });
+            expect(sendSpy).toHaveBeenCalledTimes(1);
+            await act(async () => { resolve({}); await send; });
+            expect(result.current.pendingSend).toBeNull();
+            expect(options.setFollowUpInput).toHaveBeenCalledExactlyOnceWith('');
+            expect(options.setTask).toHaveBeenCalledTimes(1);
+        } finally { vi.useRealTimers(); }
+    });
+    it('clears immediately so typing after Enter starts a new draft and lets a different send through', async () => {
+        const complete: Array<(value: unknown) => void> = [];
+        sendSpy.mockImplementation(() => new Promise(resolve => complete.push(resolve)));
+        const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'first message' } });
+        const { result } = renderHook(() => useSendMessage(options), { wrapper });
+        let first!: Promise<void>;
+        act(() => { first = result.current.sendFollowUp(); });
+        expect(options.followUpInputRef.current).toBe('');
+        options.followUpInputRef.current += 'second message';
+        let second!: Promise<void>;
+        act(() => { second = result.current.sendFollowUp(); });
+        expect(sendSpy.mock.calls.map(call => call[1].content)).toEqual(['first message', 'second message']);
+        options.followUpInputRef.current = 'third draft';
+        await act(async () => { complete[1]({ delivery: 'queued' }); await second; });
+        await act(async () => { complete[0]({ delivery: 'queued' }); await first; });
+        expect(options.followUpInputRef.current).toBe('third draft');
+        expect(options.setFollowUpInput).toHaveBeenCalledTimes(2);
+        expect(result.current.pendingSend).toBeNull();
+    });
+
+    it('appends a failed send after words typed since Enter', async () => {
+        let reject!: (error: Error) => void;
+        sendSpy.mockImplementation(() => new Promise((_resolve, fail) => { reject = fail; }));
+        const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'sent text' } });
+        const { result } = renderHook(() => useSendMessage(options), { wrapper });
+        let send!: Promise<void>;
+        act(() => { send = result.current.sendFollowUp(); });
+        options.followUpInputRef.current = 'new words';
+        await act(async () => { reject(new Error('offline')); await send; });
+        expect(options.followUpInputRef.current).toBe('new words\n\nsent text');
+        expect(options.setFollowUpInput).toHaveBeenLastCalledWith('new words\n\nsent text');
+    });
+
+    it('shows no notice for a fast successful send', async () => {
+        vi.useFakeTimers();
+        try {
+            const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'fast' } });
+            const { result } = renderHook(() => useSendMessage(options), { wrapper });
+            await act(async () => { await result.current.sendFollowUp(); });
+            await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+            expect(result.current.pendingSend).toBeNull();
+        } finally { vi.useRealTimers(); }
+    });
+
     it('reconciles an accepted HTTP boundary after output and a snapshot raced the response', async () => {
         const { state, setTurnsAndRef } = turnsHolder();
         state.turns = [{

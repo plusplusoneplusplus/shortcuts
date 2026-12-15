@@ -55,8 +55,12 @@ export function startProjectNotifications(deps: ProjectNotificationsDeps = {}): 
         let attempt = 0;
         while (!abort.signal.aborted) {
             let unsupported = false;
+            const request = new AbortController();
+            const cancelRequest = () => request.abort();
+            abort.signal.addEventListener('abort', cancelRequest, { once: true });
             try {
-                for await (const res of watch(abort.signal)) {
+                for await (const res of watch(request.signal)) {
+                    if (abort.signal.aborted) return;
                     attempt = 0;
                     const event = res.event;
                     if (event.case === 'notification') {
@@ -64,17 +68,27 @@ export function startProjectNotifications(deps: ProjectNotificationsDeps = {}): 
                         if (isAway()) show(n, () => navigate(projectNotificationHash(n)));
                     } else if (event.case === 'ended') {
                         unsupported = (event.value as { code?: string }).code === 'unimplemented';
+                        request.abort();
                         break;
                     }
                 }
             } catch {
                 // Reconnect below.
+            } finally {
+                request.abort();
+                abort.signal.removeEventListener('abort', cancelRequest);
             }
             if (abort.signal.aborted || unsupported) return;
             const delay = RETRY_MS[Math.min(attempt++, RETRY_MS.length - 1)];
             await new Promise<void>(resolve => {
-                const timer = setTimeout(resolve, delay);
-                abort.signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+                const done = () => {
+                    clearTimeout(timer);
+                    abort.signal.removeEventListener('abort', done);
+                    resolve();
+                };
+                const timer = setTimeout(done, delay);
+                abort.signal.addEventListener('abort', done, { once: true });
+                if (abort.signal.aborted) done();
             });
         }
     })();

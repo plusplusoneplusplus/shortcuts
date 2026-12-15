@@ -10,6 +10,8 @@
  * so unsent new-chat drafts survive page refreshes.
  */
 
+import { recoverPendingSends } from './pendingSendStore';
+
 export interface Draft {
     text: string;
     mode: string;
@@ -49,6 +51,17 @@ function writeMap(map: DraftMap): void {
 
 export function getDraft(taskId: string): Draft | null {
     const map = readMap();
+    try {
+        recoverPendingSends(taskId, recovered => {
+            map[taskId] = {
+                ...map[taskId], mode: map[taskId]?.mode ?? 'ask', updatedAt: Date.now(),
+                text: [map[taskId]?.text, ...recovered].filter(Boolean).join('\n\n'),
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+        });
+    } catch (error) {
+        console.error('Could not recover pending chat messages', error);
+    }
     return map[taskId] ?? null;
 }
 
