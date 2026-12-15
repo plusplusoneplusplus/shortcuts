@@ -127,6 +127,8 @@ import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createServerActions } from '../servers/server-actions';
+import { createSandboxActions } from '../servers/sandbox-actions';
+import { createLocalSandboxClient } from '../rpc/sandbox-service';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
@@ -1364,6 +1366,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
+        const localSandboxClient = createLocalSandboxClient(sandboxRpc);
+        sendToConversationRuntime.manageSandbox = createSandboxActions({ remoteServers: remoteServerRuntime, localClient: () => localSandboxClient });
         sendToConversationRuntime.listServers = createServerList({
             remoteServers: remoteServerRuntime,
             localStatus: () => sandboxService.status({ forThisServer: true }),

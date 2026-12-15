@@ -63,6 +63,9 @@ export interface ProjectThreadRow {
     /** The chat that started this one, when another chat did. */
     startedBy?: string;
     where: 'project folder' | 'sandbox';
+    /** Sandbox threads: the server it runs on (`local` or a remote id) and its sandbox id, for manage_sandbox. */
+    server?: string;
+    sandbox?: string;
     status: string;
     resolved: boolean;
     pullRequests?: RemoteProjectChat['pullRequests'];
@@ -112,7 +115,7 @@ const MAX_RESOLVED_PAGE = 200;
 export function createProjectThreadsTool(deps: ProjectThreadsDeps): Tool<ProjectThreadsArgs> {
     return defineTool<ProjectThreadsArgs>(PROJECT_THREADS_TOOL_NAME, {
         description: 'List this project\'s threads, the same list as its Threads tab: every chat in the project (whoever started it) and its sandbox threads, '
-            + 'with state, resolved flag, processId, who started it and pull requests. Open threads are listed in full; resolved ones are counted, '
+            + 'with state, resolved flag, processId, who started it, pull requests and, for sandbox threads, `server` and `sandbox` (for manage_sandbox). Open threads are listed in full; resolved ones are counted, '
             + 'and listed newest first when include_resolved is true (paged with offset/limit). `project` lists another project on this server instead. Read-only.',
         parameters: {
             type: 'object',
@@ -227,6 +230,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             ...(link.processId ? { processId: link.processId } : {}),
             ...(link.parentProcessId === deps.orchestratorProcessId ? { startedBy: 'the orchestrator' } : {}),
             where: 'sandbox',
+            ...(link.sandboxId ? { server: link.serverId, sandbox: link.sandboxId } : {}),
             status,
             resolved: !linkPaused && isResolvedThread({ status: chatStatus, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
             ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),

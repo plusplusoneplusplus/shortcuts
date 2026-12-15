@@ -40,6 +40,7 @@ import { createQueueTasksClient, type QueueTasksClient } from '../../commands/qu
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../servers/workspace-directory';
 import { LIST_REMOTE_SERVERS_DESCRIPTION, type ServerListRow } from '../servers/server-list';
 import { REMOTE_SERVER_ACTIONS, UPDATE_REMOTE_SERVER_DESCRIPTION, type UpdateRemoteServer } from '../servers/server-actions';
+import { MANAGE_SANDBOX_DESCRIPTION, SANDBOX_ACTIONS, type ManageSandbox } from '../servers/sandbox-actions';
 
 /** The RPCs of one CoC server the chat tools use. */
 export interface ChatToolsClient {
@@ -83,6 +84,8 @@ export interface ChatToolsOptions {
     listServers?: () => Promise<ServerListRow[]>;
     /** Run an action on this machine's link to a remote; absent → no `update_remote_server`. */
     updateServer?: UpdateRemoteServer;
+    /** List, close or delete sandboxes here or on a remote; absent → no `manage_sandbox`. */
+    manageSandbox?: ManageSandbox;
     /** Start a sandbox thread on this server; absent → no `send_message`. */
     startSandboxThread?: (request: CreateSandboxRequest) => Promise<SandboxInfo>;
     /** Start a sandbox thread for one of this server's projects; resolves undefined when the project runs in its folder. */
@@ -157,6 +160,21 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
             },
             annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
         }, ({ server: id, action }) => run(() => updateServer(id, action)));
+    }
+
+    const manageSandbox = options.manageSandbox;
+    if (manageSandbox) {
+        server.registerTool('manage_sandbox', {
+            title: 'Manage sandbox',
+            description: MANAGE_SANDBOX_DESCRIPTION,
+            inputSchema: {
+                server: z.string().optional().describe('`local` (default) or a remote server id from list_remote_servers.'),
+                action: z.enum(SANDBOX_ACTIONS),
+                sandbox: z.string().optional().describe('Sandbox id; required for close and delete.'),
+                force: z.boolean().optional().describe('close: stop running chats first. delete: skip the lost-work check.'),
+            },
+            annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+        }, ({ server: id, action, sandbox, force }) => run(() => manageSandbox({ server: id ?? 'local', action, sandbox, force })));
     }
 
     const startSandboxThread = options.startSandboxThread;
