@@ -75,7 +75,7 @@ import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
-import { nativeCompactionOptions } from '../processes/auto-compact';
+import { nativeCompactionOptions, readNativeCompactionSettings } from '../processes/auto-compact';
 // ============================================================================
 // Types
 // ============================================================================
@@ -686,7 +686,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             const pluginDirectories = reviewOnly && chatPlugins ? [] : chatPlugins;
             // Copilot and Claude compact in the background themselves; the
             // chat's auto-compact threshold becomes their native trigger.
-            const nativeCompaction = nativeCompactionOptions(sessionProvider, process);
+            const nativeCompaction = nativeCompactionOptions(sessionProvider, process, readNativeCompactionSettings(this.dataDir));
             const chatEnvironment = await this.resolveChatEnvironmentVariables(wsId);
             const environmentVariables = chatEnvironment || nativeCompaction.environmentVariables
                 ? { ...chatEnvironment, ...nativeCompaction.environmentVariables }
@@ -731,6 +731,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     ...(nativeCompaction.backgroundCompactionThreshold !== undefined
                         ? { backgroundCompactionThreshold: nativeCompaction.backgroundCompactionThreshold }
                         : {}),
+                    ...(nativeCompaction.codexThreadConfig ? { codexThreadConfig: nativeCompaction.codexThreadConfig } : {}),
                     mcpServers: reviewOnly ? {} : resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
                     // Ask/sentinel only, and interactive only: a cron/wakeup/trigger

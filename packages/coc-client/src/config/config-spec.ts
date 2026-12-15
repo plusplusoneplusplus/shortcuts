@@ -821,6 +821,15 @@ export const CONFIG_SPEC = {
     /** Codex SDK provider support. Disabled by default. */
     codex: {
         enabled: bool({ default: false, runtime: 'live', runtimeFlag: 'codexEnabled' }),
+        /** Codex's experimental `async_compaction`: compact in the background instead of pausing the chat. */
+        backgroundCompaction: bool({
+            default: false, runtime: 'live',
+            ui: {
+                tab: 'ai', group: 'aiModes', order: 43, label: 'Codex background compaction', badge: 'experimental',
+                hint: "Codex chats compact in the background with Codex's own async compaction, so they don't pause. A chat's auto-compact threshold becomes Codex's compaction limit. Codex still marks this feature as under development.",
+                testId: 'toggle-codex-background-compaction',
+            },
+        }),
     },
     /** Claude Code SDK provider support. Disabled by default. */
     claude: {
