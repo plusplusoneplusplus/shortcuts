@@ -134,12 +134,17 @@ export function createChatReadOps(deps: ChatReadOpsDeps) {
         if (preview && !workspaceId) {throw badRequest('workspace is required for job previews');}
         // Job previews are a bounded projection of their own; they never page history.
         const paging = !preview && options.history !== undefined;
-        const history = paging ? await readChatHistory(store, id, workspaceId, options.history) : undefined;
+        // A history page reads the row without its stored result and full
+        // prompt (megabytes on long chats); views show the turns instead. A
+        // chat with no turns yet still shows them, so it reads the full row.
+        const history = paging ? await readChatHistory(store, id, workspaceId, { ...options.history, light: true }) : undefined;
         // Without the conversation only the chat's own row is needed: reading
         // every turn (and the stored result) here cost seconds on a long chat,
         // on the main thread, for each thread open and each message page.
         const light = !preview && !!exclude?.includes('conversation');
-        const proc = paging ? history?.process : await resolveProcess(store, id, workspaceId, light);
+        const proc = paging
+            ? (history && history.page.totalTurns === 0 ? (await resolveProcess(store, id, workspaceId)) ?? history.process : history?.process)
+            : await resolveProcess(store, id, workspaceId, light);
         const historyMetadata = history ? {
             oldestTurnIndex: history.page.oldestTurnIndex,
             hasMore: history.page.hasMore,
@@ -175,7 +180,7 @@ export function createChatReadOps(deps: ChatReadOpsDeps) {
 
     /** A page of a chat's turns, newest page first; undefined when there is no such chat. */
     async function turns(id: string, workspaceId: string | undefined, options: ProcessHistoryOptions) {
-        return (await readChatHistory(store, id, workspaceId, options))?.page;
+        return (await readChatHistory(store, id, workspaceId, { ...options, light: true }))?.page;
     }
 
     /** The summaries index, paged (limit 100 by default). */

@@ -51,6 +51,11 @@ export interface ConversationTurnsPage {
 export interface ProcessHistoryOptions {
     limit?: number;
     beforeTurnIndex?: number;
+    /**
+     * Leave out the process's stored result, structured result and full prompt
+     * (can be megabytes). For chat views, which show only the turns.
+     */
+    light?: boolean;
 }
 
 /**

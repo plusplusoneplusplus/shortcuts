@@ -84,16 +84,43 @@ fn insert_rolls_back_the_process_when_a_turn_fails() {
 fn pages_history_newest_first_and_keeps_the_question_with_its_answer() {
     let database = open();
     seed(&database, "p1", 6);
-    let page = process::get_process_history(&database, "p1", None, 3, None).unwrap().unwrap();
+    let page =
+        process::get_process_history(&database, "p1", None, 3, None, false).unwrap().unwrap();
     // 5, 4, 3 selected; 3 is an answer and 2 its question, so 2 joins the page.
     assert_eq!(turn_indexes(&page.turns), vec![2, 3, 4, 5]);
     assert_eq!(page.total_turns, 6);
     assert!(page.has_more);
-    let older =
-        process::get_process_history(&database, "p1", Some("ws"), 3, Some(2)).unwrap().unwrap();
+    let older = process::get_process_history(&database, "p1", Some("ws"), 3, Some(2), false)
+        .unwrap()
+        .unwrap();
     assert_eq!(turn_indexes(&older.turns), vec![0, 1]);
     assert!(!older.has_more);
-    assert!(process::get_process_history(&database, "p1", Some("other"), 3, None)
+    assert!(process::get_process_history(&database, "p1", Some("other"), 3, None, false)
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn light_history_leaves_out_the_result_and_full_prompt() {
+    let database = open();
+    let mut row = process_row("p1", "ws", "completed", "2026-01-01T00:00:00.000Z");
+    row.insert("result".into(), text("a very long result"));
+    row.insert("structured_result".into(), text("{}"));
+    row.insert("full_prompt".into(), text("the whole prompt"));
+    row.insert("title".into(), text("Chat"));
+    process::insert_process(&database, &row, &[turn_row("p1", 0, "user")]).unwrap();
+    let full =
+        process::get_process_history(&database, "p1", None, 3, None, false).unwrap().unwrap();
+    assert_eq!(full.process["result"], text("a very long result"));
+    assert_eq!(full.process["full_prompt"], text("the whole prompt"));
+    let light =
+        process::get_process_history(&database, "p1", Some("ws"), 3, None, true).unwrap().unwrap();
+    assert_eq!(light.process["result"], Value::Null);
+    assert_eq!(light.process["structured_result"], Value::Null);
+    assert_eq!(light.process["full_prompt"], Value::Null);
+    assert_eq!(light.process["title"], text("Chat"));
+    assert_eq!(turn_indexes(&light.turns), vec![0]);
+    assert!(process::get_process_history(&database, "p1", Some("other"), 3, None, true)
         .unwrap()
         .is_none());
 }
