@@ -10,6 +10,8 @@ enum PairingMode {
   PAIRING_MODE_UNSPECIFIED = 0;
   PAIRING_MODE_SSH = 1;
   PAIRING_MODE_DEV_TUNNEL = 2;
+  // Phone and server on the same tailnet; no setup beyond Tailscale itself.
+  PAIRING_MODE_TAILSCALE = 3;
 }
 
 message CreatePairingRequest {
@@ -41,6 +43,7 @@ message PairingPayload {
   oneof connection {
     SshPairing ssh = 6;
     TunnelPairing tunnel = 7;
+    TailscalePairing tailscale = 8;
   }
 }
 
@@ -65,6 +68,15 @@ message TunnelPairing {
   // Send as "X-Tunnel-Authorization: tunnel <token>".
   string token = 2;
   google.protobuf.Timestamp token_expires_at = 3;
+}
+
+// The server listens on its Tailscale address too, only for paired phones:
+// every request there carries "X-Coc-Device: <device id> <device secret>"
+// (CreateDevice is the one exception). Tailscale encrypts the traffic, so
+// the URL is plain http.
+message TailscalePairing {
+  // http://<tailscale ip>:<port>
+  string url = 1;
 }
 
 message DeletePairingRequest {

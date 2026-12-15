@@ -3,7 +3,7 @@ import { SettingsCard } from './SettingsCard';
 import { WhatsAppQRCode } from './WhatsAppConnectionUI';
 import { useAdminServer, type AdminServerAccess } from './adminTarget';
 
-type Mode = 'PAIRING_MODE_SSH' | 'PAIRING_MODE_DEV_TUNNEL';
+type Mode = 'PAIRING_MODE_SSH' | 'PAIRING_MODE_DEV_TUNNEL' | 'PAIRING_MODE_TAILSCALE';
 
 interface PhoneDevice {
     id: string;
@@ -31,15 +31,15 @@ export async function callDeviceRpc<T>(server: Pick<AdminServerAccess, 'fetch' |
     return json as T;
 }
 
-const MODE_LABELS: Record<Mode, string> = { PAIRING_MODE_SSH: 'SSH', PAIRING_MODE_DEV_TUNNEL: 'Dev Tunnel' };
+const MODE_LABELS: Record<Mode, string> = { PAIRING_MODE_SSH: 'SSH', PAIRING_MODE_DEV_TUNNEL: 'Dev Tunnel', PAIRING_MODE_TAILSCALE: 'Tailscale' };
 
 function minutesLeft(expiresAt: string, now: number): number {
     return Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 60_000));
 }
 
 /**
- * Pair a phone with this server by QR code, over SSH or the server's Dev
- * Tunnel, and list or remove paired phones. A pairing window lasts 10 minutes
+ * Pair a phone with this server by QR code, over SSH, the server's Dev
+ * Tunnel or Tailscale, and list or remove paired phones. A pairing window lasts 10 minutes
  * and closes when the dialog closes.
  */
 export function PhonePairingCard() {
@@ -109,7 +109,7 @@ export function PhonePairingCard() {
     };
 
     return (
-        <SettingsCard title="Phones" description="Pair the CoC iOS app with this server by scanning a QR code. SSH needs this machine reachable over SSH; Dev Tunnel uses the tunnel this server shares."
+        <SettingsCard title="Phones" description="Pair the CoC iOS app with this server by scanning a QR code. SSH needs this machine reachable over SSH; Dev Tunnel uses the tunnel this server shares; Tailscale needs this machine and the phone on the same tailnet."
             data-testid="phone-pairing-card">
             <div className="ar-teams">
                 {pairing ? (
@@ -123,6 +123,7 @@ export function PhonePairingCard() {
                         <select aria-label="Connect over" value={mode} onChange={e => setMode(e.target.value as Mode)} data-testid="phone-pairing-mode">
                             <option value="PAIRING_MODE_SSH">SSH</option>
                             <option value="PAIRING_MODE_DEV_TUNNEL">Dev Tunnel</option>
+                            <option value="PAIRING_MODE_TAILSCALE">Tailscale</option>
                         </select>
                         {mode === 'PAIRING_MODE_SSH' && (
                             <input aria-label="SSH host" placeholder="Public host name or IP" value={host}
