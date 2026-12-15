@@ -2505,6 +2505,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             }, stopScope.abort.signal);
             if (stopScope.abort.signal.aborted) return;
             setStopNotice(null);
+            // Stop ends the background tasks too; do not wait for the stream to say so.
+            setBackgroundTasks(null);
         } catch (error) {
             if (!stopScope.abort.signal.aborted) {
                 setStopNotice({ scope: stopScope, text: getSpaCocClientErrorMessage(error, 'Could not confirm Stop. Check the reply before trying again.') });
