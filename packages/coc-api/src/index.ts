@@ -53,7 +53,6 @@ export * from './notes-compat';
 export * from './pairing';
 export * from './project-order';
 export * from './project-activity-compat';
-export * from './prompts-compat';
 export * from './provider-quota-compat';
 export * from './pull-request-reviews';
 export * from './queue-compat';
