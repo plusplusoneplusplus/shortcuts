@@ -835,6 +835,31 @@ describe('mock CoC server', () => {
         await expect(settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(settings.getSettings({ scope: { kind: SettingScopeKind.CHAT, id: 'c' } })).rejects.toMatchObject({ code: Code.Unimplemented });
     });
+    it('serves typed setting keys: credentials, approved sites, account rules and bindings', async () => {
+        const settings = client(SettingService);
+        const v = (json: Parameters<typeof fromJson<typeof ValueSchema>>[1]) => fromJson(ValueSchema, json);
+        const json = (m: { [k: string]: Parameters<typeof toJson<typeof ValueSchema>>[1] }) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, toJson(ValueSchema, x)]));
+        const server = { kind: SettingScopeKind.SERVER };
+        const saved = await settings.updateSettings({ scope: server, values: { 'integrations.tavilyApiKey': v('tvly-x'), 'browser.approvedSites': v(['github.com', 'https://Example.com/page']) } });
+        expect(json(saved.values)).toMatchObject({ 'browser.approvedSites': ['example.com', 'github.com'] });
+        expect(saved.values['integrations.tavilyApiKey']).toBeUndefined();
+        expect(json((await settings.getSettings({ scope: server, keys: ['integrations.hasTavilyApiKey', 'integrations.tavilyApiKey'] })).values))
+            .toEqual({ 'integrations.hasTavilyApiKey': true });
+        await expect(settings.updateSettings({ scope: server, values: { 'browser.approvedSites': v(['ftp://x']) } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(settings.updateSettings({ scope: server, values: { 'integrations.hasTavilyApiKey': v(false) } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+
+        await settings.updateSettings({ scope: server, values: { 'accounts.rules': v([{ pattern: 'github.com/acme/*', login: 'octocat' }]) } });
+        await settings.updateSettings({ scope: { kind: SettingScopeKind.PROJECT, id: 'p1' }, values: { 'accounts.bindings.github.com': v('octocat') } });
+        const listed = await settings.listAccounts({});
+        expect(listed.rules).toMatchObject([{ pattern: 'github.com/acme/*', login: 'octocat' }]);
+        expect(listed.bindings).toMatchObject([{ key: 'p1', host: 'github.com', login: 'octocat' }]);
+        await settings.updateSettings({ scope: { kind: SettingScopeKind.PROJECT, id: 'p1' }, removeKeys: ['accounts.bindings.github.com'] });
+        expect((await settings.listAccounts({})).bindings).toEqual([]);
+
+        const { account } = await settings.createAccount({ source: { case: 'githubToken', value: { token: 't', host: '' } } });
+        expect((await settings.updateAccount({ account: { id: account!.id, isDefault: true }, updateMask: { paths: ['is_default'] } })).account?.isDefault).toBe(true);
+        await expect(settings.updateAccount({ account: { id: 'nope', isDefault: true }, updateMask: { paths: ['is_default'] } })).rejects.toMatchObject({ code: Code.NotFound });
+    });
     it('restarts', async () => {
         const admin = client(ServerService);
         await admin.restartServer({});

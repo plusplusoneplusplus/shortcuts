@@ -4,17 +4,17 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { CreateAccountRequestSchema, CreateAccountResponseSchema, DeleteAccountRequestSchema, DeleteAccountResponseSchema, DeleteAccountSignInRequestSchema, DeleteAccountSignInResponseSchema, GetAccountSignInRequestSchema, GetAccountSignInResponseSchema, ListAccountsRequestSchema, ListAccountsResponseSchema, UpdateAccountsRequestSchema, UpdateAccountsResponseSchema } from "./account_pb";
+import type { CreateAccountRequestSchema, CreateAccountResponseSchema, DeleteAccountRequestSchema, DeleteAccountResponseSchema, DeleteAccountSignInRequestSchema, DeleteAccountSignInResponseSchema, GetAccountSignInRequestSchema, GetAccountSignInResponseSchema, ListAccountsRequestSchema, ListAccountsResponseSchema, UpdateAccountRequestSchema, UpdateAccountResponseSchema } from "./account_pb";
 import { file_coc_v1_account } from "./account_pb";
-import type { FieldMask, Value } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_field_mask, file_google_protobuf_struct } from "@bufbuild/protobuf/wkt";
+import type { Value } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_struct } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coc/v1/setting.proto.
  */
 export const file_coc_v1_setting: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvc2V0dGluZy5wcm90bxIGY29jLnYxIkIKDFNldHRpbmdTY29wZRImCgRraW5kGAEgASgOMhguY29jLnYxLlNldHRpbmdTY29wZUtpbmQSCgoCaWQYAiABKAkiRwoSR2V0U2V0dGluZ3NSZXF1ZXN0EiMKBXNjb3BlGAEgASgLMhQuY29jLnYxLlNldHRpbmdTY29wZRIMCgRrZXlzGAIgAygJIq8DChNHZXRTZXR0aW5nc1Jlc3BvbnNlEjcKBnZhbHVlcxgBIAMoCzInLmNvYy52MS5HZXRTZXR0aW5nc1Jlc3BvbnNlLlZhbHVlc0VudHJ5EjsKCGRlZmF1bHRzGAIgAygLMikuY29jLnYxLkdldFNldHRpbmdzUmVzcG9uc2UuRGVmYXVsdHNFbnRyeRI5Cgdzb3VyY2VzGAMgAygLMiguY29jLnYxLkdldFNldHRpbmdzUmVzcG9uc2UuU291cmNlc0VudHJ5EhAKCHJldmlzaW9uGAQgASgDGkUKC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEaRwoNRGVmYXVsdHNFbnRyeRILCgNrZXkYASABKAkSJQoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWU6AjgBGkUKDFNvdXJjZXNFbnRyeRILCgNrZXkYASABKAkSJAoFdmFsdWUYAiABKA4yFS5jb2MudjEuU2V0dGluZ1NvdXJjZToCOAEi0wEKFVVwZGF0ZVNldHRpbmdzUmVxdWVzdBIjCgVzY29wZRgBIAEoCzIULmNvYy52MS5TZXR0aW5nU2NvcGUSOQoGdmFsdWVzGAIgAygLMikuY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVxdWVzdC5WYWx1ZXNFbnRyeRITCgtyZW1vdmVfa2V5cxgDIAMoCRpFCgtWYWx1ZXNFbnRyeRILCgNrZXkYASABKAkSJQoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWU6AjgBItUDChZVcGRhdGVTZXR0aW5nc1Jlc3BvbnNlEjoKBnZhbHVlcxgBIAMoCzIqLmNvYy52MS5VcGRhdGVTZXR0aW5nc1Jlc3BvbnNlLlZhbHVlc0VudHJ5Ej4KCGRlZmF1bHRzGAIgAygLMiwuY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVzcG9uc2UuRGVmYXVsdHNFbnRyeRI8Cgdzb3VyY2VzGAMgAygLMisuY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVzcG9uc2UuU291cmNlc0VudHJ5EhAKCHJldmlzaW9uGAQgASgDEhgKEHJlc3RhcnRfcmVxdWlyZWQYBSABKAgaRQoLVmFsdWVzRW50cnkSCwoDa2V5GAEgASgJEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlOgI4ARpHCg1EZWZhdWx0c0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEaRQoMU291cmNlc0VudHJ5EgsKA2tleRgBIAEoCRIkCgV2YWx1ZRgCIAEoDjIVLmNvYy52MS5TZXR0aW5nU291cmNlOgI4ASJuChBSZXBvSW5zdHJ1Y3Rpb25zEhEKBGJhc2UYASABKAlIAIgBARIQCgNhc2sYAiABKAlIAYgBARIWCglhdXRvcGlsb3QYAyABKAlIAogBAUIHCgVfYmFzZUIGCgRfYXNrQgwKCl9hdXRvcGlsb3QiLQoaR2V0UmVwb0luc3RydWN0aW9uc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCSJNChtHZXRSZXBvSW5zdHJ1Y3Rpb25zUmVzcG9uc2USLgoMaW5zdHJ1Y3Rpb25zGAEgASgLMhguY29jLnYxLlJlcG9JbnN0cnVjdGlvbnMikQEKHVVwZGF0ZVJlcG9JbnN0cnVjdGlvbnNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSLgoMaW5zdHJ1Y3Rpb25zGAIgASgLMhguY29jLnYxLlJlcG9JbnN0cnVjdGlvbnMSLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrIlAKHlVwZGF0ZVJlcG9JbnN0cnVjdGlvbnNSZXNwb25zZRIuCgxpbnN0cnVjdGlvbnMYASABKAsyGC5jb2MudjEuUmVwb0luc3RydWN0aW9ucyJJChZJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzEhMKC2Fkb19vcmdfdXJsGAEgASgJEhoKEmhhc190YXZpbHlfYXBpX2tleRgCIAEoCCIiCiBHZXRJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVxdWVzdCJYCiFHZXRJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVzcG9uc2USMwoLY3JlZGVudGlhbHMYASABKAsyHi5jb2MudjEuSW50ZWdyYXRpb25DcmVkZW50aWFscyKDAQojVXBkYXRlSW50ZWdyYXRpb25DcmVkZW50aWFsc1JlcXVlc3QSLwoLdXBkYXRlX21hc2sYASABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEhMKC2Fkb19vcmdfdXJsGAIgASgJEhYKDnRhdmlseV9hcGlfa2V5GAMgASgJIlsKJFVwZGF0ZUludGVncmF0aW9uQ3JlZGVudGlhbHNSZXNwb25zZRIzCgtjcmVkZW50aWFscxgBIAEoCzIeLmNvYy52MS5JbnRlZ3JhdGlvbkNyZWRlbnRpYWxzIiEKH0xpc3RCcm93c2VyQXBwcm92ZWRTaXRlc1JlcXVlc3QiMQogTGlzdEJyb3dzZXJBcHByb3ZlZFNpdGVzUmVzcG9uc2USDQoFc2l0ZXMYASADKAkiLwogQ3JlYXRlQnJvd3NlckFwcHJvdmVkU2l0ZVJlcXVlc3QSCwoDdXJsGAEgASgJIk8KIUNyZWF0ZUJyb3dzZXJBcHByb3ZlZFNpdGVSZXNwb25zZRIMCgRzaXRlGAEgASgJEg0KBWFkZGVkGAIgASgIEg0KBXNpdGVzGAMgAygJIjAKIERlbGV0ZUJyb3dzZXJBcHByb3ZlZFNpdGVSZXF1ZXN0EgwKBHNpdGUYASABKAkiMgohRGVsZXRlQnJvd3NlckFwcHJvdmVkU2l0ZVJlc3BvbnNlEg0KBXNpdGVzGAEgAygJKtEBChBTZXR0aW5nU2NvcGVLaW5kEiIKHlNFVFRJTkdfU0NPUEVfS0lORF9VTlNQRUNJRklFRBAAEh0KGVNFVFRJTkdfU0NPUEVfS0lORF9TRVJWRVIQARIbChdTRVRUSU5HX1NDT1BFX0tJTkRfVVNFUhACEiAKHFNFVFRJTkdfU0NPUEVfS0lORF9XT1JLU1BBQ0UQAxIeChpTRVRUSU5HX1NDT1BFX0tJTkRfUFJPSkVDVBAEEhsKF1NFVFRJTkdfU0NPUEVfS0lORF9DSEFUEAUqgAEKDVNldHRpbmdTb3VyY2USHgoaU0VUVElOR19TT1VSQ0VfVU5TUEVDSUZJRUQQABIaChZTRVRUSU5HX1NPVVJDRV9ERUZBVUxUEAESFwoTU0VUVElOR19TT1VSQ0VfRklMRRACEhoKFlNFVFRJTkdfU09VUkNFX1JVTlRJTUUQAzKhCwoOU2V0dGluZ1NlcnZpY2USRgoLR2V0U2V0dGluZ3MSGi5jb2MudjEuR2V0U2V0dGluZ3NSZXF1ZXN0GhsuY29jLnYxLkdldFNldHRpbmdzUmVzcG9uc2USTwoOVXBkYXRlU2V0dGluZ3MSHS5jb2MudjEuVXBkYXRlU2V0dGluZ3NSZXF1ZXN0Gh4uY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVzcG9uc2USSQoMTGlzdEFjY291bnRzEhsuY29jLnYxLkxpc3RBY2NvdW50c1JlcXVlc3QaHC5jb2MudjEuTGlzdEFjY291bnRzUmVzcG9uc2USTAoNQ3JlYXRlQWNjb3VudBIcLmNvYy52MS5DcmVhdGVBY2NvdW50UmVxdWVzdBodLmNvYy52MS5DcmVhdGVBY2NvdW50UmVzcG9uc2USVQoQR2V0QWNjb3VudFNpZ25JbhIfLmNvYy52MS5HZXRBY2NvdW50U2lnbkluUmVxdWVzdBogLmNvYy52MS5HZXRBY2NvdW50U2lnbkluUmVzcG9uc2USXgoTRGVsZXRlQWNjb3VudFNpZ25JbhIiLmNvYy52MS5EZWxldGVBY2NvdW50U2lnbkluUmVxdWVzdBojLmNvYy52MS5EZWxldGVBY2NvdW50U2lnbkluUmVzcG9uc2USTwoOVXBkYXRlQWNjb3VudHMSHS5jb2MudjEuVXBkYXRlQWNjb3VudHNSZXF1ZXN0Gh4uY29jLnYxLlVwZGF0ZUFjY291bnRzUmVzcG9uc2USTAoNRGVsZXRlQWNjb3VudBIcLmNvYy52MS5EZWxldGVBY2NvdW50UmVxdWVzdBodLmNvYy52MS5EZWxldGVBY2NvdW50UmVzcG9uc2USXgoTR2V0UmVwb0luc3RydWN0aW9ucxIiLmNvYy52MS5HZXRSZXBvSW5zdHJ1Y3Rpb25zUmVxdWVzdBojLmNvYy52MS5HZXRSZXBvSW5zdHJ1Y3Rpb25zUmVzcG9uc2USZwoWVXBkYXRlUmVwb0luc3RydWN0aW9ucxIlLmNvYy52MS5VcGRhdGVSZXBvSW5zdHJ1Y3Rpb25zUmVxdWVzdBomLmNvYy52MS5VcGRhdGVSZXBvSW5zdHJ1Y3Rpb25zUmVzcG9uc2UScAoZR2V0SW50ZWdyYXRpb25DcmVkZW50aWFscxIoLmNvYy52MS5HZXRJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVxdWVzdBopLmNvYy52MS5HZXRJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVzcG9uc2USeQocVXBkYXRlSW50ZWdyYXRpb25DcmVkZW50aWFscxIrLmNvYy52MS5VcGRhdGVJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVxdWVzdBosLmNvYy52MS5VcGRhdGVJbnRlZ3JhdGlvbkNyZWRlbnRpYWxzUmVzcG9uc2USbQoYTGlzdEJyb3dzZXJBcHByb3ZlZFNpdGVzEicuY29jLnYxLkxpc3RCcm93c2VyQXBwcm92ZWRTaXRlc1JlcXVlc3QaKC5jb2MudjEuTGlzdEJyb3dzZXJBcHByb3ZlZFNpdGVzUmVzcG9uc2UScAoZQ3JlYXRlQnJvd3NlckFwcHJvdmVkU2l0ZRIoLmNvYy52MS5DcmVhdGVCcm93c2VyQXBwcm92ZWRTaXRlUmVxdWVzdBopLmNvYy52MS5DcmVhdGVCcm93c2VyQXBwcm92ZWRTaXRlUmVzcG9uc2UScAoZRGVsZXRlQnJvd3NlckFwcHJvdmVkU2l0ZRIoLmNvYy52MS5EZWxldGVCcm93c2VyQXBwcm92ZWRTaXRlUmVxdWVzdBopLmNvYy52MS5EZWxldGVCcm93c2VyQXBwcm92ZWRTaXRlUmVzcG9uc2ViBnByb3RvMw", [file_coc_v1_account, file_google_protobuf_field_mask, file_google_protobuf_struct]);
+  fileDesc("ChRjb2MvdjEvc2V0dGluZy5wcm90bxIGY29jLnYxIkIKDFNldHRpbmdTY29wZRImCgRraW5kGAEgASgOMhguY29jLnYxLlNldHRpbmdTY29wZUtpbmQSCgoCaWQYAiABKAkiRwoSR2V0U2V0dGluZ3NSZXF1ZXN0EiMKBXNjb3BlGAEgASgLMhQuY29jLnYxLlNldHRpbmdTY29wZRIMCgRrZXlzGAIgAygJIq8DChNHZXRTZXR0aW5nc1Jlc3BvbnNlEjcKBnZhbHVlcxgBIAMoCzInLmNvYy52MS5HZXRTZXR0aW5nc1Jlc3BvbnNlLlZhbHVlc0VudHJ5EjsKCGRlZmF1bHRzGAIgAygLMikuY29jLnYxLkdldFNldHRpbmdzUmVzcG9uc2UuRGVmYXVsdHNFbnRyeRI5Cgdzb3VyY2VzGAMgAygLMiguY29jLnYxLkdldFNldHRpbmdzUmVzcG9uc2UuU291cmNlc0VudHJ5EhAKCHJldmlzaW9uGAQgASgDGkUKC1ZhbHVlc0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEaRwoNRGVmYXVsdHNFbnRyeRILCgNrZXkYASABKAkSJQoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWU6AjgBGkUKDFNvdXJjZXNFbnRyeRILCgNrZXkYASABKAkSJAoFdmFsdWUYAiABKA4yFS5jb2MudjEuU2V0dGluZ1NvdXJjZToCOAEi0wEKFVVwZGF0ZVNldHRpbmdzUmVxdWVzdBIjCgVzY29wZRgBIAEoCzIULmNvYy52MS5TZXR0aW5nU2NvcGUSOQoGdmFsdWVzGAIgAygLMikuY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVxdWVzdC5WYWx1ZXNFbnRyeRITCgtyZW1vdmVfa2V5cxgDIAMoCRpFCgtWYWx1ZXNFbnRyeRILCgNrZXkYASABKAkSJQoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWU6AjgBItUDChZVcGRhdGVTZXR0aW5nc1Jlc3BvbnNlEjoKBnZhbHVlcxgBIAMoCzIqLmNvYy52MS5VcGRhdGVTZXR0aW5nc1Jlc3BvbnNlLlZhbHVlc0VudHJ5Ej4KCGRlZmF1bHRzGAIgAygLMiwuY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVzcG9uc2UuRGVmYXVsdHNFbnRyeRI8Cgdzb3VyY2VzGAMgAygLMisuY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVzcG9uc2UuU291cmNlc0VudHJ5EhAKCHJldmlzaW9uGAQgASgDEhgKEHJlc3RhcnRfcmVxdWlyZWQYBSABKAgaRQoLVmFsdWVzRW50cnkSCwoDa2V5GAEgASgJEiUKBXZhbHVlGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlOgI4ARpHCg1EZWZhdWx0c0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEaRQoMU291cmNlc0VudHJ5EgsKA2tleRgBIAEoCRIkCgV2YWx1ZRgCIAEoDjIVLmNvYy52MS5TZXR0aW5nU291cmNlOgI4ASrRAQoQU2V0dGluZ1Njb3BlS2luZBIiCh5TRVRUSU5HX1NDT1BFX0tJTkRfVU5TUEVDSUZJRUQQABIdChlTRVRUSU5HX1NDT1BFX0tJTkRfU0VSVkVSEAESGwoXU0VUVElOR19TQ09QRV9LSU5EX1VTRVIQAhIgChxTRVRUSU5HX1NDT1BFX0tJTkRfV09SS1NQQUNFEAMSHgoaU0VUVElOR19TQ09QRV9LSU5EX1BST0pFQ1QQBBIbChdTRVRUSU5HX1NDT1BFX0tJTkRfQ0hBVBAFKoABCg1TZXR0aW5nU291cmNlEh4KGlNFVFRJTkdfU09VUkNFX1VOU1BFQ0lGSUVEEAASGgoWU0VUVElOR19TT1VSQ0VfREVGQVVMVBABEhcKE1NFVFRJTkdfU09VUkNFX0ZJTEUQAhIaChZTRVRUSU5HX1NPVVJDRV9SVU5USU1FEAMylQUKDlNldHRpbmdTZXJ2aWNlEkYKC0dldFNldHRpbmdzEhouY29jLnYxLkdldFNldHRpbmdzUmVxdWVzdBobLmNvYy52MS5HZXRTZXR0aW5nc1Jlc3BvbnNlEk8KDlVwZGF0ZVNldHRpbmdzEh0uY29jLnYxLlVwZGF0ZVNldHRpbmdzUmVxdWVzdBoeLmNvYy52MS5VcGRhdGVTZXR0aW5nc1Jlc3BvbnNlEkkKDExpc3RBY2NvdW50cxIbLmNvYy52MS5MaXN0QWNjb3VudHNSZXF1ZXN0GhwuY29jLnYxLkxpc3RBY2NvdW50c1Jlc3BvbnNlEkwKDUNyZWF0ZUFjY291bnQSHC5jb2MudjEuQ3JlYXRlQWNjb3VudFJlcXVlc3QaHS5jb2MudjEuQ3JlYXRlQWNjb3VudFJlc3BvbnNlEkwKDVVwZGF0ZUFjY291bnQSHC5jb2MudjEuVXBkYXRlQWNjb3VudFJlcXVlc3QaHS5jb2MudjEuVXBkYXRlQWNjb3VudFJlc3BvbnNlEkwKDURlbGV0ZUFjY291bnQSHC5jb2MudjEuRGVsZXRlQWNjb3VudFJlcXVlc3QaHS5jb2MudjEuRGVsZXRlQWNjb3VudFJlc3BvbnNlElUKEEdldEFjY291bnRTaWduSW4SHy5jb2MudjEuR2V0QWNjb3VudFNpZ25JblJlcXVlc3QaIC5jb2MudjEuR2V0QWNjb3VudFNpZ25JblJlc3BvbnNlEl4KE0RlbGV0ZUFjY291bnRTaWduSW4SIi5jb2MudjEuRGVsZXRlQWNjb3VudFNpZ25JblJlcXVlc3QaIy5jb2MudjEuRGVsZXRlQWNjb3VudFNpZ25JblJlc3BvbnNlYgZwcm90bzM", [file_coc_v1_account, file_google_protobuf_struct]);
 
 /**
  * @generated from message coc.v1.SettingScope
@@ -169,325 +169,6 @@ export const UpdateSettingsResponseSchema: GenMessage<UpdateSettingsResponse> = 
   messageDesc(file_coc_v1_setting, 4);
 
 /**
- * A repo's instruction files' text; an unset mode has no file.
- *
- * @generated from message coc.v1.RepoInstructions
- */
-export type RepoInstructions = Message<"coc.v1.RepoInstructions"> & {
-  /**
-   * @generated from field: optional string base = 1;
-   */
-  base?: string | undefined;
-
-  /**
-   * @generated from field: optional string ask = 2;
-   */
-  ask?: string | undefined;
-
-  /**
-   * @generated from field: optional string autopilot = 3;
-   */
-  autopilot?: string | undefined;
-};
-
-/**
- * Describes the message coc.v1.RepoInstructions.
- * Use `create(RepoInstructionsSchema)` to create a new message.
- */
-export const RepoInstructionsSchema: GenMessage<RepoInstructions> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 5);
-
-/**
- * @generated from message coc.v1.GetRepoInstructionsRequest
- */
-export type GetRepoInstructionsRequest = Message<"coc.v1.GetRepoInstructionsRequest"> & {
-  /**
-   * @generated from field: string repo_id = 1;
-   */
-  repoId: string;
-};
-
-/**
- * Describes the message coc.v1.GetRepoInstructionsRequest.
- * Use `create(GetRepoInstructionsRequestSchema)` to create a new message.
- */
-export const GetRepoInstructionsRequestSchema: GenMessage<GetRepoInstructionsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 6);
-
-/**
- * @generated from message coc.v1.GetRepoInstructionsResponse
- */
-export type GetRepoInstructionsResponse = Message<"coc.v1.GetRepoInstructionsResponse"> & {
-  /**
-   * @generated from field: coc.v1.RepoInstructions instructions = 1;
-   */
-  instructions?: RepoInstructions | undefined;
-};
-
-/**
- * Describes the message coc.v1.GetRepoInstructionsResponse.
- * Use `create(GetRepoInstructionsResponseSchema)` to create a new message.
- */
-export const GetRepoInstructionsResponseSchema: GenMessage<GetRepoInstructionsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 7);
-
-/**
- * @generated from message coc.v1.UpdateRepoInstructionsRequest
- */
-export type UpdateRepoInstructionsRequest = Message<"coc.v1.UpdateRepoInstructionsRequest"> & {
-  /**
-   * @generated from field: string repo_id = 1;
-   */
-  repoId: string;
-
-  /**
-   * @generated from field: coc.v1.RepoInstructions instructions = 2;
-   */
-  instructions?: RepoInstructions | undefined;
-
-  /**
-   * @generated from field: google.protobuf.FieldMask update_mask = 3;
-   */
-  updateMask?: FieldMask | undefined;
-};
-
-/**
- * Describes the message coc.v1.UpdateRepoInstructionsRequest.
- * Use `create(UpdateRepoInstructionsRequestSchema)` to create a new message.
- */
-export const UpdateRepoInstructionsRequestSchema: GenMessage<UpdateRepoInstructionsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 8);
-
-/**
- * @generated from message coc.v1.UpdateRepoInstructionsResponse
- */
-export type UpdateRepoInstructionsResponse = Message<"coc.v1.UpdateRepoInstructionsResponse"> & {
-  /**
-   * @generated from field: coc.v1.RepoInstructions instructions = 1;
-   */
-  instructions?: RepoInstructions | undefined;
-};
-
-/**
- * Describes the message coc.v1.UpdateRepoInstructionsResponse.
- * Use `create(UpdateRepoInstructionsResponseSchema)` to create a new message.
- */
-export const UpdateRepoInstructionsResponseSchema: GenMessage<UpdateRepoInstructionsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 9);
-
-/**
- * @generated from message coc.v1.IntegrationCredentials
- */
-export type IntegrationCredentials = Message<"coc.v1.IntegrationCredentials"> & {
-  /**
-   * Azure DevOps organization URL, for example "https://dev.azure.com/org".
-   *
-   * @generated from field: string ado_org_url = 1;
-   */
-  adoOrgUrl: string;
-
-  /**
-   * @generated from field: bool has_tavily_api_key = 2;
-   */
-  hasTavilyApiKey: boolean;
-};
-
-/**
- * Describes the message coc.v1.IntegrationCredentials.
- * Use `create(IntegrationCredentialsSchema)` to create a new message.
- */
-export const IntegrationCredentialsSchema: GenMessage<IntegrationCredentials> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 10);
-
-/**
- * @generated from message coc.v1.GetIntegrationCredentialsRequest
- */
-export type GetIntegrationCredentialsRequest = Message<"coc.v1.GetIntegrationCredentialsRequest"> & {
-};
-
-/**
- * Describes the message coc.v1.GetIntegrationCredentialsRequest.
- * Use `create(GetIntegrationCredentialsRequestSchema)` to create a new message.
- */
-export const GetIntegrationCredentialsRequestSchema: GenMessage<GetIntegrationCredentialsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 11);
-
-/**
- * @generated from message coc.v1.GetIntegrationCredentialsResponse
- */
-export type GetIntegrationCredentialsResponse = Message<"coc.v1.GetIntegrationCredentialsResponse"> & {
-  /**
-   * @generated from field: coc.v1.IntegrationCredentials credentials = 1;
-   */
-  credentials?: IntegrationCredentials | undefined;
-};
-
-/**
- * Describes the message coc.v1.GetIntegrationCredentialsResponse.
- * Use `create(GetIntegrationCredentialsResponseSchema)` to create a new message.
- */
-export const GetIntegrationCredentialsResponseSchema: GenMessage<GetIntegrationCredentialsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 12);
-
-/**
- * @generated from message coc.v1.UpdateIntegrationCredentialsRequest
- */
-export type UpdateIntegrationCredentialsRequest = Message<"coc.v1.UpdateIntegrationCredentialsRequest"> & {
-  /**
-   * @generated from field: google.protobuf.FieldMask update_mask = 1;
-   */
-  updateMask?: FieldMask | undefined;
-
-  /**
-   * @generated from field: string ado_org_url = 2;
-   */
-  adoOrgUrl: string;
-
-  /**
-   * @generated from field: string tavily_api_key = 3;
-   */
-  tavilyApiKey: string;
-};
-
-/**
- * Describes the message coc.v1.UpdateIntegrationCredentialsRequest.
- * Use `create(UpdateIntegrationCredentialsRequestSchema)` to create a new message.
- */
-export const UpdateIntegrationCredentialsRequestSchema: GenMessage<UpdateIntegrationCredentialsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 13);
-
-/**
- * @generated from message coc.v1.UpdateIntegrationCredentialsResponse
- */
-export type UpdateIntegrationCredentialsResponse = Message<"coc.v1.UpdateIntegrationCredentialsResponse"> & {
-  /**
-   * @generated from field: coc.v1.IntegrationCredentials credentials = 1;
-   */
-  credentials?: IntegrationCredentials | undefined;
-};
-
-/**
- * Describes the message coc.v1.UpdateIntegrationCredentialsResponse.
- * Use `create(UpdateIntegrationCredentialsResponseSchema)` to create a new message.
- */
-export const UpdateIntegrationCredentialsResponseSchema: GenMessage<UpdateIntegrationCredentialsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 14);
-
-/**
- * @generated from message coc.v1.ListBrowserApprovedSitesRequest
- */
-export type ListBrowserApprovedSitesRequest = Message<"coc.v1.ListBrowserApprovedSitesRequest"> & {
-};
-
-/**
- * Describes the message coc.v1.ListBrowserApprovedSitesRequest.
- * Use `create(ListBrowserApprovedSitesRequestSchema)` to create a new message.
- */
-export const ListBrowserApprovedSitesRequestSchema: GenMessage<ListBrowserApprovedSitesRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 15);
-
-/**
- * @generated from message coc.v1.ListBrowserApprovedSitesResponse
- */
-export type ListBrowserApprovedSitesResponse = Message<"coc.v1.ListBrowserApprovedSitesResponse"> & {
-  /**
-   * Lower-case host names, for example "example.com".
-   *
-   * @generated from field: repeated string sites = 1;
-   */
-  sites: string[];
-};
-
-/**
- * Describes the message coc.v1.ListBrowserApprovedSitesResponse.
- * Use `create(ListBrowserApprovedSitesResponseSchema)` to create a new message.
- */
-export const ListBrowserApprovedSitesResponseSchema: GenMessage<ListBrowserApprovedSitesResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 16);
-
-/**
- * @generated from message coc.v1.CreateBrowserApprovedSiteRequest
- */
-export type CreateBrowserApprovedSiteRequest = Message<"coc.v1.CreateBrowserApprovedSiteRequest"> & {
-  /**
-   * A URL or host name.
-   *
-   * @generated from field: string url = 1;
-   */
-  url: string;
-};
-
-/**
- * Describes the message coc.v1.CreateBrowserApprovedSiteRequest.
- * Use `create(CreateBrowserApprovedSiteRequestSchema)` to create a new message.
- */
-export const CreateBrowserApprovedSiteRequestSchema: GenMessage<CreateBrowserApprovedSiteRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 17);
-
-/**
- * @generated from message coc.v1.CreateBrowserApprovedSiteResponse
- */
-export type CreateBrowserApprovedSiteResponse = Message<"coc.v1.CreateBrowserApprovedSiteResponse"> & {
-  /**
-   * @generated from field: string site = 1;
-   */
-  site: string;
-
-  /**
-   * False when it was already listed.
-   *
-   * @generated from field: bool added = 2;
-   */
-  added: boolean;
-
-  /**
-   * @generated from field: repeated string sites = 3;
-   */
-  sites: string[];
-};
-
-/**
- * Describes the message coc.v1.CreateBrowserApprovedSiteResponse.
- * Use `create(CreateBrowserApprovedSiteResponseSchema)` to create a new message.
- */
-export const CreateBrowserApprovedSiteResponseSchema: GenMessage<CreateBrowserApprovedSiteResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 18);
-
-/**
- * @generated from message coc.v1.DeleteBrowserApprovedSiteRequest
- */
-export type DeleteBrowserApprovedSiteRequest = Message<"coc.v1.DeleteBrowserApprovedSiteRequest"> & {
-  /**
-   * @generated from field: string site = 1;
-   */
-  site: string;
-};
-
-/**
- * Describes the message coc.v1.DeleteBrowserApprovedSiteRequest.
- * Use `create(DeleteBrowserApprovedSiteRequestSchema)` to create a new message.
- */
-export const DeleteBrowserApprovedSiteRequestSchema: GenMessage<DeleteBrowserApprovedSiteRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 19);
-
-/**
- * @generated from message coc.v1.DeleteBrowserApprovedSiteResponse
- */
-export type DeleteBrowserApprovedSiteResponse = Message<"coc.v1.DeleteBrowserApprovedSiteResponse"> & {
-  /**
-   * @generated from field: repeated string sites = 1;
-   */
-  sites: string[];
-};
-
-/**
- * Describes the message coc.v1.DeleteBrowserApprovedSiteResponse.
- * Use `create(DeleteBrowserApprovedSiteResponseSchema)` to create a new message.
- */
-export const DeleteBrowserApprovedSiteResponseSchema: GenMessage<DeleteBrowserApprovedSiteResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_setting, 20);
-
-/**
  * @generated from enum coc.v1.SettingScopeKind
  */
 export enum SettingScopeKind {
@@ -563,7 +244,8 @@ export const SettingSourceSchema: GenEnum<SettingSource> = /*@__PURE__*/
 
 /**
  * SettingService is every setting the server keeps, at every scope, behind
- * one read and one write. Values are JSON (google.protobuf.Value).
+ * one read and one write, plus the connected accounts (a child list with
+ * sign-ins). Values are JSON (google.protobuf.Value).
  *
  * Keys:
  * - SERVER: the server's config file. Dot paths into the resolved config,
@@ -574,6 +256,30 @@ export const SettingSourceSchema: GenEnum<SettingSource> = /*@__PURE__*/
  * - WORKSPACE, PROJECT: one repo's or one project's preferences, keyed the
  *   same way; scope.id is the workspace or project id.
  * - CHAT: reserved; no chat-scoped settings yet (Unimplemented).
+ *
+ * Typed keys kept outside those files, read only when named and written
+ * like any other key (remove_keys clears them):
+ * - SERVER "integrations.adoOrgUrl" (string): the Azure DevOps organization
+ *   URL, for example "https://dev.azure.com/org".
+ * - SERVER "integrations.tavilyApiKey" (string, write-only) and
+ *   "integrations.hasTavilyApiKey" (bool, read-only): the Tavily web search
+ *   key; secrets are never read back.
+ * - SERVER "browser.approvedSites" (list of strings): sites the browser tool
+ *   may open without asking ("Always allow"). Entries may be URLs or host
+ *   names; they are stored as lower-case host names (InvalidArgument when one
+ *   isn't an http(s) site). Removing the key restores the default list.
+ * - SERVER "accounts.rules" (list of {pattern, login}): repos whose remote
+ *   URL matches `pattern` (a glob such as "github.com/acme/*") use the
+ *   account `login`. Removing the key clears the rules.
+ * - WORKSPACE, PROJECT "accounts.bindings.<host>" (string): the login this
+ *   repo or project uses on <host>; removing it clears the binding.
+ * - WORKSPACE "instructions.base", "instructions.ask",
+ *   "instructions.autopilot" (string): the repo's custom instructions, the
+ *   .github/coc/instructions*.md files in its checkout, appended to every
+ *   chat's system prompt (base) or to turns in one chat mode. Removing a key
+ *   deletes its file. An unknown repo is NotFound.
+ * - WORKSPACE "tasks.folderPaths" (list, writable), "tasks.hasDefaultFolderPaths"
+ *   and "tasks.rootPath" (read-only): the repo's task folders.
  *
  * @generated from service coc.v1.SettingService
  */
@@ -590,9 +296,10 @@ export const SettingService: GenService<{
   },
   /**
    * UpdateSettings merges `values` into one scope and removes `remove_keys`,
-   * then answers like GetSettings with no keys. At SERVER scope a removed key
-   * is written as null, which clears a nullable setting back to its default;
-   * keys must be the server's known settings (ADMIN_SETTING_DEFINITIONS).
+   * then answers like GetSettings with no keys, plus the typed keys it wrote.
+   * At SERVER scope a removed key is written as null, which clears a
+   * nullable setting back to its default; keys must be the server's known
+   * settings (ADMIN_SETTING_DEFINITIONS) or the typed keys above.
    *
    * @generated from rpc coc.v1.SettingService.UpdateSettings
    */
@@ -604,7 +311,9 @@ export const SettingService: GenService<{
   /**
    * Connected GitHub / Azure DevOps accounts (account.proto). Bad input is
    * InvalidArgument; an unknown id is NotFound; a GitHub token GitHub refuses
-   * is InvalidArgument, GitHub not answering is Unavailable.
+   * is InvalidArgument, GitHub not answering is Unavailable. Rules and
+   * bindings are written as settings ("accounts.rules",
+   * "accounts.bindings.<host>"); ListAccounts reports them all.
    *
    * @generated from rpc coc.v1.SettingService.ListAccounts
    */
@@ -622,6 +331,29 @@ export const SettingService: GenService<{
     output: typeof CreateAccountResponseSchema;
   },
   /**
+   * update_mask "is_default" (with account.is_default true) makes the
+   * account its host's default.
+   *
+   * @generated from rpc coc.v1.SettingService.UpdateAccount
+   */
+  updateAccount: {
+    methodKind: "unary";
+    input: typeof UpdateAccountRequestSchema;
+    output: typeof UpdateAccountResponseSchema;
+  },
+  /**
+   * Removes the account and its token.
+   *
+   * @generated from rpc coc.v1.SettingService.DeleteAccount
+   */
+  deleteAccount: {
+    methodKind: "unary";
+    input: typeof DeleteAccountRequestSchema;
+    output: typeof DeleteAccountResponseSchema;
+  },
+  /**
+   * A device-code sign-in started by CreateAccount.
+   *
    * @generated from rpc coc.v1.SettingService.GetAccountSignIn
    */
   getAccountSignIn: {
@@ -638,101 +370,6 @@ export const SettingService: GenService<{
     methodKind: "unary";
     input: typeof DeleteAccountSignInRequestSchema;
     output: typeof DeleteAccountSignInResponseSchema;
-  },
-  /**
-   * Rules, one binding, or the default account; answers the new state.
-   *
-   * @generated from rpc coc.v1.SettingService.UpdateAccounts
-   */
-  updateAccounts: {
-    methodKind: "unary";
-    input: typeof UpdateAccountsRequestSchema;
-    output: typeof UpdateAccountsResponseSchema;
-  },
-  /**
-   * Removes the account and its token.
-   *
-   * @generated from rpc coc.v1.SettingService.DeleteAccount
-   */
-  deleteAccount: {
-    methodKind: "unary";
-    input: typeof DeleteAccountRequestSchema;
-    output: typeof DeleteAccountResponseSchema;
-  },
-  /**
-   * A repo's custom instructions: the .github/coc/instructions*.md files in
-   * its checkout, appended to every chat's system prompt (base) or to turns
-   * in one chat mode. An unknown repo is NotFound.
-   *
-   * @generated from rpc coc.v1.SettingService.GetRepoInstructions
-   */
-  getRepoInstructions: {
-    methodKind: "unary";
-    input: typeof GetRepoInstructionsRequestSchema;
-    output: typeof GetRepoInstructionsResponseSchema;
-  },
-  /**
-   * Writes the modes in update_mask ("base", "ask", "autopilot"); a masked
-   * mode left unset deletes its file. Answers the new state.
-   *
-   * @generated from rpc coc.v1.SettingService.UpdateRepoInstructions
-   */
-  updateRepoInstructions: {
-    methodKind: "unary";
-    input: typeof UpdateRepoInstructionsRequestSchema;
-    output: typeof UpdateRepoInstructionsResponseSchema;
-  },
-  /**
-   * Credentials for integrations that aren't accounts: the Azure DevOps
-   * organization and the Tavily web search key. Secrets are never read back.
-   *
-   * @generated from rpc coc.v1.SettingService.GetIntegrationCredentials
-   */
-  getIntegrationCredentials: {
-    methodKind: "unary";
-    input: typeof GetIntegrationCredentialsRequestSchema;
-    output: typeof GetIntegrationCredentialsResponseSchema;
-  },
-  /**
-   * Writes the fields in update_mask ("ado_org_url", "tavily_api_key"); each
-   * must be non-empty (InvalidArgument).
-   *
-   * @generated from rpc coc.v1.SettingService.UpdateIntegrationCredentials
-   */
-  updateIntegrationCredentials: {
-    methodKind: "unary";
-    input: typeof UpdateIntegrationCredentialsRequestSchema;
-    output: typeof UpdateIntegrationCredentialsResponseSchema;
-  },
-  /**
-   * Sites the browser tool may open without asking ("Always allow").
-   *
-   * @generated from rpc coc.v1.SettingService.ListBrowserApprovedSites
-   */
-  listBrowserApprovedSites: {
-    methodKind: "unary";
-    input: typeof ListBrowserApprovedSitesRequestSchema;
-    output: typeof ListBrowserApprovedSitesResponseSchema;
-  },
-  /**
-   * Adds the site of `url` (InvalidArgument when it isn't an http(s) site).
-   *
-   * @generated from rpc coc.v1.SettingService.CreateBrowserApprovedSite
-   */
-  createBrowserApprovedSite: {
-    methodKind: "unary";
-    input: typeof CreateBrowserApprovedSiteRequestSchema;
-    output: typeof CreateBrowserApprovedSiteResponseSchema;
-  },
-  /**
-   * NotFound when the site isn't listed.
-   *
-   * @generated from rpc coc.v1.SettingService.DeleteBrowserApprovedSite
-   */
-  deleteBrowserApprovedSite: {
-    methodKind: "unary";
-    input: typeof DeleteBrowserApprovedSiteRequestSchema;
-    output: typeof DeleteBrowserApprovedSiteResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_setting, 0);
