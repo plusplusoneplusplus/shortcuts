@@ -397,13 +397,10 @@ workspace-based lookup and attachment fallback.
 
 ### Notes, PDFs, and quick ask
 
-`usePaperAnnotations` (sidecar GET, resolve and turns PATCHes), `PdfAnnotationsLayer`
-(follow-up answer, annotation DELETE, `paperAnnotationsExportUrl`), `PdfQuickAskLayer`,
-`PdfRegionAskLayer`, and `NoteQuickAskLayer` call
+`PdfQuickAskLayer`, `PdfRegionAskLayer`, and `NoteQuickAskLayer` call
 `requestForWorkspace(workspaceId, path, opts)`.
 
-Paper-annotations routes start with `resolveWorkspaceOrFail`, so a local-origin call
-hard-404s. The dangerous case is the routes that only validate the id **shape**:
+The dangerous case is the routes that only validate the id **shape**:
 `POST /api/quick-ask/answer?workspace=` never looks the workspace up, so a local-origin
 call runs the model on the **wrong host** with the wrong workspace's model config and
 returns 200. `/api/processes/:id/sidenotes` behaves the same (`isValidWorkspaceId`
@@ -412,8 +409,8 @@ through `requestForWorkspace` rather than writing a
 `{dataDir}/repos/<remote-id>/chat-sidenotes/<sha256(processId)>.json` tree to local
 disk.
 
-`NoteEditorIO`'s `imageApiUrl` / `localImageApiUrl` / `ingestPaper` build their URLs from
+`NoteEditorIO`'s `imageApiUrl` / `localImageApiUrl` build their URLs from
 a `notesApiBase(workspaceId)` helper (`cloneApiBase` when remote, the literal `/api` when
-local) because those URLs are consumed by `<img src>`, `data-pdf-url`, or a raw `fetch`.
+local) because those URLs are consumed by `<img src>` or `data-pdf-url`.
 `noteMarkdown`'s `rewriteImageSrcToRelative` accepts an optional `scheme://host` prefix
 on every pattern, so a remote clone's origin is never baked into the persisted `.md`.

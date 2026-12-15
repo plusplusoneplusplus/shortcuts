@@ -222,7 +222,7 @@ export function encodeRootPath(rootPath: string): string {
 }
 
 /*
- * Sidecar file placement (comments / paper annotations) lives in
+ * Sidecar file placement (comments) lives in
  * `notes-sidecar-resolver.ts`, which also owns the access check for the note
  * path itself.
  */
