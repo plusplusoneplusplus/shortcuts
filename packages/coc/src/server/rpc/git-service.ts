@@ -33,6 +33,8 @@ import { resolveDefaultModel } from '../preferences/repository';
 import { createWorktreeOps } from '../worktree/worktree-ops';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
 import { NotesGitError, notesGitOps } from '../notes/git/notes-git-ops';
+import { NotesMirrorError, type NotesMirrorOps } from '../sync/notes-mirror-ops';
+import type { SyncStatus } from '../sync/sync-engine';
 import type { NotesAutoCommitState, NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 
 export interface GitServiceDeps {
@@ -48,6 +50,8 @@ export interface GitServiceDeps {
     bridge?: RebaseReorderQueueBridge;
     /** The opt-in git worktree execution flag behind ListWorktrees and Run{remove_worktree}. */
     getGitWorktreeExecutionEnabled?: () => boolean;
+    /** Virtual workspaces' notes mirrors (GetNotesMirror, SyncNotesMirror); Unimplemented without it. */
+    notesMirror?: NotesMirrorOps;
 }
 
 /** One patch source commit in the git-op metadata shape the patch transfer records. */
@@ -189,6 +193,10 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             }
             throw err;
         }
+    };
+    const mirrorOps = () => {
+        if (!deps.notesMirror) {throw new ConnectError('notes mirrors are not available on this server', Code.Unimplemented);}
+        return deps.notesMirror;
     };
     const notesOnly = new Set(['init', 'deinit', 'sync', 'resetFromOrigin', 'restoreFile']);
     const notesOps = new Set([...notesOnly, 'commit']);
@@ -781,6 +789,14 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             return notes(req.repoId, async ops => ({ content: await ops.readRevision(req.sha, req.path) }));
         },
 
+        async getNotesMirror(req) {
+            return { mirror: notesMirrorOf(await mirrorCall(() => mirrorOps().getStatus(required(req.repoId, 'repo_id')))) };
+        },
+
+        async syncNotesMirror(req) {
+            return { mirror: notesMirrorOf(await mirrorCall(() => mirrorOps().sync(required(req.repoId, 'repo_id')))) };
+        },
+
         async run(req) {
             if (req.notes) {return runNotes(req.repoId, req.op);}
             if (req.op.case && notesOnly.has(req.op.case)) {throw new ConnectError(`${req.op.case} is only for notes`, Code.InvalidArgument);}
@@ -792,6 +808,31 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 throw connectError(err);
             }
         },
+    };
+}
+
+const MIRROR_CODES: Record<NotesMirrorError['status'], Code> = { 400: Code.FailedPrecondition, 404: Code.NotFound, 500: Code.Internal };
+
+async function mirrorCall<T>(work: () => T | Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (err) {
+        if (err instanceof NotesMirrorError) {throw new ConnectError(err.message, MIRROR_CODES[err.status]);}
+        throw err;
+    }
+}
+
+function notesMirrorOf(s: SyncStatus) {
+    const r = s.reconcileReport;
+    const res = s.lastResolution;
+    return {
+        enabled: s.enabled, inProgress: s.inProgress, lastSyncTime: ts(s.lastSyncTime ?? undefined), lastError: s.lastError ?? '',
+        reconcileInProgress: s.reconcileInProgress, pushPending: s.pushPending, lastPushError: s.lastPushError ?? '',
+        reconcileReport: r ? {
+            counts: { ...r.counts }, total: r.total, combined: r.combined, flagged: r.flagged,
+            backupTag: r.backupTag ?? '', mergedCommit: r.mergedCommit, reconciledAt: ts(r.reconciledAt),
+        } : undefined,
+        lastResolution: res ? { resolvedAt: ts(res.resolvedAt), files: res.files, commit: res.commit } : undefined,
     };
 }
 

@@ -12,5 +12,4 @@ export type {
     MyWorkTask, MyWorkTasks, MyWorkTaskPatch, AddMyWorkTaskInput,
     MyWorkTimeline, MyWorkTimelineEntry, MyWorkTimelineLink,
 } from './my-work';
-export { SyncClient } from './sync';
 export type { FlaggedBinary, MergeOutcome, ReconcileReport, ResolutionStrategy, ResolvedFile, SyncResolutionReport, SyncStatus } from './sync';

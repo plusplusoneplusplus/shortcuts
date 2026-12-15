@@ -435,3 +435,22 @@ describe.each(conformanceTargets())('GitService ($name)', (factory) => {
         });
     });
 });
+
+describe.each(conformanceTargets())('GitService notes mirror ($name)', (factory) => {
+    let t: ConformanceTarget;
+    beforeAll(async () => { t = await factory.start(); });
+    afterAll(async () => { await t?.close(); });
+
+    it('answers My Work\'s notes mirror state', async () => {
+        const { mirror } = await t.client(GitService).getNotesMirror({ repoId: 'my_work' });
+        expect(mirror).toBeDefined();
+        expect(typeof mirror?.enabled).toBe('boolean');
+    });
+
+    it('has no notes mirror for other repos and needs a repo id', async () => {
+        const git = t.client(GitService);
+        await expectCode(git.getNotesMirror({ repoId: uniqueLabel('no-such-repo') }), Code.NotFound);
+        await expectCode(git.syncNotesMirror({ repoId: uniqueLabel('no-such-repo') }), Code.NotFound);
+        await expectCode(git.getNotesMirror({ repoId: '' }), Code.InvalidArgument);
+    });
+});

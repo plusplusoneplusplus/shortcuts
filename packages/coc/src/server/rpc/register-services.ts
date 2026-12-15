@@ -136,6 +136,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         getWsServer: ctx.getWsServer,
         notesGitTimerManager: ctx.notesGitTimerManager,
         autoPullManager: ctx.autoPullManager,
+        notesMirror: deps.notesMirror,
         ...deps.gitWrites,
     });
 
