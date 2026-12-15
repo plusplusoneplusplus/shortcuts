@@ -353,7 +353,9 @@ export function appReducer(state: AppContextState, action: AppAction): AppContex
         }
         case 'PROCESS_UPDATED': {
             const idx = state.processes.findIndex(p => p.id === action.process.id);
-            if (idx < 0) return state;
+            // The page-load index holds recent and active chats only, so an
+            // older chat that changes (resumed, compacting) joins it here.
+            if (idx < 0) return { ...state, processes: [...state.processes, action.process] };
             const updated = [...state.processes];
             updated[idx] = { ...updated[idx], ...action.process };
             // Process events are authoritative snapshots: omission releases presentation.

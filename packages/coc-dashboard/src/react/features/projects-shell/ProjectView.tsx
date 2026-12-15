@@ -30,7 +30,7 @@ import { ChatHeaderAccessoryProvider, ChatHeaderExtraActionsProvider, type ChatH
 import { MoveIcon } from '../chat/icons/ChatMenuIcons';
 import { CanvasPanel } from '../canvas/CanvasPanel';
 import { UnifiedRightPanel, type UnifiedPanelHostTab } from '../repo-detail/unified-right-panel/UnifiedRightPanel';
-import { UnifiedPanelHostProvider } from '../repo-detail/unified-right-panel/unifiedPanelHost';
+import { CanvasTabGuestProvider, UnifiedPanelHostProvider, useUnifiedPanelHost } from '../repo-detail/unified-right-panel/unifiedPanelHost';
 import { useWorkspaceDock } from '../repo-detail/useWorkspaceDock';
 import { useViewportWidth } from '../../hooks/ui/useViewportWidth';
 import { subscribeWorkspaceDockReveal } from '../repo-detail/WorkspaceDockToggle';
@@ -556,6 +556,9 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     };
     const back = () => setOpenId(null);
     const local = !baseUrl;
+    // The panel this pane sits in: an opened thread's canvases and artifacts open as its tabs.
+    const panelHost = useUnifiedPanelHost();
+    const canvasGuest = useMemo(() => (panelHost && open && !open.linkId ? { chatId: open.id, host: panelHost } : null), [panelHost, open?.id, open?.linkId]); // eslint-disable-line react-hooks/exhaustive-deps
     const markRead = (id: string, read: boolean) => {
         const summary = summaries.get(id);
         const stamp = summary ? seenStampFor(summary) : null;
@@ -601,10 +604,12 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
             <div className="flex min-h-0 flex-1 flex-col">
                 {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
                 <UnifiedPanelHostProvider host={null}>
+                    <CanvasTabGuestProvider guest={canvasGuest}>
                     {open.linkId && project
                         ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded headerActions={headerActions} onHeaderMetadataChange={setOpenMeta} onOpenProcess={openProcess} />
                         : <ChatDetail key={open.id} taskId={open.id} workspaceId={openWorkspace}
                             sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={openProcess} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover />}
+                    </CanvasTabGuestProvider>
                 </UnifiedPanelHostProvider>
             </div>
         </div>

@@ -105,10 +105,10 @@ describe('AppContext reducer', () => {
             expect(failed.processes[0].error).toBe('boom');
         });
 
-        it('is a no-op for unknown process id', () => {
+        it('adds an unknown process id (the page-load index holds recent and active chats only)', () => {
             const state = makeState({ processes: [{ id: 'p1' }] });
             const result = appReducer(state, { type: 'PROCESS_UPDATED', process: { id: 'p999', status: 'failed' } });
-            expect(result).toBe(state);
+            expect(result.processes).toEqual([{ id: 'p1' }, { id: 'p999', status: 'failed' }]);
         });
 
         it('leaves other processes unchanged', () => {

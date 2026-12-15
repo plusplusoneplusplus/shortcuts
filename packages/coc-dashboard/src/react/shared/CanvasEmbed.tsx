@@ -5,7 +5,7 @@ import { withArtifactCsp } from '../features/canvas/HtmlArtifactView';
 import { ImageArtifactView } from '../features/canvas/ImageArtifactView';
 import { useCocClient } from '../repos/cloneRouting';
 import { useChatRenderContext } from '../features/chat/conversation/ChatRenderContext';
-import { useUnifiedPanelHostForChat } from '../features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { useCanvasTabHostForChat } from '../features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { canvasEmbedTabInput } from '../features/repo-detail/unified-right-panel/unifiedCanvasEmbeds';
 import { openUnifiedPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
@@ -63,7 +63,7 @@ function CanvasEmbedOpenAction({
     type: string;
 }) {
     const { chatId } = useChatRenderContext();
-    const host = useUnifiedPanelHostForChat(chatId);
+    const host = useCanvasTabHostForChat(chatId);
     const workspaces = useWorkspacesWithRemoteOptional();
 
     const input = useMemo(

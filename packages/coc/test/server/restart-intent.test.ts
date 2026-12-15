@@ -97,7 +97,16 @@ describe('restart intent', () => {
             expect((await store.getProcess('queue_resumed'))?.error).toMatch(/^Interrupted by server restart/);
 
             await store.updateProcess('queue_resumed', { status: 'running' });
+            const events: AIProcess[] = [];
+            store.onProcessChange = event => { if (event.type === 'process-updated' && event.process) events.push(event.process); };
             await completeTurn('queue_resumed');
+            store.onProcessChange = undefined;
+
+            // The live event (header row only) is what the dashboard merges: it must carry no error.
+            const live = events.at(-1)!;
+            expect(live.status).toBe('completed');
+            expect(live.error).toBeUndefined();
+            expect(toProcessSummary(live).error).toBeUndefined();
 
             // A fresh store reads what was persisted.
             const reopened = new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });

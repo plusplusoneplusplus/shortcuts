@@ -624,7 +624,7 @@ describe('ReposContext', () => {
         });
 
         expect(repositoryServiceMocks.listProcessSummaries).toHaveBeenCalledTimes(1);
-        expect(repositoryServiceMocks.listProcessSummaries).toHaveBeenCalledWith(5000);
+        expect(repositoryServiceMocks.listProcessSummaries).toHaveBeenCalledWith();
     });
 
     it('updates process-derived card counts without rediscovering repositories or fetching git info', async () => {
