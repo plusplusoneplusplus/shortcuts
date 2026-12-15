@@ -3,13 +3,15 @@ import { NativeAdoRestClient } from '@plusplusoneplusplus/coc-native';
 import type { IGitApi } from 'azure-devops-node-api/GitApi';
 import type { IWorkItemTrackingApi } from 'azure-devops-node-api/WorkItemTrackingApi';
 import type { IBuildApi } from 'azure-devops-node-api/BuildApi';
+import type { IPolicyApi } from 'azure-devops-node-api/PolicyApi';
 import { formatResponse, type ContractType } from './contract-serializer';
 import { TypeInfo } from './contracts';
 
-/** `GitApi.RESOURCE_AREA_ID`, `WorkItemTrackingApi.RESOURCE_AREA_ID` and `BuildApi.RESOURCE_AREA_ID`. */
+/** `GitApi`, `WorkItemTrackingApi`, `BuildApi` and `PolicyApi` `RESOURCE_AREA_ID`s. */
 const GIT_AREA_ID = '4e080c62-fa21-4fbc-8fef-2a10a2b38049';
 const WIT_AREA_ID = '5264459e-e5e0-4bd8-b118-0985e68a4ec5';
 const BUILD_AREA_ID = '965220d5-5bb9-42cf-8d67-9b146df2a5a4';
+const POLICY_AREA_ID = 'fb13a388-40dd-4a04-b530-013a739c72ef';
 
 /** The slice of `IGitApi` CoC calls, with the SDK's signatures and results. */
 export type AdoGitApi = Pick<IGitApi,
@@ -26,6 +28,9 @@ export type AdoWorkItemTrackingApi = Pick<IWorkItemTrackingApi,
 /** The slice of `IBuildApi` CoC calls (failed check logs). */
 export type AdoBuildApi = Pick<IBuildApi, 'getBuildTimeline' | 'getBuildLogLines'>;
 
+/** The slice of `IPolicyApi` CoC calls (a PR's branch policy evaluations, e.g. build validation). */
+export type AdoPolicyApi = Pick<IPolicyApi, 'getPolicyEvaluations'>;
+
 /**
  * The slice of the SDK's `WebApi` CoC uses. Production uses
  * {@link createAdoConnection} (the Rust client in `coc-native`); tests pass a
@@ -36,6 +41,8 @@ export interface AdoConnection {
     getWorkItemTrackingApi(): Promise<AdoWorkItemTrackingApi>;
     /** Optional so older stubs keep compiling; check logs need it. */
     getBuildApi?(): Promise<AdoBuildApi>;
+    /** Optional like `getBuildApi`; build-validation policy checks need it. */
+    getPolicyApi?(): Promise<AdoPolicyApi>;
 }
 
 type Params = Record<string, unknown>;
@@ -151,6 +158,17 @@ function buildApi(client: NativeAdoRestClient): AdoBuildApi {
     };
 }
 
+function policyApi(client: NativeAdoRestClient): AdoPolicyApi {
+    // `TypeInfo.PolicyEvaluationRecord` only revives dates and the status enum, which arrives as a number.
+    const getPolicyEvaluations = json<any>(client, 'policy.getPolicyEvaluations', null, true);
+    return {
+        async getPolicyEvaluations(project, artifactId, includeNotApplicable, top, skip) {
+            if (artifactId == null) throw new TypeError('artifactId can not be null or undefined');
+            return getPolicyEvaluations({ project, artifactId, includeNotApplicable, $top: top, $skip: skip });
+        },
+    };
+}
+
 /** `fields && fields.join(",")`, as the SDK writes list parameters. */
 const joined = (values: Array<string | number> | undefined) => values && values.join(',');
 
@@ -203,5 +221,6 @@ export function createAdoConnection(options: { orgUrl: string; token: string }):
         getGitApi: async () => gitApi(await areaClient(GIT_AREA_ID)),
         getWorkItemTrackingApi: async () => workItemTrackingApi(await areaClient(WIT_AREA_ID)),
         getBuildApi: async () => buildApi(await areaClient(BUILD_AREA_ID)),
+        getPolicyApi: async () => policyApi(await areaClient(POLICY_AREA_ID)),
     };
 }

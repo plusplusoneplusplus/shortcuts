@@ -13,13 +13,14 @@ import type {
     Comment,
 } from 'azure-devops-node-api/interfaces/GitInterfaces';
 import type { Timeline } from 'azure-devops-node-api/interfaces/BuildInterfaces';
+import type { PolicyEvaluationRecord } from 'azure-devops-node-api/interfaces/PolicyInterfaces';
 import {
     GitStatusState,
     VersionControlChangeType,
     GitVersionType,
     PullRequestStatus,
 } from './contracts';
-import type { AdoBuildApi, AdoConnection, AdoGitApi } from './rest-client';
+import type { AdoBuildApi, AdoConnection, AdoGitApi, AdoPolicyApi } from './rest-client';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 
 export type { GitPullRequest, GitPullRequestSearchCriteria, GitPullRequestCommentThread };
@@ -50,8 +51,9 @@ export class AdoPullRequestNotFoundError extends Error {
 export class AdoPullRequestsService {
     private gitApi: AdoGitApi | null = null;
     private buildApi: AdoBuildApi | null = null;
+    private policyApi: AdoPolicyApi | null = null;
 
-    constructor(private readonly connection: Pick<AdoConnection, 'getGitApi'> & Partial<Pick<AdoConnection, 'getBuildApi'>>) {}
+    constructor(private readonly connection: Pick<AdoConnection, 'getGitApi'> & Partial<Pick<AdoConnection, 'getBuildApi' | 'getPolicyApi'>>) {}
 
     // ── query ────────────────────────────────────────────────
 
@@ -264,7 +266,33 @@ export class AdoPullRequestsService {
         return (await api.getBuildLogLines(project as string, buildId, logId)) ?? [];
     }
 
-    // ── reviewers ────────────────────────────────────────────
+    // ── policies ─────────────────────────────────────────────
+
+    /**
+     * A pull request's branch policy evaluations (build validation, required
+     * reviewers, status policies). `projectId` is the project's GUID, which the
+     * PR's code review artifact id names. Best-effort: none on failure.
+     */
+    async getPolicyEvaluations(projectId: string, pullRequestId: number, project?: string, signal?: AbortSignal): Promise<PolicyEvaluationRecord[]> {
+        signal?.throwIfAborted();
+        if (!this.connection.getPolicyApi) return [];
+        const logger = getLogger();
+        try {
+            this.policyApi ??= await this.connection.getPolicyApi();
+            signal?.throwIfAborted();
+            const artifactId = `vstfs:///CodeReview/CodeReviewId/${projectId}/${pullRequestId}`;
+            const result = await this.policyApi.getPolicyEvaluations((project ?? projectId) as string, artifactId);
+            return result ?? [];
+        } catch (err) {
+            signal?.throwIfAborted();
+            logger.warn(
+                LogCategory.ADO,
+                `getPolicyEvaluations failed for PR #${pullRequestId}: ${err instanceof Error ? err.message : String(err)}`,
+            );
+            return [];
+        }
+    }
+
     // ── reviewers ────────────────────────────────────────────
 
     async addReviewers(
