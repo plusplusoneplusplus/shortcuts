@@ -1,6 +1,6 @@
-/** AdminService log reads: the first (history) message of WatchLogs. */
+/** ServerService log reads: the first (history) message of WatchLogs. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AdminService, LogLevel } from '@plusplusoneplusplus/coc-api';
+import { LogLevel, ServerService } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
 
 describe.each(conformanceTargets())('Admin logs ($name)', (factory) => {
@@ -10,7 +10,7 @@ describe.each(conformanceTargets())('Admin logs ($name)', (factory) => {
 
     it('starts a watch with the recent entries, oldest first, at the asked level', async () => {
         const abort = new AbortController();
-        const iter = t.client(AdminService).watchLogs({ minLevel: LogLevel.WARN }, { signal: abort.signal })[Symbol.asyncIterator]();
+        const iter = t.client(ServerService).watchLogs({ minLevel: LogLevel.WARN }, { signal: abort.signal })[Symbol.asyncIterator]();
         const first = await iter.next();
         abort.abort();
         await iter.return?.().catch(() => undefined);

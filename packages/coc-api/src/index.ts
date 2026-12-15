@@ -63,7 +63,6 @@ export * from './provider-quota-compat';
 export * from './pull-request-reviews';
 export * from './queue-compat';
 export * from './ralph-compat';
-export * from './remote-server-compat';
 export * from './repo-chat-list-compat';
 export * from './repo-git-compat';
 export * from './repo-groups-compat';

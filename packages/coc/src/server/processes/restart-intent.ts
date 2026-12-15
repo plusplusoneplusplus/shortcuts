@@ -1,7 +1,7 @@
 /**
  * Restart intent: which runs a deliberate shutdown is about to cut off.
  *
- * A restart (AdminService.RestartServer, or SIGTERM/SIGINT from an update or
+ * A restart (ServerService.RestartServer, or SIGTERM/SIGINT from an update or
  * supervisor) can stop a provider child before this server exits. Children in
  * the same process group get the same SIGTERM, so a Claude turn can fail with
  * "exited with code 143" while the server is still closing, and the executor

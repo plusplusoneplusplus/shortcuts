@@ -2,13 +2,68 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/admin.proto";
+import "coc/v1/device.proto";
+import "coc/v1/remote_server.proto";
+import "google/protobuf/field_mask.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
-// ServerService describes the CoC server a client is talking to.
+// ServerService is the CoC server a client is talking to: the server itself,
+// its log, its data, the remote servers it connects to and the phones paired
+// with it.
 service ServerService {
-  // GetServer returns the server's name, version and identity.
+  // GetServer returns the server's name, version and identity. Costly parts
+  // (data_stats, voice) are filled only when read_mask names them.
   rpc GetServer(GetServerRequest) returns (GetServerResponse);
+  // RestartServer restarts this CoC process; the call answers before it goes.
+  rpc RestartServer(RestartServerRequest) returns (RestartServerResponse);
+  // WipeData deletes all runtime data (chats, workspaces, queues, schedules,
+  // git ops, preferences). Config files are kept. Server.data_stats sizes it.
+  rpc WipeData(WipeDataRequest) returns (WipeDataResponse);
+  // WatchLogs streams the log live: first the recent entries (oldest first,
+  // up to 200), then each new entry as it is written, and an empty message
+  // every 15 seconds so a client can tell the stream is alive.
+  rpc WatchLogs(WatchLogsRequest) returns (stream WatchLogsResponse);
+
+  // Remote servers: the other CoC servers this one connects to, by URL,
+  // through a Dev Tunnel, or over an SSH port forward.
+  rpc ListRemoteServers(ListRemoteServersRequest) returns (ListRemoteServersResponse);
+  // GetRemoteServer answers the record and asks the remote for its health now.
+  rpc GetRemoteServer(GetRemoteServerRequest) returns (GetRemoteServerResponse);
+  // CreateRemoteServer adds a remote. With validate_only it only checks the
+  // remote (answering its health) and saves nothing.
+  rpc CreateRemoteServer(CreateRemoteServerRequest) returns (CreateRemoteServerResponse);
+  // UpdateRemoteServer writes label, address or local_port.
+  rpc UpdateRemoteServer(UpdateRemoteServerRequest) returns (UpdateRemoteServerResponse);
+  rpc DeleteRemoteServer(DeleteRemoteServerRequest) returns (DeleteRemoteServerResponse);
+  // RunRemoteServer reconnects a remote (drops and re-opens its tunnel or
+  // forward) or asks the remote CoC process to restart itself.
+  rpc RunRemoteServer(RunRemoteServerRequest) returns (RunRemoteServerResponse);
+  // TransferCommits exports commits from a repo on one server (this one or a
+  // remote) and applies them to a repo on another, server to server.
+  rpc TransferCommits(TransferCommitsRequest) returns (TransferCommitsResponse);
+
+  // Devices: phones paired with this server by QR code. The server opens a
+  // short pairing window and shows a QR code that carries a PairingPayload;
+  // the phone scans it, reaches the server over SSH or a Dev Tunnel, and
+  // calls CreateDevice. The phone never signs in anywhere: for Dev Tunnels
+  // the server mints and renews its connect tokens.
+  // CreatePairing opens a pairing window (10 minutes) and returns the QR
+  // code's contents.
+  rpc CreatePairing(CreatePairingRequest) returns (CreatePairingResponse);
+  // DeletePairing closes a pairing window early and removes its one-time SSH key.
+  rpc DeletePairing(DeletePairingRequest) returns (DeletePairingResponse);
+  // CreateDevice is called by the phone with the secret from the QR code. Ends the window.
+  rpc CreateDevice(CreateDeviceRequest) returns (CreateDeviceResponse);
+  // RenewTunnelAccess is called by a Dev Tunnel phone before its token expires.
+  rpc RenewTunnelAccess(RenewTunnelAccessRequest) returns (RenewTunnelAccessResponse);
+  rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
+  // DeleteDevice removes a phone: its SSH key leaves authorized_keys and its
+  // tunnel token is no longer renewed (a token already issued lasts until it
+  // expires).
+  rpc DeleteDevice(DeleteDeviceRequest) returns (DeleteDeviceResponse);
+
   // Tokens and cost per day and model, across every chat on the server.
   rpc GetTokenUsage(GetTokenUsageRequest) returns (GetTokenUsageResponse);
   // Time to first token and tokens per second of finished turns, grouped.
@@ -215,7 +270,10 @@ message RestartTerminalResponse {
   string notice = 2;
 }
 
-message GetServerRequest {}
+message GetServerRequest {
+  // Extra parts to fill: "data_stats". Empty: only the cheap fields.
+  google.protobuf.FieldMask read_mask = 1;
+}
 
 message GetServerResponse {
   Server server = 1;
@@ -259,6 +317,18 @@ message Server {
   int64 config_revision = 14;
   // Address the HTTP server is bound to, for example "127.0.0.1".
   string bind_address = 15;
+  // What WipeData would delete now; only when read_mask names "data_stats".
+  ServerDataStats data_stats = 16;
+}
+
+// The server's runtime data and the storage it lives in.
+message ServerDataStats {
+  // What WipeData would delete now.
+  DataStats stats = 1;
+  // Storage backend, for example "sqlite".
+  string backend = 2;
+  // Path of the database file, when it exists.
+  string db_path = 3;
 }
 
 message TokenCostBreakdown {
