@@ -113,6 +113,11 @@ export interface IPullRequestsService {
      * `PullRequestPreconditionError` when it can't be merged. Optional.
      */
     mergePullRequest?(repositoryId: string, pullRequestId: number | string, input: MergePullRequestInput): Promise<MergePullRequestResult>;
+    /**
+     * The account this service acts as: GitHub id and login, or the ADO
+     * identity id. Compare with `PullRequest.author`. Optional.
+     */
+    getViewer?(): Promise<{ id?: string; login?: string } | undefined>;
 }
 
 export interface IWorkItemsService {

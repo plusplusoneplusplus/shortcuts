@@ -810,6 +810,8 @@ export interface PullRequestActions {
     setThreadResolved(repoId: string, prId: string, threadId: string, resolved: boolean): Promise<void>;
     /** The end of one check's log, for a check id `checks` answers. */
     checkLog(repoId: string, prId: string, checkId: string, tailLines: number): Promise<CheckLog>;
+    /** Whether the account the server uses for the repo wrote the pull request; undefined when unknown. */
+    viewerIsAuthor(repoId: string, prId: string): Promise<boolean | undefined>;
     /** Merge now; 409 when the pull request can't be merged. */
     merge(repoId: string, prId: string, input: MergePullRequestInput): Promise<MergePullRequestResult>;
 }
@@ -841,6 +843,10 @@ export interface PullRequestFileDiff {
  * @param service - Shared RepoTreeService instance (singleton)
  * @param store - Process store, for chat bindings, review progress and recently opened pull requests
  */
+/** Who each repo's provider account is, by storage scope: one users read per 10 minutes. */
+const VIEWER_TTL_MS = 10 * 60_000;
+const viewerCache = new Map<string, { viewer: { id?: string; login?: string }; expiresAt: number }>();
+
 export function createPullRequestActions(
     dataDir: string,
     service?: RepoTreeService,
@@ -1292,6 +1298,23 @@ export function createPullRequestActions(
             const check = checks.find(c => c.id === checkId);
             if (!check) {throw new PullRequestRouteError(404, `Check ${checkId} not found`);}
             return providerWrite(repoId, prId, 'Check logs', svc => svc.getCheckLog?.(repoId, prId, check, tailLines), 'none');
+        },
+        async viewerIsAuthor(repoId, prId) {
+            const o = await readOptions(repoId, positiveNumber(prId));
+            const cached = viewerCache.get(o.cacheScopeId);
+            let viewer = cached && cached.expiresAt > Date.now() ? cached.viewer : undefined;
+            if (!viewer) {
+                const prSvc = await serviceForRepo(o.repo);
+                viewer = await prSvc.getViewer?.().catch(() => undefined);
+                if (!viewer) {return undefined;}
+                viewerCache.set(o.cacheScopeId, { viewer, expiresAt: Date.now() + VIEWER_TTL_MS });
+            }
+            const pr = await providerRead(() => getPullRequestDetail({ repoId, prId, cacheScopeId: o.cacheScopeId, repo: o.repo }));
+            const author = pr.author;
+            if (!author) {return undefined;}
+            if (viewer.login && author.login) {return viewer.login.toLowerCase() === author.login.toLowerCase();}
+            if (viewer.id && author.id) {return viewer.id.toLowerCase() === String(author.id).toLowerCase();}
+            return undefined;
         },
         async merge(repoId, prId, input) {
             const o = await readOptions(repoId, positiveNumber(prId), true);

@@ -9,7 +9,7 @@ import { CompareBase,
 } from '../src';
 import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
 import { ChangeStage, FileStatus, GitService } from '../src';
-import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService, ReviewEvent, ReviewVote } from '../src';
+import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService, ReviewEvent, ReviewThreadKind, ReviewVote } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
 import { CommandKind, ExtensionKind, ExtensionService, ExtensionSetting } from '../src';
 import { InstallAction, SkillOrigin } from '../src';
@@ -576,15 +576,23 @@ describe('mock CoC server', () => {
         await expect(prs.submitReview({ repoId, number: 1316, event: ReviewEvent.APPROVE, comments: [{ position: { path: 'a.ts', startLine: 5, endLine: 2 }, body: 'x' }] }))
             .rejects.toMatchObject({ code: Code.InvalidArgument });
 
-        const { thread } = await prs.createReviewThread({ repoId, number: 1316, body: 'General note' });
-        expect([thread?.path, thread?.comments[0]?.body]).toEqual(['', 'General note']);
+        // A general comment is a conversation comment: no replies, no resolving (GitHub's rules).
+        const { thread: general } = await prs.createReviewThread({ repoId, number: 1316, body: 'General note' });
+        expect([general?.path, general?.kind, general?.canReply, general?.canResolve]).toEqual(['', ReviewThreadKind.COMMENT, false, false]);
+        await expect(prs.replyToReviewThread({ repoId, number: 1316, threadId: general!.id, body: 'x' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(prs.resolveReviewThread({ repoId, number: 1316, threadId: general!.id, resolved: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+
+        const { thread } = await prs.createReviewThread({ repoId, number: 1316, body: 'Line note', position: { path: 'packages/coc-api/src/index.ts', endLine: 1 } });
+        expect([thread?.kind, thread?.canReply, thread?.canResolve]).toEqual([ReviewThreadKind.DISCUSSION, true, true]);
         const { comment } = await prs.replyToReviewThread({ repoId, number: 1316, threadId: thread!.id, body: 'Agreed' });
         expect(comment?.author?.login).toBe('mock-user');
         await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, resolved: true });
         const threads = (await prs.listReviewThreads({ repoId, number: 1316 })).threads;
-        expect(threads.find(t => t.id === thread!.id)?.comments.map(c => c.body)).toEqual(['General note', 'Agreed']);
+        expect(threads.find(t => t.id === thread!.id)?.comments.map(c => c.body)).toEqual(['Line note', 'Agreed']);
         expect(threads.find(t => t.id === thread!.id)?.resolved).toBe(true);
-        expect(threads.some(t => t.comments[0]?.body === 'Why 6?' && t.startLine === 2)).toBe(true);
+        expect(threads.some(t => t.comments[0]?.body === 'Why 6?' && t.startLine === 2 && t.canReply)).toBe(true);
+        // The review's body shows up as a review summary that takes no replies.
+        expect(threads.filter(t => t.kind === ReviewThreadKind.REVIEW_SUMMARY).map(t => [t.comments[0]?.body, t.canReply])).toEqual([['Two things', false]]);
         await expect(prs.replyToReviewThread({ repoId, number: 1316, threadId: 'nope', body: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
 
         const log = await prs.getCheckLog({ repoId, number: 1310, checkId: 'ck3', tailLines: 3 });
@@ -607,7 +615,15 @@ describe('mock CoC server', () => {
         expect((await prs.getCheckLog({ repoId, number: 1312, checkId: 'ck12-windows' })).lines.at(-1)).toContain('exit code 1');
         const richThreads = (await prs.listReviewThreads({ repoId, number: 1312 })).threads;
         expect((await prs.listPullRequestChats({ repoId, number: 1312 })).chats.map(c => c.chatId)).toEqual(['chat-coc-api']);
-        expect(richThreads.map(t => [t.path.split('/').pop(), t.startLine, t.resolved])).toEqual([['search.ts', 2, false], ['search.ts', 13, false], ['schedules.ts', 3, true]]);
+        expect(richThreads.map(t => [t.kind, t.path.split('/').pop(), t.startLine, t.resolved, t.canReply])).toEqual([
+            [ReviewThreadKind.DISCUSSION, 'schedules.ts', 3, true, true],
+            [ReviewThreadKind.DISCUSSION, 'search.ts', 2, false, true],
+            [ReviewThreadKind.DISCUSSION, 'search.ts', 13, false, true],
+            [ReviewThreadKind.REVIEW_SUMMARY, '', 0, false, false],
+            [ReviewThreadKind.COMMENT, '', 0, false, false],
+        ]);
+        expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.viewerIsAuthor).toBe(true);
+        expect((await prs.getPullRequest({ repoId, number: 1310 })).pullRequest?.viewerIsAuthor).toBe(false);
         expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.description.split('\n').filter(l => l.startsWith('- '))).toHaveLength(5);
     });
     it('keeps pull request chats, review progress and recently opened pull requests, and serves file sides', async () => {
