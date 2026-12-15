@@ -26,6 +26,7 @@ import { CocClient } from '../api/coc-client';
 import { type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../api/cocClient';
 import { registerCloneBaseUrls } from './cloneRegistry';
+import { setRemoteReachability } from '../features/remote-shell/remoteConnectionStatus';
 import {
     loadRemoteWorkspaceCache,
     saveRemoteWorkspaceCacheEntry,
@@ -127,6 +128,8 @@ export interface RemoteSourceFailure {
     message: string;
     /** True when the server lacks the RPC or route this dashboard calls (it runs older CoC). */
     outdated: boolean;
+    /** True when the server did not answer at all (tunnel down, restarting, timed out). */
+    unreachable?: boolean;
 }
 
 /** Shown when an online server answers that it lacks the RPC or route we call. */
@@ -137,12 +140,30 @@ export const OUTDATED_SERVER_MESSAGE = 'This server runs an older CoC version. U
  * missing RPC (Connect `unimplemented`, which a 404 also maps to) or a 404
  * route means "older server"; anything else shows the error itself.
  */
-export function describeRemoteLoadError(error: unknown): { message: string; outdated: boolean } {
+export function describeRemoteLoadError(error: unknown, serverLabel?: string): { message: string; outdated: boolean; unreachable?: boolean } {
     const status = (error as { status?: unknown } | null)?.status;
     const outdated = error instanceof ConnectError ? error.code === Code.Unimplemented : status === 404;
     if (outdated) {return { message: OUTDATED_SERVER_MESSAGE, outdated };}
+    if (isUnreachableError(error)) {
+        return { message: serverLabel ? `Can't reach ${serverLabel}` : "Can't reach this server", outdated, unreachable: true };
+    }
     const raw = error instanceof ConnectError ? error.rawMessage : error instanceof Error ? error.message : '';
     return { message: raw.trim() || 'Could not load projects', outdated };
+}
+
+const NETWORK_ERROR_TEXT = /failed to fetch|networkerror|network request failed|load failed|econnrefused|econnreset|enotfound|ehostunreach|etimedout|socket hang up|fetch failed/i;
+
+/** True when the request never got an answer from the server (as opposed to an error the server sent). */
+export function isUnreachableError(error: unknown): boolean {
+    if (error instanceof ConnectError) {
+        return error.code === Code.Unavailable || error.code === Code.DeadlineExceeded
+            || (error.code === Code.Unknown && NETWORK_ERROR_TEXT.test(error.rawMessage));
+    }
+    const status = (error as { status?: unknown } | null)?.status;
+    if (status === 502 || status === 503 || status === 504) {return true;}
+    if (!(error instanceof Error)) {return false;}
+    return error.name === 'AbortError' || error.name === 'TimeoutError'
+        || NETWORK_ERROR_TEXT.test(error.message);
 }
 
 export interface AggregatedRemoteWorkspaces {
@@ -389,10 +410,12 @@ async function loadOnlineSource(
             },
         };
     } catch (error) {
-        const offline = offlineSourceFromCache(server, cache);
+        const described = describeRemoteLoadError(error, serverLabel);
+        // A server that does not answer shows its last known projects as offline.
+        const offline = offlineSourceFromCache(described.unreachable ? { ...server, status: 'offline' } : server, cache);
         const reason = error instanceof Error ? error.message : 'failed to load remote workspaces';
         // The server is online, so its section must stay visible and say why it is empty or stale.
-        const failure: RemoteSourceFailure = { serverId: server.id, serverLabel, baseUrl, ...describeRemoteLoadError(error) };
+        const failure: RemoteSourceFailure = { serverId: server.id, serverLabel, baseUrl, ...described };
         if (offline) {
             return { source: offline, warning: `${serverLabel}: ${reason} (showing cached)`, failure };
         }
@@ -431,6 +454,10 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
     const sources = results.flatMap(result => (result.source ? [result.source] : []));
     const warnings = results.flatMap(result => (result.warning ? [result.warning] : []));
     const failures = results.flatMap(result => (result.failure ? [result.failure] : []));
+    // Tell the status dots which servers answered; the registry may lag behind a dropped tunnel.
+    servers.forEach((server, index) => {
+        if (isServerOnline(server)) {setRemoteReachability(server.id, !results[index].failure?.unreachable);}
+    });
 
     const workspaces: RemoteWorkspaceInfo[] = [];
     const groupWorkspaces: RemoteWorkspaceInfo[] = [];

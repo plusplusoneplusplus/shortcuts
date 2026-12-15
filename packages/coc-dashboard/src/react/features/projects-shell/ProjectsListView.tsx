@@ -5,10 +5,13 @@
 
 import { ProjectListProblem } from './ProjectListStatus';
 import { useMemo, useState } from 'react';
+import { cn } from '../../ui';
 import { projectHash, type ProjectSection, type ShellProject } from './projectsModel';
 import { ProjectIcon } from './projectAppearance';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { RemoteSectionError } from './RemoteSectionError';
+import { RemoteSectionBoundary, ServerOfflineNote } from './RemoteSectionStatus';
+import { OFFLINE_SETTLE_MS } from '../remote-shell/useDelayedFlag';
 import { projectStatusParts, repoCountLabel, type ProjectStatus } from './projectStatus';
 
 /** The location line a project card shows under its name. */
@@ -92,16 +95,19 @@ export function ProjectsListView({ projectSections, statuses, onNewProject, onRe
                     </div>
                 ) : null}
                 {sections.map(section => (
-                    <section key={section.label} className="flex flex-col gap-2">
-                        {(projectSections.length > 1 || section.error) && (
+                    <RemoteSectionBoundary key={section.label} section={section} onRetry={onRetry}>{state => (
+                    <section className="flex flex-col gap-2">
+                        {(projectSections.length > 1 || (section.error && !section.error.unreachable) || state.offline) && (
                             <h2 className="m-0 flex items-center gap-1.5 text-[12px] font-medium text-[#616161] dark:text-[#a0a0a0]">
                                 {section.remote && <RemoteStatusDot serverId={section.serverId} label={section.label}
-                                    fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} />}
+                                    fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} settleMs={OFFLINE_SETTLE_MS} retrying={state.retrying} />}
                                 {section.remote ? `${section.label} (remote)` : section.label}
                             </h2>
                         )}
-                        {section.error && <RemoteSectionError error={section.error} onRetry={onRetry} />}
-                        <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
+                        {state.offline
+                            ? <ServerOfflineNote label={section.label} state={state} />
+                            : section.error && !section.error.unreachable && <RemoteSectionError error={section.error} onRetry={onRetry} />}
+                        <div className={cn('grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]', state.offline && 'opacity-60')}>
                             {section.projects.map(project => (
                                 <a key={project.selectionId} href={projectHash(project.selectionId)} data-testid="projects-list-card"
                                     className="flex min-h-[96px] flex-col gap-1 rounded-xl border border-[#e0e0e0] p-4 text-[#1e1e1e] no-underline hover:border-[#a0a0a0] hover:shadow-sm dark:border-[#3c3c3c] dark:text-[#e0e0e0]">
@@ -114,6 +120,7 @@ export function ProjectsListView({ projectSections, statuses, onNewProject, onRe
                             ))}
                         </div>
                     </section>
+                    )}</RemoteSectionBoundary>
                 ))}
             </div>
         </div>

@@ -64,6 +64,8 @@ export interface ProjectSectionError {
     message: string;
     /** The server lacks the RPC or route we call: it runs older CoC. */
     outdated: boolean;
+    /** The server did not answer at all (tunnel down or restarting). */
+    unreachable?: boolean;
 }
 
 /** An online remote server whose project list failed to load. */
@@ -150,10 +152,10 @@ export function buildProjectSections(
             remote: true,
             ...(serverId ? { serverId } : {}),
             ...(baseUrl ? { baseUrl } : {}),
-            // A failed read means the server answered, so it is online.
-            ...(failure ? { connection: 'online' as const } : first?.connection ? { connection: first.connection } : {}),
+            // A read that failed with an answer means the server is online; no answer means it is not.
+            ...(failure ? { connection: failure.unreachable ? 'offline' as const : 'online' as const } : first?.connection ? { connection: first.connection } : {}),
             projects,
-            ...(failure ? { error: { message: failure.message, outdated: failure.outdated } } : {}),
+            ...(failure ? { error: { message: failure.message, outdated: failure.outdated, ...(failure.unreachable ? { unreachable: true } : {}) } } : {}),
         });
     }
     return sections;

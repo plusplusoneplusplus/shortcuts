@@ -21,6 +21,8 @@ import { ProjectIcon } from './projectAppearance';
 import { ProjectMenuButton, ProjectRenameInput, type ProjectMenuAction } from './ProjectMenu';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { RemoteSectionError } from './RemoteSectionError';
+import { RemoteSectionBoundary, ServerOfflineNote } from './RemoteSectionStatus';
+import { OFFLINE_SETTLE_MS } from '../remote-shell/useDelayedFlag';
 import { useProjectChats } from './useProjectChats';
 import {
     GLOBAL_WORKSPACE_ID,
@@ -448,17 +450,20 @@ export function ProjectSidebar({
                 )}
                 {unpinnedSections.map(section => (
                     section.projects.length === 0 && !section.error ? null : (
-                        <div key={section.label} data-testid="projects-section" data-remote={section.remote ? 'true' : undefined}>
-                            {(showServerLabels || section.error) && (
+                        <RemoteSectionBoundary key={section.label} section={section} onRetry={onRetryProjects}>{state => (
+                        <div data-testid="projects-section" data-remote={section.remote ? 'true' : undefined}>
+                            {(showServerLabels || (section.error && !section.error.unreachable) || state.offline) && (
                                 <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[11px] text-[#8a8a8a]">
                                     {section.remote && <RemoteStatusDot serverId={section.serverId} label={section.label}
-                                        fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} />}
+                                        fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} settleMs={OFFLINE_SETTLE_MS} retrying={state.retrying} />}
                                     <span className="min-w-0 truncate">{section.remote ? `${section.label} (remote)` : section.label}</span>
                                 </div>
                             )}
-                            {section.error && <RemoteSectionError error={section.error} onRetry={onRetryProjects} className="px-2 pb-1" />}
+                            {state.offline
+                                ? <ServerOfflineNote label={section.label} state={state} className="px-2 pb-1" />
+                                : section.error && !section.error.unreachable && <RemoteSectionError error={section.error} onRetry={onRetryProjects} className="px-2 pb-1" />}
                             {section.projects.map(project => (
-                                <div key={project.selectionId} className={cn('group relative', draggingClass(project))}
+                                <div key={project.selectionId} className={cn('group relative', draggingClass(project), state.offline && !project.offline && 'opacity-60')}
                                     {...reorderProps(`section:${section.label}`, section.projects, project)}>
                                     {dropLine(project)}
                                     {projectRow(project, 'projects-project-row',
@@ -466,6 +471,7 @@ export function ProjectSidebar({
                                 </div>
                             ))}
                         </div>
+                        )}</RemoteSectionBoundary>
                     )
                 ))}
 

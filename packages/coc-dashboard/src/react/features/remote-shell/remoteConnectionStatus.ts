@@ -44,9 +44,12 @@ export interface RemoteConnectionInfo {
 export function deriveConnectionDot(
     status: RemoteServerRuntimeStatus | undefined,
     socket: RemoteSocketState | undefined,
+    reachable?: boolean,
 ): RemoteConnectionDot {
     if (status === 'offline' || status === 'failed') return 'offline';
     if (status !== 'online') return 'connecting';
+    // The registry may not have noticed yet that the server stopped answering.
+    if (reachable === false) return 'offline';
     return socket === 'dropped' ? 'reconnecting' : 'connected';
 }
 
@@ -61,6 +64,8 @@ export function connectionDotLabel(dot: RemoteConnectionDot): string {
 
 let servers = new Map<string, RemoteServerConnectionEntry>();
 const sockets = new Map<string, RemoteSocketState>();
+/** Whether the last read of a server's data got an answer. Absent until a read ran. */
+const reachability = new Map<string, boolean>();
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -87,6 +92,9 @@ export function setRemoteServerStatuses(entries: readonly RemoteServerConnection
         if (!prev || prev.status !== entry.status || prev.label !== entry.label || prev.baseUrl !== entry.baseUrl) changed = true;
     }
     servers = next;
+    for (const id of [...reachability.keys()]) {
+        if (!next.has(id)) { reachability.delete(id); changed = true; }
+    }
     if (changed) emit();
     return statusChanged;
 }
@@ -96,6 +104,17 @@ export function setRemoteSocketState(baseUrl: string, state: RemoteSocketState |
     if (sockets.get(baseUrl) === state) return;
     if (state) sockets.set(baseUrl, state); else sockets.delete(baseUrl);
     emit();
+}
+
+/** Record whether the latest read of a server's data got an answer (from the project list load; no extra request). */
+export function setRemoteReachability(serverId: string, reachable: boolean): void {
+    if (reachability.get(serverId) === reachable) return;
+    reachability.set(serverId, reachable);
+    emit();
+}
+
+export function getRemoteReachability(serverId: string): boolean | undefined {
+    return reachability.get(serverId);
 }
 
 export function getRemoteSocketState(baseUrl: string): RemoteSocketState | undefined {
@@ -127,7 +146,7 @@ export function getRemoteConnection(
     const entry = serverId ? servers.get(serverId) : undefined;
     const status = entry?.status ?? fallback.status;
     const socket = socketFor(entry?.baseUrl ?? fallback.baseUrl);
-    return { dot: deriveConnectionDot(status, socket), label: entry?.label };
+    return { dot: deriveConnectionDot(status, socket, serverId ? reachability.get(serverId) : undefined), label: entry?.label };
 }
 
 /** React binding for `getRemoteConnection`; re-renders on every store change. */
@@ -148,5 +167,6 @@ export function useRemoteConnectionVersion(): number {
 export function resetRemoteConnectionStoreForTests(): void {
     servers = new Map();
     sockets.clear();
+    reachability.clear();
     emit();
 }
