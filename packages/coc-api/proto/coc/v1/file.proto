@@ -14,6 +14,10 @@ service FileService {
   // ListFiles lists one folder, folders first; with recursive, everything
   // under it (notes and project files only).
   rpc ListFiles(ListFilesRequest) returns (ListFilesResponse);
+  // GetFile reads a file. With a view it answers only `preview` instead, for
+  // a repo root: a preview (a file's first lines, an image, or a folder's
+  // first entries), what the path names, an HTML check, or the path's
+  // spelling on disk. See FileView.
   rpc GetFile(GetFileRequest) returns (GetFileResponse);
   // CreateFile creates a file with content, or a folder (not in a repo root).
   // Fails with ALREADY_EXISTS when the path is taken.
@@ -26,8 +30,10 @@ service FileService {
   rpc UpdateFile(UpdateFileRequest) returns (UpdateFileResponse);
   // DeleteFile deletes a file or a folder with everything in it.
   rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse);
-  // SearchFiles matches file names, or with content, lines of text.
+  // SearchFiles matches file names, or with content, lines of text. Its own
+  // verb: it answers matches (lines, highlights, scores), not files.
   rpc SearchFiles(SearchFilesRequest) returns (SearchFilesResponse);
+  // Roots are a resource of their own: ListRoots, CreateRoot and DeleteRoot.
   // ListRoots lists the named roots of one kind for a repo (notes only): the
   // default root, task-derived roots and the repo folders added as roots.
   rpc ListRoots(ListRootsRequest) returns (ListRootsResponse);
@@ -37,23 +43,12 @@ service FileService {
   // DeleteRoot removes an added notes root (its files stay). The default and
   // task-derived roots can't be removed (INVALID_ARGUMENT).
   rpc DeleteRoot(DeleteRootRequest) returns (DeleteRootResponse);
-  // PreviewFile reads a file or folder of a repo for a preview: a file's
-  // first lines, an image, or a folder's first entries. The path is relative
-  // to the repo (a project's: to its member repos) or absolute under the repo,
-  // a member repo, the server's data folder, the repo's task folder or the
-  // temp folder. PERMISSION_DENIED outside those, NOT_FOUND when missing,
-  // INVALID_ARGUMENT for binary files and files over 16 MiB.
-  rpc PreviewFile(PreviewFileRequest) returns (PreviewFileResponse);
-  // ResolveFile says what a path names (file or folder, and in which repo)
-  // without reading it, with PreviewFile's path rules. With html, it checks
-  // the file may be shown as a sandboxed HTML preview and answers its real path.
-  // With identity, it answers only path: the repo-relative path as the repo's
-  // file system spells it (case and Unicode form), for opening one buffer per file.
-  rpc ResolveFile(ResolveFileRequest) returns (ResolveFileResponse);
-  // ReplaceText rewrites the matched spans a content search returned, in a
-  // repo root. A file that changed since the search is skipped and reported.
+  // The two actions. ReplaceText rewrites the matched spans a content search
+  // returned, across files of a repo root. A file that changed since the
+  // search is skipped and reported.
   rpc ReplaceText(ReplaceTextRequest) returns (ReplaceTextResponse);
-  // RevealFile shows a repo file in the server's OS file manager.
+  // RevealFile shows a repo file in the server's OS file manager (a side
+  // effect on the server's desktop, nothing in the file changes).
   rpc RevealFile(RevealFileRequest) returns (RevealFileResponse);
 }
 
@@ -190,9 +185,37 @@ message FileStorage {
   optional int64 free_bytes = 2;
 }
 
+// What GetFile answers. Every view but the default takes a repo root (whose
+// id may be a project id: paths then resolve against its member repos) and
+// answers only GetFileResponse.preview. Their path is relative to the repo or
+// absolute under the repo, a member repo, the server's data folder, the
+// repo's task folder or the temp folder: PERMISSION_DENIED outside those,
+// NOT_FOUND when missing.
+enum FileView {
+  // The file and its content.
+  FILE_VIEW_UNSPECIFIED = 0;
+  // A preview: a file's first lines (see lines), an image, or a folder's
+  // first entries. INVALID_ARGUMENT for binary files and files over 16 MiB.
+  FILE_VIEW_PREVIEW = 1;
+  // What the path names (kind FILE or DIRECTORY, path, resolved_repo_id,
+  // name, size) without reading it.
+  FILE_VIEW_STAT = 2;
+  // Check the path is an HTML file that may be shown as a sandboxed preview
+  // (INVALID_ARGUMENT otherwise); answers only preview.path, its real path.
+  FILE_VIEW_HTML = 3;
+  // Answer only preview.path: the repo-relative path as the repo's file
+  // system spells it (case and Unicode form), for opening one buffer per
+  // file. Repo roots only.
+  FILE_VIEW_IDENTITY = 4;
+}
+
 message GetFileRequest {
   Root root = 1;
   string path = 2;
+  FileView view = 3;
+  // PREVIEW: lines of a text file to return: default 20, 0 = all (and the
+  // whole text in preview.content), at most 500.
+  optional int32 lines = 4;
 }
 
 message GetFileResponse {
@@ -201,6 +224,8 @@ message GetFileResponse {
   string content = 2;
   bool binary = 3;
   string mime_type = 4;
+  // Views other than CONTENT.
+  FilePreview preview = 5;
 }
 
 message CreateFileRequest {
@@ -374,14 +399,6 @@ message DeleteRootRequest {
 
 message DeleteRootResponse {}
 
-message PreviewFileRequest {
-  string repo_id = 1;
-  string path = 2;
-  // Lines of a text file to return: default 20, 0 = all (and the whole text
-  // in content), at most 500.
-  optional int32 lines = 3;
-}
-
 enum PreviewKind {
   PREVIEW_KIND_UNSPECIFIED = 0;
   PREVIEW_KIND_FILE = 1;
@@ -396,7 +413,7 @@ message PreviewEntry {
   bool is_dir = 2;
 }
 
-message PreviewFileResponse {
+message FilePreview {
   PreviewKind kind = 1;
   // The resolved absolute path on the server.
   string path = 2;
@@ -421,24 +438,6 @@ message PreviewFileResponse {
   // Folders: folders first, then files, at most 30 (truncated says when more).
   repeated PreviewEntry entries = 14;
   int32 total_entries = 15;
-}
-
-message ResolveFileRequest {
-  string repo_id = 1;
-  string path = 2;
-  // Check the path is an HTML file that may be embedded (INVALID_ARGUMENT
-  // otherwise); answers only path, its real path.
-  bool html = 3;
-  // Answer only path, spelled as the repo's file system spells it.
-  bool identity = 4;
-}
-
-message ResolveFileResponse {
-  bool is_dir = 1;
-  string path = 2;
-  string resolved_repo_id = 3;
-  string name = 4;
-  int64 size = 5;
 }
 
 message ReplaceTextRequest {

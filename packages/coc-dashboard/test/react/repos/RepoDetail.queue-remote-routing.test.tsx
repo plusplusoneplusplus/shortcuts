@@ -101,13 +101,11 @@ vi.mock('../../../src/react/ui/ErrorBoundary', () => ({
 vi.mock('../../../src/react/layout/MobileTabBar', () => ({ MobileTabBar: () => null }));
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isSchedulerDelayHintEnabled: () => false,
     getApiBase: () => '',
     getHostname: () => 'Local',
     isRalphEnabled: () => false,
     isTerminalEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,
-    isRailStatusActionsEnabled: () => false,
     isMyWorkEnabled: () => false,
     isPullRequestsEnabled: () => false,
 
@@ -116,7 +114,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isFileHistoryEnabled: () => false,
     isFileBlameEnabled: () => false,
     isBrowserFavoritesEnabled: () => false,
-    isBrowserTabShortcutsEnabled: () => false,
     isChatScopedBrowserTabsEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));

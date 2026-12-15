@@ -10,7 +10,7 @@
  *  - Markdown content (headings, code blocks) renders correctly
  *  - Document title is set from displayPath
  *  - fetchMode=tasks reads through the TASKS file root
- *  - fetchMode=auto loads via FileService PreviewFile (workspace-file IO adapter)
+ *  - fetchMode=auto loads via FileService GetFile preview (workspace-file IO adapter)
  */
 
 import { test, expect } from './fixtures/server-fixture';
@@ -43,12 +43,12 @@ async function mockTasksContent(page: import('@playwright/test').Page, content: 
     await routeTaskContent(page, () => ({ content }));
 }
 
-/** Mock FileService PreviewFile (workspace file previews) to return the given markdown. */
+/** Mock FileService GetFile preview (workspace file previews) to return the given markdown. */
 async function mockFilesPreview(page: import('@playwright/test').Page, content: string): Promise<void> {
-    await page.route('**/rpc/coc.v1.FileService/PreviewFile', (route) =>
+    await page.route('**/rpc/coc.v1.FileService/GetFile', (route) => route.request().postDataJSON()?.view !== 'FILE_VIEW_PREVIEW' ? route.fallback() :
         route.fulfill({
             status: 200,
-            body: JSON.stringify({ kind: 'PREVIEW_KIND_FILE', content }),
+            body: JSON.stringify({ preview: { kind: 'PREVIEW_KIND_FILE', content } }),
             contentType: 'application/json',
         }),
     );
@@ -187,14 +187,14 @@ test.describe('PopOutMarkdownShell — fetchMode', () => {
         expect(tasksContentCalled).toBe(true);
     });
 
-    test('fetchMode=auto loads via PreviewFile (workspace-file IO adapter)', async ({
+    test('fetchMode=auto loads via GetFile preview (workspace-file IO adapter)', async ({
         page,
         serverUrl,
     }) => {
         const wsId = 'ws-popout-fetchmode-auto';
         await seedWorkspace(serverUrl, wsId, 'popout-auto-ws');
 
-        // Auto branch goes straight to PreviewFile — it never hits tasks/content.
+        // Auto branch goes straight to the GetFile preview — it never hits tasks/content.
         let tasksContentCalled = false;
         await routeTaskContent(page, () => {
             tasksContentCalled = true;

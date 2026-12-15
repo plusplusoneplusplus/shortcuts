@@ -309,7 +309,7 @@ export function UnifiedRightPanel({
     const { isOpen, mode, target, width, maxWidth, isDragging, handleMouseDown, handleTouchStart } = dock;
     const { toasts, addToast, removeToast } = useToast();
     const {
-        browserTabShortcutsEnabled, chatScopedBrowserTabs, browserFavoritesEnabled, fileHistoryEnabled, fileBlameEnabled,
+        chatScopedBrowserTabs, browserFavoritesEnabled, fileHistoryEnabled, fileBlameEnabled,
     } = usePanelFeatureFlags();
     const settingsOwner = useWorkspaceSettingsOwner();
     // Every hosted chat shows its Automation tab: crons and CI auto-fix.
@@ -1835,7 +1835,7 @@ export function UnifiedRightPanel({
     }, [open, browserOwner, chatId]);
 
     const { tabHintsVisible } = useBrowserTabShortcuts({
-        enabled: browserTabShortcutsEnabled, isOpen, active, panelRootRef, menuRef, workspaceId, routingRef, chatId,
+        isOpen, active, panelRootRef, menuRef, workspaceId, routingRef, chatId,
         closedTabScopeKey, targetOptions, open, openBrowserFromShortcut, activateWithNavigation, setMenuOpen, setFocusTabId,
     });
 
@@ -2035,7 +2035,7 @@ export function UnifiedRightPanel({
                     onClose={requestClose}
                     onCloseMany={requestBulkClose}
                     onMove={move}
-                    browserShortcuts={browserTabShortcutsEnabled ? { mac: browserTabShortcutsMac(), hintsVisible: tabHintsVisible } : null}
+                    browserShortcuts={{ mac: browserTabShortcutsMac(), hintsVisible: tabHintsVisible }}
                     reorderScope={JSON.stringify([workspaceId, routingRef, chatId])}
                     fixedId={automationId}
                     onPromote={promote}

@@ -19,7 +19,6 @@ const requests = new Map<string, SideNoteRestRequest>();
 let serverSeq = 0;
 
 async function startServer(opts: {
-    enabled?: boolean;
     invokeAI?: SideNoteAIInvoke;
     store?: ProcessStore;
 }): Promise<{ baseUrl: string; dataDir: string; close: () => Promise<void> }> {
@@ -27,7 +26,6 @@ async function startServer(opts: {
     const request = sideNoteRestOverRpc({
         store: opts.store ?? makeStore(),
         dataDir,
-        getEnabled: () => opts.enabled ?? true,
         invokeAI: opts.invokeAI ?? (async () => ({ success: true, response: 'answer text' })),
     });
     const baseUrl = `rpc-${++serverSeq}`;
@@ -53,14 +51,6 @@ describe('ChatService side-notes (old REST wire over RPC)', () => {
 
     const listPath = `/api/processes/${KNOWN_PROCESS}/sidenotes?workspace=ws-1`;
     const validBody = { turnIndex: 1, selectedText: 'Daly formula', contextBefore: 'the ', contextAfter: ' metric' };
-
-    it('returns 404 for all verbs when the feature is disabled', async () => {
-        const s = await startServer({ enabled: false });
-        servers.push(s);
-        expect((await req(s.baseUrl, 'GET', listPath)).status).toBe(404);
-        expect((await req(s.baseUrl, 'POST', listPath, validBody)).status).toBe(404);
-        expect((await req(s.baseUrl, 'DELETE', `/api/processes/${KNOWN_PROCESS}/sidenotes/x?workspace=ws-1`)).status).toBe(404);
-    });
 
     it('lists empty then creates, persists, and re-lists a side-note', async () => {
         const s = await startServer({});
@@ -247,9 +237,4 @@ describe('chat side-note follow-up route', () => {
         expect(listed.body.sidenotes[0].turns).toBeUndefined();
     });
 
-    it('returns 404 for the follow-up route when the feature is disabled', async () => {
-        const s = await startServer({ enabled: false });
-        servers.push(s);
-        expect((await req(s.baseUrl, 'POST', followUpPath('any'), { question: 'hi' })).status).toBe(404);
-    });
 });

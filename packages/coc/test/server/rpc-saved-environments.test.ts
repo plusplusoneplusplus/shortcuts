@@ -6,10 +6,9 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
-import { EnvironmentService, ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ProjectService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerEnvironmentService } from '../../src/server/rpc/environment-service';
 import { registerProjectService } from '../../src/server/rpc/project-service';
 import { EnvironmentStore } from '../../src/server/environments/environment-store';
 import { readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
@@ -28,7 +27,7 @@ function memoryStore(): ProcessStore {
     } as unknown as ProcessStore;
 }
 
-describe('Connect RPC: EnvironmentService', () => {
+describe('Connect RPC: ProjectService saved environments', () => {
     let tmpDir: string;
     let store: ProcessStore;
     let server: http.Server;
@@ -45,7 +44,6 @@ describe('Connect RPC: EnvironmentService', () => {
         await store.registerWorkspace({ id: 'ws-app', name: 'app', rootPath: root, remoteUrl: 'https://github.com/o/app' });
         const handleRpc = createRpcHandler(router => {
             registerProjectService(router, { dataDir: tmpDir, store, onProjectChanged });
-            registerEnvironmentService(router, { dataDir: tmpDir, store, onProjectChanged });
         });
         server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -59,7 +57,7 @@ describe('Connect RPC: EnvironmentService', () => {
     });
 
     it('creates, updates and lists environments without ever returning secret values', async () => {
-        const environments = client(EnvironmentService);
+        const environments = client(ProjectService);
         const { environment } = await environments.createSavedEnvironment({
             environment: { name: 'Web', repos: [{ repoUrl: 'https://github.com/o/app.git', command: 'npm ci' }], variables: { STAGE: 'dev' } },
             secrets: { TOKEN: 'secret-value' },
@@ -83,7 +81,7 @@ describe('Connect RPC: EnvironmentService', () => {
     });
 
     it('rejects bad input and unknown ids with Connect codes', async () => {
-        const environments = client(EnvironmentService);
+        const environments = client(ProjectService);
         await expect(environments.createSavedEnvironment({ environment: { name: '' } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(environments.deleteSavedEnvironment({ id: 'env_000000' })).rejects.toMatchObject({ code: Code.NotFound });
         const { environment } = await environments.createSavedEnvironment({ environment: { name: 'E' } });
@@ -92,7 +90,7 @@ describe('Connect RPC: EnvironmentService', () => {
     });
 
     it('attaches an environment to a project and detaches it when the environment is deleted', async () => {
-        const environments = client(EnvironmentService);
+        const environments = client(ProjectService);
         const projects = client(ProjectService);
         const { environment } = await environments.createSavedEnvironment({ environment: { name: 'Shared' } });
         const { project } = await projects.createProject({ name: 'Shop', repoIds: ['ws-app'] });

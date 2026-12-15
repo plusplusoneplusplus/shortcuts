@@ -122,7 +122,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => mockRalphEnabled,
     // NoteEditor mounts NoteQuickAskLayer, whose feature-flag hook reads these.
-    isQuickAskSidenotesEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
 

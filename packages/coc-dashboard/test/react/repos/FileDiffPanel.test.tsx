@@ -8,10 +8,7 @@ import { forwardRef, useImperativeHandle } from 'react';
 
 // --- Module mocks (hoisted by Vitest) ---
 
-import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 
-const setDiffFilePicker = (enabled: boolean) => applyRuntimeConfigPatch({ diffFilePickerEnabled: enabled });
-afterEach(() => { setDiffFilePicker(true); });
 
 const mockAddComment = vi.fn();
 const mockUseDiffComments = vi.fn();
@@ -321,7 +318,6 @@ describe('FileDiffPanel', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        setDiffFilePicker(true);
         mockViewMode = 'unified';
         mockMonacoProps = null;
         mockCrossFileNavOptions = null;
@@ -1166,25 +1162,13 @@ describe('FileDiffPanel', () => {
     describe('changed-file picker', () => {
         const files = ['src/foo.ts', 'assets/image.png', 'src/deleted.ts', 'src/renamed.ts'];
 
-        it('is enabled when the admin setting is unset', () => {
-            applyRuntimeConfigPatch({ diffFilePickerEnabled: undefined });
+        it('opens the changed-file picker', () => {
             render(<FileDiffPanel workspaceId="ws1" filePath={files[0]} source={makeCommitSource({ files })} onNavigateToFile={vi.fn()} />);
             fireEvent.click(screen.getByRole('button', { name: `Jump to file: ${files[0]}` }));
             expect(screen.getByRole('dialog', { name: 'Jump to changed file' })).toBeTruthy();
         });
 
-        it('keeps a passive path when the admin setting is explicitly off', () => {
-            setDiffFilePicker(false);
-            const onNavigateToFile = vi.fn();
-            render(<FileDiffPanel workspaceId="ws1" filePath={files[0]} source={makeCommitSource({ files })} onNavigateToFile={onNavigateToFile} />);
-            expect(screen.getByTestId('file-diff-path').tagName).toBe('SPAN');
-            fireEvent.click(screen.getByTestId('file-diff-path').querySelector('strong')!);
-            expect(screen.queryByRole('dialog', { name: 'Jump to changed file' })).toBeNull();
-            expect(onNavigateToFile).not.toHaveBeenCalled();
-        });
-
         it('jumps to the selected file first hunk without opening a panel tab', () => {
-            setDiffFilePicker(true);
             const onNavigateToFile = vi.fn();
             const source = makeCommitSource({ files });
             render(
@@ -1203,7 +1187,6 @@ describe('FileDiffPanel', () => {
         });
 
         it.each(['no callback', 'single file', 'empty list'])('keeps a noninteractive path for %s', fallback => {
-            setDiffFilePicker(true);
             const onNavigateToFile = vi.fn();
             render(<FileDiffPanel workspaceId="ws1" filePath={files[0]}
                 source={makeCommitSource({ files: fallback === 'single file' ? files.slice(0, 1) : fallback === 'empty list' ? [] : files })}
@@ -1215,7 +1198,6 @@ describe('FileDiffPanel', () => {
         });
 
         it.each(['ctrlKey', 'metaKey'])('preserves %s+click to open a file tab without opening the picker', key => {
-            setDiffFilePicker(true);
             const onNavigateToFile = vi.fn();
             render(
                 <UnifiedPanelHostProvider host={{ workspaceId: 'ws-scope', chatId: 'chat-1' }}>
@@ -1231,7 +1213,6 @@ describe('FileDiffPanel', () => {
         });
 
         it.each(['workspace', 'source'])('discards fetched paths and closes the picker on %s switch', async kind => {
-            setDiffFilePicker(true);
             const onNavigateToFile = vi.fn();
             const oldSource = makeCommitSource({ fetchFileList: vi.fn().mockResolvedValue(files) });
             let resolveFiles!: (paths: string[]) => void;
@@ -1255,7 +1236,6 @@ describe('FileDiffPanel', () => {
         });
 
         it('closes the picker and marks the new current file after host navigation', () => {
-            setDiffFilePicker(true);
             const source = makeCommitSource({ files });
             const onNavigateToFile = vi.fn();
             const view = render(<FileDiffPanel workspaceId="ws1" filePath={files[0]} source={source} onNavigateToFile={onNavigateToFile} />);
@@ -1271,7 +1251,6 @@ describe('FileDiffPanel', () => {
         });
 
         it('ignores a file-list response from a previous workspace arriving after the current one', async () => {
-            setDiffFilePicker(true);
             let resolveOld!: (paths: string[]) => void;
             const oldSource = makeCommitSource({ fetchFileList: vi.fn().mockReturnValue(new Promise<string[]>(resolve => { resolveOld = resolve; })) });
             const nextSource = makeCommitSource({ fetchFileList: vi.fn().mockResolvedValue([files[0], 'src/current.ts']) });
