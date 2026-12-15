@@ -168,7 +168,7 @@ describe('WhatsAppBridge', () => {
         try {
             const pending = lastBot().opts.onMessage({ senderJid: 'group@g.us', messageId: 'new', text: '[global] Start' });
             (lastBot() as any).getMirrorAccountKey.mockReturnValue('account-two');
-            finish(new Response(JSON.stringify({ id: 'late-global' })));
+            finish(new Response(JSON.stringify({ chat: { id: 'late-global' } })));
             await pending;
             expect((bridge as any).store.getGlobalSession('group@g.us')).toBeNull();
             expect(fetchSpy).toHaveBeenCalledOnce();
@@ -649,16 +649,14 @@ describe('WhatsAppBridge', () => {
         const bridge = new WhatsAppBridge(opts);
         try {
             await bridge.start();
-            fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ id: 'fresh-global' })));
+            fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify({ chat: { id: 'fresh-global' } })));
             await lastBot().opts.onMessage({
                 senderJid: 'group@g.us', messageId: 'fresh-inbound',
                 text: '[global] Fresh setup', quotedMessageId: 'old-quote',
             });
             expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
-                'http://localhost:4000/api/queue',
-                expect.objectContaining({ body: JSON.stringify({
-                    type: 'chat', payload: { workspaceId: 'ws-global', prompt: 'Fresh setup', mode: 'ask' },
-                }) }),
+                'http://localhost:4000/rpc/coc.v1.ChatService/CreateChat',
+                expect.objectContaining({ body: JSON.stringify({ text: 'Fresh setup', mode: 'CHAT_MODE_ASK' }) }),
             );
             for (let restart = 0; restart < 2; restart++) {
                 await bridge.stop();
@@ -1056,7 +1054,7 @@ describe('WhatsAppBridge', () => {
                 await retired.opts.onMessage({ senderJid: 'group@g.us', text: 'stale callback', messageId: 'stale' });
                 retired.opts.onStatusChange('connected');
                 expect(fetchSpy).toHaveBeenCalledOnce();
-                fetchSpy.mockResolvedValue(new Response(JSON.stringify({ id: 'fresh-process' })));
+                fetchSpy.mockResolvedValue(new Response(JSON.stringify({ chat: { id: 'fresh-process' } })));
                 await lastBot().opts.onMessage({ senderJid: 'group@g.us', text: 'fresh', messageId: 'fresh' });
                 expect((bridge as any).store.getGlobalSession('group@g.us').processId).toBe('fresh-process');
             } finally {
@@ -1091,9 +1089,9 @@ describe('WhatsAppBridge', () => {
         });
 
         it.each([
-            new Response(JSON.stringify({ id: 'error-process' }), { status: 503 }),
+            new Response(JSON.stringify({ chat: { id: 'error-process' } }), { status: 503 }),
             new Response('{}'),
-            new Response(JSON.stringify({ id: '' })),
+            new Response(JSON.stringify({ chat: { id: '' } })),
         ])('contains failed queue admission without persisting an invalid session', async response => {
             const bridge = new WhatsAppBridge(opts);
             await bridge.start();
@@ -1133,7 +1131,7 @@ describe('WhatsAppBridge', () => {
             await bridge.start();
 
             const fetchSpy = spyFetch()
-                .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'proc-global-001' })));
+                .mockResolvedValueOnce(new Response(JSON.stringify({ chat: { id: 'proc-global-001' } })));
 
             await lastBot().opts.onMessage({
                 senderJid: 'group@g.us',
@@ -1142,13 +1140,10 @@ describe('WhatsAppBridge', () => {
             });
 
             expect(fetchSpy).toHaveBeenCalledWith(
-                'http://localhost:4000/api/queue',
+                'http://localhost:4000/rpc/coc.v1.ChatService/CreateChat',
                 expect.objectContaining({
                     method: 'POST',
-                    body: JSON.stringify({
-                        type: 'chat',
-                        payload: { workspaceId: 'ws-global', prompt: 'What is the status?', mode: 'ask' },
-                    }),
+                    body: JSON.stringify({ text: 'What is the status?', mode: 'CHAT_MODE_ASK' }),
                 }),
             );
 
@@ -1204,7 +1199,7 @@ describe('WhatsAppBridge', () => {
             await bridge.start();
 
             const fetchSpy = spyFetch()
-                .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'proc-fallback' })));
+                .mockResolvedValueOnce(new Response(JSON.stringify({ chat: { id: 'proc-fallback' } })));
 
             await lastBot().opts.onMessage({
                 senderJid: 'group@g.us',
@@ -1215,7 +1210,7 @@ describe('WhatsAppBridge', () => {
 
             // Should create a new chat (global session) since quoted message not found
             expect(fetchSpy).toHaveBeenCalledWith(
-                'http://localhost:4000/api/queue',
+                'http://localhost:4000/rpc/coc.v1.ChatService/CreateChat',
                 expect.objectContaining({ method: 'POST' }),
             );
 
@@ -1269,7 +1264,7 @@ describe('WhatsAppBridge', () => {
             await bridge.start();
 
             const fetchSpy = spyFetch()
-                .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'proc-global-new' })));
+                .mockResolvedValueOnce(new Response(JSON.stringify({ chat: { id: 'proc-global-new' } })));
 
             await lastBot().opts.onMessage({
                 senderJid: 'group@g.us',
@@ -1279,13 +1274,10 @@ describe('WhatsAppBridge', () => {
 
             // Should create a new chat via queue with the stripped text
             expect(fetchSpy).toHaveBeenCalledWith(
-                'http://localhost:4000/api/queue',
+                'http://localhost:4000/rpc/coc.v1.ChatService/CreateChat',
                 expect.objectContaining({
                     method: 'POST',
-                    body: JSON.stringify({
-                        type: 'chat',
-                        payload: { workspaceId: 'ws-global', prompt: 'Start a new task', mode: 'ask' },
-                    }),
+                    body: JSON.stringify({ text: 'Start a new task', mode: 'CHAT_MODE_ASK' }),
                 }),
             );
 

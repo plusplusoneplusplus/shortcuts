@@ -25,6 +25,7 @@ import { TeamsCommandExecutor, type ProcessInfo } from './teams-command-executor
 import type { TeamsConfigPatch } from '../server/messaging-config';
 import { isIc3DirectMessageRegion } from '@plusplusoneplusplus/coc-connector/teams';
 import { agentChatReads } from './agent-chat-reads';
+import { CREATE_CHAT_HEADERS, CREATE_CHAT_PATH, chatIdOf, createChatBody } from './agent-chat-create';
 import { listAgentWorkspaces } from '../proxy/agent-workspace-list';
 
 export interface TeamsBridgeOptions {
@@ -1123,15 +1124,13 @@ export class TeamsBridge {
         const workspaceId = preferredWorkspaceId ?? 'ws-global';
         console.log(`[teams-bridge] Creating new chat: agent=${agentId}, workspace=${workspaceId}`);
 
-        const res = await this.fetchFromAgent(agentId, '/api/queue', {
+        const res = await this.fetchFromAgent(agentId, CREATE_CHAT_PATH, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                type: 'chat',
-                payload: { workspaceId, prompt: text, mode: 'ask' },
-            }),
+            headers: CREATE_CHAT_HEADERS,
+            body: createChatBody(text, workspaceId),
         });
-        const { id: processId } = await res.json() as { id: string };
+        if (!res.ok) throw new Error(`Global session creation failed: ${res.status}`);
+        const processId = chatIdOf(await res.json());
         this.store.setGlobalSession(senderId, processId, agentId);
         return { processId, agentId };
     }
