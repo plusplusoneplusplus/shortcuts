@@ -1,54 +1,39 @@
 /**
- * The shape `previewWorkspaceFile` hands back, and how to preserve its file type.
- *
- * Lives apart from `useSourceCanvasContent` because it describes the transport,
- * not the hook: the server may answer with whole `content` or with a `lines`
- * array, and every field is best-effort, so the hook shouldn't have to carry
- * that shape around.
+ * How a FileService preview (`GetFile` with `view: PREVIEW`) becomes the shared
+ * viewer's blob, keeping its file type.
  */
+import { PreviewKind, type FilePreview } from '@plusplusoneplusplus/coc-api';
 import type { FileBlob } from '../../../shared/file-viewer/types';
 
-/** What `previewWorkspaceFile` may hand back — every field is best-effort. */
-export interface PreviewResponse {
-    type?: unknown;
-    mimeType?: unknown;
-    content?: unknown;
-    lines?: unknown;
-    language?: unknown;
-    /** Absolute path the server settled on (a repo-group ref is sent relative). */
-    path?: unknown;
-    /** Member workspace that actually owns the file, for repo attribution. */
-    resolvedWorkspaceId?: unknown;
+/** Bytes as base64, in chunks so large images don't overflow the argument list. */
+export function base64Of(bytes: Uint8Array): string {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(binary);
 }
 
 /** Adapt text/image previews to the shared viewer's blob contract. */
-export function toFileBlob(res: PreviewResponse): FileBlob {
-    if (res.type === 'image-too-large') {
+export function toFileBlob(res: FilePreview): FileBlob {
+    if (res.kind === PreviewKind.IMAGE_TOO_LARGE) {
         throw new Error('Image too large to preview (max 2 MB).');
     }
-    if (res.type === 'image') {
-        if (typeof res.content !== 'string' || typeof res.mimeType !== 'string' || !res.mimeType.startsWith('image/')) {
+    if (res.kind === PreviewKind.IMAGE) {
+        if (res.data.length === 0 || !res.mimeType.startsWith('image/')) {
             throw new Error('Invalid image preview');
         }
-        return { content: res.content, encoding: 'base64', mimeType: res.mimeType };
+        return { content: base64Of(res.data), encoding: 'base64', mimeType: res.mimeType };
     }
     return {
         content: extractContent(res),
         encoding: 'utf-8',
         mimeType: 'text/plain',
-        language: typeof res.language === 'string' ? res.language : '',
+        language: res.language,
     };
 }
 
-/** Reconstruct full text from a `previewWorkspaceFile` response. */
-export function extractContent(res: PreviewResponse): string {
-    if (typeof res.content === 'string') {
-        return res.content;
-    }
-    if (Array.isArray(res.lines)) {
-        return (res.lines as unknown[])
-            .map((line) => (typeof line === 'string' ? line : ''))
-            .join('\n');
-    }
-    return '';
+/** The full text of a preview: its whole content when read with lines 0, else its lines. */
+export function extractContent(res: FilePreview): string {
+    return res.content ?? res.lines.join('\n');
 }

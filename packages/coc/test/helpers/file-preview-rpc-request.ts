@@ -1,14 +1,32 @@
 /**
  * Runs a request written against the old `/api/workspaces/:ws/files/preview`
  * JSON wire (previews and `resolve=true`) and `/files/html/resolve` through
- * FileService PreviewFile / ResolveFile on the same server, via coc-api's
- * facade, and answers in that wire's shape: the HTTP status the route used to
+ * FileService.GetFile with a view on the same server, and answers in that
+ * wire's shape: the HTTP status the route used to
  * send and its JSON body. Downloads (`download=true` without `resolve`) are
  * `GET /api/raw` bytes: `rawDownloadUrl` rewrites those URLs.
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { FileService, createCocClient, createCocTransport, createFilePreviewFacade } from '@plusplusoneplusplus/coc-api';
+import { FileService, FileView, PreviewKind, RootKind, createCocClient, createCocTransport, type FilePreview } from '@plusplusoneplusplus/coc-api';
+
+/** A FilePreview in the old preview JSON shape. */
+function previewJson(p: FilePreview) {
+    const base = { path: p.path, resolvedWorkspaceId: p.resolvedRepoId };
+    switch (p.kind) {
+        case PreviewKind.DIRECTORY:
+            return { type: 'directory', ...base, dirName: p.name, entries: p.entries.map(e => ({ name: e.name, isDirectory: e.isDir })), totalEntries: p.totalEntries, truncated: p.truncated };
+        case PreviewKind.IMAGE:
+            return { type: 'image', ...base, fileName: p.name, mimeType: p.mimeType, content: Buffer.from(p.data).toString('base64'), size: Number(p.size) };
+        case PreviewKind.IMAGE_TOO_LARGE:
+            return { type: 'image-too-large', ...base, fileName: p.name, size: Number(p.size) };
+        default:
+            return {
+                type: 'file', ...base, fileName: p.name, lines: p.lines, totalLines: p.totalLines, truncated: p.truncated,
+                language: p.language, mtime: p.mtimeMs, ...(p.content !== undefined ? { content: p.content } : {}),
+            };
+    }
+}
 
 export interface FilePreviewWireResponse {
     status: number;
@@ -54,13 +72,18 @@ export async function filePreviewRequest(url: string): Promise<FilePreviewWireRe
     const ws = decodeURIComponent(m[1]);
     const filePath = parsed.searchParams.get('path') ?? '';
     if (!filePath) {return json(400, { error: 'Missing required query parameter: path' });}
-    const files = createFilePreviewFacade(createCocClient(FileService, createCocTransport({ baseUrl: parsed.origin })));
+    const files = createCocClient(FileService, createCocTransport({ baseUrl: parsed.origin }));
+    const view = async (v: FileView, lines?: number) =>
+        (await files.getFile({ root: { kind: RootKind.REPO, id: ws }, path: filePath, view: v, lines })).preview!;
     try {
-        if (m[2] === 'html/resolve') {return json(200, await files.resolveWorkspaceHtml(ws, filePath));}
-        if (parsed.searchParams.get('resolve') === 'true') {return json(200, await files.resolveWorkspaceFile(ws, filePath));}
+        if (m[2] === 'html/resolve') {return json(200, { path: (await view(FileView.HTML)).path });}
+        if (parsed.searchParams.get('resolve') === 'true') {
+            const r = await view(FileView.STAT);
+            return json(200, { type: r.kind === PreviewKind.DIRECTORY ? 'directory' : 'file', path: r.path, resolvedWorkspaceId: r.resolvedRepoId, fileName: r.name, size: Number(r.size) });
+        }
         const lines = parsed.searchParams.get('lines');
         const parsedLines = lines === null || lines === '' ? undefined : Number.parseInt(lines, 10);
-        return json(200, await files.previewWorkspaceFile(ws, filePath, { lines: Number.isNaN(parsedLines) ? undefined : parsedLines }));
+        return json(200, previewJson(await view(FileView.PREVIEW, Number.isNaN(parsedLines) ? undefined : parsedLines)));
     } catch (err) {
         if (err instanceof ConnectError) {return json(STATUS[err.code] ?? 500, { error: err.rawMessage });}
         throw err;

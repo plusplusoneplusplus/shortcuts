@@ -35,7 +35,7 @@ import {
     getSourceCanvasWorkspaceRelativePath,
 } from './resolve';
 import type { SourceCanvasFileRef } from './types';
-import { filePreviews } from '../../../api/filePreviews';
+import { fetchFilePreview } from '../../../shared/file-viewer/fetchFilePreview';
 
 export type SourceCanvasTreeStatus = 'loading' | 'success' | 'error';
 
@@ -166,16 +166,15 @@ export function useSourceCanvasTree(
                 // stat each candidate. Resolve ownership there, then route the
                 // root and every lazy child request through the owning member.
                 if (resolvedWorkspaceId.startsWith('group-') && !isAbsolutePath(resolvedPath)) {
-                    const preview = await filePreviews(getClient(resolvedWorkspaceId))
-                        .previewWorkspaceFile(resolvedWorkspaceId, resolvedPath);
+                    const preview = await fetchFilePreview(getClient(resolvedWorkspaceId), resolvedWorkspaceId, resolvedPath);
                     if (gen !== genRef.current) {
                         return;
                     }
-                    if (typeof preview.path !== 'string' || typeof preview.resolvedWorkspaceId !== 'string') {
+                    if (!preview.path || !preview.resolvedRepoId) {
                         throw new Error('Preview did not identify the owning workspace');
                     }
                     resolvedPath = preview.path;
-                    resolvedWorkspaceId = preview.resolvedWorkspaceId;
+                    resolvedWorkspaceId = preview.resolvedRepoId;
                 }
 
                 // `explorer.tree` is repo-relative; convert the server-resolved
