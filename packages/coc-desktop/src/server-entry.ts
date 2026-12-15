@@ -42,7 +42,7 @@ type CreateExecutionServer = (options: {
 type CreateProcessStore = (dataDir: string, backend?: 'file' | 'sqlite') => unknown;
 type LoadConfigFile = () => { store?: { backend?: 'file' | 'sqlite' }; logging?: unknown } | undefined;
 // Shared logger wiring from the coc package. Feeds the in-process ring buffer
-// behind `/api/logs/stream` and writes `<logDir>/*.ndjson`, so the in-app Logs
+// behind AdminService.WatchLogs and writes `<logDir>/*.ndjson`, so the in-app Logs
 // viewer works even when the desktop starts its OWN forked server (i.e. is not
 // attached to an external `coc serve`).
 type SetupServerLogging = (opts: {
