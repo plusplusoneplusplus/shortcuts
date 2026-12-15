@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
+import { recordDoc, type RecordFields } from '../../../helpers/canvas-rpc';
 
 vi.mock('../../../../src/react/features/repo-detail/explorer/MonacoFileEditor', () => ({
     MonacoFileEditor: ({ language, value }: { language: string; value: string }) => (
@@ -17,16 +17,17 @@ import { canvasKind } from '../../../../src/react/features/canvas/canvas-panel-m
 import { HTML_ARTIFACT_CSP, withArtifactCsp } from '../../../../src/react/features/canvas/HtmlArtifactView';
 import { imageArtifactSrc } from '../../../../src/react/features/canvas/ImageArtifactView';
 
-function record(overrides: Partial<Canvas>): Canvas {
+function record(overrides: Partial<RecordFields>): RecordFields & { workspaceId: string; content: string } {
     return {
         id: 'page-1', workspaceId: 'ws', title: 'Page', type: 'html', content: '',
         revision: 1, lastEditor: 'ai', createdAt: '', updatedAt: '', ...overrides,
     };
 }
 
-function body(canvas: Canvas, mode: 'preview' | 'edit' = 'preview') {
+function body(fields: ReturnType<typeof record>, mode: 'preview' | 'edit' = 'preview') {
+    const canvas = recordDoc(fields);
     return <CanvasBodyRenderer
-        workspaceId={canvas.workspaceId} canvasId={canvas.id} canvas={canvas} kind={canvasKind(canvas, canvas.content)}
+        workspaceId={fields.workspaceId} canvasId={fields.id} canvas={canvas} kind={canvasKind(canvas, canvas.content)}
         loading={false} loadError={null} viewingVersion={null} viewingRevision={1}
         displayedContent={canvas.content} draft={canvas.content} mode={mode}
         onDraftChange={() => {}} onCanvasSaved={() => {}} onSelectionChange={() => {}}

@@ -8,20 +8,20 @@
  * record whose content is too large to be worth holding is not kept at all.
  */
 
-import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
+import { canvasIdOf, type CanvasDoc } from './canvasRecords';
 
 export const CANVAS_CACHE_MAX_ENTRIES = 30;
 /** Content length (characters) past which a record is not cached; base64 images reach this first. */
 export const CANVAS_CACHE_MAX_CONTENT = 4 * 1024 * 1024;
 
-const entries = new Map<string, Canvas>();
+const entries = new Map<string, CanvasDoc>();
 
 function keyOf(workspaceId: string, canvasId: string): string {
     return `${workspaceId}\u0000${canvasId}`;
 }
 
 /** The last copy of a record this page loaded or saved, or null. */
-export function readCachedCanvas(workspaceId: string, canvasId: string): Canvas | null {
+export function readCachedCanvas(workspaceId: string, canvasId: string): CanvasDoc | null {
     const key = keyOf(workspaceId, canvasId);
     const hit = entries.get(key);
     if (!hit) return null;
@@ -32,8 +32,8 @@ export function readCachedCanvas(workspaceId: string, canvasId: string): Canvas 
 }
 
 /** Remember a record as the server last returned or accepted it. */
-export function rememberCanvas(workspaceId: string, canvas: Canvas): void {
-    const key = keyOf(workspaceId, canvas.id);
+export function rememberCanvas(workspaceId: string, canvas: CanvasDoc): void {
+    const key = keyOf(workspaceId, canvasIdOf(canvas));
     entries.delete(key);
     if (typeof canvas.content !== 'string' || canvas.content.length > CANVAS_CACHE_MAX_CONTENT) return;
     entries.set(key, canvas);
