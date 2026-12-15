@@ -206,6 +206,12 @@ export interface ExecutorRuntimeCapabilities {
      * still names the outgoing provider until the target reports a session.
      */
     readonly inFlightTurns?: Map<string, InFlightTurn>;
+    /**
+     * A running turn's reply is done and only background tasks keep it open.
+     * The queue bridge steers messages already queued for the chat into it,
+     * since the agent is idle and could otherwise wait hours for the tasks.
+     */
+    readonly onAgentIdle?: (processId: string) => void;
 }
 
 // ============================================================================
@@ -239,6 +245,7 @@ export type ChatExecutorRuntime = Pick<
     | 'resolveAiServiceForProvider'
     | 'getAskUserQuestionRelay'
     | 'inFlightTurns'
+    | 'onAgentIdle'
 >;
 
 /** Capabilities visible to {@link ProcessLifecycleRunner}. */

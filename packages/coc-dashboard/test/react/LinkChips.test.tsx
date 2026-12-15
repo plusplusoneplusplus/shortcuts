@@ -64,8 +64,18 @@ afterEach(() => {
 });
 
 describe('useLinkChips', () => {
-    it('marks a resolved chat link and shows its stage card on hover', async () => {
+    it('shows a stopped chat as Stopped, not resolved', async () => {
         mock.processGet.mockResolvedValue({ process: { status: 'cancelled', lastEventAt: new Date().toISOString(), metadata: { workspaceId: 'ws-1' } } });
+        mock.bindings.mockResolvedValue({ bindings: {} });
+        render(<Host html={'<p><a href="#repos/ws-1/chats/t1">Fix toggle</a></p>'} />);
+        const link = screen.getByText('Fix toggle').closest('a')!;
+        await waitFor(() => expect(link.dataset.linkChipState).toBe('stopped'));
+        expect(link.classList.contains('coc-link-chip-resolved')).toBe(false);
+    });
+
+    it('marks a resolved chat link and shows its stage card on hover', async () => {
+        const at = new Date().toISOString();
+        mock.processGet.mockResolvedValue({ process: { status: 'cancelled', lastEventAt: new Date(Date.now() - 60_000).toISOString(), metadata: { workspaceId: 'ws-1', threadResolution: { resolved: true, at } } } });
         mock.bindings.mockResolvedValue({ bindings: {} });
         render(<Host html={'<p><a href="#repos/ws-1/chats/t1">Fix toggle</a></p>'} />);
         const link = screen.getByText('Fix toggle').closest('a')!;

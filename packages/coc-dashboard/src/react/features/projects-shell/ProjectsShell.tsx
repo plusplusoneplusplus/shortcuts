@@ -36,7 +36,7 @@ import { InboxView, useInbox } from './InboxView';
 import { MessagesView, useMessagesUnread } from '../messages/MessagesView';
 import { ScheduledView, type ScheduleTarget } from './ScheduledView';
 import { SearchView } from './SearchView';
-import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
+import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, projectSources, unreachableServers, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats } from './useProjectChats';
 import { mergeProjectStatuses, type ProjectStatus } from './projectStatus';
 import { ProjectPinsContext } from './ThreadList';
@@ -128,10 +128,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { projectSections, repos: singleRepos, archived: archivedProjects } = useMemo(() => splitProjects(sections), [sections]);
     const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl })), [projectSections]);
     const allProjects = useMemo(() => sections.flatMap(s => s.projects), [sections]);
-    const localSources = useMemo<ArtifactSource[]>(() => [
-        GLOBAL_ARTIFACT_SOURCE,
-        ...allProjects.filter(p => !p.baseUrl).map(p => ({ workspaceId: p.workspaceId, selectionId: p.selectionId, name: p.name })),
-    ], [allProjects]);
+    // What the Artifacts and Scheduled pages read: this machine's global chats,
+    // its projects and repos, and those on connected servers that answer.
+    const pageSources = useMemo<ArtifactSource[]>(() => [GLOBAL_ARTIFACT_SOURCE, ...projectSources(allProjects)], [allProjects]);
+    // Connected servers those pages name as unreadable without trying: offline ones and ones whose project list failed.
+    const unreachable = useMemo(() => unreachableServers(allProjects, sections.filter(s => s.remote && s.error).map(s => s.label)),
+        [allProjects, sections]);
     // Where "New schedule" can add one: local, not archived projects and repos (the ones the Scheduled page lists).
     const scheduleTargets = useMemo<ScheduleTarget[]>(() => allProjects.filter(p => !p.baseUrl && !p.archived)
         .map(p => ({ workspaceId: p.workspaceId, name: p.name, kind: p.kind })), [allProjects]);
@@ -262,11 +264,11 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'messages') {
         main = <MessagesView chatId={route.chatId} isMobile={isMobile} />;
     } else if (route.kind === 'artifacts') {
-        main = <ArtifactsView sources={localSources} open={route.open ?? null} />;
+        main = <ArtifactsView sources={pageSources} unreachable={unreachable} open={route.open ?? null} />;
     } else if (route.kind === 'search') {
         main = <SearchView />;
     } else if (route.kind === 'scheduled') {
-        main = <ScheduledView sources={localSources} targets={scheduleTargets} />;
+        main = <ScheduledView sources={pageSources} unreachable={unreachable} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
         main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
     } else if (route.kind === 'chat-reference') {

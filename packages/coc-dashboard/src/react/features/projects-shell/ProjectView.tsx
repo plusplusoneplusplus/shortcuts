@@ -23,7 +23,7 @@ import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { moveChat, setChatArchived, setChatResolved } from '../../api/chatUpdates';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
+import { isResidualTasksStatus, LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxPullRequestState, SandboxState, SandboxThreadState, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { isoTime } from '../../utils/protoTime';
 import { getRepoGroup, updateProjectThreads, type ProjectModels, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
@@ -333,8 +333,8 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
 
 
 /** A sandbox link's state as a thread state. */
-export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState'>): ShellChat['state'] {
-    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingQuestions, chat.openDecisions);
+export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState' | 'liveStatus'>): ShellChat['state'] {
+    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingQuestions, chat.openDecisions, chat.liveStatus);
     if (chat.state === SandboxThreadState.PREPARING) return 'queued';
     if (chat.state === SandboxThreadState.FAILED || chat.state === SandboxThreadState.UNCERTAIN) return 'failed';
     // Nothing runs in a closed or deleted sandbox.
@@ -355,10 +355,15 @@ function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
     });
 }
 
-/** A chat's state from a sandbox listing: its status, or Needs you while it waits on a question. */
-export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number): ShellChat['state'] {
+/**
+ * A chat's state from a sandbox listing: its status, Needs you while it waits
+ * on a question or decision, or Still running when its reply is done but
+ * background work it started still runs.
+ */
+export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string): ShellChat['state'] {
     if ((openDecisionCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
     if ((status === 'running' || status === 'cancelling') && (pendingAskUserCount ?? 0) > 0) return 'needs-you';
+    if (status === 'running' && isResidualTasksStatus(liveStatus)) return 'residual';
     switch (status) {
         case 'queued': return 'queued';
         case 'failed': return 'failed';
@@ -394,7 +399,7 @@ export function sandboxChildThreads(link: SandboxThread, project?: ShellProject 
             processId: c.chatId,
             title,
             subtitle: threadStatusLine(c),
-            state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions),
+            state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus),
             activityAt: isoTime(c.activityAt) ?? isoTime(link.updatedAt),
             ...(resolvedAt ? { resolution: { resolved: true, at: resolvedAt } } : {}),
             ...(artifacts.length ? { artifacts } : {}),

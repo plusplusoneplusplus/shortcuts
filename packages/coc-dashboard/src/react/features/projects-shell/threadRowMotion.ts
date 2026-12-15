@@ -47,7 +47,9 @@ const STAGE_RGB: Record<ThreadStage, string> = {
     failed: '220,38,38',
     waiting: '194,65,12',
     working: '91,75,219',
+    residual: '91,75,219',
     idle: '163,163,163',
+    stopped: '163,163,163',
     resolved: '163,163,163',
 };
 

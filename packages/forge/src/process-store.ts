@@ -210,6 +210,8 @@ export interface ProcessOutputEvent {
     backgroundTotalActive?: number;
     /** Whether the session is waiting for background tasks to drain (for 'background-tasks' events). */
     backgroundWaitingForDrain?: boolean;
+    /** The agent's reply is done and only background tasks remain (for 'background-tasks' events). */
+    backgroundAgentIdle?: boolean;
     /** The pending message that was added (for 'pending-message-added' events). */
     pendingMessage?: { id: string; content: string; mode?: string; createdAt: string; images?: string[] };
     /** Note file edit event data (for 'note-file-edit' events). */
