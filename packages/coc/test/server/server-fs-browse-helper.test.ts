@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { createRouter } from '../../src/server/shared/router';
-import { registerApiFsRoutes } from '../../src/server/routes/api-fs-routes';
+import { registerBrowseHelperRoute } from '../../src/server/workspaces/server-fs';
 import type { Route } from '../../src/server/types';
 
 let server: http.Server;
@@ -18,7 +18,7 @@ let tmpDir: string;
 
 function makeServer(): http.Server {
     const routes: Route[] = [];
-    registerApiFsRoutes(routes);
+    registerBrowseHelperRoute(routes);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -78,10 +78,11 @@ describe('GET /api/fs/browse-helper', () => {
         expect(html).toContain("'browse-error'");
     });
 
-    it('fetches /api/fs/browse same-origin in the script', async () => {
+    it('lists the folder over FileService.ListFiles same-origin in the script', async () => {
         const res = await fetch(`${baseUrl}/api/fs/browse-helper?path=${encodeURIComponent(tmpDir)}`);
         const html = await res.text();
-        expect(html).toContain('/api/fs/browse?path=');
+        expect(html).toContain('/rpc/coc.v1.FileService/ListFiles');
+        expect(html).toContain('ROOT_KIND_SERVER');
     });
 
     it('defaults path to ~ when not provided', async () => {

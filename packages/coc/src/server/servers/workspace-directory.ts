@@ -11,14 +11,15 @@ import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remot
  *
  * Remote repos are addressed by the dashboard's clone key
  * `remote:<serverId>:<workspaceId>` and fetched from each remote's own
- * `/api/workspaces` (and `/api/repo-groups/:id` for group members) at its
- * effective base URL — the same REST surface the SPA's remote workspace
+ * ProjectService.ListRepos (and `/api/repo-groups/:id` for group members) at
+ * its effective base URL — the same surface the SPA's remote workspace
  * aggregation reads. Each remote gets a short per-request timeout; an
  * unreachable server never fails the listing and reports its last-known repos
  * (cached in memory) flagged `online: false`.
  *
  * Starting a chat on a remote uses that remote's normal ChatService.CreateChat (`task`) (or
- * `POST /api/ralph-launch`) with no local fallback.
+ * ChatService.StartRalph `launch`) with no local fallback. Remotes must run a
+ * CoC with these RPCs: the old REST fallbacks are gone.
  *
  * Output is deliberately minimal: names, IDs, server display name/kind and
  * reachability. No paths, URLs, hosts, tunnel IDs or credentials.
@@ -77,7 +78,7 @@ export interface WorkspaceDirectoryListing {
 
 export interface RemoteChatRequest {
     serverId: string;
-    /** `queue` → ChatService.CreateChat (`task`); `ralph` → `POST /api/ralph-launch`. */
+    /** `queue` → ChatService.CreateChat (`task`); `ralph` → ChatService.StartRalph (`launch`). */
     kind: 'queue' | 'ralph';
     body: Record<string, unknown>;
     resultOrigin?: import('../delegation/remote-delegation-return').RemoteResultOrigin;
@@ -260,11 +261,6 @@ class RemoteRejectedError extends Error {
     constructor(message: string, readonly status: number, readonly connectCode?: string) { super(message); }
 }
 
-/** A 404 from a server that predates the RPC (no Connect error body): safe to use the old REST route instead. */
-function isMissingRpc(err: unknown): boolean {
-    return err instanceof RemoteRejectedError && err.status === 404 && !err.connectCode;
-}
-
 /** HTTP status of a Connect error code the remote sent on purpose (not a transport failure). */
 const RPC_HTTP_STATUS: Partial<Record<Code, number>> = {
     [Code.InvalidArgument]: 400, [Code.Unauthenticated]: 401, [Code.PermissionDenied]: 403, [Code.NotFound]: 404,
@@ -300,19 +296,12 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
     const startTimeoutMs = options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS;
     const lastKnown = options.lastKnownCache ?? getSharedLastKnownCache();
 
-    /**
-     * A remote repo's git summary over ProjectService.ListRepos (`git`), in the
-     * old git-info shape; servers from before that answer without `git`, so
-     * fall back to their git-info route.
-     */
+    /** A remote repo's git summary over ProjectService.ListRepos (`git`), in the old git-info shape. */
     async function readRemoteGitInfo(baseUrl: string, workspaceId: string, signal: AbortSignal): Promise<any> {
         const listed = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/ListRepos`, listTimeoutMs, { method: 'POST', body: { ids: [workspaceId], git: true } }, signal);
         const repo = Array.isArray(listed?.repos) ? listed.repos.find((r: { id?: string }) => r?.id === workspaceId) : undefined;
         const git = repo?.git;
-        if (!git || typeof git !== 'object') {
-            return requestJson(`${baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/git-info`, listTimeoutMs, undefined, signal);
-        }
-        if (git.error === true) {return undefined;}
+        if (!git || typeof git !== 'object' || git.error === true) {return undefined;}
         return {
             isGitRepo: git.isGitRepo === true,
             dirty: git.dirty === true,
@@ -327,56 +316,29 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
     /**
      * A remote server's whole workspace list (repos, virtual and group rows) in
      * the old /api/workspaces row shape, over ProjectService.ListRepos `all`.
-     * Servers from before that either reject `all` or ignore it (rows then lack
-     * `copyPath`, which `all` always fills), so fall back to their REST list.
      */
     async function listRemoteWorkspaces(baseUrl: string, signal?: AbortSignal): Promise<RawWorkspace[]> {
-        try {
-            const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/ListRepos`, listTimeoutMs, { method: 'POST', body: { all: true } }, signal);
-            const repos: Array<RawWorkspace & { copyPath?: string }> = Array.isArray(body?.repos) ? body.repos : [];
-            if (repos.length === 0 || typeof repos[0]?.copyPath === 'string') {
-                // Connect JSON leaves out false fields; the REST rows always carried isGitRepo.
-                return repos.map(r => ({ ...r, isGitRepo: r.isGitRepo === true }));
-            }
-        } catch (err) {
-            signal?.throwIfAborted();
-            if (!(err instanceof RemoteRejectedError)) throw err;
-        }
-        const legacy = await requestJson(`${baseUrl}/api/workspaces`, listTimeoutMs, undefined, signal);
-        return Array.isArray(legacy?.workspaces) ? legacy.workspaces : Array.isArray(legacy) ? legacy : [];
+        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/ListRepos`, listTimeoutMs, { method: 'POST', body: { all: true } }, signal);
+        const repos: RawWorkspace[] = Array.isArray(body?.repos) ? body.repos : [];
+        // Connect JSON leaves out false fields; the REST rows always carried isGitRepo.
+        return repos.map(r => ({ ...r, isGitRepo: r.isGitRepo === true }));
     }
 
-    /**
-     * A remote server's provider statuses (only turned-on providers are listed
-     * as enabled), over ProviderService; servers older than it answer the
-     * `/api/agent-providers` route instead.
-     */
+    /** A remote server's provider statuses over ProviderService (only turned-on providers are listed, so all are enabled). */
     async function remoteProviderStatuses(baseUrl: string): Promise<Array<{ id: string; enabled?: boolean; available?: boolean }>> {
-        try {
-            const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProviderService/ListProviders`, listTimeoutMs, { method: 'POST', body: { statusOnly: true } });
-            return ((body?.providers ?? []) as Array<{ id: string; available?: boolean }>).map(p => ({ id: p.id, enabled: true, available: p.available === true }));
-        } catch (err) {
-            if (!(err instanceof RemoteRejectedError && err.status === 404)) throw err;
-            const body = await requestJson(`${baseUrl}/api/agent-providers`, listTimeoutMs);
-            return body?.providers ?? [];
-        }
+        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProviderService/ListProviders`, listTimeoutMs, { method: 'POST', body: { statusOnly: true } });
+        return ((body?.providers ?? []) as Array<{ id: string; available?: boolean }>).map(p => ({ id: p.id, enabled: true, available: p.available === true }));
     }
 
-    /** Whether a remote server can launch Ralph (ChatService.StartRalph capabilities; older servers: the capabilities route). */
+    /** Whether a remote server can launch Ralph (ChatService.StartRalph `capabilities`). */
     async function remoteRalphCapabilities(baseUrl: string): Promise<{ version?: number; grilling?: boolean } | undefined> {
-        try {
-            const body = await requestJson(`${baseUrl}/rpc/coc.v1.ChatService/StartRalph`, listTimeoutMs, { method: 'POST', body: { capabilities: {} } });
-            return { version: body?.capabilities?.version, grilling: body?.capabilities?.grilling === true };
-        } catch (err) {
-            if (!isMissingRpc(err)) throw err;
-            return requestJson(`${baseUrl}/api/ralph-launch/capabilities`, listTimeoutMs);
-        }
+        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ChatService/StartRalph`, listTimeoutMs, { method: 'POST', body: { capabilities: {} } });
+        return { version: body?.capabilities?.version, grilling: body?.capabilities?.grilling === true };
     }
 
     /**
      * Launch Ralph on a remote server from the old REST launch body, over
-     * ChatService.StartRalph; servers older than it (404) get the old
-     * /api/ralph-launch route. Answers the old REST result shape.
+     * ChatService.StartRalph `launch`. Answers the old REST result shape.
      */
     async function remoteRalphLaunch(baseUrl: string, body: Record<string, unknown>): Promise<any> {
         const config = (body.config && typeof body.config === 'object' ? body.config : {}) as Record<string, unknown>;
@@ -393,33 +355,18 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             folderPath: text(body.folderPath), workingDirectory: text(body.workingDirectory),
             ai, worktree: body.worktree && typeof body.worktree === 'object' ? body.worktree : undefined, title: text(body.title),
         };
-        let res: any;
-        try {
-            res = await requestJson(`${baseUrl}/rpc/coc.v1.ChatService/StartRalph`, startTimeoutMs, { method: 'POST', body: { launch: JSON.parse(JSON.stringify(launch)) } });
-        } catch (err) {
-            // Only a server without the RPC (plain 404) gets the old route: any
-            // Connect answer, 404 included, came from StartRalph itself.
-            if (!isMissingRpc(err)) throw err;
-            return requestJson(`${baseUrl}/api/ralph-launch`, startTimeoutMs, { method: 'POST', body });
-        }
+        const res = await requestJson(`${baseUrl}/rpc/coc.v1.ChatService/StartRalph`, startTimeoutMs, { method: 'POST', body: { launch: JSON.parse(JSON.stringify(launch)) } });
         return {
             processId: res?.chatId, sessionId: res?.sessionId,
             ...(res?.phase ? { phase: res.phase } : {}), ...(res?.repoId ? { workspaceId: res.repoId } : {}),
         };
     }
 
-    /** The model (and effort) a remote server runs one effort tier on, over ProviderService or, on older servers, the effort-tiers route. */
+    /** The model (and effort) a remote server runs one effort tier on, over ProviderService.GetEffortTiers. */
     async function remoteEffortTier(baseUrl: string, provider: string, tierKey: string): Promise<{ model?: unknown; reasoningEffort?: string } | undefined> {
-        try {
-            const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProviderService/GetEffortTiers`, listTimeoutMs, { method: 'POST', body: { provider } });
-            const tier = Object.prototype.hasOwnProperty.call(body?.tiers ?? {}, tierKey) ? body.tiers[tierKey] : undefined;
-            return tier ? { model: tier.model, ...(tier.effort ? { reasoningEffort: tier.effort } : {}) } : undefined;
-        } catch (err) {
-            if (!(err instanceof RemoteRejectedError && err.status === 404)) throw err;
-            const tiers = await requestJson(`${baseUrl}/api/agent-providers/${encodeURIComponent(provider)}/effort-tiers`, listTimeoutMs);
-            if (tiers?.provider !== provider || !Object.prototype.hasOwnProperty.call(tiers?.effortTiers ?? {}, tierKey)) return undefined;
-            return tiers.effortTiers[tierKey];
-        }
+        const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProviderService/GetEffortTiers`, listTimeoutMs, { method: 'POST', body: { provider } });
+        const tier = Object.prototype.hasOwnProperty.call(body?.tiers ?? {}, tierKey) ? body.tiers[tierKey] : undefined;
+        return tier ? { model: tier.model, ...(tier.effort ? { reasoningEffort: tier.effort } : {}) } : undefined;
     }
 
     async function requestJson(

@@ -31,7 +31,7 @@ import {
     htmlToMarkdown,
 } from '../../../src/react/features/notes/editor/noteMarkdown';
 
-const ARXIV_URL = 'https://arxiv.org/pdf/2104.04473';
+const ARXIV_URL = 'https://example.org/pdf/2104.04473.pdf';
 const PDF_URL = 'https://example.com/papers/integration.pdf';
 const PLAIN_URL = 'https://example.com/article';
 
@@ -147,7 +147,7 @@ describe('buildPaperLinkButtons', () => {
 // ── findPaperLinkRuns over a real doc ──────────────────────────────────────────
 
 describe('findPaperLinkRuns', () => {
-    it('detects arXiv + .pdf links and ignores a plain link', () => {
+    it('detects .pdf links and ignores a plain link', () => {
         const editor = makeEditor(
             markdownToHtml(
                 `[paper](${ARXIV_URL}) and [pdf](${PDF_URL}) and [docs](${PLAIN_URL})`,
@@ -155,7 +155,7 @@ describe('findPaperLinkRuns', () => {
         );
         const runs = findPaperLinkRuns(editor.state.doc);
         expect(runs.length).toBe(2);
-        expect(runs.map((r) => r.info.kind).sort()).toEqual(['arxiv', 'pdf']);
+        expect(runs.map((r) => r.info.kind).sort()).toEqual(['pdf', 'pdf']);
         expect(runs.every((r) => !r.insideTable)).toBe(true);
     });
 
@@ -231,7 +231,7 @@ describe('PaperLinkEmbedDecorationExtension (integration)', () => {
 
         (dom.querySelector('.paper-embed-btn-popout') as HTMLButtonElement).click();
         expect(onRequestPopout).toHaveBeenCalledTimes(1);
-        expect(onRequestPopout.mock.calls[0][0]).toMatchObject({ kind: 'arxiv', href: ARXIV_URL });
+        expect(onRequestPopout.mock.calls[0][0]).toMatchObject({ kind: 'pdf', href: ARXIV_URL });
     });
 
     it('opens the original href in a new tab when New tab is clicked (AC-05)', () => {

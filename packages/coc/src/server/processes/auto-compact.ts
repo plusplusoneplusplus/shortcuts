@@ -9,6 +9,8 @@
  * sessions; Claude Code's precomputed and idle compaction), so for them CoC
  * queues nothing: the threshold is handed to the provider instead
  * (`nativeCompactionOptions`), and the chat never pauses for compaction.
+ * Codex joins them when the experimental `codex.backgroundCompaction` setting
+ * turns on its `async_compaction` feature.
  *
  * State lives at `metadata.autoCompact` (see `ProcessAutoCompactState`). The
  * check runs only from the lifecycle runner after a completed response, never
@@ -28,6 +30,8 @@ import { processOperationAdmission } from './process-operation-admission';
 import { APIError } from '../errors';
 import type { ChatProvider } from '../tasks/task-types';
 import { readActiveProviderSession } from './active-provider-session';
+import * as path from 'path';
+import { CONFIG_FILE_NAME, resolveConfig } from '../../config';
 
 export type AutoCompactSkipReason =
     | 'not-found' | 'disabled' | 'paused' | 'no-response' | 'already-evaluated'
@@ -49,7 +53,24 @@ export function readAutoCompact(metadata: GenericProcessMetadata | undefined): P
 /** Providers that compact in the background themselves; CoC queues no compaction for them. */
 const NATIVE_BACKGROUND_COMPACTION: ReadonlySet<ChatProvider> = new Set(['copilot', 'claude']);
 
-export function compactsNatively(provider: ChatProvider): boolean {
+/** Server settings that change which providers compact natively. */
+export interface NativeCompactionSettings {
+    /** `codex.backgroundCompaction`: Codex's experimental `async_compaction` feature. */
+    codexBackgroundCompaction?: boolean;
+}
+
+/** Reads the native-compaction settings from the server's config file. */
+export function readNativeCompactionSettings(dataDir: string | undefined): NativeCompactionSettings {
+    if (!dataDir) return {};
+    try {
+        return { codexBackgroundCompaction: resolveConfig(path.join(dataDir, CONFIG_FILE_NAME)).codex.backgroundCompaction === true };
+    } catch {
+        return {};
+    }
+}
+
+export function compactsNatively(provider: ChatProvider, settings: NativeCompactionSettings = {}): boolean {
+    if (provider === 'codex') return settings.codexBackgroundCompaction === true;
     return NATIVE_BACKGROUND_COMPACTION.has(provider);
 }
 
@@ -59,14 +80,31 @@ const MAX_NATIVE_FRACTION = 0.9;
 
 /**
  * The chat's enabled auto-compact threshold as provider-native turn options:
- * Copilot's background compaction threshold, or Claude Code's auto-compact
- * percentage. Empty when auto-compact is off, the window is unknown, or the
- * provider compacts through CoC's queue.
+ * Copilot's background compaction threshold, Claude Code's auto-compact
+ * percentage, or Codex thread config (`async_compaction` on, plus
+ * `model_auto_compact_token_limit` when the chat has a threshold). Copilot and
+ * Claude get nothing when auto-compact is off or the window is unknown; a
+ * provider that compacts through CoC's queue never gets anything.
  */
 export function nativeCompactionOptions(
     provider: ChatProvider, proc: Pick<AIProcess, 'metadata' | 'tokenLimit'> | undefined,
-): { backgroundCompactionThreshold?: number; environmentVariables?: Record<string, string> } {
+    settings: NativeCompactionSettings = {},
+): {
+    backgroundCompactionThreshold?: number;
+    environmentVariables?: Record<string, string>;
+    codexThreadConfig?: Record<string, unknown>;
+} {
     const state = readAutoCompact(proc?.metadata);
+    if (provider === 'codex') {
+        // Codex takes an absolute token limit, so the threshold passes as is.
+        if (!compactsNatively(provider, settings)) return {};
+        return {
+            codexThreadConfig: {
+                features: { async_compaction: true },
+                ...(state?.enabled ? { model_auto_compact_token_limit: state.thresholdTokens } : {}),
+            },
+        };
+    }
     const limit = proc?.tokenLimit;
     if (!compactsNatively(provider) || !state?.enabled || typeof limit !== 'number' || !(limit > 0)) return {};
     const fraction = Math.min(MAX_NATIVE_FRACTION, Math.max(MIN_NATIVE_FRACTION, state.thresholdTokens / limit));
@@ -205,6 +243,7 @@ function reconcileStaleAttempt(proc: AIProcess, state: ProcessAutoCompactState, 
  */
 export async function maybeAutoCompactAfterResponse(
     store: ProcessStore, bridge: CompactionQueueBridge | undefined, processId: string, workspaceId?: string,
+    settings: NativeCompactionSettings = {},
 ): Promise<AutoCompactCheckResult> {
     if (!bridge?.enqueue) return { action: 'skipped', reason: 'disabled' };
     let claim: AIProcess | undefined;
@@ -218,7 +257,7 @@ export async function maybeAutoCompactAfterResponse(
                 return { action: 'failed', error: UNSUPPORTED_STATE_ERROR };
             }
             if (!stored?.enabled) return { action: 'skipped', reason: 'disabled' };
-            if (compactsNatively(readActiveProviderSession(proc).provider as ChatProvider)) {
+            if (compactsNatively(readActiveProviderSession(proc).provider as ChatProvider, settings)) {
                 return { action: 'skipped', reason: 'provider-native' };
             }
             const state = reconcileStaleAttempt(proc, stored, bridge);

@@ -7,7 +7,8 @@ import "google/protobuf/timestamp.proto";
 // PullRequestService reads a repo's pull requests on GitHub or Azure DevOps:
 // lists, one pull request with its reviewers, its commits, CI checks, review
 // threads and diff, and turns auto-merge (auto-complete on Azure DevOps) on or
-// off. Every call names the repo by the id ProjectService.ListRepos returns,
+// off. It also reviews them (reviews, comment threads, replies, resolving),
+// reads a failed check's log and merges them. Every call names the repo by the id ProjectService.ListRepos returns,
 // and a pull request by its number.
 service PullRequestService {
   // ListPullRequests is newest first.
@@ -36,6 +37,24 @@ service PullRequestService {
   rpc ListRecentPullRequests(ListRecentPullRequestsRequest) returns (ListRecentPullRequestsResponse);
   // UpdateRecentPullRequests adds one to, or removes one from, that list.
   rpc UpdateRecentPullRequests(UpdateRecentPullRequestsRequest) returns (UpdateRecentPullRequestsResponse);
+  // SubmitReview posts one review: a verdict, a body and pending line comments.
+  // On Azure DevOps the comments and the body become threads and the verdict
+  // the user's vote (REQUEST_CHANGES = "waiting for author"; COMMENT leaves the
+  // vote as it is).
+  rpc SubmitReview(SubmitReviewRequest) returns (SubmitReviewResponse);
+  // CreateReviewThread starts a comment thread, general or on lines of a file.
+  rpc CreateReviewThread(CreateReviewThreadRequest) returns (CreateReviewThreadResponse);
+  rpc ReplyToReviewThread(ReplyToReviewThreadRequest) returns (ReplyToReviewThreadResponse);
+  // ResolveReviewThread resolves a thread, or reopens it.
+  rpc ResolveReviewThread(ResolveReviewThreadRequest) returns (ResolveReviewThreadResponse);
+  // GetCheckLog is the end of one check's log (a GitHub Actions job, an Azure
+  // Pipelines build's failed task). FailedPrecondition when the check has no
+  // log the server can read, such as a commit status from another service.
+  rpc GetCheckLog(GetCheckLogRequest) returns (GetCheckLogResponse);
+  // MergePullRequest merges (completes, on Azure DevOps) the pull request now.
+  // FailedPrecondition when it can't be merged: not open, a draft, conflicts,
+  // checks or reviews blocking, or the head moved past expected_head_sha.
+  rpc MergePullRequest(MergePullRequestRequest) returns (MergePullRequestResponse);
 }
 
 // Error detail on Unauthenticated answers when the repo's provider has no
@@ -441,4 +460,118 @@ message UpdateRecentPullRequestsRequest {
     // Remove this number.
     int32 remove = 3;
   }
+}
+
+enum ReviewEvent {
+  REVIEW_EVENT_UNSPECIFIED = 0;
+  REVIEW_EVENT_APPROVE = 1;
+  REVIEW_EVENT_REQUEST_CHANGES = 2;
+  // Comments only, no verdict.
+  REVIEW_EVENT_COMMENT = 3;
+}
+
+// Where a new comment goes: lines of one file, on one side of the diff.
+message ReviewCommentPosition {
+  string path = 1;
+  // 1-based; start_line 0 (or equal to end_line) = the one line end_line.
+  int32 start_line = 2;
+  int32 end_line = 3;
+  // The old file's lines instead of the new file's.
+  bool on_old_side = 4;
+}
+
+message PendingReviewComment {
+  ReviewCommentPosition position = 1;
+  // Markdown.
+  string body = 2;
+}
+
+message SubmitReviewRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  ReviewEvent event = 3;
+  // Markdown. Required for REQUEST_CHANGES, and for COMMENT without comments.
+  string body = 4;
+  repeated PendingReviewComment comments = 5;
+}
+
+message SubmitReviewResponse {
+  // The provider's review id; empty on Azure DevOps, which has no review object.
+  string review_id = 1;
+  string url = 2;
+}
+
+message CreateReviewThreadRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // Markdown.
+  string body = 3;
+  // Unset for a general comment.
+  ReviewCommentPosition position = 4;
+}
+
+message CreateReviewThreadResponse {
+  ReviewThread thread = 1;
+}
+
+message ReplyToReviewThreadRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // ReviewThread.id.
+  string thread_id = 3;
+  // Markdown.
+  string body = 4;
+}
+
+message ReplyToReviewThreadResponse {
+  ReviewComment comment = 1;
+}
+
+message ResolveReviewThreadRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  string thread_id = 3;
+  // True resolves; false reopens.
+  bool resolved = 4;
+}
+
+message ResolveReviewThreadResponse {}
+
+message GetCheckLogRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // Check.id from ListPullRequestChecks.
+  string check_id = 3;
+  // How many lines from the end; default 200, at most 5000.
+  int32 tail_lines = 4;
+}
+
+message GetCheckLogResponse {
+  // The last lines, oldest first, without timestamps or trailing newlines.
+  repeated string lines = 1;
+  // Lines in the whole log; more than lines' length when it was cut.
+  int32 total_lines = 2;
+  // Which part of the check they come from: a job or pipeline task name.
+  string step = 3;
+  // Web page with the whole log.
+  string url = 4;
+}
+
+message MergePullRequestRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // merge, squash or rebase; empty = the provider's default.
+  string merge_method = 3;
+  // Optional merge commit title and message.
+  string commit_title = 4;
+  string commit_message = 5;
+  bool delete_source_branch = 6;
+  // Refuse with FailedPrecondition when the head is no longer this commit.
+  string expected_head_sha = 7;
+}
+
+message MergePullRequestResponse {
+  // MERGED, or OPEN when the provider took the merge and finishes it shortly (Azure DevOps).
+  PullRequestState state = 1;
+  string merge_commit_sha = 2;
 }

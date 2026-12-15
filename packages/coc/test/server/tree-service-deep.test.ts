@@ -9,7 +9,6 @@ import * as path from 'path';
 import * as http from 'http';
 import { RepoTreeService } from '../../src/server/repos/tree-service';
 import { createRouter } from '../../src/server/shared/router';
-import { registerRepoRoutes } from '../../src/server/repos/repo-routes';
 import type { Route } from '../../src/server/types';
 import { fetchWithRepoFiles, repoFilesRpc } from './helpers/file-rpc';
 
@@ -149,7 +148,6 @@ const fetch = fetchWithRepoFiles(() => repoFilesRpc({ tree: currentService }));
 function makeServer(dir: string): http.Server {
     const routes: Route[] = [];
     currentService = new RepoTreeService(dir);
-    registerRepoRoutes(routes, dir, currentService);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }

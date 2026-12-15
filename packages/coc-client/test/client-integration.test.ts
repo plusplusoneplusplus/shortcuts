@@ -105,7 +105,6 @@ describe('CocClient integration wiring', () => {
     const httpDomains = [
       client.notes,
       client.processes,
-      client.workspaces,
     ];
 
     for (const domain of httpDomains) {

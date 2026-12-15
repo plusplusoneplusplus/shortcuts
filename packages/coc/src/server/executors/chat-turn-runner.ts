@@ -186,6 +186,8 @@ export interface ChatTurnSendOptionsInput {
      * Omitted keeps the SDK default.
      */
     backgroundCompactionThreshold?: number;
+    /** Codex thread config overrides (e.g. its background compaction); see `nativeCompactionOptions`. */
+    codexThreadConfig?: Record<string, unknown>;
     /**
      * Resolved per-repo MCP allow-list. When present it is sent with
      * `loadDefaultMcpConfig: false` so disabled servers/tools never reach the
@@ -265,6 +267,7 @@ export function buildChatTurnSendOptions(input: ChatTurnSendOptionsInput): SendM
         disabledSkills: input.disabledSkills,
         ...(input.pluginDirectories ? { pluginDirectories: input.pluginDirectories } : {}),
         ...(input.environmentVariables ? { environmentVariables: input.environmentVariables } : {}),
+        ...(input.codexThreadConfig ? { codexThreadConfig: input.codexThreadConfig } : {}),
         ...(input.mcpServers ? { mcpServers: input.mcpServers, loadDefaultMcpConfig: false } : {}),
         onPermissionRequest: input.approvePermissions ? approveAllPermissions : undefined,
         onSessionCreated: input.onSessionCreated,

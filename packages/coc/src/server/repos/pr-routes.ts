@@ -26,6 +26,10 @@ import { execGitAsync, gitNetworkEnv, loadComparisonPatch } from '@plusplusonepl
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { PullRequestPreconditionError } from '@plusplusoneplusplus/coc-git-providers';
+import type {
+    CheckLog, CreateReviewThreadInput, MergePullRequestInput, MergePullRequestResult, SubmitReviewInput, SubmittedReview,
+} from '@plusplusoneplusplus/coc-git-providers';
 import type { IPullRequestsService, ProviderPullRequest, ProviderPullRequestAutoMerge, ProviderPullRequestCheck, ProviderPullRequestStatus } from '@plusplusoneplusplus/coc-git-providers';
 import {
     resolvePullRequestOriginStorageScope,
@@ -797,6 +801,17 @@ export interface PullRequestActions {
     listRecent(repoId: string): Promise<unknown[]>;
     recordRecent(repoId: string, input: unknown): Promise<unknown[]>;
     removeRecent(repoId: string, prNumber: number): Promise<unknown[]>;
+    /** Post one review (verdict, body, line comments). */
+    submitReview(repoId: string, prId: string, input: SubmitReviewInput): Promise<SubmittedReview>;
+    /** Start a comment thread; answers it in the provider's thread shape. */
+    createReviewThread(repoId: string, prId: string, input: CreateReviewThreadInput): Promise<unknown>;
+    /** Reply to a thread; answers the comment in the provider's shape. */
+    replyToThread(repoId: string, prId: string, threadId: string, body: string): Promise<unknown>;
+    setThreadResolved(repoId: string, prId: string, threadId: string, resolved: boolean): Promise<void>;
+    /** The end of one check's log, for a check id `checks` answers. */
+    checkLog(repoId: string, prId: string, checkId: string, tailLines: number): Promise<CheckLog>;
+    /** Merge now; 409 when the pull request can't be merged. */
+    merge(repoId: string, prId: string, input: MergePullRequestInput): Promise<MergePullRequestResult>;
 }
 
 export interface PullRequestListOptions {
@@ -1142,6 +1157,44 @@ export function createPullRequestActions(
         return prId;
     };
 
+    /**
+     * Provider writes: the provider service for the pull request's repo, the
+     * write, then the cached reads it changes dropped. Precondition failures
+     * answer 409, provider validation 400, missing things 404, auth 401.
+     */
+    async function providerWrite<T>(
+        repoId: string,
+        prId: string,
+        what: string,
+        run: (prSvc: IPullRequestsService, o: PrReadOptions) => Promise<T> | undefined,
+        drop: 'none' | 'threads' | 'all',
+    ): Promise<T> {
+        const o = await readOptions(repoId, positiveNumber(prId));
+        const prSvc = await serviceForRepo(o.repo);
+        try {
+            const pending = run(prSvc, o);
+            if (!pending) {throw new PullRequestRouteError(501, `${what} is not supported for this repository`);}
+            return await pending;
+        } catch (err) {
+            if (err instanceof PullRequestRouteError) {throw err;}
+            const message = err instanceof Error ? err.message : String(err);
+            if (err instanceof PullRequestPreconditionError) {throw new PullRequestRouteError(409, message);}
+            const status = (err as { status?: unknown; statusCode?: unknown }).status ?? (err as { statusCode?: unknown }).statusCode
+                ?? ((err as { cause?: { statusCode?: unknown } }).cause)?.statusCode;
+            if (status === 404) {throw new PullRequestRouteError(404, message);}
+            if (status === 400 || status === 422) {throw new PullRequestRouteError(400, message);}
+            if (status === 409) {throw new PullRequestRouteError(409, message);}
+            if (isAuthError(err)) {throw new PullRequestRouteError(401, message);}
+            throw err;
+        } finally {
+            if (drop !== 'none') {prThreadsCache.delete(makePrSubCacheKey(o.cacheScopeId, prId));}
+            if (drop === 'all') {
+                clearPrSubCacheEntries(o.cacheScopeId, prId);
+                prDetailCache.delete(makePrDetailCacheKey(o.cacheScopeId, prId));
+            }
+        }
+    }
+
     return {
         threads: async (repoId, prId) => loadPullRequestThreads(await readOptions(repoId, prId)),
         reviewers: async (repoId, prId, force) => loadPullRequestReviewers(await readOptions(repoId, prId, force)),
@@ -1211,6 +1264,39 @@ export function createPullRequestActions(
             if (!validation.ok) {throw new PullRequestRouteError(400, validation.error);}
             const { storageScope } = await stateScope(repoId);
             return requireStore(recentOpened, 'Recently opened pull requests').record(repoId, repoId, validation.entry, undefined, storageScope);
+        },
+        submitReview: (repoId, prId, input) => providerWrite(repoId, prId, 'Submitting reviews',
+            prSvc => prSvc.submitReview?.(repoId, prId, input), 'all'),
+        createReviewThread: (repoId, prId, input) => providerWrite(repoId, prId, 'Commenting',
+            prSvc => prSvc.createReviewThread?.(repoId, prId, input), 'threads'),
+        replyToThread: (repoId, prId, threadId, body) => providerWrite(repoId, prId, 'Replying to threads',
+            prSvc => prSvc.replyToThread?.(repoId, prId, threadId, body), 'threads'),
+        setThreadResolved: (repoId, prId, threadId, resolved) => providerWrite(repoId, prId, 'Resolving threads',
+            prSvc => prSvc.setThreadResolved?.(repoId, prId, threadId, resolved), 'threads'),
+        async checkLog(repoId, prId, checkId, tailLines) {
+            const o = await readOptions(repoId, positiveNumber(prId));
+            const prSvc = await serviceForRepo(o.repo);
+            if (typeof prSvc.getCheckLog !== 'function' || typeof prSvc.getChecks !== 'function') {
+                throw new PullRequestRouteError(501, 'Check logs are not supported for this repository');
+            }
+            // The raw provider check (its URL, build id) is needed, so read the list again.
+            const checks = await providerRead(() => prSvc.getChecks!(repoId, prId));
+            const check = checks.find(c => c.id === checkId);
+            if (!check) {throw new PullRequestRouteError(404, `Check ${checkId} not found`);}
+            return providerWrite(repoId, prId, 'Check logs', svc => svc.getCheckLog?.(repoId, prId, check, tailLines), 'none');
+        },
+        async merge(repoId, prId, input) {
+            const o = await readOptions(repoId, positiveNumber(prId), true);
+            const pr = await providerRead(() => getPullRequestDetail({ repoId, prId, cacheScopeId: o.cacheScopeId, repo: o.repo, force: true }));
+            if (pr.status === 'draft' || pr.isDraft) {throw new PullRequestRouteError(409, `Pull request ${prId} is a draft`);}
+            if (pr.status !== 'open') {throw new PullRequestRouteError(409, `Pull request ${prId} is ${pr.status}, not open`);}
+            if (pr.mergeability?.state === 'conflicting') {throw new PullRequestRouteError(409, `Pull request ${prId} has merge conflicts`);}
+            if (input.expectedHeadSha && pr.headSha && input.expectedHeadSha !== pr.headSha) {
+                throw new PullRequestRouteError(409, `Pull request ${prId} head moved to ${pr.headSha}`);
+            }
+            const result = await providerWrite(repoId, prId, 'Merging', prSvc => prSvc.mergePullRequest?.(repoId, prId, input), 'all');
+            clearPrListCache();
+            return result;
         },
         async removeRecent(repoId, prNumber) {
             if (!Number.isSafeInteger(prNumber) || prNumber <= 0) {throw new PullRequestRouteError(400, 'number must be a positive integer');}

@@ -964,6 +964,7 @@ describe('feature toggle settings-tab placement', () => {
         'dangerousCommandGuard.enabled': 'ai',
         'effortLevels.enabled': 'ai',
         'copilot.transformTransport': 'ai',
+        'codex.backgroundCompaction': 'ai',
         'features.gitWorktreeExecution': 'ai',
         // Chat (functional chat behavior only; chat UI lives on Appearance)
         'features.chatProviderSwitching': 'chat',

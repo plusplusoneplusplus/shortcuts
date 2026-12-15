@@ -286,13 +286,12 @@ describe('list_workspaces compact Git summary', () => {
         expect(read).toHaveBeenCalledTimes(1);
     });
 
-    /** `git` is the owner's ListRepos Repo.git (Connect JSON); undefined = an older owner that only has git-info. */
-    function remoteDirectory(git: unknown, extra: { isGitRepo?: boolean; status?: number; legacyInfo?: unknown } = {}) {
+    /** `git` is the owner's ListRepos Repo.git (Connect JSON); undefined = the owner sent none. */
+    function remoteDirectory(git: unknown, extra: { isGitRepo?: boolean; status?: number } = {}) {
         const server = { ...remoteServer('owner', 'Owner', { effectiveUrl: 'https://owner.invalid' }), serverIdentity: 'owner-id' };
         const fetchImpl = routedFetch({
             'https://owner.invalid/api/workspaces': () => json({ workspaces: [{ id: 'same', name: 'Remote', isGitRepo: extra.isGitRepo }] }),
             'https://owner.invalid/rpc/coc.v1.ProjectService/ListRepos': () => json({ repos: [{ id: 'same', name: 'Remote', ...(git === undefined ? {} : { git }) }] }, extra.status),
-            'https://owner.invalid/api/workspaces/same/git-info': () => json(extra.legacyInfo ?? {}),
         });
         const directory = makeDirectory({ store: makeStore([{ id: 'same', rootPath: root }]),
             serverIdentity: 'local-id', remoteServers: { list: () => [server] }, fetchImpl });
@@ -317,8 +316,7 @@ describe('list_workspaces compact Git summary', () => {
         [{}, { status: 503 }, 'unavailable'],
         [{ error: true }, {}, 'unavailable'],
         [{ isGitRepo: true, branch: 'main' }, {}, 'clean'],
-        [undefined, { legacyInfo: { isGitRepo: true, branch: 'main', dirty: false, ahead: 0, behind: 0 } }, 'clean'],
-        [undefined, { legacyInfo: { isGitRepo: true, dirty: false } }, 'unavailable'],
+        [undefined, {}, 'unavailable'],
     ])('handles remote non-Git, old capability and read failures (%j %j)', async (git, extra, state) => {
         const { directory } = remoteDirectory(git, extra);
         const result = await directory.getGitSummary!({ id: 'remote:owner:same', online: true }, new AbortController().signal);

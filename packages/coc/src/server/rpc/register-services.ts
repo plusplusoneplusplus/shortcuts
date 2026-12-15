@@ -130,6 +130,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         previews: deps.filePreviews,
         projectFiles: deps.projectFiles,
         repos: deps.repoFiles,
+        serverFs: { dataDir: ctx.dataDir, workspaceProvider: ctx.store },
         tasks: deps.tasks,
     });
 
@@ -139,6 +140,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         getWsServer: ctx.getWsServer,
         notesGitTimerManager: ctx.notesGitTimerManager,
         autoPullManager: ctx.autoPullManager,
+        notesMirror: deps.notesMirror,
         ...deps.gitWrites,
     });
 

@@ -3,7 +3,7 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import {
-    AutoMergeState, CheckState, ChecksState, Mergeability, PullRequestFilter, PullRequestService, PullRequestState, ReviewVote,
+    AutoMergeState, CheckState, ChecksState, Mergeability, PullRequestFilter, PullRequestService, PullRequestState, ReviewEvent, ReviewVote,
     createCocClient, createCocTransport,
 } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
@@ -33,6 +33,8 @@ describe('Connect RPC: PullRequestService', () => {
         actions = {
             threads: answer('threads'), reviewers: answer('reviewers'), commits: answer('commits'), checks: answer('checks'),
             setAutoMerge: answer('setAutoMerge'), list: answer('list'), get: answer('get'), diff: answer('diff'), fileDiff: answer('fileDiff'),
+            submitReview: answer('submitReview'), createReviewThread: answer('createReviewThread'), replyToThread: answer('replyToThread'),
+            setThreadResolved: answer('setThreadResolved'), checkLog: answer('checkLog'), merge: answer('merge'),
         } as PullRequestActions;
         const handleRpc = createRpcHandler(router => registerPullRequestService(router, { actions }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
@@ -129,5 +131,56 @@ describe('Connect RPC: PullRequestService', () => {
         expect(actionCalls).toContainEqual(['fileDiff', 'ws1', '3', 'src/a b.ts', true]);
         await client().setAutoMerge({ repoId: 'ws1', number: 3, enabled: true, mergeMethod: 'squash' });
         expect(actionCalls.at(-1)).toEqual(['setAutoMerge', 'ws1', '3', true, 'squash']);
+    });
+    it('submits a review with line comments in the provider shape', async () => {
+        answers.submitReview = { id: '77', url: 'https://github.com/acme/app/pull/3#pullrequestreview-77' };
+        const res = await client().submitReview({
+            repoId: 'ws1', number: 3, event: ReviewEvent.APPROVE, body: 'LGTM',
+            comments: [
+                { position: { path: '/src/a.ts', endLine: 4 }, body: 'nit' },
+                { position: { path: 'src/b.ts', startLine: 2, endLine: 6, onOldSide: true }, body: 'range' },
+            ],
+        });
+        expect(res).toMatchObject({ reviewId: '77', url: 'https://github.com/acme/app/pull/3#pullrequestreview-77' });
+        expect(actionCalls).toEqual([['submitReview', 'ws1', '3', {
+            event: 'approve', body: 'LGTM', comments: [
+                { filePath: 'src/a.ts', endLine: 4, startLine: 4, side: 'right', body: 'nit' },
+                { filePath: 'src/b.ts', endLine: 6, startLine: 2, side: 'left', body: 'range' },
+            ],
+        }]]);
+        await expect(client().submitReview({ repoId: 'ws1', number: 3 })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client().submitReview({ repoId: 'ws1', number: 3, event: ReviewEvent.REQUEST_CHANGES })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        expect(actionCalls).toHaveLength(1);
+    });
+
+    it('creates, replies to and resolves review threads', async () => {
+        answers.createReviewThread = { id: 41, status: 'active', comments: [{ id: 41, body: 'hi', author: { id: 1, login: 'me' } }], threadContext: { filePath: 'src/a.ts', line: 3, side: 'right' } };
+        const { thread } = await client().createReviewThread({ repoId: 'ws1', number: 3, body: 'hi', position: { path: 'src/a.ts', endLine: 3 } });
+        expect([thread?.id, thread?.path, thread?.startLine, thread?.comments[0]?.author?.login]).toEqual(['41', 'src/a.ts', 3, 'me']);
+        answers.replyToThread = { id: 42, body: 'ok', createdAt: new Date('2026-12-01T00:00:00Z') };
+        const { comment } = await client().replyToReviewThread({ repoId: 'ws1', number: 3, threadId: '41', body: 'ok' });
+        expect([comment?.id, comment?.body, comment?.createdAt?.seconds]).toEqual(['42', 'ok', BigInt(Date.parse('2026-12-01T00:00:00Z') / 1000)]);
+        await client().resolveReviewThread({ repoId: 'ws1', number: 3, threadId: '41', resolved: true });
+        expect(actionCalls.slice(1)).toEqual([['replyToThread', 'ws1', '3', '41', 'ok'], ['setThreadResolved', 'ws1', '3', '41', true]]);
+        await expect(client().replyToReviewThread({ repoId: 'ws1', number: 3, threadId: '41', body: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('reads a check log tail, clamping tail_lines', async () => {
+        answers.checkLog = { lines: ['a', 'b'], totalLines: 900, step: 'Linux tests', url: 'https://x' };
+        expect(await client().getCheckLog({ repoId: 'ws1', number: 3, checkId: 'check-9' })).toMatchObject({ lines: ['a', 'b'], totalLines: 900, step: 'Linux tests', url: 'https://x' });
+        await client().getCheckLog({ repoId: 'ws1', number: 3, checkId: 'check-9', tailLines: 99_999 });
+        expect(actionCalls).toEqual([['checkLog', 'ws1', '3', 'check-9', 200], ['checkLog', 'ws1', '3', 'check-9', 5000]]);
+        await expect(client().getCheckLog({ repoId: 'ws1', number: 3, checkId: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('merges, answering FailedPrecondition when the provider refuses', async () => {
+        answers.merge = { merged: true, mergeCommitSha: 'abc' };
+        expect(await client().mergePullRequest({ repoId: 'ws1', number: 3, mergeMethod: 'squash', deleteSourceBranch: true }))
+            .toMatchObject({ state: PullRequestState.MERGED, mergeCommitSha: 'abc' });
+        expect(actionCalls).toEqual([['merge', 'ws1', '3', { mergeMethod: 'squash', deleteSourceBranch: true }]]);
+        answers.merge = { merged: false };
+        expect((await client().mergePullRequest({ repoId: 'ws1', number: 3 })).state).toBe(PullRequestState.OPEN);
+        actions.merge = async () => { throw new PullRequestRouteError(409, 'Pull request 3 has merge conflicts'); };
+        await expect(client().mergePullRequest({ repoId: 'ws1', number: 3 })).rejects.toMatchObject({ code: Code.FailedPrecondition });
     });
 });

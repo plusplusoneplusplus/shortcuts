@@ -8,6 +8,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useWorkspaceSettingsClient } from './workspaceSettingsClient';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
+import { notesMirrorApi } from '../../api/notesMirror';
 import { useGlobalToast } from '../../contexts/ToastContext';
 import type { ReconcileReport, ResolutionStrategy, SyncResolutionReport, SyncStatus } from '@plusplusoneplusplus/coc-client';
 
@@ -36,7 +37,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
 
     const fetchStatus = useCallback(async () => {
         try {
-            const data = await client.sync.getStatus(workspaceId);
+            const data = await notesMirrorApi(client).getStatus(workspaceId);
             if (mountedRef.current) setStatus(data);
         } catch {
             // Sync may not be configured yet
@@ -100,7 +101,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
     const handleTriggerSync = useCallback(async () => {
         setTriggering(true);
         try {
-            const result = await client.sync.trigger(workspaceId);
+            const result = await notesMirrorApi(client).trigger(workspaceId);
             setStatus(result);
             if (result.lastError) {
                 addToast(`Sync error: ${result.lastError}`, 'error');

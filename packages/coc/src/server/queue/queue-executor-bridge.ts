@@ -20,7 +20,7 @@ import { normalizeExecutionPath, resolveWorkspaceExecutionContext } from '@plusp
 import { conversationExecutionAdmission, processOperationAdmission } from '../processes/process-operation-admission';
 import { dropLegacyPrOutcomeReview, isLegacyPrOutcomeReview } from '../processes/legacy-sentinel-tasks';
 import { compactProcess } from '../processes/compact-process';
-import { maybeAutoCompactAfterResponse, settleAutoCompaction } from '../processes/auto-compact';
+import { maybeAutoCompactAfterResponse, readNativeCompactionSettings, settleAutoCompaction } from '../processes/auto-compact';
 import { APIError } from '../errors';
 import { pendingMessageTask } from '../processes/queued-pending-message';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
@@ -1105,7 +1105,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 cancelQueuedTask: id => queue.getTask(id)?.status === 'queued' && queue.cancelTask(id),
                 findCompactionTask: pid => active(pid, true),
                 findTaskByProcessId: pid => active(pid, false),
-            }, processId);
+            }, processId, undefined, readNativeCompactionSettings(this.dataDir));
         } catch (error) {
             getLogger().warn(LogCategory.AI, `[AutoCompact] Check failed for ${processId}: ${error instanceof Error ? error.message : String(error)}`);
         }

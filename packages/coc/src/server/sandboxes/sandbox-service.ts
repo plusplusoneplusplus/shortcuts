@@ -20,7 +20,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
+import { computeReplyPreview, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     SandboxError,
     SandboxManager,
@@ -39,6 +39,7 @@ import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-worksp
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
 import { environmentRepoKey, type EnvironmentStore } from '../environments/environment-store';
 import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
+import { threadRunSummary } from './thread-final-reply';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
@@ -100,6 +101,10 @@ const FIRST_CHATS = 'sandbox-first-chats';
 /** Server-wide records: the `documents` table needs a workspace key. */
 const RECORDS_KEY = '_server';
 const RUNNING_STATUSES = ['queued', 'running', 'cancelling'] as const;
+/** A chat in one of these is done with its latest run, so its row shows that run's final answer. */
+const FINISHED_STATUSES: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
+/** Finished-run previews kept between thread list reads (a finished run does not change). */
+const FINAL_PREVIEW_CACHE_MAX = 500;
 /** Closing with stopChats waits up to STOP_CHATS_POLLS x STOP_CHATS_POLL_MS for stopped chats to settle. */
 const STOP_CHATS_POLLS = 50;
 const STOP_CHATS_POLL_MS = 200;
@@ -125,6 +130,8 @@ export class SandboxService {
     private readonly startingFirstChats = new Set<string>();
     /** First chats waiting for their sandbox, so `waitForPrepared` also covers queueing them. */
     private readonly firstChatWaits = new Map<string, Promise<void>>();
+    /** processId -> the latest finished run's preview, keyed by that run's end. */
+    private readonly finalPreviews = new Map<string, { stamp: string; preview: string | undefined }>();
 
     constructor(private readonly options: SandboxServiceOptions) {
         this.now = options.now ?? (() => new Date().toISOString());
@@ -804,20 +811,48 @@ export class SandboxService {
         if (!this.options.isEnabled()) {throw new SandboxError(403, 'This server does not host sandboxes (Admin > Sandboxes > Host sandboxes for other servers is off)');}
     }
 
-    /** Adds each chat's latest reply and live status (from the chat summaries) for its thread row. */
+    /**
+     * Adds each chat's latest reply and live status (from the chat summaries)
+     * for its thread row. A finished chat's reply is its latest run's final
+     * answer (text after the last tool call), not the start of that run's
+     * text, which is mostly progress notes.
+     */
     private async withStatusLines(workspaceId: string, chats: SandboxChat[]): Promise<SandboxChat[]> {
         const summaries = this.options.store.getProcessSummaries?.bind(this.options.store);
         if (chats.length === 0 || !summaries) {return chats;}
         const { entries } = await summaries({ workspaceId }).catch(() => ({ entries: [] }));
         const byId = new Map(entries.map(entry => [entry.id, entry]));
-        return chats.map(chat => {
+        return Promise.all(chats.map(async chat => {
             const entry = byId.get(chat.processId);
+            const preview = FINISHED_STATUSES.has(chat.status)
+                ? await this.finalReplyPreview(chat, workspaceId)
+                : entry?.lastReplyPreview;
             return {
                 ...chat,
-                ...(entry?.lastReplyPreview ? { lastReplyPreview: entry.lastReplyPreview } : {}),
+                ...(preview ? { lastReplyPreview: preview } : {}),
                 ...(entry?.liveStatus ? { liveStatus: entry.liveStatus } : {}),
             };
-        });
+        }));
+    }
+
+    /** The finished chat's final answer preview; none when its latest run ended without one. */
+    private async finalReplyPreview(chat: SandboxChat, workspaceId: string): Promise<string | undefined> {
+        const stamp = `${chat.status}|${chat.endTime ?? ''}|${chat.activityAt ?? ''}`;
+        const cached = this.finalPreviews.get(chat.processId);
+        if (cached?.stamp === stamp) {return cached.preview;}
+        const store = this.options.store;
+        const turns = await (store.getConversationTurns
+            ? store.getConversationTurns(chat.processId)
+            : store.getProcess(chat.processId, workspaceId).then(proc => proc?.conversationTurns ?? [])
+        ).catch(() => undefined);
+        if (!turns) {return undefined;}
+        const preview = computeReplyPreview(threadRunSummary({ conversationTurns: turns }));
+        this.finalPreviews.delete(chat.processId);
+        this.finalPreviews.set(chat.processId, { stamp, preview });
+        if (this.finalPreviews.size > FINAL_PREVIEW_CACHE_MAX) {
+            this.finalPreviews.delete(this.finalPreviews.keys().next().value!);
+        }
+        return preview;
     }
 
     /** What the sandbox's first chat was asked to do, for PR text. */

@@ -130,6 +130,23 @@ describe('CodexSDKService — warm-client reuse (AC-02)', () => {
         expect(registrySize(svc)).toBe(1);
     });
 
+    it('loads warm threads with codexThreadConfig, and clears it for a turn without it', async () => {
+        const clients: Array<{ setThreadConfig: ReturnType<typeof vi.fn> }> = [];
+        const ctor = vi.fn(function () {
+            const client = { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn(() => makeThread()), setThreadConfig: vi.fn() };
+            clients.push(client);
+            return client;
+        }) as unknown as new () => unknown;
+        svc = makeService({ ctor, sdk: { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() } });
+        const codexThreadConfig = { features: { async_compaction: true } };
+
+        await svc.sendMessage({ prompt: 'hello', keepWarm: true, warmKey: PROCESS_A, workingDirectory: WD, codexThreadConfig });
+        await svc.sendMessage({ prompt: 'again', keepWarm: true, warmKey: PROCESS_A, workingDirectory: WD });
+
+        expect(clients).toHaveLength(1);
+        expect(clients[0].setThreadConfig.mock.calls).toEqual([[codexThreadConfig], [undefined]]);
+    });
+
     it('keeps separate warm clients for different process warm keys in the same cwd', async () => {
         const { ctor } = makeRecordingCtor();
         svc = makeService({ ctor, sdk: { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() } });

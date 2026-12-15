@@ -3,10 +3,14 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
     AutoMergeState, CheckSchema, CheckState, ChecksState, Mergeability, PullRequestFilter, PullRequestSchema,
-    PullRequestService, PullRequestState, ReviewThreadSchema, ReviewVote,
+    PullRequestService, PullRequestState, ReviewCommentSchema, ReviewEvent, ReviewThreadSchema, ReviewVote,
     RecentPullRequestSchema, ReviewProgressSchema,
     type Check, type PullRequest, type PullRequestChat, type PullRequestCommit, type RecentPullRequest, type ReviewProgress, type ReviewThread,
+    type Person, type ReviewCommentPosition,
 } from '../gen/coc/v1/pull_request_pb';
+import {
+    checkLogTailLines, validateCreateReviewThread, validateReplyToReviewThread, validateResolveReviewThread, validateSubmitReview,
+} from '../pull-request-reviews';
 
 /** One mock pull request with everything PullRequestService can read about it. */
 export interface MockPullRequest {
@@ -18,7 +22,12 @@ export interface MockPullRequest {
     threads: ReviewThread[];
     /** Unified diffs by path; '' = the whole pull request. */
     diffs: Record<string, string>;
+    /** Check logs by check id; checks without one get a short made-up log. */
+    logs?: Record<string, string[]>;
 }
+
+/** The signed-in mock user, who writes reviews and comments. */
+const MOCK_ME = { id: 'u1', name: 'Mock User', login: 'mock-user' };
 
 const MINUTE = 60_000;
 
@@ -123,10 +132,85 @@ export function defaultMockPullRequests(now: Date = new Date()): Record<string, 
             },
             {
                 pullRequest: pr(1310, 'Fix the Windows path join', PullRequestState.OPEN, ChecksState.FAILING, 300, other),
-                mine: false, commits: [], checks: [create(CheckSchema, { id: 'ck3', name: 'Windows tests', state: CheckState.FAILURE })], threads: [], diffs: {},
+                mine: false, commits: [], checks: [create(CheckSchema, { id: 'ck3', name: 'Windows tests', state: CheckState.FAILURE, url: 'https://github.com/example/shortcuts/actions/runs/3/job/3' })], threads: [], diffs: {},
+                logs: { ck3: [
+                    'Run npm run test:run -w packages/coc',
+                    ' RUN  v3.2.4 D:/a/shortcuts/shortcuts/packages/coc',
+                    ' ✓ test/server/paths.test.ts (12 tests) 41ms',
+                    ' ❯ test/server/path-join.test.ts (3 tests | 1 failed) 18ms',
+                    '   × joins a drive root and a relative path',
+                    "     → expected 'C:\\\\repo' to be 'C:\\repo'",
+                    ' Test Files  1 failed | 1 passed (2)',
+                    '      Tests  1 failed | 14 passed (15)',
+                    '##[error]Process completed with exit code 1.',
+                ] },
             },
             // The PRs the mock chats show as badges (fixtures.ts), so every badge opens.
-            { pullRequest: pr(1312, 'coc-api: chat search, PR badges and schedules', PullRequestState.OPEN, ChecksState.PENDING, 90), mine: true, commits: [], checks: [], threads: [], diffs: changesDiffs },
+            {
+                pullRequest: (() => {
+                    const p = pr(1312, 'coc-api: chat search, PR badges and schedules', PullRequestState.OPEN, ChecksState.FAILING, 90);
+                    p.description = [
+                        '## coc-api: chat search, PR badges and schedules', '',
+                        '- Chat search answers plain-text snippets with highlight ranges, shared by the mock and the real server.',
+                        '- Snippets fall back to the first `SNIPPET_LENGTH` characters when the query is not found.',
+                        '- New `nextRun` helper in `schedules.ts` for the Scheduled page.',
+                        '- PR badges move from `badges.ts` to `pr-badges.ts`; the unused `legacy-badges.ts` is deleted.',
+                        '- Docs: a screenshot of the schedules list.',
+                    ].join('\n');
+                    return p;
+                })(),
+                mine: true,
+                commits: [{ sha: 'd'.repeat(40), shortSha: 'ddddddd', subject: 'coc-api: chat search, PR badges and schedules', message: 'coc-api: chat search, PR badges and schedules', author: me, authoredAt: at(95), url: '' } as PullRequestCommit],
+                checks: [
+                    create(CheckSchema, { id: 'ck12-lint', name: 'Lint', group: 'CI', state: CheckState.SUCCESS, startedAt: at(85), completedAt: at(83), url: 'https://github.com/example/shortcuts/actions/runs/12/job/1' }),
+                    create(CheckSchema, { id: 'ck12-build', name: 'Build', group: 'CI', state: CheckState.SUCCESS, startedAt: at(85), completedAt: at(78), url: 'https://github.com/example/shortcuts/actions/runs/12/job/2' }),
+                    create(CheckSchema, { id: 'ck12-linux', name: 'Linux tests', group: 'CI', state: CheckState.SUCCESS, startedAt: at(78), completedAt: at(66), url: 'https://github.com/example/shortcuts/actions/runs/12/job/3' }),
+                    create(CheckSchema, { id: 'ck12-mac', name: 'macOS tests', group: 'CI', state: CheckState.SKIPPED, description: 'No macOS runner for draft-tier CI', url: 'https://github.com/example/shortcuts/actions/runs/12/job/4' }),
+                    create(CheckSchema, { id: 'ck12-windows', name: 'Windows tests', group: 'CI', state: CheckState.FAILURE, startedAt: at(78), completedAt: at(61), description: '1 test failed', url: 'https://github.com/example/shortcuts/actions/runs/12/job/5' }),
+                ],
+                threads: [
+                    create(ReviewThreadSchema, {
+                        id: 't12-1', path: 'packages/coc-api/src/search.ts', startLine: 2, endLine: 2, status: 'active', createdAt: at(40),
+                        comments: [{ id: 'c12-1', author: other, body: 'Is `lower` needed here, or can we compare case-insensitively in `indexOf`?', createdAt: at(40), url: '' }],
+                    }),
+                    create(ReviewThreadSchema, {
+                        id: 't12-2', path: 'packages/coc-api/src/search.ts', startLine: 13, endLine: 13, status: 'active', createdAt: at(35),
+                        comments: [
+                            { id: 'c12-2', author: other, body: 'This still slices 80 characters; should it use `SNIPPET_LENGTH` too?', createdAt: at(35), url: '' },
+                            { id: 'c12-3', author: me, body: 'Good catch, will fix.', createdAt: at(30), url: '' },
+                        ],
+                    }),
+                    create(ReviewThreadSchema, {
+                        id: 't12-3', path: 'packages/coc-api/src/schedules.ts', startLine: 3, endLine: 3, resolved: true, status: 'resolved', createdAt: at(50),
+                        comments: [
+                            { id: 'c12-4', author: other, body: 'Should a paused schedule return `null` instead?', createdAt: at(50), url: '' },
+                            { id: 'c12-5', author: me, body: 'Kept `undefined` to match the other helpers.', createdAt: at(45), url: '' },
+                        ],
+                    }),
+                ],
+                diffs: changesDiffs,
+                logs: { 'ck12-windows': [
+                    'Run npm run test:run -w packages/coc-api',
+                    '',
+                    ' RUN  v4.1.10 D:/a/shortcuts/shortcuts/packages/coc-api',
+                    '',
+                    ' ✓ test/schedules.test.ts (4 tests) 9ms',
+                    ' ✓ test/pr-badges.test.ts (3 tests) 6ms',
+                    ' ❯ test/search.test.ts (11 tests | 1 failed) 31ms',
+                    '   × snippet falls back to SNIPPET_LENGTH when the query is missing',
+                    "     → expected 'Line one\\r\\nLine two' to be 'Line one\\nLine two'",
+                    '',
+                    ' FAIL  test/search.test.ts > snippet falls back to SNIPPET_LENGTH when the query is missing',
+                    'AssertionError: expected \'Line one\\r\\nLine two\' to be \'Line one\\nLine two\'',
+                    ' ❯ test/search.test.ts:58:41',
+                    '',
+                    ' Test Files  1 failed | 2 passed (3)',
+                    '      Tests  1 failed | 17 passed (18)',
+                    '   Duration  1.42s',
+                    '',
+                    '##[error]Process completed with exit code 1.',
+                ] },
+            },
             {
                 pullRequest: pr(1306, 'ci: cache the native build', PullRequestState.OPEN, ChecksState.FAILING, 400),
                 mine: true, commits: [], checks: [create(CheckSchema, { id: 'ck4', name: 'Native build', state: CheckState.FAILURE })], threads: [], diffs: {},
@@ -168,12 +252,30 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         [PullRequestFilter.ALL]: undefined,
     };
     // Local state: chat bindings, review progress and recently opened, per repo.
-    const chats = new Map<string, PullRequestChat[]>();
+    const chats = new Map<string, PullRequestChat[]>([
+        // PR 1312 is the one the "Move the API to Protobuf" thread opened, so clients can ask that chat about it.
+        ['repo-shortcuts', [{ $typeName: 'coc.v1.PullRequestChat', number: 1312, chatId: 'chat-coc-api', createdAt: timestampFromDate(new Date(Date.now() - 90 * MINUTE)) }]],
+    ]);
     const progress = new Map<string, ReviewProgress>();
     const recent = new Map<string, RecentPullRequest[]>();
     const positive = (number: number) => {
         if (!(number > 0)) {throw new ConnectError('number is required', Code.InvalidArgument);}
         return number;
+    };
+    let seq = 0;
+    const person = (): Person => ({ $typeName: 'coc.v1.Person', ...MOCK_ME, avatarUrl: '' });
+    const newComment = (body: string) => create(ReviewCommentSchema, {
+        id: `mc${++seq}`, author: person(), body, createdAt: timestampFromDate(new Date()), url: '',
+    });
+    const newThread = (body: string, position?: ReviewCommentPosition): ReviewThread => create(ReviewThreadSchema, {
+        id: `mt${++seq}`, comments: [newComment(body)], resolved: false, status: 'active', createdAt: timestampFromDate(new Date()),
+        path: position?.path ?? '', startLine: position ? position.startLine || position.endLine : 0, endLine: position?.endLine ?? 0,
+        onOldSide: position?.onOldSide ?? false,
+    });
+    const thread = (repoId: string, number: number, id: string) => {
+        const found = one(repoId, number).threads.find(t => t.id === id);
+        if (!found) {throw new ConnectError(`review thread ${id} not found`, Code.NotFound);}
+        return found;
     };
     return {
         listPullRequests(req) {
@@ -229,6 +331,69 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
                 };
             }
             return { diff };
+        },
+        submitReview(req) {
+            validateSubmitReview(req);
+            const found = one(req.repoId, req.number);
+            for (const c of req.comments) {found.threads.push(newThread(c.body, c.position));}
+            if (req.body && req.event === ReviewEvent.COMMENT) {found.threads.push(newThread(req.body));}
+            const vote = req.event === ReviewEvent.APPROVE ? ReviewVote.APPROVED
+                : req.event === ReviewEvent.REQUEST_CHANGES ? ReviewVote.REJECTED : undefined;
+            if (vote !== undefined) {
+                const reviewers = found.pullRequest.reviewers.filter(r => r.person?.id !== MOCK_ME.id);
+                reviewers.push({ $typeName: 'coc.v1.Reviewer', person: person(), vote, required: false });
+                found.pullRequest.reviewers = reviewers;
+            }
+            const reviewId = `review-${++seq}`;
+            return { reviewId, url: `${found.pullRequest.url}#pullrequestreview-${seq}` };
+        },
+        createReviewThread(req) {
+            validateCreateReviewThread(req);
+            const thread = newThread(req.body, req.position);
+            one(req.repoId, req.number).threads.push(thread);
+            return { thread };
+        },
+        replyToReviewThread(req) {
+            validateReplyToReviewThread(req);
+            const comment = newComment(req.body);
+            thread(req.repoId, req.number, req.threadId).comments.push(comment);
+            return { comment };
+        },
+        resolveReviewThread(req) {
+            validateResolveReviewThread(req);
+            const t = thread(req.repoId, req.number, req.threadId);
+            t.resolved = req.resolved;
+            t.status = req.resolved ? 'resolved' : 'active';
+            return {};
+        },
+        getCheckLog(req) {
+            const tail = checkLogTailLines(req);
+            const found = one(req.repoId, req.number);
+            const check = found.checks.find(c => c.id === req.checkId);
+            if (!check) {throw new ConnectError(`check ${req.checkId} not found`, Code.NotFound);}
+            if (check.state === CheckState.PENDING) {throw new ConnectError(`${check.name} has not started, so it has no log yet`, Code.FailedPrecondition);}
+            const lines = found.logs?.[check.id] ?? (check.state === CheckState.FAILURE
+                ? [`Run ${check.name}`, 'Error: something went wrong', '##[error]Process completed with exit code 1.']
+                : [`Run ${check.name}`, 'All good.']);
+            return { lines: lines.slice(Math.max(0, lines.length - tail)), totalLines: lines.length, step: check.name, url: check.url };
+        },
+        mergePullRequest(req) {
+            const p = one(req.repoId, positive(req.number)).pullRequest;
+            if (p.state === PullRequestState.DRAFT) {throw new ConnectError(`pull request ${req.number} is a draft`, Code.FailedPrecondition);}
+            if (p.state !== PullRequestState.OPEN) {throw new ConnectError(`pull request ${req.number} is not open`, Code.FailedPrecondition);}
+            if (p.mergeability === Mergeability.CONFLICTING) {throw new ConnectError(`pull request ${req.number} has conflicts`, Code.FailedPrecondition);}
+            if (p.mergeability === Mergeability.BLOCKED) {throw new ConnectError(`pull request ${req.number} is blocked by checks or reviews`, Code.FailedPrecondition);}
+            if (req.expectedHeadSha && req.expectedHeadSha !== p.headSha) {
+                throw new ConnectError(`pull request ${req.number} head moved to ${p.headSha}`, Code.FailedPrecondition);
+            }
+            const now = timestampFromDate(new Date());
+            p.state = PullRequestState.MERGED;
+            p.mergedAt = now;
+            p.updatedAt = now;
+            p.mergeability = Mergeability.UNSPECIFIED;
+            p.autoMerge = { $typeName: 'coc.v1.AutoMerge', state: AutoMergeState.OFF, mergeMethod: '', blockedReason: '' };
+            const mergeCommitSha = `${p.number}`.padEnd(40, 'm');
+            return { state: PullRequestState.MERGED, mergeCommitSha };
         },
         setAutoMerge(req) {
             const p = one(req.repoId, req.number).pullRequest;

@@ -13,9 +13,9 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { FileService, createProjectFilesFacade, createRepoFilesFacade } from '@plusplusoneplusplus/coc-api';
+import { FileService, createProjectFilesFacade, createRepoFilesFacade, createServerFilesFacade, type BrowseFoldersJson, type ReplaceFileJson, type ReplaceOptionsJson } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
-import type { ExplorerBlobResponse, ExplorerContentSearchOptions, ExplorerContentSearchResponse, ExplorerDeleteResponse, ExplorerFilesOptions, ExplorerFilesResponse, ExplorerSearchOptions, ExplorerSearchResponse, ExplorerTreeOptions, ExplorerTreeResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ExplorerBlobResponse, ExplorerContentSearchOptions, ExplorerContentReplaceResponse, ExplorerContentSearchResponse, ExplorerDeleteResponse, ExplorerFilesOptions, ExplorerFilesResponse, ExplorerSearchOptions, ExplorerSearchResponse, ExplorerTreeOptions, ExplorerTreeResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 
 type Signal = { signal?: AbortSignal };
@@ -59,6 +59,25 @@ export function repoFiles(client: Pick<CocClient, 'options'>) {
         readBlob: (repoId: string, path: string, options?: Signal): Promise<ExplorerBlobResponse> => call(() => repo.readBlob(repoId, path, options)),
         writeBlob: (repoId: string, path: string, content: string): Promise<{ success: boolean }> => call(() => repo.writeBlob(repoId, path, content)),
         deleteEntry: (repoId: string, path: string): Promise<ExplorerDeleteResponse> => call(() => repo.deleteEntry(repoId, path)),
+        replaceContent: (repoId: string, query: string, replacement: string, files: ReplaceFileJson[], options?: ReplaceOptionsJson): Promise<ExplorerContentReplaceResponse> =>
+            call(() => repo.replaceContent(repoId, query, replacement, files, options)),
+        reveal: (repoId: string, path: string): Promise<void> => call(() => repo.reveal(repoId, path)),
+        fileIdentity: (repoId: string, path: string, options?: Signal & { timeoutMs?: number }): Promise<{ path: string }> =>
+            call(() => repo.fileIdentity(repoId, path, options)),
+    };
+}
+
+/** The server's own file system: the repo folder picker and trusted read-only reads. */
+export function serverFiles(client: Pick<CocClient, 'options'>) {
+    return serverFilesAt(targetOf(client));
+}
+
+/** {@link serverFiles} for a server named by its API base (`<origin>/api`) rather than a client. */
+export function serverFilesAt(target: { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> }) {
+    const files = createServerFilesFacade(createRpcClient(FileService, target));
+    return {
+        browseFolders: (path: string, options?: { showHidden?: boolean } & Signal): Promise<BrowseFoldersJson> => call(() => files.browseFolders(path, options)),
+        readTrustedBlob: (path: string, options?: Signal): Promise<ExplorerBlobResponse> => call(() => files.readTrustedBlob(path, options)),
     };
 }
 
