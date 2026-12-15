@@ -38,7 +38,7 @@ describe('ChatService.LaunchTerminal', () => {
     function rpc(launcher = createChatTerminalLauncher(mockFreshLauncher), registerTerminal = true) {
         return createClient(ChatService, createRouterTransport(router => {
             registerChatService(router, {
-                dataDir: '/nonexistent', store: {} as ProcessStore, getLocalBaseUrl: () => 'http://127.0.0.1:1', searchWarmupMs: -1,
+                dataDir: '/nonexistent', store: {} as ProcessStore, searchWarmupMs: -1,
                 ...(registerTerminal ? { chatTerminal: launcher } : {}),
             });
         }));

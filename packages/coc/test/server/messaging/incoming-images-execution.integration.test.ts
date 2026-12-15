@@ -12,7 +12,7 @@ import { GraphChannelReader } from '../../../../coc-connector/src/teams/graph/ch
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
 import { TeamsChannelBindings } from '../../../src/server/messaging/teams-channel-binding';
-import { registerTeamsMessagingRoutes } from '../../../src/server/messaging/teams-messaging-handler';
+import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';
 import { WhatsAppBindings } from '../../../src/server/messaging/whatsapp-bindings';
 import { WhatsAppCommandRouter } from '../../../src/server/messaging/whatsapp-command-router';
 import { WhatsAppAnswerRelay } from '../../../src/server/messaging/whatsapp-answer-relay';
@@ -193,7 +193,7 @@ async function harness(platform: 'whatsapp' | 'teams', provider: 'copilot' | 'co
         vi.spyOn(manager, 'sendMessage').mockImplementation(async text => { sends.push(text); return `out-${sends.length}`; });
         let handle!: (msg: InboundTeamsMessage) => Promise<void>;
         vi.spyOn(manager, 'setMessageHandler').mockImplementation(handler => { handle = msg => handler(msg, () => {}); });
-        registerTeamsMessagingRoutes([], {
+        createTeamsMessaging({
             dataDir, store, manager, relayQueue: facade, getAnswerRelayEnabled: () => true,
             questionRelay: questions,
             getBotManagedConversationsEnabled: () => false,

@@ -38,7 +38,6 @@ describe('File download API', () => {
         const rest = createRouter({ routes, spaHtml: '' });
         // Previews and resolves are FileService RPCs; downloads stay REST.
         const rpc = createRpcHandler(router => router.service(FileService, createFileService({
-            getLocalBaseUrl: () => baseUrl,
             previews: createFilePreviewOps(store, dataDir),
         } as unknown as FileServiceDeps)));
         server = http.createServer((req, res) => { if (!rpc(req, res)) {void rest(req, res);} });

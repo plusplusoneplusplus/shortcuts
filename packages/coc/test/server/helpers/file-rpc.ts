@@ -27,7 +27,6 @@ export interface FileRpcDeps {
 
 export function fileRpcClient(deps: FileRpcDeps) {
     const transport = createRouterTransport(router => registerFileService(router, {
-        getLocalBaseUrl: () => 'http://127.0.0.1:1',
         repos: { tree: deps.tree ?? ({} as RepoTreeService), isDeleteEnabled: deps.isDeleteEnabled ?? (() => true) },
         projectFiles: deps.projectFiles ?? createProjectFileOps({ dataDir: deps.dataDir ?? '/nonexistent', onPinsChanged: deps.onPinsChanged }),
         serverFs: deps.serverFs,

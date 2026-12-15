@@ -5,11 +5,10 @@ import {
     CreateMessagingGroupRequestSchema, GetMessagingConnectionRequestSchema, ListMessagingGroupsRequestSchema,
     MessagingProvider, UpdateMessagingConnectionRequestSchema,
 } from '@plusplusoneplusplus/coc-api';
-import { registerWhatsAppMessagingRoutes } from '../../../src/server/messaging/whatsapp-messaging-handler';
+import { createWhatsAppMessaging } from '../../../src/server/messaging/whatsapp-messaging-handler';
 import type { WhatsAppMessagingManager } from '../../../src/server/messaging/whatsapp-messaging-manager';
 import { createMessagingConnectionRpcs } from '../../../src/server/rpc/messaging-connections';
-import { sendJSON } from '../../../src/server/core/api-handler';
-import type { Route } from '../../../src/server/types';
+import type { TeamsMessagingOps } from '../../../src/server/messaging/teams-messaging-handler';
 
 const ctx = {} as never;
 const code = (p: unknown) => Promise.resolve(p).then(() => Code.Ok, e => ConnectError.from(e).code);
@@ -23,11 +22,9 @@ function setup() {
         listGroups: vi.fn(async () => [{ jid: 'a@g.us', name: 'A' }]),
         createGroup: vi.fn(async (name: string) => ({ jid: 'n@g.us', name })),
     };
-    const routes: Route[] = [];
-    registerWhatsAppMessagingRoutes(routes, { dataDir: '/unused', manager: manager as unknown as WhatsAppMessagingManager });
-    routes.push({ method: 'GET', pattern: '/api/messaging/teams/status', handler: (_req, res) => sendJSON(res, 200, { enabled: true }) });
-    routes.push({ method: 'GET', pattern: '/api/messaging/teams/reactions/status', handler: (_req, res) => sendJSON(res, 200, { state: 'disabled' }) });
-    return { manager, rpcs: createMessagingConnectionRpcs(routes) };
+    const { ops: whatsapp } = createWhatsAppMessaging({ dataDir: '/unused', manager: manager as unknown as WhatsAppMessagingManager });
+    const teams = { getStatus: () => ({ enabled: true }) } as unknown as TeamsMessagingOps;
+    return { manager, rpcs: createMessagingConnectionRpcs({ teams, whatsapp, teamsReactionsStatus: () => ({ state: 'disabled' }) }) };
 }
 
 describe('MessagingService connection RPCs', () => {

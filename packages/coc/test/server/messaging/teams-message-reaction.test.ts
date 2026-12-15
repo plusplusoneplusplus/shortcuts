@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
-import { registerTeamsMessagingRoutes } from '../../../src/server/messaging/teams-messaging-handler';
+import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';
 
 describe('Teams channel Like admission', () => {
     let dataDir: string;
@@ -56,7 +56,7 @@ describe('Teams channel Like admission', () => {
             events.push('enqueue');
             return 'task-a';
         });
-        registerTeamsMessagingRoutes([], {
+        createTeamsMessaging({
             dataDir, manager, store, enqueueChat: enqueue, executeFollowUp: vi.fn(),
             getMessageReactionEnabled: () => enabled,
             ...(relay ? {

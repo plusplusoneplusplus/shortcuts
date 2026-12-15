@@ -20,6 +20,7 @@ import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vites
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
+import { registerChatMessageTestRoutes } from '../helpers/chat-message-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
@@ -158,14 +159,15 @@ describe('rewind then follow-up: the resumed session is the post-rewind one', ()
         };
 
         const routes: Route[] = [];
-        registerApiProcessRoutes({
+        const apiCtx: Parameters<typeof registerApiProcessRoutes>[0] = {
             routes,
-            chatMessageRoutes: routes,
             store,
             bridge,
             dataDir: '/tmp/test-coc',
             gitOpsStore: {} as any,
-        });
+        };
+        registerApiProcessRoutes(apiCtx);
+        registerChatMessageTestRoutes(routes, apiCtx);
         registerTurnActionTestRoutes(routes, { store });
 
         const router = createRouter({ routes });

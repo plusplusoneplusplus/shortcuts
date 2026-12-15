@@ -238,7 +238,6 @@ export function registerApiRoutes(
     createCopilotMcpClient?: ApiRouteContext['createCopilotMcpClient'],
     mcpTokenStore?: ApiRouteContext['mcpTokenStore'],
     prepareChatWorkspace?: ApiRouteContext['prepareChatWorkspace'],
-    chatMessageRoutes?: Route[],
 ): void {
     // Wrap routes.push to automatically log API mutations (POST/PATCH/DELETE).
     const MUTATION_METHODS = new Set(['POST', 'PATCH', 'DELETE']);
@@ -290,7 +289,6 @@ export function registerApiRoutes(
             cronEnabled,
             getLiveFeatureFlags,
             prepareChatWorkspace,
-            chatMessageRoutes,
         };
 
         const tracker = ctx.activeWorkspaceTracker!;

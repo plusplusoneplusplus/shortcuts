@@ -13,9 +13,7 @@ import { findRequestAnswer, findRequestTurn, isTerminalStatus, RELAY_ANSWER_TEXT
 import { sendTeamsIc3OwnCommandReply, type TeamsIc3OwnCommandSource } from './teams-ic3-own-command-reply';
 import { getTeamsOutboundComplianceFailure, type TeamsOutboundCompliance } from './teams-outbound-compliance';
 import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage, TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-shared/coc';
-import type { Route } from '../types';
 import type { TeamsMessagingManager } from './teams-messaging-manager';
-import { sendJSON } from '../core/api-handler';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { buildTeamsIc3CommandPrompt } from './teams-ic3-command-context';
 import { Ic3ReactionClient, TeamsOperationError, TrouterClient, type Ic3DirectMessageOptions, type TrouterStatus, type TrouterWake } from '@plusplusoneplusplus/coc-connector/teams';
@@ -32,7 +30,6 @@ interface Options {
     config: Pick<RuntimeConfigService, 'config' | 'onChange'>;
     store: Pick<ProcessStore, 'getWorkspaces' | 'getProcess'>;
     queue: ScheduleQueueEventBus;
-    routes: Route[];
     launch: ReturnType<typeof createTeamsIc3OwnCommandLaunch>;
     decisionService?: TeamsOutboundCompliance['decisionService'];
     sendReply?: typeof sendTeamsIc3OwnCommandReply;
@@ -59,13 +56,6 @@ export function createTeamsIc3OwnCommandsRuntime(options: Options) {
     let stopped = false;
     let status: Omit<TeamsIc3ConnectivityStatus, 'trouter'> = { state: 'disabled' };
     let outboundCompliance: TeamsOutboundComplianceFailure | undefined;
-    options.routes.push({
-        method: 'GET', pattern: '/api/messaging/teams/ic3-own-commands/status',
-        handler: async (_req, res) => {
-            res.setHeader('Cache-Control', 'no-store');
-            sendJSON(res, 200, snapshot());
-        },
-    });
 
     function snapshot(): TeamsIc3ConnectivityStatus {
         return { ...status, ...(outboundCompliance ? { outboundCompliance: { ...outboundCompliance } } : {}),

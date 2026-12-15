@@ -49,8 +49,8 @@ The former connection test route is gone (nothing used it); discovery reports co
 ## OAuth sign-ins
 
 MCP sign-ins are ExtensionService RPCs (`List/Get/Create/Update/DeleteMcpAuthRequest`,
-`rpc/mcp-auth.ts`). Their handlers in `mcp-oauth/mcp-oauth-routes.ts` register into a
-private route table run in process; there is no `/api/mcp-oauth` HTTP route. The dashboard
+`rpc/mcp-auth.ts`), which call the typed ops in `mcp-oauth/mcp-oauth-ops.ts`
+(`createMcpOauthOps`); there is no `/api/mcp-oauth` HTTP route. The dashboard
 uses `api/mcpAuth.ts` (`mcpAuthApi(target)`, `mcpAuthRequest(client)` for the chat prompt).
 `CreateMcpAuthRequest` resolves configured HTTP/SSE MCP servers through the
 workspace's effective resolution (workspace over global; group members included). `Microsoft Teams` starts native sign-in;

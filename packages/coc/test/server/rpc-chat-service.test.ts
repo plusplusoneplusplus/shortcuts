@@ -16,6 +16,7 @@ import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/ch
 import { PadConflictError, type ChatSettingsOps } from '../../src/server/processes/chat-settings-ops';
 import { APIError } from '../../src/server/errors';
 import type { TurnActions } from '../../src/server/processes/turn-actions-ops';
+import type { ChatMessageOps } from '../../src/server/processes/chat-message-ops';
 import type { QueueOps } from '../../src/server/queue/queue-ops';
 
 const QUEUED_TASKS = new Set(['task-1', 'task-5']);
@@ -153,7 +154,6 @@ describe('Connect RPC: ChatService', () => {
     let queueCalls: unknown[][] = [];
     /** Task bodies CreateChat enqueued. */
     let enqueued: unknown[] = [];
-    let restServer: http.Server;
     /** Canned REST answers for a test, keyed by `METHOD url`; they may also change the fake store. */
     let restReplies: Record<string, () => { status?: number; body: unknown }>;
     /** UpdateChat writes, as `[op, id, value]`. */
@@ -230,29 +230,20 @@ describe('Connect RPC: ChatService', () => {
         fs.mkdirSync(path.join(tmpDir, 'repos', PROJECT), { recursive: true });
         fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [], orchestratorProcessId: 'orch', adoptedAt: '2026-12-12T10:00:00Z' }));
 
-        restServer = http.createServer((req, res) => {
-            let body = '';
-            req.on('data', c => { body += c; });
-            req.on('end', () => {
-                rest.push({ method: req.method ?? '', url: req.url ?? '', body: body ? JSON.parse(body) : undefined });
-                const canned = restReplies[`${req.method} ${req.url}`];
-                if (canned) {
-                    const reply = canned();
-                    res.writeHead(reply.status ?? 200, { 'content-type': 'application/json' });
-                    res.end(JSON.stringify(reply.body));
-                    return;
-                }
-                if (req.url?.includes('missing')) {
-                    res.writeHead(404, { 'content-type': 'application/json' });
-                    res.end(JSON.stringify({ error: 'Process not found' }));
-                    return;
-                }
-                res.writeHead(200, { 'content-type': 'application/json' });
-                res.end('{}');
-            });
-        });
-        await new Promise<void>(resolve => restServer.listen(0, '127.0.0.1', resolve));
-        const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
+        // Send and note ops that record each call by its former REST shape and answer from restReplies.
+        const messageOp = async (id: string, kind: 'message' | 'note', body: Record<string, unknown>, workspaceId?: string) => {
+            const url = `/api/processes/${encodeURIComponent(id)}/${kind}${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''}`;
+            rest.push({ method: 'POST', url, body });
+            const canned = restReplies[`POST ${url}`];
+            const reply = canned ? canned() : url.includes('missing') ? { status: 404, body: { error: 'Process not found' } } : { body: {} };
+            const answer = reply.body as { error?: string; code?: string };
+            if ((reply.status ?? 200) >= 400) {throw new APIError(reply.status!, answer.error ?? '', answer.code);}
+            return reply.body as never;
+        };
+        const messages = {
+            sendMessage: (id: string, body: Record<string, unknown>, workspaceId?: string) => messageOp(id, 'message', body, workspaceId),
+            retargetNote: (id: string, body: Record<string, unknown>, workspaceId?: string) => messageOp(id, 'note', body, workspaceId),
+        } as unknown as ChatMessageOps;
 
         updates = [];
         completeCalls = [];
@@ -335,19 +326,7 @@ describe('Connect RPC: ChatService', () => {
                 providerChoices: async (id: string) => { queueCalls.push(['providerChoices', id]); return ['auto', 'codex']; },
                 setProvider: async (id: string, provider: string) => { queueCalls.push(['setProvider', id, provider]); return { task: { id } }; },
             } as unknown as QueueOps,
-            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl,
-            // The private send / note handlers, answered by the fake REST server so the old wire stays visible.
-            messageRoutes: [{
-                method: 'POST',
-                pattern: /^\/api\/processes\/[^/]+\/(message|note)$/,
-                handler: async (req: http.IncomingMessage, res: http.ServerResponse) => {
-                    let body = '';
-                    for await (const chunk of req) {body += String(chunk);}
-                    const answer = await fetch(`${restUrl}${req.url}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
-                    res.writeHead(answer.status, { 'content-type': 'application/json' });
-                    res.end(await answer.text());
-                },
-            }],
+            dataDir: tmpDir, store, messages,
             pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions, chatSettings,
             skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
             promptSuggestions: {
@@ -386,7 +365,7 @@ describe('Connect RPC: ChatService', () => {
     });
 
     afterEach(async () => {
-        for (const server of [rpcServer, restServer]) {
+        for (const server of [rpcServer]) {
             server.closeAllConnections();
             await new Promise<void>(resolve => server.close(() => resolve()));
         }
@@ -1031,7 +1010,7 @@ describe('Connect RPC: ChatService', () => {
     it('warms the search index once in the background at startup', async () => {
         expect(searchedFor).toEqual([]);
         registerChatService({ service: () => undefined } as unknown as Parameters<typeof registerChatService>[0],
-            { dataDir: tmpDir, store, getLocalBaseUrl: () => 'http://127.0.0.1:1', searchWarmupMs: 0 });
+            { dataDir: tmpDir, store, searchWarmupMs: 0 });
         await expect.poll(() => searchedFor.includes('warmup')).toBe(true);
     });
 
