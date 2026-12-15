@@ -26,7 +26,7 @@ export class CocClient {
     this.processes = new ProcessesClient(this.transport, this.options);
     this.schedules = new SchedulesClient(this.transport);
     this.tasks = new TasksClient(this.transport);
-    this.workspaces = new WorkspacesClient(this.transport);
+    this.workspaces = new WorkspacesClient();
     this.repos = this.workspaces;
     this.events = new EventsClient(this.options);
   }

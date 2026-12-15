@@ -1,6 +1,8 @@
 /**
- * Directory browsing and trusted-path blob reading for the dashboard UI.
- * Extracted from `api-handler.ts` to keep each route module focused on one domain.
+ * The server's own file system for the dashboard: folder browsing (the repo
+ * folder picker) and trusted read-only file reads. Served by FileService on
+ * ROOT_KIND_SERVER; the browse-helper page stays HTTP (a popup that posts the
+ * listing back to the opener).
  */
 
 import * as url from 'url';
@@ -9,8 +11,6 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { getDefaultWslDistroAsync, getWslExecutablePath, isWithinDirectory, execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import type { Route } from '../types';
-import { sendJSON } from '../core/api-handler';
-import { handleAPIError, notFound } from '../errors';
 import { isWithinTrustedReadOnlyDir } from '../tasks/tasks-handler-utils';
 
 export interface BrowseRoot {
@@ -201,14 +201,14 @@ function fsBlobIsBinary(buffer: Buffer): boolean {
     return false;
 }
 
-export interface RegisterApiFsRoutesOptions {
+export interface ServerFsOptions {
     dataDir?: string;
     workspaceProvider?: {
         getWorkspaces(): Promise<Array<{ rootPath: string }>>;
     };
 }
 
-async function readRegisteredWorkspaceRoots(options?: RegisterApiFsRoutesOptions): Promise<string[]> {
+async function readRegisteredWorkspaceRoots(options?: ServerFsOptions): Promise<string[]> {
     if (options?.workspaceProvider) {
         const workspaces = await options.workspaceProvider.getWorkspaces();
         return workspaces.map(workspace => workspace.rootPath).filter(Boolean);
@@ -241,49 +241,81 @@ async function readRegisteredWorkspaceRoots(options?: RegisterApiFsRoutesOptions
     }
 }
 
-async function isWithinRegisteredWorkspace(target: string, options?: RegisterApiFsRoutesOptions): Promise<boolean> {
+async function isWithinRegisteredWorkspace(target: string, options?: ServerFsOptions): Promise<boolean> {
     const roots = await readRegisteredWorkspaceRoots(options);
     return roots.some(root => isWithinDirectory(target, root));
 }
 
-export function registerApiFsRoutes(routes: Route[], options?: RegisterApiFsRoutesOptions): void {
-    // GET /api/fs/browse — Browse directories for repo path selection
-    routes.push({
-        method: 'GET',
-        pattern: '/api/fs/browse',
-        handler: async (req, res) => {
-            const parsed = url.parse(req.url || '/', true);
-            const rawPath = typeof parsed.query.path === 'string' && parsed.query.path
-                ? parsed.query.path
-                : os.homedir();
-            const showHidden = parsed.query.showHidden === 'true';
+/** Why a server file system call failed; `status` mirrors the old REST answer. */
+export class ServerFsError extends Error {
+    constructor(message: string, readonly status: 403 | 404 | 413) { super(message); }
+}
 
-            const resolved = path.resolve(rawPath.replace(/^~/, os.homedir()));
+export interface BrowseFolderResult {
+    path: string;
+    parent: string | null;
+    entries: Array<{ name: string; type: 'directory'; isGitRepo: boolean }>;
+    drives?: string[];
+    browseRoots?: BrowseRoot[];
+}
 
-            const result = await browseDirectory(resolved, showHidden);
-            if (!result) {
-                return handleAPIError(res, notFound('Directory'));
-            }
+/** Expand `~` and resolve; an empty path is the home folder. */
+export function resolveServerPath(rawPath: string): string {
+    const raw = rawPath.trim() || os.homedir();
+    return path.resolve(raw.replace(/^~(?=$|[\\/])/, os.homedir()));
+}
 
-            const payload: {
-                path: string;
-                parent: string | null;
-                entries: Array<{ name: string; type: 'directory'; isGitRepo: boolean }>;
-                drives?: string[];
-                browseRoots?: BrowseRoot[];
-            } = { ...result };
+/** One folder's sub-folders, for the repo folder picker. */
+export async function browseServerFolder(rawPath: string, showHidden = false): Promise<BrowseFolderResult> {
+    const result = await browseDirectory(resolveServerPath(rawPath), showHidden);
+    if (!result) {throw new ServerFsError('Directory not found', 404);}
+    if (process.platform !== 'win32') {return result;}
+    return { ...result, drives: await listWindowsDrives(), browseRoots: await listBrowseRoots() };
+}
 
-            if (process.platform === 'win32') {
-                payload.drives = await listWindowsDrives();
-                payload.browseRoots = await listBrowseRoots();
-            }
+export interface TrustedFile {
+    path: string;
+    size: number;
+    content: string;
+    encoding: 'utf-8' | 'base64';
+    mimeType: string;
+}
 
-            sendJSON(res, 200, payload);
-        },
-    });
+/** Read a file under the data folder or a registered repo (read-only, at most 1 MiB). */
+export async function readTrustedServerFile(rawPath: string, options?: ServerFsOptions): Promise<TrustedFile> {
+    if (!rawPath.trim()) {throw new ServerFsError('File not found', 404);}
+    const resolved = resolveServerPath(rawPath);
+    if (!isWithinTrustedReadOnlyDir(resolved, options?.dataDir) && !(await isWithinRegisteredWorkspace(resolved, options))) {
+        throw new ServerFsError('Path is outside trusted directories', 403);
+    }
+    let stat: fs.Stats;
+    try {
+        stat = await fs.promises.stat(resolved);
+    } catch {
+        throw new ServerFsError('File not found', 404);
+    }
+    if (!stat.isFile()) {throw new ServerFsError('File not found', 404);}
+    if (stat.size > FS_BLOB_MAX_SIZE) {throw new ServerFsError(`File exceeds maximum size of ${FS_BLOB_MAX_SIZE} bytes`, 413);}
+    const buffer = await fs.promises.readFile(resolved);
+    const mimeType = fsBlobGetMime(resolved);
+    const binary = fsBlobIsBinary(buffer);
+    return {
+        path: resolved,
+        size: buffer.length,
+        content: binary ? buffer.toString('base64') : buffer.toString('utf-8'),
+        encoding: binary ? 'base64' : 'utf-8',
+        mimeType,
+    };
+}
 
-    // GET /api/fs/browse-helper — HTML page that browses same-origin and posts results via postMessage.
-    // Used by container-mode SPA on localhost to browse devtunnel agents without cross-origin cookie issues.
+/**
+ * GET /api/fs/browse-helper: an HTML page that lists a folder same-origin
+ * (FileService.ListFiles on the server root) and posts the listing, in the
+ * picker's shape, to the window that opened it. Container-mode dashboards
+ * open it on a Dev Tunnel agent to browse without cross-origin cookie trouble,
+ * so it stays HTTP.
+ */
+export function registerBrowseHelperRoute(routes: Route[]): void {
     routes.push({
         method: 'GET',
         pattern: '/api/fs/browse-helper',
@@ -296,78 +328,39 @@ export function registerApiFsRoutes(routes: Route[], options?: RegisterApiFsRout
 <script>
 (async () => {
   try {
-    const p = ${JSON.stringify(browsePath)};
+    const p = ${JSON.stringify(browsePath).replace(/</g, '\\u003c')};
     const sh = ${JSON.stringify(showHidden)};
-    const resp = await fetch('/api/fs/browse?path=' + encodeURIComponent(p) + '&showHidden=' + sh);
-    if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    const data = await resp.json();
+    const resp = await fetch('/rpc/coc.v1.FileService/ListFiles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ root: { kind: 'ROOT_KIND_SERVER' }, path: p, showHidden: sh }),
+    });
+    const body = await resp.json();
+    if (!resp.ok) throw new Error(body && body.message ? body.message : 'HTTP ' + resp.status);
+    const data = {
+      path: body.rootPath || p,
+      parent: body.parent || null,
+      entries: (body.files || []).map(f => ({ name: f.name, type: 'directory', isGitRepo: f.isGitRepo === true })),
+    };
+    if (body.drives) data.drives = body.drives;
+    if (body.browseRoots) data.browseRoots = body.browseRoots;
     if (window.opener) {
       window.opener.postMessage({ type: 'browse-result', data: data }, '*');
       document.body.innerHTML = '<p>Done — this tab will close.</p>';
       setTimeout(() => window.close(), 500);
     } else {
-      document.body.innerHTML = '<pre>' + JSON.stringify(data, null, 2) + '</pre>';
+      document.body.innerHTML = '<pre>' + JSON.stringify(data, null, 2).replace(/</g, '&lt;') + '</pre>';
     }
   } catch (e) {
     if (window.opener) {
       window.opener.postMessage({ type: 'browse-error', error: e.message }, '*');
     }
-    document.body.innerHTML = '<p style="color:red">Error: ' + e.message + '</p>';
+    document.body.textContent = 'Error: ' + e.message;
   }
 })();
 </script></body></html>`;
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
             res.end(html);
-        },
-    });
-
-    // GET /api/fs/blob — Read file content from trusted directories (read-only)
-    routes.push({
-        method: 'GET',
-        pattern: '/api/fs/blob',
-        handler: async (req, res) => {
-            const parsed = url.parse(req.url || '/', true);
-            const rawPath = typeof parsed.query.path === 'string' ? parsed.query.path : '';
-            if (!rawPath) {
-                return handleAPIError(res, notFound('File'));
-            }
-
-            const resolved = path.resolve(rawPath.replace(/^~(\/|\\|$)/, os.homedir() + path.sep));
-
-            if (
-                !isWithinTrustedReadOnlyDir(resolved, options?.dataDir) &&
-                !(await isWithinRegisteredWorkspace(resolved, options))
-            ) {
-                res.writeHead(403, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: 'Path is outside trusted directories' }));
-                return;
-            }
-
-            let stat: fs.Stats;
-            try {
-                stat = await fs.promises.stat(resolved);
-            } catch {
-                return handleAPIError(res, notFound('File'));
-            }
-
-            if (!stat.isFile()) {
-                return handleAPIError(res, notFound('File'));
-            }
-
-            if (stat.size > FS_BLOB_MAX_SIZE) {
-                res.writeHead(413, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: `File exceeds maximum size of ${FS_BLOB_MAX_SIZE} bytes` }));
-                return;
-            }
-
-            const buffer = await fs.promises.readFile(resolved);
-            const mimeType = fsBlobGetMime(resolved);
-
-            if (fsBlobIsBinary(buffer)) {
-                sendJSON(res, 200, { content: buffer.toString('base64'), encoding: 'base64', mimeType });
-            } else {
-                sendJSON(res, 200, { content: buffer.toString('utf-8'), encoding: 'utf-8', mimeType });
-            }
         },
     });
 }

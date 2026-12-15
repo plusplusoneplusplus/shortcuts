@@ -13,7 +13,7 @@ vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => ({
 }));
 vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>(),
-    // Importing api-fs-routes transitively loads sse-handler, whose module-level
+    // Importing server-fs transitively loads sse-handler, whose module-level
     // WarmStatusBridge singleton defaults its registry to `sdkServiceRegistry`
     // (the bridge only calls `.get()`, defensively).
     sdkServiceRegistry: { get: () => undefined },
@@ -40,7 +40,7 @@ vi.mock('fs', async () => {
 
 import * as fs from 'fs';
 import * as platform from '@plusplusoneplusplus/coc-core/platform';
-import { listBrowseRoots } from '../../src/server/routes/api-fs-routes';
+import { listBrowseRoots } from '../../src/server/workspaces/server-fs';
 
 /** Make fs.promises.access resolve for the given paths and reject for everything else. */
 function mockExistingPaths(existing: string[]): void {

@@ -130,6 +130,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         previews: deps.filePreviews,
         projectFiles: deps.projectFiles,
         repos: deps.repoFiles,
+        serverFs: { dataDir: ctx.dataDir, workspaceProvider: ctx.store },
         tasks: deps.tasks,
     });
 

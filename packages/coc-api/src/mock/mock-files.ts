@@ -3,6 +3,7 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import { FileSchema, FileService, PreviewKind, RootInfoSchema, RootKind, RootSchema, type File, type Root } from '../gen/coc/v1/file_pb';
 import { codePointRange } from '../search';
+import { mockServerFs } from './mock-server-fs';
 import { fuzzy, type MockRepo } from './mock-repo';
 
 /** One root's files in the mock: text (or base64 for binary paths) by path, plus empty folders and metadata. */
@@ -143,6 +144,7 @@ export function createMockFileService(
 
     return {
         listFiles(req) {
+            if (req.root?.kind === RootKind.SERVER) {return mockServerFs.list(req.path, req.showHidden);}
             if (req.noteChats) {return { files: [...noteChatsOf(req.root)].map(([path, bound]) => noteChatFile(path, bound)) };}
             const r = rootOf(req.root);
             const dir = clean(req.path);
@@ -152,6 +154,7 @@ export function createMockFileService(
             return { files: children(r, dir, req.recursive) };
         },
         getFile(req) {
+            if (req.root?.kind === RootKind.SERVER) {return mockServerFs.get(req.path);}
             const r = rootOf(req.root);
             const path = clean(req.path);
             const content = r.files[path];
@@ -277,6 +280,45 @@ export function createMockFileService(
             addedNotesRoots.set(req.id, [...added, path]);
             return { root: notesRootInfo(req.id, path) };
         },
+        replaceText(req) {
+            if (req.root?.kind !== RootKind.REPO) {throw new ConnectError('text is replaced in repo roots', Code.InvalidArgument);}
+            if (!req.query) {throw new ConnectError('Missing required field: query', Code.InvalidArgument);}
+            const r = rootOf(req.root);
+            let replacedMatches = 0;
+            let replacedFiles = 0;
+            const skipped: { path: string; reason: string; message: string }[] = [];
+            for (const f of req.files) {
+                if (!f.path || f.path.split('/').includes('..')) {throw new ConnectError('Invalid path: directory traversal not allowed', Code.InvalidArgument);}
+                if (f.targets.length === 0) {throw new ConnectError(`File "${f.path}" needs at least one target`, Code.InvalidArgument);}
+            }
+            for (const f of req.files) {
+                const text = r.files[f.path];
+                if (text === undefined) { skipped.push({ path: f.path, reason: 'missing', message: 'The file no longer exists.' }); continue; }
+                const lines = text.split('\n');
+                if (f.targets.some(t => t.line < 1 || lines[t.line - 1] !== t.text)) {
+                    skipped.push({ path: f.path, reason: 'stale', message: 'The file changed since the search.' });
+                    continue;
+                }
+                // Right to left, so earlier columns on a line stay valid.
+                for (const t of [...f.targets].sort((a, b) => b.line - a.line || b.startColumn - a.startColumn)) {
+                    const line = lines[t.line - 1];
+                    lines[t.line - 1] = line.slice(0, t.startColumn) + req.replacement + line.slice(t.endColumn);
+                    replacedMatches++;
+                }
+                r.files[f.path] = lines.join('\n');
+                touch(r, f.path);
+                replacedFiles++;
+            }
+            return { replacedMatches, replacedFiles, skipped };
+        },
+        revealFile(req) {
+            if (req.root?.kind !== RootKind.REPO) {throw new ConnectError('files are revealed from repo roots', Code.InvalidArgument);}
+            const path = clean(req.path);
+            if (!path) {throw new ConnectError('path is required', Code.InvalidArgument);}
+            rootOf(req.root);
+            if (path.split('/').includes('..')) {throw new ConnectError('Invalid path: directory traversal not allowed', Code.InvalidArgument);}
+            return {};
+        },
         previewFile(req) {
             const repo = repos[req.repoId];
             if (!repo) {throw new ConnectError(`repo ${req.repoId} not found`, Code.NotFound);}
@@ -313,6 +355,12 @@ export function createMockFileService(
             if (!repo) {throw new ConnectError(`repo ${req.repoId} not found`, Code.NotFound);}
             const path = clean(req.path);
             if (!path) {throw new ConnectError('path is required', Code.InvalidArgument);}
+            if (req.identity) {
+                if (path.split('/').includes('..') || req.path.startsWith('/')) {throw new ConnectError('Cannot confirm file identity. Retry opening the file.', Code.InvalidArgument);}
+                const spelled = Object.keys(repo.files).find(p => p.toLowerCase() === path.toLowerCase());
+                if (!spelled) {throw new ConnectError('Cannot confirm file identity. Retry opening the file.', Code.InvalidArgument);}
+                return { path: spelled };
+            }
             if (path.split('/').includes('..') || req.path.startsWith('/')) {throw new ConnectError('Access denied: path is outside workspace', Code.PermissionDenied);}
             if (req.html && !/\.html?$/i.test(path)) {throw new ConnectError('Unsupported HTML type', Code.InvalidArgument);}
             const text = repo.files[path];
