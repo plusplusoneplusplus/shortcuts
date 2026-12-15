@@ -6,7 +6,6 @@ import * as path from 'node:path';
 import { SqliteProcessStore, type AIProcess, type ConversationTurn } from '@plusplusoneplusplus/forge';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import { createRouter } from '../../src/server/shared/router';
-import { registerTurnActionRoutes } from '../../src/server/processes/turn-actions-handler';
 import type { Route } from '../../src/server/types';
 import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
@@ -40,7 +39,6 @@ describe('chat history paging API', () => {
             defaultChatStyle: 'default',
         }));
         registerChatReadTestRoutes(routes, { store: store });
-        registerTurnActionRoutes(routes, store, undefined);
         server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const address = server.address();

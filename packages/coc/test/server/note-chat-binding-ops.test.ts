@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeRelativeNotePath, noteSectionPath } from '../../src/server/notes/note-chat-bindings-handler';
+import { normalizeRelativeNotePath, noteSectionPath } from '../../src/server/notes/note-chat-binding-ops';
 
 describe('normalizeRelativeNotePath', () => {
     it('accepts a simple relative path', () => {
