@@ -116,7 +116,12 @@ export class GitInfoCacheService {
     private getActiveWorkspaceIds: (() => string[]) | null = null;
     private changeListeners: Array<(workspaceId: string) => void> = [];
     private activeReads = 0;
-    private readQueue: Array<() => void> = [];
+    private readQueue: Array<{ high: boolean; resolve: () => void }> = [];
+    private promotions = new Map<string, () => void>();
+    /** Workspaces whose read is running right now. */
+    private running = new Set<string>();
+    /** Workspaces invalidated while their read was running. */
+    private rerun = new Set<string>();
 
     constructor(private readonly readConcurrency = GIT_READ_CONCURRENCY) {}
 
@@ -187,6 +192,7 @@ export class GitInfoCacheService {
                 failureCount: 0,
             });
         }
+        if (this.running.has(workspaceId)) { this.rerun.add(workspaceId); }
         // Fire-and-forget — best effort re-warm; errors are swallowed
         this.triggerFetch(workspaceId).catch(() => { /* best-effort */ });
     }
@@ -209,8 +215,9 @@ export class GitInfoCacheService {
             const read = (async () => {
                 // A manual read starts after any earlier status read, bypassing
                 // both the freshness window and failure backoff.
+                this.promote(workspaceId);
                 await this.entries.get(workspaceId)?.inflight;
-                const data = await this.triggerFetch(workspaceId);
+                const data = await this.triggerFetch(workspaceId, false, true);
                 const completed = this.entries.get(workspaceId);
                 if (completed?.failureCount) { throw new Error('Could not read Git status.'); }
                 return this.buildRead(data, 'invalidated', completed, true);
@@ -221,20 +228,21 @@ export class GitInfoCacheService {
         const entry = this.entries.get(workspaceId);
 
         if (!entry) {
-            const data = await this.triggerFetch(workspaceId);
+            const data = await this.triggerFetch(workspaceId, false, true);
             const completed = this.entries.get(workspaceId);
             return this.buildRead(data, completed?.failureCount ? 'error-retry' : 'miss', completed, true);
         }
 
         if (!entry.loaded || entry.invalidated) {
             if (entry.inflight) {
+                this.promote(workspaceId);
                 const data = await entry.inflight;
                 return this.buildRead(data, entry.invalidated ? 'invalidated' : 'inflight', this.entries.get(workspaceId), false);
             }
             if (!entry.invalidated && entry.retryAfter > Date.now()) {
                 return this.buildRead(entry.data, 'error-retry', entry, false);
             }
-            const data = await this.triggerFetch(workspaceId);
+            const data = await this.triggerFetch(workspaceId, false, true);
             const completed = this.entries.get(workspaceId);
             const outcome: GitInfoCacheOutcome = entry.invalidated ? 'invalidated' : completed?.failureCount ? 'error-retry' : 'miss';
             return this.buildRead(data, outcome, completed, true);
@@ -273,77 +281,51 @@ export class GitInfoCacheService {
 
     /**
      * Start (or return the existing) in-flight fetch for a workspace.
-     * Resolves/rejects when the fetch completes; updates the entry on success.
+     * Resolves when the fetch completes; updates the entry. `high` marks a read somebody
+     * waits for: it goes ahead of queued background reads.
+     *
+     * An invalidate() that arrives while the read is running means the read may have
+     * looked at the repo before the change, so it is run once more and only that second
+     * result is stored. Everybody waiting on this promise gets the second result.
      */
-    private triggerFetch(workspaceId: string, notifyOnChange = false): Promise<GitInfoResult> {
-        if (!this.fetchFn) {
+    private triggerFetch(workspaceId: string, notifyOnChange = false, high = false): Promise<GitInfoResult> {
+        const fetchFn = this.fetchFn;
+        if (!fetchFn) {
             return Promise.reject(new Error('GitInfoCacheService not started'));
         }
 
         const existing = this.entries.get(workspaceId);
 
         // Reuse existing in-flight promise to avoid duplicate fetches
-        if (existing?.inflight) return existing.inflight;
+        if (existing?.inflight) {
+            if (high) { this.promote(workspaceId); }
+            return existing.inflight;
+        }
 
         const stub: GitInfoResult = { branch: null, dirty: false, isGitRepo: false, remoteUrl: null };
-        const startedAt = Date.now();
-        const inflight = this.limited(() => this.fetchFn!(workspaceId))
-            .then(value => {
-                const measuredDurationMs = Math.max(0, Date.now() - startedAt);
-                const wrapped = 'data' in value && 'gitProcessCount' in value;
-                const data = wrapped ? value.data : value;
-                if (wrapped && value.error) {
-                    const current = this.entries.get(workspaceId);
-                    const failureCount = (current?.failureCount ?? 0) + 1;
-                    const backoffMs = Math.min(ERROR_BACKOFF_MAX_MS, ERROR_BACKOFF_BASE_MS * (2 ** (failureCount - 1)));
-                    this.entries.set(workspaceId, {
-                        data,
-                        lastFetchedAt: 0,
-                        inflight: null,
-                        loaded: true,
-                        invalidated: false,
-                        failureCount,
-                        retryAfter: Date.now() + backoffMs,
-                        lastGitProcessCount: value.gitProcessCount,
-                        lastGitDurationMs: value.gitDurationMs,
-                    });
-                    return data;
+        const inflight = (async (): Promise<GitInfoResult> => {
+            let priority = high;
+            for (;;) {
+                this.rerun.delete(workspaceId);
+                const startedAt = Date.now();
+                let value: GitInfoResult | GitInfoFetchValue | undefined;
+                try {
+                    value = await this.limited(workspaceId, () => {
+                        this.running.add(workspaceId);
+                        return fetchFn(workspaceId);
+                    }, priority);
+                } catch {
+                    value = undefined;
+                } finally {
+                    this.running.delete(workspaceId);
                 }
-                const previous = this.entries.get(workspaceId);
-                this.entries.set(workspaceId, {
-                    data,
-                    lastFetchedAt: Date.now(),
-                    inflight: null,
-                    loaded: true,
-                    invalidated: false,
-                    failureCount: 0,
-                    retryAfter: 0,
-                    lastGitProcessCount: wrapped ? value.gitProcessCount : 0,
-                    lastGitDurationMs: wrapped ? value.gitDurationMs : measuredDurationMs,
-                });
-                if (notifyOnChange && previous?.loaded && !previous.invalidated && !sameGitInfo(previous.data, data)) {
-                    this.notifyChanged(workspaceId);
+                if (this.rerun.has(workspaceId)) {
+                    priority = true;
+                    continue;
                 }
-                return data;
-            })
-            .catch(() => {
-                const current = this.entries.get(workspaceId);
-                const failureCount = (current?.failureCount ?? 0) + 1;
-                const backoffMs = Math.min(ERROR_BACKOFF_MAX_MS, ERROR_BACKOFF_BASE_MS * (2 ** (failureCount - 1)));
-                const data = current?.data ?? stub;
-                this.entries.set(workspaceId, {
-                    data,
-                    lastFetchedAt: 0,
-                    inflight: null,
-                    loaded: current?.loaded ?? false,
-                    invalidated: false,
-                    failureCount,
-                    retryAfter: Date.now() + backoffMs,
-                    lastGitProcessCount: 0,
-                    lastGitDurationMs: Math.max(0, Date.now() - startedAt),
-                });
-                return data;
-            });
+                return this.storeResult(workspaceId, value, startedAt, notifyOnChange, stub);
+            }
+        })();
 
         this.entries.set(workspaceId, {
             data: existing?.data ?? stub,
@@ -360,16 +342,90 @@ export class GitInfoCacheService {
         return inflight;
     }
 
+    /** Store the outcome of a read; `value` is undefined when the read threw. */
+    private storeResult(
+        workspaceId: string,
+        value: GitInfoResult | GitInfoFetchValue | undefined,
+        startedAt: number,
+        notifyOnChange: boolean,
+        stub: GitInfoResult,
+    ): GitInfoResult {
+        const previous = this.entries.get(workspaceId);
+        const wrapped = value !== undefined && 'data' in value && 'gitProcessCount' in value;
+        const fetched = value === undefined ? undefined : wrapped ? (value as GitInfoFetchValue).data : value as GitInfoResult;
+        const failed = value === undefined || (wrapped && (value as GitInfoFetchValue).error === true);
+
+        if (failed) {
+            // A failed read keeps the last good data; only a first read stores what it got.
+            const data = previous?.loaded ? previous.data : fetched ?? stub;
+            const failureCount = (previous?.failureCount ?? 0) + 1;
+            const backoffMs = Math.min(ERROR_BACKOFF_MAX_MS, ERROR_BACKOFF_BASE_MS * (2 ** (failureCount - 1)));
+            const metrics = wrapped ? value as GitInfoFetchValue : undefined;
+            this.entries.set(workspaceId, {
+                data,
+                lastFetchedAt: 0,
+                inflight: null,
+                loaded: previous?.loaded === true || fetched !== undefined,
+                invalidated: false,
+                failureCount,
+                retryAfter: Date.now() + backoffMs,
+                lastGitProcessCount: metrics?.gitProcessCount ?? 0,
+                lastGitDurationMs: metrics?.gitDurationMs ?? Math.max(0, Date.now() - startedAt),
+            });
+            return data;
+        }
+
+        const data = fetched as GitInfoResult;
+        const metrics = wrapped ? value as GitInfoFetchValue : undefined;
+        this.entries.set(workspaceId, {
+            data,
+            lastFetchedAt: Date.now(),
+            inflight: null,
+            loaded: true,
+            invalidated: false,
+            failureCount: 0,
+            retryAfter: 0,
+            lastGitProcessCount: metrics?.gitProcessCount ?? 0,
+            lastGitDurationMs: metrics?.gitDurationMs ?? Math.max(0, Date.now() - startedAt),
+        });
+        if (notifyOnChange && previous?.loaded && !previous.invalidated && !sameGitInfo(previous.data, data)) {
+            this.notifyChanged(workspaceId);
+        }
+        return data;
+    }
+
     private notifyChanged(workspaceId: string): void {
         for (const listener of this.changeListeners) {
             try { listener(workspaceId); } catch { /* listener errors are non-fatal */ }
         }
     }
 
-    /** Run a git read once one of the server-wide slots is free. */
-    private async limited<T>(run: () => Promise<T>): Promise<T> {
+    /** Move a queued read of this workspace ahead of the background reads. */
+    private promote(workspaceId: string): void {
+        this.promotions.get(workspaceId)?.();
+    }
+
+    private queueIndexFor(high: boolean): number {
+        if (!high) { return this.readQueue.length; }
+        let i = 0;
+        while (i < this.readQueue.length && this.readQueue[i].high) { i++; }
+        return i;
+    }
+
+    /** Run a git read once one of the server-wide slots is free; waited-for reads go first. */
+    private async limited<T>(workspaceId: string, run: () => Promise<T>, high: boolean): Promise<T> {
         if (this.activeReads >= this.readConcurrency) {
-            await new Promise<void>(resolve => this.readQueue.push(resolve));
+            await new Promise<void>(resolve => {
+                const item = { high, resolve: () => { this.promotions.delete(workspaceId); resolve(); } };
+                this.readQueue.splice(this.queueIndexFor(high), 0, item);
+                this.promotions.set(workspaceId, () => {
+                    const at = this.readQueue.indexOf(item);
+                    if (at < 0 || item.high) { return; }
+                    this.readQueue.splice(at, 1);
+                    item.high = true;
+                    this.readQueue.splice(this.queueIndexFor(true), 0, item);
+                });
+            });
         } else {
             this.activeReads++;
         }
@@ -377,7 +433,7 @@ export class GitInfoCacheService {
             return await run();
         } finally {
             const next = this.readQueue.shift();
-            if (next) { next(); } else { this.activeReads--; }
+            if (next) { next.resolve(); } else { this.activeReads--; }
         }
     }
 

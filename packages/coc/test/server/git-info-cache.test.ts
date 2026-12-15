@@ -294,6 +294,73 @@ describe('GitInfoCacheService', () => {
         expect(fetchFn).toHaveBeenCalledTimes(2);
     });
 
+    it('a read that returns error:true keeps the last good data of a loaded entry', async () => {
+        cache.start(fetchFn, activeIds([]));
+        const changed = vi.fn();
+        cache.onChanged(changed);
+        await cache.getOrFetch('ws-a');
+        vi.advanceTimersByTime(STALE_THRESHOLD_MS + 1);
+        const notRepo: GitInfoResult = { branch: null, dirty: false, isGitRepo: false, remoteUrl: null };
+        fetchFn.mockResolvedValue({ data: notRepo, gitProcessCount: 1, gitDurationMs: 5, error: true });
+
+        expect(await cache.getOrFetch('ws-a')).toEqual(RESULT_A);
+        await vi.advanceTimersByTimeAsync(0);
+        const read = await cache.getOrFetchWithOutcome('ws-a');
+        expect(read).toMatchObject({ data: RESULT_A, outcome: 'error-retry' });
+        expect(fetchFn).toHaveBeenCalledTimes(2);
+        expect(changed).not.toHaveBeenCalled();
+
+        // Waiting callers (explicit refresh) also get the old data back with the failure.
+        await expect(cache.getOrFetch('ws-a', true)).rejects.toThrow();
+        expect(await cache.getOrFetch('ws-a')).toEqual(RESULT_A);
+    });
+
+    it('an invalidate during a running read causes one more read, and waiters get its result', async () => {
+        const gates: Array<(r: GitInfoResult) => void> = [];
+        fetchFn.mockImplementation(() => new Promise<GitInfoResult>(r => { gates.push(r); }));
+        cache.start(fetchFn, activeIds([]));
+
+        const waiter = cache.getOrFetch('ws-a');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(gates).toHaveLength(1);
+
+        cache.invalidate('ws-a');
+        cache.invalidate('ws-a');
+        gates[0](RESULT_A); // read that may predate the change
+        await vi.advanceTimersByTimeAsync(0);
+        expect(gates).toHaveLength(2);
+
+        gates[1](RESULT_B);
+        expect(await waiter).toEqual(RESULT_B);
+        expect(fetchFn).toHaveBeenCalledTimes(2);
+        expect(await cache.getOrFetch('ws-a')).toEqual(RESULT_B);
+        expect(fetchFn).toHaveBeenCalledTimes(2);
+    });
+
+    it('an invalidate while the read is only queued needs no second read', async () => {
+        const one = new GitInfoCacheService(1);
+        const gates: Array<() => void> = [];
+        fetchFn.mockImplementation(() => new Promise<GitInfoResult>(r => { gates.push(() => r(RESULT_A)); }));
+        one.start(fetchFn, activeIds([]));
+        try {
+            const first = one.getOrFetch('ws-1');
+            const second = one.getOrFetch('ws-2');
+            await vi.advanceTimersByTimeAsync(0);
+            expect(fetchFn).toHaveBeenCalledTimes(1);
+
+            one.invalidate('ws-2');
+            gates[0]();
+            await first;
+            await vi.advanceTimersByTimeAsync(0);
+            gates[1]();
+            await second;
+            await vi.advanceTimersByTimeAsync(0);
+            expect(fetchFn).toHaveBeenCalledTimes(2);
+        } finally {
+            one.dispose();
+        }
+    });
+
     // ── Server-wide limit ────────────────────────────────────────────────────
 
     it('runs at most GIT_READ_CONCURRENCY git reads at once, over all callers', async () => {
@@ -487,6 +554,75 @@ describe('GitInfoCacheService', () => {
         await vi.advanceTimersByTimeAsync(REFRESH_PERIOD_MS + 100);
 
         expect(Math.max(...concurrentCalls)).toBeLessThanOrEqual(4);
+    });
+
+    it('a read somebody waits for goes ahead of queued background reads', async () => {
+        const one = new GitInfoCacheService(1);
+        const order: string[] = [];
+        const gates: Array<() => void> = [];
+        let gated = false;
+        fetchFn.mockImplementation((id: string) => {
+            if (!gated) { return Promise.resolve(RESULT_A); }
+            return new Promise<GitInfoResult>(r => { order.push(id); gates.push(() => r(RESULT_A)); });
+        });
+        one.start(fetchFn, activeIds([]));
+        try {
+            for (const id of ['bg-1', 'bg-2', 'bg-3']) { await one.getOrFetch(id); }
+            vi.advanceTimersByTime(STALE_THRESHOLD_MS + 1);
+            gated = true;
+            for (const id of ['bg-1', 'bg-2', 'bg-3']) { await one.getOrFetch(id); } // stale: background reads
+            await vi.advanceTimersByTimeAsync(0);
+            expect(order).toEqual(['bg-1']);
+
+            const missing = one.getOrFetch('new'); // nobody has read it yet: a caller waits
+            const queuedBackground = one.getOrFetch('bg-3'); // still stale, background read queued
+            void queuedBackground;
+            gates[0]();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(order).toEqual(['bg-1', 'new']);
+            gates[1]();
+            await missing;
+            await vi.advanceTimersByTimeAsync(0);
+            expect(order).toEqual(['bg-1', 'new', 'bg-2']);
+        } finally {
+            one.dispose();
+        }
+    });
+
+    it('a queued background read moves up when a caller starts waiting for it', async () => {
+        const one = new GitInfoCacheService(1);
+        const order: string[] = [];
+        const gates: Array<() => void> = [];
+        let gated = false;
+        fetchFn.mockImplementation((id: string) => {
+            if (!gated) { return Promise.resolve(RESULT_A); }
+            return new Promise<GitInfoResult>(r => { order.push(id); gates.push(() => r(RESULT_A)); });
+        });
+        one.start(fetchFn, activeIds([]));
+        try {
+            for (const id of ['bg-1', 'bg-2', 'bg-3']) { await one.getOrFetch(id); }
+            vi.advanceTimersByTime(STALE_THRESHOLD_MS + 1);
+            gated = true;
+            for (const id of ['bg-1', 'bg-2', 'bg-3']) { await one.getOrFetch(id); }
+            await vi.advanceTimersByTimeAsync(0);
+            expect(order).toEqual(['bg-1']);
+
+            const refresh = one.getOrFetch('bg-3', true); // explicit refresh of a queued repo
+            gates[0]();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(order).toEqual(['bg-1', 'bg-3']);
+            gates[1]();
+            await vi.advanceTimersByTimeAsync(0);
+            // The refresh then reads again, as an explicit refresh must.
+            for (let i = 2; i < 4; i++) {
+                await vi.advanceTimersByTimeAsync(0);
+                gates[i]();
+            }
+            await refresh;
+            expect(order.filter(id => id === 'bg-3')).toHaveLength(2);
+        } finally {
+            one.dispose();
+        }
     });
 
     // ── Dispose ───────────────────────────────────────────────────────────────
