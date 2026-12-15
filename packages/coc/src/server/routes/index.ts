@@ -126,6 +126,7 @@ import { threadReminderJob } from '../workspaces/thread-reminders';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
+import { createServerActions } from '../servers/server-actions';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
@@ -1361,6 +1362,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         chatWorkspacePreparer.prepare = workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId);
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
+        sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
         sendToConversationRuntime.listServers = createServerList({
             remoteServers: remoteServerRuntime,
             localStatus: () => sandboxService.status({ forThisServer: true }),

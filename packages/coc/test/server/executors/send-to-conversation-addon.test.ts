@@ -44,6 +44,12 @@ describe('buildSendToConversationAddon', () => {
         expect(await addon.tools[4].handler({}, {} as never)).toEqual({ servers: rows });
     });
 
+    it('adds update_remote_server when the runtime can update servers', () => {
+        const rows = [{ id: 'local', name: 'laptop', kind: 'local' as const, connection: 'online' as const }];
+        const addon = buildSendToConversationAddon(makeStore(), WS_ID, vi.fn(), undefined, undefined, { listServers: async () => rows, updateServer: vi.fn() });
+        expect(addon.tools.map(t => t.name).slice(4)).toEqual(['list_remote_servers', 'update_remote_server']);
+    });
+
     it('forwards cancellation through the existing runtime without changing registration gates', async () => {
         const cancelConversation = vi.fn().mockResolvedValue({ processId: 'target', cancelled: true, status: 'cancelled' });
         const addon = buildSendToConversationAddon(makeStore(), WS_ID, vi.fn(), undefined, undefined, { cancelConversation });

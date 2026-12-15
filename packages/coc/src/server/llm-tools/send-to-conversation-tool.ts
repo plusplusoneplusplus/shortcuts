@@ -223,6 +223,8 @@ export interface SendToConversationRuntimeOptions {
     projectMembership?: Pick<import('../workspaces/repo-group-handler').RepoGroupMembership, 'addMember'>;
     /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
+    /** Runs an action (`reconnect`) on this machine's link to a remote; powers `update_remote_server`. */
+    updateServer?: import('../servers/server-actions').UpdateRemoteServer;
     /** Start a sandbox thread on this server (sandbox + first chat once ready); powers `/mcp` `send_message` for other servers. */
     startSandboxThread?: (request: import('@plusplusoneplusplus/coc-shared/coc').CreateSandboxRequest) => Promise<import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo>;
     /** Adds an available repo to a sandbox; powers `add_sandbox_repo` in sandbox chats. */

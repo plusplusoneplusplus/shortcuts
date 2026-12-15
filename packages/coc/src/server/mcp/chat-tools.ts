@@ -39,6 +39,7 @@ import { buildQueueSubmitRequest, formatQueueCliError, listRepoWorkspaces } from
 import { createQueueTasksClient, type QueueTasksClient } from '../../commands/queue-tasks-rpc';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../servers/workspace-directory';
 import { LIST_REMOTE_SERVERS_DESCRIPTION, type ServerListRow } from '../servers/server-list';
+import { REMOTE_SERVER_ACTIONS, UPDATE_REMOTE_SERVER_DESCRIPTION, type UpdateRemoteServer } from '../servers/server-actions';
 
 /** The RPCs of one CoC server the chat tools use. */
 export interface ChatToolsClient {
@@ -80,6 +81,8 @@ export interface ChatToolsOptions {
     remoteListTimeoutMs?: number;
     /** This machine and the registered remotes with sandbox capacity; absent → no `list_remote_servers`. */
     listServers?: () => Promise<ServerListRow[]>;
+    /** Run an action on this machine's link to a remote; absent → no `update_remote_server`. */
+    updateServer?: UpdateRemoteServer;
     /** Start a sandbox thread on this server; absent → no `send_message`. */
     startSandboxThread?: (request: CreateSandboxRequest) => Promise<SandboxInfo>;
     /** Start a sandbox thread for one of this server's projects; resolves undefined when the project runs in its folder. */
@@ -141,6 +144,19 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
             description: LIST_REMOTE_SERVERS_DESCRIPTION,
             annotations: { readOnlyHint: true },
         }, () => run(async () => ({ servers: await listServers() })));
+    }
+
+    const updateServer = options.updateServer;
+    if (updateServer) {
+        server.registerTool('update_remote_server', {
+            title: 'Update remote server',
+            description: UPDATE_REMOTE_SERVER_DESCRIPTION,
+            inputSchema: {
+                server: z.string().describe('A remote server id from list_remote_servers.'),
+                action: z.enum(REMOTE_SERVER_ACTIONS),
+            },
+            annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+        }, ({ server: id, action }) => run(() => updateServer(id, action)));
     }
 
     const startSandboxThread = options.startSandboxThread;

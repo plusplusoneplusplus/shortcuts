@@ -148,6 +148,14 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         type: 'object',
         properties: {},
     },
+    update_remote_server: {
+        type: 'object',
+        properties: {
+            server: { type: 'string' },
+            action: { type: 'string', enum: ['reconnect'] },
+        },
+        required: ['server', 'action'],
+    },
     list_projects: {
         type: 'object',
         properties: {},
