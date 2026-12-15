@@ -3,9 +3,12 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     AutoMergeState, CheckSchema, CheckState, Mergeability, PullRequestAccessErrorSchema, PullRequestFilter, PullRequestSchema,
-    PullRequestService, PullRequestState, RecentPullRequestSchema, ReviewProgressSchema, ReviewThreadSchema, ReviewVote,
+    PullRequestService, PullRequestState, RecentPullRequestSchema, ReviewEvent, ReviewProgressSchema, ReviewThreadSchema, ReviewVote,
+    checkLogTailLines, validateCreateReviewThread, validateReplyToReviewThread, validateResolveReviewThread, validateSubmitReview,
+    type ReviewComment, type ReviewCommentPosition as ApiReviewCommentPosition,
     type Check, type Person, type PullRequest, type PullRequestCommit, type PullRequestFileSide, type Reviewer, type ReviewThread,
 } from '@plusplusoneplusplus/coc-api';
+import type { ReviewCommentPosition, ReviewEvent as ProviderReviewEvent } from '@plusplusoneplusplus/coc-git-providers';
 import { PullRequestRouteError, type PullRequestActions } from '../repos/pr-routes';
 import { checksState } from './chat-pull-requests';
 
@@ -16,7 +19,7 @@ export interface PullRequestServiceDeps {
 
 const ROUTE_ERROR_CODES: Record<number, Code> = {
     400: Code.InvalidArgument, 401: Code.Unauthenticated, 403: Code.PermissionDenied, 404: Code.NotFound,
-    409: Code.FailedPrecondition, 501: Code.Unimplemented, 502: Code.Unavailable, 503: Code.Unavailable,
+    405: Code.FailedPrecondition, 409: Code.FailedPrecondition, 422: Code.InvalidArgument, 501: Code.Unimplemented, 502: Code.Unavailable, 503: Code.Unavailable,
 };
 
 /** A provider or scope failure as a Connect error, the way the old routes answered it. */
@@ -52,7 +55,7 @@ interface CheckJson { id: string; name: string; group?: string; status: string; 
 interface CommitJson { id: string; shortId?: string; subject?: string; message?: string; author?: IdentityJson; authoredAt?: string; url?: string }
 interface ThreadJson {
     id: string | number; status?: string; createdAt?: string | Date;
-    comments?: { id: string | number; author?: IdentityJson; body?: string; createdAt?: string; url?: string }[];
+    comments?: { id: string | number; author?: IdentityJson; body?: string; createdAt?: string | Date; url?: string }[];
     threadContext?: { filePath?: string; line?: number; startLine?: number; endLine?: number; side?: string };
 }
 
@@ -145,6 +148,20 @@ export function toCheck(c: CheckJson): Check {
     });
 }
 
+type CommentJson = NonNullable<ThreadJson['comments']>[number];
+
+export function toComment(c: CommentJson): ReviewComment {
+    return { $typeName: 'coc.v1.ReviewComment', id: String(c.id), author: person(c.author), body: c.body ?? '', createdAt: ts(c.createdAt), url: c.url ?? '' };
+}
+
+const REVIEW_EVENT: Partial<Record<ReviewEvent, ProviderReviewEvent>> = {
+    [ReviewEvent.APPROVE]: 'approve', [ReviewEvent.REQUEST_CHANGES]: 'request-changes', [ReviewEvent.COMMENT]: 'comment',
+};
+
+const position = (p: ApiReviewCommentPosition): ReviewCommentPosition => ({
+    filePath: p.path.replace(/^\/+/, ''), endLine: p.endLine, startLine: p.startLine || p.endLine, side: p.onOldSide ? 'left' : 'right',
+});
+
 export function toThread(t: ThreadJson): ReviewThread {
     const ctx = t.threadContext ?? {};
     const start = ctx.startLine ?? ctx.line ?? 0;
@@ -157,9 +174,7 @@ export function toThread(t: ThreadJson): ReviewThread {
         onOldSide: ctx.side === 'left',
         status: t.status ?? '',
         createdAt: ts(t.createdAt),
-        comments: (t.comments ?? []).map(c => ({
-            id: String(c.id), author: person(c.author), body: c.body ?? '', createdAt: ts(c.createdAt), url: c.url ?? '',
-        })),
+        comments: (t.comments ?? []).map(toComment),
     });
 }
 
@@ -323,6 +338,54 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
                 lastSelectedFile: p.lastSelectedFile || null,
             })) as ReviewProgressJson;
             return { progress: progressOf(repoId, p.number, saved) };
+        },
+
+        async submitReview(req) {
+            validateSubmitReview(req);
+            const review = await act(a => a.submitReview(req.repoId, pr(req.number), {
+                event: REVIEW_EVENT[req.event]!,
+                body: req.body,
+                comments: req.comments.map(c => ({ ...position(c.position!), body: c.body })),
+            }));
+            return { reviewId: review.id, url: review.url ?? '' };
+        },
+
+        async createReviewThread(req) {
+            validateCreateReviewThread(req);
+            const thread = await act(a => a.createReviewThread(req.repoId, pr(req.number), {
+                body: req.body, ...(req.position ? { position: position(req.position) } : {}),
+            }));
+            return { thread: toThread(thread as ThreadJson) };
+        },
+
+        async replyToReviewThread(req) {
+            validateReplyToReviewThread(req);
+            const comment = await act(a => a.replyToThread(req.repoId, pr(req.number), req.threadId, req.body));
+            return { comment: toComment(comment as CommentJson) };
+        },
+
+        async resolveReviewThread(req) {
+            validateResolveReviewThread(req);
+            await act(a => a.setThreadResolved(req.repoId, pr(req.number), req.threadId, req.resolved));
+            return {};
+        },
+
+        async getCheckLog(req) {
+            const tail = checkLogTailLines(req);
+            const log = await act(a => a.checkLog(req.repoId, pr(req.number), req.checkId, tail));
+            return { lines: log.lines, totalLines: log.totalLines, step: log.step ?? '', url: log.url ?? '' };
+        },
+
+        async mergePullRequest(req) {
+            const repoId = required(req.repoId, 'repo_id');
+            const result = await act(a => a.merge(repoId, pr(req.number), {
+                ...(req.mergeMethod ? { mergeMethod: req.mergeMethod } : {}),
+                ...(req.commitTitle ? { commitTitle: req.commitTitle } : {}),
+                ...(req.commitMessage ? { commitMessage: req.commitMessage } : {}),
+                ...(req.deleteSourceBranch ? { deleteSourceBranch: true } : {}),
+                ...(req.expectedHeadSha ? { expectedHeadSha: req.expectedHeadSha } : {}),
+            }));
+            return { state: result.merged ? PullRequestState.MERGED : PullRequestState.OPEN, mergeCommitSha: result.mergeCommitSha ?? '' };
         },
 
         async listRecentPullRequests(req) {

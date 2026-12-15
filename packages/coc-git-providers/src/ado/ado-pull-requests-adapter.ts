@@ -29,7 +29,16 @@ import type {
     ReviewVote,
     SearchCriteria,
     UpdatePullRequestInput,
+    CheckLog,
+    CreateReviewThreadInput,
+    MergePullRequestInput,
+    MergePullRequestResult,
+    ReviewCommentPosition,
+    ReviewEvent,
+    SubmitReviewInput,
+    SubmittedReview,
 } from '../providers/types';
+import { PullRequestPreconditionError } from '../providers/types';
 import type { AdoPullRequestsService } from './pull-requests-service';
 import { GitStatusState, VersionControlChangeType } from './pull-requests-service';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
@@ -357,6 +366,77 @@ function mapAdoThread(t: GitPullRequestCommentThread): CommentThread {
  * `GET pullrequests/{id}` instead of three requests.
  */
 const PR_READ_SHARE_MS = 5_000;
+
+// ── review writes, check logs, merge ─────────────────────────
+
+/** ADO `threadContext` for a position: `/path` and 1-based lines on one side. */
+function adoThreadContext(position: ReviewCommentPosition): AdoThreadContextShape {
+    const end = position.endLine;
+    const start = position.startLine && position.startLine > 0 ? position.startLine : end;
+    const filePath = `/${position.filePath.replace(/^\/+/, '')}`;
+    return position.side === 'left'
+        ? { filePath, leftFileStart: { line: start, offset: 1 }, leftFileEnd: { line: end, offset: 1 } }
+        : { filePath, rightFileStart: { line: start, offset: 1 }, rightFileEnd: { line: end, offset: 1 } };
+}
+
+/** A new active thread with one text comment. */
+function adoNewThread(body: string, position?: ReviewCommentPosition): GitPullRequestCommentThread {
+    return {
+        comments: [{ content: body, commentType: 1 }],
+        // CommentThreadStatus.Active
+        status: 1,
+        ...(position ? { threadContext: adoThreadContext(position) } : {}),
+    } as unknown as GitPullRequestCommentThread;
+}
+
+const REVIEW_VOTE: Record<ReviewEvent, number | undefined> = {
+    'approve': 10,
+    'request-changes': -5,
+    'comment': undefined,
+};
+
+/** `buildId` from an Azure Pipelines results URL (`..._build/results?buildId=42`). */
+export function adoBuildIdFromUrl(url: string | undefined): number | undefined {
+    if (!url) return undefined;
+    const match = /[?&]buildId=(\d+)/i.exec(url) ?? /\/_build\/results\/(\d+)/i.exec(url) ?? /\/builds\/(\d+)(?:[/?#]|$)/i.exec(url);
+    return match ? Number(match[1]) : undefined;
+}
+
+/** `2026-12-15T02:01:33.1234567Z ` at the start of an Azure Pipelines log line. */
+const LOG_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?/;
+
+interface AdoTimelineRecord {
+    name?: string;
+    type?: string;
+    result?: string | number | null;
+    log?: { id?: number } | null;
+    order?: number;
+    finishTime?: string | Date | null;
+}
+
+/** TaskResult: failed (2), or its JSON name. */
+const isFailed = (r: AdoTimelineRecord) => r.result === 2 || String(r.result ?? '').toLowerCase() === 'failed';
+
+/** The record whose log explains the failure: the last failed task with a log, else any failed record, else the last log. */
+export function pickAdoFailedLogRecord(records: AdoTimelineRecord[]): AdoTimelineRecord | undefined {
+    const withLog = records.filter(r => r.log?.id != null);
+    const byFinish = (a: AdoTimelineRecord, b: AdoTimelineRecord) =>
+        (a.finishTime ? new Date(a.finishTime).getTime() : 0) - (b.finishTime ? new Date(b.finishTime).getTime() : 0);
+    const failedTasks = withLog.filter(r => isFailed(r) && (r.type ?? '').toLowerCase() === 'task').sort(byFinish);
+    if (failedTasks.length) return failedTasks.at(-1);
+    const failed = withLog.filter(isFailed).sort(byFinish);
+    if (failed.length) return failed.at(-1);
+    return withLog.sort(byFinish).at(-1);
+}
+
+/** The HTTP status and message of a provider error, through AdoPullRequestError's cause. */
+function adoErrorStatus(err: unknown): { status?: number; message: string } {
+    const cause = (err as { cause?: unknown })?.cause ?? err;
+    const status = (cause as { statusCode?: number })?.statusCode;
+    const result = (cause as { result?: { message?: string } })?.result;
+    const message = result?.message ?? (cause instanceof Error ? cause.message : String(cause));
+    return { status, message };
+}
 
 /** The current user's ADO identity id, given up front or resolved on first use. */
 export type AdoCurrentUserId = string | (() => Promise<string | undefined | null>);
@@ -804,5 +884,131 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
         this.forgetPullRequest(pullRequestId);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await this.service.updatePullRequest(effectiveRepo, Number(pullRequestId), update as any, this.project);
+    }
+
+    async submitReview(repositoryId: string, pullRequestId: number | string, input: SubmitReviewInput): Promise<SubmittedReview> {
+        const effectiveRepo = this.repo ?? repositoryId;
+        const id = Number(pullRequestId);
+        const vote = REVIEW_VOTE[input.event];
+        // Resolve the voter first so a missing identity fails before anything is posted.
+        const userId = vote !== undefined ? await this.getCurrentUserId() : undefined;
+        if (vote !== undefined && !userId) {
+            throw new Error('Could not resolve the signed-in Azure DevOps user to cast the vote');
+        }
+        getLogger().info(LogCategory.ADO, `submitReview: repo=${effectiveRepo} PR #${id} event=${input.event} comments=${input.comments?.length ?? 0}`);
+        for (const comment of input.comments ?? []) {
+            await this.service.createThread(effectiveRepo, id, adoNewThread(comment.body, comment), this.project);
+        }
+        if (input.body?.trim()) {
+            await this.service.createThread(effectiveRepo, id, adoNewThread(input.body), this.project);
+        }
+        if (vote !== undefined && userId) {
+            await this.service.setReviewerVote(effectiveRepo, id, userId, vote, this.project);
+        }
+        this.forgetPullRequest(pullRequestId);
+        return { id: '' };
+    }
+
+    async createReviewThread(repositoryId: string, pullRequestId: number | string, input: CreateReviewThreadInput): Promise<CommentThread> {
+        const effectiveRepo = this.repo ?? repositoryId;
+        const thread = await this.service.createThread(effectiveRepo, Number(pullRequestId), adoNewThread(input.body, input.position), this.project);
+        return mapAdoThread(thread);
+    }
+
+    async replyToThread(repositoryId: string, pullRequestId: number | string, threadId: string, body: string): Promise<Comment> {
+        const effectiveRepo = this.repo ?? repositoryId;
+        const comment = await this.service.createComment(
+            effectiveRepo, Number(pullRequestId), Number(threadId),
+            { content: body, parentCommentId: 1, commentType: 1 } as never,
+            this.project,
+        );
+        return mapAdoComment(comment as Parameters<typeof mapAdoComment>[0]);
+    }
+
+    async setThreadResolved(repositoryId: string, pullRequestId: number | string, threadId: string, resolved: boolean): Promise<void> {
+        const effectiveRepo = this.repo ?? repositoryId;
+        // CommentThreadStatus: 1 active, 2 fixed.
+        await this.service.updateThread(
+            effectiveRepo, Number(pullRequestId), Number(threadId),
+            { status: resolved ? 2 : 1 } as GitPullRequestCommentThread,
+            this.project,
+        );
+    }
+
+    async getCheckLog(_repositoryId: string, _pullRequestId: number | string, check: PullRequestCheck, tailLines: number): Promise<CheckLog> {
+        const raw = check.raw as { targetUrl?: string } | undefined;
+        const buildId = adoBuildIdFromUrl(check.detailsUrl) ?? adoBuildIdFromUrl(raw?.targetUrl);
+        if (buildId === undefined) {
+            throw new PullRequestPreconditionError('This check has no Azure Pipelines log');
+        }
+        const timeline = await this.service.getBuildTimeline(buildId, this.project);
+        const record = pickAdoFailedLogRecord((timeline?.records ?? []) as AdoTimelineRecord[]);
+        if (!record?.log?.id) {
+            throw new PullRequestPreconditionError(`Build ${buildId} has no logs yet`);
+        }
+        const all = (await this.service.getBuildLogLines(buildId, record.log.id, this.project))
+            .map(line => line.replace(LOG_TIMESTAMP, '').replace(/\r?\n$/, ''));
+        const tail = Math.max(1, tailLines);
+        return {
+            lines: all.slice(-tail),
+            totalLines: all.length,
+            ...(record.name ? { step: record.name } : {}),
+            ...(check.detailsUrl ? { url: check.detailsUrl } : {}),
+        };
+    }
+
+    async mergePullRequest(repositoryId: string, pullRequestId: number | string, input: MergePullRequestInput): Promise<MergePullRequestResult> {
+        const effectiveRepo = this.repo ?? repositoryId;
+        const id = Number(pullRequestId);
+        this.forgetPullRequest(pullRequestId);
+        const pr = await this.service.getPullRequestById(id, this.project);
+        if (pr.status !== AdoPrStatus.Active) {
+            throw new PullRequestPreconditionError('Pull request is not active');
+        }
+        if (pr.isDraft) {
+            throw new PullRequestPreconditionError('Pull request is a draft; publish it before completing');
+        }
+        if (pr.mergeStatus === PullRequestAsyncStatus.Conflicts) {
+            throw new PullRequestPreconditionError('Pull request has merge conflicts');
+        }
+        if (pr.mergeStatus === PullRequestAsyncStatus.RejectedByPolicy) {
+            throw new PullRequestPreconditionError('Pull request is rejected by a branch policy');
+        }
+        if (pr.mergeStatus === PullRequestAsyncStatus.Failure) {
+            throw new PullRequestPreconditionError('The merge preview failed');
+        }
+        const head = pr.lastMergeSourceCommit?.commitId;
+        if (input.expectedHeadSha && head && head !== input.expectedHeadSha) {
+            throw new PullRequestPreconditionError('Pull request head changed; reload and try again');
+        }
+        const mergeStrategy = ({ merge: 1, squash: 2, rebase: 3 } as Record<string, number>)[input.mergeMethod?.toLowerCase() ?? ''];
+        const mergeCommitMessage = input.commitTitle
+            ? (input.commitMessage ? `${input.commitTitle}\n\n${input.commitMessage}` : input.commitTitle)
+            : input.commitMessage;
+        const update = {
+            status: AdoPrStatus.Completed,
+            lastMergeSourceCommit: { commitId: head },
+            completionOptions: {
+                ...(mergeStrategy ? { mergeStrategy } : {}),
+                ...(input.deleteSourceBranch !== undefined ? { deleteSourceBranch: input.deleteSourceBranch } : {}),
+                ...(mergeCommitMessage ? { mergeCommitMessage } : {}),
+            },
+        };
+        getLogger().info(LogCategory.ADO, `mergePullRequest: repo=${effectiveRepo} PR #${id} strategy=${mergeStrategy ?? 'default'}`);
+        let result: GitPullRequest;
+        try {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            result = await this.service.updatePullRequest(effectiveRepo, id, update as any, this.project);
+        } catch (err) {
+            const { status, message } = adoErrorStatus(err);
+            if (status === 400 || status === 409) throw new PullRequestPreconditionError(message);
+            throw err;
+        } finally {
+            this.forgetPullRequest(pullRequestId);
+        }
+        return {
+            merged: result.status === AdoPrStatus.Completed,
+            ...(result.lastMergeCommit?.commitId ? { mergeCommitSha: result.lastMergeCommit.commitId } : {}),
+        };
     }
 }
