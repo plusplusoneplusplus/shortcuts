@@ -32,7 +32,8 @@ import {
     type ProviderQuotaList,
 } from '../../shared/quotaUtils';
 import { getSpaCocClient } from '../../api/cocClient';
-import { getServerInfo } from '../../api/server';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { getHostname } from '../../utils/config';
 
 /** One provider's line in the menu's Usage section. */
@@ -252,8 +253,8 @@ export function AccountMenu({ onOpenSettings }: { onOpenSettings: () => void }) 
 
     useEffect(() => {
         let cancelled = false;
-        getServerInfo(getSpaCocClient())
-            .then(info => { if (!cancelled && info.version) setVersionInfo({ version: info.version, commit: info.commit ?? '' }); })
+        createRpcClient(ServerService, rpcTargetOf(getSpaCocClient())).getServer({})
+            .then(({ server }) => { if (!cancelled && server?.version) setVersionInfo({ version: server.version, commit: server.commit }); })
             .catch(() => { });
         return () => { cancelled = true; };
     }, []);

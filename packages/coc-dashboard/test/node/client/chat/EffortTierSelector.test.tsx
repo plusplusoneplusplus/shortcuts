@@ -41,21 +41,22 @@ describe('EffortTierSelector', () => {
         expect(screen.getByTestId('effort-tier-trigger-btn').textContent).toContain('Effort: Medium');
     });
 
-    it('uses compact icon-only sizing below sm when mobile tap target mode is enabled', () => {
+    it('shows the chosen tier on phones with a tall tap target, dropping only the prefix below sm', () => {
         renderSelector({ selectedTier: 'medium', mobileTapTarget: true });
 
         const trigger = screen.getByTestId('effort-tier-trigger-btn');
         const tokens = trigger.className.split(/\s+/);
         expect(tokens).toContain('h-8');
-        expect(tokens).toContain('w-8');
-        expect(tokens).toContain('justify-center');
-        expect(tokens).toContain('sm:w-auto');
-        expect(tokens).toContain('sm:px-2');
+        expect(tokens).toContain('px-2');
+        expect(tokens).toContain('lg:h-[22px]');
+        expect(tokens).not.toContain('w-8');
         expect(trigger.getAttribute('aria-label')).toBe('Effort tier: Medium');
-        expect(trigger.textContent).toContain('E');
-        const label = Array.from(trigger.querySelectorAll('span')).find(span => span.textContent?.includes('Effort: Medium')) as HTMLElement;
-        expect(label.className).toContain('hidden');
-        expect(label.className).toContain('sm:inline');
+        const label = screen.getByTestId('effort-tier-label');
+        expect(label.textContent).toBe('Effort: Medium');
+        expect(label.className).not.toContain('hidden');
+        const prefix = Array.from(label.querySelectorAll('span')).find(span => span.textContent === 'Effort: ') as HTMLElement;
+        expect(prefix.className).toContain('hidden');
+        expect(prefix.className).toContain('sm:inline');
     });
 
     it('opens the dropdown on trigger click', () => {

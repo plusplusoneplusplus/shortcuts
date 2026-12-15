@@ -25,6 +25,7 @@ import { cn } from '../../ui';
 import { ProjectSidebar } from './ProjectSidebar';
 import { TitleBarNav, readSidebarCollapsed, writeSidebarCollapsed } from './TitleBarNav';
 import { AccountMenu } from './AccountMenu';
+import { NavMenuButton, ProjectsNavMenuContext, type ProjectsNavMenu } from './ProjectsNavMenu';
 import { NewProjectDialog } from './ProjectDialogs';
 import { DeleteProjectDialog, ProjectAppearanceDialog, type ProjectMenuAction } from './ProjectMenu';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
@@ -36,7 +37,7 @@ import { InboxView, useInbox } from './InboxView';
 import { MessagesView, useMessagesUnread } from '../messages/MessagesView';
 import { ScheduledView, type ScheduleTarget } from './ScheduledView';
 import { SearchView } from './SearchView';
-import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
+import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, projectSources, unreachableServers, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats } from './useProjectChats';
 import { mergeProjectStatuses, type ProjectStatus } from './projectStatus';
 import { ProjectPinsContext } from './ThreadList';
@@ -108,6 +109,30 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // On phones the sidebar is a drawer; any navigation closes it.
     useEffect(() => { setDrawerOpen(false); }, [route]);
     useEffect(() => { if (!isMobile) {setDrawerOpen(false);} }, [isMobile]);
+    // The button that opened the drawer gets focus back when it closes without navigating.
+    const drawerOpenerRef = useRef<HTMLElement | null>(null);
+    const closeDrawer = useCallback(() => {
+        setDrawerOpen(false);
+        const opener = drawerOpenerRef.current;
+        (opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-testid="projects-menu-btn"]'))?.focus();
+    }, []);
+    useEffect(() => {
+        if (!drawerOpen) return undefined;
+        const onKey = (event: KeyboardEvent) => {
+            // A menu or field inside the sidebar that used Escape keeps it.
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            event.preventDefault();
+            closeDrawer();
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [drawerOpen, closeDrawer]);
+    // A page header showing the menu button (the project chat) replaces the top bar.
+    const [navHosts, setNavHosts] = useState(0);
+    const hostNav = useCallback(() => {
+        setNavHosts(n => n + 1);
+        return () => setNavHosts(n => n - 1);
+    }, []);
 
     const remoteWorkspaces = useMemo(
         () => [...repos.filter(isRemoteRepo).map(r => r.workspace), ...remoteGroupWorkspaces],
@@ -128,10 +153,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { projectSections, repos: singleRepos, archived: archivedProjects } = useMemo(() => splitProjects(sections), [sections]);
     const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl })), [projectSections]);
     const allProjects = useMemo(() => sections.flatMap(s => s.projects), [sections]);
-    const localSources = useMemo<ArtifactSource[]>(() => [
-        GLOBAL_ARTIFACT_SOURCE,
-        ...allProjects.filter(p => !p.baseUrl).map(p => ({ workspaceId: p.workspaceId, selectionId: p.selectionId, name: p.name })),
-    ], [allProjects]);
+    // What the Artifacts and Scheduled pages read: this machine's global chats,
+    // its projects and repos, and those on connected servers that answer.
+    const pageSources = useMemo<ArtifactSource[]>(() => [GLOBAL_ARTIFACT_SOURCE, ...projectSources(allProjects)], [allProjects]);
+    // Connected servers those pages name as unreadable without trying: offline ones and ones whose project list failed.
+    const unreachable = useMemo(() => unreachableServers(allProjects, sections.filter(s => s.remote && s.error).map(s => s.label)),
+        [allProjects, sections]);
     // Where "New schedule" can add one: local, not archived projects and repos (the ones the Scheduled page lists).
     const scheduleTargets = useMemo<ScheduleTarget[]>(() => allProjects.filter(p => !p.baseUrl && !p.archived)
         .map(p => ({ workspaceId: p.workspaceId, name: p.name, kind: p.kind })), [allProjects]);
@@ -255,6 +282,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     }).map(p => p.selectionId)), [allProjects, feedStatuses]);
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
     const messagesUnread = useMessagesUnread();
+    const navMenu = useMemo<ProjectsNavMenu | null>(() => (isMobile ? {
+        open: drawerOpen,
+        inboxCount,
+        onOpen: button => { drawerOpenerRef.current = button; setDrawerOpen(true); },
+        host: hostNav,
+    } : null), [isMobile, drawerOpen, inboxCount, hostNav]);
 
     let main: JSX.Element;
     if (route.kind === 'inbox') {
@@ -262,11 +295,11 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'messages') {
         main = <MessagesView chatId={route.chatId} isMobile={isMobile} />;
     } else if (route.kind === 'artifacts') {
-        main = <ArtifactsView sources={localSources} open={route.open ?? null} />;
+        main = <ArtifactsView sources={pageSources} unreachable={unreachable} open={route.open ?? null} />;
     } else if (route.kind === 'search') {
         main = <SearchView />;
     } else if (route.kind === 'scheduled') {
-        main = <ScheduledView sources={localSources} targets={scheduleTargets} />;
+        main = <ScheduledView sources={pageSources} unreachable={unreachable} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
         main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
     } else if (route.kind === 'chat-reference') {
@@ -325,6 +358,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
 
     return (
         <ProjectPinsContext.Provider value={pinsValue}>
+        <ProjectsNavMenuContext.Provider value={navMenu}>
         <div className={cn('flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
             data-testid="projects-shell">
             {activityProjects.map(p => <ProjectActivityFeed key={p.selectionId} project={p} onChange={reportStatus} />)}
@@ -343,26 +377,19 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 <div className="fixed inset-0 z-[1000] flex" data-testid="projects-sidebar-drawer">
                     {sidebar}
                     <button type="button" aria-label="Close projects menu" data-testid="projects-sidebar-backdrop"
-                        onClick={() => setDrawerOpen(false)} className="min-w-0 flex-1 bg-black/30" />
+                        onClick={closeDrawer} className="min-w-0 flex-1 bg-black/30" />
                 </div>
             )}
             <main className="flex min-w-0 flex-1 flex-col">
-                {isMobile && (
+                {navMenu && navHosts === 0 && (
                     <div className="drag-region flex h-11 flex-none items-center gap-1 border-b border-[#e0e0e0] px-1 dark:border-[#2b2b2b]" data-testid="projects-mobile-bar"
                         style={macTitleBar ? { paddingLeft: '80px' } : undefined}>
-                        <button type="button" aria-label="Open projects menu" aria-expanded={drawerOpen} data-testid="projects-menu-btn"
-                            onClick={() => setDrawerOpen(true)}
-                            className="flex h-10 w-10 flex-none items-center justify-center rounded-md text-[18px] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]">
-                            <span aria-hidden="true">☰</span>
-                            {inboxCount > 0 && <span className="sr-only">{inboxCount} in inbox</span>}
-                        </button>
+                        <NavMenuButton menu={navMenu} />
                         <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{mobileTitle}</span>
-                        {(
-                            <a href={project ? newChatHash(project.selectionId) : NEW_GLOBAL_CHAT_HASH} data-testid="projects-mobile-new-thread"
-                                className="flex h-9 flex-none items-center rounded-lg px-3 text-[13px] font-semibold text-[#5b4bdb] no-underline hover:bg-[#e8e8e8] dark:text-[#8577f5] dark:hover:bg-[#2a2d2e]">
-                                + New
-                            </a>
-                        )}
+                        <a href={project ? newChatHash(project.selectionId) : NEW_GLOBAL_CHAT_HASH} data-testid="projects-mobile-new-thread"
+                            className="flex h-9 flex-none items-center rounded-lg px-3 text-[13px] font-semibold text-[#5b4bdb] no-underline hover:bg-[#e8e8e8] dark:text-[#8577f5] dark:hover:bg-[#2a2d2e]">
+                            New chat
+                        </a>
                     </div>
                 )}
                 {sidebarHidden && (
@@ -420,6 +447,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                 }}
             />
         </div>
+        </ProjectsNavMenuContext.Provider>
         </ProjectPinsContext.Provider>
     );
 }

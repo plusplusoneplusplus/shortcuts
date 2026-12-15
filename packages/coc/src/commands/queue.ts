@@ -1,6 +1,7 @@
 import type { EnqueueTaskRequest, EnqueueTaskResponse, QueueHistoryResponse, QueueListResponse, QueueTaskSummary, QueueTaskResponse, QueueStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import * as path from 'path';
-import { ChatService, createCocClient, createCocTransport, createQueueFacade, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { ChatService, createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { createQueueTasksClient } from './queue-tasks-rpc';
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { createInterface } from 'readline/promises';
 
@@ -143,9 +144,9 @@ export interface QueueStatusDependencies {
     env?: NodeJS.ProcessEnv;
 }
 
-/** The queue facade over the server's ChatService RPCs. */
+/** The queue task calls over the server's ChatService RPCs. */
 function queueFacadeFor(baseUrl: string) {
-    return createQueueFacade(createCocClient(ChatService, createCocTransport({ baseUrl })));
+    return createQueueTasksClient(createCocClient(ChatService, createCocTransport({ baseUrl })));
 }
 
 export async function executeQueueSubmit(

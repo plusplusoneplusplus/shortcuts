@@ -1,12 +1,21 @@
 import { stat } from 'node:fs/promises';
 import { Code, ConnectError } from '@connectrpc/connect';
+import type { JsonObject } from '@bufbuild/protobuf';
+import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { randomUUID } from 'node:crypto';
 import {
-    ChatMessageError, ChatService, createChatMessagesFacade, createChatReadsFacade, createCocClient, createCocTransport, ServerService,
+    ChatService, ChatView, httpStatusOf, processFromChat, summaryFromChat, createCocClient, createCocTransport, ServerService,
 } from '@plusplusoneplusplus/coc-api';
 import { BranchService } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remote-delegation-launch';
+
+/** A date, ISO string or epoch ms as a protobuf Timestamp (undefined when missing or invalid). */
+function timestampOf(value: unknown): Timestamp | undefined {
+    if (value === undefined || value === null || value === '') return undefined;
+    const date = value instanceof Date ? value : new Date(value as string | number);
+    return Number.isNaN(date.getTime()) ? undefined : timestampFromDate(date);
+}
 
 /**
  * Workspace directory — one listing of the repos and repo groups this server
@@ -462,14 +471,18 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         return createCocTransport({ baseUrl, fetch: timedFetch });
     }
 
-    /** Chat reads on a remote's ChatService; wrap calls in {@link rejectedAsRest} for REST-style refusals. */
-    function remoteChatReads(baseUrl: string, timeoutMs: number) {
-        return createChatReadsFacade(createCocClient(ChatService, remoteTransport(baseUrl, timeoutMs)));
+    /** A remote's chat summaries page (ListChats with detail) as summaries-index entries; wrap in {@link rejectedAsRest}. */
+    async function remoteChatSummaries(baseUrl: string, timeoutMs: number, query: { workspace: string; type?: string; limit: number; offset?: number; since?: unknown; until?: unknown }) {
+        const res = await remoteChatService(baseUrl, timeoutMs).listChats({
+            allWorkspaces: true, includeDetail: true, workspaceId: query.workspace, type: query.type ?? '',
+            since: timestampOf(query.since), until: timestampOf(query.until), pageSize: query.limit, offset: query.offset ?? 0,
+        });
+        return { summaries: res.chats.map(summaryFromChat), total: res.total };
     }
 
-    /** Follow-ups on a remote's ChatService.SendMessage; refusals throw as ChatMessageError with the REST status. */
-    function remoteChatMessages(baseUrl: string, timeoutMs: number) {
-        return createChatMessagesFacade(createCocClient(ChatService, remoteTransport(baseUrl, timeoutMs)));
+    /** A remote's ChatService, for follow-ups; read a refusal's REST status with httpStatusOf. */
+    function remoteChatService(baseUrl: string, timeoutMs: number) {
+        return createCocClient(ChatService, remoteTransport(baseUrl, timeoutMs));
     }
 
     /** A remote RPC's refusal as the {@link RemoteRejectedError} the REST callers expect; transport failures pass through. */
@@ -647,7 +660,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     || filter.target.serverIdentity !== target.serverIdentity))) {
                 throw new Error('Remote destination changed during discovery');
             }
-            const body: any = await rejectedAsRest(() => remoteChatReads(target.effectiveUrl, listTimeoutMs).summaries({
+            const body: any = await rejectedAsRest(() => remoteChatSummaries(target.effectiveUrl, listTimeoutMs, {
                 workspace: workspaceId, type: 'chat', limit: filter.limit, offset: filter.offset,
                 since: filter.since, until: filter.until,
             }));
@@ -670,8 +683,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             if (!server?.effectiveUrl) throw new RemoteServerOfflineError(server ? serverName(server) : serverId);
             let body: any;
             try {
-                body = await rejectedAsRest(() => remoteChatReads(server.effectiveUrl!, listTimeoutMs)
-                    .summaries({ workspace: workspaceId, limit }));
+                body = await rejectedAsRest(() => remoteChatSummaries(server.effectiveUrl!, listTimeoutMs, { workspace: workspaceId, limit }));
             } catch (err) {
                 if (err instanceof RemoteRejectedError) throw err;
                 throw new RemoteServerOfflineError(serverName(server), err instanceof Error ? err.message : String(err));
@@ -845,8 +857,11 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     throw new Error('Remote owner unavailable or replaced');
                 }
                 serverIdentity = health.serverIdentity;
-                const detail = await rejectedAsRest(() => remoteChatReads(target.effectiveUrl, listTimeoutMs)
-                    .get(request.processId, { workspace: request.workspaceId, exclude: ['conversation', 'toolCalls'] }));
+                const detail = await rejectedAsRest(async () => {
+                    const { chat } = await remoteChatService(target.effectiveUrl, listTimeoutMs)
+                        .getChat({ id: request.processId, view: ChatView.RECORD, workspaceId: request.workspaceId });
+                    return { process: chat ? processFromChat(chat) : undefined };
+                });
                 assertCurrentTarget(server.id, target);
                 const proc: any = detail?.process;
                 if (!proc || proc.id !== request.processId || proc.metadata?.workspaceId !== request.workspaceId
@@ -889,16 +904,23 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 // message handler's fields, and the answer is its acknowledgment.
                 // The idempotency key makes a transport-level resend of this one
                 // request land once; this code never resends on its own.
-                body = await remoteChatMessages(target.effectiveUrl, startTimeoutMs).sendMessage(request.processId, {
-                    content: request.content,
+                const sent = await remoteChatService(target.effectiveUrl, startTimeoutMs).sendMessage({
+                    chatId: request.processId,
+                    text: request.content,
+                    workspaceId: request.workspaceId ?? '',
+                    deliveryOnly: true,
+                    idempotencyKey: randomUUID(),
+                    options: JSON.parse(JSON.stringify({
                     ...(request.mode ? { mode: request.mode } : {}),
                     ...(model ? { model } : {}),
                     ...(reasoningEffort ? { reasoningEffort } : {}),
                     ...(request.attachments?.length ? { attachments: request.attachments } : {}),
                     deliveryMode: request.deliveryMode === 'enqueue' ? 'enqueue' : 'immediate',
-                }, { workspace: request.workspaceId, idempotencyKey: randomUUID() });
+                    })) as JsonObject,
+                });
+                body = (sent.delivery ?? {}) as typeof body;
             } catch (err) {
-                const status = err instanceof ChatMessageError ? err.status : undefined;
+                const status = httpStatusOf(err);
                 throw new RemoteChatAdmissionError(status !== undefined && isFollowUpRejection(status)
                     ? `Remote server rejected the follow-up (HTTP ${status}). No follow-up was admitted.`
                     : 'Remote follow-up admission is uncertain. Inspect the remote chat before retrying. Do not send a duplicate follow-up.',

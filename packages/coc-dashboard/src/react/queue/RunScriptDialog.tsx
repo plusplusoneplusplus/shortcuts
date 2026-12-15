@@ -1,6 +1,6 @@
 /**
  * RunScriptDialog — form to enqueue a run-script task.
- * Posts to POST /api/queue with type 'run-script'.
+ * Enqueues (CreateChat task) with type 'run-script'.
  * On desktop: renders as a draggable/resizable FloatingDialog with minimize-to-tray.
  * On mobile: falls back to a full-screen modal Dialog.
  */
@@ -16,7 +16,7 @@ import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { useMinimizedDialog } from '../contexts/MinimizedDialogsContext';
 import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import { useOnboardingPreferences } from '../hooks/useOnboardingPreferences';
-import { queueApi } from '../api/queue';
+import { enqueueTask, readQueue } from '../queue/queueRpc';
 
 export function RunScriptDialog() {
     const { state: queueState, dispatch: queueDispatch } = useQueue();
@@ -108,7 +108,7 @@ export function RunScriptDialog() {
             if (model) config.model = model;
             if (pauseOnFailure) config.pauseOnFailure = true;
 
-            await queueApi(getSpaCocClient()).enqueue({
+            await enqueueTask(getSpaCocClient(), {
                 type: TaskDefs.runScript.kind,
                 displayName,
                 payload,
@@ -116,7 +116,7 @@ export function RunScriptDialog() {
                 repoId: workspaceId || undefined,
             });
 
-            const data = await queueApi(getSpaCocClient()).list();
+            const data = await readQueue(getSpaCocClient());
             queueDispatch({ type: 'QUEUE_UPDATED', queue: data });
             reset();
             if (!appState.onboardingProgress?.hasRunWorkflow) {

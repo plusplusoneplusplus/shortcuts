@@ -430,14 +430,14 @@ export function taskWorkspaceId(chats: readonly ShellChat[], taskId: string | nu
 
 // ── Routes ───────────────────────────────────────────────────────────────────
 
+/** An artifact open on the Artifacts page: its source's selection id (`remote:<server>:<id>` for a connected server) and its id. */
+export interface ArtifactRef { selectionId: string; artifactId: string }
+
 /**
  * The shell reuses the classic `#repos/<selectionId>/chats/<taskId>` hashes, so
  * links, pop-outs and the new-chat composer's post-send navigation all land in
  * the right place whichever shell is on.
  */
-/** An artifact, by the workspace that saved it (artifact ids are per workspace). */
-export interface ArtifactRef { workspaceId: string; artifactId: string }
-
 export type ShellRoute =
     | { kind: 'home' }
     | { kind: 'inbox' }
@@ -462,7 +462,7 @@ export function parseShellRoute(hash: string): ShellRoute {
     if (segments[0] === 'projects') {return { kind: 'projects' };}
     if (segments[0] === 'artifacts') {
         return segments[1] && segments[2]
-            ? { kind: 'artifacts', open: { workspaceId: decodeSegment(segments[1]), artifactId: decodeSegment(segments[2]) } }
+            ? { kind: 'artifacts', open: { selectionId: decodeSegment(segments[1]), artifactId: decodeSegment(segments[2]) } }
             : { kind: 'artifacts' };
     }
     if (segments[0] === 'scheduled') {return { kind: 'scheduled' };}
@@ -634,8 +634,8 @@ export const INBOX_HASH = '#inbox';
 export const PROJECTS_HASH = '#projects';
 export const ARTIFACTS_HASH = '#artifacts';
 /** One artifact open on the Artifacts page, so Back closes it and the URL can be shared or reloaded. */
-export function artifactHash(workspaceId: string, artifactId: string): string {
-    return `${ARTIFACTS_HASH}/${encodeSegment(workspaceId)}/${encodeSegment(artifactId)}`;
+export function artifactHash(selectionId: string, artifactId: string): string {
+    return `${ARTIFACTS_HASH}/${encodeSegment(selectionId)}/${encodeSegment(artifactId)}`;
 }
 export const SCHEDULED_HASH = '#scheduled';
 export const SEARCH_HASH = '#search';
