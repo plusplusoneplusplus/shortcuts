@@ -34,10 +34,11 @@ export interface ProjectChatsState {
 /**
  * Pass the project's selection id (routes remote projects to their server)
  * and its raw workspace id (the server-side filter). Null skips fetching.
+ * `limit` caps the newest chats read (the sidebar's repo rows read a few).
  * A project lists only its own chats: the server moves member repos' chats
  * into the project that owns the repo (`project-chat-ownership.ts`).
  */
-export function useProjectChats(selectionId: string | null, workspaceId: string | null): ProjectChatsState {
+export function useProjectChats(selectionId: string | null, workspaceId: string | null, limit: number = PROJECT_CHATS_LIMIT): ProjectChatsState {
     // The list and the error carry the project they belong to, so the first
     // render after a switch shows neither the old project's list nor its error.
     const [data, setData] = useState<{ key: string; chats: ShellChat[]; truncated: boolean } | null>(null);
@@ -65,7 +66,7 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
             loadedAt = Date.now();
             setLoading(true);
             processes
-                .summaries({ workspace: workspaceId, limit: PROJECT_CHATS_LIMIT }, { signal: controller.signal })
+                .summaries({ workspace: workspaceId, limit }, { signal: controller.signal })
                 .then(page => {
                     if (controller.signal.aborted) return;
                     setData({
@@ -115,7 +116,7 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
             window.clearTimeout(trailing);
             window.clearInterval(timer);
         };
-    }, [selectionId, workspaceId]);
+    }, [selectionId, workspaceId, limit]);
 
     const refresh = useCallback(() => reload.current(), []);
     const own = data && data.key === selectionId ? data : null;
