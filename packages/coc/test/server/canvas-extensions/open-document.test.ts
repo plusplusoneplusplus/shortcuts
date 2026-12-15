@@ -15,8 +15,8 @@ import { createCanvasExtensionOps } from '../../../src/server/canvas-extensions/
 import { createCanvasExtensionTools } from '../../../src/server/llm-tools/canvas-extension-tools';
 import { parseDocumentId, recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import type { CanvasMutationService } from '../../../src/server/canvas/canvas-mutation-service';
-import type { NotesFileOps } from '../../../src/server/notes/notes-file-ops';
-import { registerDocumentService } from '../../../src/server/rpc/document-service';
+import { createArtifactFiles } from '../../../src/server/rpc/artifact-files';
+import { FileService } from '@plusplusoneplusplus/coc-api';
 import { registerExtensionService } from '../../../src/server/rpc/extension-service';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import type { SkillOps } from '../../../src/server/skills/skill-ops';
@@ -44,7 +44,7 @@ async function rpc(url: string, body: unknown, signal?: AbortSignal) {
     return { status: 200, json: async () => json };
 }
 
-describe('persisted canvas extension reopening over DocumentService.OpenDocument', () => {
+describe('persisted canvas extension reopening over FileService.RunCanvas', () => {
     let root: string, repo: string, enabled: boolean, baseUrl: string;
     let processStore: SqliteProcessStore, canvasStore: CanvasStore, hosts: CanvasExtensionHostRegistry, server: Server;
     let startHost: ReturnType<typeof vi.fn<typeof CanvasExtensionHost.start>>;
@@ -74,14 +74,15 @@ describe('persisted canvas extension reopening over DocumentService.OpenDocument
             }),
         });
     }
-    const opened = (json: Record<string, any>) => json.document ? {
-        success: true, canvasId: (parseDocumentId(json.document.id) as { artifactId: string }).artifactId,
-        instanceId: json.instanceId, title: json.document.title, url: json.url, embed: json.embed, extensionKey: json.extensionKey,
+    const opened = (json: Record<string, any>) => json.file ? {
+        success: true, canvasId: (parseDocumentId(json.file.path) as { artifactId: string }).artifactId,
+        instanceId: json.instanceId, title: json.file.name, url: json.url, embed: json.embed, extensionKey: json.extensionKey,
     } : json;
     /** Reopens a saved canvas; `action` 'reload' restarts the extension. Extra body fields are ignored, as before. */
     async function post(canvasId: string, workspaceId = owner.workspaceId, _body?: unknown, action = 'open', signal?: AbortSignal) {
-        const response = await rpc(`${baseUrl}/rpc/coc.v1.DocumentService/OpenDocument`, {
-            id: recordDocumentId(workspaceId, canvasId), ...(action === 'reload' ? { reload: true } : {}),
+        const response = await rpc(`${baseUrl}/rpc/coc.v1.FileService/RunCanvas`, {
+            root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: recordDocumentId(workspaceId, canvasId),
+            openExtension: action === 'reload' ? { reload: true } : {},
         }, signal);
         return { status: response.status, json: async () => opened(await response.json()) };
     }
@@ -105,9 +106,8 @@ describe('persisted canvas extension reopening over DocumentService.OpenDocument
             dataDir: root, processStore, runtime: { ...runtime(), get hosts() { return hosts; } },
         });
         const handler = createRpcHandler(router => {
-            registerDocumentService(router, {
-                store: processStore, canvases: {} as CanvasMutationService, notes: {} as NotesFileOps, canvasExtensions,
-            });
+            const artifacts = createArtifactFiles({ store: processStore, canvases: {} as CanvasMutationService, canvasExtensions });
+            router.service(FileService, { runCanvas: artifacts.runCanvas });
             registerExtensionService(router, { dataDir: root, isEnabled: () => false, skills: {} as SkillOps, canvasExtensions });
         });
         server = createServer((req, res) => { if (!handler(req, res)) { res.writeHead(404); res.end(); } });
@@ -360,7 +360,7 @@ describe('persisted canvas extension reopening over DocumentService.OpenDocument
         const canvas = saved();
         const markdown = canvasStore.createCanvas({ ...owner, title: 'Document', content: 'hello' });
         expect((await post('../escape')).status).toBe(400);
-        expect((await rpc(`${baseUrl}/rpc/coc.v1.DocumentService/OpenDocument`, { id: 'not-an-id' })).status).toBe(404);
+        expect((await rpc(`${baseUrl}/rpc/coc.v1.FileService/RunCanvas`, { root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: 'not-an-id', openExtension: {} })).status).toBe(404);
         expect((await post('missing')).status).toBe(404);
         expect((await post(canvas.id, 'repo-b')).status).toBe(404);
         expect((await post(markdown.id)).status).toBe(404);
@@ -423,7 +423,7 @@ describe('persisted canvas extension reopening over DocumentService.OpenDocument
         expect(emit).not.toHaveBeenCalled();
     });
 
-    describe('"+" menu list (ExtensionService) and open-by-key (OpenDocument)', () => {
+    describe('"+" menu list (ExtensionService) and open-by-key (RunCanvas)', () => {
         const list = async (workspaceId = owner.workspaceId) => {
             const response = await rpc(`${baseUrl}/rpc/coc.v1.ExtensionService/ListExtensions`, {
                 kinds: ['EXTENSION_KIND_CANVAS_EXTENSION'], repoId: workspaceId,
@@ -436,8 +436,9 @@ describe('persisted canvas extension reopening over DocumentService.OpenDocument
             } };
         };
         const openByKey = async (body: { processId?: string; extensionKey?: string }) => {
-            const response = await rpc(`${baseUrl}/rpc/coc.v1.DocumentService/OpenDocument`, {
-                ...(body.processId ? { chatId: body.processId } : {}), ...(body.extensionKey ? { extensionKey: body.extensionKey } : {}),
+            const response = await rpc(`${baseUrl}/rpc/coc.v1.FileService/RunCanvas`, {
+                root: { kind: 'ROOT_KIND_ARTIFACTS', ...(body.processId ? { name: body.processId } : {}) },
+                openExtension: body.extensionKey ? { extensionKey: body.extensionKey } : {},
             });
             return { status: response.status, json: async () => opened(await response.json()) };
         };

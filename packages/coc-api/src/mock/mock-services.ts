@@ -9,7 +9,6 @@ import {
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
-import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
 import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
 import { snippetAround } from '../search';
@@ -26,7 +25,7 @@ import { ServerChangeFeed, watchChanges } from '../change-feed';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { taskChatRequest, taskQueue } from './mock-queue';
 import { defaultMockData, MOCK_MACHINE, type MockData } from './fixtures';
-import { FileService } from '../gen/coc/v1/file_pb';
+import { DocumentInfoSchema, DocumentKind, FileSchema, FileService, RootKind, type File, type Root } from '../gen/coc/v1/file_pb';
 import { createMockFileService } from './mock-files';
 import { mockProjectFeed } from './mock-project-activity';
 import { GitService } from '../gen/coc/v1/git_pb';
@@ -994,77 +993,77 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     /** By document id, or by a bare record id (an `artifact://<id>` link), the chat's own record first. */
     const documentEntry = (id: string, chatId = '') => {
-        const recordId = (d: Document) => { const ref = parseDocumentId(d.id); return ref?.kind === 'artifact' ? ref.artifactId : undefined; };
-        const byRecord = store.data.documents.filter(d => recordId(d.document) === id);
-        const entry = store.data.documents.find(d => d.document.id === id)
-            ?? byRecord.find(d => chatId && d.document.chatId === chatId) ?? byRecord[0];
+        const recordId = (f: File) => parseDocumentId(f.path)?.artifactId;
+        const byRecord = store.data.documents.filter(d => recordId(d.file) === id);
+        const entry = store.data.documents.find(d => d.file.path === id)
+            ?? byRecord.find(d => chatId && d.file.document?.chatId === chatId) ?? byRecord[0];
         if (!entry) {throw new ConnectError(`document ${id} not found`, Code.NotFound);}
         return entry;
     };
-    const inScope = (d: Document, req: { projectId: string; repoId: string; chatId: string }) => {
-        if (req.chatId) {return d.chatId === req.chatId;}
-        if (req.projectId) {return d.projectId === req.projectId;}
-        if (req.repoId) {return d.repoId === req.repoId;}
-        return !d.projectId && !d.repoId;
+    const inScope = (f: File, root: Root | undefined) => {
+        const d = f.document;
+        if (root?.name) {return d?.chatId === root.name;}
+        if (root?.id) {return d?.projectId === root.id || d?.repoId === root.id;}
+        return !d?.projectId && !d?.repoId;
     };
-    const documents: ServiceImpl<typeof DocumentService> = {
-        listDocuments: (req) => {
-            // The mock keeps no history: a document's only version is its latest.
-            if (req.versionsOf) {
-                const entry = documentEntry(req.versionsOf, req.chatId);
-                if (entry.document.kind === DocumentKind.NOTE) {throw new ConnectError('notes have no saved versions', Code.InvalidArgument);}
-                return { documents: [entry.document] };
-            }
-            const kindOk = (d: Document) => req.kind === DocumentKind.UNSPECIFIED ? d.kind !== DocumentKind.CANVAS : d.kind === req.kind;
+    /** FileService on artifacts roots (ROOT_KIND_ARTIFACTS), over the fixture documents. */
+    const artifactFiles: Pick<ServiceImpl<typeof FileService>, 'listFiles' | 'getFile' | 'createFile' | 'updateFile' | 'runCanvas'> = {
+        listFiles: (req) => {
+            // The mock keeps no history: a file's only version is its latest.
+            if (req.versions) {return { files: [documentEntry(req.path, req.root?.name).file] };}
+            const canvasOk = (f: File) => (f.document?.kind === DocumentKind.CANVAS) === req.canvases;
             return {
-                documents: store.data.documents.map(d => d.document)
-                    .filter(d => inScope(d, req) && kindOk(d))
+                files: store.data.documents.map(d => d.file)
+                    .filter(f => inScope(f, req.root) && canvasOk(f))
                     .sort((a, b) => Number((b.updatedAt?.seconds ?? 0n) - (a.updatedAt?.seconds ?? 0n))),
             };
         },
-        getDocument: (req) => {
-            const entry = documentEntry(req.id, req.chatId);
-            if (req.revision && req.revision !== entry.document.revision) {throw new ConnectError(`version ${req.revision} not found`, Code.NotFound);}
-            return { document: entry.document, content: entry.content };
+        getFile: (req) => {
+            const entry = documentEntry(req.path, req.root?.name);
+            if (req.revision && req.revision !== entry.file.revision) {throw new ConnectError(`version ${req.revision} not found`, Code.NotFound);}
+            return { file: entry.file, content: entry.content };
         },
-        updateDocument: (req) => {
-            const entry = documentEntry(req.id);
-            const paths = req.updateMask?.paths.length ? req.updateMask.paths : ['content'];
-            const unknown = paths.find(p => p !== 'content' && p !== 'title');
+        updateFile: (req) => {
+            const entry = documentEntry(req.path);
+            const paths = req.updateMask?.paths ?? [];
+            if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
+            const unknown = paths.find(p => p !== 'content' && p !== 'name');
             if (unknown) {throw new ConnectError(`can't update ${unknown}`, Code.InvalidArgument);}
-            if (paths.includes('content') && entry.document.format === 'image') {throw new ConnectError('this document can only be viewed', Code.FailedPrecondition);}
-            if (paths.includes('title') && entry.document.kind === DocumentKind.NOTE) {throw new ConnectError('rename a note with FileService', Code.InvalidArgument);}
-            if (req.baseRevision && req.baseRevision !== entry.document.revision) {
-                throw new ConnectError(`document changed: now at revision ${entry.document.revision}`, Code.Aborted);
+            if (paths.includes('content') && entry.file.document?.format === 'image') {throw new ConnectError('this document can only be viewed', Code.FailedPrecondition);}
+            if (req.baseRevision && req.baseRevision !== entry.file.revision) {
+                throw new ConnectError(`document changed: now at revision ${entry.file.revision}`, Code.Aborted);
             }
             if (paths.includes('content')) {entry.content = req.content;}
-            entry.document = create(DocumentSchema, {
-                ...entry.document, ...(paths.includes('title') ? { title: req.title } : {}),
-                revision: String(Number(entry.document.revision) + 1), updatedAt: timestampFromDate(new Date()), lastEditor: 'user',
+            entry.file = create(FileSchema, {
+                ...entry.file, ...(paths.includes('name') ? { name: req.file?.name ?? '' } : {}),
+                revision: String(Number(entry.file.revision) + 1), updatedAt: timestampFromDate(new Date()),
+                document: create(DocumentInfoSchema, { ...entry.file.document!, lastEditor: 'user' }),
             });
-            return { document: entry.document };
+            return { file: entry.file };
         },
-        createDocument: (req) => {
-            if (req.kind === DocumentKind.CANVAS) {throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);}
-            const note = req.kind === DocumentKind.NOTE;
-            if (note && !/\.md$/.test(req.path)) {throw new ConnectError('a note needs a path ending in .md', Code.InvalidArgument);}
-            const document = create(DocumentSchema, {
-                id: store.id('doc'), kind: note ? DocumentKind.NOTE : DocumentKind.ARTIFACT, format: 'markdown', editable: true, revision: '1',
-                title: req.title || (note ? req.path.replace(/^.*\//, '').replace(/\.md$/, '') : 'Untitled artifact'),
-                path: note ? req.path : '', projectId: req.projectId, repoId: req.repoId, chatId: req.chatId, updatedAt: timestampFromDate(new Date()),
+        createFile: (req) => {
+            if (req.format === 'kusto') {throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);}
+            const root = req.root;
+            const project = !!root?.id && store.data.projects.some(p => p.id === root.id);
+            const file = create(FileSchema, {
+                path: store.id('doc'), name: req.name || 'Untitled artifact', revision: '1', updatedAt: timestampFromDate(new Date()),
+                document: {
+                    kind: DocumentKind.ARTIFACT, format: 'markdown', editable: true, chatId: root?.name ?? '',
+                    ...(project ? { projectId: root?.id } : { repoId: root?.id ?? '' }),
+                },
             });
-            store.data.documents.push({ document, content: req.content });
-            return { document };
+            store.data.documents.push({ file, content: req.content });
+            return { file };
         },
-        runDocument: (req) => {
-            const entry = documentEntry(req.id);
-            if (entry.document.format !== 'kusto') {throw new ConnectError('only Kusto canvases run', Code.InvalidArgument);}
-            throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);
-        },
-        // The mock runs no Copilot extensions: canvas extensions are always off.
-        openDocument: (req) => {
-            if (req.id) {documentEntry(req.id);} else if (!req.chatId || !req.extensionKey) {
-                throw new ConnectError('id, or chat_id and extension_key, required', Code.InvalidArgument);
+        // The mock runs no Kusto and no Copilot extensions: both are always off.
+        runCanvas: (req) => {
+            if (req.op.case === 'kusto') {
+                const entry = documentEntry(req.path);
+                if (entry.file.document?.format !== 'kusto') {throw new ConnectError('only Kusto canvases run', Code.InvalidArgument);}
+                throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);
+            }
+            if (req.path) {documentEntry(req.path);} else if (!req.root?.name || req.op.case !== 'openExtension' || !req.op.value.extensionKey) {
+                throw new ConnectError('path, or root.name (a chat) and extension_key, required', Code.InvalidArgument);
             }
             throw new ConnectError('Canvas extensions are turned off', Code.NotFound);
         },
@@ -1138,7 +1137,15 @@ export function createMockServices(options: MockServiceOptions = {}) {
         const project = store.data.projects.find(p => p.id === projectId);
         return project?.repos.map(r => ({ id: r.id, name: r.name }));
     };
-    const files = createMockFileService(repos, undefined, undefined, projectMembers);
+    const baseFiles = createMockFileService(repos, undefined, undefined, projectMembers);
+    const onArtifacts = <K extends keyof typeof artifactFiles>(k: K) => ((req: { root?: Root }, ctx: never) => (req.root?.kind === RootKind.ARTIFACTS
+        ? (artifactFiles[k] as (r: unknown) => unknown)(req)
+        : (baseFiles[k] as (r: unknown, c: never) => unknown)(req, ctx))) as unknown as (typeof baseFiles)[K];
+    const files: ServiceImpl<typeof FileService> = {
+        ...baseFiles,
+        listFiles: onArtifacts('listFiles'), getFile: onArtifacts('getFile'), createFile: onArtifacts('createFile'),
+        updateFile: onArtifacts('updateFile'), runCanvas: onArtifacts('runCanvas'),
+    };
     const git = createMockGitService(repos, projectMembers);
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
     // A work item run works in a chat in its repo, as on the real server.
@@ -1187,7 +1194,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(AutomationService, automation);
         router.service(ChatService, chat);
         router.service(CommentService, comments);
-        router.service(DocumentService, documents);
         router.service(EventService, events);
         router.service(ExtensionService, extensions);
         router.service(FileService, files);
@@ -1206,7 +1212,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         AutomationService,
         ChatService,
         CommentService,
-        DocumentService,
         EventService,
         ExtensionService,
         FileService,
