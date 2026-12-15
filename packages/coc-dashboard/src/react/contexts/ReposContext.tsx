@@ -225,7 +225,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         void refreshRalphAttention(targets);
     }, [refreshRalphAttention]);
 
-    // Seed repoQueueMap from /api/queue/repos (single call for all repos)
+    // Seed repoQueueMap from GetQueue include_repos (single call for all repos)
     const seedRepoQueueStats = useCallback(async (enriched: RepoData[]) => {
         try {
             const queueReposRes = await listQueueRepos();

@@ -1,18 +1,16 @@
 /**
- * The old repo-group calls (`/api/repo-groups`, `/api/repo-groups/:id`,
- * `/api/repo-groups/:id/threads`, `/api/repo-groups/access`) over
- * ProjectService, keeping their answers: a group's resolved members with
- * notes and read-only flags, its settings, thread marks and sandbox setup.
- * A project is a repo group. Browser-safe.
+ * Test-only: the old repo-group calls (`/api/repo-groups*`) over ProjectService
+ * in their REST answers' shapes, for server suites written against that wire
+ * (repo-group-rpc-request.ts). The dashboard's own copy lives in
+ * coc-dashboard src/react/api/repoGroups.ts.
  */
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { ModelChoiceSchema, type ModelChoice } from './gen/coc/v1/common_pb';
 import {
-    ProjectNotificationSettingsSchema, ProjectSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
-    type Project, type ProjectService, type Repo,
-} from './gen/coc/v1/project_pb';
+    ModelChoiceSchema, ProjectNotificationSettingsSchema, ProjectSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
+    type ModelChoice, type Project, type ProjectService, type Repo,
+} from '@plusplusoneplusplus/coc-api';
 
 export interface RepoGroupMemberJson {
     workspaceId: string;

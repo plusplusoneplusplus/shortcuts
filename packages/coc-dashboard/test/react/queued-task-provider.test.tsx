@@ -7,8 +7,8 @@ import { registerCloneBaseUrls, setActiveCloneForRouting } from '../../src/react
 import { WorkspaceOwnerContext } from '../../src/react/repos/workspaceOwnerContext';
 import { resetSpaCocClientForTests } from '../../src/react/api/cocClient';
 
-// The real queueApi: these tests check which server its ChatService calls reach.
-vi.unmock('../../src/react/api/queue');
+// The real queueRpc: these tests check which server its ChatService calls reach.
+vi.unmock('../../src/react/queue/queueRpc');
 
 const task = { id: 'job', repoId: 'owner', type: 'chat', status: 'queued',
     payload: { kind: 'chat', mode: 'ask', prompt: 'Task', context: { autoProviderRouting: { requested: true } } },

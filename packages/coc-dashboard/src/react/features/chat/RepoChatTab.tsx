@@ -51,7 +51,7 @@ import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
 import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
 import { chatReads } from '../../api/chatReads';
-import { queueApi } from '../../api/queue';
+import { readQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { listRepoChatHistory } from './repoChatRows';
 import { releaseRepoGate, setQueuePaused, setQueueTaskDelay, skipQueueTaskDelay } from '../../queue/queueControls';
@@ -614,7 +614,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 if (data?.process) return; // found
                 // Not found as process — try queue with derived bare taskId
                 const bareId = isQueueProcessId(selectedTaskId) ? toTaskId(selectedTaskId) : selectedTaskId;
-                return queueApi(cloneClient).getTask(bareId).then((qData: any) => {
+                return readQueueTask(cloneClient, bareId).then((qData: any) => {
                     if (cancelled) return;
                     if (!qData?.task) throw new Error('not found');
                 });
@@ -684,7 +684,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
      * (i.e. the AI is waiting for user input). Derived from the global process index,
      * which is seeded from `/api/processes/summaries` on bootstrap and kept fresh by
      * `process-updated` WebSocket events. Falls back to `running` task entries that
-     * carry a `pendingAskUserCount` from the /api/queue response so the indicator is
+     * carry a `pendingAskUserCount` from the queue read so the indicator is
      * correct even if the process index has not arrived yet.
      */
     const awaitingInputProcessIds = useMemo(() => {

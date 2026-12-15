@@ -1,15 +1,16 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ChatService, ProjectService, createChatListFacade, createCocClient, createCocTransport } from '../src';
-import { startMockCocServer, type MockCocServer } from '../src/mock';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { startMockCocServer, type MockCocServer } from '@plusplusoneplusplus/coc-api';
+import { CocClient } from '../../../src/react/api/coc-client';
+import { chatListApi } from '../../../src/react/api/chatList';
 
-describe('createChatListFacade (REST shapes over ProjectService)', () => {
+// The real module, against the coc-api mock server.
+vi.unmock('../../../src/react/api/chatList');
+
+describe('chatListApi (chat list layout over ProjectService)', () => {
     let server: MockCocServer;
     beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 0 }); });
     afterAll(async () => { await server.close(); });
-    const facade = () => {
-        const transport = createCocTransport({ baseUrl: server.url });
-        return createChatListFacade(createCocClient(ProjectService, transport), createCocClient(ChatService, transport));
-    };
+    const facade = () => chatListApi(new CocClient({ baseUrl: server.url }));
 
     it('creates folders on top, updates and deletes them', async () => {
         const c = facade();
