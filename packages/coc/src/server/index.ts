@@ -80,6 +80,7 @@ import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSki
 import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
 import { createRpcHandler } from './rpc/rpc-handler';
+import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { readCocVersion } from './rpc/server-service';
 import { registerRpcServices } from './rpc/register-services';
@@ -151,6 +152,7 @@ interface CloseHandlerDeps {
     teamsIc3OwnCommands?: { dispose(): Promise<void> };
     teamsReactions?: { dispose(): Promise<void> };
     teamsChats?: { dispose(): void };
+    teamsChannels?: { dispose(): void };
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
     syncEngines?: Map<string, SyncEngine>;
     autoPullManager?: { dispose(): void };
@@ -180,6 +182,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         await deps.teamsReactions?.dispose();
         await deps.teamsIc3OwnCommands?.dispose();
         deps.teamsChats?.dispose();
+        deps.teamsChannels?.dispose();
         staleDetector.dispose();
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
@@ -927,7 +930,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         resolveAiServiceForProvider,
         cronEmit: cronInfra?.emit,
         hostname: os.hostname(),
-        bindAddress: host,
         syncEngines,
         getTurnPerformanceStore: () => turnPerformanceInfra?.turnPerformanceStore,
         toolInventoryStore,
@@ -1042,6 +1044,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const teamsMessagesEnabled = () => runtimeConfigService.config.features?.teamsMessages !== false;
     const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
     runtimeConfigService.onChange(() => teamsChats.setEnabled(teamsMessagesEnabled()));
+    const teamsChannels = new TeamsChannelsRuntime({
+        credential: () => teamsMessagingManager.getMessagingCredential(),
+        enabled: teamsMessagesEnabled,
+    });
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     const handleRpc = createRpcHandler(router => registerRpcServices(router, {
         dataDir,
@@ -1056,6 +1062,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             configFilePath: () => runtimeConfigService.configPath,
             dashboardBuild: getDashboardBuildId,
             chatCount: () => store.getProcessCount(),
+            runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
+            bindAddress: host,
         },
         devices: {
             getPort: () => Number(new URL(localBaseUrl).port) || port,
@@ -1067,6 +1075,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         notes: notesFileOps,
         scheduleManager,
         teamsChats,
+        teamsChannels,
         getWsServer: () => wsServer,
         notesGitTimerManager,
         autoPullManager,
@@ -1268,7 +1277,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             backgroundScheduler,
             mcpOauthDispose: mcpOauthInfra?.dispose,
             teamsMessagingManager,
-            teamsIc3OwnCommands, teamsReactions, teamsChats,
+            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels,
             whatsappMessagingManager,
             syncEngines,
             workItemGitHubPullPoller,

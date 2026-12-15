@@ -41,6 +41,21 @@ export function createMockAdminService(logs: LogEntry[]): ServiceImpl<typeof Adm
                 ).slice(0, limit).map(e => clone(LogEntrySchema, e)),
             };
         },
+        // The mock writes no new log lines: the recent ones (oldest first), then
+        // a heartbeat every 15 s until the client goes.
+        async *watchLogs(req, context) {
+            yield {
+                entries: logs.filter(e => e.level >= (req.minLevel || LogLevel.TRACE) && (!req.sessionId || e.sessionId === req.sessionId))
+                    .slice(0, 200).reverse().map(e => clone(LogEntrySchema, e)),
+            };
+            while (!context.signal.aborted) {
+                await new Promise<void>(resolve => {
+                    const timer = setTimeout(resolve, 15_000);
+                    context.signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+                });
+                if (!context.signal.aborted) {yield { entries: [] };}
+            }
+        },
         restartServer: () => ({}),
     };
 }

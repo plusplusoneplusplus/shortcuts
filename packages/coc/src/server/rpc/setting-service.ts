@@ -13,8 +13,11 @@ import { readGlobalPreferences, readPreferences, readRepoPreferences, writePrefe
 import type { GlobalPreferences, PerRepoPreferences } from '../preferences/schema';
 import { tasksCall } from './task-files';
 import { createAccountRpcs } from './account-settings';
+import { createIntegrationSettingRpcs } from './integration-settings';
+import { createRepoInstructionRpcs } from './repo-instructions';
 import type { AccountsService } from '../accounts/accounts-service';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 
 export interface SettingServiceDeps extends RepoPreferencesLiveEffectsOptions {
     /** Holds preferences.json and the per-repo preference files. */
@@ -25,6 +28,8 @@ export interface SettingServiceDeps extends RepoPreferencesLiveEffectsOptions {
     tasks?: TasksFileOps;
     /** Connected accounts; defaults to the data dir's AccountsService. */
     accounts?: AccountsService;
+    /** Resolves repo ids for GetRepoInstructions / UpdateRepoInstructions. */
+    store?: Pick<ProcessStore, 'getWorkspaces'>;
 }
 
 /**
@@ -122,6 +127,8 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
 
     return {
         ...createAccountRpcs(deps.dataDir, deps.accounts),
+        ...createIntegrationSettingRpcs(deps.dataDir),
+        ...createRepoInstructionRpcs(deps.store),
 
         listSettingDefinitions(req) {
             if (req.scope && req.scope !== SettingScopeKind.SERVER) {return { definitions: [] };}

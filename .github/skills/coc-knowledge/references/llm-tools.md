@@ -377,7 +377,7 @@ StartRalph `capabilities`; unsupported targets fail before admission, and uncert
 acceptance reports inspection/recovery without duplicate dispatch. There is no local fallback for offline or
 unreachable servers. Enabled Auto becomes the remote queue routing marker
 (Ralph: `autoProviderRouting: true`).
-Remote Auto preflights `/api/config/runtime`; a disabled/missing routing flag or a 404
+Remote Auto preflights the remote's runtime config (`fetchRuntimeConfig`: `Server.features`, or `/api/config/runtime` on older servers); a disabled/missing routing flag or a 404
 capability endpoint selects the local parent's concrete provider, validated through the remote's
 `ProviderService.ListProviders` (`/api/agent-providers` on older servers). Other capability request failures abort. Only that fallback provider and
 explicit provider/model/tier overrides travel; remote defaults own model/effort, and no local
@@ -656,7 +656,7 @@ reaches a new root domain. `browserApprovalSite(url)` in
 `BrowserNavigationApprovals(dataDir)` keeps "Allow once" sites per
 [workspaceId, processId] in memory (dropped on process delete) and "Always allow"
 sites in global `<dataDir>/browser-approved-sites.json`, listed and removable in
-Admin → Browser. A missing file reads as `DEFAULT_BROWSER_APPROVED_SITES` (major
+Admin → Browser (SettingService `List`/`Create`/`DeleteBrowserApprovedSite`). A missing file reads as `DEFAULT_BROWSER_APPROVED_SITES` (major
 sign-in roots such as `microsoftonline.com`, `google.com`, `github.com`; no
 shared-hosting roots), so the first edit saves the defaults with it and removed
 defaults stay removed. While a prompt waits, the conversation's pending actions pause
