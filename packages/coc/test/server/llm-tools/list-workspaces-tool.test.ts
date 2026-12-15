@@ -211,7 +211,7 @@ describe('list_workspaces', () => {
                 'http://vm/api/workspaces': () => json({
                     workspaces: [{ id: 'r1', name: 'svc' }, { id: 'group-team', name: 'Team', virtual: true }],
                 }),
-                'http://vm/api/repo-groups/group-team': () => json({ id: 'group-team', name: 'Team', members: [{ workspaceId: 'r1', stale: false }] }),
+                'http://vm/rpc/coc.v1.ProjectService/GetProject': () => json({ project: { id: 'group-team', name: 'Team', repos: [{ id: 'r1' }] } }),
             }),
         });
 
@@ -225,6 +225,26 @@ describe('list_workspaces', () => {
             id: 'remote:s1:group-team', name: 'Team', type: 'group', server: 'vm', serverKind: 'url', online: true,
             members: [{ id: 'remote:s1:r1', name: 'svc' }],
         });
+    });
+
+    it('reads a remote project\'s members and project chat from GetProject, with no REST fallback', async () => {
+        const remoteRoutes = (getProject: () => Response) => routedFetch({
+            'http://vm/api/workspaces': () => json({ workspaces: [{ id: 'r1', name: 'svc' }, { id: 'group-team', name: 'Team', virtual: true }] }),
+            'http://vm/rpc/coc.v1.ProjectService/GetProject': getProject,
+        });
+        const listed = async (fetchImpl: typeof fetch) => (await makeDirectory({ store: makeStore([]),
+            remoteServers: { list: () => [remoteServer('s1', 'vm', { effectiveUrl: 'http://vm' })] }, fetchImpl }).list())
+            .entries.find(entry => entry.id === 'remote:s1:group-team');
+
+        const answering = remoteRoutes(() => json({ project: { id: 'group-team', repos: [{ id: 'r1' }], projectChatId: 'queue_team-orch' } }));
+        expect(await listed(answering)).toMatchObject({ type: 'group', members: [{ id: 'remote:s1:r1', name: 'svc' }], orchestratorProcessId: 'queue_team-orch' });
+
+        // GET /api/repo-groups/:id is gone: a failed GetProject keeps the group, without members, and asks nothing else.
+        const failing = remoteRoutes(() => json({ code: 'unavailable', message: 'down' }, 503));
+        const group = await listed(failing);
+        expect(group).toMatchObject({ type: 'group', members: [] });
+        expect(group).not.toHaveProperty('orchestratorProcessId');
+        expect((failing as unknown as ReturnType<typeof vi.fn>).mock.calls.map(([url]) => String(url)).some(url => url.includes('/api/repo-groups/'))).toBe(false);
     });
 });
 

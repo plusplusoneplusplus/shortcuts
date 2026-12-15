@@ -22,10 +22,8 @@ import { createMockBridge } from '../helpers/mock-sdk-service';
 import { STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import { setServerLogger } from '../../src/server/logging/server-logger';
 import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
-import { createWorkspaceDirectory } from '../../src/server/servers/workspace-directory';
 import { processMessageAttachments } from '../../src/server/core/attachment-utils';
 import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
-import { chatRpcOverRest } from '../helpers/chat-rpc-over-rest';
 
 vi.mock('../../src/server/core/attachment-utils', async importOriginal => {
     const actual = await importOriginal<typeof import('../../src/server/core/attachment-utils')>();
@@ -203,50 +201,6 @@ describe('POST /api/processes/:id/message', () => {
         expect(vi.mocked(mockBridge.enqueue).mock.calls[0][0].payload).toMatchObject({
             workspaceId: 'demo-owner', processId: 'demo-chat', context: { browserDemo: { inputAllowed: false } },
         });
-    });
-
-    it('admits two remote directory follow-ups through the real scoped route and preserves destination mode/provider', async () => {
-        await store.addProcess({
-            id: 'remote-child', type: 'chat', status: 'running', startTime: new Date(),
-            promptPreview: '', fullPrompt: '', sdkSessionId: 'destination-session',
-            metadata: { type: 'chat', workspaceId: 'destination', provider: 'copilot', mode: 'autopilot' },
-            activeProviderSession: { provider: 'codex', sessionId: 'destination-session', segmentId: 'codex-segment', firstTurnIndex: 0 },
-            conversationTurns: [],
-        });
-        const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => url.endsWith('/api/health')
-            ? Response.json({ serverIdentity: 'destination-owner' }) : fetch(url, init));
-        const directory = createWorkspaceDirectory({ store,
-            remoteServers: { list: () => [{ id: 'connection', kind: 'url', effectiveUrl: baseUrl, serverIdentity: 'destination-owner' } as any] },
-            fetchImpl: chatRpcOverRest(fetchImpl) as typeof fetch });
-        const input = { serverId: 'connection', workspaceId: 'destination', processId: 'remote-child',
-            mode: 'autopilot' as const, deliveryMode: 'enqueue' as const };
-        const first = await directory.postRemoteChat!({ ...input, content: 'First requested turn' });
-        const second = await directory.postRemoteChat!({ ...input, content: 'Second requested turn' });
-        expect(first).toEqual({ serverIdentity: 'destination-owner', processId: 'remote-child', turnIndex: -1, delivery: 'queued' });
-        expect(second.turnIndex).toBe(-1);
-        const proc = await store.getProcess('remote-child', 'destination');
-        expect(proc?.pendingMessages?.map(message => message.content)).toEqual(['First requested turn', 'Second requested turn']);
-        expect(new Set(proc?.pendingMessages?.map(message => message.id)).size).toBe(2);
-        expect(proc?.pendingMessages?.every(message => message.mode === 'autopilot' && message.provider === 'codex')).toBe(true);
-        expect(proc?.conversationTurns).toHaveLength(0);
-        expect(mockBridge.enqueue).not.toHaveBeenCalled();
-        expect(fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(2);
-    });
-
-    it('does not post to a colliding remote process in another workspace', async () => {
-        await store.addProcess({ id: 'remote-child', type: 'chat', status: 'completed', startTime: new Date(),
-            promptPreview: '', fullPrompt: '', sdkSessionId: 'destination-session',
-            metadata: { type: 'chat', workspaceId: 'other-workspace', provider: 'codex' }, conversationTurns: [] });
-        const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => url.endsWith('/api/health')
-            ? Response.json({ serverIdentity: 'destination-owner' }) : fetch(url, init));
-        const directory = createWorkspaceDirectory({ store,
-            remoteServers: { list: () => [{ id: 'connection', kind: 'url', effectiveUrl: baseUrl } as any] },
-            fetchImpl: chatRpcOverRest(fetchImpl) as typeof fetch });
-        await expect(directory.postRemoteChat!({ serverId: 'connection', workspaceId: 'destination', processId: 'remote-child',
-            content: 'Do not send elsewhere' })).rejects.toMatchObject({ dispatchState: 'not-started' });
-        expect(fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
-        expect((await store.getProcess('remote-child'))?.conversationTurns).toHaveLength(0);
-        expect(mockBridge.enqueue).not.toHaveBeenCalled();
     });
 
     describe('success path', () => {

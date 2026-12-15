@@ -35,6 +35,27 @@ const createWorkspaceDirectory: typeof createRealWorkspaceDirectory = options =>
     ...options, ...(options.fetchImpl ? { fetchImpl: asRalphRpcServer(chatRpcOverRest(options.fetchImpl)) } : {}),
 });
 
+const SEND_MESSAGE = '/rpc/coc.v1.ChatService/SendMessage';
+
+/** A follow-up as the SendMessage wire carries it, in the message handler's field shape (`content` + options). */
+function wireJson(init: RequestInit | undefined): any {
+    const body = init?.body;
+    return JSON.parse(body instanceof Uint8Array ? new TextDecoder().decode(body) : String(body ?? '{}'));
+}
+
+function sent(call: [string, RequestInit?] | unknown[]): Record<string, unknown> {
+    const wire = wireJson(call[1] as RequestInit | undefined);
+    return { content: wire.text, ...wire.options };
+}
+
+/** A refused send as ChatService answers it: a Connect error with the handler's HTTP status in `coc-http-status`. */
+function connectError(status: number, message: string): Response {
+    const code = status === 404 ? 'not_found' : status === 400 || status === 422 ? 'invalid_argument' : status === 403 ? 'permission_denied'
+        : status === 401 ? 'unauthenticated' : status === 409 || status === 410 ? 'failed_precondition' : status === 429 ? 'resource_exhausted'
+            : status === 408 ? 'deadline_exceeded' : status === 501 ? 'unimplemented' : status === 502 || status === 503 ? 'unavailable' : 'internal';
+    return Response.json({ code, message }, { status, headers: { 'coc-http-status': String(status) } });
+}
+
 function admissionCandidate(parent: string, workspace: string, call: string): string {
     const hex = createHash('sha256').update(JSON.stringify([parent, workspace, call])).digest('hex').slice(0, 32);
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
@@ -1354,9 +1375,11 @@ describe('createSendToConversationTool — remote create over HTTP (real directo
     });
 
     it.each(['ask', 'autopilot', 'ralph'] as const)('POSTs Auto %s and explicit models to the target server API', async mode => {
-        const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(
-            url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : url.endsWith('/api/config/runtime') ? { features: { autoAgentProviderRoutingEnabled: true } } : mode === 'ralph' ? { processId: 'queue_t-9', sessionId: 'r-1' } : { chat: { id: 'queue_t-9', queue: { id: 't-9' } } },
-        ), { status: 201 })) as unknown as typeof fetch;
+        const fetchImpl = vi.fn(async (url: string) => url.endsWith('/rpc/coc.v1.ServerService/GetServer')
+            ? Response.json({ server: { features: { autoAgentProviderRoutingEnabled: true } } })
+            : new Response(JSON.stringify(
+                url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : mode === 'ralph' ? { processId: 'queue_t-9', sessionId: 'r-1' } : { chat: { id: 'queue_t-9', queue: { id: 't-9' } } },
+            ), { status: 201 })) as unknown as typeof fetch;
         const workspaceDirectory = createWorkspaceDirectory({
             store: makeStore([]),
             remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', effectiveUrl: 'http://vm:4000', status: 'online' } as any] },
@@ -1365,7 +1388,7 @@ describe('createSendToConversationTool — remote create over HTTP (real directo
         const { tool, enqueueChat } = makeTool({ runtime: { workspaceDirectory } });
         const result = asSuccess(await tool.handler({ content: 'goal', workspaceId: 'remote:srv-1:w1', provider: 'auto', mode, model: 'opus' }, invocationStub));
         expect(result.resultDelivery?.status).toBe('unavailable');
-        const [url, init] = (fetchImpl as any).mock.calls.find(([, init]: any) => init?.method === 'POST');
+        const [url, init] = (fetchImpl as any).mock.calls.find(([url, init]: any) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ServerService/'));
         expect(url).toBe(mode === 'ralph' ? 'http://vm:4000/api/ralph-launch' : 'http://vm:4000/rpc/coc.v1.ChatService/CreateChat');
         const posted = JSON.parse(init.body);
         const body = mode === 'ralph' ? posted : posted.task;
@@ -1577,7 +1600,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
                     return Response.json({ tiers });
                 }
                 if (url.endsWith('/api/health')) return Response.json({ serverIdentity: 'destination-owner' });
-                if (init?.method === 'POST') return Response.json({ processId: 'queue_target', turnIndex: 7 }, { status: 202 });
+                if (url.endsWith(SEND_MESSAGE)) return Response.json({ delivery: { processId: 'queue_target', turnIndex: 7 } });
                 const proc = { id: 'queue_target', type: 'chat', metadata: { workspaceId: 'ws-1', provider: 'copilot', mode: 'ask' },
                     activeProviderSession: { provider: 'codex', segmentId: 'segment', firstTurnIndex: 0 } };
                 return Response.json({ process: options.detail ? options.detail(proc) : proc });
@@ -1596,7 +1619,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         } });
         const call = (args: Record<string, unknown> = {}) => tool.handler({ content: 'Continue authorized work',
             processId: 'queue_target', workspaceId: 'remote:alias:ws-1', ...args }, invocationStub);
-        const posts = () => fetchImpl.mock.calls.filter(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/'));
+        const posts = () => fetchImpl.mock.calls.filter(([url]) => url.endsWith(SEND_MESSAGE));
         const assertNoLocal = () => {
             expect(sendMessage).not.toHaveBeenCalled();
             expect(enqueueChat).not.toHaveBeenCalled();
@@ -1614,8 +1637,10 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         expect(result.resultDelivery).toHaveProperty('reason', expect.stringContaining('do not send a duplicate follow-up'));
         expect(h.posts()).toHaveLength(1);
         const [url, init] = h.posts()[0];
-        expect(url).toBe('http://private-destination:4000/api/processes/queue_target/message?workspace=ws-1');
-        expect(JSON.parse(init!.body as string)).toEqual({ content: 'Continue authorized work',
+        expect(url).toBe('http://private-destination:4000/rpc/coc.v1.ChatService/SendMessage');
+        expect(wireJson(init)).toMatchObject({ chatId: 'queue_target', workspaceId: 'ws-1', deliveryOnly: true,
+            idempotencyKey: expect.any(String) });
+        expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work',
             deliveryMode: deliveryMode === 'enqueue' ? 'enqueue' : 'immediate' });
         expect(h.fetchImpl.mock.calls.map(([url]) => url)).toContain(
             'http://private-destination:4000/api/processes/queue_target?workspace=ws-1&exclude=conversation%2CtoolCalls');
@@ -1636,7 +1661,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         const rpc = h.fetchImpl.mock.calls.find(([url]) => url.endsWith('/rpc/coc.v1.ProviderService/GetEffortTiers'));
         expect(JSON.parse(rpc![1]!.body as string)).toEqual({ provider: 'codex' });
         expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('/api/agent-providers'))).toBe(false);
-        expect(JSON.parse(h.posts()[0][1]!.body as string)).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
+        expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
             model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'immediate' });
         h.assertNoLocal();
     });
@@ -1652,7 +1677,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         asSuccess(await h.call({ effortTier: 'high', mode: 'autopilot', provider: 'claude' }));
         expect(h.fetchImpl.mock.calls.map(([url]) => url)).toContain('http://private-destination:4000/rpc/coc.v1.ProviderService/GetEffortTiers');
         expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('/api/agent-providers'))).toBe(false);
-        expect(JSON.parse(h.posts()[0][1]!.body as string)).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
+        expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
             model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'immediate' });
         h.assertNoLocal();
     });
@@ -1661,7 +1686,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         const h = fixture();
         asSuccess(await h.call({ model: 'gpt-5.5', effortTier: 'high' }));
         expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('effort-tiers'))).toBe(false);
-        expect(JSON.parse(h.posts()[0][1]!.body as string)).toEqual({ content: 'Continue authorized work', model: 'gpt-5.5', deliveryMode: 'immediate' });
+        expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', model: 'gpt-5.5', deliveryMode: 'immediate' });
         h.assertNoLocal();
     });
 
@@ -1696,24 +1721,32 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         h.assertNoLocal();
     });
 
-    it.each([400, 401, 403, 404, 409, 410, 422, 429, 408, 500, 502, 503])('classifies HTTP %i with a single POST and no private error text', async status => {
-        const h = fixture({ respond: async (_url, init, next) => init?.method === 'POST'
-            ? Response.json({ error: 'http://private-destination token=secret' }, { status }) : next() });
+    it.each([400, 401, 403, 404, 409, 410, 422, 429, 408, 500, 501, 502, 503])('classifies HTTP %i with a single POST and no private error text', async status => {
+        // As ChatService answers a refused send: a Connect error carrying the message handler's HTTP status.
+        const h = fixture({ respond: async (url, _init, next) => url.endsWith(SEND_MESSAGE)
+            ? connectError(status, 'http://private-destination token=secret') : next() });
         const result = await h.call();
-        expect(result).toMatchObject({ dispatchState: status === 408 || status >= 500 ? 'uncertain' : 'rejected' });
+        expect(result).toMatchObject({ dispatchState: status === 408 || (status >= 500 && status !== 501) ? 'uncertain' : 'rejected' });
         expect(h.posts()).toHaveLength(1);
         expect(JSON.stringify(result)).not.toMatch(/private-destination|secret/);
         h.assertNoLocal();
     });
 
+    it('treats a destination router without ChatService.SendMessage (plain 404) as rejected', async () => {
+        const h = fixture({ respond: async (url, _init, next) => url.endsWith(SEND_MESSAGE) ? new Response('Not Found', { status: 404 }) : next() });
+        expect(await h.call()).toMatchObject({ dispatchState: 'rejected' });
+        expect(h.posts()).toHaveLength(1);
+        h.assertNoLocal();
+    });
+
     it.each(['disconnect', 'body-disconnect', 'invalid-json', 'missing-process', 'wrong-process', 'missing-turn', 'negative-turn', 'fractional-turn', 'unsafe-turn'])('%s after POST is uncertain and never resubmitted', async failure => {
-        const h = fixture({ respond: async (_url, init, next) => {
-            if (init?.method !== 'POST') return next();
+        const h = fixture({ respond: async (url, _init, next) => {
+            if (!url.endsWith(SEND_MESSAGE)) return next();
             if (failure === 'disconnect') throw new Error('private-destination secret');
-            if (failure === 'body-disconnect') return { ok: true, text: async () => { throw new Error('secret'); } } as unknown as Response;
-            if (failure === 'invalid-json') return new Response('{bad');
-            return Response.json({ ...(failure === 'missing-process' ? {} : { processId: failure === 'wrong-process' ? 'other' : 'queue_target' }),
-                ...(failure === 'missing-turn' ? {} : { turnIndex: failure === 'negative-turn' ? -2 : failure === 'fractional-turn' ? 0.5 : failure === 'unsafe-turn' ? Number.MAX_SAFE_INTEGER + 1 : 7 }) });
+            if (failure === 'body-disconnect') return new Response(new ReadableStream({ pull(controller) { controller.error(new Error('secret')); } }));
+            if (failure === 'invalid-json') return new Response('{bad', { headers: { 'Content-Type': 'application/json' } });
+            return Response.json({ delivery: { ...(failure === 'missing-process' ? {} : { processId: failure === 'wrong-process' ? 'other' : 'queue_target' }),
+                ...(failure === 'missing-turn' ? {} : { turnIndex: failure === 'negative-turn' ? -2 : failure === 'fractional-turn' ? 0.5 : failure === 'unsafe-turn' ? Number.MAX_SAFE_INTEGER + 1 : 7 }) } });
         } });
         const result = await h.call();
         expect(result).toMatchObject({ dispatchState: 'uncertain', error: expect.stringContaining('Do not send a duplicate follow-up') });
@@ -1727,11 +1760,11 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         vi.useFakeTimers();
         try {
             let signal: AbortSignal | undefined;
-            const h = fixture({ startTimeoutMs: 50, respond: async (_url, init, next) => {
-                if (init?.method !== 'POST') return next();
-                signal = init.signal as AbortSignal;
+            const h = fixture({ startTimeoutMs: 50, respond: async (url, init, next) => {
+                if (!url.endsWith(SEND_MESSAGE)) return next();
+                signal = init!.signal as AbortSignal;
                 return stage === 'headers' ? new Promise<Response>(() => {})
-                    : { ok: true, text: () => new Promise<string>(() => {}) } as Response;
+                    : new Response(new ReadableStream({ start() {} }));
             } });
             const pending = h.call();
             await vi.advanceTimersByTimeAsync(50);
@@ -1747,7 +1780,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         let h: ReturnType<typeof fixture>;
         h = fixture({ respond: async (url, init, next) => {
             const response = next();
-            if ((phase === 'preflight' && url.includes('?workspace=')) || (phase === 'post' && init?.method === 'POST')) {
+            if ((phase === 'preflight' && url.includes('?workspace=')) || (phase === 'post' && url.endsWith(SEND_MESSAGE))) {
                 h.server.effectiveUrl = 'http://replacement:4000';
             }
             return response;
@@ -1773,15 +1806,17 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
 
     it('encodes workspace/process segments independently and keeps the verified owner in links', async () => {
         const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => url.endsWith('/health')
-            ? Response.json({ serverIdentity: 'owner/remote' }) : init?.method === 'POST'
-                ? Response.json({ processId: 'p/#?', turnIndex: 0 })
+            ? Response.json({ serverIdentity: 'owner/remote' }) : url.endsWith(SEND_MESSAGE)
+                ? Response.json({ delivery: { processId: 'p/#?', turnIndex: 0 } })
                 : Response.json({ process: { id: 'p/#?', type: 'chat', metadata: { workspaceId: 'ws/#?' } } }));
         const directory = createWorkspaceDirectory({ store: makeStore(),
             remoteServers: { list: () => [{ id: 'alias', effectiveUrl: 'http://remote' } as any] }, fetchImpl: fetchImpl as typeof fetch });
         const { tool } = makeTool({ runtime: { workspaceDirectory: directory } });
         const result = asSuccess(await tool.handler({ content: 'follow-up', processId: 'p/#?', workspaceId: 'remote:alias:ws%2F%23%3F' }, invocationStub));
         expect(result.openLink).toBe('#chat-references/owner%2Fremote/ws%2F%23%3F/p%2F%23%3F');
-        expect(fetchImpl.mock.calls.find(([, init]) => init?.method === 'POST')?.[0]).toBe('http://remote/api/processes/p%2F%23%3F/message?workspace=ws%2F%23%3F');
+        const post = fetchImpl.mock.calls.find(([url]) => url.endsWith(SEND_MESSAGE))!;
+        expect(post[0]).toBe('http://remote/rpc/coc.v1.ChatService/SendMessage');
+        expect(wireJson(post[1])).toMatchObject({ chatId: 'p/#?', workspaceId: 'ws/#?' });
     });
 });
 
@@ -2005,7 +2040,7 @@ describe('Auto delegation capability fallback', () => {
     it.each(['ask', 'autopilot', 'ralph'] as const)('preflights disabled remote Auto %s using destination capabilities/defaults', async mode => {
         const fetchImpl = vi.fn(async (url: string, _init?: RequestInit) => {
             if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
-            if (url.endsWith('/api/config/runtime')) return new Response(JSON.stringify({ features: { autoAgentProviderRoutingEnabled: false } }));
+            if (url.endsWith('/rpc/coc.v1.ServerService/GetServer')) return Response.json({ server: { features: { autoAgentProviderRoutingEnabled: false } } });
             if (url.endsWith('/rpc/coc.v1.ProviderService/ListProviders')) return new Response(JSON.stringify({ providers: [{ id: 'codex', enabled: true, available: true }] }));
             return new Response(JSON.stringify(mode === 'ralph' ? { processId: 'queue_r', sessionId: 'r' } : { chat: { id: 'queue_child', queue: { id: 'child' } } }), { status: 201 });
         });
@@ -2016,7 +2051,7 @@ describe('Auto delegation capability fallback', () => {
         const { tool, enqueueChat } = makeTool({ parentMeta: { provider: 'codex', model: 'gpt-5.5', reasoningEffort: 'high' }, runtime: { workspaceDirectory, validateProvider } });
         asSuccess(await tool.handler({ content: 'goal', provider: 'auto', mode, workspaceId: 'remote:srv-1:w1' }, invocationStub));
         expect(fetchImpl).toHaveBeenCalledTimes(5);
-        const posted = JSON.parse(fetchImpl.mock.calls.find(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ProviderService/'))![1]!.body as string);
+        const posted = JSON.parse(fetchImpl.mock.calls.find(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ProviderService/') && !url.includes('/rpc/coc.v1.ServerService/'))![1]!.body as string);
         const body = posted.task ?? posted;
         expect(mode === 'ralph' ? body.provider : body.payload.provider).toBe('codex');
         expect(mode === 'ralph' ? body.autoProviderRouting : body.payload.context).toBeUndefined();
@@ -2029,7 +2064,10 @@ describe('Auto delegation capability fallback', () => {
     it.each(['missing-endpoint', 'disabled-provider', 'capability-error', 'no-parent', 'bad-model', 'dispatch-error', 'auto-dispatch-error'] as const)('handles remote %s without blind retries', async scenario => {
         const fetchImpl = vi.fn(async (url: string, _init?: RequestInit) => {
             if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
-            if (url.endsWith('/api/config/runtime')) return new Response(JSON.stringify({ features: { autoAgentProviderRoutingEnabled: scenario === 'auto-dispatch-error' } }), { status: scenario === 'missing-endpoint' ? 404 : scenario === 'capability-error' ? 503 : 200 });
+            // ServerService.GetServer; a plain 404 is a server without the RPC (Auto unproven), a 503 an outage.
+            if (url.endsWith('/rpc/coc.v1.ServerService/GetServer')) return scenario === 'missing-endpoint' ? new Response('not found', { status: 404 })
+                : scenario === 'capability-error' ? new Response('unavailable', { status: 503 })
+                    : Response.json({ server: { features: { autoAgentProviderRoutingEnabled: scenario === 'auto-dispatch-error' } } });
             if (url.endsWith('/rpc/coc.v1.ProviderService/ListProviders')) return new Response(JSON.stringify({ providers: scenario === 'disabled-provider' ? [] : [{ id: 'codex', enabled: true, available: true }] }));
             return new Response(JSON.stringify(scenario.endsWith('dispatch-error') ? { error: 'quota exhausted' } : { chat: { id: 'queue_child', queue: { id: 'child' } } }), { status: scenario.endsWith('dispatch-error') ? 429 : 201 });
         });
@@ -2040,7 +2078,7 @@ describe('Auto delegation capability fallback', () => {
         const result = await tool.handler({ content: 'goal', provider: 'auto', workspaceId: 'remote:srv-1:w1', model: scenario === 'bad-model' ? 'opus' : 'gpt-5.5' }, invocationStub);
         if (scenario === 'missing-endpoint') asSuccess(result);
         else expect(result).toHaveProperty('error');
-        expect(fetchImpl.mock.calls.filter(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ProviderService/'))).toHaveLength(scenario === 'missing-endpoint' || scenario.endsWith('dispatch-error') ? 1 : 0);
+        expect(fetchImpl.mock.calls.filter(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ProviderService/') && !url.includes('/rpc/coc.v1.ServerService/'))).toHaveLength(scenario === 'missing-endpoint' || scenario.endsWith('dispatch-error') ? 1 : 0);
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 });
@@ -2092,16 +2130,16 @@ describe('remote native grilling capability and admission boundary', () => {
 
     it('checks the owning target before admission and sends only its physical workspace and explicit AI settings', async () => {
         const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(
-            url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : url.endsWith('/config/runtime') ? { features: { autoAgentProviderRoutingEnabled: true } }
+            url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : url.endsWith('/rpc/coc.v1.ServerService/GetServer') ? { server: { features: { autoAgentProviderRoutingEnabled: true } } }
                 : url.endsWith('/capabilities') ? { version: 1, grilling: true }
-                    : { processId: 'queue_native', sessionId: 'ralph-native', phase: 'grilling' }), { status: 200 }));
+                    : { processId: 'queue_native', sessionId: 'ralph-native', phase: 'grilling' }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
         const { tool, enqueueChat } = remote(fetchImpl as any);
         const result = asSuccess(await tool.handler(args, invocationStub));
         expect(result).toMatchObject({ phase: 'grilling', owner: { workspaceId: 'physical-target', serverId: 'srv-grill' },
             resultDelivery: { status: 'unavailable' } });
-        expect(fetchImpl.mock.calls.map(call => call[0])).toEqual(['http://target:4000/api/config/runtime',
+        expect(fetchImpl.mock.calls.map(call => call[0])).toEqual(['http://target:4000/rpc/coc.v1.ServerService/GetServer',
             'http://target:4000/api/health', 'http://target:4000/api/ralph-launch/capabilities', 'http://target:4000/api/ralph-launch', 'http://target:4000/api/health']);
-        const body = JSON.parse((fetchImpl.mock.calls.find((call: any) => call[1]?.method === 'POST') as any)[1].body);
+        const body = JSON.parse((fetchImpl.mock.calls.find((call: any) => call[1]?.method === 'POST' && !call[0].includes('/rpc/coc.v1.ServerService/')) as any)[1].body);
         expect(body).toMatchObject({ workspaceId: 'physical-target', entryPoint: 'grill', autoProviderRouting: true, config: { effortTier: 'medium' } });
         expect(body).not.toHaveProperty('workingDirectory'); expect(body).not.toHaveProperty('folderPath');
         expect(body).not.toHaveProperty('spawnedFromProcessId'); expect(body.config).not.toHaveProperty('model');
