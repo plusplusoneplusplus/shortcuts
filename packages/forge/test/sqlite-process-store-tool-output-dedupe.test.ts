@@ -145,6 +145,21 @@ describe('tool output stored once per turn', () => {
         store.vacuum();
         expect((await store.getConversationTurns('p1'))[1].toolCalls).toEqual(turn.toolCalls);
     });
+
+    it('vacuumInto writes a readable compacted copy and leaves the source alone', async () => {
+        const store = createStore();
+        await seed(store);
+        const turn = assistantTurn();
+        await store.appendConversationTurn('p1', () => turn);
+        const target = path.join(dirs[dirs.length - 1], 'copy.db');
+
+        store.vacuumInto(target);
+
+        expect((await store.getConversationTurns('p1'))[1].toolCalls).toEqual(turn.toolCalls);
+        const copy = new SqliteProcessStore({ dbPath: target });
+        stores.push(copy);
+        expect((await copy.getConversationTurns('p1'))[1].toolCalls).toEqual(turn.toolCalls);
+    });
 });
 
 describe('processResultText', () => {
