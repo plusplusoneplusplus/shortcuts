@@ -225,6 +225,8 @@ export interface SendToConversationRuntimeOptions {
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
     /** Runs an action (`reconnect`) on this machine's link to a remote; powers `update_remote_server`. */
     updateServer?: import('../servers/server-actions').UpdateRemoteServer;
+    /** Lists, closes or deletes sandboxes on this server or a remote; powers `manage_sandbox`. */
+    manageSandbox?: import('../servers/sandbox-actions').ManageSandbox;
     /** Start a sandbox thread on this server (sandbox + first chat once ready); powers `/mcp` `send_message` for other servers. */
     startSandboxThread?: (request: import('@plusplusoneplusplus/coc-shared/coc').CreateSandboxRequest) => Promise<import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo>;
     /** Adds an available repo to a sandbox; powers `add_sandbox_repo` in sandbox chats. */

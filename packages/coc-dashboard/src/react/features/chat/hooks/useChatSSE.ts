@@ -308,6 +308,7 @@ export function useChatSSE({
         });
 
         const handleToolSSE = (eventType: 'tool-start' | 'tool-complete' | 'tool-failed') => (event: Event) => {
+            if (eventSourceRef.current !== es) return;
             try {
                 const data = JSON.parse((event as MessageEvent).data);
                 setTurnsAndRef((prev) => {

@@ -91,19 +91,25 @@ export async function routeChatTurns(page: Page, match: ChatMatch, turns: TurnIn
 /** URL glob of the one live-update stream. */
 export const WATCH_ROUTE = '**/rpc/coc.v1.EventService/Watch';
 
-/** The chat subscription of a Watch request (its body is one enveloped JSON message), if any. */
-export function watchedChat(route: Route): { chatId: string; warmOnly: boolean } | undefined {
+/** Chat subscriptions on a multiplexed Watch request. */
+export function watchedChats(route: Route): { id: string; chatId: string; warmOnly: boolean }[] {
     const raw = route.request().postDataBuffer();
-    if (!raw || raw.length < 5) {return undefined;}
+    if (!raw || raw.length < 5) {return [];}
     try {
         const body = JSON.parse(raw.subarray(5).toString('utf8'));
-        const chat = body.subscriptions?.find((s: any) => s.chat?.activity)?.chat;
-        return chat ? { chatId: chat.chatId, warmOnly: chat.warmOnly === true } : undefined;
-    } catch { return undefined; }
+        return (body.subscriptions ?? []).filter((s: any) => s.chat?.activity)
+            .map((s: any) => ({ id: s.id, chatId: s.chat.chatId, warmOnly: s.chat.warmOnly === true }));
+    } catch { return []; }
+}
+
+/** Prefer the main chat when its warm-status subscription shares the request. */
+export function watchedChat(route: Route): ReturnType<typeof watchedChats>[number] | undefined {
+    const chats = watchedChats(route);
+    return chats.find(chat => !chat.warmOnly) ?? chats[0];
 }
 
 /** A Connect JSON server-stream body carrying these chat activity events (and an end frame when `end`). */
-export function chatActivityBody(events: { kind: string; data: Record<string, unknown> }[], end = true): Buffer {
+export function chatActivityBody(events: { kind: string; data: Record<string, unknown> }[], end = true, subscriptionIds = ['chat']): Buffer {
     const frame = (flags: number, body: unknown) => {
         const json = Buffer.from(JSON.stringify(body), 'utf8');
         const head = Buffer.alloc(5);
@@ -113,7 +119,7 @@ export function chatActivityBody(events: { kind: string; data: Record<string, un
     };
     return Buffer.concat([
         frame(0, { heartbeat: true }),
-        ...events.map(e => frame(0, { subscriptionId: 'chat', activity: e })),
+        ...subscriptionIds.flatMap(subscriptionId => events.map(e => frame(0, { subscriptionId, activity: e }))),
         ...(end ? [frame(2, {})] : []),
     ]);
 }
@@ -121,12 +127,12 @@ export function chatActivityBody(events: { kind: string; data: Record<string, un
 /** Answer the main (not warm-only) activity stream of matching chats with these events. */
 export async function routeChatActivity(page: Page, match: ChatMatch, events: { kind: string; data: Record<string, unknown> }[]): Promise<void> {
     await page.route(WATCH_ROUTE, async route => {
-        const chat = watchedChat(route);
-        if (!chat || chat.warmOnly || !matches(match, chat.chatId)) {
+        const chats = watchedChats(route).filter(chat => !chat.warmOnly && matches(match, chat.chatId));
+        if (!chats.length) {
             await route.fallback();
             return;
         }
-        await route.fulfill({ status: 200, contentType: 'application/connect+json', body: chatActivityBody(events, false) });
+        await route.fulfill({ status: 200, contentType: 'application/connect+json', body: chatActivityBody(events, false, chats.map(chat => chat.id)) });
     });
 }
 

@@ -22,6 +22,9 @@ vi.mock('../src/react/hooks/useApi', () => ({
 vi.mock('../src/react/api/cocClient', () => ({
     getSpaCocClientErrorMessage: (_error: unknown, fallback: string) => fallback,
     getSpaCocClient: () => ({
+        preferences: {
+            getGlobal: vi.fn().mockResolvedValue({}),
+        },
         workspaces: {
             reportActiveWorkspace: vi.fn().mockResolvedValue({ activeWorkspaceIds: [], clients: [] }),
         },

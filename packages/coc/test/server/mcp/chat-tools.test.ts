@@ -95,6 +95,15 @@ describe('CoC MCP chat tools', () => {
         expect(updateServer).toHaveBeenCalledWith('box', 'reconnect');
     });
 
+    it('offers manage_sandbox only when wired, defaulting server to local', async () => {
+        expect((await (await connect(makeClient())).listTools()).tools.some(t => t.name === 'manage_sandbox')).toBe(false);
+        const manageSandbox = vi.fn(async () => ({ server: 'local', action: 'list', sandboxes: [] }) as any);
+        const c = await connect(makeClient(), { manageSandbox });
+        const result = await c.callTool({ name: 'manage_sandbox', arguments: { action: 'list' } }) as { content: Array<{ text: string }> };
+        expect(JSON.parse(result.content[0].text)).toEqual({ server: 'local', action: 'list', sandboxes: [] });
+        expect(manageSandbox).toHaveBeenCalledWith({ server: 'local', action: 'list', sandbox: undefined, force: undefined });
+    });
+
     it('send_message with repos alone starts a sandbox thread on this server', async () => {
         const noHost = await call(makeClient(), 'send_message', { content: 'x', repos: [{ url: 'https://github.com/acme/app' }] });
         expect(noHost.text).toContain('does not host sandboxes');

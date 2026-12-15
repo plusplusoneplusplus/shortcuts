@@ -103,7 +103,9 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
         return () => { cancelled = true; };
     }, [files, commentCounts, workspaceId]);
 
-    // Reset file-level state when workspace or range data changes
+    const rangeKey = JSON.stringify([workspaceId, baseMode, rangeInfo?.baseMode,
+        rangeInfo?.baseRef, rangeInfo?.headRef, rangeInfo?.baseSha, rangeInfo?.headSha, rangeInfo?.mergeBase]);
+    // Background reads produce new objects even when the comparison is unchanged.
     useEffect(() => {
         setFiles([]);
         setExpanded(false);
@@ -111,7 +113,7 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
         setExpandedFile(null);
         setFileDiff(null);
         setFileDiffError(null);
-    }, [workspaceId, branchRangeData]);
+    }, [rangeKey]);
 
     useEffect(() => {
         if (!expanded || files.length > 0 || !rangeInfo) return;

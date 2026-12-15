@@ -1,0 +1,367 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.unmock('../../../src/react/api/rpc');
+import { watchPageEvents, HIDDEN_WATCH_GRACE_MS } from '../../../src/react/api/pageWatch';
+import { fakeWatchStream, type FakeWatchStream } from '../../helpers/watch-stream';
+
+const controllers: AbortController[] = [];
+let streams: Array<FakeWatchStream & { signal: AbortSignal; url: string }>;
+let fetchMock: ReturnType<typeof vi.fn>;
+const flush = () => vi.advanceTimersByTimeAsync(0);
+const target = () => ({ apiBase: '/api', fetch: fetchMock });
+function listen(subscription: Parameters<typeof watchPageEvents>[1], apiBase = '/api') {
+    const abort = new AbortController();
+    controllers.push(abort);
+    const events: unknown[] = [];
+    const disconnect = vi.fn();
+    const resync = vi.fn();
+    const done = (async () => {
+        for await (const response of watchPageEvents({ ...target(), apiBase }, subscription, abort.signal, disconnect, resync)) {
+            events.push(response.event);
+        }
+    })();
+    return { abort, events, disconnect, resync, done };
+}
+beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    streams = [];
+    fetchMock = vi.fn(async (url, init) => {
+        const stream = fakeWatchStream(init);
+        streams.push({ ...stream, signal: init.signal, url: String(url) });
+        return stream.response;
+    });
+});
+afterEach(async () => {
+    for (const controller of controllers.splice(0)) controller.abort();
+    await flush();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+});
+
+describe('page-local Watch owner', () => {
+    it.each([
+        { warmOnly: false, kind: 'conversation-snapshot', data: { turns: [{ role: 'assistant', content: 'Reply so far' }] } },
+        { warmOnly: true, kind: 'warm_status', data: { status: 'warm' } },
+    ])('gives a late chat reader its own initial $kind', async ({ warmOnly, kind, data }) => {
+        const subscription = { case: 'chat' as const, value: { chatId: 'same-chat', activity: true, warmOnly } };
+        const first = listen(subscription);
+        await flush();
+        const initialId = streams[0].request.subscriptions[0].id;
+        const activity = { kind, data };
+        streams[0].push({ subscriptionId: initialId, activity });
+        await flush();
+        const expected = { case: 'activity', value: expect.objectContaining(activity) };
+        expect(first.events).toContainEqual(expected);
+
+        const second = listen(subscription);
+        await flush();
+        expect(streams).toHaveLength(2); // Replacement of the same chat lane, not another lane.
+        const subscriptions = streams[1].request.subscriptions;
+        expect(subscriptions).toHaveLength(2);
+        expect(new Set(subscriptions.map((sub: { id: string }) => sub.id)).size).toBe(2);
+        expect(subscriptions.map((sub: { chat: unknown }) => sub.chat)).toEqual([
+            subscriptions[0].chat, subscriptions[0].chat,
+        ]);
+        for (const sub of subscriptions) streams[1].push({ subscriptionId: sub.id, activity });
+        await flush();
+        expect(first.events).toContainEqual(expected);
+        expect(second.events).toEqual([expected]);
+        expect(streams[0].signal.aborted).toBe(true);
+        expect(first.disconnect).not.toHaveBeenCalled();
+        expect(second.disconnect).not.toHaveBeenCalled();
+    });
+
+    it('coalesces different consumers into one stream and reference-counts identical subscriptions', async () => {
+        const a = listen({ case: 'changes', value: {} });
+        const b = listen({ case: 'files', value: { repoId: 'ws' } });
+        const same = listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        expect(streams).toHaveLength(1);
+        expect(streams[0].request.subscriptions).toHaveLength(2);
+        streams[0].push({ subscriptionId: 'files', filesChanged: { dirs: ['src'] } });
+        await flush();
+        expect(b.events).toHaveLength(1);
+        expect(same.events).toEqual(b.events);
+        b.abort.abort();
+        await flush();
+        expect(streams).toHaveLength(1);
+        same.abort.abort();
+        await flush();
+        streams[1].push({ heartbeat: true });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(true);
+        expect(streams[1].request.subscriptions).toHaveLength(1);
+        a.abort.abort();
+        expect(streams[1].signal.aborted).toBe(true);
+    });
+
+    it('keeps chat traffic separate so list membership does not restart chats', async () => {
+        const chat = listen({ case: 'chat', value: { chatId: 'c', activity: true } });
+        await flush();
+        streams[0].push({ subscriptionId: 'chat', activity: { kind: 'conversation-snapshot', data: { revision: 1 } } });
+        await flush();
+        const files = listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(false);
+        streams[0].push({ subscriptionId: 'chat', activity: { kind: 'chunk', data: { content: 'new' } } });
+        await flush();
+        expect(chat.events).toHaveLength(2);
+        expect(chat.disconnect).not.toHaveBeenCalled();
+        files.abort.abort();
+        await flush();
+        expect(streams).toHaveLength(2);
+        expect(streams[0].signal.aborted).toBe(false);
+    });
+
+    it('closes after thirty seconds hidden, keeps intent and reconnects once on visibility', async () => {
+        const a = listen({ case: 'changes', value: {} });
+        await flush();
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(HIDDEN_WATCH_GRACE_MS - 1);
+        expect(streams[0].signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(streams[0].signal.aborted).toBe(true);
+        const files = listen({ case: 'files', value: { repoId: 'ws' } });
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(streams).toHaveLength(1);
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flush();
+        expect(streams).toHaveLength(2);
+        streams[1].push({ subscriptionId: 'changes', synced: true });
+        streams[1].push({ subscriptionId: 'files', synced: true });
+        await flush();
+        expect(a.events).toHaveLength(1);
+        expect(files.events).toHaveLength(1);
+    });
+
+    it('does not reconnect for a short hidden interval', async () => {
+        listen({ case: 'changes', value: {} });
+        await flush();
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(10_000);
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(streams).toHaveLength(1);
+        expect(streams[0].signal.aborted).toBe(false);
+    });
+
+    it('isolates a failed server and cancels its retry with its last subscriber', async () => {
+        listen({ case: 'changes', value: {} }, 'https://healthy.test/api');
+        const bad = listen({ case: 'changes', value: {} }, 'https://down.test/api');
+        await flush();
+        streams[1].end();
+        await flush();
+        expect(streams[1].signal.aborted).toBe(true);
+        expect(streams[0].signal.aborted).toBe(false);
+        expect(bad.disconnect).toHaveBeenCalledTimes(1);
+        bad.abort.abort();
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(streams).toHaveLength(2);
+    });
+
+    it('keeps healthy subscriptions when one target ends', async () => {
+        const a = listen({ case: 'changes', value: {} });
+        listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        streams[0].push({ subscriptionId: 'files', ended: { code: 'unavailable' } });
+        streams[0].push({ subscriptionId: 'changes', changed: { topic: 'chats' } });
+        await flush();
+        expect(a.events).toHaveLength(1);
+        expect(streams[0].signal.aborted).toBe(false);
+    });
+
+    it('logs overflow and leaves existing refresh active instead of throwing', async () => {
+        for (let i = 0; i < 32; i++) listen({ case: 'files', value: { repoId: String(i) } });
+        const overflow = listen({ case: 'files', value: { repoId: 'overflow' } });
+        expect(overflow.disconnect).toHaveBeenCalledWith(expect.objectContaining({ message: 'Watch subscription limit reached' }));
+        await flush();
+        expect(streams).toHaveLength(1);
+        expect(streams[0].request.subscriptions).toHaveLength(32);
+    });
+
+    it('keeps reading the old stream until the replacement opens, without duplicate synced', async () => {
+        const notifications = listen({ case: 'notifications', value: {} });
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        const files = listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(false);
+        streams[0].push({ subscriptionId: 'notifications', notification: { projectId: 'p', chatId: 'c', title: 'Boundary event' } });
+        streams[0].push({ subscriptionId: 'changes', changed: { topic: 'chats', ids: ['before'] } });
+        await flush();
+        streams[1].push({ heartbeat: true });
+        streams[1].push({ subscriptionId: 'changes', synced: true });
+        streams[1].push({ subscriptionId: 'changes', changed: { topic: 'chats', ids: ['after'] } });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(true);
+        expect(notifications.events.filter((event: any) => event.case === 'notification')).toHaveLength(1);
+        expect(changes.events.filter((event: any) => event.case === 'synced')).toHaveLength(1);
+        expect(changes.disconnect).not.toHaveBeenCalled();
+        files.abort.abort();
+        await flush();
+        streams[1].push({ subscriptionId: 'changes', changed: { topic: 'chats', ids: ['during-remove'] } });
+        streams[2].push({ heartbeat: true });
+        streams[2].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        expect(changes.events.filter((event: any) => event.case === 'changed')).toHaveLength(3);
+    });
+
+    it('retains the old transport when the candidate cannot open and retries', async () => {
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        await flush();
+        fetchMock.mockRejectedValueOnce(new Error('unavailable'));
+        listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        streams[0].push({ subscriptionId: 'changes', changed: { topic: 'chats' } });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(false);
+        expect(changes.disconnect).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(streams).toHaveLength(2);
+    });
+
+    it('requests state resync on a retained synced subscription without publishing another synced', async () => {
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        expect(changes.resync).not.toHaveBeenCalled();
+        listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        expect(changes.resync).not.toHaveBeenCalled();
+        streams[1].push({ heartbeat: true });
+        streams[1].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        expect(changes.resync).toHaveBeenCalledTimes(1);
+        expect(changes.events.filter((e: any) => e.case === 'synced')).toHaveLength(1);
+        expect(changes.disconnect).not.toHaveBeenCalled();
+    });
+
+    it('switches chat subscriptions without reopening the lists transport', async () => {
+        listen({ case: 'changes', value: {} });
+        const firstChat = listen({ case: 'chat', value: { chatId: 'first', activity: true } });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[1].push({ heartbeat: true });
+        await flush();
+        firstChat.abort.abort();
+        listen({ case: 'chat', value: { chatId: 'second', activity: true } });
+        await flush();
+        expect(streams).toHaveLength(3);
+        expect(streams[0].signal.aborted).toBe(false);
+        expect(streams[2].request.subscriptions[0].chat.chatId).toBe('second');
+    });
+
+    it('keeps chat deltas on the old source until the replacement snapshot, then rejects late old tool events', async () => {
+        const chat = listen({ case: 'chat', value: { chatId: 'c', activity: true } });
+        const activity = (kind: string, data: unknown) => ({ subscriptionId: 'chat', activity: { kind, data } });
+        await flush();
+        streams[0].push(activity('conversation-snapshot', { turns: [] }));
+        await flush();
+        const warm = listen({ case: 'chat', value: { chatId: 'c', activity: true, warmOnly: true } });
+        await flush();
+        streams[1].push({ heartbeat: true }); // Must not switch away from old chat yet.
+        streams[0].push(activity('tool-start', { toolCallId: 'task-1', toolName: 'task' }));
+        await flush();
+        const tools = () => chat.events.filter((e: any) => e.value?.kind === 'tool-start');
+        expect(tools()).toHaveLength(1);
+        const snapshot = { turns: [{ role: 'assistant', turnIndex: 1, content: '', timeline: [
+            { type: 'tool-start', toolCall: { id: 'task-1', toolName: 'task', status: 'running' } },
+        ] }] };
+        streams[1].push(activity('conversation-snapshot', snapshot));
+        streams[0].push(activity('tool-start', { toolCallId: 'task-1', toolName: 'task' }));
+        streams[0].push(activity('tool-complete', { toolCallId: 'task-1', result: 'late old result' }));
+        await flush();
+        expect(tools()).toHaveLength(1);
+        expect(JSON.stringify(chat.events)).not.toContain('late old result');
+        const warmId = streams[1].request.subscriptions.find((sub: any) => sub.chat.warmOnly).id;
+        streams[1].push({ subscriptionId: warmId, activity: { kind: 'warm_status', data: { status: 'warm' } } });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(true);
+        expect(chat.disconnect).not.toHaveBeenCalled();
+        warm.abort.abort(); // Removal starts another snapshot handoff in the same lane.
+        await flush();
+        streams[2].push(activity('conversation-snapshot', snapshot));
+        await flush();
+        expect(streams[1].signal.aborted).toBe(true);
+    });
+
+    it('delivers notifications from both sources until old close while another list target is pending', async () => {
+        const notes = listen({ case: 'notifications', value: {} });
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        await flush();
+        const files = listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        // Partial readiness leaves the previous request open.
+        const notification = { projectId: 'p', chatId: 'c', title: 'Done', at: '2026-12-15T17:00:00Z' };
+        streams[1].push({ subscriptionId: 'notifications', notification });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(false);
+        streams[0].push({ subscriptionId: 'notifications', notification });
+        streams[0].push({ subscriptionId: 'notifications', notification: { ...notification, title: 'Old buffered note' } });
+        await flush();
+        expect(notes.events.filter((e: any) => e.case === 'notification')).toHaveLength(3);
+        streams[1].push({ heartbeat: true });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(true);
+        expect(changes.disconnect).not.toHaveBeenCalled();
+        files.abort.abort();
+    });
+
+    it('switches each subscription on its first event while others keep the old source', async () => {
+        const changes = listen({ case: 'changes', value: {} });
+        const notifications = listen({ case: 'notifications', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        streams[1].push({ subscriptionId: 'changes', synced: true });
+        streams[0].push({ subscriptionId: 'notifications', notification: { title: 'old stream still active' } });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(false);
+        expect(changes.events.filter((e: any) => e.case === 'synced')).toHaveLength(1);
+        expect(notifications.events.filter((e: any) => e.case === 'notification')).toHaveLength(1);
+        streams[1].push({ heartbeat: true });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(true);
+    });
+
+    it('keeps only notifications after the hidden grace and fully resyncs on return', async () => {
+        const notifications = listen({ case: 'notifications', value: {} });
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(HIDDEN_WATCH_GRACE_MS);
+        expect(streams[1].request.subscriptions).toEqual([{ id: 'notifications', notifications: {} }]);
+        streams[1].push({ heartbeat: true });
+        streams[1].push({ subscriptionId: 'notifications', notification: { title: 'Hidden event' } });
+        await flush();
+        expect(streams[0].signal.aborted).toBe(true);
+        expect(notifications.events.filter((event: any) => event.case === 'notification')).toHaveLength(1);
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await flush();
+        streams[2].push({ heartbeat: true });
+        streams[2].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        expect(changes.events.filter((event: any) => event.case === 'synced')).toHaveLength(2);
+    });
+});

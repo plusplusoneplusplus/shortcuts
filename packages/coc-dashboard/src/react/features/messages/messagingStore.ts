@@ -11,6 +11,8 @@ import {
     type ChannelPost, type ChatMessage, type Conversation, type MessageSearchHit, type Team, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { getRawApiBase } from '../../utils/config';
+import { watchPageEvents } from '../../api/pageWatch';
+import { rpcTargetForBaseUrl } from '../../api/rpc';
 
 export type MessagingClient = ReturnType<typeof createMessagingClient>;
 
@@ -21,7 +23,17 @@ export function rpcBaseUrl(apiBase: string): string {
 }
 
 export function createMessagingClient(baseUrl = rpcBaseUrl(getRawApiBase())) {
-    return createCocClient(MessagingService, createCocTransport({ baseUrl }));
+    const client = createCocClient(MessagingService, createCocTransport({ baseUrl }));
+    return {
+        ...client,
+        async *watchMessages(_request: unknown, options?: { signal?: AbortSignal }): AsyncGenerator<WatchMessagesResponse> {
+            const signal = options?.signal ?? new AbortController().signal;
+            for await (const response of watchPageEvents(rpcTargetForBaseUrl(baseUrl || undefined),
+                { case: 'messages', value: {} }, signal)) {
+                if (response.event.case === 'messaging') yield response.event.value;
+            }
+        },
+    };
 }
 
 export interface MessagingSnapshot {
@@ -317,7 +329,7 @@ export class MessagingStore {
                 if (event.value.state === MessagingState.READY && s.state !== MessagingState.READY) {void this.refreshAll();}
                 break;
             case 'reconcile':
-                if (event.value.reason !== 'startup') {void this.refreshAll();}
+                void this.refreshAll();
                 break;
             case 'messageAdded':
             case 'messageEdited': {
