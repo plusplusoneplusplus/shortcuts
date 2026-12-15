@@ -9,7 +9,7 @@
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
-import * as ts from '@plusplusoneplusplus/coc-client';
+import * as ts from '@plusplusoneplusplus/coc-shared/coc';
 import { describeCron, nextCronTime, validateCronExpression } from '../../src/server/schedule/schedule-manager';
 
 const ZONES = ['UTC', 'America/New_York', 'Europe/London', 'Australia/Lord_Howe', 'Asia/Kolkata', 'America/Santiago'];

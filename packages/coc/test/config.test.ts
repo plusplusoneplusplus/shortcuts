@@ -1163,6 +1163,7 @@ timeout: 300
                 '    fallbackProvider: copilot',
                 'codex:',
                 '  enabled: true',
+                '  backgroundCompaction: true',
                 'claude:',
                 '  enabled: true',
                 'opencode:',
@@ -1530,6 +1531,7 @@ timeout: 300
                     "enabled": false,
                   },
                   "codex": {
+                    "backgroundCompaction": false,
                     "enabled": false,
                   },
                   "containerDefaultAgent": {
@@ -1799,6 +1801,7 @@ timeout: 300
                   "chat.restartAutoResume": "file",
                   "chat.usageLimitAutoRetry": "file",
                   "claude.enabled": "default",
+                  "codex.backgroundCompaction": "default",
                   "codex.enabled": "default",
                   "containerDefaultAgent.enabled": "default",
                   "copilot.transformTransport": "default",

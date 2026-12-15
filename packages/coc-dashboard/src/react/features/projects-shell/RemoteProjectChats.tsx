@@ -36,13 +36,10 @@ import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
 import { SandboxCloseConfirmDialog, asCloseCheck, closeCheckFromListing, closeCheckNeedsConfirm } from './SandboxCloseConfirm';
 import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 
-/**
- * The project's sandbox chats, refreshed while the page is visible. Null
- * project skips fetching; `baseUrl` reads a project another server owns.
- */
 const REMOTE_CHATS_CHANGED_EVENT = 'coc:remote-project-chats-changed';
 
 /** Tell every open list of a project's sandbox threads to read again. */
@@ -50,55 +47,112 @@ export function notifyRemoteProjectChatsChanged(projectId: string): void {
     window.dispatchEvent(new CustomEvent(REMOTE_CHATS_CHANGED_EVENT, { detail: { projectId } }));
 }
 
-export function useRemoteProjectChats(projectId: string | null, baseUrl?: string) {
-    const [chats, setChats] = useState<RemoteProjectChat[] | null>(null);
-    const [error, setError] = useState<string | null>(null);
-    const reloadRef = useRef<() => void>(() => {});
-    useEffect(() => { setChats(null); setError(null); }, [projectId, baseUrl]);
-    useEffect(() => {
-        if (!projectId) {
-            reloadRef.current = () => {};
-            return;
-        }
-        // One read at a time: a refresh tick during a slow read is skipped, so
-        // the read is never thrown away and reads never pile up on a slow server.
-        let live = true;
-        let pending = false;
-        let again = false;
-        const load = () => {
-            pending = true;
-            listRemoteProjectChats(projectId, baseUrl)
-                .then(list => { if (live) { setChats(list); setError(null); } })
-                .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load remote chats.')); })
-                .finally(() => {
-                    pending = false;
-                    // A reload asked for during the read gets one fresh read.
-                    if (live && again) {
-                        again = false;
-                        load();
-                    }
-                });
-        };
-        reloadRef.current = () => {
+interface RemoteChatsState { chats: RemoteProjectChat[] | null; error: string | null }
+
+/**
+ * One refresh loop per project (and server), shared by every view that lists
+ * its sandbox threads: the Threads panel and the landing page used to poll
+ * the same list side by side. Each server read fans out to the project's
+ * hosts, so this halves that traffic.
+ */
+interface RemoteChatsFeed {
+    listeners: Set<(state: RemoteChatsState) => void>;
+    state: RemoteChatsState;
+    reload: () => void;
+    stop: () => void;
+}
+
+const feeds = new Map<string, RemoteChatsFeed>();
+
+function feedKey(projectId: string, baseUrl?: string): string {
+    return `${baseUrl ?? ''}\u0000${projectId}`;
+}
+
+function openFeed(projectId: string, baseUrl?: string): RemoteChatsFeed {
+    // One read at a time: a refresh tick during a slow read is skipped, so
+    // the read is never thrown away and reads never pile up on a slow server.
+    let live = true;
+    let pending = false;
+    let again = false;
+    const feed: RemoteChatsFeed = {
+        listeners: new Set(),
+        state: { chats: null, error: null },
+        reload: () => {
             if (pending) again = true;
             else load();
-        };
-        // Another view changed the project's links (e.g. Remove from project): every list reads again.
-        const onChanged = (event: Event) => {
-            if ((event as CustomEvent<{ projectId?: string }>).detail?.projectId === projectId) reloadRef.current();
-        };
-        window.addEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
-        load();
-        const timer = window.setInterval(() => {
-            if (!pending && document.visibilityState !== 'hidden') load();
-        }, REMOTE_CHATS_REFRESH_MS);
-        return () => {
+        },
+        stop: () => {
             live = false;
             window.clearInterval(timer);
             window.removeEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
-        };
+        },
+    };
+    const publish = (state: RemoteChatsState) => {
+        feed.state = state;
+        for (const listener of [...feed.listeners]) listener(state);
+    };
+    const load = () => {
+        pending = true;
+        listRemoteProjectChats(projectId, baseUrl)
+            .then(list => { if (live) publish({ chats: list, error: null }); })
+            .catch(err => { if (live) publish({ chats: feed.state.chats, error: getSpaCocClientErrorMessage(err, 'Could not load remote chats.') }); })
+            .finally(() => {
+                pending = false;
+                // A reload asked for during the read gets one fresh read.
+                if (live && again) {
+                    again = false;
+                    load();
+                }
+            });
+    };
+    // Another view changed the project's links (e.g. Remove from project): every list reads again.
+    const onChanged = (event: Event) => {
+        if ((event as CustomEvent<{ projectId?: string }>).detail?.projectId === projectId) feed.reload();
+    };
+    window.addEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
+    load();
+    const timer = window.setInterval(() => {
+        if (!pending && !backgroundRefreshPaused()) load();
+    }, REMOTE_CHATS_REFRESH_MS);
+    return feed;
+}
+
+/** Follow a project's sandbox threads; the returned function stops following. */
+function followRemoteChats(projectId: string, baseUrl: string | undefined, listener: (state: RemoteChatsState) => void): () => void {
+    const key = feedKey(projectId, baseUrl);
+    let feed = feeds.get(key);
+    if (!feed) {
+        feed = openFeed(projectId, baseUrl);
+        feeds.set(key, feed);
+    } else if (feed.state.chats !== null || feed.state.error !== null) {
+        listener(feed.state);
+    }
+    const own = feed;
+    own.listeners.add(listener);
+    return () => {
+        own.listeners.delete(listener);
+        if (own.listeners.size === 0) {
+            own.stop();
+            if (feeds.get(key) === own) feeds.delete(key);
+        }
+    };
+}
+
+/**
+ * The project's sandbox chats, refreshed while the page is visible. Null
+ * project skips fetching; `baseUrl` reads a project another server owns.
+ */
+export function useRemoteProjectChats(projectId: string | null, baseUrl?: string) {
+    const [state, setState] = useState<RemoteChatsState>({ chats: null, error: null });
+    useEffect(() => {
+        setState({ chats: null, error: null });
+        if (!projectId) return;
+        return followRemoteChats(projectId, baseUrl, setState);
     }, [projectId, baseUrl]);
-    return { chats, error, reload: useCallback(() => reloadRef.current(), []) };
+    const reload = useCallback(() => {
+        if (projectId) feeds.get(feedKey(projectId, baseUrl))?.reload();
+    }, [projectId, baseUrl]);
+    return { chats: state.chats, error: state.error, reload };
 }
 
 function useRemoteServers(): RemoteServer[] | null {

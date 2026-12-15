@@ -10,6 +10,7 @@ import { fetchRemoteServers } from '../../utils/serverRegistry';
 import { useEffect, useRef } from 'react';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setRemoteServerStatuses } from './remoteConnectionStatus';
+import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 export const REMOTE_CONNECTION_POLL_MS = 15_000;
 
@@ -46,7 +47,7 @@ export function RemoteConnectionPoller({ onStatusChanged, refreshKey }: RemoteCo
         };
         pollRef.current = () => { void poll(); };
         void poll();
-        const id = setInterval(() => { void poll(); }, REMOTE_CONNECTION_POLL_MS);
+        const id = setInterval(() => { if (!backgroundRefreshPaused()) void poll(); }, REMOTE_CONNECTION_POLL_MS);
         const onRemoteConnect = () => { void poll(); };
         window.addEventListener('coc-remote-ws-connect', onRemoteConnect);
         return () => {

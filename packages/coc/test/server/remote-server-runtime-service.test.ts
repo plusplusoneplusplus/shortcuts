@@ -140,6 +140,43 @@ describe('RemoteServerRuntimeService', () => {
         });
     });
 
+    it('starts at most one background health probe per server per refresh window, however often it is listed', async () => {
+        let probes = 0;
+        const remote = await start(http.createServer((req, res) => {
+            probes += 1;
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ server: { name: 'remote-box', version: '1.2.3', startedAt: new Date().toISOString() } }));
+        }));
+        remoteServer = remote.server;
+        const { store, service } = createService();
+        const server = store.create({ kind: 'url', label: 'Remote', url: remote.baseUrl });
+
+        service.list();
+        await eventually(() => expect(service.runtimeById(server.id)?.status).toBe('online'));
+        for (let i = 0; i < 20; i += 1) service.list();
+        await new Promise(resolve => setTimeout(resolve, 100));
+        expect(probes).toBe(1);
+    });
+
+    it('probes again on list once the refresh window has passed', async () => {
+        let probes = 0;
+        const remote = await start(http.createServer((req, res) => {
+            probes += 1;
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ server: { name: 'remote-box', version: '1.2.3', startedAt: new Date().toISOString() } }));
+        }));
+        remoteServer = remote.server;
+        const store = new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase(), dataDir);
+        const service = new RemoteServerRuntimeService({ store, connector: new DevTunnelConnector(), listHealthRefreshMs: 0 });
+        store.create({ kind: 'url', label: 'Remote', url: remote.baseUrl });
+
+        service.list();
+        await eventually(() => expect(probes).toBe(1));
+        await new Promise(resolve => setTimeout(resolve, 20));
+        service.list();
+        await eventually(() => expect(probes).toBe(2));
+    });
+
     it('disconnects a DevTunnel only after the last server using that tunnel is removed', () => {
         const { store, service, connector } = createService();
         const disconnectSpy = vi.spyOn(connector, 'disconnect');
