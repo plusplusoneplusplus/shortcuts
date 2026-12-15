@@ -78,11 +78,9 @@ const { mockState } = vi.hoisted(() => ({
 
 // Config
 vi.mock('../../../src/react/utils/config', () => ({
-    isSchedulerDelayHintEnabled: () => false,
     isChatPadEnabled: () => false,
     isFeatureEnabled: () => false,
     getFeatureValue: () => undefined,
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
     getApiBase: () => '/api',
     getWsPath: () => '/ws',
@@ -100,7 +98,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     getPrewarmDebounceMs: () => 500,
     getWarmClientTtlMs: () => 300000,
     isCanvasEnabled: () => false,
-    isQuickAskSidenotesEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
 
@@ -495,6 +492,26 @@ function makeProcess(overrides?: Partial<any>): any {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
+/** A Connect request body as JSON. */
+function bodyOf(init?: RequestInit): any {
+    const raw = init?.body;
+    if (raw === undefined || raw === null) return undefined;
+    return JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array));
+}
+
+/** A ChatService.UpdateMessage call to `origin` changing `path` on message `id`. */
+function isUpdateMessage(url: string, init: RequestInit | undefined, origin: string, id: string, path: string): boolean {
+    const body = bodyOf(init);
+    return url === `${origin}/rpc/coc.v1.ChatService/UpdateMessage` && body?.message?.id === id && body?.updateMask === path;
+}
+
+/** Answers UpdateMessage with the message as changed. */
+function updateMessageEcho(_url: string, init?: RequestInit): Response {
+    const { message, updateMask } = bodyOf(init);
+    const answer = { ...message, ...(updateMask === 'pinned' && message.pinned ? { pinnedAt: '2026-06-23T19:01:00Z' } : {}) };
+    return new Response(JSON.stringify({ message: answer }), { status: 200, headers: { 'content-type': 'application/json' } });
+}
+
 function setupFetch(handlers: Record<string, any>) {
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
         const urlStr = typeof url === 'string' ? url : '';
@@ -804,7 +821,8 @@ describe('ChatDetail shared paged hydration', () => {
         pagedFetch();
         render(<Wrap><ChatDetail taskId="queue_paged" workspaceId="ws-member" sourceSelectionId="remote:missing:ws-member" /></Wrap>);
         await act(async () => {});
-        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/processes/'))).toBe(false);
+        // Side-notes load through their own workspace-owner routing.
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/processes/') && !String(url).includes('/sidenotes'))).toBe(false);
     });
     it('starts at the bottom, keeps older pages on reconnect and resets to latest/bottom on a changed revision', async () => {
         pagedFetch();
@@ -1508,7 +1526,7 @@ describe('ChatDetail', () => {
 
         fireEvent.click(screen.getByTestId('ask-user-skip-all-btn'));
         await waitFor(() => expect(screen.queryByTestId('ask-user-inline')).toBeNull());
-        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/ask-user'))).toBe(true);
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/rpc/coc.v1.ChatService/AnswerQuestion'))).toBe(true);
 
         act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
             detail: { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-1' } },
@@ -1986,8 +2004,7 @@ describe('ChatDetail', () => {
                 ],
             });
             setupFetch({
-                '/turns/0/pin': { body: { id: 'proc-1', turnIndex: 0, pinnedAt: '2026-06-23T19:01:00.000Z', archived: false } },
-                '/turns/1/archive': { body: { id: 'proc-1', turnIndex: 1, archived: true } },
+                '/rpc/coc.v1.ChatService/UpdateMessage': updateMessageEcho,
                 '/skills/all': { body: { merged: [] } },
                 '/queue/': { body: { task } },
                 '/processes/': { body: { process: proc, conversation: proc.conversation } },
@@ -2009,17 +2026,17 @@ describe('ChatDetail', () => {
                 fireEvent.click(screen.getByTestId('pin-turn-0'));
             });
             await waitFor(() => {
-                expect(fetchMock.mock.calls.some(([url]: [string]) =>
-                    url.startsWith(remoteB) && url.includes('/api/processes/proc-1/turns/0/pin'),
+                expect(fetchMock.mock.calls.some(([url, init]: [string, RequestInit?]) =>
+                    isUpdateMessage(url, init, remoteB, 't0', 'pinned'),
                 )).toBe(true);
             });
-            expect(fetchMock.mock.calls.some(([url]: [string]) =>
-                url.startsWith(remoteA) && url.includes('/api/processes/proc-1/turns/0/pin'),
+            expect(fetchMock.mock.calls.some(([url, init]: [string, RequestInit?]) =>
+                isUpdateMessage(url, init, remoteA, 't0', 'pinned'),
             )).toBe(false);
-            const pinCall = fetchMock.mock.calls.find(([url]: [string]) =>
-                url.startsWith(remoteB) && url.includes('/api/processes/proc-1/turns/0/pin'),
+            const pinCall = fetchMock.mock.calls.find(([url, init]: [string, RequestInit?]) =>
+                isUpdateMessage(url, init, remoteB, 't0', 'pinned'),
             );
-            expect(JSON.parse(String((pinCall?.[1] as RequestInit | undefined)?.body))).toEqual({ pinned: true });
+            expect(bodyOf(pinCall?.[1] as RequestInit | undefined)).toEqual({ message: { id: 't0', chatId: 'proc-1', pinned: true }, updateMask: 'pinned' });
             await waitFor(() => {
                 expect(screen.getAllByTestId('turn-user').some(el => el.getAttribute('data-pinned') === 'true')).toBe(true);
             });
@@ -2028,21 +2045,21 @@ describe('ChatDetail', () => {
                 fireEvent.click(screen.getByTestId('archive-turn-1'));
             });
             await waitFor(() => {
-                expect(fetchMock.mock.calls.some(([url]: [string]) =>
-                    url.startsWith(remoteB) && url.includes('/api/processes/proc-1/turns/1/archive'),
+                expect(fetchMock.mock.calls.some(([url, init]: [string, RequestInit?]) =>
+                    isUpdateMessage(url, init, remoteB, 't1', 'archived'),
                 )).toBe(true);
             });
-            const archiveCall = fetchMock.mock.calls.find(([url]: [string]) =>
-                url.startsWith(remoteB) && url.includes('/api/processes/proc-1/turns/1/archive'),
+            const archiveCall = fetchMock.mock.calls.find(([url, init]: [string, RequestInit?]) =>
+                isUpdateMessage(url, init, remoteB, 't1', 'archived'),
             );
-            expect(JSON.parse(String((archiveCall?.[1] as RequestInit | undefined)?.body))).toEqual({ archived: true });
+            expect(bodyOf(archiveCall?.[1] as RequestInit | undefined)).toEqual({ message: { id: 't1', chatId: 'proc-1', archived: true }, updateMask: 'archived' });
         });
 
         it('keeps local turn actions on the default SPA client', async () => {
             const task = makeTask();
             const proc = makeProcess();
             setupFetch({
-                '/turns/0/pin': { body: { id: 'proc-1', turnIndex: 0, pinnedAt: '2026-06-23T19:02:00.000Z', archived: false } },
+                '/rpc/coc.v1.ChatService/UpdateMessage': updateMessageEcho,
                 '/skills/all': { body: { merged: [] } },
                 '/queue/': { body: { task } },
                 '/processes/': { body: { process: proc, conversation: proc.conversation } },
@@ -2059,8 +2076,8 @@ describe('ChatDetail', () => {
             });
 
             await waitFor(() => {
-                expect(fetchMock.mock.calls.some(([url]: [string]) =>
-                    url === '/api/processes/proc-1/turns/0/pin',
+                expect(fetchMock.mock.calls.some(([url, init]: [string, RequestInit?]) =>
+                    url === '/rpc/coc.v1.ChatService/UpdateMessage' && bodyOf(init)?.updateMask === 'pinned',
                 )).toBe(true);
             });
         });
@@ -3607,12 +3624,12 @@ describe('ChatDetail', () => {
             await waitFor(() => expect(screen.getByTestId('remove-pending-pm-owner')).toBeTruthy());
             expect((globalThis as any).__useSendMessage_opts.owningWorkspaceId).toBe(owner);
             fireEvent.click(screen.getByTestId('remove-pending-pm-owner'));
-            // DeleteQueuedMessage names the chat itself, on the server that owns it.
-            const isDelete = (url: unknown) => String(url).includes('/rpc/coc.v1.ChatService/DeleteQueuedMessage');
+            // DeleteMessage names the chat itself, on the server that owns it.
+            const isDelete = (url: unknown) => String(url).includes('/rpc/coc.v1.ChatService/DeleteMessage');
             await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => isDelete(url))).toBe(true));
             const [url, init] = fetchMock.mock.calls.find(([u]) => isDelete(u))!;
             const body = typeof init?.body === 'string' ? init.body : new TextDecoder().decode(init?.body as Uint8Array);
-            expect(JSON.parse(body)).toEqual({ chatId: 'queue_pending-scope', id: 'pm-owner' });
+            expect(JSON.parse(body)).toEqual({ chatId: 'queue_pending-scope', messageId: 'pm-owner' });
             expect(owner).toBeTruthy();
             if (baseUrl) expect(String(url).startsWith(baseUrl)).toBe(true);
         });
@@ -3634,7 +3651,7 @@ describe('ChatDetail', () => {
             await waitFor(() => expect(screen.getByTestId('remove-pending-pm-remote')).toBeTruthy());
             resetCloneRegistryForTests();
             fireEvent.click(screen.getByTestId('remove-pending-pm-remote'));
-            expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'DELETE' || String(url).includes('DeleteQueuedMessage'))).toBe(false);
+            expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'DELETE' || String(url).includes('.ChatService/DeleteMessage'))).toBe(false);
         });
 
         // Regression: queued-message-survives-chat-switch.

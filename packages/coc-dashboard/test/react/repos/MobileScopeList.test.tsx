@@ -56,9 +56,6 @@ vi.mock('../../../src/react/hooks/useScopeNavigation', () => ({
 vi.mock('../../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => mockMyWorkEnabled,
 }));
-vi.mock('../../../src/react/hooks/feature-flags/usePinnedScopesEnabled', () => ({
-    usePinnedScopesEnabled: () => mockPinnedScopesEnabled,
-}));
 vi.mock('../../../src/react/repos/AddFolderDialog', () => ({ AddFolderDialog: () => null }));
 vi.mock('../../../src/react/repos/AddRepoDialog', () => ({ AddRepoDialog: () => null }));
 vi.mock('../../../src/react/repos/CloneRepoDialog', () => ({ CloneRepoDialog: () => null }));

@@ -186,7 +186,7 @@ test.describe('Admin Panel (008)', () => {
 
         await expect(page.locator('#admin-include-wikis')).toHaveCount(0);
 
-        const apiPromise = page.waitForRequest(req => req.url().includes('/rpc/coc.v1.AdminService/GetDataStats'));
+        const apiPromise = page.waitForRequest(req => req.url().includes('/rpc/coc.v1.ServerService/GetServer') && !!req.postData()?.includes('dataStats'));
         await page.click('#admin-preview-wipe');
         const req = await apiPromise;
         expect(req.url()).not.toContain('includeWikis');
@@ -284,8 +284,9 @@ test.describe('Admin Panel (008)', () => {
         await page.goto(serverUrl);
 
         // Intercept stats API to return error
-        await page.route('**/rpc/coc.v1.AdminService/GetDataStats', route =>
-            route.fulfill({
+        await page.route('**/rpc/coc.v1.ServerService/GetServer', route => !route.request().postData()?.includes('dataStats')
+            ? route.continue()
+            : route.fulfill({
                 status: 500,
                 contentType: 'application/json',
                 body: JSON.stringify({ error: 'Internal Server Error' }),
@@ -544,10 +545,10 @@ test.describe('Admin Panel (008)', () => {
     });
 
     // ----------------------------------------------------------------
-    // TC16: Wipe is one AdminService.WipeData call
+    // TC16: Wipe is one ServerService.WipeData call
     // ----------------------------------------------------------------
 
-    test('8.20 wipe calls AdminService.WipeData with no wiki flag', async ({ page, serverUrl }) => {
+    test('8.20 wipe calls ServerService.WipeData with no wiki flag', async ({ page, serverUrl }) => {
         await seedProcess(serverUrl, 'admin-wipe-nowiki-1', { status: 'completed' });
 
         await navigateToAdmin(page, serverUrl);
@@ -558,7 +559,7 @@ test.describe('Admin Panel (008)', () => {
         await expect(page.locator('#admin-wipe-confirm')).toBeVisible({ timeout: 5000 });
 
         const deletePromise = page.waitForRequest(req =>
-            req.method() === 'POST' && req.url().includes('/rpc/coc.v1.AdminService/WipeData'),
+            req.method() === 'POST' && req.url().includes('/rpc/coc.v1.ServerService/WipeData'),
         );
 
         await page.click('#admin-wipe-confirm');
@@ -588,7 +589,7 @@ test.describe('Admin Panel (008)', () => {
 
         // Intercept the stats re-load that happens after wipe
         const statsReloadPromise = page.waitForRequest(req =>
-            req.url().includes('/rpc/coc.v1.AdminService/GetDataStats'),
+            req.url().includes('/rpc/coc.v1.ServerService/GetServer') && !!req.postData()?.includes('dataStats'),
         );
 
         await page.click('#admin-wipe-confirm');

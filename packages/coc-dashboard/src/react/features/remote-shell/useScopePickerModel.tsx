@@ -25,7 +25,6 @@ import { useApp } from '../../contexts/AppContext';
 import { useQueue } from '../../contexts/QueueContext';
 import { useRepos } from '../../contexts/ReposContext';
 import { useMyWorkEnabled } from '../../hooks/feature-flags/useMyWorkEnabled';
-import { usePinnedScopesEnabled } from '../../hooks/feature-flags/usePinnedScopesEnabled';
 import { useScopeNavigation } from '../../hooks/useScopeNavigation';
 import { isHidden as isHiddenTask } from '../../queue/hooks/useRepoQueueStats';
 import { AddFolderDialog } from '../../repos/AddFolderDialog';
@@ -186,7 +185,6 @@ export interface ScopePickerModel {
     /** Open a specific clone / virtual workspace by selection id. */
     selectScope: (id: string) => void;
 
-    pinnedScopesEnabled: boolean;
     isPinned: (ref: PinnedScopeRef) => boolean;
     pinsFull: boolean;
     togglePin: (ref: PinnedScopeRef) => void;
@@ -245,7 +243,6 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
     }, [addTargetRepo]);
 
     const { recentGroups, remainingGroups, recordUse } = useRecentRemotes(groups);
-    const pinnedScopesEnabled = usePinnedScopesEnabled();
     const { pins, toggle: togglePin, full: pinsFull } = usePinnedScopes(reposLoading ? undefined : groups);
     const isPinned = useCallback((ref: PinnedScopeRef) => isPinnedScope(pins, ref), [pins]);
 
@@ -408,7 +405,6 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
     }, [myWorkEnabled, appState.selectedRepoId, goToMyWork, close, query]);
 
     const pinnedRows = useMemo<ResolvedPinnedScope[]>(() => {
-        if (!pinnedScopesEnabled) return [];
         return resolvePinnedScopes(pins, {
             groups,
             groupWorkspaces: repoGroupWorkspaces,
@@ -417,7 +413,7 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
             badgePartial,
             lastCloneByRemote: appState.lastCloneByRemote,
         });
-    }, [pinnedScopesEnabled, pins, groups, repoGroupWorkspaces, cloneStatus, unseenCounts, badgePartial, appState.lastCloneByRemote]);
+    }, [pins, groups, repoGroupWorkspaces, cloneStatus, unseenCounts, badgePartial, appState.lastCloneByRemote]);
 
     const footerActions = useMemo<ScopePickerFooterAction[]>(() => [
         {
@@ -555,7 +551,6 @@ export function useScopePickerModel(repos: RepoData[], options?: ScopePickerMode
         footerActions,
         chooseGroup,
         selectScope,
-        pinnedScopesEnabled,
         isPinned,
         pinsFull,
         togglePin,

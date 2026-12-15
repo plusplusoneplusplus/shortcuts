@@ -75,13 +75,13 @@ export async function startSecondaryServer(): Promise<SecondaryServer> {
     };
 }
 
-/** Register `remoteUrl` on `serverUrl` as a `url`-kind remote server (RemoteServerService). */
+/** Register `remoteUrl` on `serverUrl` as a `url`-kind remote server (ServerService). */
 export async function registerRemoteServer(
     serverUrl: string,
     label: string,
     remoteUrl: string,
 ): Promise<{ id: string; status?: string }> {
-    const res = await request(`${serverUrl}/rpc/coc.v1.RemoteServerService/AddRemoteServer`, {
+    const res = await request(`${serverUrl}/rpc/coc.v1.ServerService/CreateRemoteServer`, {
         method: 'POST',
         body: JSON.stringify({ kind: 'REMOTE_SERVER_KIND_URL', label, address: remoteUrl }),
     });
@@ -92,7 +92,7 @@ export async function registerRemoteServer(
 
 /** Remove a registered remote server; missing ones are ignored. */
 export async function removeRemoteServer(serverUrl: string, id: string): Promise<void> {
-    await request(`${serverUrl}/rpc/coc.v1.RemoteServerService/RemoveRemoteServer`, { method: 'POST', body: JSON.stringify({ id }) });
+    await request(`${serverUrl}/rpc/coc.v1.ServerService/DeleteRemoteServer`, { method: 'POST', body: JSON.stringify({ id }) });
 }
 
 /** `REMOTE_SERVER_STATUS_ONLINE` -> `online`. */
@@ -100,7 +100,7 @@ const statusWord = (status: string | undefined) => (status ?? '').replace(/^REMO
 
 /** Runtime status the primary server currently reports for a registered remote. */
 export async function remoteServerStatus(serverUrl: string, id: string): Promise<string> {
-    const res = await request(`${serverUrl}/rpc/coc.v1.RemoteServerService/ListRemoteServers`, { method: 'POST', body: '{}' });
+    const res = await request(`${serverUrl}/rpc/coc.v1.ServerService/ListRemoteServers`, { method: 'POST', body: '{}' });
     if (res.status !== 200) return '';
     const { servers = [] } = JSON.parse(res.body) as { servers?: Array<{ id: string; status?: string }> };
     return statusWord(servers.find(s => s.id === id)?.status);

@@ -7,13 +7,18 @@ import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
 // FileService reads and edits files in a Root: a repo checkout, a repo's or
-// project's notes, or a project's shared files folder. Every call names the
-// root and a root-relative path with `/` separators ("" is the root folder).
-// It replaces RepoService's file reads and the per-area file routes.
+// project's notes, a project's shared files folder, a repo's task plans, the
+// server's file system, or the artifacts and canvases chats keep. Every call
+// names the root and a root-relative path with `/` separators ("" is the
+// root folder); in an artifacts root the path is a document id.
 service FileService {
   // ListFiles lists one folder, folders first; with recursive, everything
   // under it (notes and project files only).
   rpc ListFiles(ListFilesRequest) returns (ListFilesResponse);
+  // GetFile reads a file. With a view it answers only `preview` instead, for
+  // a repo root: a preview (a file's first lines, an image, or a folder's
+  // first entries), what the path names, an HTML check, or the path's
+  // spelling on disk. See FileView.
   rpc GetFile(GetFileRequest) returns (GetFileResponse);
   // CreateFile creates a file with content, or a folder (not in a repo root).
   // Fails with ALREADY_EXISTS when the path is taken.
@@ -23,11 +28,14 @@ service FileService {
   // file.path), "pinned" (project files) and "order" (a notes folder's
   // explicit child order). Task roots also take "name" (rename in place; a
   // document group renames together), "task.status" and "task.archived".
+  // Artifacts roots take "content" and "name" (the title, from file.name).
   rpc UpdateFile(UpdateFileRequest) returns (UpdateFileResponse);
   // DeleteFile deletes a file or a folder with everything in it.
   rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse);
-  // SearchFiles matches file names, or with content, lines of text.
+  // SearchFiles matches file names, or with content, lines of text. Its own
+  // verb: it answers matches (lines, highlights, scores), not files.
   rpc SearchFiles(SearchFilesRequest) returns (SearchFilesResponse);
+  // Roots are a resource of their own: ListRoots, CreateRoot and DeleteRoot.
   // ListRoots lists the named roots of one kind for a repo (notes only): the
   // default root, task-derived roots and the repo folders added as roots.
   rpc ListRoots(ListRootsRequest) returns (ListRootsResponse);
@@ -37,24 +45,21 @@ service FileService {
   // DeleteRoot removes an added notes root (its files stay). The default and
   // task-derived roots can't be removed (INVALID_ARGUMENT).
   rpc DeleteRoot(DeleteRootRequest) returns (DeleteRootResponse);
-  // PreviewFile reads a file or folder of a repo for a preview: a file's
-  // first lines, an image, or a folder's first entries. The path is relative
-  // to the repo (a project's: to its member repos) or absolute under the repo,
-  // a member repo, the server's data folder, the repo's task folder or the
-  // temp folder. PERMISSION_DENIED outside those, NOT_FOUND when missing,
-  // INVALID_ARGUMENT for binary files and files over 16 MiB.
-  rpc PreviewFile(PreviewFileRequest) returns (PreviewFileResponse);
-  // ResolveFile says what a path names (file or folder, and in which repo)
-  // without reading it, with PreviewFile's path rules. With html, it checks
-  // the file may be shown as a sandboxed HTML preview and answers its real path.
-  // With identity, it answers only path: the repo-relative path as the repo's
-  // file system spells it (case and Unicode form), for opening one buffer per file.
-  rpc ResolveFile(ResolveFileRequest) returns (ResolveFileResponse);
-  // ReplaceText rewrites the matched spans a content search returned, in a
-  // repo root. A file that changed since the search is skipped and reported.
+  // The two actions. ReplaceText rewrites the matched spans a content search
+  // returned, across files of a repo root. A file that changed since the
+  // search is skipped and reported.
   rpc ReplaceText(ReplaceTextRequest) returns (ReplaceTextResponse);
-  // RevealFile shows a repo file in the server's OS file manager.
+  // RevealFile shows a repo file in the server's OS file manager (a side
+  // effect on the server's desktop, nothing in the file changes).
   rpc RevealFile(RevealFileRequest) returns (RevealFileResponse);
+  // RunCanvas is the one action on an artifacts root's canvases: run a Kusto
+  // canvas's query on the server and save the result into it
+  // (FAILED_PRECONDITION while Kusto is turned off, INVALID_ARGUMENT for any
+  // other file), or start (or reuse) the Copilot extension behind an
+  // extension canvas and answer where to show it (NOT_FOUND while canvas
+  // extensions are turned off or for any other file; FAILED_PRECONDITION
+  // with the extension's message when it fails to start).
+  rpc RunCanvas(RunCanvasRequest) returns (RunCanvasResponse);
 }
 
 enum RootKind {
@@ -83,6 +88,53 @@ enum RootKind {
   // rank. Text search: default and at most 500 lines, shared fairly across
   // members. A member that fails is reported, not an error.
   ROOT_KIND_PROJECT = 6;
+  // The artifacts (Markdown, code, SVG, HTML, Excalidraw and image records
+  // chats write) and canvases (live records: Kusto queries and Copilot
+  // extension canvases) a project, repo or chat keeps. id is a project or
+  // repo id ("" = global chats); name is a chat id, to keep only the records
+  // that chat wrote (with no id, the chat's own project or repo). A file's
+  // path is its opaque document id; File.name is its title and File.document
+  // the rest. ListFiles lists artifacts (canvases with `canvases`) newest
+  // first, or with `versions` the saved versions of path. GetFile also takes
+  // a bare record id as path (the <id> of an `artifact://<id>`,
+  // `coc://artifact/<id>`, `canvas://<id>` or `coc://canvas/<id>` link in
+  // chat text): it is looked up in root.name's chat's workspace, then (for a
+  // thread in a sandbox on another server) on that server, then in every
+  // workspace here; the answer's file.path is the full document id.
+  // CreateFile makes a Markdown artifact (or with format "kusto" a Kusto
+  // canvas); UpdateFile takes "content" and "name" (the title); DeleteFile
+  // is not supported.
+  ROOT_KIND_ARTIFACTS = 7;
+}
+
+enum DocumentKind {
+  DOCUMENT_KIND_UNSPECIFIED = 0;
+  DOCUMENT_KIND_ARTIFACT = 1;
+  reserved 2;
+  // Live records: Kusto queries and Copilot extension canvases.
+  DOCUMENT_KIND_CANVAS = 3;
+}
+
+// What an artifacts root says about a file.
+message DocumentInfo {
+  DocumentKind kind = 1;
+  // Artifacts: "markdown", "code", "svg", "html", "excalidraw" or "image".
+  // Canvases: "kusto" or "copilot-extension".
+  string format = 2;
+  // Code artifacts: the language, for example "swift".
+  string language = 3;
+  // Where the record lives: at most one of project_id and repo_id is set.
+  string project_id = 4;
+  string repo_id = 5;
+  // The chat that wrote it.
+  string chat_id = 6;
+  // False for formats a phone can only view (images, Excalidraw).
+  bool editable = 7;
+  // Images: the MIME type, for example "image/png".
+  string mime_type = 8;
+  // Who wrote the latest revision, "ai" or "user".
+  string last_editor = 9;
+  google.protobuf.Timestamp created_at = 10;
 }
 
 message Root {
@@ -116,6 +168,8 @@ message File {
   // Notes roots: the chat bound to this note, or to this folder's section
   // chat. Set by ListFiles note_chats; written with UpdateFile mask "note_chat".
   NoteChat note_chat = 13;
+  // Artifacts roots: the record's kind, format, owner and editor.
+  DocumentInfo document = 15;
 }
 
 // A chat bound to a note or a notes folder (section).
@@ -162,6 +216,13 @@ message ListFilesRequest {
   // Notes roots: list only the paths bound to a chat (notes and section
   // folders), each with note_chat set; path and recursive are ignored.
   bool note_chats = 6;
+  // Artifacts roots: list canvases instead of artifacts.
+  bool canvases = 8;
+  // Artifacts roots: list path's saved versions instead, newest first,
+  // without content. Each one's revision names the version; read it with
+  // GetFile and that revision. path may be a bare record id, resolved like
+  // GetFile's.
+  bool versions = 9;
 }
 
 message ListFilesResponse {
@@ -190,9 +251,39 @@ message FileStorage {
   optional int64 free_bytes = 2;
 }
 
+// What GetFile answers. Every view but the default takes a repo root (whose
+// id may be a project id: paths then resolve against its member repos) and
+// answers only GetFileResponse.preview. Their path is relative to the repo or
+// absolute under the repo, a member repo, the server's data folder, the
+// repo's task folder or the temp folder: PERMISSION_DENIED outside those,
+// NOT_FOUND when missing.
+enum FileView {
+  // The file and its content.
+  FILE_VIEW_UNSPECIFIED = 0;
+  // A preview: a file's first lines (see lines), an image, or a folder's
+  // first entries. INVALID_ARGUMENT for binary files and files over 16 MiB.
+  FILE_VIEW_PREVIEW = 1;
+  // What the path names (kind FILE or DIRECTORY, path, resolved_repo_id,
+  // name, size) without reading it.
+  FILE_VIEW_STAT = 2;
+  // Check the path is an HTML file that may be shown as a sandboxed preview
+  // (INVALID_ARGUMENT otherwise); answers only preview.path, its real path.
+  FILE_VIEW_HTML = 3;
+  // Answer only preview.path: the repo-relative path as the repo's file
+  // system spells it (case and Unicode form), for opening one buffer per
+  // file. Repo roots only.
+  FILE_VIEW_IDENTITY = 4;
+}
+
 message GetFileRequest {
   Root root = 1;
   string path = 2;
+  FileView view = 3;
+  // PREVIEW: lines of a text file to return: default 20, 0 = all (and the
+  // whole text in preview.content), at most 500.
+  optional int32 lines = 4;
+  // Artifacts roots: read this saved version instead of the latest.
+  string revision = 5;
 }
 
 message GetFileResponse {
@@ -201,6 +292,8 @@ message GetFileResponse {
   string content = 2;
   bool binary = 3;
   string mime_type = 4;
+  // Views other than CONTENT.
+  FilePreview preview = 5;
 }
 
 message CreateFileRequest {
@@ -213,6 +306,10 @@ message CreateFileRequest {
   // a fresh name, and the response's file.path is the path to reference.
   string content = 4;
   bool binary = 5;
+  // Artifacts roots (path is ignored): the title, and "kusto" in format for
+  // a Kusto canvas (needs the Kusto feature on) instead of a Markdown artifact.
+  string name = 6;
+  string format = 7;
 }
 
 message CreateFileResponse {
@@ -374,14 +471,6 @@ message DeleteRootRequest {
 
 message DeleteRootResponse {}
 
-message PreviewFileRequest {
-  string repo_id = 1;
-  string path = 2;
-  // Lines of a text file to return: default 20, 0 = all (and the whole text
-  // in content), at most 500.
-  optional int32 lines = 3;
-}
-
 enum PreviewKind {
   PREVIEW_KIND_UNSPECIFIED = 0;
   PREVIEW_KIND_FILE = 1;
@@ -396,7 +485,7 @@ message PreviewEntry {
   bool is_dir = 2;
 }
 
-message PreviewFileResponse {
+message FilePreview {
   PreviewKind kind = 1;
   // The resolved absolute path on the server.
   string path = 2;
@@ -421,24 +510,6 @@ message PreviewFileResponse {
   // Folders: folders first, then files, at most 30 (truncated says when more).
   repeated PreviewEntry entries = 14;
   int32 total_entries = 15;
-}
-
-message ResolveFileRequest {
-  string repo_id = 1;
-  string path = 2;
-  // Check the path is an HTML file that may be embedded (INVALID_ARGUMENT
-  // otherwise); answers only path, its real path.
-  bool html = 3;
-  // Answer only path, spelled as the repo's file system spells it.
-  bool identity = 4;
-}
-
-message ResolveFileResponse {
-  bool is_dir = 1;
-  string path = 2;
-  string resolved_repo_id = 3;
-  string name = 4;
-  int64 size = 5;
 }
 
 message ReplaceTextRequest {
@@ -492,3 +563,43 @@ message RevealFileRequest {
 }
 
 message RevealFileResponse {}
+
+message RunCanvasRequest {
+  // An artifacts root.
+  Root root = 1;
+  // The canvas's document id. For open_extension it may be empty: then the
+  // extension's first canvas in root.name's chat, reusing the chat's saved
+  // instance.
+  string path = 2;
+  oneof op {
+    KustoRun kusto = 3;
+    ExtensionOpen open_extension = 4;
+  }
+}
+
+message KustoRun {
+  // Replace the stored query, cluster and database before running; unset
+  // keeps the stored ones.
+  optional string query = 1;
+  optional string cluster_url = 2;
+  optional string database = 3;
+}
+
+message ExtensionOpen {
+  // Restart the extension instead of reusing a running one.
+  bool reload = 1;
+  // With an empty path: the extension to open in root.name's chat.
+  string extension_key = 2;
+}
+
+message RunCanvasResponse {
+  // The canvas after the run (kusto) or the extension canvas (open_extension).
+  File file = 1;
+  // kusto: the canvas's content with the result.
+  string content = 2;
+  // open_extension: the extension's page, when it serves one.
+  string url = 3;
+  string embed = 4;
+  string instance_id = 5;
+  string extension_key = 6;
+}

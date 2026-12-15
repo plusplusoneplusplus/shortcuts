@@ -1,6 +1,6 @@
 /**
  * The schedule features AutomationService serves beyond the standard verbs:
- * AI refinement of a prompt routine's instructions (RefineAutomationPrompt)
+ * AI refinement of a prompt routine's instructions (CreateAutomation refine_prompt)
  * and the repo-event source status and skip log (GetAutomation
  * include_events). Multi-repo safe: refinement runs in the workspace's folder.
  */

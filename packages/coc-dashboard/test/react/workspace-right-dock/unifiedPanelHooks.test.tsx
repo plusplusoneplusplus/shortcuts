@@ -110,7 +110,7 @@ describe('usePanelFeatureFlags', () => {
         act(() => { window.dispatchEvent(new Event(DASHBOARD_CONFIG_UPDATED_EVENT)); });
         expect(result.current).toBe(before);
         expect(Object.keys(result.current).sort()).toEqual([
-            'browserFavoritesEnabled', 'browserTabShortcutsEnabled', 'chatScopedBrowserTabs', 'fileBlameEnabled',
+            'browserFavoritesEnabled', 'chatScopedBrowserTabs', 'fileBlameEnabled',
             'fileHistoryEnabled',
         ]);
     });

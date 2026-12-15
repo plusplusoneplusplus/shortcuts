@@ -183,7 +183,7 @@ test('remote owner capability, authoritative save and writer links stay separate
         const remoteOwnerId = await create(remote.url, 'Owner');
         expect(localOwnerId).toBe(remoteOwnerId);
         // The dashboard reads the server registry over Connect RPC (proto JSON).
-        await page.route(`${serverUrl}/rpc/coc.v1.RemoteServerService/ListRemoteServers`, route => route.fulfill({
+        await page.route(`${serverUrl}/rpc/coc.v1.ServerService/ListRemoteServers`, route => route.fulfill({
             contentType: 'application/json',
             body: JSON.stringify({ servers: [{
                 id: 'fixture-owner', label: 'Fixture owner', kind: 'REMOTE_SERVER_KIND_URL', address: remote.url,

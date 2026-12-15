@@ -80,7 +80,6 @@ vi.mock('../../src/react/utils/config', () => ({
     getApiBase: () => '',
     isRalphEnabled: () => false,
     // NoteEditor mounts the Quick Ask layers, whose feature-flag hook reads these.
-    isQuickAskSidenotesEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));
 

@@ -157,7 +157,8 @@ compact mode the working-tree header shows `+staged ~modified ?untracked` (or
 commit row leads with its short hash before the subject. The working-tree
 header's all-diffs button opens the `working-tree-all` view
 (`WorkingTreeAllFilesDiff`, deep link `working-changes`): the shared `ReviewFiles`
-navigator with one full `WorkingTreeFileDiff`. There is no single-file working-tree
+navigator with one full `WorkingTreeFileDiff` (it shares the classic viewer, notices and
+comment sidebar/popovers with `FileDiffPanel` through `diff/DiffPanelParts.tsx`). There is no single-file working-tree
 view: clicking a working-tree row opens `working-tree-all` with that row's `filePath`
 and `stage`, and the review selects it (`ReviewFiles` remounts once the change list
 loads so the requested file wins over the default first file). Every file the review
@@ -549,11 +550,6 @@ switches. Both engines share the persisted comment shape.
 
 ### Changed-file navigation
 
-Live admin setting `features.diffFilePicker` (Admin -> Configure -> Appearance ->
-Editors & Files -> Diff header file picker; runtime flag
-`diffFilePickerEnabled`) defaults on; only an explicit false disables it.
-`DiffFilePicker` reads it through `useDiffFilePickerEnabled`, so toggling applies
-without a reload and disabling dismisses an open picker. When enabled,
 `diff/DiffFilePicker.tsx` makes a navigable multi-file diff's header path a searchable
 changed-file picker. It matches full paths case-insensitively, supports arrow keys and
 Enter, restores trigger focus on selection/Escape, and dismisses on outside interaction,

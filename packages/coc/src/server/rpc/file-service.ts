@@ -10,8 +10,8 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    FileSchema, FileService, PreviewKind, RootInfoSchema, RootKind, RootSchema, codePointRange, codePointRangesOf, snippetAround,
-    type File, type FileSearchResultSchema, type Root,
+    FileSchema, FileService, FileView, PreviewKind, RootInfoSchema, RootKind, RootSchema, codePointRange, codePointRangesOf, snippetAround,
+    type File, type FilePreviewSchema, type FileSearchResultSchema, type GetFileRequest, type Root,
 } from '@plusplusoneplusplus/coc-api';
 import type { RepoTreeService } from '../repos/tree-service';
 import { CONTENT_SEARCH_MAX_RESULTS } from '../repos/types';
@@ -21,6 +21,7 @@ import { RepoGroupValidationError } from '../workspaces/repo-group-workspace';
 import { ProjectSearchNotFoundError, type ProjectSearchOps } from '../workspaces/project-search-ops';
 import { RepoGroupContentSearchAbortedError } from '../workspaces/repo-group-content-search';
 import { createTaskFiles } from './task-files';
+import type { ArtifactFiles } from './artifact-files';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
 import { NotesConflictError, NotesOpError, type NotesFileOps } from '../notes/notes-file-ops';
 import type { TreeNode } from '../notes/notes-tree';
@@ -42,7 +43,7 @@ export interface FileServiceDeps {
     projectFiles: ProjectFileOps;
     /** Named notes roots (ListRoots / CreateRoot / DeleteRoot); without it they are Unimplemented. */
     notesRoots?: NotesRootOps;
-    /** PreviewFile / ResolveFile; without it they are Unimplemented. */
+    /** GetFile's preview views; without it they are Unimplemented. */
     previews?: FilePreviewOps;
     /** Notes roots' chat bindings (ListFiles note_chats, UpdateFile note_chat); Unimplemented without it. */
     noteChats?: NoteChatOps;
@@ -50,6 +51,8 @@ export interface FileServiceDeps {
     serverFs?: ServerFsOptions;
     /** SearchFiles on project roots; without it they are Unimplemented. */
     projectSearch?: ProjectSearchOps;
+    /** Artifacts roots (ROOT_KIND_ARTIFACTS) and RunCanvas; without it they are Unimplemented. */
+    artifacts?: ArtifactFiles;
 }
 
 const SERVER_FS_CODES: Record<ServerFsError['status'], Code> = {
@@ -94,7 +97,7 @@ async function previewCall<T>(work: () => Promise<T>): Promise<T> {
     }
 }
 
-/** A preview as PreviewFileResponse fields. */
+/** A preview as FilePreview fields. */
 export function toPreviewFile(preview: FilePreview) {
     const base = { path: preview.path, resolvedRepoId: preview.resolvedWorkspaceId };
     switch (preview.type) {
@@ -584,6 +587,25 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
         return deps.previews;
     };
 
+    /** GetFile with a view: a preview, a stat, an HTML check or the on-disk spelling, of a repo (or project) path. */
+    async function viewFile(req: GetFileRequest): Promise<MessageInitShape<typeof FilePreviewSchema>> {
+        if (req.root?.kind !== RootKind.REPO) {throw new ConnectError('file views take a repo root', Code.InvalidArgument);}
+        const repoId = required(req.root.id, 'root.id');
+        const path = required(req.path, 'path');
+        if (req.view === FileView.IDENTITY) {
+            return { path: await repoActionCall(() => repoFileIdentity(deps.repos.tree, repoId, path)) };
+        }
+        const previews = previewsOf();
+        if (req.view === FileView.PREVIEW) {return previewCall(async () => toPreviewFile(await previews.preview(repoId, path, req.lines)));}
+        if (req.view === FileView.HTML) {return { path: await previewCall(() => previews.resolveHtml(repoId, path)) };}
+        const res = await previewCall(() => previews.resolve(repoId, path));
+        return {
+            kind: res.type === 'directory' ? PreviewKind.DIRECTORY : PreviewKind.FILE,
+            path: res.path, resolvedRepoId: res.resolvedWorkspaceId, name: res.fileName, size: BigInt(res.size),
+        };
+    }
+
+
     const notesRootsFor = (kind: RootKind): NotesRootOps => {
         if (kind !== RootKind.NOTES) {throw new ConnectError('only notes roots are named', Code.InvalidArgument);}
         if (!deps.notesRoots) {throw new ConnectError('notes roots are not served here', Code.Unimplemented);}
@@ -618,8 +640,16 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
         return taskFiles;
     };
 
+    const artifactsOf = (root: Root | undefined): ArtifactFiles | undefined => {
+        if (root?.kind !== RootKind.ARTIFACTS) {return undefined;}
+        if (!deps.artifacts) {throw new ConnectError('artifacts roots are not served here', Code.Unimplemented);}
+        return deps.artifacts;
+    };
+
     return {
         async listFiles(req, ctx) {
+            const artifacts = artifactsOf(req.root);
+            if (artifacts) {return artifacts.listFiles(req);}
             if (req.root?.kind === RootKind.SERVER) {
                 const listed = await serverFsCall(() => browseServerFolder(req.path, req.showHidden));
                 return {
@@ -642,6 +672,9 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             return opsFor(req.root, req.showIgnored).list(clean(req.path), req.recursive, req.depth);
         },
         async getFile(req, ctx) {
+            if (req.view !== FileView.UNSPECIFIED) {return { preview: await viewFile(req) };}
+            const artifacts = artifactsOf(req.root);
+            if (artifacts) {return artifacts.getFile(req);}
             if (req.root?.kind === RootKind.SERVER) {
                 const read = await serverFsCall(() => readTrustedServerFile(required(req.path, 'path'), deps.serverFs));
                 return {
@@ -656,11 +689,15 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             return opsFor(req.root).get(required(pathIn(req.root, req.path), 'path'));
         },
         async createFile(req, ctx) {
+            const artifacts = artifactsOf(req.root);
+            if (artifacts) {return artifacts.createFile(req);}
             const tasks = tasksOf(req.root);
             if (tasks) {return tasks.createFile(req, ctx);}
             return { file: await opsFor(req.root).create(required(clean(req.path), 'path'), req.isDir, req.content, req.binary) };
         },
         async updateFile(req, ctx) {
+            const artifacts = artifactsOf(req.root);
+            if (artifacts) {return artifacts.updateFile(req);}
             const tasks = tasksOf(req.root);
             if (tasks) {return tasks.updateFile(req, ctx);}
             const ops = opsFor(req.root);
@@ -687,6 +724,8 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             return { file: result };
         },
         async deleteFile(req, ctx) {
+            const artifacts = artifactsOf(req.root);
+            if (artifacts) {return artifacts.deleteFile();}
             const tasks = tasksOf(req.root);
             if (tasks) {return tasks.deleteFile(req, ctx);}
             await opsFor(req.root).remove(required(clean(req.path), 'path'));
@@ -694,26 +733,11 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
         },
         async searchFiles(req, ctx) {
             if (req.root?.kind === RootKind.PROJECT) {return searchProject(req, ctx.signal);}
+            const artifacts = artifactsOf(req.root);
+            if (artifacts) {return artifacts.searchFiles();}
             const tasks = tasksOf(req.root);
             if (tasks) {return tasks.searchFiles(req, ctx);}
             return opsFor(req.root, req.showIgnored).search({ ...req, query: required(req.query, 'query') });
-        },
-        async previewFile(req) {
-            const previews = previewsOf();
-            return previewCall(async () => toPreviewFile(await previews.preview(required(req.repoId, 'repo_id'), required(req.path, 'path'), req.lines)));
-        },
-        async resolveFile(req) {
-            if (req.identity) {
-                const repoId = required(req.repoId, 'repo_id');
-                const path = required(req.path, 'path');
-                return { path: await repoActionCall(() => repoFileIdentity(deps.repos.tree, repoId, path)) };
-            }
-            const previews = previewsOf();
-            const repoId = required(req.repoId, 'repo_id');
-            const path = required(req.path, 'path');
-            if (req.html) {return { path: await previewCall(() => previews.resolveHtml(repoId, path)) };}
-            const res = await previewCall(() => previews.resolve(repoId, path));
-            return { isDir: res.type === 'directory', path: res.path, resolvedRepoId: res.resolvedWorkspaceId, name: res.fileName, size: BigInt(res.size) };
         },
         async replaceText(req) {
             if (req.root?.kind !== RootKind.REPO) {throw new ConnectError('text is replaced in repo roots', Code.InvalidArgument);}
@@ -727,6 +751,11 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
                 replacedFiles: result.replacedFiles,
                 skipped: result.skipped.map(s => ({ path: s.path, reason: s.reason, message: s.message })),
             };
+        },
+        async runCanvas(req, ctx) {
+            const artifacts = artifactsOf(req.root);
+            if (!artifacts) {throw new ConnectError('canvases run in an artifacts root', Code.InvalidArgument);}
+            return artifacts.runCanvas(req, ctx);
         },
         async revealFile(req) {
             if (req.root?.kind !== RootKind.REPO) {throw new ConnectError('files are revealed from repo roots', Code.InvalidArgument);}

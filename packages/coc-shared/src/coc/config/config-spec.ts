@@ -913,15 +913,6 @@ export const CONFIG_SPEC = {
         autoMemoryPromotion: bool({ default: false }),
         /** Direct commit SHA lookup in the Git tab. Disabled by default. */
         gitCommitLookup: bool({ default: false, sourceTracked: false }),
-        /** Searchable changed-file navigation from diff headers. Enabled by default. */
-        diffFilePicker: bool({
-            default: true, runtime: 'live', runtimeFlag: 'diffFilePickerEnabled',
-            ui: {
-                tab: 'appearance', group: 'editorFiles', order: 50, label: 'Diff header file picker',
-                hint: 'Click the file path in a multi-file diff header to search and jump to another changed file.',
-                testId: 'toggle-diff-file-picker-enabled',
-            },
-        }),
         /** Full-content search across changed files in multi-file reviews. Disabled by default. */
         diffContentSearch: bool({
             default: false, runtime: 'live', runtimeFlag: 'diffContentSearchEnabled',
@@ -1066,15 +1057,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-bot-managed-conversations-enabled',
             },
         }),
-        /** Quick Ask side-notes on assistant chat turns (select → ✨ Ask AI → 💡 bubble). Disabled by default. */
-        quickAskSidenotes: bool({
-            default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'quickAskSidenotesEnabled',
-            ui: {
-                tab: 'chat', group: 'dashboard', order: 62, label: 'Quick Ask side-notes', badge: 'experimental',
-                hint: 'Select text in an assistant chat message to run a cheap one-shot AI lookup, attached as a clickable side-note bubble (never posted into the main thread).',
-                testId: 'toggle-quick-ask-sidenotes-enabled',
-            },
-        }),
         /** Sliding scope switcher (My Work · My Life · active workspace) in the remote-first header. Disabled by default. */
         scopeSwitcher: bool({
             default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'scopeSwitcherEnabled',
@@ -1082,15 +1064,6 @@ export const CONFIG_SPEC = {
                 tab: 'appearance', group: 'uiGeneral', order: 66, label: 'Scope slide switcher', badge: 'experimental',
                 hint: 'Replace the My Work / My Life toggles and the workspace identity chip with one sliding segmented switcher in the remote-first desktop header.',
                 testId: 'toggle-scope-switcher-enabled',
-            },
-        }),
-        /** Pinned repos / repo groups as their own segments inside the scope slide switcher. Disabled by default. */
-        pinnedScopes: bool({
-            default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'pinnedScopesEnabled',
-            ui: {
-                tab: 'appearance', group: 'uiGeneral', order: 66.5, label: 'Pinned scope segments', badge: 'experimental',
-                hint: 'Pin repos and projects from the workspace picker so they get their own persistent segments in the scope slide switcher, between My Work / My Life and the workspace chip. Requires the scope slide switcher.',
-                testId: 'toggle-pinned-scopes-enabled',
             },
         }),
         /** Only one repo group may grant writable membership to a shared root. Disabled by default. */
@@ -1129,50 +1102,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-chat-folders-enabled',
             },
         }),
-        /** Manual sidebar data refresh on the collapsed workspace rail. Enabled by default. */
-        railManualRefresh: bool({
-            default: true, runtime: 'live', runtimeFlag: 'railManualRefreshEnabled',
-            ui: {
-                tab: 'appearance', group: 'uiGeneral', order: 76, label: 'Refresh on collapsed sidebar', badge: 'experimental',
-                hint: 'Adds a manual refresh button for sidebar chats and running, queued and pinned jobs.',
-                testId: 'toggle-rail-manual-refresh-enabled',
-            },
-        }),
-        /** Desktop Admin selector for configuring a registered remote CoC server. Enabled by default. */
-        adminMachineSwitch: bool({
-            default: true, runtime: 'live', runtimeFlag: 'adminMachineSwitchEnabled',
-            ui: {
-                group: 'dashboard', order: 68, label: 'Configure another machine from Admin', badge: 'experimental',
-                hint: 'Adds a machine picker to the CoC Desktop Admin dialog, so server-owned Admin pages can target a registered remote server. Workspaces, chats and the desktop connection are unchanged.',
-                testId: 'toggle-admin-machine-switch-enabled',
-            },
-        }),
-        /** Admin and provider-quota shortcuts on the collapsed workspace rail. Enabled by default. */
-        railStatusActions: bool({
-            default: true, runtime: 'live', runtimeFlag: 'railStatusActionsEnabled',
-            ui: {
-                tab: 'appearance', group: 'uiGeneral', order: 74, label: 'Admin and quota on collapsed sidebar', badge: 'experimental',
-                hint: 'Also shows the Admin gear and the provider quota ring at the bottom of the collapsed workspace sidebar, reusing the status bar\'s actions and quota data.',
-                testId: 'toggle-rail-status-actions-enabled',
-            },
-        }),
-        schedulerDelayHint: bool({
-            default: true, runtime: 'live', runtimeFlag: 'schedulerDelayHintEnabled',
-            ui: {
-                tab: 'appearance', group: 'uiGeneral', order: 75, label: 'Scheduler delay hint', badge: 'experimental',
-                hint: 'Shows the configured delay between tasks on the ALL and AP scheduler buttons for each scope.',
-                testId: 'toggle-scheduler-delay-hint-enabled',
-            },
-        }),
-        /** Ctrl/Cmd+K quick switcher over workspaces, recent chats and dashboard pages. On by default. */
-        quickSwitcher: bool({
-            default: true, runtime: 'live', runtimeFlag: 'quickSwitcherEnabled',
-            ui: {
-                tab: 'appearance', group: 'uiGeneral', order: 77, label: 'Quick switcher (Ctrl/Cmd+K)', badge: 'experimental',
-                hint: 'Ctrl+K (Cmd+K on macOS) opens a search box that jumps to any workspace, a recent chat on this server, or a dashboard page. It ignores the key while you type in an editor or input.',
-                testId: 'toggle-quick-switcher-enabled',
-            },
-        }),
         /** Projects shell: a sidebar of projects, their chats and each chat's threads, replacing the classic shell. Off by default. */
         projectsShell: bool({
             default: false, runtime: 'live', runtimeFlag: 'projectsShellEnabled',
@@ -1180,15 +1109,6 @@ export const CONFIG_SPEC = {
                 tab: 'appearance', group: 'uiGeneral', order: 78, label: 'New look: Projects', badge: 'preview',
                 hint: 'Replaces the dashboard shell with a projects sidebar: each project (a repo, a group of repos, or an empty project you attach repos and folders to) lists its chats, and each chat lists the threads it started. Turn it off to return to the classic look.',
                 testId: 'toggle-projects-shell-enabled',
-            },
-        }),
-        /** Gray inline hint that finishes the English word being typed in chat composers. Enabled by default. */
-        composerWordHint: bool({
-            default: true, runtime: 'live', runtimeFlag: 'composerWordHintEnabled',
-            ui: {
-                tab: 'appearance', group: 'uiChat', order: 10, label: 'Composer word hint',
-                hint: 'Shows a gray inline hint that finishes the English word you are typing in chat composers when only one or two common words match. Runs in the browser; Tab accepts, Esc dismisses.',
-                testId: 'toggle-composer-word-hint-enabled',
             },
         }),
         /** Isolated Git worktree execution for Work Item / Ralph launches. Disabled by default. */
@@ -1258,15 +1178,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-file-blame-enabled',
             },
         }),
-        /** Ctrl/Cmd+1–9 browser-tab switching with held-modifier hints in the right panel. Enabled by default. */
-        browserTabShortcuts: bool({
-            default: true, runtime: 'live', runtimeFlag: 'browserTabShortcutsEnabled',
-            ui: {
-                tab: 'browser', group: 'browserPages', order: 20, label: 'Browser tab shortcuts', badge: 'experimental',
-                hint: 'Ctrl+1–8 (Cmd on macOS) switch to that right-panel browser tab and Ctrl+9 to the last one. Hold the key to show each tab\'s shortcut.',
-                testId: 'toggle-browser-tab-shortcuts-enabled',
-            },
-        }),
         /** Right-panel web pages opened in a conversation show only while that conversation is selected. Disabled by default. */
         chatScopedBrowserTabs: bool({
             default: false, runtime: 'live', runtimeFlag: 'chatScopedBrowserTabsEnabled',
@@ -1304,15 +1215,6 @@ export const CONFIG_SPEC = {
                     ],
                 },
                 testId: 'select-browser-search-engine',
-            },
-        }),
-        /** Desktop: open local .html/.htm chat links as a rendered page tab in the right panel. Enabled by default. */
-        htmlPageTab: bool({
-            default: true, runtime: 'live', runtimeFlag: 'htmlPageTabEnabled',
-            ui: {
-                tab: 'browser', group: 'browserPages', order: 10, label: 'HTML page tabs',
-                hint: 'Desktop app only: clicking a local .html/.htm link in a chat response opens the rendered page in a right-panel tab. When off, the link opens in the source viewer.',
-                testId: 'toggle-html-page-tab-enabled',
             },
         }),
         /** Style selector in chat composers. Changes presentation only. Enabled by default. */

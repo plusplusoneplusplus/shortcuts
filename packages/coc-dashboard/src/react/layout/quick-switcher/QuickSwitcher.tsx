@@ -3,8 +3,7 @@
  * chat on this server, or a dashboard page. Empty queries show attention items,
  * recents and actions; typed queries also search local chat messages.
  *
- * Gated by the live `features.quickSwitcher` flag (on by default). The
- * shortcut is ignored while focus is in an input, textarea, contenteditable,
+ * The shortcut is ignored while focus is in an input, textarea, contenteditable,
  * Monaco or a terminal, because those editors bind Ctrl/Cmd+K themselves.
  */
 
@@ -13,7 +12,6 @@ import { Dialog } from '../../ui/Dialog';
 import { cn } from '../../ui/cn';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getDashboardTopology, subscribeDashboardTopology } from '../../shared/dashboard-discovery/topology';
-import { useQuickSwitcherEnabled } from '../../hooks/feature-flags/useQuickSwitcherEnabled';
 import { useProjectsShellEnabled } from '../../hooks/feature-flags/useProjectsShellEnabled';
 import { onePerChat, snippetParts } from './searchSnippets';
 import { OPEN_QUICK_SWITCHER_EVENT } from './quickSwitcherEvents';
@@ -83,21 +81,18 @@ export function useLocalProjectChats(projectIds: readonly string[]): ReadonlyMap
 
 const KIND_LABEL: Record<QuickSwitcherItem['kind'], string> = { workspace: 'Workspace', chat: 'Chat', page: 'Action' };
 
-/** Global Ctrl/Cmd+K handler plus the dialog. Renders nothing while the flag is off. */
+/** Global Ctrl/Cmd+K handler plus the dialog. */
 export function QuickSwitcher() {
-    const enabled = useQuickSwitcherEnabled();
     const [open, setOpen] = useState(false);
 
     useEffect(() => {
-        if (!enabled) return;
         const record = () => recordQuickSwitcherVisit(window.location.hash);
         record();
         window.addEventListener('hashchange', record);
         return () => window.removeEventListener('hashchange', record);
-    }, [enabled]);
+    }, []);
 
     useEffect(() => {
-        if (!enabled) { setOpen(false); return; }
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.defaultPrevented || !isQuickSwitcherShortcut(e) || isEditableTarget(e.target)) return;
             e.preventDefault();
@@ -110,9 +105,9 @@ export function QuickSwitcher() {
             window.removeEventListener('keydown', onKeyDown);
             window.removeEventListener(OPEN_QUICK_SWITCHER_EVENT, show);
         };
-    }, [enabled]);
+    }, []);
 
-    if (!enabled || !open) return null;
+    if (!open) return null;
     return <QuickSwitcherDialog onClose={() => setOpen(false)} />;
 }
 

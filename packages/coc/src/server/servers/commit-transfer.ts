@@ -1,7 +1,7 @@
 /**
- * Server-to-server commit transfer behind RemoteServerService.TransferCommits:
+ * Server-to-server commit transfer behind ServerService.TransferCommits:
  * export commits from a repo on one CoC (this one or a registered remote) with
- * GitService.ExportPatch and apply them on another with GitService.Run{apply_patch}.
+ * GitService.Diff{format_patch} and apply them on another with GitService.Run{apply_patch}.
  * The browser can't always reach a remote directly (SSH forwards, tunnels), so
  * this server does both calls.
  */
@@ -88,11 +88,11 @@ export function createCommitTransfer(deps: CommitTransferDeps): CommitTransfer {
         const source = await resolve(req.sourceServerId);
         const target = await resolve(req.targetServerId);
         const exported = await onEndpoint(source, 'export', () =>
-            source.git.exportPatch({ repoId: req.sourceRepoId, shas }, { timeoutMs }));
-        const patchSource: PatchSource = { ...exported.source!, serverId: source.id, serverLabel: source.label };
+            source.git.diff({ repoId: req.sourceRepoId, source: { case: 'formatPatch', value: { shas } } }, { timeoutMs }));
+        const patchSource: PatchSource = { ...exported.patchSource!, serverId: source.id, serverLabel: source.label };
         const result = await onEndpoint(target, 'apply', () => target.git.run({
             repoId: req.targetRepoId,
-            op: { case: 'applyPatch', value: { patch: exported.patch, stash: req.stash, source: patchSource } },
+            op: { case: 'applyPatch', value: { patch: exported.diff, stash: req.stash, source: patchSource } },
         }, { timeoutMs }));
         return { result, source: patchSource, targetServerLabel: target.label };
     };

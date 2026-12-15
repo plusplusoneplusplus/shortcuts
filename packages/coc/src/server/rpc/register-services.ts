@@ -13,15 +13,14 @@ import type { ChangeFeed } from './change-feed';
 import type { ConnectRouter } from '@connectrpc/connect';
 import { createEventService, EventService, watchChanges } from '@plusplusoneplusplus/coc-api';
 import type { RpcRouteDeps } from '../routes';
-import { registerAdminService } from './admin-service';
+import { createAdminMethods } from './admin-service';
 import { registerAutomationService, type AutomationServiceDeps } from './automation-service';
 import { createChatAutomations } from './chat-automations';
 import { createChatPullRequests } from './chat-pull-requests';
 import { registerChatService, type ChatServiceDeps } from './chat-service';
 import { registerCommentService } from './comment-service';
-import { registerDeviceService, type DeviceServiceDeps } from './device-service';
-import { registerDocumentService, type DocumentServiceDeps } from './document-service';
-import { registerEnvironmentService } from './environment-service';
+import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
+import { createArtifactFiles, type ArtifactFilesDeps } from './artifact-files';
 import { registerExtensionService } from './extension-service';
 import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerGitService, type GitServiceDeps } from './git-service';
@@ -30,7 +29,7 @@ import type { MessagingChannelsDeps } from './messaging-channels';
 import { registerProjectService, watchProjectNotifications } from './project-service';
 import { registerProviderService } from './provider-service';
 import { registerPullRequestService } from './pull-request-service';
-import { registerRemoteServerService } from './remote-server-service';
+import { createRemoteServerMethods } from './remote-server-service';
 import { registerSandboxService } from './sandbox-service';
 import { registerServerService, type ServerServiceDeps } from './server-service';
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
@@ -44,11 +43,11 @@ export interface RpcServerContext {
     store: ChatServiceDeps['store'];
     /** Values for ServerService.GetServer. */
     server: Omit<ServerServiceDeps, 'dataDir' | 'stats'>;
-    /** Values for DeviceService pairing. */
+    /** Values for ServerService device pairing. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
-    canvases: DocumentServiceDeps['canvases'];
-    canvasExtensions: NonNullable<DocumentServiceDeps['canvasExtensions']>;
-    notes: FileServiceDeps['notes'] & DocumentServiceDeps['notes'];
+    canvases: ArtifactFilesDeps['canvases'];
+    canvasExtensions: NonNullable<ArtifactFilesDeps['canvasExtensions']>;
+    notes: FileServiceDeps['notes'];
     scheduleManager: AutomationServiceDeps['manager'];
     teamsChats: MessagingServiceDeps;
     /** Teams channels for the Messages view; absent leaves the channel RPCs unimplemented. */
@@ -64,10 +63,6 @@ export interface RpcServerContext {
 
 export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext): void {
     const { deps } = ctx;
-
-    registerAdminService(router, {
-        admin: deps.admin,
-    });
 
     registerAutomationService(router, {
         dataDir: ctx.dataDir,
@@ -105,31 +100,18 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     registerCommentService(router, deps.comments);
 
-    registerDeviceService(router, {
-        dataDir: ctx.dataDir,
-        ...ctx.devices,
-    });
-
-    registerDocumentService(router, {
-        store: ctx.store,
-        canvases: ctx.canvases,
-        canvasExtensions: ctx.canvasExtensions,
-        notes: ctx.notes,
-        remoteChats: { remoteChatHost: chatId => deps.sandboxes.threads?.remoteChatHost(chatId) },
-    });
-
-    registerEnvironmentService(router, {
-        dataDir: ctx.dataDir,
-        store: ctx.store,
-        onProjectChanged: deps.projects.onProjectChanged,
-    });
-
     registerExtensionService(router, {
         ...deps.extensions,
         canvasExtensions: ctx.canvasExtensions,
     });
 
     registerFileService(router, {
+        artifacts: createArtifactFiles({
+            store: ctx.store,
+            canvases: ctx.canvases,
+            canvasExtensions: ctx.canvasExtensions,
+            remoteChats: { remoteChatHost: chatId => deps.sandboxes.threads?.remoteChatHost(chatId) },
+        }),
         noteChats: deps.noteChats,
         notes: ctx.notes,
         notesRoots: deps.notesRoots,
@@ -164,10 +146,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         actions: deps.pullRequestActions,
     });
 
-    registerRemoteServerService(router, {
-        remoteServers: deps.remoteServers,
-    });
-
     registerSandboxService(router, deps.sandboxes, ctx.server.getName);
 
     registerServerService(router, {
@@ -177,6 +155,11 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         stats: deps.stats,
         terminals: deps.terminals,
         voice: deps.voice,
+        admin: deps.admin,
+    }, {
+        ...createAdminMethods({ admin: deps.admin }),
+        ...createDeviceMethods({ dataDir: ctx.dataDir, ...ctx.devices }).methods,
+        ...createRemoteServerMethods({ remoteServers: deps.remoteServers }),
     });
 
     registerSettingService(router, {

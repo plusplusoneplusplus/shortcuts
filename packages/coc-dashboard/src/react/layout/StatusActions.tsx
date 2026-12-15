@@ -21,7 +21,7 @@
  * Admin and Theme IDs used by navigation and automation. Breakpoint and view
  * gates ensure only one status cluster is mounted at a time.
  *
- * When docked in a collapsed `SplitWorkspacePanel` (`features.railStatusActions`),
+ * When docked in a collapsed `SplitWorkspacePanel`,
  * the sidebar variant also portals an Admin gear and a second quota trigger into
  * the rail. They share this cluster's admin handler and quota hook, so the rail
  * adds no requests and always shows the same owner's quota.

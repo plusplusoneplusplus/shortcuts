@@ -1,12 +1,13 @@
 import { getRemoteCloneKey, parseRemoteCloneKey } from '../../../repos/cloneIdentity';
 import { isAbsolutePath } from '../../../utils/path-resolution';
 import { workspacePreviewClient } from '../../../shared/file-viewer/workspacePreview';
+import { fetchFilePreview } from '../../../shared/file-viewer/fetchFilePreview';
+import { FileView, PreviewKind } from '@plusplusoneplusplus/coc-api';
 import { getSourceCanvasWorkspaceRelativePath, isSourceCanvasResolveError, resolveSourceCanvasTarget } from '../../chat/source-canvas/resolve';
 import { sourceLinkTabInput, sourceLinkWorkspaces, type SourceLinkTabInputArgs } from './unifiedSourceLinks';
 import { noteTabInput } from './unifiedNoteTabs';
 import { routingRefForPanelOwner } from './unifiedPanelOwnerRouting';
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
-import { filePreviews } from '../../../api/filePreviews';
 
 export const OPEN_PANEL_DIRECTORY_EVENT = 'coc-open-panel-directory';
 
@@ -38,15 +39,13 @@ export async function resolveChatFileLink(
         const owner = candidates.find(ws => ws.id === resolved.wsId);
         const route = getRemoteCloneKey(owner)
             ?? routingRefForPanelOwner(args.sourceSelectionId ?? null, resolved.wsId);
-        const metadata = await filePreviews(workspacePreviewClient(resolved.wsId, route))
-            .resolveWorkspaceFile(resolved.wsId, resolved.path, { signal });
-        if (typeof metadata.path !== 'string' || !isAbsolutePath(metadata.path)
-            || typeof metadata.resolvedWorkspaceId !== 'string' || !metadata.resolvedWorkspaceId
-            || (metadata.type !== 'file' && metadata.type !== 'directory')) {
+        const metadata = await fetchFilePreview(workspacePreviewClient(resolved.wsId, route), resolved.wsId, resolved.path, { view: FileView.STAT, signal });
+        if (!isAbsolutePath(metadata.path) || !metadata.resolvedRepoId
+            || (metadata.kind !== PreviewKind.FILE && metadata.kind !== PreviewKind.DIRECTORY)) {
             throw new Error('The file owner could not be resolved.');
         }
-        ref = { ...ref, fullPath: metadata.path, wsId: metadata.resolvedWorkspaceId, sourceFilePath: undefined };
-        directory = metadata.type === 'directory';
+        ref = { ...ref, fullPath: metadata.path, wsId: metadata.resolvedRepoId, sourceFilePath: undefined };
+        directory = metadata.kind === PreviewKind.DIRECTORY;
         // Group Markdown remains read-only, even when its member is now known.
         forceSourceViewer ||= group;
     }

@@ -1,6 +1,6 @@
 /**
  * Copilot extension canvases for the RPC services: discovery (ExtensionService),
- * opening a canvas (DocumentService.OpenDocument) and extension slash commands
+ * opening a canvas (FileService.RunCanvas open_extension) and extension slash commands
  * (ChatService.RunCommand). Errors are `CanvasExtensionOpError`s the services
  * map to Connect codes.
  */

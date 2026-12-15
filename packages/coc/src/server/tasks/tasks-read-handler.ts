@@ -1,9 +1,9 @@
 /**
  * `GET /api/raw?root=repo`: a repo's file bytes, for browsers that load them
  * as URLs (`<a download>`, `<iframe src>`, `<img src>`). File previews and
- * path resolution are FileService PreviewFile / ResolveFile.
+ * path resolution are FileService GetFile preview views.
  *
- *   download=1   any regular file as an attachment (PreviewFile's path rules)
+ *   download=1   any regular file as an attachment (the GetFile preview path rules)
  *   as=html      an opted-in local HTML file, sandboxed
  *   (neither)    an image, or a PDF inside the repo
  */
@@ -38,7 +38,7 @@ const IMAGE_TYPES: Record<string, string> = {
 export function registerTaskRoutes(routes: Route[], store: ProcessStore, dataDir: string): void {
     const previews = createFilePreviewOps(store, dataDir);
 
-    /** A regular file's bytes as an attachment. The path rules are FileService.PreviewFile's. */
+    /** A regular file's bytes as an attachment. The path rules are FileService.GetFile's preview views'. */
     async function download(res: http.ServerResponse, ws: WorkspaceInfo, filePath: string): Promise<void> {
         try {
             const { resolvedPath, realPath } = await previews.target(ws.id, filePath);

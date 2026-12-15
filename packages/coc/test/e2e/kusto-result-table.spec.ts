@@ -126,16 +126,16 @@ test.describe('Kusto result table (real browser)', () => {
         const calls: unknown[] = [];
         let failure: string | undefined;
         let revision = 1;
-        await page.route('**/rpc/coc.v1.DocumentService/RunDocument', async route => {
+        await page.route('**/rpc/coc.v1.FileService/RunCanvas', async route => {
             calls.push(route.request().postDataJSON());
             if (failure) {
                 await route.fulfill({ status: 409, json: { code: 'aborted', message: failure } });
                 return;
             }
             await route.fulfill({ json: {
-                document: {
-                    id: recordDocumentId(WS_ID, CANVAS_ID), kind: 'DOCUMENT_KIND_CANVAS', title: 'Latency percentiles', format: 'kusto',
-                    repoId: WS_ID, revision: String(++revision), lastEditor: 'user',
+                file: {
+                    path: recordDocumentId(WS_ID, CANVAS_ID), name: 'Latency percentiles', revision: String(++revision),
+                    document: { kind: 'DOCUMENT_KIND_CANVAS', format: 'kusto', repoId: WS_ID, lastEditor: 'user' },
                 },
                 content: JSON.stringify({
                     ...JSON.parse(kustoContent()), query: 'print Count=42',
@@ -155,7 +155,8 @@ test.describe('Kusto result table (real browser)', () => {
         await page.getByTestId('kusto-run').click();
         await expect(page.locator('.interactive-md-table tbody tr').first()).toHaveText('42');
         expect(calls).toEqual([{
-            id: recordDocumentId(WS_ID, CANVAS_ID), query: 'print Count=42', clusterUrl: 'https://help.kusto.windows.net', database: 'Samples',
+            root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: recordDocumentId(WS_ID, CANVAS_ID),
+            kusto: { query: 'print Count=42', clusterUrl: 'https://help.kusto.windows.net', database: 'Samples' },
         }]);
         for (const [index, message] of [
             'Kusto is disabled', 'Tool execute_kusto_query is not allowed',
@@ -377,7 +378,7 @@ test.describe('Kusto result table (real browser)', () => {
 
         const writes: string[] = [];
         page.on('request', req => {
-            if (/DocumentService\/(?:Update|Run|Create)Document/.test(req.url())) writes.push(`${req.method()} ${req.url()}`);
+            if (/FileService\/(?:UpdateFile|RunCanvas|CreateFile)/.test(req.url())) writes.push(`${req.method()} ${req.url()}`);
         });
 
         const firstCellBefore = await page.locator('.interactive-md-table tbody tr').first().locator('td').first().textContent();

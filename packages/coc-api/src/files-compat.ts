@@ -9,7 +9,7 @@
  */
 import type { Client } from '@connectrpc/connect';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { RootKind, type File, type FileService, type ProjectSearchSummary } from './gen/coc/v1/file_pb';
+import { FileView, RootKind, type File, type FileService, type ProjectSearchSummary } from './gen/coc/v1/file_pb';
 
 export interface RepoTreeEntry {
     name: string;
@@ -188,8 +188,8 @@ export function createRepoFilesFacade(rpc: Client<typeof FileService>) {
 
         /** The repo-relative path as the repo's file system spells it (`GET /api/repos/:id/file-identity`). */
         async fileIdentity(repoId: string, path: string, options: Signal & { timeoutMs?: number } = {}): Promise<{ path: string }> {
-            const res = await rpc.resolveFile({ repoId, path, identity: true }, { signal: options.signal, timeoutMs: options.timeoutMs });
-            return { path: res.path };
+            const res = await rpc.getFile({ root: root(repoId), path, view: FileView.IDENTITY }, { signal: options.signal, timeoutMs: options.timeoutMs });
+            return { path: res.preview?.path ?? '' };
         },
     };
 }

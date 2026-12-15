@@ -941,8 +941,8 @@ test.describe('Explorer language support – TypeScript and definition features'
                 releasePreviewRead = resolve;
             });
             await page.route('**/rpc/coc.v1.FileService/GetFile', async route => {
-                const read = route.request().postDataJSON() as { root?: { id?: string }; path?: string };
-                if (read.root?.id === WORKSPACE_ID && read.path === 'src/format.ts') {
+                const read = route.request().postDataJSON() as { root?: { id?: string }; path?: string; view?: string };
+                if (read.root?.id === WORKSPACE_ID && read.path === 'src/format.ts' && !read.view) {
                     await previewReadBlocked;
                 }
                 await route.continue();
@@ -1038,8 +1038,8 @@ test.describe('Explorer language support – TypeScript and definition features'
 
             await page.waitForTimeout(1_100);
             await page.route('**/rpc/coc.v1.FileService/GetFile', async route => {
-                const read = route.request().postDataJSON() as { root?: { id?: string }; path?: string };
-                if (read.root?.id === WORKSPACE_ID && read.path === 'src/second.cpp') {
+                const read = route.request().postDataJSON() as { root?: { id?: string }; path?: string; view?: string };
+                if (read.root?.id === WORKSPACE_ID && read.path === 'src/second.cpp' && !read.view) {
                     await route.fulfill({
                         status: 403, contentType: 'application/json',
                         body: JSON.stringify({ code: 'permission_denied', message: 'outside repository boundary' }),

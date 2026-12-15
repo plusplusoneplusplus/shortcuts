@@ -7,17 +7,9 @@ import { openUnifiedPasteTab } from '../repo-detail/unified-right-panel/unifiedP
 import { AttachedContextPreviews } from '../../ui/AttachedContextPreviews';
 import { cn } from '../../ui/cn';
 import { RichTextInput, type RichTextInputHandle } from '../../shared/RichTextInput';
-import { SlashCommandMenu } from './SlashCommandMenu';
+import { ComposerMenus, handleComposerKeys, routeComposerInput, useComposerGhost, useComposerMentions, type ComposerMenuState, type ComposerSlashCommands } from './composerCore';
+import type { UseModelCommandResult } from './hooks/useModelCommand';
 import { ModelCommandMenu } from './ModelCommandMenu';
-import { RepoMentionMenu, repoMentionText } from './RepoMentionMenu';
-import { useRepoMentions } from './hooks/useRepoMentions';
-import { useRepoMentionEntries } from './hooks/useRepoMentionEntries';
-import { FileMentionMenu } from './FileMentionMenu';
-import { useFileMentions } from './hooks/useFileMentions';
-import { useFileMentionRepos } from './hooks/useFileMentionRepos';
-import type { FileMentionResult } from './hooks/useFileMentionSearch';
-import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
-import { useRepoGroupMembers } from '../../repos/useRepoGroupMembers';
 import { useResolveCloneBaseUrl } from '../../repos/cloneRouting';
 import { AgentSelectorChip } from './AgentSelectorChip';
 import { ModePillSelector, getVisibleModePillOptions } from './ModePillSelector';
@@ -38,10 +30,6 @@ import { useCocClient } from '../../repos/cloneRouting';
 import type { ContextAutoCompact } from '../../ui/ContextUsagePopover';
 import { useContainerWidth } from './hooks/useContainerWidth';
 import { useModifierKey } from '../../hooks/ui/useModifierKey';
-import { usePromptAutocomplete } from '../../hooks/usePromptAutocomplete';
-import { usePromptAutocompleteEnabled } from '../../hooks/usePromptAutocompleteEnabled';
-import { mergeGhostSources, useWordHint } from '../../hooks/useWordHint';
-import { useComposerWordHintEnabled } from '../../hooks/feature-flags/useComposerWordHintEnabled';
 import { useWarmClientStatus } from './hooks/useWarmClientStatus';
 import { WarmIndicatorDot } from './WarmIndicatorDot';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
@@ -149,36 +137,9 @@ export interface FollowUpInputAreaProps {
     sessionContextAttachmentsEnabled?: boolean;
     canRetrieveConversations?: boolean | null;
     task: any;
-    slashCommands: {
-        handleInputChange: (val: string, cursor: number) => void;
-        handleKeyDown: (e: React.KeyboardEvent) => boolean;
-        selectSkill: (
-            name: string,
-            input: string,
-            setInput: (v: string) => void,
-            ref?: React.RefObject<RichTextInputHandle>,
-        ) => void;
-        dismissMenu: () => void;
-        menuVisible: boolean;
-        menuFilter: string;
-        filteredSkills: SkillItem[];
-        highlightIndex: number;
-        activeCommandHint?: string | null;
-    };
+    slashCommands: ComposerSlashCommands;
     /** Model command state for the /model meta-command */
-    modelCommand?: {
-        modelMenuVisible: boolean;
-        modelFilter: string;
-        filteredModels: ModelInfo[];
-        modelHighlightIndex: number;
-        modelOverride: string | null;
-        setModelOverride: (model: string | null) => void;
-        handleModelSelect: (modelId: string) => void;
-        showModelMenu: (filter?: string) => void;
-        dismissModelMenu: () => void;
-        handleModelKeyDown: (e: React.KeyboardEvent<HTMLElement>) => boolean;
-        setModelFilter: (filter: string) => void;
-    };
+    modelCommand?: UseModelCommandResult;
     /** Current session model ID (for showing checkmark in model picker) */
     sessionModel?: string;
     /** When true, the ask/autopilot mode selector is hidden */
@@ -414,18 +375,8 @@ export function FollowUpInputArea({
     };
     const pastePanelHost = useUnifiedPanelHostForChat(activeProcessId);
     const rawPasteContent = pastePreview?.pastedContent;
-    // `#repo_name` mentions: only in a repo-group chat, and only once the
-    // group's membership has resolved. Elsewhere `#` is ordinary text.
-    const repoMentionsEnabled = isRepoGroupWorkspaceId(activeWorkspaceId);
     const repoMentionBaseUrl = useResolveCloneBaseUrl()(activeWorkspaceId);
-    const repoGroupMembers = useRepoGroupMembers(activeWorkspaceId ?? '', repoMentionBaseUrl, repoMentionsEnabled);
-    // Remote servers' repos follow the members, inserted as `#repo@server`.
-    const repoMentionEntries = useRepoMentionEntries(repoGroupMembers, activeWorkspaceId);
-    const repoMentions = useRepoMentions(repoMentionEntries, repoMentionsEnabled);
-    // File-path mentions search every repo the chat can see — the group's live
-    // members, or the single repo of a plain chat.
-    const fileMentionRepos = useFileMentionRepos(activeWorkspaceId, repoGroupMembers);
-    const fileMentions = useFileMentions(fileMentionRepos, !inputDisabled);
+    const { repoMentions, fileMentions } = useComposerMentions(activeWorkspaceId, repoMentionBaseUrl, !inputDisabled);
     const sessionContextAttachmentsEnabled = sessionContextAttachmentsEnabledProp ?? true;
     const localCanRetrieveConversations = useConversationRetrievalCapability(
         activeWorkspaceId,
@@ -536,31 +487,19 @@ export function FollowUpInputArea({
     // False until the editor has reported a caret, so a drop onto a composer
     // that was never focused appends instead of inserting at offset 0.
     const followUpCursorTouchedRef = useRef(false);
-    const promptAutocompleteEnabled = usePromptAutocompleteEnabled();
-    const autocomplete = usePromptAutocomplete({
+    const ghost = useComposerGhost({
         text: followUpInput,
         cursorPos: followUpCursorPos,
-        enabled:
-            promptAutocompleteEnabled
-            && !inputDisabled
-            && !slashCommands.menuVisible
-            && !(modelCommand?.modelMenuVisible ?? false),
+        enabled: !inputDisabled && !slashCommands.menuVisible && !(modelCommand?.modelMenuVisible ?? false),
         workspaceId: task?.metadata?.workspaceId,
         processId: task?.id,
         surface: 'follow-up',
     });
-    // Client-side English word hint; the server completion wins when present.
-    const composerWordHintEnabled = useComposerWordHintEnabled();
-    const wordHint = useWordHint({
-        text: followUpInput,
-        cursorPos: followUpCursorPos,
-        enabled:
-            composerWordHintEnabled
-            && !inputDisabled
-            && !slashCommands.menuVisible
-            && !(modelCommand?.modelMenuVisible ?? false),
-    });
-    const ghost = mergeGhostSources(followUpInput, autocomplete, wordHint);
+    const menuState: ComposerMenuState = {
+        value: followUpInput, setValue: setFollowUpInput, richTextRef, slashCommands, modelCommand, repoMentions, fileMentions,
+        ghost, setCursorPos: setFollowUpCursorPos,
+        beforeInsert: () => { skipNextSyncRef.current = true; },
+    };
 
     const modeQuery = {
         surface: 'follow-up' as const,
@@ -594,78 +533,8 @@ export function FollowUpInputArea({
 
     // Shared handler for the editor key events, used by both layouts.
     function handleEditorKeyDown(e: React.KeyboardEvent<HTMLElement>) {
-        // Priority 1: model command menu
-        if (modelCommand?.handleModelKeyDown(e)) {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                const model = modelCommand.filteredModels[modelCommand.modelHighlightIndex];
-                if (model) {
-                    modelCommand.handleModelSelect(model.id);
-                }
-            }
-            return;
-        }
-        // Priority 2: slash command menu (skills + /model entry)
-        if (slashCommands.handleKeyDown(e)) {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                const skill = slashCommands.filteredSkills[slashCommands.highlightIndex];
-                if (skill) {
-                    if (skill.name === 'model' && modelCommand) {
-                        setFollowUpInput('');
-                        richTextRef.current?.setValue('');
-                        slashCommands.dismissMenu();
-                        modelCommand.showModelMenu();
-                    } else {
-                        skipNextSyncRef.current = true;
-                        slashCommands.selectSkill(skill.name, followUpInput, setFollowUpInput, richTextRef);
-                    }
-                }
-            }
-            return;
-        }
-        // Priority 2b: repo-mention menu. Slots in after the slash menu so the
-        // existing handlers keep their relative order; it only consumes keys
-        // while open.
-        if (repoMentions.handleKeyDown(e)) {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                const member = repoMentions.filteredMembers[repoMentions.highlightIndex];
-                if (member?.name) {
-                    skipNextSyncRef.current = true;
-                    repoMentions.selectMember(repoMentionText(member), followUpInput, setFollowUpInput, richTextRef);
-                }
-            }
-            return;
-        }
-        // Priority 2c: file-mention menu. Last of the popups, so it can never
-        // take a key from the `/`, model, or `#repo` menus; it consumes
-        // Tab/Enter only while open.
-        if (fileMentions.handleKeyDown(e)) {
-            if (e.key === 'Enter' || e.key === 'Tab') {
-                const result = fileMentions.results[fileMentions.highlightIndex];
-                if (result) {
-                    skipNextSyncRef.current = true;
-                    fileMentions.selectResult(result, followUpInput, setFollowUpInput, richTextRef);
-                }
-            }
-            return;
-        }
-        // Priority 3: inline ghost-text accept (Tab, no modifiers).
-        if (
-            e.key === 'Tab'
-            && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey
-            && ghost.completion
-        ) {
-            e.preventDefault();
-            const next = ghost.accept();
-            skipNextSyncRef.current = true;
-            setFollowUpInput(next);
-            richTextRef.current?.setValue(next, next.length);
-            setFollowUpCursorPos(next.length);
-            ghost.dismiss();
-            return;
-        }
-        if (e.key === 'Escape' && ghost.completion) {
-            e.preventDefault();
-            ghost.dismiss();
+        // Priority 1-3: model, `/`, `#repo` and file popups, then ghost text.
+        if (handleComposerKeys(menuState, e)) {
             return;
         }
         // Priority 4: modified-arrow composer shortcuts.
@@ -734,39 +603,7 @@ export function FollowUpInputArea({
         setFollowUpInput(val);
         setFollowUpCursorPos(cursorPos);
         followUpCursorTouchedRef.current = true;
-        if (modelCommand?.modelMenuVisible) {
-            modelCommand.setModelFilter(val);
-        } else {
-            slashCommands.handleInputChange(val, cursorPos);
-            repoMentions.handleInputChange(val, cursorPos);
-            fileMentions.handleInputChange(val, cursorPos);
-        }
-    }
-
-    function handleFileMentionSelect(result: FileMentionResult) {
-        skipNextSyncRef.current = true;
-        fileMentions.selectResult(result, followUpInput, setFollowUpInput, richTextRef);
-        richTextRef.current?.focus();
-    }
-
-    function handleRepoMentionSelect(name: string) {
-        skipNextSyncRef.current = true;
-        repoMentions.selectMember(name, followUpInput, setFollowUpInput, richTextRef);
-        richTextRef.current?.focus();
-    }
-
-    function handleSlashSelect(name: string) {
-        if (name === 'model' && modelCommand) {
-            setFollowUpInput('');
-            richTextRef.current?.setValue('');
-            slashCommands.dismissMenu();
-            modelCommand.showModelMenu();
-            richTextRef.current?.focus();
-        } else {
-            skipNextSyncRef.current = true;
-            slashCommands.selectSkill(name, followUpInput, setFollowUpInput, richTextRef);
-            richTextRef.current?.focus();
-        }
+        routeComposerInput(menuState, val, cursorPos);
     }
 
     function resetSessionContextDragState() {
@@ -1519,28 +1356,7 @@ export function FollowUpInputArea({
                             onConfirm={confirmProviderSwitch}
                             onCancel={cancelProviderSwitch}
                         />
-                        <SlashCommandMenu
-                            skills={skills}
-                            filter={slashCommands.menuFilter}
-                            onSelect={handleSlashSelect}
-                            onDismiss={slashCommands.dismissMenu}
-                            visible={slashCommands.menuVisible}
-                            highlightIndex={slashCommands.highlightIndex}
-                        />
-                        <RepoMentionMenu
-                            members={repoMentions.filteredMembers}
-                            onSelect={handleRepoMentionSelect}
-                            onDismiss={repoMentions.dismissMenu}
-                            visible={repoMentions.menuVisible}
-                            highlightIndex={repoMentions.highlightIndex}
-                        />
-                        <FileMentionMenu
-                            results={fileMentions.results}
-                            onSelect={handleFileMentionSelect}
-                            onDismiss={fileMentions.dismissMenu}
-                            visible={fileMentions.menuVisible}
-                            highlightIndex={fileMentions.highlightIndex}
-                        />
+                        <ComposerMenus state={menuState} skills={skills} />
                     </div>
                 </div>
         </div>

@@ -14,14 +14,12 @@
  *
  * It reuses the shared {@link QuickAskInput} (optional question) and
  * {@link QuickAskSidenotePopover} (answer) wholesale, and — like the Quick Ask
- * layer — the answer never enters a chat thread. Gated behind the same
- * `features.quickAskSidenotes` flag; a no-op without a `workspaceId`.
+ * layer — the answer never enters a chat thread. A no-op without a `workspaceId`.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
-import { quickAskApi } from '../../../../api/quickAsk';
-import { useQuickAskSidenotesEnabled } from '../../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
+import { quickAskAnswer } from '../../../chat/quick-ask/sideNoteRpc';
 import { QuickAskInput } from '../../../chat/quick-ask/QuickAskInput';
 import { QuickAskSidenotePopover } from '../../../chat/quick-ask/QuickAskSidenotePopover';
 import type { ClientSideNote } from '../../../chat/quick-ask/types';
@@ -70,7 +68,7 @@ interface OpenNote {
 }
 
 export function PdfRegionAskLayer({ containerRef, workspaceId }: PdfRegionAskLayerProps) {
-    const enabled = useQuickAskSidenotesEnabled() && !!workspaceId;
+    const enabled = !!workspaceId;
 
     // ▢ region-select mode is armed / disarmed by the toggle.
     const [armed, setArmed] = useState(false);
@@ -91,7 +89,7 @@ export function PdfRegionAskLayer({ containerRef, workspaceId }: PdfRegionAskLay
         noteId: string,
     ) => {
         if (!workspaceId) {return;}
-        quickAskApi(workspaceId).answer({
+        quickAskAnswer(workspaceId, {
             image: capture.image,
             question,
             // Loose grounding: the selectable text on the region's page, if any.

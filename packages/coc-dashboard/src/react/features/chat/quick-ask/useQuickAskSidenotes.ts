@@ -3,8 +3,7 @@
  *
  * Holds the merged list of persisted (`ready`) side-notes plus transient
  * optimistic items (`asking`/`error`), and exposes create/retry/delete. The
- * hook is a no-op (stable empty state, no network) when the admin
- * `features.quickAskSidenotes` flag is off or when process/workspace are
+ * hook is a no-op (stable empty state, no network) when process/workspace are
  * unknown, so it is always safe to call unconditionally.
  *
  * Every call goes to the workspace's OWN server (ChatService side-note RPCs).
@@ -15,10 +14,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQuickAskSidenotesEnabled } from '../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
-import { quickAskApi } from '../../../api/quickAsk';
+import { sideNoteFromMessage, sideNoteRpc } from './sideNoteRpc';
 import { deriveContext } from './quick-ask-selection';
 import type { ChatSideNote, ClientSideNote, QuickAskSelection, QuickAskTurn } from './types';
 import { MAX_QUICK_ASK_TURNS } from './types';
@@ -93,8 +91,8 @@ export function useQuickAskSidenotes(
 ): UseQuickAskSidenotesResult {
     const owner = useWorkspaceOwner(workspaceId);
     const client = useCocClient(workspaceId);
-    const api = useCallback(() => quickAskApi(workspaceId!, owner ? client : undefined), [owner, client, workspaceId]);
-    const enabled = useQuickAskSidenotesEnabled() && !!processId && !!workspaceId;
+    const api = useCallback(() => sideNoteRpc(workspaceId!, owner ? client : undefined), [owner, client, workspaceId]);
+    const enabled = !!processId && !!workspaceId;
     const [items, setItems] = useState<ClientSideNote[]>([]);
     const hydratedFor = useRef<string | null>(null);
     // Always-current snapshot so callbacks can read the latest items without
@@ -109,10 +107,10 @@ export function useQuickAskSidenotes(
         if (hydratedFor.current === key) {return;}
         hydratedFor.current = key;
         let cancelled = false;
-        api().listSidenotes(processId!)
-            .then((data: { sidenotes?: ChatSideNote[] }) => {
-                if (cancelled || !Array.isArray(data?.sidenotes)) {return;}
-                const ready: ClientSideNote[] = data.sidenotes.map(n => ({
+        api().listMessages({ chatId: processId!, workspaceId: workspaceId!, sideNotesOnly: true })
+            .then(data => {
+                if (cancelled) {return;}
+                const ready: ClientSideNote[] = data.messages.map(sideNoteFromMessage).map(n => ({
                     ...n,
                     status: 'ready' as const,
                     thread: threadFor(n),
@@ -129,18 +127,25 @@ export function useQuickAskSidenotes(
 
     const runLookup = useCallback((draft: ClientSideNote) => {
         if (!enabled) {return;}
-        api().createSidenote(processId!, {
-            turnIndex: draft.turnIndex,
-            selectedText: draft.anchor.selectedText,
-            contextBefore: draft.anchor.contextBefore,
-            contextAfter: draft.anchor.contextAfter,
-            question: draft.question,
+        api().sendMessage({
+            chatId: processId!,
+            workspaceId: workspaceId!,
+            text: draft.question ?? '',
+            sideNote: {
+                turnIndex: draft.turnIndex,
+                anchor: {
+                    selectedText: draft.anchor.selectedText,
+                    contextBefore: draft.anchor.contextBefore,
+                    contextAfter: draft.anchor.contextAfter,
+                },
+            },
         })
-            .then((data: { sidenote?: ChatSideNote }) => {
-                if (!data?.sidenote) {throw new Error('Malformed response');}
+            .then(data => {
+                if (!data.message) {throw new Error('Malformed response');}
+                const note = sideNoteFromMessage(data.message);
                 setItems(prev => prev.map(p => (
                     p.id === draft.id
-                        ? { ...data.sidenote!, status: 'ready' as const, thread: threadFor(data.sidenote!) }
+                        ? { ...note, status: 'ready' as const, thread: threadFor(note) }
                         : p
                 )));
             })
@@ -149,7 +154,7 @@ export function useQuickAskSidenotes(
                     p.id === draft.id ? { ...p, status: 'error' as const, error: 'Lookup failed' } : p
                 )));
             });
-    }, [enabled, processId, api]);
+    }, [enabled, processId, workspaceId, api]);
 
     const createSidenote = useCallback((selection: QuickAskSelection, question?: string) => {
         if (!enabled) {return;}
@@ -195,9 +200,9 @@ export function useQuickAskSidenotes(
         const wasPersisted = target?.status === 'ready';
         setItems(prev => prev.filter(p => p.id !== id));
         if (wasPersisted) {
-            api().deleteSidenote(processId!, id).catch(() => { /* best-effort */ });
+            api().deleteMessage({ chatId: processId!, messageId: id, workspaceId: workspaceId! }).catch(() => { /* best-effort */ });
         }
-    }, [enabled, processId, api]);
+    }, [enabled, processId, workspaceId, api]);
 
     // Send one follow-up turn and reconcile it into `thread[turnIndex]`. The
     // server owns the history (it re-reads the persisted thread), so the request
@@ -206,17 +211,18 @@ export function useQuickAskSidenotes(
     // in-flight turns of the local thread are preserved.
     const postFollowUp = useCallback((id: string, question: string, turnIndex: number) => {
         if (!enabled) {return;}
-        api().followUpSidenote(processId!, id, question)
-            .then((data: { sidenote?: ChatSideNote }) => {
-                if (!data?.sidenote) {throw new Error('Malformed response');}
+        api().sendMessage({ chatId: processId!, workspaceId: workspaceId!, text: question, sideNote: { sideNoteId: id } })
+            .then(data => {
+                if (!data.message) {throw new Error('Malformed response');}
+                const note = sideNoteFromMessage(data.message);
                 setItems(prev => prev.map(p => {
                     if (p.id !== id) {return p;}
-                    const persisted = threadFor(data.sidenote!);
+                    const persisted = threadFor(note);
                     // Persisted turns win; any local tail the server hasn't seen
                     // yet (a still-in-flight turn) is kept after them.
                     const local = p.thread ?? [];
                     return {
-                        ...data.sidenote!,
+                        ...note,
                         status: 'ready' as const,
                         thread: [...persisted, ...local.slice(persisted.length)],
                     };
@@ -225,7 +231,7 @@ export function useQuickAskSidenotes(
             .catch(() => {
                 setItems(prev => patchThread(prev, id, turnIndex, { status: 'error', error: 'Lookup failed' }));
             });
-    }, [enabled, processId, api]);
+    }, [enabled, processId, workspaceId, api]);
 
     const followUpSidenote = useCallback((id: string, question: string) => {
         if (!enabled) {return;}

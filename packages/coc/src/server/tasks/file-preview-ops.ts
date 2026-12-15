@@ -1,6 +1,6 @@
 /**
  * Workspace file previews and path resolution, shared by FileService
- * PreviewFile / ResolveFile and the raw download / HTML routes.
+ * GetFile preview views and the raw download / HTML routes.
  *
  * A path is relative to the workspace root (for a project: its member repos)
  * or absolute under the workspace, a project member, the server's data

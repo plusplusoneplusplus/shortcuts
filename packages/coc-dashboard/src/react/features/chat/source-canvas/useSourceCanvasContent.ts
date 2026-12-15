@@ -23,11 +23,11 @@ import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { useFileContent } from '../../../shared/file-viewer/useFileContent';
 import type { FileBlob } from '../../../shared/file-viewer/types';
 import { resolveSourceCanvasTarget, isSourceCanvasResolveError } from './resolve';
-import { toFileBlob, type PreviewResponse } from './previewResponse';
+import { toFileBlob } from './previewResponse';
 import { workspacePreviewClient } from '../../../shared/file-viewer/workspacePreview';
+import { fetchFilePreview } from '../../../shared/file-viewer/fetchFilePreview';
 import { SOURCE_CANVAS_LOADING as LOADING } from './types';
 import type { SourceCanvasContentState, SourceCanvasFileRef } from './types';
-import { filePreviews } from '../../../api/filePreviews';
 
 // Re-exported so the panel/dock/index import sites stay put; the shape itself
 // lives with the folder's other public vocabulary.
@@ -77,19 +77,18 @@ export function useSourceCanvasContent(
         const client = routingRef
             ? workspacePreviewClient(target.wsId, routingRef)
             : owner ? ownerClient : getCocClientForWorkspace(target.wsId);
-        const r = await filePreviews(client)
-            .previewWorkspaceFile(target.wsId, target.path, { lines: 0 })
+        const r = await fetchFilePreview(client, target.wsId, target.path, { lines: 0 })
             // Transport-specific message mapping stays next to the transport.
             .catch((err: unknown) => {
                 throw new Error(getSpaCocClientErrorMessage(err, 'Failed to load file'));
-            }) as PreviewResponse;
+            });
         // A superseded read must not rewrite attribution — the repo chip is keyed
         // off `resolvedWorkspaceId`, so a stale write mislabels the open file.
         if (!signal.aborted) {
             setAttribution({
                 key,
-                resolvedPath: typeof r.path === 'string' ? r.path : target.path,
-                resolvedWorkspaceId: typeof r.resolvedWorkspaceId === 'string' ? r.resolvedWorkspaceId : target.wsId,
+                resolvedPath: r.path || target.path,
+                resolvedWorkspaceId: r.resolvedRepoId || target.wsId,
             });
         }
         return toFileBlob(r);

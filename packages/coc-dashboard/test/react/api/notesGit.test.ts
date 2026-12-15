@@ -86,7 +86,7 @@ describe('notesGit over GitService with notes: true', () => {
     it('reads file history and old revisions', async () => {
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(connectResponse({ commits: [{ sha: 'abc', shortSha: 'ab', subject: '[v] Draft', checkpoint: true }] }))
-            .mockResolvedValueOnce(connectResponse({ content: 'v1' }));
+            .mockResolvedValueOnce(connectResponse({ head: { content: 'v1' } }));
         const git = notesGit(clientAt('', fetchMock));
 
         expect(await git.getFileLog('ws-1', 'n.md', 25)).toEqual({
@@ -95,7 +95,7 @@ describe('notesGit over GitService with notes: true', () => {
         expect(await git.getFileContentAtRevision('ws-1', 'abc', 'n.md')).toEqual({ content: 'v1', hash: 'abc', path: 'n.md' });
         expect(calls(fetchMock)).toEqual([
             ['ListCommits', { repoId: 'ws-1', notes: true, path: 'n.md', pageSize: 25 }],
-            ['ReadRevision', { repoId: 'ws-1', notes: true, sha: 'abc', path: 'n.md' }],
+            ['Diff', { repoId: 'ws-1', notes: true, sides: true, path: 'n.md', commitSha: 'abc' }],
         ]);
     });
 

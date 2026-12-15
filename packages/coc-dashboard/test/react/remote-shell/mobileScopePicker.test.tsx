@@ -15,7 +15,6 @@ type Model = ReturnType<typeof useScopePickerModel>;
 function makeModel() {
     const ref = { kind: 'group', key: 'remote:box:group-shared' };
     return {
-        pinnedScopesEnabled: true,
         pinsFull: true,
         isPinned: vi.fn((candidate: { key: string }) => candidate.key === ref.key),
         togglePin: vi.fn(),
