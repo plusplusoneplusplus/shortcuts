@@ -1,5 +1,5 @@
 /**
- * Ralph `submit-pr` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/submit-pr)
+ * Ralph `submit-pr` action (AutomationService.RunAutomation ralph action; was POST .../ralph-sessions/:sessionId/submit-pr)
  *
  * Publishes the commits produced by a completed Ralph session as a GitHub
  * pull request. Appends a new record to `submits[]` in `session.json` and

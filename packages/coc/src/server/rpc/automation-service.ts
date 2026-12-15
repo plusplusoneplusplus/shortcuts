@@ -1,3 +1,5 @@
+import type { RalphSessionOps } from '../ralph/ralph-session-ops';
+import { createRalphAutomations, ralphKeyOf } from './ralph-automations';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
@@ -30,6 +32,8 @@ export interface AutomationServiceDeps {
     dreams?: DreamOps;
     /** Prompt refinement and repo-event status (schedule/schedule-extras.ts). */
     extras?: ScheduleExtras;
+    /** Ralph sessions (ListAutomations ralph, CreateAutomation ralph, RunAutomation ralph actions); Unimplemented without it. */
+    ralphSessions?: RalphSessionOps;
 }
 
 /** The workspace and schedule an automation id names; NotFound when it isn't one. */
@@ -128,6 +132,7 @@ const EXTRA_PATHS = new Set(['source', 'api_token']);
 export function registerAutomationService(router: ConnectRouter, deps: AutomationServiceDeps): void {
     const { manager } = deps;
     const dreams = createDreamAutomations(deps.dreams);
+    const ralph = createRalphAutomations({ ops: deps.ralphSessions, dataDir: deps.dataDir });
 
     async function ensureLoaded(workspaceId: string): Promise<void> {
         const ws = (await deps.store.getWorkspaces()).find(w => w.id === workspaceId);
@@ -191,6 +196,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
 
     const impl: ServiceImpl<typeof AutomationService> = {
         async listAutomations(req) {
+            if (req.ralph) {return { automations: await ralph.list(req.repoId, req.awaitingInputOnly) };}
             let workspaceIds: string[];
             if (req.projectId) {
                 const members = req.projectOnly ? [] : await resolveRepoGroupMembers(deps.dataDir, deps.store as ProcessStore, req.projectId);
@@ -213,6 +219,8 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         },
 
         async getAutomation(req) {
+            const ralphKey = ralphKeyOf(req.id);
+            if (ralphKey) {return { automation: await ralph.get(ralphKey.repoId, ralphKey.sessionId) };}
             const chat = chatKey(req.id);
             if (chat) {return { automation: await deps.chats!.get(chat.workspaceId, chat.key, req.id) };}
             const { workspaceId, entry } = await find(req.id);
@@ -229,6 +237,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         },
 
         async createAutomation(req) {
+            if (req.ralph) {return { ralph: await ralph.start(req.ralph) };}
             if (!!req.projectId === !!req.repoId) {throw new ConnectError('set exactly one of project_id and repo_id', Code.InvalidArgument);}
             if (!req.automation) {throw new ConnectError('automation is required', Code.InvalidArgument);}
             if (req.chatId) {
@@ -257,6 +266,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
 
         async updateAutomation(req) {
             if (!req.automation?.id) {throw new ConnectError('automation.id is required', Code.InvalidArgument);}
+            if (ralphKeyOf(req.automation.id)) {throw new ConnectError('a Ralph session changes through RunAutomation ralph actions', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
             const unknown = paths.filter(p => !UPDATABLE.has(p));
             if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
@@ -306,6 +316,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         },
 
         async deleteAutomation(req) {
+            if (ralphKeyOf(req.id)) {throw new ConnectError('a Ralph session can\'t be deleted; stop it with RunAutomation ralph_stop', Code.InvalidArgument);}
             const chat = chatKey(req.id);
             if (chat) {
                 await deps.chats!.remove(chat.workspaceId, chat.key, req.id);
@@ -326,6 +337,9 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         },
 
         async runAutomation(req) {
+            const ralphKey = ralphKeyOf(req.id);
+            if (req.ralphAction.case && !ralphKey) {throw new ConnectError('ralph actions need a Ralph session id', Code.InvalidArgument);}
+            if (ralphKey) {return ralph.run(ralphKey.repoId, ralphKey.sessionId, req.ralphAction);}
             const dreamsId = decodeAutomationId(req.id);
             if (dreamsId?.scheduleId === DREAMS_AUTOMATION_KEY) {return dreams.run(dreamsId.workspaceId);}
             notForChats(req.id, 'run by hand');
@@ -341,7 +355,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         },
 
         async listAutomationRuns(req) {
-            if (chatKey(req.id)) {return { runs: [] };}
+            if (chatKey(req.id) || ralphKeyOf(req.id)) {return { runs: [] };}
             const { workspaceId, entry } = await find(req.id);
             return { runs: manager.getRunHistory(workspaceId, entry.id).map(toAutomationRun) };
         },

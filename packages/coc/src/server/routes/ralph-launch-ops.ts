@@ -1,5 +1,5 @@
 /**
- * Ralph launch (ChatService.StartRalph `launch`; was POST /api/ralph-launch):
+ * Ralph launch (AutomationService.CreateAutomation `ralph.launch`; was POST /api/ralph-launch):
  * create a native interview or direct execution. Omitting entryPoint
  * preserves direct execution. Thin shared launch adapter.
  */
