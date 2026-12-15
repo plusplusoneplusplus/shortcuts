@@ -6,7 +6,8 @@
  * text-shaped decisions are unit-testable without rendering a canvas.
  */
 
-import type { Canvas, CanvasComment } from '@plusplusoneplusplus/coc-shared/coc';
+import type { CanvasComment } from '@plusplusoneplusplus/coc-shared/coc';
+import { canvasIdOf, canvasLanguageOf, canvasTypeOf, revisionOf, type CanvasDoc } from './canvasRecords';
 import { getMonacoLanguage } from '../repo-detail/explorer/MonacoFileEditor';
 
 export type ViewMode = 'preview' | 'edit';
@@ -15,19 +16,20 @@ export type SaveState = 'idle' | 'saving' | 'saved' | 'conflict' | 'error';
 export const AUTOSAVE_DELAY_MS = 800;
 
 /** How a prompt names the record: Kusto stays a canvas, everything editable here is an artifact. */
-function describeRecord(canvas: Canvas): string {
-    return canvas.type === 'kusto'
-        ? `Kusto canvas "${canvas.title}" (canvasId: ${canvas.id}, revision ${canvas.revision})`
-        : `artifact "${canvas.title}" (artifactId: ${canvas.id}, revision ${canvas.revision})`;
+function describeRecord(canvas: CanvasDoc): string {
+    const id = canvasIdOf(canvas);
+    return canvasTypeOf(canvas) === 'kusto'
+        ? `Kusto canvas "${canvas.name}" (canvasId: ${id}, revision ${revisionOf(canvas)})`
+        : `artifact "${canvas.name}" (artifactId: ${id}, revision ${revisionOf(canvas)})`;
 }
 
-export function buildAskAiPrompt(canvas: Canvas, selection: string): string {
+export function buildAskAiPrompt(canvas: CanvasDoc, selection: string): string {
     return `Regarding this selection from ${describeRecord(canvas)}:\n\n"""\n${selection}\n"""\n\n`;
 }
 
-export function buildCommentsMessage(canvas: Canvas, comments: CanvasComment[]): string {
+export function buildCommentsMessage(canvas: CanvasDoc, comments: CanvasComment[]): string {
     const lines = comments.map((c, i) => `${i + 1}. On "${c.selectedText}": ${c.comment}`);
-    const apply = canvas.type === 'kusto'
+    const apply = canvasTypeOf(canvas) === 'kusto'
         ? 'Apply the requested changes with kusto_query (use read_canvas first if you need the current query).'
         : 'Apply the requested changes with write_artifact (use read_artifact first if you need the current content).';
     return `Please address these comments on ${describeRecord(canvas)}:\n\n${lines.join('\n')}\n\n${apply}`;
@@ -46,44 +48,52 @@ const LANGUAGE_TO_FILE_EXT: Record<string, string> = {
     kotlin: 'kt', php: 'php', powershell: 'ps1', markdown: 'md', svg: 'svg',
 };
 
-export function isSvgCodeCanvas(canvas: Pick<Canvas, 'type' | 'language' | 'content'>): boolean {
-    if (canvas.type !== 'code') return false;
-    const language = canvas.language?.trim().toLowerCase();
+/** A code record shown as an SVG: tagged `svg`, or untagged / XML content that starts with an SVG root. */
+export function isSvgCode(type: string, language: string | undefined, content: string): boolean {
+    if (type !== 'code') return false;
+    language = language?.trim().toLowerCase();
     return language === 'svg'
-        || ((!language || language === 'xml') && canvas.content.trimStart().startsWith('<svg'));
+        || ((!language || language === 'xml') && content.trimStart().startsWith('<svg'));
+}
+
+export function isSvgCodeCanvas(canvas: CanvasDoc): boolean {
+    return isSvgCode(canvasTypeOf(canvas), canvasLanguageOf(canvas), canvas.content);
 }
 
 const IMAGE_MIME_TO_FILE_EXT: Record<string, string> = {
     'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
 };
 
-export function downloadFilenameFor(canvas: Canvas): string {
-    const slug = canvas.id.replace(/-[0-9a-f]{6}$/, '') || 'canvas';
-    if (canvas.type === 'kusto') return `${slug}.json`;
-    if (canvas.type === 'excalidraw') return `${slug}.excalidraw`;
-    if (canvas.type === 'html') return `${slug}.html`;
-    if (canvas.type === 'image') return `${slug}.${IMAGE_MIME_TO_FILE_EXT[canvas.mimeType ?? ''] ?? 'png'}`;
-    if (canvas.type !== 'code') return `${slug}.md`;
+export function downloadFilenameFor(canvas: CanvasDoc): string {
+    const slug = canvasIdOf(canvas).replace(/-[0-9a-f]{6}$/, '') || 'canvas';
+    const type = canvasTypeOf(canvas);
+    if (type === 'kusto') return `${slug}.json`;
+    if (type === 'excalidraw') return `${slug}.excalidraw`;
+    if (type === 'html') return `${slug}.html`;
+    if (type === 'image') return `${slug}.${IMAGE_MIME_TO_FILE_EXT[canvas.document?.mimeType ?? ''] ?? 'png'}`;
+    if (type !== 'code') return `${slug}.md`;
     if (isSvgCodeCanvas(canvas)) return `${slug}.svg`;
-    const language = canvas.language ?? '';
+    const language = canvasLanguageOf(canvas) ?? '';
     return `${slug}.${LANGUAGE_TO_FILE_EXT[language] ?? (language || 'txt')}`;
 }
 
 /** The bytes and MIME type the "Download file" export writes. Images are stored as base64. */
-export function downloadBlobPartsFor(canvas: Canvas): { data: BlobPart; type: string } {
-    if (canvas.type === 'image') {
+export function downloadBlobPartsFor(canvas: CanvasDoc): { data: BlobPart; type: string } {
+    const type = canvasTypeOf(canvas);
+    if (type === 'image') {
         const binary = atob(canvas.content);
         const bytes = new Uint8Array(binary.length);
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-        return { data: bytes, type: canvas.mimeType ?? 'application/octet-stream' };
+        return { data: bytes, type: canvas.document?.mimeType || 'application/octet-stream' };
     }
-    if (canvas.type === 'html') return { data: canvas.content, type: 'text/html;charset=utf-8' };
+    if (type === 'html') return { data: canvas.content, type: 'text/html;charset=utf-8' };
     return { data: canvas.content, type: isSvgCodeCanvas(canvas) ? 'image/svg+xml' : 'text/plain;charset=utf-8' };
 }
 
 /** Notes path a markdown canvas is saved to by the "Save to Notes" export. */
-export function notesPathFor(canvas: Pick<Canvas, 'id'>): string {
-    const slug = canvas.id.replace(/-[0-9a-f]{6}$/, '') || canvas.id;
+export function notesPathFor(canvas: CanvasDoc): string {
+    const id = canvasIdOf(canvas);
+    const slug = id.replace(/-[0-9a-f]{6}$/, '') || id;
     return `canvases/${slug}.md`;
 }
 
@@ -109,18 +119,15 @@ export interface CanvasKind {
  * screen (an older revision while browsing history), because SVG detection for
  * an untagged code canvas depends on the content itself.
  */
-export function canvasKind(canvas: Canvas | null, displayedContent: string): CanvasKind {
+export function canvasKind(canvas: CanvasDoc | null, displayedContent: string): CanvasKind {
+    const type = canvas ? canvasTypeOf(canvas) : '';
     return {
-        isCode: canvas?.type === 'code',
-        isSvg: Boolean(canvas && isSvgCodeCanvas({
-            type: canvas.type,
-            language: canvas.language,
-            content: displayedContent,
-        })),
-        isExcalidraw: canvas?.type === 'excalidraw',
-        isKusto: canvas?.type === 'kusto',
-        isHtml: canvas?.type === 'html',
-        isImage: canvas?.type === 'image',
+        isCode: type === 'code',
+        isSvg: Boolean(canvas && isSvgCode(type, canvasLanguageOf(canvas), displayedContent)),
+        isExcalidraw: type === 'excalidraw',
+        isKusto: type === 'kusto',
+        isHtml: type === 'html',
+        isImage: type === 'image',
     };
 }
 
@@ -136,13 +143,13 @@ export function canvasKind(canvas: Canvas | null, displayedContent: string): Can
  */
 export function previewMarkdownFor(
     kind: CanvasKind,
-    canvas: Canvas | null,
+    canvas: CanvasDoc | null,
     displayedContent: string,
     viewingHistory: boolean,
 ): string {
-    if (kind.isExcalidraw || kind.isKusto || kind.isImage || canvas?.type === 'copilot-extension') return '';
+    if (kind.isExcalidraw || kind.isKusto || kind.isImage || canvasTypeOf(canvas) === 'copilot-extension') return '';
     if (kind.isHtml) return fenceCode(displayedContent, 'html');
-    return kind.isCode ? fenceCode(displayedContent, canvas?.language) : displayedContent;
+    return kind.isCode ? fenceCode(displayedContent, canvasLanguageOf(canvas)) : displayedContent;
 }
 
 /** Short save-status text shown in the header; empty when there is nothing to say. */

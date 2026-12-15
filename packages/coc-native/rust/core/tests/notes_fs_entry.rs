@@ -114,6 +114,19 @@ fn create_page_keeps_an_existing_markdown_extension() {
 }
 
 #[test]
+fn create_page_refuses_to_overwrite_an_existing_page() {
+    let temp = TempDir::new("create-page-dup");
+    let root = temp.path();
+    create_entry(root, "Dup", CreateKind::Page, selected_root()).expect("create page");
+    fs::write(root.join("Dup.md"), "kept\n").unwrap();
+
+    let error = create_entry(root, "Dup", CreateKind::Page, selected_root())
+        .expect_err("a second create must not overwrite");
+    assert_eq!(error.status_code(), 409, "{error:?}");
+    assert_eq!(fs::read_to_string(root.join("Dup.md")).unwrap(), "kept\n");
+}
+
+#[test]
 fn create_notebook_and_section_make_directories_without_an_extension() {
     let temp = TempDir::new("create-dirs");
     let root = temp.path();

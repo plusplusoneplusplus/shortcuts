@@ -2,6 +2,7 @@
  * RepoSchedulesTab — workspace-scoped schedule management with CRUD, run history.
  */
 
+import { subscribeWorkspaceChanges } from '../../repos/workspaceChanges';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
@@ -78,12 +79,8 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
         fetchSchedules();
     }, [workspaceId, fetchSchedules]);
 
-    // Listen for schedule WebSocket events
-    useEffect(() => {
-        const wsHandler = () => fetchSchedules();
-        window.addEventListener('schedule-changed', wsHandler);
-        return () => window.removeEventListener('schedule-changed', wsHandler);
-    }, [workspaceId, fetchSchedules]);
+    // Re-read when the server signals a schedule change in this workspace.
+    useEffect(() => subscribeWorkspaceChanges(workspaceId, 'schedules', () => fetchSchedules()), [workspaceId, fetchSchedules]);
 
     const handleSelect = (scheduleId: string) => {
         if (selectedId !== scheduleId) {

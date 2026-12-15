@@ -6,6 +6,7 @@ import { QueueProvider, useQueue } from '../../src/react/contexts/QueueContext';
 import { useWorkspaceQueueSeed } from '../../src/react/queue/hooks/useWorkspaceQueueSeed';
 import { useRepoQueueJobs } from '../../src/react/queue/hooks/useRepoQueueStats';
 import { workspaceReadSource } from '../../src/react/api/workspaceReads';
+import { emitServerConnected } from '../helpers/server-changes';
 
 function Wrapper({ children }: { children: ReactNode }) {
     return <QueueProvider>{children}</QueueProvider>;
@@ -67,8 +68,7 @@ describe('workspace queue reconciliation', () => {
     it.each(['', 'https://owner.example'])('retains every reconnect refresh while reads are pending on %s', async baseUrl => {
         const current = owner(baseUrl);
         const { result } = mount(current.client);
-        const reconnect = () => window.dispatchEvent(new CustomEvent(baseUrl ? 'coc-remote-ws-connect' : 'coc-local-ws-connect',
-            { detail: baseUrl ? { baseUrl } : {} }));
+        const reconnect = () => emitServerConnected(baseUrl);
         act(() => { reconnect(); reconnect(); });
         expect(current.fetch).toHaveBeenCalledTimes(3);
         await act(async () => current.pending[2](response(running)));
@@ -86,8 +86,8 @@ describe('workspace queue reconciliation', () => {
         const b = owner('https://b.example');
         const { result, rerender } = mount(a.client);
         await act(async () => {
-            window.dispatchEvent(new CustomEvent('coc-local-ws-connect', { detail: {} }));
-            window.dispatchEvent(new CustomEvent('coc-remote-ws-connect', { detail: { baseUrl: 'https://b.example' } }));
+            emitServerConnected('');
+            emitServerConnected('https://b.example');
         });
         expect(a.fetch).toHaveBeenCalledTimes(1);
         rerender({ client: b.client, workspaceId: 'same-id' });
@@ -105,7 +105,7 @@ describe('workspace queue reconciliation', () => {
         const { result, unmount } = mount(local.client);
         unmount();
         await act(async () => {
-            window.dispatchEvent(new CustomEvent('coc-local-ws-connect', { detail: {} }));
+            emitServerConnected('');
             local.pending[0](response(running));
         });
         expect(local.fetch).toHaveBeenCalledTimes(1);
@@ -119,11 +119,11 @@ describe('workspace queue reconciliation', () => {
             const { result } = mount(local.client);
             await act(async () => local.pending[0](response(running)));
             local.fetch.mockRejectedValueOnce(new Error('offline'));
-            await act(async () => window.dispatchEvent(new CustomEvent('coc-local-ws-connect', { detail: {} })));
+            await act(async () => emitServerConnected(''));
             await waitFor(() => expect(warning).toHaveBeenCalledWith('Could not refresh workspace queue', expect.any(Error)));
             expect(result.current.jobs).toEqual(running);
             local.fetch.mockResolvedValueOnce(response(queued));
-            await act(async () => window.dispatchEvent(new CustomEvent('coc-local-ws-connect', { detail: {} })));
+            await act(async () => emitServerConnected(''));
             expect(result.current.jobs).toEqual(queued);
         } finally {
             warning.mockRestore();

@@ -20,6 +20,7 @@ vi.mock('../../../src/react/features/notes/notesApi', () => ({
 
 import { notesApi } from '../../../src/react/features/notes/notesApi';
 import { useNotesGit } from '../../../src/react/features/notes/hooks/useNotesGit';
+import { emitServerChange } from '../../helpers/server-changes';
 
 const mockNotesApi = vi.mocked(notesApi);
 
@@ -272,9 +273,7 @@ describe('useNotesGit', () => {
 
         // Dispatch notes-changed event
         act(() => {
-            window.dispatchEvent(new CustomEvent('notes-changed', {
-                detail: { wsId: 'ws-1', changedPaths: ['note.md'] },
-            }));
+            emitServerChange('notes', ['ws-1'], ['note.md']);
         });
 
         // Before debounce: no new calls
@@ -306,9 +305,7 @@ describe('useNotesGit', () => {
         const callsBefore = mockNotesApi.getGitStatus.mock.calls.length + mockNotesApi.getGitLog.mock.calls.length;
 
         act(() => {
-            window.dispatchEvent(new CustomEvent('notes-changed', {
-                detail: { wsId: 'ws-OTHER' },
-            }));
+            emitServerChange('notes', ['ws-OTHER']);
         });
 
         await act(async () => {

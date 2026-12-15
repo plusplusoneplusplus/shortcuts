@@ -3,7 +3,7 @@ import { isReactToolName } from './reactions';
 import { isProjectInstructionsUpdate, ProjectInstructionsLine, projectInstructionsCleared } from './tool-calls/ProjectInstructionsLine';
 import { DecisionCard, decisionFromToolCall, closedDecisionFromToolCall } from './tool-calls/DecisionCard';
 import { isChecklistToolName } from './checklist';
-import { USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import { PROMPT_NOT_DELIVERED_REASON, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
 import { CONTEXT_TRIGGER_CLASS, formatTokenCount } from '../../../ui/ContextUsagePopover';
 import type { ClientConversationTurn, ClientTokenUsage, ToolCallApprovalOutcome } from '../../../types/dashboard';
@@ -33,6 +33,7 @@ import { openLink } from '../../../utils/link-handler';
 import { getLinkHandlersConfig } from '../../../hooks/useLinkHandlers';
 import type { ToolGroupCategory, GroupContentItem, GroupOrderedItem } from './tool-calls/toolGroupUtils';
 import { groupConsecutiveToolChunks, filterWhisperChunks } from './tool-calls/toolGroupUtils';
+import { getLatestProgressNote } from './latestProgressNote';
 import type { WhisperGroupChunk } from './tool-calls/toolGroupUtils';
 import { ToolCallGroupView } from './tool-calls/ToolCallGroupView';
 import { normalizeToolForDisplay } from './tool-calls/toolNormalization';
@@ -82,7 +83,7 @@ export {
     parseExcalidrawLink,
     toContentHtml,
 } from './markdownHtml';
-import { queueApi } from '../../../api/queue';
+import { readQueueImages } from '../../../queue/queueRpc';
 
 const MAX_LARGE_PASTE_PROMPT_PREFIX_LENGTH = 500;
 
@@ -1336,12 +1337,13 @@ const USER_STOP_REASONS = new Set(['Stopped by user', 'Process cancelled']);
 const RESTART_REASON = /orphaned by server restart|interrupted by server restart|server (?:is )?(?:shutting down|restart)|exit(?:ed)?(?: with)? code 143\b|\bSIGTERM\b/i;
 const TIMEOUT_REASON = /\btim(?:ed|e)[ -]?out\b/i;
 
-export type InterruptionKind = 'stopped' | 'restart' | 'timeout' | 'other';
+export type InterruptionKind = 'stopped' | 'not-delivered' | 'restart' | 'timeout' | 'other';
 
 /** Why a turn ended early, from its stored interruption reason. */
 export function interruptionKind(reason: string | undefined): InterruptionKind {
     if (reason === undefined) return 'other';
     if (USER_STOP_REASONS.has(reason)) return 'stopped';
+    if (reason === PROMPT_NOT_DELIVERED_REASON) return 'not-delivered';
     if (RESTART_REASON.test(reason)) return 'restart';
     if (TIMEOUT_REASON.test(reason)) return 'timeout';
     return 'other';
@@ -1351,6 +1353,10 @@ const INTERRUPTION_TEXT: Record<InterruptionKind, { title: string; body: string 
     stopped: {
         title: 'Stopped',
         body: 'You stopped this turn before it finished. Anything it wrote is kept; send a follow-up to continue.',
+    },
+    'not-delivered': {
+        title: 'Message not delivered',
+        body: 'The agent ended the turn without taking your message, also after one automatic retry. Retry sends the same message again.',
     },
     restart: {
         title: 'Server restarted',
@@ -1369,6 +1375,7 @@ const INTERRUPTION_TEXT: Record<InterruptionKind, { title: string; body: string 
 function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string; onContinue?: () => void; action?: React.ReactNode }) {
     const kind = interruptionKind(reason);
     const stopped = kind === 'stopped';
+    const notDelivered = kind === 'not-delivered';
     const text = INTERRUPTION_TEXT[kind];
     return (
         <aside
@@ -1381,7 +1388,7 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
             data-kind={kind}
             role="status"
         >
-            <span className="shrink-0 text-[14px] leading-[1.4] select-none" aria-hidden="true">{kind === 'restart' ? '↻' : '⏱'}</span>
+            <span className="shrink-0 text-[14px] leading-[1.4] select-none" aria-hidden="true">{kind === 'restart' ? '↻' : notDelivered ? '⚠' : '⏱'}</span>
             <div className="min-w-0 flex-1">
                 <div
                     className="text-[12.5px] font-semibold text-amber-800 dark:text-amber-200 mb-0.5"
@@ -1392,7 +1399,7 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
                 <div className="text-[12.5px] leading-snug text-[#2c2f33] dark:text-[#cccccc]" data-testid="interrupted-turn-body">
                     {text.body}
                 </div>
-                {reason && !stopped && (
+                {reason && !stopped && !notDelivered && (
                     <div
                         className="mt-1 text-[11px] font-mono break-words text-amber-900/80 dark:text-amber-100/80"
                         data-testid="interrupted-turn-reason"
@@ -1413,10 +1420,10 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
                                 )}
                                 onClick={onContinue}
                                 data-testid="interrupted-turn-continue-btn"
-                                title="Focus the reply box to continue or retry"
+                                title={notDelivered ? 'Send the same message again' : 'Focus the reply box to continue or retry'}
                             >
                                 <span aria-hidden="true">↪</span>
-                                <span>Continue / retry</span>
+                                <span>{notDelivered ? 'Retry' : 'Continue / retry'}</span>
                             </button>
                         )}
                         {action && <div data-testid="interrupted-turn-restart">{action}</div>}
@@ -1526,7 +1533,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         if (!taskId) return;
         setImageLoadState('loading');
         try {
-            const data = await queueApi(getSpaCocClient()).images(taskId);
+            const data = await readQueueImages(getSpaCocClient(), taskId);
             setFetchedImages(data.images || []);
             setImageLoadState('loaded');
         } catch {
@@ -1766,6 +1773,24 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         }
         return grouped;
     }, [assistantRender, toolCompactness, groupSingleLineMessages]);
+    const visibleHtmlByToolId = useMemo(() => {
+        const byToolId = new Map<string, readonly string[]>();
+        const visibleHtml: string[] = [];
+        for (const chunk of displayChunks) {
+            if (chunk.kind === 'content' && !chunk.parentToolId && chunk.html) visibleHtml.push(chunk.html);
+            else if (chunk.kind === 'tool' && chunk.toolId
+                && assistantRender?.toolById.get(chunk.toolId)?.toolName === 'task_complete') {
+                byToolId.set(chunk.toolId, [...visibleHtml]);
+            }
+        }
+        return byToolId;
+    }, [displayChunks, assistantRender]);
+    // While the reply runs, its newest note between tool calls stands in for
+    // the bare "Responding…" (one-line notes otherwise fold into the tool row).
+    const latestProgressNote = useMemo(
+        () => turn.streaming && assistantRender ? getLatestProgressNote(assistantRender.chunks, displayChunks) : null,
+        [turn.streaming, assistantRender, displayChunks],
+    );
     const commitsByToolCallId = useMemo(
         () => assistantRender ? buildCommitsByToolCallId(assistantRender.toolById) : new Map<string, DetectedCommit[]>(),
         [assistantRender],
@@ -1828,7 +1853,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         // A finished task_complete is the agent's answer: show it as reply text.
         const taskCompleteSummary = getInlineTaskCompleteSummary(toolCall);
         if (taskCompleteSummary) {
-            return <TaskCompleteMessage key={toolId} summary={taskCompleteSummary} />;
+            return <TaskCompleteMessage key={toolId} summary={taskCompleteSummary}
+                visibleHtml={depth === 0 ? visibleHtmlByToolId.get(toolId) : undefined} />;
         }
 
         const childChunks = assistantRender!.chunksByParent.get(toolId) ?? [];
@@ -2483,9 +2509,20 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         />
                     )}
                     {!isUser && turn.streaming && (
-                        <div className="streaming-indicator inline-flex select-none items-center gap-1.5 text-[11.5px] text-[#848484]" role="status">
-                            <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" />
-                            Responding…
+                        <div className="streaming-indicator flex min-w-0 select-none items-start gap-1.5 text-[11.5px] leading-4 text-[#848484]" role="status">
+                            <span aria-hidden="true" className="mt-[5px] h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" />
+                            {latestProgressNote ? (
+                                <span
+                                    key={latestProgressNote.key}
+                                    className="streaming-progress-note line-clamp-2 min-w-0 break-words"
+                                    data-testid="streaming-progress-note"
+                                    title={latestProgressNote.text}
+                                >
+                                    {latestProgressNote.text}
+                                </span>
+                            ) : (
+                                <span>Responding…</span>
+                            )}
                         </div>
                     )}
                     </>)}

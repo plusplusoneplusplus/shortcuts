@@ -71,6 +71,7 @@ import { clearUnifiedPanelState, readUnifiedPanelState, writeUnifiedPanelState }
 import { EMPTY_UNIFIED_PANEL, openTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
 import { applyRuntimeConfigPatch } from '../../../src/react/utils/config';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-1';
 const CHAT = 'chat-1';
@@ -115,7 +116,7 @@ beforeEach(() => {
     getCocClientForWorkspace.mockReset();
     getCocClientForWorkspace.mockReturnValue({
         git: { getFileBlame },
-        canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
+        ...recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     });
     applyRuntimeConfigPatch({ fileBlameEnabled: true, fileHistoryEnabled: true });
 });

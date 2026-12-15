@@ -38,7 +38,7 @@ const changes: GitWorkingTreeChangesResponse = {
 
 const outgoing: GitCommit[] = [3, 2, 1].map(n => ({
     hash: String(n).repeat(40), shortHash: String(n).repeat(7), subject: `Outgoing change ${n}`,
-    author: 'Example', date: '2026-10-01T12:00:00Z', parentHashes: [],
+    author: 'Example', date: '2026-10-01T12:00:00.000Z', parentHashes: [],
 }));
 
 function fakeClient(baseUrl?: string) {
@@ -165,7 +165,7 @@ describe('collapsed rail Git summary · repository', () => {
         fireEvent.click(rows[2]);
         expect(gitPage('ws-alpha')).toEqual({ url: `coc://git/${outgoing[2].hash}`, routingRef: baseUrl ? routingRef : null });
         // The already-read commit rides along, so the detail needs no refetch.
-        expect(knownCommitFor('ws-alpha', outgoing[2].hash)).toBe(outgoing[2]);
+        expect(knownCommitFor('ws-alpha', outgoing[2].hash)).toEqual(outgoing[2]);
         expect(dispatch).not.toHaveBeenCalled();
         expect(localStorage.getItem(splitWorkspaceLeftCollapsedStorageKey('ws-alpha'))).toBe('1');
         expect(screen.getByTestId('split-workspace-left')).toHaveClass('hidden');
@@ -605,7 +605,7 @@ describe('collapsed rail Git summary · repo group', () => {
         expect(screen.getByText('No upstream; outgoing commits cannot be compared.')).toBeInTheDocument();
         fireEvent.click(row);
         expect(gitPage('group-product')).toEqual({ url: `coc://git/member/ws-harbor/${outgoing[0].hash}`, routingRef: baseUrl ? selectionId : null });
-        expect(knownCommitFor('ws-harbor', outgoing[0].hash)).toBe(outgoing[0]);
+        expect(knownCommitFor('ws-harbor', outgoing[0].hash)).toEqual(outgoing[0]);
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 

@@ -56,6 +56,7 @@ vi.mock('../../src/react/contexts/ToastContext', () => ({
 
 // Import component after mocks
 import { NotesSidebar, planBulkDelete } from '../../src/react/features/notes/editor/NotesSidebar';
+import { emitServerChange } from '../helpers/server-changes';
 
 // ── Fixtures ───────────────────────────────────────────────────────────
 
@@ -693,7 +694,7 @@ describe('NotesSidebar', () => {
         const initialCalls = mockGetTree.mock.calls.length;
 
         act(() => {
-            window.dispatchEvent(new CustomEvent('notes-changed', { detail: { wsId: 'ws1', changedPaths: ['Notebook1/TopPage'] } }));
+            emitServerChange('notes', ['ws1'], ['Notebook1/TopPage']);
         });
 
         await waitFor(() => {

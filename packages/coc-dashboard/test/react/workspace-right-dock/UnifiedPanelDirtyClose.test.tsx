@@ -89,7 +89,7 @@ vi.mock('../../../src/react/features/canvas/CanvasPanel', () => ({
 
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     subscribeCloneBaseUrl: () => () => {},
-    getCocClientForWorkspace: () => ({ canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) } }),
+    getCocClientForWorkspace: () => recordsClient({ listFiles: () => [], createFile: () => ({ id: 'c1', title: 'c' }) }),
     lookupCloneBaseUrl: () => null,
 }));
 // `PreviewPane` opens a language document for every live repo file; this suite
@@ -105,6 +105,7 @@ import { openUnifiedPanelTab } from '../../../src/react/features/repo-detail/uni
 import { openPanelWorkspaceResource } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { useSplitGitPanel } from '../../../src/react/features/repo-detail/unified-right-panel/useSplitGitPanel';
 import type { WorkspaceDockController } from '../../../src/react/features/repo-detail/useWorkspaceDock';
+import { recordsClient } from '../../helpers/canvas-rpc';
 
 const WS = 'ws-1';
 const CHAT = 'chat-1';

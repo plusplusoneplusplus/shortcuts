@@ -1,3 +1,4 @@
+import { requestNewChatFocus } from '../../../../src/react/features/chat/newChatFocus';
 /**
  * Tests for running a local project's chats in remote sandboxes: the
  * "Run chats on" picker, the remote composer, the landing rows, the remote
@@ -172,6 +173,18 @@ describe('RunOnPicker with local sandboxes', () => {
 
 describe('RemoteComposer', () => {
     beforeEach(() => { request.mockReset(); resetProjectRpc(); resetSandboxRpc(); window.location.hash = ''; });
+
+    it.each([375, 1280])('focuses the sandbox composer only above phone width (%ipx)', width => {
+        vi.stubGlobal('innerWidth', width);
+        try {
+            render(<RemoteComposer project={project} serverLabel="Build box" />);
+            act(() => requestNewChatFocus());
+            if (width >= 768) expect(screen.getByTestId('projects-remote-input')).toHaveFocus();
+            else expect(screen.getByTestId('projects-remote-input')).not.toHaveFocus();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
 
     it('starts a remote chat and opens it', async () => {
         sandboxRpc.createSandboxThread.mockResolvedValue({ thread: chat({ state: SandboxThreadState.PREPARING, id: 'rc9' }) });

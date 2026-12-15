@@ -66,7 +66,8 @@ import { useDiffPanelComments, useRevealDiffComment } from '../diff/useDiffPanel
 import { ClassicDiffViewer, DiffCommentOverlays, DiffCommentSidebar, DiffTruncationBanner, SearchOutsidePatchNotice } from '../diff/DiffPanelParts';
 import { useInitialDiffHunk } from '../diff/useInitialDiffHunk';
 import { useCopyChangedFilePath } from '../diff/copyChangedFilePath';
-import { gitApi } from '../../../api/git';
+import { diffPatchOf, readWorkingTreeFileSides } from '../gitModels';
+import { changeStageOf, gitService } from '../gitService';
 
 export interface WorkingTreeFileDiffProps {
     workspaceId: string;
@@ -200,10 +201,10 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
     // Monaco engine: load both full-text sides for this file and stage.
     const contentKey = `${workspaceId}\u0000${stage}\u0000${filePath}\u0000${editorAttempt}`;
     const loadEditorContent = useCallback(async (): Promise<LoadedEditorContent> => {
-        const content = await gitApi(cloneClient).getWorkingTreeFileContent(workspaceId, filePath, stage);
+        const content = await readWorkingTreeFileSides(cloneClient, workspaceId, filePath, stage);
         if (stage !== 'staged') return { content, diskMatchesIndex: false, diskText: content.head.content };
         // The unstaged head is the disk file; a failed check keeps the diff read-only.
-        const disk = await gitApi(cloneClient).getWorkingTreeFileContent(workspaceId, filePath, 'unstaged').catch(() => null);
+        const disk = await readWorkingTreeFileSides(cloneClient, workspaceId, filePath, 'unstaged').catch(() => null);
         return { content, diskMatchesIndex: stagedDiskMatchesIndex(content, disk), diskText: disk?.head.content ?? null };
     }, [cloneClient, workspaceId, filePath, stage]);
     const contentRequestGeneration = useRef(0);
@@ -487,11 +488,11 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
         const generation = ++patchGeneration.current;
         if (!quiet) { setLoading(true); setError(null); setDiff(null); }
         const request = stage === 'untracked'
-            ? gitApi(cloneClient).getWorkingTreeFileContent(workspaceId, filePath, 'untracked').then(content => {
+            ? readWorkingTreeFileSides(cloneClient, workspaceId, filePath, 'untracked').then(content => {
                 if (generation === patchGeneration.current && !saveStateRef.current.isDirty) setUntrackedPreviewFallback(content.binary || content.tooLarge);
                 return { diff: content.binary || content.tooLarge ? '' : untrackedContentAsDiff(content.head.content ?? ''), truncated: false, totalLines: 0 };
             })
-            : gitApi(cloneClient).getWorkingTreeFileDiff(workspaceId, filePath, { stage, full });
+            : gitService(cloneClient).diff({ repoId: workspaceId, path: filePath, full, source: { case: 'stage', value: changeStageOf(stage === 'staged' ? 'staged' : 'unstaged') } }).then(diffPatchOf);
         request.then(data => {
             if (generation !== patchGeneration.current) return;
             setLoadedPatchKey(patchContentKey);

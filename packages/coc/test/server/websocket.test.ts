@@ -1,7 +1,7 @@
 /**
  * Comprehensive tests for the ProcessWebSocketServer:
- * handshake, welcome message, process event broadcasting,
- * workspace subscription filtering, heartbeat, shutdown,
+ * handshake, welcome message, process events (published to the change feed;
+ * only process-updated rides /ws), heartbeat, shutdown,
  * and helper function unit tests.
  *
  * Uses port 0 (OS-assigned) for test isolation.
@@ -61,6 +61,13 @@ function waitForMessages(messages: string[], count: number, timeoutMs = 2000): P
         };
         check();
     });
+}
+
+/** Every event the server publishes to its change feed (EventService.Watch), serialized. */
+function published(srv: ExecutionServer): string[] {
+    const events: string[] = [];
+    srv.wsServer.onProcessEvent(message => events.push(JSON.stringify(message)));
+    return events;
 }
 
 function delay(ms: number): Promise<void> {
@@ -165,26 +172,22 @@ describe('WebSocket Server', () => {
     // Process Event Broadcasting
     // ========================================================================
 
-    describe('Process Event Broadcasting', () => {
-        it('should broadcast process-added event', async () => {
+    describe('Process Events', () => {
+        it('should publish process-added', async () => {
             const srv = await startServer();
-            const { ws, messages } = await connectWebSocket(srv.port);
-            await waitForMessages(messages, 1); // welcome
+            const events = published(srv);
 
             const proc = makeAIProcess();
             await srv.store.addProcess(proc);
 
-            await waitForMessages(messages, 2);
-
-            const event = JSON.parse(messages[1]);
+            await waitForMessages(events, 1);
+            const event = JSON.parse(events[0]);
             expect(event.type).toBe('process-added');
             expect(event.process.id).toBe(proc.id);
             expect(event.process.status).toBe('running');
-
-            ws.close();
         });
 
-        it('should broadcast process-updated event', async () => {
+        it('should send process-updated over /ws (the browser-control relay reads it)', async () => {
             const srv = await startServer();
             const proc = makeAIProcess();
             await srv.store.addProcess(proc);
@@ -204,47 +207,32 @@ describe('WebSocket Server', () => {
             ws.close();
         });
 
-        it('should broadcast process-removed event', async () => {
-            const srv = await startServer();
-            const proc = makeAIProcess();
-            await srv.store.addProcess(proc);
-
-            const { ws, messages } = await connectWebSocket(srv.port);
-            await waitForMessages(messages, 1); // welcome
-
-            await srv.store.removeProcess(proc.id);
-
-            await waitForMessages(messages, 2);
-
-            const event = JSON.parse(messages[1]);
-            expect(event.type).toBe('process-removed');
-            expect(event.processId).toBe(proc.id);
-
-            ws.close();
-        });
-
-        it('should broadcast processes-cleared event', async () => {
+        it('should publish process-removed and processes-cleared without sending them over /ws', async () => {
             const srv = await startServer();
             const proc1 = makeAIProcess();
             const proc2 = makeAIProcess();
             await srv.store.addProcess(proc1);
             await srv.store.addProcess(proc2);
-
             const { ws, messages } = await connectWebSocket(srv.port);
             await waitForMessages(messages, 1); // welcome
+            const events = published(srv);
 
+            await srv.store.removeProcess(proc1.id);
             await srv.store.clearProcesses();
 
-            await waitForMessages(messages, 2);
-
-            const event = JSON.parse(messages[1]);
-            expect(event.type).toBe('processes-cleared');
+            await waitForMessages(events, 2);
+            expect(events.map(event => JSON.parse(event).type)).toEqual(['process-removed', 'processes-cleared']);
+            expect(JSON.parse(events[0]).processId).toBe(proc1.id);
+            await delay(100);
+            expect(messages).toHaveLength(1);
 
             ws.close();
         });
 
-        it('should broadcast to multiple clients', async () => {
+        it('should send process-updated to every client', async () => {
             const srv = await startServer();
+            const proc = makeAIProcess();
+            await srv.store.addProcess(proc);
             const conn1 = await connectWebSocket(srv.port);
             const conn2 = await connectWebSocket(srv.port);
             const conn3 = await connectWebSocket(srv.port);
@@ -253,118 +241,18 @@ describe('WebSocket Server', () => {
             await waitForMessages(conn2.messages, 1);
             await waitForMessages(conn3.messages, 1);
 
-            const proc = makeAIProcess();
-            await srv.store.addProcess(proc);
-
-            await waitForMessages(conn1.messages, 2);
-            await waitForMessages(conn2.messages, 2);
-            await waitForMessages(conn3.messages, 2);
+            await srv.store.updateProcess(proc.id, { status: 'completed' });
 
             for (const conn of [conn1, conn2, conn3]) {
+                await waitForMessages(conn.messages, 2);
                 const event = JSON.parse(conn.messages[1]);
-                expect(event.type).toBe('process-added');
+                expect(event.type).toBe('process-updated');
                 expect(event.process.id).toBe(proc.id);
             }
 
             conn1.ws.close();
             conn2.ws.close();
             conn3.ws.close();
-        });
-    });
-
-    // ========================================================================
-    // Workspace Subscription Filtering
-    // ========================================================================
-
-    describe('Workspace Subscription Filtering', () => {
-        it('should send all events to unsubscribed client', async () => {
-            const srv = await startServer();
-            const { ws, messages } = await connectWebSocket(srv.port);
-            await waitForMessages(messages, 1); // welcome
-
-            const proc = makeAIProcess({
-                metadata: { workspaceId: 'ws-a' },
-            });
-            await srv.store.addProcess(proc);
-
-            await waitForMessages(messages, 2);
-            const event = JSON.parse(messages[1]);
-            expect(event.type).toBe('process-added');
-
-            ws.close();
-        });
-
-        it('should filter events by workspace subscription', async () => {
-            const srv = await startServer();
-
-            // Client subscribes to workspace "ws-a"
-            const connA = await connectWebSocket(srv.port);
-            await waitForMessages(connA.messages, 1); // welcome
-            sendMessage(connA.ws, JSON.stringify({ type: 'subscribe', workspaceId: 'ws-a' }));
-            await delay(50);
-
-            // Unsubscribed client
-            const connAll = await connectWebSocket(srv.port);
-            await waitForMessages(connAll.messages, 1); // welcome
-
-            // Event for workspace "ws-b" — subscribed client should NOT receive
-            const procB = makeAIProcess({
-                metadata: { workspaceId: 'ws-b' },
-            });
-            await srv.store.addProcess(procB);
-
-            // Unsubscribed client receives
-            await waitForMessages(connAll.messages, 2);
-            expect(JSON.parse(connAll.messages[1]).type).toBe('process-added');
-
-            // Wait a bit to confirm subscribed client doesn't receive
-            await delay(100);
-            expect(connA.messages.length).toBe(1); // Only welcome
-
-            // Event for workspace "ws-a" — both clients should receive
-            const procA = makeAIProcess({
-                metadata: { workspaceId: 'ws-a' },
-            });
-            await srv.store.addProcess(procA);
-
-            await waitForMessages(connA.messages, 2);
-            await waitForMessages(connAll.messages, 3);
-
-            expect(JSON.parse(connA.messages[1]).type).toBe('process-added');
-            expect(JSON.parse(connA.messages[1]).process.id).toBe(procA.id);
-
-            connA.ws.close();
-            connAll.ws.close();
-        });
-
-        it('should handle mixed subscribed and unsubscribed clients', async () => {
-            const srv = await startServer();
-
-            const connA = await connectWebSocket(srv.port);
-            await waitForMessages(connA.messages, 1);
-            sendMessage(connA.ws, JSON.stringify({ type: 'subscribe', workspaceId: 'ws-a' }));
-            await delay(50);
-
-            const connNone = await connectWebSocket(srv.port);
-            await waitForMessages(connNone.messages, 1);
-
-            // Process with workspace "ws-a" — both receive
-            const procA = makeAIProcess({ metadata: { workspaceId: 'ws-a' } });
-            await srv.store.addProcess(procA);
-
-            await waitForMessages(connA.messages, 2);
-            await waitForMessages(connNone.messages, 2);
-
-            // Process with workspace "ws-b" — only unsubscribed receives
-            const procB = makeAIProcess({ metadata: { workspaceId: 'ws-b' } });
-            await srv.store.addProcess(procB);
-
-            await waitForMessages(connNone.messages, 3);
-            await delay(100);
-            expect(connA.messages.length).toBe(2); // welcome + ws-a event only
-
-            connA.ws.close();
-            connNone.ws.close();
         });
     });
 
@@ -511,11 +399,10 @@ describe('WebSocket Server', () => {
     // Queue Event Broadcasting
     // ========================================================================
 
-    describe('Queue Event Broadcasting', () => {
-        it('should broadcast queue-updated event when task is enqueued', async () => {
+    describe('Queue Events', () => {
+        it('should publish queue-updated when a task is enqueued', async () => {
             const srv = await startServer();
-            const { ws, messages } = await connectWebSocket(srv.port);
-            await waitForMessages(messages, 1); // welcome
+            const messages = published(srv);
 
             // Enqueue a task via ChatService.CreateChat
             const res = await new Promise<string>((resolve, reject) => {
@@ -541,10 +428,9 @@ describe('WebSocket Server', () => {
                 req.end();
             });
 
-            // Wait for queue-updated WS message
-            await waitForMessages(messages, 2, 3000);
+            // Wait for the queue-updated event
+            await waitForMessages(messages, 1, 3000);
 
-            // Find the queue-updated message (may be after welcome)
             const queueMsg = messages
                 .map(m => { try { return JSON.parse(m); } catch { return null; } })
                 .find(m => m && m.type === 'queue-updated');
@@ -555,13 +441,11 @@ describe('WebSocket Server', () => {
             expect(queueMsg.queue.queued).toBeDefined();
             expect(queueMsg.queue.running).toBeDefined();
 
-            ws.close();
         });
 
         it('queue-updated event should not include history field', async () => {
             const srv = await startServer();
-            const { ws, messages } = await connectWebSocket(srv.port);
-            await waitForMessages(messages, 1); // welcome
+            const messages = published(srv);
 
             const reqBody = JSON.stringify({
                 type: 'chat',
@@ -598,7 +482,6 @@ describe('WebSocket Server', () => {
                 expect(msg.queue).not.toHaveProperty('history');
             }
 
-            ws.close();
         });
     });
 
@@ -659,89 +542,11 @@ describe('WebSocket Server', () => {
     // ========================================================================
 
     describe('tasks-changed message', () => {
-        it('should broadcast tasks-changed with correct workspaceId', async () => {
+        it('should publish tasks-changed with its workspaceId', async () => {
             const srv = await startServer();
-            const { ws, messages } = await connectWebSocket(srv.port);
-            await waitForMessages(messages, 1); // welcome
+            const events = published(srv);
 
-            // Broadcast a tasks-changed event directly
-            const wsServer = (srv as any).server;
-            // Use broadcastProcessEvent via a direct import approach
-            // Instead, we can test the getMessageWorkspaceId logic indirectly
-            // by broadcasting through the ws server
-            const wsTestInstance = new ProcessWebSocketServer();
-
-            // For this test, use the full integration: create an execution server
-            // and use the store's workspace mechanism
-
-            // Register a workspace first
-            const { workspaceRequest } = await import('../helpers/workspace-rpc-request');
-            const res = (await workspaceRequest(`http://localhost:${srv.port}/api/workspaces`, {
-                method: 'POST',
-                body: { id: 'ws-tasks-test', name: 'test', rootPath: '/tmp/test' },
-            })).body;
-
-            // The tasks-changed events are triggered by the TaskWatcher,
-            // but we can't easily trigger real fs events in this unit test.
-            // Instead, test the workspace-scoped filtering directly.
-
-            ws.close();
-        });
-
-        it('should filter tasks-changed by workspace subscription', async () => {
-            const srv = await startServer();
-
-            // Client subscribed to workspace "ws-a"
-            const connA = await connectWebSocket(srv.port);
-            await waitForMessages(connA.messages, 1);
-            sendMessage(connA.ws, JSON.stringify({ type: 'subscribe', workspaceId: 'ws-a' }));
-            await delay(50);
-
-            // Unsubscribed client
-            const connAll = await connectWebSocket(srv.port);
-            await waitForMessages(connAll.messages, 1);
-
-            // Use the internal WebSocket server reference to test
-            // We need to access it through a workaround — create another server
-            // and broadcast directly
-            const wsTestServer = new ProcessWebSocketServer();
-
-            // For proper integration testing, create a tasks-changed message
-            // and verify filtering via the server's HTTP endpoint
-
-            // The ProcessWebSocketServer.broadcastProcessEvent handles filtering.
-            // We can verify by testing that getMessageWorkspaceId works for tasks-changed
-            // messages via the broadcast method. Let's test it with a standalone instance.
-
-            connA.ws.close();
-            connAll.ws.close();
-        });
-
-        it('should correctly identify workspaceId from tasks-changed message via broadcast', async () => {
-            const srv = await startServer();
-
-            // Subscribe client to 'ws-a'
-            const connA = await connectWebSocket(srv.port);
-            await waitForMessages(connA.messages, 1);
-            sendMessage(connA.ws, JSON.stringify({ type: 'subscribe', workspaceId: 'ws-a' }));
-            await delay(50);
-
-            // Subscribe client to 'ws-b'
-            const connB = await connectWebSocket(srv.port);
-            await waitForMessages(connB.messages, 1);
-            sendMessage(connB.ws, JSON.stringify({ type: 'subscribe', workspaceId: 'ws-b' }));
-            await delay(50);
-
-            // Unsubscribed client (receives everything)
-            const connAll = await connectWebSocket(srv.port);
-            await waitForMessages(connAll.messages, 1);
-
-            // Manually register workspace and create a tasks dir to trigger watcher
-            // For unit-test purposes, we need to directly invoke the TaskWatcher callback
-            // which broadcasts via wsServer. We'll do this via the workspace registration
-            // flow that sets up the task watcher.
-
-            // Create a temp workspace dir
+            // Create a temp workspace dir with a tasks folder for the TaskWatcher
             const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-tasks-bc-'));
             const tasksDir = resolveTaskRoot({ dataDir, rootPath: tmpRoot, workspaceId: 'ws-a' }).absolutePath;
             fs.mkdirSync(tasksDir, { recursive: true });
@@ -759,32 +564,14 @@ describe('WebSocket Server', () => {
             // Create a task file to trigger the watcher
             fs.writeFileSync(path.join(tasksDir, 'new-task.md'), '# New task');
 
-            // Wait for debounce (300ms) + network propagation
+            // Wait for debounce (300ms)
             await delay(800);
 
-            // Client A (subscribed to ws-a) should receive the tasks-changed event
-            const aTaskEvents = connA.messages
-                .map(m => { try { return JSON.parse(m); } catch { return null; } })
-                .filter(m => m?.type === 'tasks-changed');
-            expect(aTaskEvents.length).toBeGreaterThanOrEqual(1);
-            expect(aTaskEvents[0].workspaceId).toBe('ws-a');
-            expect(aTaskEvents[0].timestamp).toBeTypeOf('number');
+            const taskEvents = events.map(m => JSON.parse(m)).filter(m => m?.type === 'tasks-changed');
+            expect(taskEvents.length).toBeGreaterThanOrEqual(1);
+            expect(taskEvents[0].workspaceId).toBe('ws-a');
+            expect(taskEvents[0].timestamp).toBeTypeOf('number');
 
-            // Client B (subscribed to ws-b) should NOT receive it
-            const bTaskEvents = connB.messages
-                .map(m => { try { return JSON.parse(m); } catch { return null; } })
-                .filter(m => m?.type === 'tasks-changed');
-            expect(bTaskEvents).toHaveLength(0);
-
-            // Unsubscribed client should receive it
-            const allTaskEvents = connAll.messages
-                .map(m => { try { return JSON.parse(m); } catch { return null; } })
-                .filter(m => m?.type === 'tasks-changed');
-            expect(allTaskEvents.length).toBeGreaterThanOrEqual(1);
-
-            connA.ws.close();
-            connB.ws.close();
-            connAll.ws.close();
             fs.rmSync(tmpRoot, { recursive: true, force: true });
         });
     });
@@ -803,9 +590,9 @@ describe('WebSocket Server', () => {
             sendMessage(conn.ws, JSON.stringify({ type: 'subscribe-wiki', wikiId: 'w1' }));
             await delay(100);
 
-            // Broadcast a process event
+            // Publish a process update (the one event /ws still carries)
             srv.wsServer.broadcastProcessEvent({
-                type: 'process-added',
+                type: 'process-updated',
                 process: {
                     id: 'proc-1',
                     promptPreview: 'Test',
@@ -817,7 +604,7 @@ describe('WebSocket Server', () => {
 
             const processEvents = conn.messages
                 .map(m => { try { return JSON.parse(m); } catch { return null; } })
-                .filter(m => m?.type === 'process-added');
+                .filter(m => m?.type === 'process-updated');
             expect(processEvents).toHaveLength(1);
             expect(processEvents[0].process.id).toBe('proc-1');
 
@@ -825,72 +612,4 @@ describe('WebSocket Server', () => {
         });
     });
 
-    // ========================================================================
-    // onBroadcast listener
-    // ========================================================================
-
-    describe('onBroadcast', () => {
-        it('should notify broadcast listeners on broadcastProcessEvent', async () => {
-            const srv = await startServer();
-            const received: string[] = [];
-            srv.wsServer.onBroadcast(data => received.push(data));
-
-            srv.wsServer.broadcastProcessEvent({
-                type: 'process-added',
-                process: { id: 'p1', promptPreview: 'Hi', status: 'running', startTime: new Date().toISOString() },
-            });
-
-            expect(received).toHaveLength(1);
-            const parsed = JSON.parse(received[0]);
-            expect(parsed.type).toBe('process-added');
-            expect(parsed.process.id).toBe('p1');
-        });
-
-        it('should notify broadcast listeners on broadcastGitChanged', async () => {
-            const srv = await startServer();
-            const received: string[] = [];
-            srv.wsServer.onBroadcast(data => received.push(data));
-
-            srv.wsServer.broadcastGitChanged('ws-123', 'test-trigger');
-
-            expect(received).toHaveLength(1);
-            const parsed = JSON.parse(received[0]);
-            expect(parsed.type).toBe('git-changed');
-            expect(parsed.workspaceId).toBe('ws-123');
-        });
-
-        it('should stop notifying after unsubscribe', async () => {
-            const srv = await startServer();
-            const received: string[] = [];
-            const unsub = srv.wsServer.onBroadcast(data => received.push(data));
-
-            srv.wsServer.broadcastProcessEvent({
-                type: 'process-added',
-                process: { id: 'p1', promptPreview: 'Hi', status: 'running', startTime: new Date().toISOString() },
-            });
-            expect(received).toHaveLength(1);
-
-            unsub();
-
-            srv.wsServer.broadcastProcessEvent({
-                type: 'process-added',
-                process: { id: 'p2', promptPreview: 'Hi2', status: 'running', startTime: new Date().toISOString() },
-            });
-            expect(received).toHaveLength(1); // no new messages
-        });
-
-        it('should not throw if a listener errors', async () => {
-            const srv = await startServer();
-            srv.wsServer.onBroadcast(() => { throw new Error('boom'); });
-            const received: string[] = [];
-            srv.wsServer.onBroadcast(data => received.push(data));
-
-            // Should not throw, second listener still called
-            srv.wsServer.broadcastProcessEvent({
-                type: 'process-added',
-                process: { id: 'p1', promptPreview: 'Hi', status: 'running', startTime: new Date().toISOString() },
-            });
-            expect(received).toHaveLength(1);
-        });
-    });
 });

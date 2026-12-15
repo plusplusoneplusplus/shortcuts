@@ -1,6 +1,6 @@
 /**
  * Diff-comment request shapes shared by the comments domain. Git itself is
- * served by GitService (see coc-api's `createGitFacade`); there is no REST git client.
+ * served by GitService; there is no REST git client.
  */
 
 export interface GitDiffCommentListQuery {

@@ -21,6 +21,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { AppProvider } from '../../../src/react/contexts/AppContext';
+import { emitServerChange } from '../../helpers/server-changes';
 import {
     ScheduleMainPane,
     parseScheduleMainPaneRoute,
@@ -458,7 +459,7 @@ describe('ScheduleMainPane — live refresh on schedule-changed (AC-03)', () => 
             { id: 'run-1', status: 'success', startedAt: '2026-07-07T10:00:00.000Z' },
         ]);
         await act(async () => {
-            window.dispatchEvent(new CustomEvent('schedule-changed', { detail: {} }));
+            emitServerChange('schedules');
         });
 
         await waitFor(() => expect(screen.getByTestId('run-row-run-1')).toBeTruthy());
@@ -476,7 +477,7 @@ describe('ScheduleMainPane — live refresh on schedule-changed (AC-03)', () => 
         // A concurrent WS refresh re-lists the (unchanged) schedule; the in-progress
         // edit must survive.
         await act(async () => {
-            window.dispatchEvent(new CustomEvent('schedule-changed', { detail: {} }));
+            emitServerChange('schedules');
         });
 
         expect(screen.getByTestId('prompt-schedule-form')).toBeTruthy();

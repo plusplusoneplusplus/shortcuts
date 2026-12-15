@@ -14,7 +14,7 @@ vi.mock('../../../../src/react/features/repo-detail/explorer/MonacoFileEditor', 
 
 
 vi.mock('../../../../src/react/features/canvas/KustoView', () => ({
-    KustoView: ({ readOnly, canvas }: { readOnly: boolean; canvas: { revision: number } }) => (
+    KustoView: ({ readOnly, canvas }: { readOnly: boolean; canvas: { revision: string } }) => (
         <div data-testid="mock-kusto-view" data-readonly={String(readOnly)} data-revision={canvas.revision} />
     ),
 }));
@@ -24,13 +24,14 @@ import { CanvasSelectionToolbar } from '../../../../src/react/features/canvas/co
 import { CanvasCommentsPanel } from '../../../../src/react/features/canvas/components/CanvasCommentsPanel';
 import { CanvasBodyRenderer } from '../../../../src/react/features/canvas/components/CanvasBodyRenderer';
 import { canvasKind } from '../../../../src/react/features/canvas/canvas-panel-model';
+import { recordDoc } from '../../../helpers/canvas-rpc';
 
 function makeCanvas(overrides: Record<string, unknown> = {}) {
-    return {
+    return recordDoc({
         id: 'doc-abc123', workspaceId: 'ws-1', title: 'My Plan', type: 'markdown', revision: 3,
         createdAt: '2026-06-12T00:00:00.000Z', updatedAt: '2026-06-12T00:00:00.000Z',
         lastEditor: 'ai', content: '# Plan body', ...overrides,
-    } as any;
+    } as any);
 }
 
 const NO_BANNERS = {
@@ -49,7 +50,7 @@ describe('CanvasPanelBanners', () => {
         const onRestore = vi.fn();
         render(<CanvasPanelBanners
             {...NO_BANNERS}
-            viewingVersion={{ revision: 1, editor: 'ai', content: 'old' } as any}
+            viewingVersion={recordDoc({ id: 'doc-abc123', revision: 1, lastEditor: 'ai', content: 'old' })}
             onRestore={onRestore}
         />);
 
@@ -61,7 +62,7 @@ describe('CanvasPanelBanners', () => {
     it('blocks restore while there are unsaved edits, and explains why', () => {
         render(<CanvasPanelBanners
             {...NO_BANNERS}
-            viewingVersion={{ revision: 1, editor: 'user', content: 'old' } as any}
+            viewingVersion={recordDoc({ id: 'doc-abc123', revision: 1, lastEditor: 'user', content: 'old' })}
             dirty
         />);
 
@@ -278,7 +279,7 @@ describe('CanvasBodyRenderer', () => {
 
         renderBody({
             canvas,
-            viewingVersion: { revision: 1, editor: 'ai', content: '{"old":true}' },
+            viewingVersion: recordDoc({ id: 'doc-abc123', revision: 1, lastEditor: 'ai', content: '{"old":true}' }),
             displayedContent: '{"old":true}',
             // Even asking for edit mode must not escape the kusto view.
             mode: 'edit',
@@ -291,7 +292,7 @@ describe('CanvasBodyRenderer', () => {
     it('never reaches an editor while browsing history', () => {
         renderBody({
             canvas: makeCanvas({ type: 'code', language: 'python', content: 'x = 2' }),
-            viewingVersion: { revision: 1, editor: 'user', content: 'x = 1' },
+            viewingVersion: recordDoc({ id: 'doc-abc123', revision: 1, lastEditor: 'user', content: 'x = 1' }),
             displayedContent: 'x = 1',
             mode: 'edit',
         });

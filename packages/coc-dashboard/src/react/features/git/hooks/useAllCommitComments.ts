@@ -12,7 +12,7 @@ import type { DiffComment } from '../../../../comments/diff-comment-types';
 import type { UpdateDiffCommentRequest } from './useDiffComments';
 import { useReviewComments } from './useReviewComments';
 import { commentsApi } from '../../../api/comments';
-import { queueApi } from '../../../api/queue';
+import { readQueueTask } from '../../../queue/queueRpc';
 
 // ============================================================================
 // Return type
@@ -47,7 +47,7 @@ async function pollTaskResult<T>(client: CocClient, taskId: string, timeoutMs = 
     let delay = 1000;
     while (Date.now() - start < timeoutMs) {
         await new Promise(r => setTimeout(r, delay));
-        const { task } = await queueApi(client).getTask(taskId);
+        const { task } = await readQueueTask(client, taskId);
         if (task.status === 'completed') return task.result as T;
         if (task.status === 'failed' || task.status === 'cancelled') {
             throw new Error(task.error || `Task ${task.status}`);

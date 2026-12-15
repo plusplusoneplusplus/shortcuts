@@ -16,9 +16,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import { noteChatFetch } from '../../helpers/note-chat-rpc';
 
 const state = {
-    createdRequests: [] as Array<{ workspaceId: string; request: any }>,
+    createdRequests: [] as Array<{ workspaceId: string; task: any }>,
     deletedPaths: [] as Array<{ workspaceId: string; notePath: string }>,
     movedNotes: [] as Array<{ processId: string; request: any }>,
     boundPaths: [] as Array<{ workspaceId: string; notePath: string; taskId: string }>,
@@ -30,10 +31,6 @@ const state = {
 const LOCAL = {
     notes: {
         listChatBindings: vi.fn(async () => ({ bindings: state.bindings })),
-        createChat: vi.fn(async (workspaceId: string, request: any) => {
-            state.createdRequests.push({ workspaceId, request });
-            return { task: { id: state.nextTaskId } };
-        }),
         deleteChatBindingByPath: vi.fn(async (workspaceId: string, notePath: string) => {
             state.deletedPaths.push({ workspaceId, notePath });
         }),
@@ -45,6 +42,12 @@ const LOCAL = {
             if (state.moveFails) throw new Error('rejected');
             state.movedNotes.push({ processId, request });
             return request;
+        }),
+    },
+    options: {
+        fetch: noteChatFetch((task: any) => {
+            state.createdRequests.push({ workspaceId: task.payload.workspaceId, task });
+            return state.nextTaskId;
         }),
     },
 };
@@ -79,7 +82,6 @@ beforeEach(() => {
     state.nextTaskId = 'task-1';
     state.moveFails = false;
     LOCAL.notes.listChatBindings.mockClear();
-    LOCAL.notes.createChat.mockClear();
     LOCAL.notes.deleteChatBindingByPath.mockClear();
     LOCAL.notes.setChatNote.mockClear();
     LOCAL.notes.setChatBindingByPath.mockClear();
@@ -216,7 +218,7 @@ describe('binding key', () => {
         await act(async () => { await result.current.createChat('hello'); });
 
         // The server needs the scope to bind the folder rather than the note.
-        expect(state.createdRequests[0].request.scope).toBe('per-section');
+        expect(state.createdRequests[0].task.payload.context.noteChat.scope).toBe('per-section');
         // …and the local mirror must land on that same folder key, or a sibling
         // click would resolve to nothing until the next reload.
         expect(result.current.taskId).toBe('task-new');

@@ -29,7 +29,8 @@
  */
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Canvas, CanvasSummary } from '@plusplusoneplusplus/coc-shared/coc';
+import type { File } from '@plusplusoneplusplus/coc-api';
+import { canvasIdOf, canvasTypeOf, chatIdOf, revisionOf, type CanvasDoc } from './canvasRecords';
 import { useCocClient } from '../../repos/cloneRouting';
 import { ContextMenu, type ContextMenuItem } from '../../tasks/comments/ContextMenu';
 import { copyImageToClipboard } from '../../utils/format';
@@ -70,7 +71,7 @@ export interface CanvasPanelProps {
     /** Opens the canvas in a standalone pop-out window. Hidden when omitted (e.g. inside the pop-out itself). */
     onPopOut?: () => void;
     /** All agent canvases linked to the current conversation, in API order. */
-    availableCanvases?: CanvasSummary[];
+    availableCanvases?: File[];
     /** Switches the host panel to another linked agent canvas. */
     onSelectCanvas?: (canvasId: string) => void;
     /** Host-provided control shown right after the title (e.g. the unified panel's canvas switcher). */
@@ -119,7 +120,8 @@ export function CanvasPanel({
 
     const record = useCanvasRecord({ client, workspaceId, canvasId, liveEvent, reloadNonce });
     const { canvas, canvasRef, loadNonce, adoptSaved } = record;
-    const isCopilotExtension = canvas?.type === 'copilot-extension';
+    const canvasType = canvasTypeOf(canvas);
+    const isCopilotExtension = canvasType === 'copilot-extension';
 
     const versions = useCanvasVersions({
         client, workspaceId, canvasId, canvas, canvasRef, loadNonce: isCopilotExtension ? 0 : loadNonce,
@@ -127,7 +129,7 @@ export function CanvasPanel({
     });
     const comments = useCanvasComments({
         client, workspaceId, canvasId, canvas, canvasRef, loadNonce: isCopilotExtension ? 0 : loadNonce,
-        onAskAi: canvas?.type === 'markdown' ? onAttachToChat ?? onAskAi : onAskAi, onSendToAi,
+        onAskAi: canvasType === 'markdown' ? onAttachToChat ?? onAskAi : onAskAi, onSendToAi,
     });
     const exporter = useCanvasExport({ client, workspaceId, canvasRef, notify });
     const kusto = useCreateKustoCanvas({
@@ -175,23 +177,23 @@ export function CanvasPanel({
     const { viewingVersion } = versions;
     const displayedContent = viewingVersion ? viewingVersion.content : (canvas?.content ?? '');
     const kind = canvasKind(canvas, displayedContent);
-    const panelTitle = canvas?.title || availableCanvases.find(item => item.id === canvasId)?.title || 'Canvas';
+    const panelTitle = canvas?.name || availableCanvases.find(item => canvasIdOf(item) === canvasId)?.name || 'Canvas';
     useEffect(() => {
-        if (canvas?.title) onTitleChange?.(canvas.title);
-    }, [canvas?.title, onTitleChange]);
+        if (canvas?.name) onTitleChange?.(canvas.name);
+    }, [canvas?.name, onTitleChange]);
 
     const selectionContainerRef = useRef<HTMLDivElement>(null);
     const selectionContentRef = useRef<HTMLDivElement>(null);
     const selectionActionsRef = useRef<HTMLDivElement>(null);
     const markdownSelection = useCanvasSelection({
         containerRef: selectionContainerRef, contentRef: selectionContentRef, actionsRef: selectionActionsRef,
-        documentKey: JSON.stringify([workspaceId, routingRef, canvasId, canvas?.processId, canvas?.revision, record.loading, mode, record.draft, displayedContent]),
-        enabled: canvas?.type === 'markdown' && !viewingVersion && !record.loading && !record.loadError,
+        documentKey: JSON.stringify([workspaceId, routingRef, canvasId, chatIdOf(canvas), revisionOf(canvas), record.loading, mode, record.draft, displayedContent]),
+        enabled: canvasType === 'markdown' && !viewingVersion && !record.loading && !record.loadError,
         editing: mode === 'edit', onSelectionChange: comments.setSelection,
         onComment: comments.startComment, onAttach: comments.askAi,
     });
 
-    const handleCanvasSaved = useCallback((saved: Canvas) => adoptSaved(saved), [adoptSaved]);
+    const handleCanvasSaved = useCallback((saved: CanvasDoc) => adoptSaved(saved), [adoptSaved]);
 
     const imageMenuItems = useMemo((): ContextMenuItem[] => [{
         label: 'Copy image',
@@ -261,11 +263,11 @@ export function CanvasPanel({
                     selection={comments.selection}
                     visible={!viewingVersion && !isCopilotExtension}
                     actionsRef={selectionActionsRef}
-                    floating={canvas?.type === 'markdown'}
+                    floating={canvasType === 'markdown'}
                     position={markdownSelection.position}
                     onDismiss={markdownSelection.dismiss}
-                    onAskAi={(onAskAi || onAttachToChat) && (canvas?.type === 'markdown' ? markdownSelection.attach : () => comments.askAi())}
-                    onStartComment={canvas?.type === 'markdown' ? markdownSelection.comment : () => comments.startComment()}
+                    onAskAi={(onAskAi || onAttachToChat) && (canvasType === 'markdown' ? markdownSelection.attach : () => comments.askAi())}
+                    onStartComment={canvasType === 'markdown' ? markdownSelection.comment : () => comments.startComment()}
                     commentAnchor={comments.commentAnchor}
                     commentDraft={comments.commentDraft}
                     onCommentDraftChange={comments.setCommentDraft}
@@ -291,7 +293,7 @@ export function CanvasPanel({
                         draft={record.draft}
                         onDraftChange={record.editDraft}
                         onCanvasSaved={handleCanvasSaved}
-                        onSelectionChange={canvas?.type === 'markdown' ? undefined : comments.setSelection}
+                        onSelectionChange={canvasType === 'markdown' ? undefined : comments.setSelection}
                         onImageMenu={setImageMenu}
                         notify={notify}
                     />

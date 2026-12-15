@@ -23,7 +23,7 @@ export class ChatUpdateError extends Error {
     }
 }
 
-export interface ChatUpdateStore extends Pick<ProcessStore, 'getProcess' | 'updateProcess' | 'getWorkspaces'>, Partial<Pick<ProcessStore, 'forkProcess'>> {
+export interface ChatUpdateStore extends Pick<ProcessStore, 'getProcess' | 'updateProcess' | 'getWorkspaces'>, Partial<Pick<ProcessStore, 'forkProcess' | 'onProcessChange'>> {
     pinProcess(id: string, pinnedAt: string): void;
     unpinProcess(id: string): void;
     archiveProcess(id: string): void;
@@ -35,7 +35,11 @@ export interface ChatUpdateStore extends Pick<ProcessStore, 'getProcess' | 'upda
 export interface ChatUpdates {
     setPinned(id: string, pinned: boolean): Promise<void>;
     setArchived(id: string, archived: boolean): Promise<void>;
-    /** Mark the chat unread, or read now. */
+    /**
+     * Mark the chat unread, or read. Read stores the chat's end time as its seen
+     * stamp (the rule every unread check uses), or now while it has not ended.
+     * Either way the chat's change is announced so other devices update.
+     */
     setUnread(id: string, unread: boolean): Promise<void>;
     /** Projects look: resolve a finished chat, or reopen it. */
     setResolved(id: string, resolved: boolean): Promise<void>;
@@ -82,8 +86,15 @@ export function createChatUpdates({ store, folders, getWsServer }: ChatUpdateDep
         },
 
         async setUnread(id, unread) {
-            const { id: processId } = await find(id);
-            if (unread) {store.markUnseen(processId);} else {store.markSeen(processId, new Date().toISOString());}
+            const process = await find(id);
+            if (unread) {
+                store.markUnseen(process.id);
+            } else {
+                const ended = process.endTime ? new Date(process.endTime) : undefined;
+                store.markSeen(process.id, (ended && !Number.isNaN(ended.getTime()) ? ended : new Date()).toISOString());
+            }
+            // Read state lives beside the process, so no process write announces it.
+            store.onProcessChange?.({ type: 'process-updated', process });
         },
 
         async setResolved(id, resolved) {

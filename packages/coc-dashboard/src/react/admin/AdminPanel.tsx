@@ -81,7 +81,6 @@ import { DataOperationsPanel } from './DataOperationsPanel';
 import { PluginsPanel } from './plugins/PluginsPanel';
 import { VoiceModelsCard } from './VoiceModelsCard';
 import { ServerRuntimePanel } from './ServerRuntimePanel';
-import { adminApi } from '../api/server';
 import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { getServerConfig, getUserPreferences } from '../api/settings';
@@ -340,8 +339,8 @@ export function AdminPanel() {
     const loadStats = useCallback(async () => {
         setStatsLoading(true);
         try {
-            const data = await adminApi(adminServer.client).getDataStats();
-            setStats({ processCount: data.processes, totalBytes: null });
+            const { server } = await createRpcClient(ServerService, rpcTargetOf(adminServer.client)).getServer({ readMask: { paths: ['data_stats'] } });
+            setStats({ processCount: Number(server?.dataStats?.stats?.processes ?? 0), totalBytes: null });
         } catch {
             setStats(null);
         } finally {

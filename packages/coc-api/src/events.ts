@@ -1,14 +1,15 @@
 /**
  * EventService.Watch: one stream that carries several subscriptions (chat list,
- * one chat, project list, Teams messages). It runs the matching per-resource
- * watch handlers side by side and tags each event with its subscription id, so
- * the mock server and the real server share one implementation.
+ * one chat, project list, Teams messages, change signals, a repo's files).
+ * It runs the matching per-resource watch handlers side by side and tags each
+ * event with its subscription id, so the mock server and the real server share
+ * one implementation.
  */
 
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { Code, ConnectError, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import type { WatchChatRequest, WatchChatResponseSchema, WatchChatsRequest, WatchChatsResponseSchema } from './gen/coc/v1/chat_pb';
-import type { ChangesRequest, EventService, Subscription, WatchResponseSchema } from './gen/coc/v1/event_pb';
+import type { ChangesRequest, EventService, Subscription, WatchFilesRequest, WatchResponseSchema } from './gen/coc/v1/event_pb';
 import type { MessagingService } from './gen/coc/v1/messaging_pb';
 import type { ProjectNotificationsRequest, WatchProjectsRequest, WatchProjectsResponseSchema } from './gen/coc/v1/project_pb';
 
@@ -43,6 +44,8 @@ export interface EventSources {
     watchChanges?: (req: ChangesRequest, context: HandlerContext) => AsyncIterable<AnyEvent>;
     /** The `notifications` target: project notifications as `{ event: { case: 'notification', value } }`. */
     watchNotifications?: (req: ProjectNotificationsRequest, context: HandlerContext) => AsyncIterable<AnyEvent>;
+    /** The `files` target: `synced` once the repo is watched, then `filesChanged` events. */
+    watchFiles?: (req: WatchFilesRequest, context: HandlerContext) => AsyncIterable<AnyEvent>;
     /** Stream heartbeat interval while nothing else is sent; default 15 s. */
     heartbeatMs?: number;
 }
@@ -72,6 +75,8 @@ function eventsOf(sub: Subscription, sources: EventSources, context: HandlerCont
             return sources.watchChanges ? sources.watchChanges(target.value, context) : unimplemented('changes');
         case 'notifications':
             return sources.watchNotifications ? sources.watchNotifications(target.value, context) : unimplemented('notifications');
+        case 'files':
+            return sources.watchFiles ? sources.watchFiles(target.value, context) : unimplemented('files');
         default:
             return { case: 'ended', value: { code: codeName(Code.InvalidArgument), message: 'subscription has no target' } };
     }
@@ -87,7 +92,7 @@ async function* wrapMessaging(source: AsyncIterable<unknown>): AsyncIterable<Any
     }
 }
 
-const PASSED = new Set(['chat', 'removedChatId', 'message', 'part', 'removedMessageId', 'activity', 'project', 'removedProjectId', 'messaging', 'synced', 'changed', 'notification']);
+const PASSED = new Set(['chat', 'removedChatId', 'message', 'part', 'removedMessageId', 'activity', 'project', 'removedProjectId', 'messaging', 'synced', 'changed', 'notification', 'filesChanged']);
 
 export function createEventService(sources: EventSources): ServiceImpl<typeof EventService> {
     const heartbeatMs = sources.heartbeatMs ?? 15_000;

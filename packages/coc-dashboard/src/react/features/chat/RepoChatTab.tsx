@@ -4,6 +4,8 @@
  * Every task type, chat or not, goes through the one ChatDetailPane.
  */
 
+import { useServerChanges } from '../../hooks/useServerChanges';
+import { changeConcerns } from '../../api/serverChanges';
 import { isRestoredRoute } from '../../layout/restoredRoute';
 import { latestConversationRun } from './latestConversationRun';
 import { useState, useEffect, useMemo, useCallback, useRef, useContext, cloneElement, type ReactNode } from 'react';
@@ -51,7 +53,7 @@ import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
 import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
 import { chatReads } from '../../api/chatReads';
-import { queueApi } from '../../api/queue';
+import { readQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { listRepoChatHistory } from './repoChatRows';
 import { releaseRepoGate, setQueuePaused, setQueueTaskDelay, skipQueueTaskDelay } from '../../queue/queueControls';
@@ -435,19 +437,15 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
     const fetchQueue = fetchQueueAndHistory;
 
-    useEffect(() => {
-        if (unresolvedRemote) return;
-        const baseUrl = cloneClient.options?.baseUrl || undefined;
-        const eventName = baseUrl ? 'coc-remote-ws-connect' : 'coc-local-ws-connect';
-        const onConnect = (event: Event) => {
-            if ((event as CustomEvent).detail?.baseUrl !== baseUrl) return;
-            // A new socket has no replay. Force a fresh read even if an earlier
-            // request is still pending; the shared reader supersedes that result.
-            void fetchQueue(true);
-        };
-        window.addEventListener(eventName, onConnect);
-        return () => window.removeEventListener(eventName, onConnect);
-    }, [cloneClient, unresolvedRemote, fetchQueue]);
+    // A Ralph session completed or paused for input: its queue and the asking
+    // chat's ralph.phase (the attention marker) changed. After a reconnect
+    // nothing was replayed, so force a fresh queue read even if an earlier
+    // request is still pending; the shared reader supersedes that result.
+    useServerChanges(unresolvedRemote ? null : cloneClient, 'ralph', workspaceIds => {
+        if (!changeConcerns(workspaceIds, workspaceId)) return;
+        fetchQueue();
+        fetchHistory();
+    }, () => { void fetchQueue(true); });
 
     const handleLoadMore = useCallback(async () => {
         setLoadingMore(true);
@@ -477,34 +475,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [workspaceId, fetchQueue]);
 
-    // Refresh queue when a Ralph session completes (fired by App.tsx WS handler)
-    useEffect(() => {
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent).detail;
-            if (!detail?.repoId || detail.repoId === workspaceId) {
-                fetchQueue();
-                // A stopped awaiting-input session resets its asking process's
-                // ralph.phase; refetch so the attention marker clears.
-                fetchHistory();
-            }
-        };
-        window.addEventListener('ralph-session-complete', handler);
-        return () => window.removeEventListener('ralph-session-complete', handler);
-    }, [workspaceId, fetchQueue, fetchHistory]);
-
-    // A Ralph session paused on RALPH_NEEDS_INPUT: the server marked the asking
-    // process `ralph.phase = 'awaiting-input'`, so refetch history to show the
-    // attention marker on the session row.
-    useEffect(() => {
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent).detail;
-            if (!detail?.repoId || detail.repoId === workspaceId) {
-                fetchHistory();
-            }
-        };
-        window.addEventListener('ralph-session-awaiting-input', handler);
-        return () => window.removeEventListener('ralph-session-awaiting-input', handler);
-    }, [workspaceId, fetchHistory]);
 
     // Track active (running + queued) process IDs to detect departures and arrivals
     const prevActiveIdsRef = useRef<string[]>([]);
@@ -614,7 +584,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 if (data?.process) return; // found
                 // Not found as process — try queue with derived bare taskId
                 const bareId = isQueueProcessId(selectedTaskId) ? toTaskId(selectedTaskId) : selectedTaskId;
-                return queueApi(cloneClient).getTask(bareId).then((qData: any) => {
+                return readQueueTask(cloneClient, bareId).then((qData: any) => {
                     if (cancelled) return;
                     if (!qData?.task) throw new Error('not found');
                 });
@@ -684,7 +654,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
      * (i.e. the AI is waiting for user input). Derived from the global process index,
      * which is seeded from `/api/processes/summaries` on bootstrap and kept fresh by
      * `process-updated` WebSocket events. Falls back to `running` task entries that
-     * carry a `pendingAskUserCount` from the /api/queue response so the indicator is
+     * carry a `pendingAskUserCount` from the queue read so the indicator is
      * correct even if the process index has not arrived yet.
      */
     const awaitingInputProcessIds = useMemo(() => {

@@ -426,7 +426,7 @@ describe('real existing WebSocket protocol', () => {
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const ws = new WebSocket(`ws://127.0.0.1:${(server.address() as { port: number }).port}/ws`);
         const broadcasts = vi.fn();
-        sockets.onBroadcast(broadcasts);
+        sockets.onProcessEvent(broadcasts);
         try {
             await new Promise<void>(resolve => ws.once('open', resolve));
             ws.send(JSON.stringify({ type: 'browser-capability', workspaceId: 'w', focused: true }));
