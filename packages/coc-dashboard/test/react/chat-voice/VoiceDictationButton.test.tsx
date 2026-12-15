@@ -45,7 +45,7 @@ describe('VoiceDictationButton', () => {
 
     it('records, sends a WAV to the local server and hands back the transcript', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-        const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => new Response(JSON.stringify(url.endsWith('/GetVoice') ? {} : { text: ' hello world ' }), { status: 200, headers: JSON_HEADERS }));
+        const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => new Response(JSON.stringify(url.endsWith('/GetServer') ? {} : { text: ' hello world ' }), { status: 200, headers: JSON_HEADERS }));
         vi.stubGlobal('fetch', fetchMock);
         const onTranscript = vi.fn();
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={onTranscript} />);
@@ -69,7 +69,7 @@ describe('VoiceDictationButton', () => {
 
     it('shows the server error and does not insert text', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-        vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/GetVoice')
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/GetServer')
             ? new Response('{}', { status: 200, headers: JSON_HEADERS })
             : new Response(JSON.stringify({ code: 'unavailable', message: 'whisper.cpp was not found.' }), { status: 503, headers: JSON_HEADERS }))));
         const onTranscript = vi.fn();
@@ -85,8 +85,8 @@ describe('VoiceDictationButton', () => {
     it('shows model download progress while the first clip waits for the model', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
         let finish!: (r: Response) => void;
-        vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/GetVoice')
-            ? Promise.resolve(new Response(JSON.stringify({ voice: { download: { receivedBytes: 42, totalBytes: 100 } } }), { status: 200, headers: JSON_HEADERS }))
+        vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/GetServer')
+            ? Promise.resolve(new Response(JSON.stringify({ server: { voice: { download: { receivedBytes: 42, totalBytes: 100 } } } }), { status: 200, headers: JSON_HEADERS }))
             : new Promise<Response>(r => { finish = r; }))));
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={() => {}} />);
         const btn = screen.getByTestId('t-voice-btn');
@@ -102,7 +102,7 @@ describe('VoiceDictationButton', () => {
 
     it('toasts a failure once even though the toast context changes after each toast', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-        vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/GetVoice')
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/GetServer')
             ? new Response('{}', { status: 200, headers: JSON_HEADERS })
             : new Response(JSON.stringify({ code: 'unavailable', message: 'whisper.cpp was not found.' }), { status: 503, headers: JSON_HEADERS }))));
         const added: string[] = [];
@@ -133,7 +133,7 @@ describe('VoiceDictationButton live preview', () => {
             applyRuntimeConfigPatch({ voiceDictationEnabled: true });
             let n = 0;
             vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-                if (url.endsWith('/GetVoice')) return new Response(JSON.stringify({ voice: { live: true } }), { status: 200, headers: JSON_HEADERS });
+                if (url.endsWith('/GetServer')) return new Response(JSON.stringify({ server: { voice: { live: true } } }), { status: 200, headers: JSON_HEADERS });
                 n++;
                 return new Response(JSON.stringify({ text: n === 1 ? 'hello' : 'hello world' }), { status: 200, headers: JSON_HEADERS });
             }));
@@ -168,7 +168,7 @@ describe('VoiceDictationButton live preview', () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         try {
             applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-            const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/GetVoice') ? { voice: { live: false } } : { text: 'done' }), { status: 200, headers: JSON_HEADERS }));
+            const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/GetServer') ? { server: { voice: { live: false } } } : { text: 'done' }), { status: 200, headers: JSON_HEADERS }));
             vi.stubGlobal('fetch', fetchMock);
             const onPartial = vi.fn();
             const onTranscript = vi.fn();
@@ -191,7 +191,7 @@ describe('VoiceDictationButton live preview', () => {
     it('cancel via controlRef ends the recording and drops phrases still transcribing', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
         let resolveTranscribe!: (r: Response) => void;
-        vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/GetVoice')
+        vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/GetServer')
             ? Promise.resolve(new Response('{}', { status: 200, headers: JSON_HEADERS }))
             : new Promise<Response>(r => { resolveTranscribe = r; })));
         const onTranscript = vi.fn();
@@ -223,7 +223,7 @@ describe('VoiceDictationButton live preview', () => {
     it('shows a live waveform while recording, then freezes it until transcription ends', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
         let resolveTranscribe!: (r: Response) => void;
-        vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/GetVoice')
+        vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/GetServer')
             ? Promise.resolve(new Response('{}', { status: 200, headers: JSON_HEADERS }))
             : new Promise<Response>(r => { resolveTranscribe = r; }))));
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={() => {}} />);

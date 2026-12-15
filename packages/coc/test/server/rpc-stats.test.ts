@@ -1,5 +1,5 @@
 /**
- * ServerService.GetTokenUsage / GetTurnPerformance over Connect, backed by
+ * ServerService.ListTokenUsage / ListTurnPerformance over Connect, backed by
  * createStatsOps (fake process store, fake or real turn-performance store).
  */
 
@@ -60,7 +60,7 @@ describe('Connect RPC: ServerService usage stats', () => {
             processWithUsage('p2', 'claude-sonnet-5', new Date()),
         ]);
         const client = await start(createStatsOps({ getAllProcesses }));
-        const res = await client.getTokenUsage({ days: 7 });
+        const res = await client.listTokenUsage({ days: 7 });
         expect(getAllProcesses).toHaveBeenCalledWith({ exclude: ['conversation'] });
         expect(res.models.length).toBeGreaterThan(0);
         expect(res.days).toHaveLength(1);
@@ -75,13 +75,13 @@ describe('Connect RPC: ServerService usage stats', () => {
 
     it('passes the viewer time zone through and echoes it', async () => {
         const client = await start(createStatsOps({ getAllProcesses: vi.fn().mockResolvedValue([processWithUsage('p1', 'm', new Date())]) }));
-        const res = await client.getTokenUsage({ timeZone: 'America/Los_Angeles' });
+        const res = await client.listTokenUsage({ timeZone: 'America/Los_Angeles' });
         expect(res.timeZone).toBe('America/Los_Angeles');
     });
 
     it('answers empty usage when there are no chats', async () => {
         const client = await start(createStatsOps({ getAllProcesses: vi.fn().mockResolvedValue([]) }));
-        const res = await client.getTokenUsage({});
+        const res = await client.listTokenUsage({});
         expect(res.days).toEqual([]);
         expect(res.models).toEqual([]);
     });
@@ -92,7 +92,7 @@ describe('Connect RPC: ServerService usage stats', () => {
             makeTurnEvent({ id: 'p2:0', processId: 'p2', provider: 'copilot', ttftMs: 4000 }),
         ]);
         const client = await start(createStatsOps({ getAllProcesses: vi.fn() }, () => ({ queryEvents }) as unknown as TurnPerformanceStore));
-        const res = await client.getTurnPerformance({});
+        const res = await client.listTurnPerformance({});
         expect(res.groupBy).toEqual(['provider']);
         expect(res.days).toBeUndefined();
         expect(res.totalEvents).toBe(2);
@@ -106,7 +106,7 @@ describe('Connect RPC: ServerService usage stats', () => {
     it('forwards days, first-turn-only and the chat id; numeric keys stay numbers', async () => {
         const queryEvents = vi.fn().mockReturnValue([makeTurnEvent({ turnIndex: 3 })]);
         const client = await start(createStatsOps({ getAllProcesses: vi.fn() }, () => ({ queryEvents }) as unknown as TurnPerformanceStore));
-        const res = await client.getTurnPerformance({ days: 7, firstTurnOnly: true, chatId: 'p42', groupBy: ['provider,turnIndex'] });
+        const res = await client.listTurnPerformance({ days: 7, firstTurnOnly: true, chatId: 'p42', groupBy: ['provider,turnIndex'] });
         expect(queryEvents).toHaveBeenCalledWith({ days: 7, processId: 'p42', firstTurnOnly: true });
         expect(res.days).toBe(7);
         expect(res.groupBy).toEqual(['provider', 'turnIndex']);
@@ -116,7 +116,7 @@ describe('Connect RPC: ServerService usage stats', () => {
     it('rejects an unknown group_by with InvalidArgument naming the valid ones', async () => {
         const queryEvents = vi.fn();
         const client = await start(createStatsOps({ getAllProcesses: vi.fn() }, () => ({ queryEvents }) as unknown as TurnPerformanceStore));
-        const err = await client.getTurnPerformance({ groupBy: ['bogus'] }).catch(e => e as ConnectError);
+        const err = await client.listTurnPerformance({ groupBy: ['bogus'] }).catch(e => e as ConnectError);
         expect(err).toBeInstanceOf(ConnectError);
         expect((err as ConnectError).code).toBe(Code.InvalidArgument);
         expect((err as ConnectError).message).toContain('bogus');
@@ -126,14 +126,14 @@ describe('Connect RPC: ServerService usage stats', () => {
 
     it('answers an empty aggregate when no turn-performance store is wired', async () => {
         const client = await start(createStatsOps({ getAllProcesses: vi.fn() }));
-        const res = await client.getTurnPerformance({});
+        const res = await client.listTurnPerformance({});
         expect(res.groups).toEqual([]);
         expect(res.totalEvents).toBe(0);
     });
 
     it('is Unimplemented on a server without stats', async () => {
         const client = await start();
-        const err = await client.getTokenUsage({}).catch(e => e as ConnectError);
+        const err = await client.listTokenUsage({}).catch(e => e as ConnectError);
         expect((err as ConnectError).code).toBe(Code.Unimplemented);
     });
 });
