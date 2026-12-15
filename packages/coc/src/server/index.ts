@@ -1125,7 +1125,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             releaseOrchestratorWarmClients(event, sdkServiceRegistry);
         },
     );
-    wsServer.onProcessEvent(message => changeFeed.notify(...topicsOfServerMessage(message)));
+    wsServer.onProcessEvent((message, workspaceId) => changeFeed.notifyIn(workspaceId, ...topicsOfServerMessage(message)));
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
     wsServer.browserControl.setFramesEnabledGetter(() => runtimeConfigService.config.browserControl.framesEnabled === true);
     wsServer.browserControl.setHumanTakeoverEnabledGetter(() => runtimeConfigService.config.browserControl.humanTakeoverEnabled === true);
