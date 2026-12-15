@@ -4,12 +4,14 @@
  *
  *   Sent to orchestrator, sent to 💬 Fix Safari export ›
  *
- * Expanded, each message shows its label ("Sent to orchestrator", "From 💬
- * Build the iOS app", "Result from …"), the text, and a View thread link.
- * Collapsed by default; the row never looks like a message the user typed.
+ * No box: a status dot or direction arrow, the verb and the thread as a small
+ * accent chip. Opened, each message hangs off a thin accent rail, clamped to
+ * a few lines with Show more, and links to its thread. A lone thread result
+ * opens by default; the rest start folded. The row never looks like a message
+ * the user typed.
  */
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { MarkdownView } from '../../../shared/MarkdownView';
 import { chatMarkdownToHtml } from './markdownHtml';
 import {
@@ -30,12 +32,36 @@ function ThreadIcon() {
     );
 }
 
-/** "orchestrator" as a plain word; a thread as an icon + title in the primary text color (full title on hover). */
+/**
+ * The row's leading mark: a status dot for a result (green done, red failed),
+ * a pulsing accent dot while a message is still sending, else a small arrow
+ * for the direction (↗ sent, ↙ from, ■ stopped).
+ */
+function KindMark({ item }: { item: RelayItem }) {
+    if (item.running) {
+        return <span className="relay-mark h-[7px] w-[7px] flex-shrink-0 animate-pulse rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" data-mark="running" aria-hidden="true" />;
+    }
+    if (item.kind === 'result' || item.error) {
+        const failed = !!item.error;
+        return <span className={`relay-mark h-[7px] w-[7px] flex-shrink-0 rounded-full ${failed ? 'bg-[#c4314b] dark:bg-[#f48771]' : 'bg-[#2f9e5b] dark:bg-[#4cc27e]'}`}
+            data-mark={failed ? 'failed' : 'done'} aria-hidden="true" />;
+    }
+    const path = item.kind === 'sent' ? 'M5 11l6-6M6.5 5H11v4.5'
+        : item.kind === 'from' ? 'M11 5l-6 6M9.5 11H5V6.5'
+            : 'M5.5 5.5h5v5h-5z';
+    return (
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" className="relay-mark flex-shrink-0 text-[#8a8a8a] dark:text-[#7d7d7d]" data-mark={item.kind}>
+            <path d={path} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+    );
+}
+
+/** "orchestrator" as a plain word; a thread as a small accent-tinted chip with its title (full title on hover). */
 function TargetName({ target }: { target: RelayTarget }) {
     if (target.orchestrator) return <span>orchestrator</span>;
     const text = relayTargetText(target);
     return (
-        <span className="inline-flex min-w-0 max-w-full items-center gap-1 align-bottom text-[#1e1e1e] dark:text-[#e0e0e0]"
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md bg-[#f2f1fb] px-1.5 align-bottom font-medium text-[#5b4bdb] dark:bg-[#2a2840] dark:text-[#a59bf8]"
             title={text} data-testid="relay-thread-chip">
             <ThreadIcon />
             <span className="truncate" data-testid="relay-thread-name">{text}</span>
@@ -65,29 +91,75 @@ function Chevron({ open }: { open: boolean }) {
     );
 }
 
-export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayItem[]; wsId?: string; defaultOpen?: boolean }) {
-    const [open, setOpen] = useState(defaultOpen);
-    if (items.length === 0) return null;
-    // A lone message says what it was about without opening it.
-    const preview = !open && items.length === 1 ? relayPreview(items[0].content) : undefined;
+/**
+ * A message's text, hanging off a thin accent rail instead of sitting in a
+ * box. Long text is clamped to a few lines with Show more / Show less.
+ */
+function RelayBody({ item, wsId }: { item: RelayItem; wsId?: string }) {
+    const [full, setFull] = useState(false);
+    const [overflows, setOverflows] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const el = ref.current;
+        if (!el || full) return;
+        const check = () => setOverflows(el.scrollHeight > el.clientHeight + 1);
+        check();
+        if (typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(check);
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [full, item.content]);
     return (
-        <div className={`relay-row py-0.5 text-[13px] ${open ? 'mb-2' : ''} text-[#616161] dark:text-[#9a9a9a]`} data-testid="relay-row">
+        <div className="relay-item-body min-w-0 text-[13.5px] text-[#1e1e1e] dark:text-[#dedede] [&_.markdown-body>:first-child]:mt-0 [&_.markdown-body>:last-child]:mb-0">
+            <div ref={ref} className={full ? '' : 'line-clamp-4'} data-testid="relay-item-text"
+                data-file-link-server={item.fileServerIdentity}>
+                <MarkdownView html={chatMarkdownToHtml(item.content ?? '', wsId)} />
+            </div>
+            {(overflows || full) && (
+                <button type="button" onClick={() => setFull(value => !value)} data-testid="relay-show-more"
+                    className="mt-0.5 bg-transparent p-0 text-[12.5px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
+                    {full ? 'Show less' : 'Show more'}
+                </button>
+            )}
+        </div>
+    );
+}
+
+/** A lone thread result is the payload the user waits for, so it opens by default; everything else starts folded. */
+function opensByDefault(items: RelayItem[]): boolean {
+    return items.length === 1 && items[0].kind === 'result' && !!items[0].content;
+}
+
+export function RelayRow({ items, wsId, defaultOpen }: { items: RelayItem[]; wsId?: string; defaultOpen?: boolean }) {
+    const [open, setOpen] = useState(() => defaultOpen ?? opensByDefault(items));
+    if (items.length === 0) return null;
+    const lone = items.length === 1;
+    // A lone message says what it was about without opening it.
+    const preview = !open && lone ? relayPreview(items[0].content) : undefined;
+    return (
+        <div className={`relay-row py-1 text-[13px] ${open ? 'mb-2' : ''} text-[#616161] dark:text-[#9a9a9a]`} data-testid="relay-row">
             <button
                 type="button"
-                className="flex w-full max-w-full items-center gap-1 bg-transparent p-0 text-left text-inherit hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]"
+                className="flex w-full max-w-full items-center gap-1.5 bg-transparent p-0 text-left text-inherit hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]"
                 aria-expanded={open}
                 onClick={() => setOpen(value => !value)}
                 data-testid="relay-row-summary"
             >
+                {lone && <KindMark item={items[0]} />}
                 {/* A lone message's label is one flex line: the verb stays whole and only the thread title truncates. */}
-                <span className={items.length === 1 ? 'flex min-w-0' : 'min-w-0'}>
-                    {items.length === 1 ? <ItemLabel item={items[0]} first /> : items.map((item, i) => (
+                <span className={lone ? 'flex min-w-0' : 'min-w-0'}>
+                    {lone ? <ItemLabel item={items[0]} first /> : items.map((item, i) => (
                         <span key={item.key}>
                             <ItemLabel item={item} first={i === 0} />
                             {i < items.length - 1 && ', '}
                         </span>
                     ))}
                 </span>
+                {lone && items[0].error && (
+                    <span className="flex-shrink-0 text-[#c4314b] dark:text-[#f48771]" data-testid="relay-row-error">
+                        <span aria-hidden="true">· </span>{items[0].error}
+                    </span>
+                )}
                 {preview && (
                     // The preview starts at zero width and only grows into what the label leaves
                     // (up to its own width), so it gives way first and the thread name keeps its room.
@@ -98,28 +170,22 @@ export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayIte
                 <Chevron open={open} />
             </button>
             {open && (
-                // Each message sits in its own inset block so it reads as separate from the reply around it.
-                <div className="mt-1.5 flex flex-col gap-2" data-testid="relay-row-items">
+                // No box: each message hangs off a thin accent rail under its label.
+                <div className="ml-[3px] mt-1.5 flex flex-col gap-2.5 border-l-2 border-[#d6d1f5] pl-3 dark:border-[#44407a]" data-testid="relay-row-items">
                     {items.map(item => (
-                        <div key={item.key}
-                            className="min-w-0 rounded-lg border border-[#e3e3e3] bg-[#f7f7f7] px-3 py-2 dark:border-[#3c3c3c] dark:bg-[#252526]"
-                            data-testid="relay-item" data-relay-kind={item.kind}>
-                            {/* The summary above already names a lone message; only its state is added here. */}
-                            {(items.length > 1 || item.running || item.error) && (
-                                <div className="mb-1 flex min-w-0 items-center gap-1.5 text-[12.5px] text-[#616161] dark:text-[#9a9a9a]" data-testid="relay-item-label">
-                                    {items.length > 1 && <ItemLabel item={item} first />}
-                                    {item.running && <span className="text-[#848484]">{items.length > 1 ? '· ' : ''}sending…</span>}
-                                    {item.error && <span className="text-[#c4314b] dark:text-[#f48771]">{items.length > 1 || item.running ? '· ' : ''}{item.error}</span>}
+                        <div key={item.key} className="min-w-0" data-testid="relay-item" data-relay-kind={item.kind}>
+                            {/* The summary above already names a lone message (and its failure); only its state is added here. */}
+                            {(!lone || item.running) && (
+                                <div className="mb-0.5 flex min-w-0 items-center gap-1.5 text-[12.5px] text-[#616161] dark:text-[#9a9a9a]" data-testid="relay-item-label">
+                                    {!lone && <KindMark item={item} />}
+                                    {!lone && <ItemLabel item={item} first />}
+                                    {item.running && <span className="text-[#848484]">{!lone ? '· ' : ''}sending…</span>}
+                                    {!lone && item.error && <span className="text-[#c4314b] dark:text-[#f48771]">· {item.error}</span>}
                                 </div>
                             )}
-                            {item.content && (
-                                <div className="relay-item-body max-h-80 overflow-y-auto text-[13.5px] text-[#1e1e1e] dark:text-[#dedede]"
-                                    data-file-link-server={item.fileServerIdentity}>
-                                    <MarkdownView html={chatMarkdownToHtml(item.content, wsId)} />
-                                </div>
-                            )}
+                            {item.content && <RelayBody item={item} wsId={wsId} />}
                             {item.target.href && (
-                                <a href={item.target.href} className="mt-1.5 inline-block text-[12.5px] text-[#5b4bdb] underline underline-offset-2 dark:text-[#8577f5]"
+                                <a href={item.target.href} className="mt-1 inline-block text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
                                     data-testid="relay-view-link">
                                     {relayViewLabel(item.target)}
                                 </a>

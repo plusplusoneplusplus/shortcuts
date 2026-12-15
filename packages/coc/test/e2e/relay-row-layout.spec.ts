@@ -38,7 +38,7 @@ test.beforeAll(async () => {
                     ],
                 };
                 createRoot(document.getElementById('fixture')).render(<>{Object.entries(rows).map(([id, items]) =>
-                    <div key={id} data-case={id}><RelayRow items={items} wsId="ws" /></div>)}</>);
+                    <div key={id} data-case={id}><RelayRow items={items} wsId="ws" defaultOpen={false} /></div>)}</>);
             `,
         },
         bundle: true, write: false, format: 'iife', platform: 'browser',
