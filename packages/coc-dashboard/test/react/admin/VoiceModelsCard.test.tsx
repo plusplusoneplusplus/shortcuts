@@ -6,23 +6,29 @@ import {
     downloadPercent,
     formatModelSize,
     pickAutoSelect,
-    type VoiceModelEntry,
-    type VoiceModelsResponse,
 } from '../../../src/react/admin/VoiceModelsCard';
 
-function model(id: string, extra: Partial<VoiceModelEntry> = {}): VoiceModelEntry {
-    return { id, sizeMB: 100, englishOnly: false, note: '', recommended: false, downloaded: false, ...extra };
+/** A ServerService VoiceModel / Voice in Connect JSON. */
+type ModelJson = {
+    id: string; sizeMb: number; englishOnly: boolean; note: string; recommended: boolean; downloaded: boolean;
+    sizeBytes?: number; download?: { receivedBytes: number; totalBytes?: number }; error?: string;
+};
+type VoiceJson = {
+    model: string; engine: string; binary?: string; problem?: string; installer?: string; homebrewInstallCommand?: string;
+    install?: { status: string; step: string; receivedBytes?: number; totalBytes?: number; error?: string };
+    live?: boolean; models: ModelJson[];
+};
+
+function model(id: string, extra: Partial<ModelJson> = {}): ModelJson {
+    return { id, sizeMb: 100, englishOnly: false, note: '', recommended: false, downloaded: false, ...extra };
 }
 
-function list(selected: string, models: VoiceModelEntry[], extra: Partial<VoiceModelsResponse> = {}): VoiceModelsResponse {
-    return { selected, engine: 'whisper-cpp', binary: '/usr/local/bin/whisper-cli', models, ...extra };
+function list(selected: string, models: ModelJson[], extra: Partial<VoiceJson> = {}): VoiceJson {
+    return { model: selected, engine: 'whisper-cpp', binary: '/usr/local/bin/whisper-cli', models, ...extra };
 }
 
-/** The legacy card shape as a ServerService Voice response (Connect JSON): `voice` for the Voice
- * actions, `server.voice` for GetServer (each response ignores the other field). */
-function json(status: number, body: VoiceModelsResponse) {
-    const { selected, ...rest } = body;
-    const voice = { ...rest, model: selected, models: body.models.map(({ sizeMB, ...m }) => ({ ...m, sizeMb: sizeMB })) };
+/** `voice` for the Voice actions, `server.voice` for GetServer (each response ignores the other field). */
+function json(status: number, voice: VoiceJson) {
     return new Response(JSON.stringify({ voice, server: { voice } }), { status: status === 202 ? 200 : status, headers: { 'content-type': 'application/json' } });
 }
 
