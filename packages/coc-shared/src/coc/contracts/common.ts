@@ -61,8 +61,6 @@ export interface HealthResponse {
   dashboardBuild?: string;
 }
 
-export interface OpenApiDocument extends JsonObject {}
-
 /** Long-context tier pricing metadata for models with tiered context windows. */
 export interface ModelBillingTokenPricesLongContext {
   /** Maximum prompt/context tokens available on the long-context tier. */

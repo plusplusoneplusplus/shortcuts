@@ -1,5 +1,7 @@
 /**
- * Helpers to populate processes and workspaces via the REST API.
+ * Helpers to populate processes and workspaces. Workspaces and chats go over
+ * the server's API; raw process records (no API writes them) go straight into
+ * the store of the server at that URL.
  */
 
 import * as fs from 'fs';
@@ -11,6 +13,23 @@ import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspac
 import { isRepoGroupWireRequest, repoGroupRequest } from '../../helpers/repo-group-rpc-request';
 import { chatReadsRequest, isChatReadUrl } from '../../helpers/chat-reads-rpc-request';
 import { chatMessageRequest, isChatMessageWireRequest } from '../../helpers/chat-message-rpc-request';
+import { patchProcess as patchProcessRecord, seedProcess as seedProcessRecord } from '../../helpers/seed-process';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+
+/** The store of each running fixture server, by its URL. */
+const storesByUrl = new Map<string, ProcessStore>();
+
+/** Let the seed helpers write records for the server at `baseURL` (the server fixture calls this). */
+export function registerSeedStore(baseURL: string, store: ProcessStore): () => void {
+    storesByUrl.set(baseURL, store);
+    return () => { storesByUrl.delete(baseURL); };
+}
+
+function storeFor(baseURL: string): ProcessStore {
+    const store = storesByUrl.get(new URL(baseURL).origin);
+    if (!store) {throw new Error(`No fixture server store for ${baseURL}`);}
+    return store;
+}
 
 /** Make an HTTP request and return { status, body }. */
 export function request(
@@ -109,13 +128,13 @@ export interface ProcessOverrides {
     [key: string]: unknown;
 }
 
-/** Seed a single process via POST /api/processes. Returns the created process. */
+/** Seed a single process record into the fixture server's store. Returns it in its JSON shape. */
 export async function seedProcess(
     baseURL: string,
     id: string,
     overrides: ProcessOverrides = {},
 ): Promise<Record<string, unknown>> {
-    const body = JSON.stringify({
+    const proc = await seedProcessRecord(storeFor(baseURL), {
         id,
         promptPreview: overrides.promptPreview ?? `Process ${id}`,
         fullPrompt: `Full prompt for ${id}`,
@@ -124,8 +143,12 @@ export async function seedProcess(
         type: overrides.type ?? 'clarification',
         ...overrides,
     });
-    const res = await request(`${baseURL}/api/processes`, { method: 'POST', body });
-    return JSON.parse(res.body);
+    return JSON.parse(JSON.stringify(proc));
+}
+
+/** Write raw fields (status, result, ...) of a process record in the fixture server's store. */
+export async function patchProcess(baseURL: string, id: string, fields: Record<string, unknown>): Promise<void> {
+    await patchProcessRecord(storeFor(baseURL), id, fields);
 }
 
 /** Seed multiple processes. Returns array of created processes. */
@@ -217,7 +240,7 @@ export async function seedQueueTasks(
     return created;
 }
 
-/** Seed conversation turns for an existing process via PATCH /api/processes/:id. */
+/** Append conversation turns to an existing process record in the fixture server's store. */
 export async function seedConversationTurns(
     baseURL: string,
     processId: string,
@@ -230,28 +253,24 @@ export async function seedConversationTurns(
         toolOutput?: string;
     }>,
 ): Promise<void> {
-    const getRes = await request(`${baseURL}/api/processes/${processId}`);
-    if (getRes.status !== 200) {
-        throw new Error(`Process ${processId} not found: ${getRes.status}`);
+    const store = storeFor(baseURL);
+    const process = await store.getProcess(processId);
+    if (!process) {
+        throw new Error(`Process ${processId} not found`);
     }
-
-    const process = JSON.parse(getRes.body);
-    const updatedConversation = [
-        ...(process.conversation ?? []),
-        ...turns.map((turn) => ({
-            ...turn,
-            timestamp: turn.timestamp ?? new Date().toISOString(),
-        })),
-    ];
-
-    const updateRes = await request(`${baseURL}/api/processes/${processId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ conversation: updatedConversation }),
+    const existing = process.conversationTurns ?? [];
+    await store.updateProcess(processId, {
+        conversationTurns: [
+            ...existing,
+            ...turns.map((turn, i) => ({
+                role: turn.type === 'user' ? 'user' as const : 'assistant' as const,
+                content: turn.content,
+                timestamp: new Date(turn.timestamp ?? Date.now()),
+                turnIndex: existing.length + i,
+                timeline: [],
+            })),
+        ],
     });
-
-    if (updateRes.status !== 200) {
-        throw new Error(`Failed to update conversation: ${updateRes.status} ${updateRes.body}`);
-    }
 }
 
 // ---------------------------------------------------------------------------

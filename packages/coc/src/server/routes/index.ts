@@ -76,7 +76,6 @@ import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createScheduleExtras, type ScheduleExtras } from '../schedule/schedule-extras';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
-import { registerHeapRoutes } from '../admin/heap-monitor';
 import { createPromptSuggestionOps, type PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import { TaskGroupService } from '../task-groups/task-group-service';
 import { syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
@@ -196,7 +195,6 @@ export interface RegisterRoutesOptions {
     notesGitTimerManager: NotesGitTimerManager;
     dataDir: string;
     configPath: string | undefined;
-    tokenTtlMs: number | undefined;
     globalWorkspaceRootPath: string;
     resolvedAiService: ISDKService;
     /** Shared decision service (decision API + `system_one` tool). Defaults to one with no Copilot service, which answers 503. */
@@ -338,7 +336,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const {
         store, bridge, queueFacade, scheduleManager, repoEventPoller,
         notesGitTimerManager,
-        dataDir, configPath, tokenTtlMs, globalWorkspaceRootPath,
+        dataDir, configPath, globalWorkspaceRootPath,
         resolvedAiService, getWsServer, queuePersistence,
     } = opts;
     let workItemGitHubPullPoller: WorkItemGitHubPullPoller | undefined;
@@ -828,7 +826,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         restartExitCode: 75,
         configFunctions: { getConfigFilePath, getResolvedConfigWithSource, loadConfigFile, writeConfigFile },
         runtimeConfigService: opts.runtimeConfigService,
-        tokenTtlMs,
     });
 
     const getScheduleWorkspacePath = async (repoId: string) => (await store.getWorkspaces()).find(w => w.id === repoId)?.rootPath;
@@ -979,7 +976,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
 
     const statsOps = createStatsOps(store, opts.getTurnPerformanceStore);
-    registerHeapRoutes(routes);
     const projectExclusiveWriter = () =>
         (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.repoGroupExclusiveWriter === true;
     const onProjectCreated = async (ws: WorkspaceInfo) => {

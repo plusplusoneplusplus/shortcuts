@@ -46,6 +46,7 @@ const ALLOWLIST = new Map<string, string>([
     // dead: servers/workspace-directory.ts -> fix in PR 1643 (moves these remote reads to RPC).
     ['packages/coc/src/server/servers/workspace-directory.ts /api/repo-groups/{}', 'dead: fix in PR 1643'],
     ['packages/coc/src/server/servers/workspace-directory.ts /api/config/runtime', 'dead: fix in PR 1643'],
+    ['packages/coc/src/server/servers/workspace-directory.ts /api/processes/{}', 'dead (POST .../message): fix in PR 1643'],
     // Not CoC: the GitHub Enterprise REST base (`https://<host>/api/v3`).
     ['packages/coc/src/server/work-items/work-item-sync-github-provider.ts /api/v3', 'external GitHub Enterprise API'],
 ]);

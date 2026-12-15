@@ -39,8 +39,6 @@ export interface AdminRouteOptions {
     runtimeConfigService?: RuntimeConfigService;
     /** Exit code to use for restart (injected to avoid circular import). Defaults to 75. */
     restartExitCode?: number;
-    /** Override token TTL in ms (for testing). Defaults to TOKEN_EXPIRY_MS (5 min). */
-    tokenTtlMs?: number;
 }
 
 /** Resolve the effective config file path from options. */

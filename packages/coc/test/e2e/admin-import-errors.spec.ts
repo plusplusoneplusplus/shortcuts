@@ -1,9 +1,8 @@
 /**
  * Tests the error branches in the Import Data section:
  * - Invalid JSON file shows 'Invalid JSON file.'
- * - Import token request fails → 'Failed to get import token.'
  * - POST /admin/import returns non-200 → 'Import failed: <error>'
- * - Import preview API returns error → 'Preview failed'
+ * - A file that is not an export → 'Preview failed'
  */
 
 import { test, expect } from './fixtures/server-fixture';
@@ -75,39 +74,6 @@ test.describe('Admin: Import error paths', () => {
     });
 
     // ----------------------------------------------------------------
-    // TC2: Import token request failure
-    // ----------------------------------------------------------------
-
-    test('import token failure shows error status', async ({ page, serverUrl }) => {
-        await navigateToAdmin(page, serverUrl);
-
-        // Upload a valid JSON file
-        const payload = {
-            version: 1,
-            exportedAt: new Date().toISOString(),
-            metadata: { processCount: 0, workspaceCount: 0, queueFileCount: 0 },
-            processes: [],
-            workspaces: [],
-            queueHistory: [],
-            preferences: {},
-        };
-        await setImportFile(page, 'valid.json', JSON.stringify(payload));
-
-        // Mock import-token to fail
-        await page.route('**/api/admin/import-token', route =>
-            route.fulfill({
-                status: 500,
-                contentType: 'application/json',
-                body: JSON.stringify({ error: 'Token generation failed' }),
-            }),
-        );
-
-        await page.click('#admin-import-btn');
-
-        await expect(page.locator('#admin-import-status')).toContainText('Failed to get import token', { timeout: 5000 });
-    });
-
-    // ----------------------------------------------------------------
     // TC3: POST /admin/import returns non-200
     // ----------------------------------------------------------------
 
@@ -125,18 +91,9 @@ test.describe('Admin: Import error paths', () => {
         };
         await setImportFile(page, 'valid2.json', JSON.stringify(payload));
 
-        // Mock token to succeed
-        await page.route('**/api/admin/import-token', route =>
-            route.fulfill({
-                status: 200,
-                contentType: 'application/json',
-                body: JSON.stringify({ token: 'test-token-123', expiresIn: 300 }),
-            }),
-        );
-
         // Mock POST /admin/import to fail
         await page.route('**/api/admin/import**', (route, req) => {
-            if (req.method() === 'POST' && req.url().includes('confirm=')) {
+            if (req.method() === 'POST') {
                 return route.fulfill({
                     status: 422,
                     contentType: 'application/json',
@@ -153,37 +110,17 @@ test.describe('Admin: Import error paths', () => {
     });
 
     // ----------------------------------------------------------------
-    // TC4: Preview API returns error
+    // TC4: A JSON file that is not an export
     // ----------------------------------------------------------------
 
-    test('preview API error shows preview failed', async ({ page, serverUrl }) => {
+    test('a file that is not an export shows preview failed', async ({ page, serverUrl }) => {
         await navigateToAdmin(page, serverUrl);
 
-        const payload = {
-            version: 1,
-            exportedAt: new Date().toISOString(),
-            metadata: { processCount: 1, workspaceCount: 0, queueFileCount: 0 },
-            processes: [
-                { id: 'p1', promptPreview: 'test', fullPrompt: 'test', status: 'completed', startTime: new Date().toISOString(), type: 'clarification' },
-            ],
-            workspaces: [],
-            queueHistory: [],
-            preferences: {},
-        };
-        await setImportFile(page, 'preview-fail.json', JSON.stringify(payload));
-
-        // Mock preview to return error
-        await page.route('**/api/admin/import/preview', route =>
-            route.fulfill({
-                status: 400,
-                contentType: 'application/json',
-                body: JSON.stringify({ valid: false, error: 'Unsupported version' }),
-            }),
-        );
+        await setImportFile(page, 'preview-fail.json', JSON.stringify({ hello: 'world' }));
 
         await page.click('#admin-import-preview-btn');
 
         await expect(page.locator('#admin-import-status')).toContainText('Preview failed', { timeout: 5000 });
-        await expect(page.locator('#admin-import-preview')).toContainText('Preview failed: Unsupported version', { timeout: 5000 });
+        await expect(page.locator('#admin-import-preview')).toContainText('Preview failed: Not a CoC export file', { timeout: 5000 });
     });
 });

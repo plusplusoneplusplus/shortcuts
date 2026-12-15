@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as http from 'node:http';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
+import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { buildJobPreviewProcess } from '../../../src/server/processes/process-metadata-read-model';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
@@ -43,7 +43,7 @@ describe('owner-scoped preview HTTP contract', () => {
         store.getProcessHistory = readHistory;
         const routes: Route[] = [];
         {
-            const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = { routes, store, getLiveFeatureFlags: () => ({
+            const readCtx: ApiRouteContext = { routes, store, getLiveFeatureFlags: () => ({
             excalidrawEnabled: false, canvasEnabled: false, kustoEnabled: false,
             chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
             defaultChatStyle: 'default',
@@ -51,7 +51,6 @@ describe('owner-scoped preview HTTP contract', () => {
             executeFollowUp: vi.fn(), isSessionAlive: vi.fn(), cancelProcess: vi.fn(),
             getTask: id => id === 'pending' ? { id, repoId: 'owner', type: 'chat', status: 'queued', payload: { prompt: 'Private queued prompt', workspaceId: 'owner' }, createdAt: at } as any : undefined,
         } };
-            registerApiProcessRoutes(readCtx);
             registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
         }
         server = http.createServer(createRouter({ routes, spaHtml: '' }));

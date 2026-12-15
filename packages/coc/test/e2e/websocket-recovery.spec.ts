@@ -15,6 +15,7 @@ import * as path from 'path';
 import { test, expect } from '@playwright/test';
 import type { Page, WebSocketRoute } from '@playwright/test';
 import { safeRmSync } from '../helpers/safe-rm';
+import { seedProcess as seedProcessRecord } from '../helpers/seed-process';
 import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
 import { registerRepo } from './fixtures/workspaces-rpc';
 
@@ -113,8 +114,8 @@ function postJson(baseUrl: string, urlPath: string, data: unknown): Promise<{ st
     });
 }
 
-async function seedProcess(baseUrl: string, id: string, workspaceId?: string): Promise<void> {
-    await postJson(baseUrl, '/api/processes', {
+async function seedProcess(server: ExecutionServer, id: string, workspaceId?: string): Promise<void> {
+    await seedProcessRecord(server.store, {
         id,
         promptPreview: `Process ${id}`,
         fullPrompt: `Full prompt for ${id}`,
@@ -365,9 +366,9 @@ test.describe('Section 9: Multi-Tab Event Synchronization', () => {
 
             // Create 3 workspace-scoped processes in rapid succession
             await Promise.all([
-                seedProcess(server.url, 'rapid-proc-1', wsId),
-                seedProcess(server.url, 'rapid-proc-2', wsId),
-                seedProcess(server.url, 'rapid-proc-3', wsId),
+                seedProcess(server, 'rapid-proc-1', wsId),
+                seedProcess(server, 'rapid-proc-2', wsId),
+                seedProcess(server, 'rapid-proc-3', wsId),
             ]);
 
             // Both tabs should not crash or disconnect
@@ -416,7 +417,7 @@ test.describe('Section 10: Workspace-Scoped Events Do Not Leak', () => {
             );
 
             // Seed a process for workspace A only
-            await seedProcess(server.url, 'ws-a-only-proc', 'ws-a-e2e');
+            await seedProcess(server, 'ws-a-only-proc', 'ws-a-e2e');
 
             // Wait for events to propagate
             await page1.waitForTimeout(2000);

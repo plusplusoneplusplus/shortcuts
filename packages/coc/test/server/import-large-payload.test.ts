@@ -102,11 +102,9 @@ describe('Import Large Payload — Section 4', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    /** Execute an import via HTTP, obtaining a fresh token first. */
+    /** Execute an import via HTTP. */
     async function sendImport(payload: object): Promise<{ status: number; body: any }> {
-        const tokenRes = await request(`${baseUrl}/api/admin/import-token`);
-        const { token } = JSON.parse(tokenRes.body);
-        const res = await request(`${baseUrl}/api/admin/import?confirm=${token}`, {
+        const res = await request(`${baseUrl}/api/admin/import`, {
             method: 'POST',
             body: JSON.stringify(payload),
             headers: { 'Content-Type': 'application/json' },
