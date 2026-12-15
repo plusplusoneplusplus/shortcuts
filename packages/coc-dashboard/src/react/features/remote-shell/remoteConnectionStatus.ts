@@ -66,6 +66,9 @@ let servers = new Map<string, RemoteServerConnectionEntry>();
 const sockets = new Map<string, RemoteSocketState>();
 /** Whether the last read of a server's data got an answer. Absent until a read ran. */
 const reachability = new Map<string, boolean>();
+/** When each server last answered a data read (ms since epoch). */
+const lastAnswered = new Map<string, number>();
+const RECENT_ANSWER_MS = 60_000;
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -111,6 +114,16 @@ export function setRemoteReachability(serverId: string, reachable: boolean): voi
     if (reachability.get(serverId) === reachable) return;
     reachability.set(serverId, reachable);
     emit();
+}
+
+export function markRemoteAnswered(serverId: string): void {
+    lastAnswered.set(serverId, Date.now());
+}
+
+/** True when a read from this server was answered within the last minute. */
+export function remoteAnsweredRecently(serverId: string): boolean {
+    const at = lastAnswered.get(serverId);
+    return at !== undefined && Date.now() - at < RECENT_ANSWER_MS;
 }
 
 export function getRemoteReachability(serverId: string): boolean | undefined {
@@ -178,5 +191,6 @@ export function resetRemoteConnectionStoreForTests(): void {
     servers = new Map();
     sockets.clear();
     reachability.clear();
+    lastAnswered.clear();
     emit();
 }

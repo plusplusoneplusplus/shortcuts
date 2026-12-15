@@ -29,7 +29,7 @@ import {
     listQueueRepos,
     listWorkspacesWithPlanCounts,
 } from '../repos/repositoryService';
-import { aggregateRemoteWorkspaces, isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
+import { aggregateRemoteWorkspaces, isRemoteWorkspace, probeRemoteServer } from '../repos/remoteWorkspaceAggregation';
 import {
     clearPersistedRemoteSelection,
     loadPersistedRemoteSelection,
@@ -70,7 +70,7 @@ type GitInfoBatchTrigger = 'initial-topology-load' | 'topology-change' | 'reconn
 // ── Context shape ──────────────────────────────────────────────────────
 
 const REMOTE_RETRY_FIRST_MS = 5_000;
-const REMOTE_RETRY_MAX_MS = 15_000;
+const REMOTE_RETRY_MAX_MS = 60_000;
 
 export interface ReposContextValue {
     repos: RepoData[];
@@ -137,8 +137,9 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     const [remoteWarnings, setRemoteWarnings] = useState<string[]>([]);
     const [remoteGroupWorkspaces, setRemoteGroupWorkspaces] = useState<RemoteWorkspaceInfo[]>([]);
     const [remoteFailures, setRemoteFailures] = useState<RemoteSourceFailure[]>([]);
-    // A remote server is not answering (offline, or its project list read got no reply).
-    const [remoteDown, setRemoteDown] = useState(false);
+    // Servers the registry calls online that did not answer the project list read. A server the registry
+    // already calls offline is not here: its status change starts the reload.
+    const [silentServers, setSilentServers] = useState<Array<{ serverId: string; baseUrl: string }>>([]);
     const [targetServerSources, setTargetServerSources] = useState<AggregatedRemoteWorkspaces['sources']>([]);
     const [pageOriginIdentity, setPageOriginIdentity] = useState<string>();
     const [pageOriginObservation, setPageOriginObservation] = useState(0);
@@ -357,7 +358,10 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             setTargetServerSources(remoteAggregate.sources);
             setRemoteGroupWorkspaces(remoteAggregate.groupWorkspaces ?? []);
             setRemoteFailures(remoteAggregate.failures ?? []);
-            setRemoteDown(remoteAggregate.sources.some(source => !source.online) || (remoteAggregate.failures ?? []).some(failure => failure.unreachable));
+            setSilentServers(previous => {
+                const next = (remoteAggregate.failures ?? []).filter(failure => failure.unreachable).map(({ serverId, baseUrl }) => ({ serverId, baseUrl }));
+                return previous.length === next.length && previous.every((entry, i) => entry.serverId === next[i].serverId && entry.baseUrl === next[i].baseUrl) ? previous : next;
+            });
             const workspaces = workspaceRows?.workspaces;
             const planCounts = workspaceRows?.planCounts ?? {};
             if (!Array.isArray(workspaces)) {
@@ -615,24 +619,33 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         }, [fetchRepos]),
     });
 
-    // While a remote server is down, try again with a growing wait (5 s up to 15 s), so a server that comes
-    // back shows up within seconds without a reload. The registry's own change signal usually beats this.
+    // A server the registry calls online but that did not answer: ask it with one small request, waiting
+    // 5 s up to 60 s between asks and not while the page is hidden. Reload everything once it answers.
+    const silentKey = silentServers.map(entry => `${entry.serverId}@${entry.baseUrl}`).join('|');
     useEffect(() => {
-        if (!remoteDown) {return undefined;}
+        if (!silentKey) {return undefined;}
+        const targets = silentServers;
         let cancelled = false;
         let wait = REMOTE_RETRY_FIRST_MS;
         let timer: ReturnType<typeof setTimeout>;
         const schedule = () => {
             timer = setTimeout(async () => {
-                if (!backgroundRefreshPaused()) {await fetchRepos('reconnect');}
                 if (cancelled) {return;}
+                if (backgroundRefreshPaused()) {schedule(); return;}
+                const answers = await Promise.all(targets.map(target => probeRemoteServer(target.baseUrl)));
+                if (cancelled) {return;}
+                if (answers.some(Boolean)) {
+                    await fetchRepos('reconnect');
+                    if (cancelled) {return;}
+                }
                 wait = Math.min(wait * 2, REMOTE_RETRY_MAX_MS);
                 schedule();
             }, wait);
         };
         schedule();
         return () => { cancelled = true; clearTimeout(timer); };
-    }, [remoteDown, fetchRepos]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [silentKey, fetchRepos]);
 
     useEffect(() => {
         fetchRepos('initial-topology-load');

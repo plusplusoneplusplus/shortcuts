@@ -94,7 +94,7 @@ import {
     remoteQueueStatusFromRepo,
     tagRemoteWorkspaces,
 } from '../../../src/react/repos/remoteWorkspaceAggregation';
-import { getRemoteReachability } from '../../../src/react/features/remote-shell/remoteConnectionStatus';
+import { getRemoteReachability, markRemoteAnswered, resetRemoteConnectionStoreForTests, setRemoteSocketState } from '../../../src/react/features/remote-shell/remoteConnectionStatus';
 import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     _resetRemoteWorkspaceCache,
@@ -735,6 +735,7 @@ describe('aggregateRemoteWorkspaces — online server read failures', () => {
     });
 
     it('says "Can\'t reach" instead of the raw browser error when the server does not answer', async () => {
+        resetRemoteConnectionStoreForTests();
         for (const error of [
             new TypeError('Failed to fetch'),
             new TypeError('NetworkError when attempting to fetch resource.'),
@@ -749,6 +750,38 @@ describe('aggregateRemoteWorkspaces — online server read failures', () => {
                 outdated: false, unreachable: true, message: "Can't reach ubuntu-arm",
             });
         }
+    });
+
+    describe('a timeout from a server that is alive', () => {
+        const timeout = () => Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+
+        it('is offline when there is no live stream and no recent answer', async () => {
+            resetRemoteConnectionStoreForTests();
+            failWith(timeout());
+            expect((await aggregateRemoteWorkspaces()).failures[0]).toMatchObject({ unreachable: true, message: "Can't reach ubuntu-arm" });
+            expect(getRemoteReachability('srv-1')).toBe(false);
+        });
+
+        it('is slow, not offline, while the live stream is open', async () => {
+            resetRemoteConnectionStoreForTests();
+            saveRemoteWorkspaceCacheEntry('srv-1', { baseUrl: url, workspaces: [ws('w-cached')] });
+            setRemoteSocketState(url, 'open');
+            failWith(timeout());
+            const result = await aggregateRemoteWorkspaces();
+            expect(result.failures[0]).toMatchObject({ slow: true, message: 'ubuntu-arm is slow to answer' });
+            expect(result.failures[0].unreachable).toBeFalsy();
+            expect(getRemoteReachability('srv-1')).toBe(true);
+            expect(result.workspaces[0].remote).toMatchObject({ offline: false, connection: 'online' });
+        });
+
+        it('is slow when another read was answered a moment ago, and a refused connection is still offline', async () => {
+            resetRemoteConnectionStoreForTests();
+            markRemoteAnswered('srv-1');
+            failWith(new ConnectError('slow', Code.DeadlineExceeded));
+            expect((await aggregateRemoteWorkspaces()).failures[0]).toMatchObject({ slow: true });
+            failWith(new TypeError('Failed to fetch'));
+            expect((await aggregateRemoteWorkspaces()).failures[0]).toMatchObject({ unreachable: true });
+        });
     });
 
     it('does not call a server unreachable when it answered with an error', async () => {
@@ -766,6 +799,7 @@ describe('aggregateRemoteWorkspaces — online server read failures', () => {
     });
 
     it('records whether the server answered, for the status dot', async () => {
+        resetRemoteConnectionStoreForTests();
         failWith(new TypeError('Failed to fetch'));
         await aggregateRemoteWorkspaces();
         expect(getRemoteReachability('srv-1')).toBe(false);

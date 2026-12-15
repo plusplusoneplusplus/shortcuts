@@ -27,7 +27,7 @@ import { type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeSta
 import { getSpaCocClient } from '../api/cocClient';
 import { registerCloneBaseUrls } from './cloneRegistry';
 import { NETWORK_ERROR_TEXT } from '../features/remote-shell/networkError';
-import { setRemoteReachability } from '../features/remote-shell/remoteConnectionStatus';
+import { getRemoteSocketState, markRemoteAnswered, remoteAnsweredRecently, setRemoteReachability } from '../features/remote-shell/remoteConnectionStatus';
 import {
     loadRemoteWorkspaceCache,
     saveRemoteWorkspaceCacheEntry,
@@ -131,6 +131,8 @@ export interface RemoteSourceFailure {
     outdated: boolean;
     /** True when the server did not answer at all (tunnel down, restarting, timed out). */
     unreachable?: boolean;
+    /** True when the read timed out but the server is known to be alive (live stream or a recent answer): slow, not offline. */
+    slow?: boolean;
 }
 
 /** Shown when an online server answers that it lacks the RPC or route we call. */
@@ -141,10 +143,17 @@ export const OUTDATED_SERVER_MESSAGE = 'This server runs an older CoC version. U
  * missing RPC (Connect `unimplemented`, which a 404 also maps to) or a 404
  * route means "older server"; anything else shows the error itself.
  */
-export function describeRemoteLoadError(error: unknown, serverLabel?: string): { message: string; outdated: boolean; unreachable?: boolean } {
+export function describeRemoteLoadError(
+    error: unknown,
+    serverLabel?: string,
+    options: { alive?: boolean } = {},
+): { message: string; outdated: boolean; unreachable?: boolean; slow?: boolean } {
     const status = (error as { status?: unknown } | null)?.status;
     const outdated = error instanceof ConnectError ? error.code === Code.Unimplemented : status === 404;
     if (outdated) {return { message: OUTDATED_SERVER_MESSAGE, outdated };}
+    if (options.alive && isTimeoutError(error)) {
+        return { message: `${serverLabel ?? 'This server'} is slow to answer`, outdated, slow: true };
+    }
     if (isUnreachableError(error)) {
         return { message: serverLabel ? `Can't reach ${serverLabel}` : "Can't reach this server", outdated, unreachable: true };
     }
@@ -152,6 +161,11 @@ export function describeRemoteLoadError(error: unknown, serverLabel?: string): {
     return { message: raw.trim() || 'Could not load projects', outdated };
 }
 
+/** A read that ran out of time, as opposed to one that was refused or dropped. */
+export function isTimeoutError(error: unknown): boolean {
+    if (error instanceof ConnectError) {return error.code === Code.DeadlineExceeded;}
+    return error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
+}
 
 /** True when the request never got an answer from the server (as opposed to an error the server sent). */
 export function isUnreachableError(error: unknown): boolean {
@@ -326,6 +340,7 @@ export function splitRemoteWorkspaces(workspaces: WorkspaceInfo[]): {
 function offlineSourceFromCache(
     server: RemoteServer,
     cache: ReturnType<typeof loadRemoteWorkspaceCache>,
+    asOffline = true,
 ): RemoteWorkspaceSource | null {
     const cached = cache[server.id];
     if (!cached || cached.workspaces.length === 0
@@ -348,8 +363,8 @@ function offlineSourceFromCache(
         serverLabel: server.label || server.id,
         baseUrl,
         online: false,
-        workspaces: tagRemoteWorkspaces(cachedServer, baseUrl, repos, true, { connection }),
-        groupWorkspaces: tagRemoteWorkspaces(cachedServer, baseUrl, groups, true, { connection }),
+        workspaces: tagRemoteWorkspaces(cachedServer, baseUrl, repos, asOffline, { connection }),
+        groupWorkspaces: tagRemoteWorkspaces(cachedServer, baseUrl, groups, asOffline, { connection }),
         gitInfo: {},
     };
 }
@@ -370,6 +385,7 @@ async function loadOnlineSource(
     try {
         const remoteClient = new CocClient({ baseUrl, fetch, timeoutMs: 15_000 });
         const rawWorkspaces = await listWorkspaceRows(remoteClient);
+        markRemoteAnswered(server.id);
         // Repo-group virtual workspaces are kept aside: they get no git-info,
         // no queue row, but they DO get tagged + cached
         // so the picker can list and route them. (AC-02)
@@ -410,9 +426,11 @@ async function loadOnlineSource(
             },
         };
     } catch (error) {
-        const described = describeRemoteLoadError(error, serverLabel);
+        // A slow answer from a server with a live stream, or one that answered lately, is not an outage.
+        const alive = getRemoteSocketState(baseUrl) === 'open' || remoteAnsweredRecently(server.id);
+        const described = describeRemoteLoadError(error, serverLabel, { alive });
         // A server that does not answer shows its last known projects as offline.
-        const offline = offlineSourceFromCache(described.unreachable ? { ...server, status: 'offline' } : server, cache);
+        const offline = offlineSourceFromCache(described.unreachable ? { ...server, status: 'offline' } : server, cache, !described.slow);
         const reason = error instanceof Error ? error.message : 'failed to load remote workspaces';
         // The server is online, so its section must stay visible and say why it is empty or stale.
         const failure: RemoteSourceFailure = { serverId: server.id, serverLabel, baseUrl, ...described };
@@ -420,6 +438,16 @@ async function loadOnlineSource(
             return { source: offline, warning: `${serverLabel}: ${reason} (showing cached)`, failure };
         }
         return { warning: `${serverLabel}: ${reason}`, failure };
+    }
+}
+
+/** One small request to a server that did not answer; true once it does. Used to decide when to reload everything. */
+export async function probeRemoteServer(baseUrl: string): Promise<boolean> {
+    try {
+        const response = await fetch(`${baseUrl.replace(/\/+$/, '')}/api/health`, { signal: AbortSignal.timeout(5_000), cache: 'no-store' });
+        return response.ok;
+    } catch {
+        return false;
     }
 }
 
