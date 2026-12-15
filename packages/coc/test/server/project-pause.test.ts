@@ -1,0 +1,115 @@
+/**
+ * Project pause: Pause holds the queues of the project and its local sandbox
+ * threads and stops running turns; Resume releases them and tells each
+ * stopped chat to continue; Restart stops the project chat and closes its
+ * warm process.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
+import { createRepoGroup, readRepoGroup, setRepoGroupPaused } from '../../src/server/workspaces/repo-group-workspace';
+import { createProjectPauseOps, PROJECT_RESUME_MESSAGE, type ProjectPauseDeps } from '../../src/server/workspaces/project-pause';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+
+describe('project pause', () => {
+    let tmpDir: string;
+    let store: SqliteProcessStore;
+    let groupId: string;
+
+    beforeEach(async () => {
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-project-pause-'));
+        store = new SqliteProcessStore({ dbPath: ':memory:' });
+        const rootPath = path.join(tmpDir, 'checkouts', 'a');
+        fs.mkdirSync(rootPath, { recursive: true });
+        await store.registerWorkspace({ id: 'ws-v2-aaa', name: 'A', rootPath });
+        groupId = (await createRepoGroup(tmpDir, store, { name: 'Proj', members: ['ws-v2-aaa'] })).id;
+    });
+
+    afterEach(() => {
+        store.close?.();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    function fakeDeps(running: Record<string, Array<{ id: string; status: string }>>): ProjectPauseDeps & { calls: string[] } {
+        const calls: string[] = [];
+        return {
+            calls,
+            dataDir: tmpDir,
+            store: {
+                getProcessSummaries: async filter => ({
+                    entries: (running[filter?.workspaceId as string] ?? []).map(e => ({ ...e, workspaceId: filter?.workspaceId, type: 'chat', startTime: '' })) as never,
+                    total: 0,
+                }),
+            },
+            pauseQueue: async id => { calls.push(`pause ${id}`); },
+            resumeQueue: async id => { calls.push(`resume ${id}`); },
+            cancelChat: async id => { calls.push(`cancel ${id}`); },
+            sendMessage: async (id, content) => { calls.push(`send ${id} ${content === PROJECT_RESUME_MESSAGE ? 'continue' : content}`); },
+            localThreads: async () => [{ workspaceId: 'sandbox-1' }],
+            closeWarm: async id => { calls.push(`warm ${id}`); },
+            now: () => new Date('2026-12-15T07:00:00Z'),
+        };
+    }
+
+    it('pauses every queue before stopping running chats, and records them', async () => {
+        const deps = fakeDeps({
+            [groupId]: [{ id: 'orch', status: 'running' }, { id: 'done', status: 'completed' }],
+            'sandbox-1': [{ id: 'thread', status: 'running' }],
+        });
+        await createProjectPauseOps(deps).pause(groupId);
+        expect(deps.calls).toEqual([`pause ${groupId}`, 'pause sandbox-1', 'cancel orch', 'cancel thread']);
+        const file = readRepoGroup(tmpDir, groupId);
+        expect(file?.pausedAt).toBe('2026-12-15T07:00:00.000Z');
+        expect(file?.pausedChats).toEqual(['orch', 'thread']);
+    });
+
+    it('resumes the queues and sends each stopped chat a continue message, once', async () => {
+        const deps = fakeDeps({ [groupId]: [{ id: 'orch', status: 'running' }] });
+        const ops = createProjectPauseOps(deps);
+        await ops.pause(groupId);
+        deps.calls.length = 0;
+        await ops.resume(groupId);
+        expect(deps.calls).toEqual([`resume ${groupId}`, 'resume sandbox-1', 'send orch continue']);
+        expect(readRepoGroup(tmpDir, groupId)?.pausedAt).toBeUndefined();
+        expect(readRepoGroup(tmpDir, groupId)?.pausedChats).toBeUndefined();
+        deps.calls.length = 0;
+        await ops.resume(groupId);
+        expect(deps.calls).not.toContain('send orch continue');
+    });
+
+    it('keeps the first pause time and merges stopped chats on a second pause', async () => {
+        await setRepoGroupPaused(tmpDir, groupId, { pausedAt: '2026-12-15T06:00:00.000Z', pausedChats: ['a'] });
+        await setRepoGroupPaused(tmpDir, groupId, { pausedAt: '2026-12-15T06:30:00.000Z', pausedChats: ['a', 'b'] });
+        expect(readRepoGroup(tmpDir, groupId)).toMatchObject({ pausedAt: '2026-12-15T06:00:00.000Z', pausedChats: ['a', 'b'] });
+    });
+
+    it('still pauses when one chat cannot be stopped', async () => {
+        const deps = fakeDeps({ [groupId]: [{ id: 'a', status: 'running' }, { id: 'b', status: 'running' }] });
+        deps.cancelChat = vi.fn(async (id: string) => { if (id === 'a') throw new Error('gone'); });
+        await createProjectPauseOps(deps).pause(groupId);
+        expect(readRepoGroup(tmpDir, groupId)?.pausedChats).toEqual(['b']);
+    });
+
+    it('re-applies queue pauses only for paused projects', async () => {
+        const deps = fakeDeps({});
+        const ops = createProjectPauseOps(deps);
+        await ops.reapply([groupId]);
+        expect(deps.calls).toEqual([]);
+        await setRepoGroupPaused(tmpDir, groupId, { pausedAt: '2026-12-15T06:00:00.000Z', pausedChats: [] });
+        await ops.reapply([groupId]);
+        expect(deps.calls).toEqual([`pause ${groupId}`, 'pause sandbox-1']);
+    });
+
+    it('restart stops a running project chat and closes its warm process', async () => {
+        const file = readRepoGroup(tmpDir, groupId)!;
+        fs.writeFileSync(path.join(tmpDir, 'repos', groupId, 'group.json'), JSON.stringify({ ...file, orchestratorProcessId: 'orch' }));
+        const deps = fakeDeps({ [groupId]: [{ id: 'orch', status: 'running' }] });
+        await createProjectPauseOps(deps).restartProjectChat(groupId);
+        expect(deps.calls).toEqual(['cancel orch', 'warm orch']);
+    });
+
+    it('restart refuses a project whose chat has not started', async () => {
+        await expect(createProjectPauseOps(fakeDeps({})).restartProjectChat(groupId)).rejects.toThrow('has not started');
+    });
+});

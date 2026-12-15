@@ -75,6 +75,8 @@ export interface ProjectThreadRow {
 export interface ProjectThreadMarks {
     adoptedAt?: string;
     threadMarks?: Record<string, { resolved: boolean; at: string }>;
+    /** Chats a project pause stopped mid-turn: listed as paused, not as resolved. */
+    pausedChats?: string[];
 }
 
 export interface ProjectThreadsDeps {
@@ -180,6 +182,8 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
     const marks = deps.readMarks?.() ?? {};
     const rows: ProjectThreadRow[] = [];
     const chats = (await projectChats(deps)).filter(entry => entry.id !== deps.orchestratorProcessId);
+    const paused = new Set(marks.pausedChats ?? []);
+    const isPaused = (processId: string | undefined, status: string | undefined) => !!processId && status === 'cancelled' && paused.has(processId);
     const titles = new Map(chats.map(entry => [entry.id, chatTitle(entry)]));
     for (const entry of chats) {
         const parent = entry.parentProcessId;
@@ -192,15 +196,18 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             processId: entry.id,
             ...(startedBy ? { startedBy } : {}),
             where: 'project folder',
-            status: (entry.status === 'running' || entry.status === 'cancelling') && (entry.pendingAskUserCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
-            resolved: isResolvedThread({ status: entry.status, activityAt, mark: entry.resolution ?? marks.threadMarks?.[entry.id] }, marks.adoptedAt),
+            status: isPaused(entry.id, entry.status) ? 'paused (continues when the project resumes)'
+                : (entry.status === 'running' || entry.status === 'cancelling') && (entry.pendingAskUserCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
+            resolved: !isPaused(entry.id, entry.status) && isResolvedThread({ status: entry.status, activityAt, mark: entry.resolution ?? marks.threadMarks?.[entry.id] }, marks.adoptedAt),
         });
     }
     for (const link of await deps.threads.list(deps.projectId)) {
         // Nothing runs in a closed or deleted sandbox: a started thread there with no listed chat is finished.
         const closed = link.state === 'started' && !link.chatStatus && (link.sandboxStatus === 'parked' || link.sandboxStatus === 'removed');
         const chatStatus = link.chatStatus ?? (closed ? 'completed' : link.state);
-        const status = (chatStatus === 'running' || chatStatus === 'cancelling') && link.pendingAskUserCount ? 'waiting for the user' : chatStatus;
+        const linkPaused = isPaused(link.processId, chatStatus);
+        const status = linkPaused ? 'paused (continues when the project resumes)'
+            : (chatStatus === 'running' || chatStatus === 'cancelling') && link.pendingAskUserCount ? 'waiting for the user' : chatStatus;
         // The thread's own mark (its chat's, or its sandbox's removal) and the project's: the later one wins.
         const mark = latestMark(link.resolvedAt ? { resolved: true, at: link.resolvedAt } : undefined, marks.threadMarks?.[`sandbox:${link.id}`]);
         rows.push({
@@ -210,7 +217,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             ...(link.parentProcessId === deps.orchestratorProcessId ? { startedBy: 'the orchestrator' } : {}),
             where: 'sandbox',
             status,
-            resolved: isResolvedThread({ status: chatStatus, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
+            resolved: !linkPaused && isResolvedThread({ status: chatStatus, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
             ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
             ...(link.error && !link.chatStatus ? { error: link.error } : {}),
             ...(link.report ? { report: link.report } : {}),

@@ -84,6 +84,13 @@ export interface RepoGroupFile {
     /** Per-project override of `chat.usageLimitAutoRetry`; absent = follow the global setting. */
     usageLimitAutoRetry?: boolean;
     /**
+     * When the project was paused (ISO time); absent = running. While paused
+     * its chats' queues hold every new turn; see `project-pause.ts`.
+     */
+    pausedAt?: string;
+    /** Chats whose turn the pause stopped mid-run; Resume tells each to continue. */
+    pausedChats?: string[];
+    /**
      * True keeps member repos' chats in their repos. Absent: chats of a repo
      * that is in this project only belong to the project (see
      * `project-chat-ownership.ts`), and turning this on moves them back.
@@ -431,6 +438,8 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(file.pinnedFiles?.length ? { pinnedFiles: file.pinnedFiles } : {}),
         ...(file.models ? { models: file.models } : {}),
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
+        ...(file.pausedAt ? { pausedAt: file.pausedAt } : {}),
+        ...(file.pausedAt && file.pausedChats?.length ? { pausedChats: file.pausedChats } : {}),
         ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
         ...(file.environmentId ? { environmentId: file.environmentId } : {}),
         ...(remoteRepos ? { remoteRepos } : {}),
@@ -640,6 +649,11 @@ export function readRepoGroup(
         const rawRemoteRepos = (parsed as { remoteRepos?: unknown }).remoteRepos;
         const remoteRepos = parseRemoteRepos(rawRemoteRepos, members);
         const repoPins = parseRepoPins((parsed as { repoPins?: unknown }).repoPins);
+        const pausedAt = parseArchivedAt((parsed as { pausedAt?: unknown }).pausedAt);
+        const rawPausedChats = (parsed as { pausedChats?: unknown }).pausedChats;
+        const pausedChats = pausedAt && Array.isArray(rawPausedChats)
+            ? rawPausedChats.filter((id): id is string => typeof id === 'string' && id.length > 0)
+            : [];
         scrubRepoUrlCredentials(filePath, parsed, rawRemoteRepos);
         return {
             name: parsed.name,
@@ -659,6 +673,8 @@ export function readRepoGroup(
             ...(pinnedFiles ? { pinnedFiles } : {}),
             ...(models ? { models } : {}),
             ...(typeof parsed.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: parsed.usageLimitAutoRetry } : {}),
+            ...(pausedAt ? { pausedAt } : {}),
+            ...(pausedChats.length ? { pausedChats } : {}),
             ...(parsed.memberChatsInRepos === true ? { memberChatsInRepos: true } : {}),
             ...(isEnvironmentId(parsed.environmentId) ? { environmentId: parsed.environmentId } : {}),
             ...(remoteRepos ? { remoteRepos } : {}),
@@ -1072,5 +1088,30 @@ export async function clearDueThreadReminders(dataDir: string, groupId: string, 
         }
         if (due.length > 0) writeGroupFile(dataDir, groupId, { ...current, threadMarks });
         return due;
+    });
+}
+
+/**
+ * Pause or resume a project: `pausedAt` set pauses it (keeping the first
+ * pause time) and records `pausedChats`; null resumes it and clears both.
+ * Returns the group's state before the change, or `undefined` when the group
+ * does not exist.
+ */
+export async function setRepoGroupPaused(
+    dataDir: string,
+    groupId: string,
+    input: { pausedAt: string; pausedChats: string[] } | null,
+): Promise<Pick<RepoGroupFile, 'pausedAt' | 'pausedChats'> | undefined> {
+    return withRepoGroupMutation(dataDir, async () => {
+        const current = readRepoGroup(dataDir, groupId);
+        if (!current) return undefined;
+        const before = { ...(current.pausedAt ? { pausedAt: current.pausedAt } : {}), ...(current.pausedChats ? { pausedChats: current.pausedChats } : {}) };
+        if (input) {
+            const pausedChats = [...new Set([...(current.pausedChats ?? []), ...input.pausedChats])];
+            writeGroupFile(dataDir, groupId, { ...current, pausedAt: current.pausedAt ?? input.pausedAt, pausedChats });
+        } else if (current.pausedAt) {
+            writeGroupFile(dataDir, groupId, { ...current, pausedAt: undefined, pausedChats: undefined });
+        }
+        return before;
     });
 }

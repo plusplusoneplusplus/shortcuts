@@ -107,6 +107,23 @@ export async function setProjectPinned(projectId: string, pinned: boolean, baseU
     await projectRpc(baseUrl).updateProject({ project: { id: projectId, pinned }, updateMask: { paths: ['pinned'] } });
 }
 
+/**
+ * Pause or resume a project. Pausing stops every running turn in the project
+ * chat and its local threads and holds new ones; resuming lets them run and
+ * tells each stopped chat to continue.
+ */
+export async function setProjectPaused(projectId: string, paused: boolean, baseUrl?: string): Promise<void> {
+    await projectRpc(baseUrl).updateProject({
+        project: { id: projectId, ...(paused ? { pausedAt: { seconds: BigInt(Math.floor(Date.now() / 1000)), nanos: 0 } } : {}) },
+        updateMask: { paths: ['paused_at'] },
+    });
+}
+
+/** Stop the project chat's turn and close its provider process; its next turn starts a new one on the same session. */
+export async function restartProjectChat(projectId: string, baseUrl?: string): Promise<void> {
+    await projectRpc(baseUrl).restartProjectChat({ projectId });
+}
+
 /** Save a section's new project order on its server (the given projects take the places they hold). */
 export async function reorderProjects(projectIds: string[], baseUrl?: string): Promise<void> {
     await projectRpc(baseUrl).reorderProjects({ projectIds });

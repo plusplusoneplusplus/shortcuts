@@ -38,12 +38,24 @@ export function projectMenuItems(project: Pick<ShellProject, 'archived'>, pinned
 }
 
 /** `header`: an always-visible button beside a project's name (the orchestrator header) instead of a hover button on a sidebar row. */
-export function ProjectMenuButton({ project, pinned, onAction, placement = 'row' }: { project: ShellProject; pinned: boolean; onAction: (action: ProjectMenuAction) => void; placement?: 'row' | 'header' }) {
-    const items = projectMenuItems(project, pinned);
+/** Items a caller adds after Settings (the orchestrator header's Pause / Resume and Restart). */
+export interface ProjectMenuExtra {
+    items: Array<{ id: string; label: string; key: string; separatorBefore?: boolean }>;
+    onSelect: (id: string) => void;
+}
+
+export function ProjectMenuButton({ project, pinned, onAction, placement = 'row', extra }: { project: ShellProject; pinned: boolean; onAction: (action: ProjectMenuAction) => void; placement?: 'row' | 'header'; extra?: ProjectMenuExtra }) {
+    const items: Array<{ id: string; label: string; key: string; danger?: boolean; separatorBefore?: boolean }> =
+        projectMenuItems(project, pinned).map(item => ({ id: item.action, label: item.label, key: item.key, danger: item.danger, separatorBefore: item.separatorBefore }));
+    const extraIds = new Set(extra?.items.map(item => item.id));
+    if (extra?.items.length) {
+        const at = items.findIndex(item => item.id === 'settings') + 1;
+        items.splice(at > 0 ? at : items.length, 0, ...extra.items);
+    }
     return (
         <RowMenuButton
-            items={items.map(item => ({ id: item.action, label: item.label, key: item.key, danger: item.danger, separatorBefore: item.separatorBefore }))}
-            onSelect={id => onAction(id as ProjectMenuAction)}
+            items={items}
+            onSelect={id => (extraIds.has(id) ? extra?.onSelect(id) : onAction(id as ProjectMenuAction))}
             name={project.name}
             placement={placement}
             buttonTestId={placement === 'header' ? 'projects-header-menu-btn' : 'projects-project-menu-btn'}

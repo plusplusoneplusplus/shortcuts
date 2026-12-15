@@ -74,6 +74,10 @@ export interface RepoGroupDetails {
     memberChatsInRepos?: boolean;
     /** Saved environment (Settings > Sandboxes > Environments) every chat here uses. */
     environmentId?: string;
+    /** When the project was paused; absent = running. */
+    pausedAt?: string;
+    /** Chats the pause stopped mid-turn; they continue on Resume. */
+    pausedChatIds?: string[];
 }
 
 /** Longest project instructions, mirrored from the server. */
