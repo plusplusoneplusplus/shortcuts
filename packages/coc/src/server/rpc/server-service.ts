@@ -1,5 +1,5 @@
 import * as fs from 'fs';
-import { createDelegationMethods } from './delegation-rpc';
+import { createDelegationMethods, delegationCapabilities } from './delegation-rpc';
 import type { RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import * as path from 'path';
 import { create, fromJson, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
@@ -9,7 +9,7 @@ import type { AdminDataOps } from '../admin/admin-data-ops';
 import { readDataStats } from './admin-service';
 import {
     API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods, TerminalSchema, VoiceSchema, type Terminal, type Voice,
-    type DistributionSchema, type GetTokenUsageResponseSchema, type GetTurnPerformanceResponseSchema, type TokenUsageSchema,
+    type DistributionSchema, type ListTokenUsageResponseSchema, type ListTurnPerformanceResponseSchema, type TokenUsageSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/forge';
 import { InvalidGroupByError, type StatsOps } from '../admin/stats-ops';
@@ -87,7 +87,7 @@ export function toTokenUsageMessage(u: ForgeTokenUsage): MessageInitShape<typeof
     };
 }
 
-export function toTokenUsageResponse(r: TokenUsageStatsResponse): MessageInitShape<typeof GetTokenUsageResponseSchema> {
+export function toTokenUsageResponse(r: TokenUsageStatsResponse): MessageInitShape<typeof ListTokenUsageResponseSchema> {
     return {
         days: r.entries.map(e => ({
             date: e.date,
@@ -105,7 +105,7 @@ const distributionOf = (d: ForgeDistribution): MessageInitShape<typeof Distribut
     mean: d.mean ?? undefined, min: d.min ?? undefined, max: d.max ?? undefined, n: d.n,
 });
 
-export function toTurnPerformanceResponse(r: TurnPerformanceStatsResponse): MessageInitShape<typeof GetTurnPerformanceResponseSchema> {
+export function toTurnPerformanceResponse(r: TurnPerformanceStatsResponse): MessageInitShape<typeof ListTurnPerformanceResponseSchema> {
     return {
         groups: r.groups.map(g => ({
             key: Object.fromEntries(Object.entries(g.key).map(([dim, value]) => [dim, fromJson(ValueSchema, value)])),
@@ -135,9 +135,10 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
         ...more,
         ...createDelegationMethods(deps.delegation),
         async getServer(req) {
-            const wantsStats = req.readMask?.paths.includes('data_stats') ?? false;
-            if (wantsStats && !deps.admin) {throw new ConnectError('data stats are not available on this server', Code.Unimplemented);}
-            const dataStats = wantsStats && deps.admin ? await readDataStats(deps.admin) : undefined;
+            const wants = (path: string) => req.readMask?.paths.includes(path) ?? false;
+            if (wants('data_stats') && !deps.admin) {throw new ConnectError('data stats are not available on this server', Code.Unimplemented);}
+            const dataStats = wants('data_stats') && deps.admin ? await readDataStats(deps.admin) : undefined;
+            const voice = wants('voice') ? await (async () => { const ops = voiceOps(); return toVoice(await ops.status(), ops.models()); })() : undefined;
             const chatCount = await deps.chatCount?.() ?? 0;
             const runtime = deps.runtime?.();
             return create(GetServerResponseSchema, {
@@ -158,14 +159,16 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     configRevision: BigInt(runtime?.revision ?? 0),
                     bindAddress: deps.bindAddress ?? '',
                     dataStats,
+                    delegation: delegationCapabilities(deps.delegation),
+                    voice,
                 }),
             });
         },
-        async getTokenUsage(req) {
+        async listTokenUsage(req) {
             if (!deps.stats) {throw new ConnectError('usage stats are not available on this server', Code.Unimplemented);}
             return toTokenUsageResponse(await deps.stats.tokenUsage({ days: req.days || undefined, timeZone: req.timeZone || undefined }));
         },
-        getTurnPerformance(req) {
+        listTurnPerformance(req) {
             if (!deps.stats) {throw new ConnectError('usage stats are not available on this server', Code.Unimplemented);}
             try {
                 return toTurnPerformanceResponse(deps.stats.turnPerformance({
@@ -190,11 +193,6 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
         async restartTerminal(req) {
             const { session, notice } = await terminalCall(() => terminalOps().restart(req.repoId, req.id));
             return { terminal: toTerminal(session), notice: notice ?? '' };
-        },
-
-        async getVoice() {
-            const ops = voiceOps();
-            return { voice: toVoice(await ops.status(), ops.models()) };
         },
 
         async installVoice(req) {

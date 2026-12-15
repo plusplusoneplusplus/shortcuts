@@ -78,7 +78,7 @@ describe('dictation sounds', () => {
 
     it('plays the start tone when recording begins and the stop tone when it ends', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-        vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/GetVoice') ? {} : { text: 'hi' }), { status: 200, headers: JSON_HEADERS })));
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/GetServer') ? {} : { text: 'hi' }), { status: 200, headers: JSON_HEADERS })));
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={() => {}} />);
         const btn = screen.getByTestId('t-voice-btn');
 
@@ -93,7 +93,7 @@ describe('dictation sounds', () => {
 
     it('treats audio right after the start tone as silence, so the tone is not taken for speech', async () => {
         applyRuntimeConfigPatch({ voiceDictationEnabled: true });
-        vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/GetVoice') ? {} : { text: 'x' }), { status: 200, headers: JSON_HEADERS })));
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/GetServer') ? {} : { text: 'x' }), { status: 200, headers: JSON_HEADERS })));
         render(<VoiceDictationButton testIdPrefix="t" onTranscript={() => {}} />);
         const btn = screen.getByTestId('t-voice-btn');
         await act(async () => { fireEvent.click(btn); });

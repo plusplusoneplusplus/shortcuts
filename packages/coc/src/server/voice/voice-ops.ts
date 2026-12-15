@@ -1,5 +1,5 @@
 /**
- * Voice dictation, served over ServerService (GetVoice, InstallVoice,
+ * Voice dictation, served over ServerService (Server.voice, InstallVoice,
  * DeleteVoiceModel, TranscribeVoice in rpc/server-service.ts): engine status,
  * the whisper.cpp model catalog with downloads, the one-click whisper.cpp
  * install (Windows zip, macOS brew) and transcription of WAV clips.

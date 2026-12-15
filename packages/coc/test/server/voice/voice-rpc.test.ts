@@ -94,7 +94,7 @@ describe('voice over ServerService', () => {
 
     it('reports status with an install hint when whisper.cpp is missing', async () => {
         const client = await start({ enabled: true, engine: 'whisper-cpp', model: 'tiny.en', whisperPath: path.join(os.tmpdir(), 'no-such-whisper') });
-        const { voice } = await client.getVoice({});
+        const voice = (await client.getServer({ readMask: { paths: ['voice'] } })).server?.voice;
         expect(voice).toMatchObject({ enabled: true, engine: 'whisper-cpp', ready: false, model: 'tiny.en', modelDownloaded: false });
         expect(voice?.problem).toMatch(/whisper\.cpp was not found/);
     });
@@ -102,14 +102,14 @@ describe('voice over ServerService', () => {
     it('lists models, downloads one in the background and deletes it', async () => {
         const fakeFetch = (async () => new Response(new Uint8Array([1, 2, 3]))) as unknown as typeof fetch;
         const client = await start({ enabled: true, model: 'large-v3-turbo', whisperPath: path.join(os.tmpdir(), 'no-such-whisper') }, undefined, fakeFetch);
-        const { voice } = await client.getVoice({});
+        const voice = (await client.getServer({ readMask: { paths: ['voice'] } })).server?.voice;
         expect(voice?.model).toBe('large-v3-turbo');
         expect(voice?.problem).toMatch(/whisper\.cpp was not found/);
         expect(voice?.models.find(m => m.id === 'large-v3-turbo')).toMatchObject({ downloaded: false, recommended: true });
 
         await client.installVoice({ model: 'tiny' });
         await vi.waitFor(async () => {
-            const now = (await client.getVoice({})).voice;
+            const now = (await client.getServer({ readMask: { paths: ['voice'] } })).server?.voice;
             expect(now?.models.find(m => m.id === 'tiny')).toMatchObject({ downloaded: true, sizeBytes: 3n });
         });
 
@@ -134,7 +134,7 @@ describe('voice over ServerService', () => {
         expect(await codeOf(client.installVoice({}))).toBe(Code.AlreadyExists);
         finish();
         await vi.waitFor(async () => {
-            expect((await client.getVoice({})).voice?.install?.status).toBe('done');
+            expect((await client.getServer({ readMask: { paths: ['voice'] } })).server?.voice?.install?.status).toBe('done');
         });
     });
 });
@@ -146,9 +146,9 @@ describe('voice over ServerService: live dictation', () => {
             const cli = path.join(bin, 'whisper-cli');
             fs.writeFileSync(cli, '');
             const client = await start({ enabled: true, whisperPath: cli });
-            expect((await client.getVoice({})).voice?.live).toBe(false);
+            expect((await client.getServer({ readMask: { paths: ['voice'] } })).server?.voice?.live).toBe(false);
             fs.writeFileSync(path.join(bin, 'whisper-server'), '');
-            expect((await client.getVoice({})).voice?.live).toBe(true);
+            expect((await client.getServer({ readMask: { paths: ['voice'] } })).server?.voice?.live).toBe(true);
         } finally {
             fs.rmSync(bin, { recursive: true, force: true });
         }
@@ -156,7 +156,7 @@ describe('voice over ServerService: live dictation', () => {
 
     it('never reports live support for Foundry Local', async () => {
         const client = await start({ enabled: false, engine: 'foundry-local' });
-        expect((await client.getVoice({})).voice?.live).toBe(false);
+        expect((await client.getServer({ readMask: { paths: ['voice'] } })).server?.voice?.live).toBe(false);
     });
 });
 

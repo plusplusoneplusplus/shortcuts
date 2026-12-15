@@ -33,7 +33,7 @@ describe.each(conformanceTargets())('ServerService ($name)', (factory) => {
 
     it('describes voice dictation and rejects unknown models', async () => {
         const client = t.client(ServerService);
-        const { voice } = await client.getVoice({});
+        const voice = (await client.getServer({ readMask: { paths: ['voice'] } })).server?.voice;
         expect(['whisper-cpp', 'foundry-local']).toContain(voice!.engine);
         expect(voice!.models.length).toBeGreaterThan(0);
         expect(await codeOf(client.installVoice({ model: 'no-such-model' }))).toBe(Code.InvalidArgument);

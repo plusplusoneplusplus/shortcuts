@@ -15,7 +15,7 @@ describe('mock voice on ServerService', () => {
     const codeOf = (work: Promise<unknown>) => work.then(() => undefined, (err: unknown) => ConnectError.from(err).code);
 
     it('reports a ready whisper.cpp engine with a model catalog', async () => {
-        const { voice } = await client.getVoice({});
+        const { voice } = (await client.getServer({ readMask: { paths: ['voice'] } })).server ?? {};
         expect(voice?.engine).toBe('whisper-cpp');
         expect(voice?.models.length).toBeGreaterThan(0);
         expect(voice?.models.find(m => m.id === voice.model)?.downloaded).toBe(true);
