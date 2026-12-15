@@ -270,7 +270,7 @@ describe('SQLite history isolation', () => {
             ALTER TABLE processes DROP COLUMN history_revision; PRAGMA user_version = 41;
         `);
         initializeDatabase(db);
-        expect(db.pragma('user_version', { simple: true })).toBe(46);
+        expect(db.pragma('user_version', { simple: true })).toBe(47);
         expect((await store.getProcessHistory('history'))!.page.historyRevision).toBe(0);
         expect((await store.getAllProcesses())[0]).not.toHaveProperty('historyRevision');
         expect((await store.getConversationTurns('history'))).toHaveLength(2);

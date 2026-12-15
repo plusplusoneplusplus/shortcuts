@@ -62,6 +62,7 @@ export function createCiChecksFetcher(options: CreateCiChecksFetcherOptions): Ci
         return {
             prStatus: snapshot.prStatus,
             prNumber: snapshot.prNumber,
+            ...(snapshot.prUrl ? { prUrl: snapshot.prUrl } : {}),
             ...(snapshot.headRef !== undefined ? { headRef: snapshot.headRef } : {}),
             ...(snapshot.headSha !== undefined ? { headSha: snapshot.headSha } : {}),
             ...(snapshot.baseSha !== undefined ? { baseSha: snapshot.baseSha } : {}),
