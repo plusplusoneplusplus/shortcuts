@@ -1470,6 +1470,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         dataDir,
         store,
         pullRequests: chatPullRequests,
+        projectChatId: projectId => readRepoGroup(dataDir, projectId)?.orchestratorProcessId,
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
             .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)
             .map(link => ({ workspaceId: link.workspaceId, linkId: link.id })),
