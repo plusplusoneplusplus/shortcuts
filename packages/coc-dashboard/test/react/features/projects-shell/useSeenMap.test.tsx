@@ -12,6 +12,7 @@ vi.mock('../../../../src/react/hooks/preferences/seenStateApi', async importOrig
     fetchSeenMap: (...args: unknown[]) => fetchSeenMap(...args),
 }));
 
+import { emitServerChange } from '../../../helpers/server-changes';
 import { useSeenMap } from '../../../../src/react/features/projects-shell/useSeenMap';
 
 function emit(detail: unknown) {
@@ -43,16 +44,14 @@ describe('useSeenMap', () => {
         expect(result.current).toEqual({ c2: 'new' });
     });
 
-    it('reloads when the server announces an update to a finished chat of its workspaces', async () => {
+    it('reloads when its server signals a chat change in its workspaces', async () => {
         fetchSeenMap.mockResolvedValue({ c1: 'old' });
         const { result } = renderHook(() => useSeenMap(['a'], 'http://remote'));
         await waitFor(() => expect(result.current).toEqual({ c1: 'old' }));
-        const update = (baseUrl: string, process: Record<string, unknown>) =>
-            window.dispatchEvent(new CustomEvent('coc-remote-ws-message', { detail: { baseUrl, message: { type: 'process-updated', process } } }));
         fetchSeenMap.mockResolvedValue({ c1: 'read on the phone' });
-        update('http://other', { id: 'c1', workspaceId: 'a', status: 'completed' });
-        update('http://remote', { id: 'c9', workspaceId: 'b', status: 'completed' });
-        update('http://remote', { id: 'c1', workspaceId: 'a', status: 'completed' });
+        emitServerChange('chats', ['a'], ['c1'], 'http://other');
+        emitServerChange('chats', ['b'], ['c9'], 'http://remote');
+        emitServerChange('chats', ['a'], ['c1'], 'http://remote');
         await waitFor(() => expect(result.current).toEqual({ c1: 'read on the phone' }));
         expect(fetchSeenMap).toHaveBeenCalledTimes(2);
     });

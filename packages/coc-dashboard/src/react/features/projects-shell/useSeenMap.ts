@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { fetchSeenMap, onFinishedChatUpdates, SEEN_STATE_CHANGED_EVENT, type SeenStateChange } from '../../hooks/preferences/seenStateApi';
+import { fetchSeenMap, onChatChanges, SEEN_STATE_CHANGED_EVENT, type SeenStateChange } from '../../hooks/preferences/seenStateApi';
 
 export function useSeenMap(workspaceIds: readonly string[], baseUrl: string | undefined, refreshKey: unknown = null): Record<string, string> | null {
     const [seen, setSeen] = useState<Record<string, string> | null>(null);
@@ -23,7 +23,7 @@ export function useSeenMap(workspaceIds: readonly string[], baseUrl: string | un
     }, [key, baseUrl, refreshKey, reloads]);
     useEffect(() => {
         if (!key) return;
-        return onFinishedChatUpdates(new Set(key.split('\n')), baseUrl, () => setReloads(n => n + 1));
+        return onChatChanges(new Set(key.split('\n')), baseUrl, () => setReloads(n => n + 1));
     }, [key, baseUrl]);
     useEffect(() => {
         if (!key) return;
