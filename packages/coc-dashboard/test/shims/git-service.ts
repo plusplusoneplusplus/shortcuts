@@ -46,6 +46,29 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
         return { operation: operation(job) };
     }
 
+    /**
+     * GetStatus(skip_branch, skip_changes) from the REST-era fakes: the Git tab's
+     * auto-pull poll reads `getAutoPullStatus`, everything else `getRepoState`
+     * (told apart by the caller, since both send the same request).
+     */
+    async function getStatusOn(git: Fake, req: { repoId: string }, fromAutoPull: boolean) {
+        const base = { branch: '', upstream: '', ahead: 0, behind: 0, dirty: false, operation: '', conflictPaths: [] as string[], changes: [], rootPath: '' };
+        if (fromAutoPull) {
+            const a = await (git.getAutoPullStatus as Fn)(req.repoId) as any;
+            return { ...base, autoPull: a ? { enabled: !!a.enabled, intervalMinutes: a.intervalMinutes ?? 0, nextRunAt: ts(a.nextRunAt), lastRunAt: ts(a.lastRunAt), outcome: a.outcome ?? '', message: a.message ?? '' } : undefined };
+        }
+        const r = await (git.getRepoState as Fn)(req.repoId) as any;
+        return { ...base, operation: r?.operation === 'none' ? '' : (r?.operation ?? ''), conflictPaths: r?.conflictFiles ?? [] };
+    }
+
+    const STATUS: Record<string, number> = { M: 1, A: 2, D: 3, R: 4, C: 5, '?': 6, U: 7 };
+    /** A REST-era commit (file-history rows carry path/status/oldPath) as a proto Commit. */
+    const commit = (c: any) => ({
+        sha: c.hash ?? '', shortSha: c.shortHash ?? String(c.hash ?? '').slice(0, 7), subject: c.subject ?? '', body: c.body ?? '',
+        author: c.author ?? '', authorEmail: c.authorEmail ?? '', committedAt: ts(c.date), parentShas: c.parentHashes ?? [], chatId: '',
+        ...(c.path ? { file: { path: c.path, oldPath: c.oldPath ?? '', status: STATUS[c.status] ?? 0, stage: 0, additions: 0, deletions: 0, binary: false } } : {}),
+    });
+
     /** GetCommit from the REST-era fakes: the commit chat binding becomes `commit.chatId`. */
     async function getCommitOn(git: Fake, req: { repoId: string; sha: string }) {
         let chatId = '';
@@ -130,6 +153,41 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
                                 return Promise.reject(new Error('client.git operation read is not faked in this test'));
                             }
                             return getOperationOn(git, req);
+                        };
+                    }
+                    if (prop === 'getStatus') {
+                        return (req: { repoId: string; skipBranch?: boolean; skipChanges?: boolean }) => {
+                            const fromAutoPull = /useGitAutoPullController/.test(new Error().stack ?? '');
+                            const fake = fromAutoPull ? git.getAutoPullStatus : git.getRepoState;
+                            if (req.skipBranch && req.skipChanges && typeof fake === 'function') {return getStatusOn(git, req, fromAutoPull);}
+                            const value = realApi().getStatus as Fn | undefined;
+                            return value ? value(req) : Promise.reject(new Error('gitService.getStatus is not faked in this test'));
+                        };
+                    }
+                    if (prop === 'listBranches' && typeof git.listBranches === 'function') {
+                        return async (req: { repoId: string; remote?: boolean; pageSize?: number; pageToken?: string; query?: string }) => {
+                            const offset = Number(req.pageToken || 0);
+                            const type = req.remote ? 'remote' : 'local';
+                            const r = await (git.listBranches as Fn)(req.repoId, { type, limit: req.pageSize, offset, search: req.query || undefined }) as any;
+                            const page = r?.[type] ?? { branches: [], hasMore: false, totalCount: 0 };
+                            const branches = (page.branches ?? []).map((b: any) => ({
+                                name: b.name, current: !!b.isCurrent, remote: !!b.isRemote, remoteName: b.remoteName ?? '',
+                                lastCommitSubject: b.lastCommitSubject ?? '', lastCommitAt: ts(b.lastCommitDate),
+                            }));
+                            return { branches, totalCount: page.totalCount ?? branches.length, nextPageToken: page.hasMore ? String(offset + branches.length) : '' };
+                        };
+                    }
+                    if (prop === 'listCommits' && (typeof git.listFileHistory === 'function' || typeof git.listCommits === 'function')) {
+                        return async (req: { repoId: string; path?: string; pageSize?: number; pageToken?: string; query?: string; refresh?: boolean }) => {
+                            const skip = Number(req.pageToken || 0);
+                            if (req.path) {
+                                const r = await (git.listFileHistory as Fn)(req.repoId, req.path, { limit: req.pageSize, skip }) as any;
+                                const commits = (r?.commits ?? []).map(commit);
+                                return { commits, unpushedCount: 0, upstream: '', nextPageToken: r?.hasMore ? String(skip + commits.length) : '' };
+                            }
+                            const r = await (git.listCommits as Fn)(req.repoId, { limit: req.pageSize, skip, ...(req.refresh ? { refresh: true } : {}), ...(req.query ? { search: req.query } : {}) }) as any;
+                            const commits = (r?.commits ?? []).map(commit);
+                            return { commits, unpushedCount: r?.unpushedCount ?? 0, upstream: r?.upstream ?? '', nextPageToken: commits.length >= (req.pageSize ?? 50) ? String(skip + commits.length) : '' };
                         };
                     }
                     if (prop === 'run') {

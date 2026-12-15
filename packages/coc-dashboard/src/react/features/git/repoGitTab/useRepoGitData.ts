@@ -30,6 +30,7 @@ import { branchRangeCacheEntry, commitsCacheEntry } from './gitDataCacheEntries'
 import { reconcileSelectionAfterRefresh, selectedCommitHashOf } from './selectionModel';
 import type { GitRepoStateInfo, RefreshSelectionOptions, RightPanelView } from './types';
 import { gitApi } from '../../../api/git';
+import { gitService } from '../gitService';
 
 /** Commits requested per page; also the "there may be more" threshold. */
 export { COMMIT_PAGE_SIZE } from '../commits/outgoingCommits';
@@ -166,8 +167,10 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
 
     const fetchRepoState = useCallback(() => {
         const request = ++repoStateRequestRef.current;
-        gitApi(cloneClient).getRepoState(workspaceId)
-            .then(data => { if (request === repoStateRequestRef.current) setRepoState(data); })
+        gitService(cloneClient).getStatus({ repoId: workspaceId, skipBranch: true, skipChanges: true })
+            .then(r => {
+                if (request === repoStateRequestRef.current) setRepoState({ operation: r.operation || 'none', conflictFiles: r.conflictPaths });
+            })
             .catch(() => { if (request === repoStateRequestRef.current) setRepoState(null); });
     }, [workspaceId, cloneClient]);
 
