@@ -14,9 +14,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../../../src/server/sandboxes/sandbox-routes';
+import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
+import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
+import { registerSandboxService } from '../../../src/server/rpc/sandbox-service';
 import { createRepoGroup, mutateRepoGroup, projectFilesRoot, readRepoGroup, updateRepoGroup, updateRepoGroupPinnedFiles } from '../../../src/server/workspaces/repo-group-workspace';
 import { RemoteChatAdmissionError } from '../../../src/server/servers/workspace-directory';
 import type { Route } from '../../../src/server/types';
@@ -91,11 +93,14 @@ describe('remote project chats', () => {
         registerSandboxRoutes(remoteRoutes, host);
         // The origin reads a finished thread's final reply through the host's own process route.
         registerApiProcessRoutes({ routes: remoteRoutes, store: hostStore } as never);
-        remote = await listen(remoteRoutes, createMcpRequestHandler({
+        const mcp = createMcpRequestHandler({
             isEnabled: () => true,
             getClient: () => ({}) as never,
             startSandboxThread: request => host.create(request),
-        }));
+        });
+        // The origin reaches the host's sandboxes through its SandboxService RPCs.
+        const rpc = createRpcHandler(router => registerSandboxService(router, { host }));
+        remote = await listen(remoteRoutes, (req, res) => rpc(req, res) || mcp(req, res));
 
         localStore = createMockProcessStore();
         for (const [id, name, url] of [['ws-app', 'app', URL_APP], ['ws-docs', 'docs', URL_DOCS]]) {
@@ -524,6 +529,20 @@ describe('remote project chats', () => {
             else await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', promptPreview: 'Fix the login bug', startTime: new Date(endTime),
                 workingDirectory: tmp, metadata: { workspaceId, type: 'chat' }, ...fields } as any);
         }
+
+        it('names the reporting thread for follow-ups from its parent chat only', async () => {
+            const { created, sandbox } = await startThread();
+            const target = { serverId: 'devbox', workspaceId: sandbox.workspaceId, processId: 'queue_task-1', parentProcessId: ORCHESTRATOR };
+            expect(reporting.reportingThread(groupId, target)).toBe(created.id);
+            expect(reporting.reportingThread(groupId, { ...target, parentProcessId: 'queue_other' })).toBeUndefined();
+            expect(reporting.reportingThread(groupId, { ...target, processId: 'queue_other' })).toBeUndefined();
+            expect(reporting.reportingThread('group-other', target)).toBeUndefined();
+        });
+
+        it('does not name a thread that no chat watches', async () => {
+            const { sandbox } = await startThread(null);
+            expect(reporting.reportingThread(groupId, { serverId: 'devbox', workspaceId: sandbox.workspaceId, processId: 'queue_task-1', parentProcessId: ORCHESTRATOR })).toBeUndefined();
+        });
 
         it('reports each finished run once, with the thread\'s final reply, PRs and owner identity', async () => {
             const { created, sandbox } = await startThread();

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SandboxCapabilities, SandboxManagerStatus } from '@plusplusoneplusplus/coc-client';
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
+import { sandboxesApi } from '../api/sandboxes';
 
 const GB = 1024 ** 3;
 
@@ -26,15 +27,14 @@ export function SandboxDiskCard() {
         setError(false);
         void (async () => {
             try {
-                const response = await server.fetch(`${server.apiBase}/sandboxes/capabilities`, { cache: 'no-store', signal: controller.signal });
-                if (!response.ok) throw new Error('Sandbox status unavailable');
-                const next = await response.json() as SandboxCapabilities;
-                if (!controller.signal.aborted) setCaps(next);
-                // Cache and sign-in details; a machine on an older build has no status route.
-                const detail = await server.fetch(`${server.apiBase}/sandboxes/status`, { cache: 'no-store', signal: controller.signal })
-                    .then(more => more.ok ? more.json() as Promise<SandboxManagerStatus> : null)
-                    .catch(() => null);
-                if (!controller.signal.aborted) setStatus(detail?.version === 1 ? detail : null);
+                const next = await sandboxesApi({ apiBase: server.apiBase, fetch: (url, init) => server.fetch(url, { ...init, signal: controller.signal }) }).status();
+                if (controller.signal.aborted) {return;}
+                setCaps({
+                    enabled: next.enabled, maxSandboxes: next.capacity.max, activeSandboxes: next.capacity.active,
+                    maxPerRepo: next.perRepo.default, location: next.disk.location,
+                    ...(next.disk.freeBytes !== undefined ? { freeBytes: next.disk.freeBytes } : {}), minFreeBytes: next.disk.minFreeBytes,
+                });
+                setStatus(next);
             } catch {
                 if (!controller.signal.aborted) setError(true);
             }

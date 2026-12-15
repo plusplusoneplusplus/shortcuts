@@ -78,7 +78,7 @@ export async function switchToClassicLook(): Promise<void> {
 
 export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { state } = useApp();
-    const { repos, remoteGroupWorkspaces, fetchRepos } = useRepos();
+    const { repos, loading: reposLoading, remoteGroupWorkspaces, fetchRepos } = useRepos();
     const route = useShellRoute();
     const [newProjectOpen, setNewProjectOpen] = useState(false);
     const [switchError, setSwitchError] = useState<string | null>(null);
@@ -209,7 +209,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'scheduled') {
         main = <ScheduledView sources={localSources} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
-        main = <ProjectsListView projectSections={projectSections} onNewProject={() => setNewProjectOpen(true)} />;
+        main = <ProjectsListView projectSections={projectSections} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} />;
     } else if (!scope) {
         main = (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-[#616161]" data-testid="projects-empty">
