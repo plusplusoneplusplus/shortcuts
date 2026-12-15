@@ -1174,7 +1174,9 @@ export class SqliteProcessStore implements ProcessStore {
             if (resolution && typeof resolution.resolved === 'boolean' && typeof resolution.at === 'string') {
                 entry.resolution = { resolved: resolution.resolved, at: resolution.at };
             }
-            const stamp = `${row.status}|${row.last_event_at ?? ''}|${row.end_time ?? ''}`;
+            // last_event_at does not move while a turn streams, so a running chat adds the size of its newest assistant turn.
+            const stamp = `${row.status}|${row.last_event_at ?? ''}|${row.end_time ?? ''}` +
+                (row.status === 'running' && row.last_reply_preview ? `|${this.streamingTurnSize(row.id)}` : '');
             const lastReplyPreview = FINISHED_PREVIEW_STATUSES.has(row.status) && row.last_reply_preview
                 ? this.finishedReplyPreview(row.id, stamp, row.last_reply_preview, finalReplyText)
                 : row.status === 'running' && row.last_reply_preview
@@ -1192,6 +1194,19 @@ export class SqliteProcessStore implements ProcessStore {
         }
 
         return { entries, total };
+    }
+
+    /** Byte sizes of a chat's newest assistant turn (content, timeline): changes whenever a streamed note lands, with no JSON parse. */
+    private streamingTurnSize(id: string): string {
+        try {
+            const r = this.db.prepare(
+                `SELECT length(CAST(content AS BLOB)) AS c, length(CAST(timeline AS BLOB)) AS t FROM conversation_turns
+                 WHERE process_id = ? AND role = 'assistant' ORDER BY turn_index DESC LIMIT 1`,
+            ).get<{ c: number | null; t: number | null }>(id);
+            return `${r?.c ?? 0}/${r?.t ?? 0}`;
+        } catch {
+            return 'x';
+        }
     }
 
     /**
