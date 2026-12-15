@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 import { OPEN_QUICK_SWITCHER_EVENT } from '../../../../src/react/layout/quick-switcher/quickSwitcherEvents';
 import { ProjectSidebar, REPOS_OPEN_KEY, SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SIDEBAR_WIDTH_KEY } from '../../../../src/react/features/projects-shell/ProjectSidebar';
 import { buildChats, buildProjectSections, splitProjects } from '../../../../src/react/features/projects-shell/projectsModel';
@@ -322,5 +322,47 @@ describe('ProjectSidebar resizing', () => {
             fireEvent.click(screen.getByTestId('projects-menu-unarchive'));
             expect(onProjectAction).toHaveBeenCalledWith('unarchive', expect.objectContaining({ selectionId: 'group-o' }));
         });
+    });
+});
+
+describe('ProjectSidebar remote read failures', () => {
+    beforeEach(() => window.localStorage.clear());
+    const OUTDATED = 'This server runs an older CoC version. Update it to see its projects.';
+    const failedSections = (message: string, outdated: boolean) => splitProjects(buildProjectSections(
+        [{ id: 'group-p', name: 'Local project', virtual: true }],
+        [],
+        [{ serverId: 'arm', serverLabel: 'ubuntu-arm', baseUrl: 'http://arm', message, outdated }],
+    )).projectSections;
+
+    it('keeps the online server section with the older-version hint and a Retry', () => {
+        const onRetryProjects = vi.fn();
+        renderSidebar({ projectSections: failedSections(OUTDATED, true), onRetryProjects });
+        const sectionEls = screen.getAllByTestId('projects-section');
+        expect(sectionEls).toHaveLength(2);
+        expect(within(sectionEls[1]).getByText('ubuntu-arm (remote)')).toBeTruthy();
+        expect(within(sectionEls[1]).getByTestId('projects-section-error').textContent).toContain(OUTDATED);
+        fireEvent.click(within(sectionEls[1]).getByTestId('projects-section-retry'));
+        expect(onRetryProjects).toHaveBeenCalledOnce();
+    });
+
+    it('shows the real error for other failures', () => {
+        renderSidebar({ projectSections: failedSections('ECONNRESET', false), onRetryProjects: vi.fn() });
+        const error = screen.getByTestId('projects-section-error');
+        expect(error.textContent).toContain('ECONNRESET');
+        expect(error.textContent).not.toContain('older');
+    });
+
+    it('drops the error and lists the projects after a successful retry', () => {
+        renderSidebar({ projectSections: failedSections(OUTDATED, true), onRetryProjects: vi.fn() });
+        expect(screen.getByTestId('projects-section-error')).toBeTruthy();
+        cleanup();
+        renderSidebar({ onRetryProjects: vi.fn() });
+        expect(screen.queryByTestId('projects-section-error')).toBeNull();
+        expect(screen.getAllByTestId('projects-project-row').map(r => r.textContent)).toEqual(['Empty project', 'Remote project']);
+    });
+
+    it('still hides a remote section with no projects and no error', () => {
+        renderSidebar({ projectSections: failedSections(OUTDATED, true).map(s => ({ ...s, error: undefined })) });
+        expect(screen.getAllByTestId('projects-section')).toHaveLength(1);
     });
 });

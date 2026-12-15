@@ -124,6 +124,8 @@ interface DashboardConfig {
     composerWordHintEnabled?: boolean;
     /** Whether chat composers show the local voice dictation mic button. Default false. */
     voiceDictationEnabled?: boolean;
+    /** Whether dictation plays start/stop/error tones. Default true. */
+    voiceSoundsEnabled?: boolean;
     /** Whether the File Explorer shows VS Code-style multiple editor tabs. Default true. */
     explorerEditorTabsEnabled?: boolean;
     fileHistoryEnabled?: boolean;
@@ -600,6 +602,11 @@ export function isComposerWordHintEnabled(): boolean {
 /** Returns true when chat composers show the voice dictation mic button (`voice.enabled`, default off). */
 export function isVoiceDictationEnabled(): boolean {
     return getConfig().voiceDictationEnabled === true;
+}
+
+/** Returns true when dictation plays its start/stop/error tones (`voice.sounds`, default on). */
+export function isVoiceSoundsEnabled(): boolean {
+    return getConfig().voiceSoundsEnabled !== false;
 }
 
 /**

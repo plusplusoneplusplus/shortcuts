@@ -438,6 +438,7 @@ export class RemoteProjectChats {
                         ...(chat.lastReplyPreview ? { lastReplyPreview: chat.lastReplyPreview } : {}),
                         ...(chat.liveStatus ? { liveStatus: chat.liveStatus } : {}),
                         ...(chat.resolvedAt ? { resolvedAt: chat.resolvedAt } : {}),
+                        ...(chat.artifacts?.length ? { artifacts: chat.artifacts } : {}),
                     } : {}),
                     ...otherChatsOf(sandbox, link.processId),
                 });

@@ -9,7 +9,7 @@
  * - excludeTools context exclusion respected
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { buildChatTurnContext } from '../../../src/server/executors/chat-turn-context-builder';
+import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
 
 // ============================================================================
 // Mocks
@@ -89,6 +89,21 @@ describe('buildChatTurnContext', () => {
         expect(ctx.toolGuidance).toContain('project\'s orchestrator');
         expect(ctx.toolGuidance).toContain('add_project_repo');
         expect(ctx.orchestrator).toBe(true);
+    });
+
+    it('gives project threads the artifact tools and tells them to publish documents as artifacts', async () => {
+        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [{ name: 'write_artifact' }], toolGuidance: '' }));
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
+        const ctx = await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't' });
+        expect(mockBuildChatToolBundle.mock.calls[0][0].canvasToolsEnabled).toBe(true);
+        expect(ctx.toolGuidance).toContain(PROJECT_ARTIFACT_GUIDANCE);
+    });
+
+    it('leaves the Artifacts setting in charge outside projects', async () => {
+        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [{ name: 'write_artifact' }], toolGuidance: '' }));
+        const ctx = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
+        expect(mockBuildChatToolBundle.mock.calls[0][0]).not.toHaveProperty('canvasToolsEnabled');
+        expect(ctx.toolGuidance).not.toContain(PROJECT_ARTIFACT_GUIDANCE);
     });
 
     it('leaves an ordinary Sentinel chat\'s tools alone', async () => {

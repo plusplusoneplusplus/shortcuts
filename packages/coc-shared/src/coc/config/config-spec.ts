@@ -558,6 +558,15 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-voice-dictation-enabled',
             },
         }),
+        /** Short start/stop/error tones while dictating. On by default. */
+        sounds: bool({
+            default: true, runtime: 'live', runtimeFlag: 'voiceSoundsEnabled',
+            ui: {
+                tab: 'voice', group: 'voice', order: 15, label: 'Play start and stop sounds',
+                hint: 'A short tone when the mic starts and stops listening, and a low tone if dictation fails.',
+                dependsOn: 'voice.enabled', testId: 'toggle-voice-sounds-enabled',
+            },
+        }),
         engine: enumOf({
             values: ['whisper-cpp', 'foundry-local'] as const, default: 'whisper-cpp', runtime: 'live',
             ui: {

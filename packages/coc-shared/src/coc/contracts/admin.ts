@@ -262,6 +262,8 @@ export interface RuntimeDashboardConfig {
     composerWordHintEnabled: boolean;
     /** Whether chat composers show the local voice dictation mic button (feature flag, default off). */
     voiceDictationEnabled: boolean;
+    /** Whether dictation plays start/stop/error tones (`voice.sounds`, default on). */
+    voiceSoundsEnabled: boolean;
     /**
      * Whether this CoC server supports isolated Git worktree execution for Work
      * Item / Ralph launches. Doubles as the remote-target capability signal.
