@@ -115,7 +115,7 @@ describe('sender-only destination follow-up HTTP admission', () => {
         expect(JSON.stringify(response.body)).not.toMatch(new RegExp(`${executionId}|${claim.proofToken}|destination-session|Inspect the saved plan`));
         expect(queues()).toHaveLength(1);
         expect(queues()[0]).toMatchObject({ id: executionId, processId, payload: { workspaceId, processId,
-            relayRequestId: executionId, mode: 'ask', provider: 'copilot', deliveryMode: 'enqueue' } });
+            relayRequestId: executionId, mode: 'ask', provider: 'copilot', deliveryMode: 'immediate' } });
         expect((await proc())!.conversationTurns).toMatchObject([{ role: 'user', relayRequestId: executionId }]);
         expect(await admit(claim)).toEqual(response);
         expect((await reconcile(claim)).body).toEqual(response.body);
