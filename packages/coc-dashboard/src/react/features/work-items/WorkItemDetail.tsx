@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Button, cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
+import { selectionIdForWorkspace } from '../../repos/cloneRegistry';
 import { formatRelativeTime } from '../../utils/format';
 import { WorkItemPlanSection, PLAN_MODE_OPTIONS } from './WorkItemPlanSection';
 import type { PlanViewMode } from './WorkItemPlanSection';
@@ -40,6 +41,11 @@ import { enqueueTask } from '../../queue/queueRpc';
 
 const UNSAVED_CHANGES_MESSAGE = 'You have unsaved changes. Leave without saving?';
 const WORK_ITEM_CHAT_PANEL_WIDTH_STORAGE_PREFIX = 'coc.workItemChatPanel.width';
+
+/** A chat's own address, on the repo's selection id (a repo on a connected server is not its bare id). */
+function chatLink(workspaceId: string, processId: string): string {
+    return `#repos/${encodeURIComponent(selectionIdForWorkspace(workspaceId))}/chats/${encodeURIComponent(processId)}`;
+}
 
 function getWorkItemChatPanelWidthStorageKey(workspaceId: string, workItemId: string): string {
     return `${WORK_ITEM_CHAT_PANEL_WIDTH_STORAGE_PREFIX}.${encodeURIComponent(workspaceId)}.${encodeURIComponent(workItemId)}`;
@@ -1454,7 +1460,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                             <div className="text-xs text-[#606060] dark:text-[#aaa] mb-2">
                                 Run #{item.executionHistory.length}
                                 {item.processId && (
-                                    <a href={`#process/${item.processId}`} className="ml-2 text-[#5b4bdb] hover:underline">
+                                    <a href={chatLink(workspaceId, item.processId)} className="ml-2 text-[#5b4bdb] hover:underline">
                                         View session →
                                     </a>
                                 )}
@@ -1670,7 +1676,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
                                             {onViewTask ? (
                                                 <button onClick={() => onViewTask(exec.taskId)} className="text-[#5b4bdb] hover:underline bg-transparent border-none cursor-pointer p-0 text-[10px]" data-testid={`exec-view-session-${i}`}>View Session →</button>
                                             ) : exec.processId ? (
-                                                <a href={`#process/${exec.processId}`} className="text-[#5b4bdb] hover:underline text-[10px]" data-testid={`exec-view-session-${i}`}>View Session →</a>
+                                                <a href={chatLink(workspaceId, exec.processId)} className="text-[#5b4bdb] hover:underline text-[10px]" data-testid={`exec-view-session-${i}`}>View Session →</a>
                                             ) : null}
                                             {exec.status === 'completed' && execOpenCommentCount > 0 && (
                                                 <button

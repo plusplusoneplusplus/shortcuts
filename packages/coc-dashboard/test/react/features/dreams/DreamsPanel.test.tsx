@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { DreamCard } from '@plusplusoneplusplus/coc-shared/coc';
 import { UnifiedPanelHostProvider } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
+import { buildRemoteCloneKey } from '../../../../src/react/repos/cloneIdentity';
 import { dreamsOptions } from '../../../helpers/dreams-rpc';
 
 const mocks = vi.hoisted(() => ({
@@ -53,7 +55,8 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
 
 // DreamsPanel routes every workspace-scoped call through the clone registry so a
 // remote clone hits its own server; locally this resolves to the same client.
-vi.mock('../../../../src/react/repos/cloneRegistry', () => ({
+vi.mock('../../../../src/react/repos/cloneRegistry', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../../src/react/repos/cloneRegistry')>()),
     getCocClientForWorkspace: () => makeClient(),
 }));
 
@@ -136,6 +139,21 @@ beforeEach(() => {
     });
 });
 
+describe('DreamsPanel — a repo on a connected server', () => {
+    it('links the queued task with the repo\'s selection id, not the bare workspace id', async () => {
+        registerCloneBaseUrls([{ workspaceId: 'ws-1', baseUrl: 'http://remote.test', serverId: 'box', cloneKey: buildRemoteCloneKey('box', 'ws-1') }]);
+        try {
+            render(<DreamsPanel workspaceId="ws-1" />);
+            await screen.findByTestId('dream-card-dream-1');
+            fireEvent.click(screen.getByTestId('dreams-run-now'));
+            const link = await screen.findByText('Open task');
+            expect(link.getAttribute('href')).toBe(`#repos/${encodeURIComponent(buildRemoteCloneKey('box', 'ws-1'))}/activity/queue_dream-task-2`);
+        } finally {
+            resetCloneRegistryForTests();
+        }
+    });
+});
+
 describe('DreamsPanel', () => {
     it('shows the disabled-by-flag state without calling Dreams routes', () => {
         mocks.isDreamsEnabled.mockReturnValue(false);
@@ -187,7 +205,7 @@ describe('DreamsPanel', () => {
         expect(await screen.findByTestId('dreams-run-summary')).toBeTruthy();
         expect(screen.getByText('dream-task-2')).toBeTruthy();
         expect(screen.getByText('running')).toBeTruthy();
-        expect(screen.getByText('Open task').getAttribute('href')).toBe('#process/queue_dream-task-2');
+        expect(screen.getByText('Open task').getAttribute('href')).toBe('#repos/ws-1/activity/queue_dream-task-2');
     });
 
     it('records conversion links without creating external artifacts', async () => {

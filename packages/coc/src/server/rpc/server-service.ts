@@ -125,6 +125,11 @@ export function toTurnPerformanceResponse(r: TurnPerformanceStatsResponse): Mess
     };
 }
 
+/** The zone cron schedules run in: the one `Date` uses in this process. */
+export function serverTimeZone(): string {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 /**
  * Registers ServerService. `Server.methods` is read from the router when a
  * client asks, so it includes services registered after this one. `more`
@@ -161,6 +166,7 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     dataStats,
                     delegation: delegationCapabilities(deps.delegation),
                     voice,
+                    timeZone: serverTimeZone(),
                 }),
             });
         },

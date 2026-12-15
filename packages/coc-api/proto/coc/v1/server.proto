@@ -315,6 +315,9 @@ message Server {
   DelegationCapabilities delegation = 17;
   // Voice dictation state and model catalog; only when read_mask names "voice".
   Voice voice = 18;
+  // IANA name of the zone this server's clock uses, e.g. "UTC". Cron
+  // schedules run on this clock. Empty on servers older than this field.
+  string time_zone = 19;
 }
 
 // The server's runtime data and the storage it lives in.

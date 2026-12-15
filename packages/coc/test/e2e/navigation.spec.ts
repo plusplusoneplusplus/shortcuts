@@ -179,13 +179,14 @@ test.describe('Navigation', () => {
         await expect(page.locator('#view-repos')).toBeVisible();
     });
 
-    test('legacy hash #process/:id falls back to Repos view', async ({ page, serverUrl }) => {
-        // The standalone Processes view was removed. Legacy `#process/<id>`
-        // links no longer match a top-level tab; the router falls through to
-        // the default Repos view rather than navigating to a Processes panel.
+    test('legacy hash #process/:id with an unknown id says so, with a link back', async ({ page, serverUrl }) => {
+        // `#process/<id>` is looked up on the server; an id that does not exist
+        // gets a plain message instead of an empty page.
         await page.goto(`${serverUrl}/#process/some-id`);
 
-        await expect(page.locator('#view-repos')).toBeVisible({ timeout: 10000 });
+        await expect(page.locator('[data-testid="process-link-failure"]')).toContainText('some-id', { timeout: 10000 });
+        await expect(page.locator('[data-testid="process-link-back"]')).toBeVisible();
         await expect(page.locator('#view-processes')).toHaveCount(0);
     });
+
 });

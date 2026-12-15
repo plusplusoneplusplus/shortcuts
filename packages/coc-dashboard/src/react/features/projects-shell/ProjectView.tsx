@@ -1073,7 +1073,7 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
         </div>
     );
     return (
-        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
             <div className="flex min-h-0 flex-1 flex-col">
                 {localGroup && runServerId
                     ? <><div className="min-h-0 flex-1 overflow-y-auto">{hero}</div><RemoteComposer project={localGroup} serverId={runServerId === LOCAL_SANDBOX_SERVER_ID ? undefined : runServerId}
@@ -1267,7 +1267,7 @@ export function OrchestratorPane({ project, menu, threads }: { project: ShellPro
         );
     }
     return (
-        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-orchestrator">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-orchestrator">
             <ProjectChatHeader project={project} menu={menu} extra={members !== null ? controls.extra : undefined} threads={threads} />
             {paused && <ProjectPausedBanner paused={paused} busy={controls.busy === 'resume'} onResume={() => controls.run('resume')} />}
             {controls.note && (
