@@ -6,7 +6,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { TaskSettings } from '@plusplusoneplusplus/coc-shared/coc';
 import { useWorkspaceSettingsClient } from './workspaceSettingsClient';
-import { tasksFiles } from '../../api/tasksFiles';
+import { tasksFiles } from '../../tasks/tasksRpc';
 
 interface TasksSettingsSectionProps {
     workspaceId: string;

@@ -4,6 +4,7 @@
  * structural contracts via string matching).
  */
 
+import { rpcFetch } from '../../helpers/rpc-fetch';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -43,15 +44,14 @@ const COMPONENT_PATH = path.join(
     __dirname, '..', '..', '..', 'src', 'react', 'features', 'terminal', 'TerminalView.tsx'
 );
 
+/** ServerService Terminals (Connect JSON). */
 const runningSession = {
     id: 'sess-running',
-    workspaceId: 'ws-123',
+    repoId: 'ws-123',
     cols: 80,
     rows: 24,
-    createdAt: 1,
-    lastActivity: 2,
     pid: 1234,
-    status: 'running' as const,
+    status: 'running',
     cwd: '/repo',
     title: 'bash',
 };
@@ -59,19 +59,22 @@ const runningSession = {
 const exitedSession = {
     ...runningSession,
     id: 'sess-exited',
-    pid: null,
-    status: 'exited' as const,
-    exitedAt: 5,
+    pid: 0,
+    status: 'exited',
     exitCode: 0,
 };
 
+const LIST = 'ServerService/ListTerminals';
+const RESTART = 'ServerService/RestartTerminal';
+const DELETE = 'ServerService/DeleteTerminal';
+const rpcUrl = (method: string, baseUrl = '') => `${baseUrl}/rpc/coc.v1.${method}`;
+/** The calls to `method` the fake fetch saw. */
+const callsTo = (fetchMock: ReturnType<typeof rpcFetch>, method: string) => fetchMock.calls.filter(c => c.method === method);
+
 function mockFetchSessions(sessions: unknown[]) {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        statusText: 'OK',
-        json: vi.fn().mockResolvedValue({ sessions }),
-    }));
+    const fetchMock = rpcFetch({ [LIST]: () => ({ terminals: sessions }) });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
 }
 
 describe('TerminalView', () => {
@@ -211,12 +214,12 @@ describe('TerminalView', () => {
 
     describe('AC-05/AC-06: hydration lists every session', () => {
         it('restores running and exited sessions alike in attach mode', async () => {
-            mockFetchSessions([runningSession, exitedSession]);
+            const fetchMock = mockFetchSessions([runningSession, exitedSession]);
 
             render(React.createElement(TerminalView, { workspaceId: 'ws 123' }));
 
             await waitFor(() => {
-                expect(fetch).toHaveBeenCalledWith('/api/workspaces/ws%20123/terminals', expect.any(Object));
+                expect(callsTo(fetchMock, LIST).map(c => c.body)).toContainEqual({ repoId: 'ws 123' });
             });
 
             const runningPanel = await screen.findByTestId('mock-terminal-panel-server-sess-running');
@@ -248,12 +251,12 @@ describe('TerminalView', () => {
         });
 
         it('preserves the empty state when the workspace has no sessions', async () => {
-            mockFetchSessions([]);
+            const fetchMock = mockFetchSessions([]);
 
             render(React.createElement(TerminalView, { workspaceId: 'ws-123' }));
 
             await waitFor(() => {
-                expect(fetch).toHaveBeenCalledWith('/api/workspaces/ws-123/terminals', expect.any(Object));
+                expect(callsTo(fetchMock, LIST).map(c => c.body)).toContainEqual({ repoId: 'ws-123' });
             });
             expect(screen.getByTestId('terminal-empty-state')).toBeTruthy();
         });
@@ -266,9 +269,9 @@ describe('TerminalView', () => {
                 { workspaceId: 'ws-other', baseUrl: 'http://127.0.0.1:4998' },
             ]);
             let resolveRestart!: (response: unknown) => void;
-            const fetchMock = vi.fn().mockImplementation((_url: string, init?: { method?: string }) => {
-                if (init?.method === 'POST') return new Promise(resolve => { resolveRestart = resolve; });
-                return Promise.resolve({ ok: true, status: 200, json: async () => ({ sessions: [exitedSession] }) });
+            const fetchMock = rpcFetch({
+                [LIST]: () => ({ terminals: [exitedSession] }),
+                [RESTART]: () => new Promise(resolve => { resolveRestart = resolve; }),
             });
             vi.stubGlobal('fetch', fetchMock);
             render(React.createElement(TerminalView, { workspaceId: 'ws-123' }));
@@ -280,13 +283,12 @@ describe('TerminalView', () => {
                 fireEvent.keyDown(panel, { key: 'Enter' });
                 fireEvent.click(restart);
             });
-            expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
-            expect(fetchMock).toHaveBeenCalledWith(
-                `${baseUrl ?? ''}/api/workspaces/ws-123/terminals/sess-exited/restart`,
-                expect.objectContaining({ method: 'POST' }),
-            );
+            await waitFor(() => expect(callsTo(fetchMock, RESTART)).toHaveLength(1));
+            expect(callsTo(fetchMock, RESTART)[0]).toMatchObject({
+                url: rpcUrl(RESTART, baseUrl), body: { repoId: 'ws-123', id: 'sess-exited' },
+            });
             await act(async () => {
-                resolveRestart({ ok: true, status: 200, json: async () => ({ session: { ...runningSession, id: 'sess-new' } }) });
+                resolveRestart({ terminal: { ...runningSession, id: 'sess-new' } });
             });
             const restarted = await screen.findByTestId('mock-terminal-panel-server-sess-new');
             expect(restarted.getAttribute('data-active')).toBe('true');
@@ -295,13 +297,13 @@ describe('TerminalView', () => {
             expect(screen.getByTestId('terminal-tab-title-server-sess-new').textContent).toBe('Terminal sess-e');
             expect(screen.queryByTestId('terminal-count-badge')).toBeNull();
             fireEvent.keyDown(restarted, { key: 'Enter' });
-            expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
+            expect(callsTo(fetchMock, RESTART)).toHaveLength(1);
         });
 
         it('reports Enter restart failures and allows a deliberate retry', async () => {
-            const fetchMock = vi.fn().mockImplementation((_url: string, init?: { method?: string }) => {
-                if (init?.method === 'POST') return Promise.reject(new Error('offline'));
-                return Promise.resolve({ ok: true, status: 200, json: async () => ({ sessions: [exitedSession] }) });
+            const fetchMock = rpcFetch({
+                [LIST]: () => ({ terminals: [exitedSession] }),
+                [RESTART]: () => { throw new Error('offline'); },
             });
             vi.stubGlobal('fetch', fetchMock);
             vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -311,30 +313,17 @@ describe('TerminalView', () => {
             await waitFor(() => expect(screen.getByTestId('terminal-notice').textContent).toBe('Failed to restart terminal.'));
             expect(panel.getAttribute('data-read-only')).toBe('true');
             fireEvent.keyDown(panel, { key: 'Enter' });
-            await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(2));
+            await waitFor(() => expect(callsTo(fetchMock, RESTART)).toHaveLength(2));
             await waitFor(() => expect(screen.getByTestId('terminal-notice').textContent).toBe('Failed to restart terminal.'));
         });
 
-        it('POSTs to the restart endpoint and re-keys the tab onto the new session', async () => {
-            const fetchMock = vi.fn().mockImplementation((url: string, init?: { method?: string }) => {
-                if (init?.method === 'POST') {
-                    return Promise.resolve({
-                        ok: true,
-                        status: 200,
-                        statusText: 'OK',
-                        json: vi.fn().mockResolvedValue({
-                            session: { ...runningSession, id: 'sess-new' },
-                            cwdFallback: true,
-                            notice: 'Previous directory is gone; started in /repo instead.',
-                        }),
-                    });
-                }
-                return Promise.resolve({
-                    ok: true,
-                    status: 200,
-                    statusText: 'OK',
-                    json: vi.fn().mockResolvedValue({ sessions: [exitedSession] }),
-                });
+        it('restarts over RestartTerminal and re-keys the tab onto the new session', async () => {
+            const fetchMock = rpcFetch({
+                [LIST]: () => ({ terminals: [exitedSession] }),
+                [RESTART]: () => ({
+                    terminal: { ...runningSession, id: 'sess-new' },
+                    notice: 'Previous directory is gone; started in /repo instead.',
+                }),
             });
             vi.stubGlobal('fetch', fetchMock);
 
@@ -345,10 +334,7 @@ describe('TerminalView', () => {
             fireEvent.click(screen.getByTestId('terminal-tab-restart-server-sess-exited'));
 
             await waitFor(() => {
-                expect(fetchMock).toHaveBeenCalledWith(
-                    '/api/workspaces/ws-123/terminals/sess-exited/restart',
-                    expect.objectContaining({ method: 'POST' }),
-                );
+                expect(callsTo(fetchMock, RESTART).map(c => c.body)).toEqual([{ repoId: 'ws-123', id: 'sess-exited' }]);
             });
 
             const restarted = await screen.findByTestId('mock-terminal-panel-server-sess-new');
@@ -361,23 +347,8 @@ describe('TerminalView', () => {
         });
 
         it('surfaces a missing session instead of silently failing', async () => {
-            const fetchMock = vi.fn().mockImplementation((url: string, init?: { method?: string }) => {
-                if (init?.method === 'POST') {
-                    return Promise.resolve({
-                        ok: false,
-                        status: 404,
-                        statusText: 'Not Found',
-                        json: vi.fn().mockResolvedValue({ error: 'Terminal session not found' }),
-                        text: vi.fn().mockResolvedValue('{"error":"Terminal session not found"}'),
-                    });
-                }
-                return Promise.resolve({
-                    ok: true,
-                    status: 200,
-                    statusText: 'OK',
-                    json: vi.fn().mockResolvedValue({ sessions: [exitedSession] }),
-                });
-            });
+            const fetchMock = rpcFetch({ [LIST]: () => ({ terminals: [exitedSession] }) }, async () =>
+                new Response(JSON.stringify({ code: 'not_found', message: 'Terminal session not found' }), { status: 404, headers: { 'content-type': 'application/json' } }));
             vi.stubGlobal('fetch', fetchMock);
             vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -394,18 +365,8 @@ describe('TerminalView', () => {
     });
 
     describe('tab lifecycle', () => {
-        it('AC-02: closing a tab kills the server session over REST', async () => {
-            const fetchMock = vi.fn().mockImplementation((url: string, init?: { method?: string }) => {
-                if (init?.method === 'DELETE') {
-                    return Promise.resolve({ ok: true, status: 204, statusText: 'No Content', json: vi.fn() });
-                }
-                return Promise.resolve({
-                    ok: true,
-                    status: 200,
-                    statusText: 'OK',
-                    json: vi.fn().mockResolvedValue({ sessions: [runningSession] }),
-                });
-            });
+        it('AC-02: closing a tab kills the server session over DeleteTerminal', async () => {
+            const fetchMock = rpcFetch({ [LIST]: () => ({ terminals: [runningSession] }), [DELETE]: () => ({}) });
             vi.stubGlobal('fetch', fetchMock);
 
             render(React.createElement(TerminalView, { workspaceId: 'ws-123' }));
@@ -415,21 +376,18 @@ describe('TerminalView', () => {
             fireEvent.click(screen.getByTestId('terminal-tab-close-server-sess-running'));
 
             await waitFor(() => {
-                expect(fetchMock).toHaveBeenCalledWith(
-                    '/api/workspaces/ws-123/terminals/sess-running',
-                    expect.objectContaining({ method: 'DELETE' }),
-                );
+                expect(callsTo(fetchMock, DELETE).map(c => c.body)).toEqual([{ repoId: 'ws-123', id: 'sess-running' }]);
             });
             expect(screen.queryByTestId('mock-terminal-panel-server-sess-running')).toBeNull();
         });
 
         it('keeps new terminal creation in create mode after hydration', async () => {
-            mockFetchSessions([]);
+            const fetchMock = mockFetchSessions([]);
             vi.stubGlobal('crypto', { randomUUID: vi.fn(() => 'client-tab-id') });
 
             render(React.createElement(TerminalView, { workspaceId: 'ws-123' }));
             await waitFor(() => {
-                expect(fetch).toHaveBeenCalledWith('/api/workspaces/ws-123/terminals', expect.any(Object));
+                expect(callsTo(fetchMock, LIST)).not.toHaveLength(0);
             });
 
             fireEvent.click(screen.getByTestId('terminal-new-btn'));

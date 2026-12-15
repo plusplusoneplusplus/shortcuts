@@ -3,6 +3,7 @@
  *
  * Tests for NewChatArea — focused on queue task selection and launch payloads.
  */
+import { llmToolsOptions } from '../../../helpers/rpc-fetch';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 
@@ -82,12 +83,8 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
             patchGlobal: vi.fn().mockResolvedValue({}),
             getRepo: vi.fn().mockResolvedValue(mockRepoPreferences),
             patchRepo: mockPatchRepo,
-            getLlmToolsConfig: vi.fn().mockResolvedValue({
-                conversationRetrievalAvailable: true,
-                tools: [{ name: 'get_conversation' }],
-                disabledLlmTools: [],
-            }),
         },
+        options: llmToolsOptions(async () => ({ conversationRetrievalAvailable: true, extensions: [{ name: 'get_conversation' }], llmToolPolicy: { disabled: [] } })),
         skills: { listAllWorkspace: vi.fn().mockResolvedValue({ merged: [] }) },
         agentProviders: {
             list: vi.fn().mockResolvedValue({ providers: mockAgentProviders }),

@@ -12,6 +12,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { rpcFetch } from '../../helpers/rpc-fetch';
 import type { TerminalSessionSummary } from '../../../src/react/features/terminal/TerminalView';
 
 // A terminal view that reports whatever the test tells it to, so the panel's
@@ -48,7 +49,7 @@ vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     subscribeCloneBaseUrl: () => () => {},
     getCocClientForWorkspace: () => ({
         canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
-        workspaces: { deleteTerminal: (ws: string, id: string) => deleteTerminal(ws, id) },
+        options: { fetch: rpcFetch({ 'ServerService/DeleteTerminal': async req => { await deleteTerminal(req.repoId, req.id); return {}; } }) },
     }),
     lookupCloneBaseUrl: () => null,
 }));

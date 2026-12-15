@@ -14,8 +14,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { ChatService, createChatReadsFacade } from '@plusplusoneplusplus/coc-api';
 import type { CocClient, CocRequestOptions } from './coc-client';
 import type { ConversationTurnsPage, PinnedTurnsResponse, ProcessDetailResponse, ProcessGetOptions, ProcessListQuery, ProcessListResponse, ProcessSearchQuery, ProcessSearchResponse, ProcessSummariesResponse, ProcessTurnsQuery } from '@plusplusoneplusplus/coc-shared/coc';
-import { targetOf } from './notesGit';
-import { createRpcClient } from './rpc';
+import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
 
 type CallOptions = Pick<CocRequestOptions, 'signal' | 'priority'>;
 

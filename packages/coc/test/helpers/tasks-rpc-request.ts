@@ -1,7 +1,7 @@
 /**
  * Runs a request written against the old `/api/workspaces/:ws/tasks*` and
  * `/summary` routes through FileService (TASKS root) and SettingService on the
- * same server, via the dashboard's facade, and answers in that wire's shape:
+ * same server, via the test copy of the dashboard's task files client, and answers in that wire's shape:
  * the HTTP status the route used to send and its JSON body.
  *
  * The REST task routes are gone; this keeps the task suites' scenarios
@@ -10,8 +10,9 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
-    FileService, SettingService, TasksConflict, createCocClient, createCocTransport, createTasksFilesFacade,
+    FileService, SettingService, createCocClient, createCocTransport,
 } from '@plusplusoneplusplus/coc-api';
+import { TasksConflict, createTasksFilesFacade } from './tasks-files-facade';
 
 export interface TasksWireResponse {
     status: number;

@@ -18,8 +18,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import type { Artifact, ArtifactSummary, Canvas, CanvasSummary, CanvasType, CanvasVersion, CanvasVersionMeta, SaveCanvasRequest } from '@plusplusoneplusplus/coc-shared/coc';
-import { targetOf } from './notesGit';
-import { createRpcClient } from './rpc';
+import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
 
 /** The HTTP status the old REST route answered for an error: 404, 401, 403, 409, else undefined. */
 export function recordErrorStatus(error: unknown): number | undefined {

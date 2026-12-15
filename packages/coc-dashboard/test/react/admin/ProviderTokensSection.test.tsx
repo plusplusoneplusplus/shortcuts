@@ -1,15 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 
+// The integration settings over SettingService: `get(keys)` answers GetSettings
+// with the stored values, `update(values)` sees UpdateSettings.
 const mocks = vi.hoisted(() => ({
-    request: vi.fn(),
+    get: vi.fn(),
+    update: vi.fn(),
 }));
 
 vi.mock('../../../src/react/api/cocClient', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../src/react/api/cocClient')>();
+    const { rpcFetch } = await import('../../helpers/rpc-fetch');
+    const fetch = rpcFetch({
+        'SettingService/GetSettings': async req => ({ values: (await mocks.get(req.keys)) ?? {} }),
+        'SettingService/UpdateSettings': async req => ({ values: (await mocks.update(req.values)) ?? {} }),
+    });
     return {
         ...actual,
-        getSpaCocClient: () => ({ request: mocks.request }),
+        getSpaCocClient: () => ({ options: { baseUrl: '', apiBasePath: '/api', fetch } }),
     };
 });
 
@@ -34,7 +42,7 @@ beforeEach(() => {
 
 describe('initial load', () => {
     it('has no GitHub token field (GitHub accounts live in the Accounts section)', async () => {
-        mocks.request.mockResolvedValue({ providers: { github: { hasToken: true } } });
+        mocks.get.mockResolvedValue({ 'integrations.hasTavilyApiKey': true });
 
         await act(async () => { await renderSection(); });
 
@@ -43,9 +51,7 @@ describe('initial load', () => {
     });
 
     it('pre-fills ADO org URL from saved config', async () => {
-        mocks.request.mockResolvedValue({
-            providers: { ado: { orgUrl: 'https://dev.azure.com/myorg' } },
-        });
+        mocks.get.mockResolvedValue({ 'integrations.adoOrgUrl': 'https://dev.azure.com/myorg' });
 
         await act(async () => { await renderSection(); });
 
@@ -56,7 +62,7 @@ describe('initial load', () => {
     });
 
     it('calls onError when load fails', async () => {
-        mocks.request.mockRejectedValue(new Error('Failed to load provider config'));
+        mocks.get.mockRejectedValue(new Error('Failed to load provider config'));
 
         await act(async () => { await renderSection(); });
 
@@ -64,7 +70,7 @@ describe('initial load', () => {
     });
 
     it('does NOT render ADO PAT input field', async () => {
-        mocks.request.mockResolvedValue({ providers: {} });
+        mocks.get.mockResolvedValue({});
 
         await act(async () => { await renderSection(); });
 
@@ -74,7 +80,7 @@ describe('initial load', () => {
     });
 
     it('does NOT render ADO token visibility toggle', async () => {
-        mocks.request.mockResolvedValue({ providers: {} });
+        mocks.get.mockResolvedValue({});
 
         await act(async () => { await renderSection(); });
 
@@ -86,10 +92,9 @@ describe('initial load', () => {
 
 
 describe('ADO save', () => {
-    it('calls PUT /providers/config with orgUrl only (no token)', async () => {
-        mocks.request
-            .mockResolvedValueOnce({ providers: {} })
-            .mockResolvedValueOnce(undefined);
+    it('saves only the ADO org URL setting (no token)', async () => {
+        mocks.get.mockResolvedValue({});
+        mocks.update.mockImplementation(async values => values);
 
         await act(async () => { await renderSection(); });
 
@@ -97,20 +102,13 @@ describe('ADO save', () => {
         await act(async () => { fireEvent.click(screen.getByTestId('ado-save-button')); });
 
         await waitFor(() => {
-            const putCall = mocks.request.mock.calls.find(
-                (args: unknown[]) => (args[1] as any)?.method === 'PUT'
-            );
-            expect(putCall).toBeDefined();
-            const body = (putCall![1] as any).body;
-            expect(body).toEqual({ ado: { orgUrl: 'https://dev.azure.com/myorg' } });
-            expect(body.ado.token).toBeUndefined();
+            expect(mocks.update).toHaveBeenCalledWith({ 'integrations.adoOrgUrl': 'https://dev.azure.com/myorg' });
         });
     });
 
     it('shows success message after ADO org URL save', async () => {
-        mocks.request
-            .mockResolvedValueOnce({ providers: {} })
-            .mockResolvedValueOnce(undefined);
+        mocks.get.mockResolvedValue({});
+        mocks.update.mockImplementation(async values => values);
 
         await act(async () => { await renderSection(); });
 
@@ -122,9 +120,8 @@ describe('ADO save', () => {
     });
 
     it('shows error message when ADO save fails', async () => {
-        mocks.request
-            .mockResolvedValueOnce({ providers: {} })
-            .mockRejectedValueOnce(new Error('Bad org URL'));
+        mocks.get.mockResolvedValue({});
+        mocks.update.mockRejectedValueOnce(new Error('Bad org URL'));
 
         await act(async () => { await renderSection(); });
 
@@ -136,7 +133,7 @@ describe('ADO save', () => {
     });
 
     it('ADO save button is disabled when org URL is empty', async () => {
-        mocks.request.mockResolvedValue({ providers: {} });
+        mocks.get.mockResolvedValue({});
 
         await act(async () => { await renderSection(); });
 

@@ -13,7 +13,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
-import { ChatService, GitService, createProjectActivityFacade } from '@plusplusoneplusplus/coc-api';
+import { ChatService, GitService } from '@plusplusoneplusplus/coc-api';
+import { createProjectActivityFacade } from '../helpers/project-activity-facade';
 import {
     createProjectActivityOps,
     PROJECT_PULL_ALL_CONCURRENCY,

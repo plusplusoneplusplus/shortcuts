@@ -1,4 +1,7 @@
 /**
+ * Test-only copy of the dashboard's task files client (src/react/tasks/tasksRpc.ts in
+ * coc-dashboard), for server suites written against the old task routes.
+ *
  * The REST tasks client's calls (`client.tasks.getTree`, `getContent`,
  * `writeContent`, `create`, `update`, `move`, `archive`, settings... in
  * coc-client) over FileService with a TASKS root and SettingService's
@@ -14,8 +17,7 @@ import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { RootKind, type File, type FileService } from './gen/coc/v1/file_pb';
-import { SettingScopeKind, type SettingService } from './gen/coc/v1/setting_pb';
+import { RootKind, SettingScopeKind, type File, type FileService, type SettingService } from '@plusplusoneplusplus/coc-api';
 
 export interface TasksDocument {
     baseName: string;

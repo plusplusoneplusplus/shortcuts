@@ -1,16 +1,16 @@
 /**
- * ChatService's Ralph RPCs (GetRalphSession, ListRalphSessions,
- * RunRalphAction, StartRalph) over the Ralph session ops. Actions turn into the request
- * bodies the ops validate; a RalphOpError becomes the matching Connect code.
+ * Ralph sessions on AutomationService (ListAutomations ralph, GetAutomation,
+ * RunAutomation's ralph actions, CreateAutomation ralph) over the Ralph
+ * session ops. Actions turn into the request bodies the ops validate; a
+ * RalphOpError becomes the matching Connect code.
  */
 
 import { create, type JsonObject } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
-    RalphAiSelectionSchema, RalphSessionSchema,
-    type GetRalphSessionRequest, type GetRalphSessionResponse, type ListRalphSessionsRequest, type ListRalphSessionsResponse,
-    type RalphAiSelection, type RalphSession, type RunRalphActionRequest, type RunRalphActionResponse,
-    StartRalphResponseSchema, type StartRalphRequest, type StartRalphResponse,
+    AutomationSchema, decodeAutomationId, encodeAutomationId, RalphAiSelectionSchema, RalphSessionSchema,
+    RalphStartResultSchema, type Automation, type RalphActionResult, type RalphAiSelection, type RalphSession,
+    type RalphStart, type RalphStartResult, type RunAutomationRequest,
 } from '@plusplusoneplusplus/coc-api';
 import { RalphOpError } from '../ralph/ralph-op-error';
 import { RalphSessionStore } from '../ralph/ralph-session-store';
@@ -61,10 +61,10 @@ function aiBody(ai: RalphAiSelection | undefined): Record<string, unknown> {
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const struct = (v: unknown): JsonObject | undefined => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) as JsonObject : undefined);
 
-/** Old REST launch/start result -> StartRalphResponse. */
-function startResponse(res: Record<string, unknown>): StartRalphResponse {
+/** Old REST launch/start result -> RalphStartResult. */
+function startResponse(res: Record<string, unknown>): RalphStartResult {
     const execution = res.execution as Record<string, unknown> | undefined;
-    return create(StartRalphResponseSchema, {
+    return create(RalphStartResultSchema, {
         chatId: str(res.processId), sessionId: str(res.sessionId), repoId: str(res.workspaceId), phase: str(res.phase),
         worktree: struct(res.worktree), worktreeWarning: str(res.worktreeWarning), requestId: str(res.requestId),
         admitted: res.admitted === true, synthesisChatId: str(res.synthesisTaskId),
@@ -74,7 +74,40 @@ function startResponse(res: Record<string, unknown>): StartRalphResponse {
     });
 }
 
-export function createRalphRpc(deps: { ops?: RalphSessionOps; dataDir: string }) {
+const RALPH_KEY = 'ralph:';
+
+/** The automation id of a repo's Ralph session. */
+export function ralphAutomationId(repoId: string, sessionId: string): string {
+    return encodeAutomationId(repoId, RALPH_KEY + sessionId);
+}
+
+/** The repo and session a Ralph automation id names, or undefined when it isn't one. */
+export function ralphKeyOf(id: string): { repoId: string; sessionId: string } | undefined {
+    const decoded = decodeAutomationId(id);
+    if (!decoded?.scheduleId.startsWith(RALPH_KEY)) {return undefined;}
+    const sessionId = decoded.scheduleId.slice(RALPH_KEY.length);
+    return sessionId ? { repoId: decoded.workspaceId, sessionId } : undefined;
+}
+
+/** A Ralph session as an Automation. */
+function automationOf(session: RalphSession): Automation {
+    const goal = session.originalGoal.trim().split('\n')[0] ?? '';
+    return create(AutomationSchema, {
+        id: ralphAutomationId(session.repoId, session.id),
+        name: goal.length > 80 ? `${goal.slice(0, 79)}…` : goal,
+        repoId: session.repoId,
+        running: session.hasInFlightTask,
+        ralph: session,
+    });
+}
+
+type RalphAction = RunAutomationRequest['ralphAction'];
+
+/**
+ * Ralph sessions as automations (AutomationService): list a repo's sessions,
+ * read one with its journal, run an action on it, start one.
+ */
+export function createRalphAutomations(deps: { ops?: RalphSessionOps; dataDir: string }) {
     const ops = (): RalphSessionOps => {
         if (!deps.ops) {throw new ConnectError('this server can\'t run Ralph sessions', Code.Unimplemented);}
         return deps.ops;
@@ -89,12 +122,12 @@ export function createRalphRpc(deps: { ops?: RalphSessionOps; dataDir: string })
     };
 
     return {
-        async startRalph(req: StartRalphRequest): Promise<StartRalphResponse> {
+        async start(req: RalphStart): Promise<RalphStartResult> {
             const k = req.kind;
             const o = ops();
             switch (k.case) {
                 case 'capabilities':
-                    return create(StartRalphResponseSchema, { capabilities: o.capabilities() });
+                    return create(RalphStartResultSchema, { capabilities: o.capabilities() });
                 case 'launch': {
                     const v = k.value;
                     return startResponse(await op(() => o.launch({
@@ -144,7 +177,8 @@ export function createRalphRpc(deps: { ops?: RalphSessionOps; dataDir: string })
             }
         },
 
-        async getRalphSession(req: GetRalphSessionRequest): Promise<GetRalphSessionResponse> {
+        async get(repoId: string, sessionId: string): Promise<Automation> {
+            const req = { repoId, sessionId };
             need(req.repoId, req.sessionId);
             const got = await op(() => ops().getSession(req.repoId, req.sessionId)) as {
                 record: RalphSessionRecord; sections: Array<{ iteration: number; signal: string; timestamp: string; body: string }>;
@@ -160,67 +194,70 @@ export function createRalphRpc(deps: { ops?: RalphSessionOps; dataDir: string })
                     provider: got.resumeDefaults.provider ?? '', model: got.resumeDefaults.model ?? '', reasoningEffort: got.resumeDefaults.reasoningEffort ?? '',
                 });
             }
-            return { $typeName: 'coc.v1.GetRalphSessionResponse', session };
+            return automationOf(session);
         },
 
-        async listRalphSessions(req: ListRalphSessionsRequest): Promise<ListRalphSessionsResponse> {
+        async list(repoId: string, awaitingInputOnly: boolean): Promise<Automation[]> {
+            const req = { repoId, awaitingInputOnly };
             need(req.repoId);
             const store = new RalphSessionStore({ dataDir: deps.dataDir });
             const ids = await store.listSessionIds(req.repoId);
             const records = (await Promise.all(ids.map(id => store.readSessionRecord(req.repoId, id))))
                 .filter((r): r is RalphSessionRecord => !!r)
                 .filter(r => !req.awaitingInputOnly || r.phase === 'awaiting-input');
-            return { $typeName: 'coc.v1.ListRalphSessionsResponse', sessions: records.map(r => summary(r, req.repoId)) };
+            return records.map(r => automationOf(summary(r, req.repoId)));
         },
 
-        async runRalphAction(req: RunRalphActionRequest): Promise<RunRalphActionResponse> {
-            need(req.repoId, req.sessionId);
-            const { repoId, sessionId } = req;
-            const a = req.action;
+        async run(repoId: string, sessionId: string, a: RalphAction): Promise<{ automation?: Automation; ralph: RalphActionResult }> {
+            need(repoId, sessionId);
             const o = ops();
             let res: Record<string, unknown>;
             switch (a.case) {
-                case 'continue':
+                case 'ralphContinue':
                     res = await op(() => o.continueSession(repoId, sessionId, {
                         ...(a.value.additionalIterations > 0 ? { additionalIterations: a.value.additionalIterations } : {}), ...aiBody(a.value.ai),
                     }));
                     break;
-                case 'newLoop':
+                case 'ralphNewLoop':
                     res = await op(() => o.startNewLoop(repoId, sessionId, {
                         newGoal: a.value.newGoal, ...(a.value.additionalIterations > 0 ? { additionalIterations: a.value.additionalIterations } : {}),
                     }));
                     break;
-                case 'resume':
+                case 'ralphResume':
                     res = await op(() => o.resumeSession(repoId, sessionId, aiBody(a.value.ai)));
                     break;
-                case 'input':
+                case 'ralphInput':
                     res = await op(() => o.submitInput(repoId, sessionId, {
                         answers: a.value.answers.map(x => (x.multi ? [...x.values] : x.values[0] ?? '')),
                         ...(a.value.note ? { note: a.value.note } : {}),
                         ...aiBody(a.value.ai),
                     }));
                     break;
-                case 'stop':
+                case 'ralphStop':
                     res = await op(() => o.stopSession(repoId, sessionId));
                     break;
-                case 'submitPr':
+                case 'ralphSubmitPr':
                     res = await op(() => o.submitPr(repoId, sessionId));
                     break;
-                case 'setMaxIterations':
+                case 'ralphSetMaxIterations':
                     res = await op(() => o.setMaxIterations(repoId, sessionId, { maxIterations: a.value.maxIterations }));
                     break;
                 default:
-                    throw new ConnectError('an action is required', Code.InvalidArgument);
+                    throw new ConnectError('a Ralph action is required', Code.InvalidArgument);
             }
             const num = (k: string) => (typeof res[k] === 'number' ? res[k] as number : 0);
+            const session = await readSummary(repoId, sessionId);
             return {
-                $typeName: 'coc.v1.RunRalphActionResponse',
-                taskId: typeof res.taskId === 'string' ? res.taskId : '',
-                nextIteration: num('nextIteration'),
-                maxIterations: num('newMaxIterations') || num('maxIterations'),
-                loopIndex: num('loopIndex'),
-                submitIndex: num('submitIndex'),
-                session: await readSummary(repoId, sessionId),
+                ...(session ? { automation: automationOf(session) } : {}),
+                ralph: {
+                    $typeName: 'coc.v1.RalphActionResult',
+                    taskId: typeof res.taskId === 'string' ? res.taskId : '',
+                    nextIteration: num('nextIteration'),
+                    maxIterations: num('newMaxIterations') || num('maxIterations'),
+                    loopIndex: num('loopIndex'),
+                    submitIndex: num('submitIndex'),
+                    session,
+                },
             };
         },
     };

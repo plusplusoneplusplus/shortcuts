@@ -9,7 +9,7 @@ import { create, type JsonObject } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
     ToolEventKind, TurnRole, TurnSchema,
-    type GoalCheck, type ProviderCompaction, type TurnTimelineEntry, type Turn, type TurnSource, type TurnTokenUsage, type TurnToolCall,
+    type GoalCheck, type ProviderCompaction, type TurnTimelineEntry, type Turn, type TurnSource, type PrAutoFix, type TurnTokenUsage, type TurnToolCall,
 } from './gen/coc/v1/turn_pb';
 
 type DateLike = Date | string | number | null | undefined;
@@ -261,7 +261,24 @@ function turnSourceToProto(raw: unknown): TurnSource | undefined {
     return {
         $typeName: 'coc.v1.TurnSource', source: str(s.source), cronId: str(s.cronId), wakeupId: str(s.wakeupId), triggerId: str(s.triggerId),
         deliveryId: str(s.deliveryId), chatId: str(s.chatId), workspaceId: str(s.workspaceId), title: str(s.title), role: str(s.role),
+        prAutoFix: prAutoFixToProto(s.prAutoFix),
     };
+}
+
+function prAutoFixToProto(raw: unknown): PrAutoFix | undefined {
+    const p = obj(raw);
+    if (!p) {return undefined;}
+    const failing = p.failingChecks;
+    return {
+        $typeName: 'coc.v1.PrAutoFix', kind: str(p.kind), prNumber: str(p.prNumber), prUrl: str(p.prUrl),
+        ...(typeof failing === 'number' && Number.isInteger(failing) && failing >= 0 ? { failingChecks: failing } : {}),
+    };
+}
+
+function prAutoFixFromProto(p: PrAutoFix): Record<string, unknown> {
+    return compact({
+        kind: p.kind, prNumber: p.prNumber, prUrl: p.prUrl || undefined, failingChecks: p.failingChecks,
+    });
 }
 
 function turnSourceFromProto(s: TurnSource): Record<string, unknown> {
@@ -269,6 +286,7 @@ function turnSourceFromProto(s: TurnSource): Record<string, unknown> {
         source: s.source, cronId: s.cronId || undefined, wakeupId: s.wakeupId || undefined, triggerId: s.triggerId || undefined,
         deliveryId: s.deliveryId || undefined, chatId: s.chatId || undefined, workspaceId: s.workspaceId || undefined,
         title: s.title || undefined, role: s.role || undefined,
+        prAutoFix: s.prAutoFix ? prAutoFixFromProto(s.prAutoFix) : undefined,
     });
 }
 

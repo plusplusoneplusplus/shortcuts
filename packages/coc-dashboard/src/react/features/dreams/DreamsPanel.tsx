@@ -12,7 +12,7 @@ import { isDreamsEnabled } from '../../utils/config';
 import { toQueueProcessId } from '../../utils/queue-process-id';
 import { resolveWorkItemOriginId } from '../work-items/workItemOriginScope';
 import { usePanelWorkspaceResourceOpener } from '../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
-import { notesFiles } from '../../api/notesFiles';
+import { notesFiles } from '../notes/notesFiles';
 import { workItemsApi } from '../../api/workItems';
 import { queueApi } from '../../api/queue';
 

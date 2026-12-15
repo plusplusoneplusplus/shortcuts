@@ -33,6 +33,14 @@ vi.mock('../../src/react/api/files', async (importOriginal) => {
         return res.json();
     };
 
+    /** A REST-era `/fs/browse` answer as a SERVER-root ListFilesResponse. */
+    const listingOf = (b: { path?: string; parent?: string | null; entries?: { name: string; isGitRepo?: boolean }[]; drives?: string[]; browseRoots?: { label: string; path: string }[] }) => ({
+        rootPath: b?.path ?? '', parent: b?.parent ?? '', files: (b?.entries ?? []).map(e => ({ name: e.name, path: e.name, isDir: true, isGitRepo: e.isGitRepo === true })),
+        drives: b?.drives ?? [], browseRoots: b?.browseRoots ?? [], truncated: false,
+    });
+    /** A REST-era `/fs/blob` answer as a GetFileResponse. */
+    const fileOf = (b: { content?: string; encoding?: string; mimeType?: string }) => ({ content: b?.content ?? '', binary: b?.encoding === 'base64', mimeType: b?.mimeType ?? '' });
+
     const legacyRepoActions = (client: Fake) => {
         const request = client.request?.bind(client);
         return {
@@ -72,15 +80,17 @@ vi.mock('../../src/react/api/files', async (importOriginal) => {
             const blob = fakeOf(client.explorer, 'readTrustedBlob');
             if (!browse && !blob && !request) {return actual.serverFiles(client as never);}
             return {
-                browseFolders: browse ?? ((path: string, o: { showHidden?: boolean } = {}) =>
-                    request!('/fs/browse', { query: { path, ...(o.showHidden !== undefined ? { showHidden: o.showHidden } : {}) } })),
-                readTrustedBlob: blob ?? ((path: string, o: { signal?: AbortSignal } = {}) =>
-                    request!('/fs/blob', { query: { path }, ...(o.signal ? { signal: o.signal } : {}) })),
+                listFolders: async (path: string, o: { showHidden?: boolean } = {}) => listingOf(await (browse
+                    ? browse(path, ...(Object.keys(o).length ? [o] : []))
+                    : request!('/fs/browse', { query: { path, ...(o.showHidden !== undefined ? { showHidden: o.showHidden } : {}) } }))),
+                readFile: async (path: string, o: { signal?: AbortSignal } = {}) => fileOf(await (blob
+                    ? blob(path, ...(Object.keys(o).length ? [o] : []))
+                    : request!('/fs/blob', { query: { path }, ...(o.signal ? { signal: o.signal } : {}) }))),
             };
         }) as unknown as typeof actual.serverFiles,
         serverFilesAt: ((target: { apiBase: string }) => ({
-            browseFolders: (path: string) => restGet(`${target.apiBase}/fs/browse?path=${enc(path)}`),
-            readTrustedBlob: (path: string, o: { signal?: AbortSignal } = {}) => restGet(`${target.apiBase}/fs/blob?path=${enc(path)}`, o.signal),
+            listFolders: async (path: string) => listingOf(await restGet(`${target.apiBase}/fs/browse?path=${enc(path)}`)),
+            readFile: async (path: string, o: { signal?: AbortSignal } = {}) => fileOf(await restGet(`${target.apiBase}/fs/blob?path=${enc(path)}`, o.signal)),
         })) as unknown as typeof actual.serverFilesAt,
     };
 });

@@ -225,7 +225,7 @@ export function RalphStartPanel({
                     );
                 }
                 const data = await serverFilesAt({ apiBase: sourceApiBase })
-                    .readTrustedBlob(goalFilePath)
+                    .readFile(goalFilePath)
                     .catch((err: unknown) => {
                         const status = (err as { status?: number } | null)?.status;
                         throw new Error(`Failed to read goal file (${status ? `HTTP ${status}` : err instanceof Error ? err.message : String(err)})`);

@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-// Ralph launch / Start / approval / promote go over ChatService.StartRalph
+// Ralph launch / Start / approval / promote go over AutomationService.CreateAutomation ralph
 // (api/ralphStart), but component tests fake the old REST wire: `fetch` stubs
 // on `<apiBase>/ralph-launch(/capabilities)` and
 // `<apiBase>/processes/:id/ralph-start(/approval)`, and
