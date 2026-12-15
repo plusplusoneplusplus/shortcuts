@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     clearBrowserControlActivities, finishBrowserControlActivity, getBrowserControlActivity,
     startBrowserControlActivity, subscribeBrowserControlActivity, updateBrowserControlTab, resumeBrowserControlActivity,
+    followBrowserControlChats,
 } from '../../../src/react/shared/file-path/browser-control-activity';
+import { emitChatChange } from '../../helpers/chat-changes';
 
 afterEach(() => { clearBrowserControlActivities('workspace-a'); clearBrowserControlActivities('workspace-b'); });
 
@@ -14,9 +16,7 @@ describe('browser controlling turn ownership', () => {
         expect(startBrowserControlActivity({ ...activity, turnId: 'new-token' })).toBe(true);
         finishBrowserControlActivity('workspace-a', 'p', undefined, 'old-token');
         expect(getBrowserControlActivity('workspace-a', 'tab-a')?.turnId).toBe('new-token');
-        window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-updated', process: { id: 'p', workspaceId: 'workspace-a', status: 'completed' } },
-        }));
+        emitChatChange({ id: 'p', workspaceId: 'workspace-a', status: 'completed' }, '');
         expect(getBrowserControlActivity('workspace-a', 'tab-a')?.turnId).toBe('new-token');
         expect(startBrowserControlActivity({ ...activity, turnId: 'old-token' })).toBe(false);
     });
@@ -29,9 +29,8 @@ describe('browser controlling turn ownership', () => {
     });
 
     it('records terminal status before the first delayed command starts', () => {
-        window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-updated', process: { id: 'turn-a', workspaceId: 'workspace-a', status: 'completed' } },
-        }));
+        followBrowserControlChats();
+        emitChatChange({ id: 'turn-a', workspaceId: 'workspace-a', status: 'completed' }, '');
         expect(startBrowserControlActivity({ workspaceId: 'workspace-a', processId: 'turn-a', tabId: 'tab-a' })).toBe(false);
     });
 
@@ -40,9 +39,7 @@ describe('browser controlling turn ownership', () => {
         const activity = { workspaceId: 'workspace-a', processId: 'turn-a', tabId: 'tab-a' };
         startBrowserControlActivity(activity);
         startBrowserControlActivity({ ...activity, sourceBaseUrl });
-        window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: sourceBaseUrl, message: { type: 'process-updated', process: { id: 'turn-a', workspaceId: 'workspace-a', status: 'completed' } } },
-        }));
+        emitChatChange({ id: 'turn-a', workspaceId: 'workspace-a', status: 'completed' }, sourceBaseUrl);
         expect(getBrowserControlActivity('workspace-a', 'tab-a', sourceBaseUrl)).toBeNull();
         expect(getBrowserControlActivity('workspace-a', 'tab-a')?.processId).toBe('turn-a');
         expect(startBrowserControlActivity({ ...activity, sourceBaseUrl })).toBe(false);
@@ -51,12 +48,10 @@ describe('browser controlling turn ownership', () => {
         clearBrowserControlActivities('workspace-a', sourceBaseUrl);
     });
 
-    it.each(['completed', 'cancelled', 'failed', 'cancelling'])('cleans up global process-updated %s without a chat or badge mounted', status => {
+    it.each(['completed', 'cancelled', 'failed', 'cancelling'])('cleans up on a %s chat change without a chat or badge mounted', status => {
         const activity = { workspaceId: 'workspace-a', processId: 'turn-a', tabId: 'tab-a' };
         startBrowserControlActivity(activity);
-        const update = (workspaceId: string, state: string) => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-updated', process: { id: 'turn-a', workspaceId, status: state } },
-        }));
+        const update = (workspaceId: string, state: string) => emitChatChange({ id: 'turn-a', workspaceId, status: state }, '');
         update('workspace-b', status);
         expect(getBrowserControlActivity('workspace-a', 'tab-a')?.processId).toBe('turn-a');
         update('workspace-a', status);

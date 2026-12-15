@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act, waitFor, screen } from '@testing-library/react';
 import { emitServerChange } from './helpers/server-changes';
+import { emitChatChange } from './helpers/chat-changes';
 
 // ── Captured hook callbacks ──────────────────────────────────────
 
@@ -485,9 +486,9 @@ describe('App bootstrap', () => {
     });
 });
 
-// ── WebSocket event → context dispatch ──────────────────────────
+// ── Live changes → context dispatch ──────────────────────────
 
-describe('App WebSocket events dispatch to correct context slice', () => {
+describe('App live changes dispatch to correct context slice', () => {
     beforeEach(() => {
         capturedOnMessage = null;
         mockWsStatus = 'open';
@@ -502,27 +503,28 @@ describe('App WebSocket events dispatch to correct context slice', () => {
         mockModelsList.mockResolvedValue([]);
     });
 
-    function renderAndCapture() {
+    it('a finished chat drops its cached conversation and notifies once', () => {
         render(<App />);
-        expect(capturedOnMessage).toBeTruthy();
-        return capturedOnMessage!;
-    }
+        const chat = { id: 'p1', status: 'completed', promptPreview: 'hello', workspaceId: 'ws-1' };
 
-    it('process-added dispatches PROCESS_ADDED to AppContext', () => {
-        const onMessage = renderAndCapture();
-        const process = { id: 'p1', status: 'running', promptPreview: 'hello' };
+        act(() => { emitChatChange(chat, ''); emitChatChange(chat, ''); });
 
-        act(() => onMessage({ type: 'process-added', process }));
-
-        expect(mockAppDispatch).toHaveBeenCalledWith({ type: 'PROCESS_ADDED', process });
+        expect(mockAppDispatch).toHaveBeenCalledWith({ type: 'INVALIDATE_CONVERSATION', processId: 'p1' });
+        expect(mockAddNotification).toHaveBeenCalledOnce();
     });
 
-    it('process-removed dispatches PROCESS_REMOVED to AppContext', () => {
-        const onMessage = renderAndCapture();
+    it('leaves the chat index to ReposContext: running chats and removals dispatch nothing', () => {
+        render(<App />);
+        mockAppDispatch.mockClear();
 
-        act(() => onMessage({ type: 'process-removed', processId: 'p-del' }));
+        act(() => {
+            emitChatChange({ id: 'p2', status: 'running' }, '');
+            emitChatChange({ id: 'p3', removed: true }, '');
+        });
 
-        expect(mockAppDispatch).toHaveBeenCalledWith({ type: 'PROCESS_REMOVED', processId: 'p-del' });
+        const dispatched = mockAppDispatch.mock.calls.filter(([a]: [any]) => a.type !== 'SET_WS_STATUS');
+        expect(dispatched).toHaveLength(0);
+        expect(mockAddNotification).not.toHaveBeenCalled();
     });
 
     it('re-reads the all-repos queue on a queue change signal (per-repo re-reads: queueChanges.test)', async () => {
@@ -531,58 +533,6 @@ describe('App WebSocket events dispatch to correct context slice', () => {
         const before = mockQueueBootstrap.mock.calls.length;
         await act(async () => { emitServerChange('queue', [], [], ''); });
         expect(mockQueueBootstrap.mock.calls.length).toBe(before + 1);
-    });
-
-    it('ignores remote process events without replacing the page-origin process index', () => {
-        const onMessage = renderAndCapture();
-        const baseUrl = 'https://owner.example';
-        act(() => {
-            onMessage({ type: 'process-added', process: { id: 'same-process', workspaceId: 'same-id' } }, baseUrl);
-            onMessage({ type: 'process-updated', process: { id: 'same-process', workspaceId: 'same-id', status: 'running' } }, baseUrl);
-            onMessage({ type: 'process-removed', processId: 'same-process' }, baseUrl);
-            onMessage({ type: 'processes-cleared' }, baseUrl);
-        });
-        expect(mockQueueDispatch).not.toHaveBeenCalled();
-        expect(mockAppDispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'PROCESS_ADDED' }));
-        expect(mockAppDispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'PROCESS_UPDATED' }));
-        expect(mockAppDispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'PROCESS_REMOVED' }));
-        expect(mockAppDispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'PROCESSES_CLEARED' }));
-    });
-
-    it('legacy wiki messages dispatch nothing', () => {
-        const onMessage = renderAndCapture();
-        mockAppDispatch.mockClear();
-
-        act(() => onMessage({ type: 'wiki-reload', wiki: { id: 'wiki-1' } }));
-        act(() => onMessage({ type: 'wiki-rebuilding', wikiId: 'wiki-2' }));
-
-        expect(mockAppDispatch).not.toHaveBeenCalled();
-    });
-
-    it('message with unknown type is silently ignored', () => {
-        const onMessage = renderAndCapture();
-
-        act(() => onMessage({ type: 'completely-unknown-event', data: 'noop' }));
-
-        // No dispatch to either context
-        const processDispatch = mockAppDispatch.mock.calls.filter(
-            ([a]: [any]) => a.type !== 'SET_WS_STATUS',
-        );
-        expect(processDispatch).toHaveLength(0);
-        expect(mockQueueDispatch).not.toHaveBeenCalled();
-    });
-
-    it('null or typeless message is silently ignored', () => {
-        const onMessage = renderAndCapture();
-
-        act(() => onMessage(null));
-        act(() => onMessage({ noType: true }));
-
-        const processDispatch = mockAppDispatch.mock.calls.filter(
-            ([a]: [any]) => a.type !== 'SET_WS_STATUS',
-        );
-        expect(processDispatch).toHaveLength(0);
-        expect(mockQueueDispatch).not.toHaveBeenCalled();
     });
 });
 

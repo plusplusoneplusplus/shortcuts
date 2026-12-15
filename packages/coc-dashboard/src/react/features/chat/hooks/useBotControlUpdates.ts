@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { BotControlPresentation, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { readBotControl } from '../../../utils/botControl';
+import { getCocClientFor, getSpaCocClient } from '../../../api/cocClient';
+import { subscribeChatChanges } from '../../../api/chatChanges';
 
 export interface BotControlUpdate {
     processId: string;
@@ -10,7 +12,7 @@ export interface BotControlUpdate {
     autoCompact?: ProcessAutoCompactState;
 }
 
-/** Observe the existing owning-server socket, including conversations absent from the local index. */
+/** Follow the owning server's chat changes, including conversations absent from the local index. */
 export function useBotControlUpdates(
     baseUrl: string | undefined,
     workspaceId: string | undefined,
@@ -19,15 +21,9 @@ export function useBotControlUpdates(
     const callback = useRef(onUpdate);
     callback.current = onUpdate;
     useEffect(() => {
-        const eventName = baseUrl ? 'coc-remote-ws-message' : 'coc-local-ws-message';
-        const handle = (event: Event) => {
-            const detail = (event as CustomEvent).detail;
-            if (baseUrl && detail?.baseUrl !== baseUrl) return;
-            const message = baseUrl ? detail?.message : detail;
-            if (message?.type !== 'process-added' && message?.type !== 'process-updated') return;
-            const process = message.process;
-            if (typeof process?.id !== 'string'
-                || (workspaceId && process.workspaceId !== workspaceId)) return;
+        return subscribeChatChanges(baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient(), change => {
+            const process = change.process;
+            if (!process || (workspaceId && process.workspaceId !== workspaceId)) return;
             callback.current({
                 processId: process.id,
                 workspaceId: process.workspaceId,
@@ -35,8 +31,6 @@ export function useBotControlUpdates(
                 ...(process.compaction ? { compaction: process.compaction } : {}),
                 ...(process.autoCompact ? { autoCompact: process.autoCompact } : {}),
             });
-        };
-        window.addEventListener(eventName, handle);
-        return () => window.removeEventListener(eventName, handle);
+        });
     }, [baseUrl, workspaceId]);
 }

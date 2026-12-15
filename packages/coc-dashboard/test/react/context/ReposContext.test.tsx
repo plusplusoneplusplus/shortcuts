@@ -81,6 +81,7 @@ import {
 } from '../../../src/react/repos/cloneIdentity';
 import { getCocClientFor } from '../../../src/react/api/cocClient';
 import { emitServerChange, emitServerConnected } from '../../helpers/server-changes';
+import { emitChatChange } from '../../helpers/chat-changes';
 import { fetchUnseenCount, patchSeenState, deleteSeenEntry } from '../../../src/react/hooks/preferences/seenStateApi';
 import { fetchBadgeCounts } from '../../../src/react/api/badgeCounts';
 
@@ -455,9 +456,7 @@ describe('ReposContext', () => {
         expect(counts().badgeCounts[remoteKey]).toBe(7);
         members = ['ws-a'];
         localUnread = 1;
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'workspace-topology-changed', workspaceId: groupId },
-        })));
+        await act(async () => emitServerChange('repos', [groupId], [], ''));
         await waitFor(() => expect(counts().badgeCounts[groupId]).toBe(1));
         aggregateRemoteWorkspacesMock.mockResolvedValue({
             ...emptyAggregate(), groupWorkspaces: remoteGroups.map(workspace => ({
@@ -663,24 +662,35 @@ describe('ReposContext', () => {
         repositoryServiceMocks.getWorkspaceGitInfoBatch.mockClear();
 
         act(() => {
-            webSocketMock.options?.onMessage({
-                type: 'process-added',
-                process: { id: 'p-1', workspaceId: 'ws-1', status: 'running' },
-            });
+            emitChatChange({ id: 'p-1', workspaceId: 'ws-1', status: 'running' }, '');
         });
         await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('1/0/0'));
 
         act(() => {
             for (let index = 0; index < 100; index++) {
-                webSocketMock.options?.onMessage({
-                    type: 'process-updated',
-                    process: { id: 'p-1', workspaceId: 'ws-1', status: index === 99 ? 'completed' : 'running' },
-                });
+                emitChatChange({ id: 'p-1', workspaceId: 'ws-1', status: index === 99 ? 'completed' : 'running' }, '');
             }
         });
         await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('0/1/0'));
         expect(repositoryServiceMocks.listWorkspaces).not.toHaveBeenCalled();
         expect(repositoryServiceMocks.getWorkspaceGitInfoBatch).not.toHaveBeenCalled();
+    });
+
+    it('drops a removed chat and re-reads everything on a chats signal naming no chat', async () => {
+        repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
+        render(
+            <Wrapper>
+                <ReposProvider><RepoStatsConsumer /></ReposProvider>
+            </Wrapper>,
+        );
+        await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('0/0/0'));
+        act(() => emitChatChange({ id: 'p-1', workspaceId: 'ws-1', status: 'running' }, ''));
+        await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('1/0/0'));
+        act(() => emitChatChange({ id: 'p-1', removed: true }, ''));
+        await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('0/0/0'));
+        expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(1);
+        act(() => emitServerChange('chats', [], [], ''));
+        await waitFor(() => expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(2));
     });
 
     it('refreshes topology once for a topology event and once on reconnect', async () => {

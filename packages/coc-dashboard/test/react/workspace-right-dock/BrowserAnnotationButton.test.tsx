@@ -16,6 +16,7 @@ function Sender({ send }: { send: (chip: BrowserAnnotationChip) => Promise<void>
 const mock = vi.hoisted(() => ({ enabled: true, takeover: false, route: 'local', request: vi.fn(), get: vi.fn(), sendMessage: vi.fn(), baseUrl: undefined as string | undefined }));
 vi.mock('../../../src/react/api/cocClient', () => ({
     getCocClientFor: () => ({ processes: { get: mock.get, sendMessage: mock.sendMessage } }),
+    getSpaCocClient: () => ({ options: {} }),
 }));
 vi.mock('../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'config',
