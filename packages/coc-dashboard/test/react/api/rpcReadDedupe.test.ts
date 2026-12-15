@@ -109,7 +109,7 @@ describe('dedupeRpcReads', () => {
         const base = deferredFetch();
         const f = dedupeRpcReads(base.fn);
         const before = sharedReadCount();
-        for (const name of ['GetSettings', 'ListRepos', 'GetServer']) {f(svc(name), init(`{"n":"${name}"}`));}
+        for (const [name, body] of [['GetSettings', '{"keys":["a"]}'], ['ListRepos', '{"all":true}'], ['GetServer', '{}']]) {f(svc(name), init(body));}
         await settled(base);
         expect(sharedReadCount()).toBe(before + 3);
         vi.advanceTimersByTime(READ_REUSE_MS + 1);
@@ -126,17 +126,33 @@ describe('dedupeRpcReads', () => {
         }
         expect(base.fn).toHaveBeenCalledTimes(12);
         base.fn.mockClear();
-        for (const name of ['ListRepos', 'GetServer', 'GetSettings', 'GetExtension', 'ListExtensions']) {
-            f(svc(name), init('{"all":true}'));
+        for (const [name, body] of [['ListRepos', '{"all":true}'], ['GetServer', '{}'], ['GetSettings', '{"scope":{"kind":"USER"}}'], ['GetExtension', '{"id":"x"}'], ['ListExtensions', '{"kinds":["SKILL"]}']]) {
+            f(svc(name), init(body));
             await settled(base);
-            f(svc(name), init('{"all":true}'));
+            f(svc(name), init(body));
         }
         expect(base.fn).toHaveBeenCalledTimes(5);
-        base.fn.mockClear();
-        f(svc('ListRepos'), init('{"git":true}'));
-        await settled(base);
-        f(svc('ListRepos'), init('{"git":true}'));
-        expect(base.fn).toHaveBeenCalledTimes(2);
+    });
+
+    it('sends an allowlisted read that asks for live or on-demand data', async () => {
+        const base = deferredFetch();
+        const f = dedupeRpcReads(base.fn);
+        for (const [name, body] of [
+            ['GetServer', '{"readMask":{"paths":["data_stats"]}}'],
+            ['ListRepos', '{"ids":["r"],"git":true}'],
+            ['ListRepos', '{"all":true,"tasks":true}'],
+            ['ListRepos', '{"ids":["r"],"badges":true}'],
+            ['GetExtension', '{"id":"x","filePath":"SKILL.md"}'],
+            ['ListExtensions', '{"checkUpdates":true}'],
+            ['ListExtensions', '{"providerQuota":true}'],
+            ['GetSettings', '{"scope":{},"unknownOption":true}'],
+        ]) {
+            base.fn.mockClear();
+            f(svc(name), init(body));
+            await settled(base);
+            f(svc(name), init(body));
+            expect(base.fn, `${name} ${body}`).toHaveBeenCalledTimes(2);
+        }
     });
 
     it('a read right after a chat stream event reaches the server', async () => {

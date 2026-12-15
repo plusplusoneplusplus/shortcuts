@@ -25,19 +25,26 @@ const READ_METHOD = /\/rpc\/[\w.]+\/(Get|List)[A-Z]\w*$/;
 export const READ_REUSE_MS = 1_000;
 
 /**
- * Reads whose answer may be reused for {@link READ_REUSE_MS} after it arrives.
- * Each changes rarely, only through a write (which ends the sharing) or a
- * server change signal, and is asked again many times by one page load:
- * - ListRepos: the repo list; not with git/badges/tasks/access/discover (live).
- * - GetServer: name, version and capabilities of the server.
- * - GetSettings: values change only through UpdateSettings.
- * - GetExtension, ListExtensions: installed skills, MCP servers, providers;
- *   they change through install/enable writes. Not with refresh, update
- *   checks, tool discovery or quota.
+ * Reads whose answer may be reused for {@link READ_REUSE_MS} after it arrives,
+ * with the only request fields that keep them slow-changing. A body with any
+ * other field (git, badges, tasks, access, refresh, dataStats, file paths,
+ * update checks, tool discovery, quota...) asks for live or on-demand data and
+ * goes to the server. Each read changes only through a write (which ends the
+ * sharing) or a server change signal, and one page load asks it many times:
+ * - ListRepos {ids, all}: the repo list.
+ * - GetServer {}: name, version and capabilities (no read mask, so no data stats).
+ * - GetSettings {scope, keys}: values change only through UpdateSettings.
+ * - GetExtension {id, projectId, chatId, repoId}: one installed skill, MCP server or provider.
+ * - ListExtensions {kinds, projectId, chatId, available, repoId}: the installed list.
  * Not listed: GetStatus (working tree, changes with every file save).
  */
-const REUSABLE_READS = new Set(['ListRepos', 'GetServer', 'GetSettings', 'GetExtension', 'ListExtensions']);
-const LIVE_BODY = /"(?:git|badges|tasks|access|check_?updates|checkUpdates|discover_?tools|discoverTools|provider_?quota|providerQuota|discover_?path|discoverPath)"\s*:\s*(?:true|"[^"]+")/;
+const REUSABLE_READS: Record<string, ReadonlySet<string>> = {
+    ListRepos: new Set(['ids', 'all']),
+    GetServer: new Set(),
+    GetSettings: new Set(['scope', 'keys']),
+    GetExtension: new Set(['id', 'projectId', 'chatId', 'repoId']),
+    ListExtensions: new Set(['kinds', 'projectId', 'chatId', 'available', 'repoId']),
+};
 
 function methodName(url: string): string {
     const path = url.split('?')[0];
@@ -45,7 +52,12 @@ function methodName(url: string): string {
 }
 
 function isReusable(url: string, body: string): boolean {
-    return REUSABLE_READS.has(methodName(url)) && !LIVE_BODY.test(body) && !FORCES_FRESH.test(body);
+    const allowed = REUSABLE_READS[methodName(url)];
+    if (!allowed) {return false;}
+    let parsed: unknown;
+    try { parsed = body === '' ? {} : JSON.parse(body); } catch { return false; }
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {return false;}
+    return Object.keys(parsed).every(field => allowed.has(field));
 }
 
 interface Shared {
