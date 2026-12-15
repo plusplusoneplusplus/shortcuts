@@ -9,9 +9,7 @@
  */
 
 import { diffArrays } from 'diff';
-import type { GitFileBlameResponse } from '@plusplusoneplusplus/coc-shared/coc';
-
-type GitFileBlameLine = GitFileBlameResponse['lines'][number];
+import type { BlameLine } from '@plusplusoneplusplus/coc-api';
 
 export const NOT_COMMITTED_LABEL = 'Not committed yet';
 
@@ -43,14 +41,14 @@ export function splitBufferLines(text: string): string[] {
  * Returns one entry per buffer line: the `HEAD` commit hash that line came
  * from, or `null` when it is not committed yet.
  */
-export function mapBlameToBuffer(headLines: readonly GitFileBlameLine[], bufferLines: readonly string[]): (string | null)[] {
+export function mapBlameToBuffer(headLines: readonly Pick<BlameLine, 'sha' | 'text'>[], bufferLines: readonly string[]): (string | null)[] {
     const lastHead = headLines.length - 1;
     // The server's last line may lose trailing whitespace, so compare it loosely.
     const same = (head: number, text: string) => headLines[head].text === text
         || (head === lastHead && headLines[head].text === text.trimEnd());
 
     if (headLines.length === bufferLines.length && bufferLines.every((text, i) => same(i, text))) {
-        return headLines.map(line => line.hash);
+        return headLines.map(line => line.sha);
     }
 
     const result: (string | null)[] = new Array(bufferLines.length).fill(null);
@@ -72,7 +70,7 @@ export function mapBlameToBuffer(headLines: readonly GitFileBlameLine[], bufferL
         } else if (part.added) {
             bufferIndex += count;
         } else {
-            for (let i = 0; i < count; i++) result[bufferIndex + i] = headLines[headIndex + i].hash;
+            for (let i = 0; i < count; i++) result[bufferIndex + i] = headLines[headIndex + i].sha;
             headIndex += count;
             bufferIndex += count;
         }

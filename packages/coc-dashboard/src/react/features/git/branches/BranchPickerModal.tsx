@@ -15,7 +15,8 @@ import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import type { CocClient } from '../../../api/coc-client';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { gitService } from '../gitService';
-import { gitApi } from '../../../api/git';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import type { Branch } from '@plusplusoneplusplus/coc-api';
 
 const PAGE_SIZE = 50;
 /** Width of the anchored dropdown variant. */
@@ -25,13 +26,6 @@ const VIEWPORT_MARGIN = 8;
 
 export type BranchPickerAnchor = Pick<DOMRect, 'left' | 'bottom'>;
 
-interface GitBranch {
-    name: string;
-    isCurrent: boolean;
-    isRemote: boolean;
-    lastCommitSubject?: string;
-    lastCommitDate?: string;
-}
 
 interface BranchPickerModalProps {
     workspaceId: string;
@@ -68,7 +62,7 @@ export function BranchPickerModal({
     anchorRect,
 }: BranchPickerModalProps) {
     const [query, setQuery] = useState('');
-    const [branches, setBranches] = useState<GitBranch[]>([]);
+    const [branches, setBranches] = useState<Branch[]>([]);
     const [offset, setOffset] = useState(0);
     const [hasMore, setHasMore] = useState(false);
     const [isLoading, setIsLoading] = useState(true);
@@ -100,15 +94,16 @@ export function BranchPickerModal({
             }
             setError(null);
             try {
-                const data = await gitApi(client ?? getCocClientForWorkspace(workspaceId)).listBranches(workspaceId, {
-                    type: 'local',
-                    limit: PAGE_SIZE,
-                    offset: newOffset,
-                    search: search || undefined,
+                const data = await gitService(client ?? getCocClientForWorkspace(workspaceId)).listBranches({
+                    repoId: workspaceId,
+                    remote: false,
+                    pageSize: PAGE_SIZE,
+                    pageToken: newOffset ? String(newOffset) : '',
+                    query: search,
                 });
                 if (generation !== requestGeneration.current) return;
-                const fetched: GitBranch[] = data.local?.branches ?? [];
-                const more: boolean = data.local?.hasMore ?? false;
+                const fetched = data.branches;
+                const more = data.nextPageToken !== '';
                 if (append) {
                     setBranches(prev => [...prev, ...fetched]);
                 } else {
@@ -171,7 +166,7 @@ export function BranchPickerModal({
     const handleSwitch = useCallback(
         async (branchName: string) => {
             if (switchingRef.current || isLoading || isLoadingMore) return;
-            if (!isSelectionMode && (branchName === currentBranch || branches.find(branch => branch.name === branchName)?.isCurrent)) return;
+            if (!isSelectionMode && (branchName === currentBranch || branches.find(branch => branch.name === branchName)?.current)) return;
             switchingRef.current = true;
             const generation = requestGeneration.current;
             setIsSwitching(true);
@@ -329,7 +324,7 @@ export function BranchPickerModal({
                         </li>
                     )}
                     {branches.map((branch, idx) => {
-                        const isCurrent = branch.isCurrent || branch.name === currentBranch;
+                        const isCurrent = branch.current || branch.name === currentBranch;
                         const isFocused = idx === focusedIndex;
                         return (
                             <li
@@ -366,8 +361,8 @@ export function BranchPickerModal({
                                         current
                                     </span>
                                 )}
-                                {branch.lastCommitDate && !isCurrent && (
-                                    <span className="ml-auto text-xs text-[#999] flex-shrink-0">{branch.lastCommitDate}</span>
+                                {branch.lastCommitAt && !isCurrent && (
+                                    <span className="ml-auto text-xs text-[#999] flex-shrink-0">{timestampDate(branch.lastCommitAt).toISOString()}</span>
                                 )}
                             </li>
                         );

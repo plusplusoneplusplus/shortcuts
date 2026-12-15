@@ -10,7 +10,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { formatRelativeTime } from '../../utils/format';
 import { GitAutoPullControl, type AutoPullSetting } from './GitAutoPullControl';
-import type { GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AutoPullStatus } from '@plusplusoneplusplus/coc-api';
 
 interface GitPanelHeaderProps {
     /** Optional repo-group member selector, placed before the branch pill. */
@@ -43,7 +43,7 @@ interface GitPanelHeaderProps {
     autoPull?: AutoPullSetting;
     onAutoPullChange?: (next: AutoPullSetting) => void;
     /** Server-owned schedule + last run, surfaced read-only inside the control. */
-    autoPullStatus?: GitAutoPullStatusResponse;
+    autoPullStatus?: AutoPullStatus;
     lastRefreshedAt?: number | null;
     /**
      * Slim single-row variant for when the toolbar is hoisted into the
