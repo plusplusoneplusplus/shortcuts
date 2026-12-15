@@ -292,7 +292,8 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
                                     });
                                 } : undefined}
                                 className={`flex items-start gap-3 px-3 pt-3 text-inherit no-underline sm:px-4 ${prs.length ? 'pb-1.5' : 'pb-3'}`}>
-                                <span className="mt-px"><ThreadStateBadge state={state} /></span>
+                                {/* A fixed badge column from sm up lines the titles up; phones keep the width for the title. */}
+                                <span className="mt-px flex-none sm:w-[80px]"><ThreadStateBadge state={state} /></span>
                                 <span className="flex min-w-0 flex-1 flex-col gap-px">
                                     <span className="flex min-w-0 items-baseline gap-2">
                                         <span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
