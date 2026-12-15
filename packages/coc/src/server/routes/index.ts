@@ -1481,6 +1481,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             start: ({ projectId, ...request }) => remoteProjectChats.startThread(projectId, request),
             list: projectId => remoteProjectChats.list(projectId),
             reportingThread: (projectId, target) => remoteProjectChats.reportingThread(projectId, target),
+            remoteThread: (projectId, target) => remoteProjectChats.remoteThread(projectId, target),
         };
     }
 
