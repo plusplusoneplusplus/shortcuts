@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
+import { ConversationTurnBubble, interruptionKind } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
@@ -57,11 +57,45 @@ describe('ConversationTurnBubble — interrupted assistant turns', () => {
         );
 
         expect(getByTestId('interrupted-turn-banner')).toBeTruthy();
-        expect(getByTestId('interrupted-turn-title').textContent).toBe('Partial response preserved');
+        expect(getByTestId('interrupted-turn-title').textContent).toBe('Timed out');
+        expect(getByTestId('interrupted-turn-body').textContent).toContain('timed out');
         expect(getByTestId('interrupted-turn-reason').textContent).toContain('Request timed out');
         expect(container.querySelector('.chat-message.interrupted')).toBeTruthy();
         expect(container.querySelector('[data-testid="markdown-view"]')?.textContent).toContain('Partial answer before timeout.');
         expect(container.querySelector('[data-testid="error-strip"]')).toBeNull();
+    });
+
+    it('says a server restart cut the turn off, not a timeout', () => {
+        for (const reason of ['Process orphaned by server restart', 'Interrupted by server restart (Claude Code process exited with code 143)']) {
+            const { getByTestId, unmount } = render(
+                <ConversationTurnBubble turn={makeTurn({ interruptionReason: reason })} />,
+            );
+            expect(getByTestId('interrupted-turn-banner').getAttribute('data-kind')).toBe('restart');
+            expect(getByTestId('interrupted-turn-title').textContent).toBe('Server restarted');
+            expect(getByTestId('interrupted-turn-body').textContent).toContain('server restarted');
+            expect(getByTestId('interrupted-turn-banner').textContent).not.toContain('timed out');
+            expect(getByTestId('interrupted-turn-reason').textContent).toBe(reason);
+            unmount();
+        }
+    });
+
+    it('does not call an unknown early end a timeout', () => {
+        const { getByTestId } = render(
+            <ConversationTurnBubble turn={makeTurn({ interruptionReason: 'Model not available' })} />,
+        );
+        expect(getByTestId('interrupted-turn-title').textContent).toBe('Partial response preserved');
+        expect(getByTestId('interrupted-turn-banner').textContent).not.toContain('timed out');
+    });
+
+    it('classifies stored interruption reasons', () => {
+        expect(interruptionKind('Stopped by user')).toBe('stopped');
+        expect(interruptionKind('Process cancelled')).toBe('stopped');
+        expect(interruptionKind('Process orphaned by server restart')).toBe('restart');
+        expect(interruptionKind('Claude Code process exited with code 143')).toBe('restart');
+        expect(interruptionKind('Request timed out after 90000ms')).toBe('timeout');
+        expect(interruptionKind('Task timed out after 1800000ms')).toBe('timeout');
+        expect(interruptionKind('Claude Code process exited with code 1')).toBe('other');
+        expect(interruptionKind(undefined)).toBe('other');
     });
 
     it('says the user stopped the turn instead of a timeout', () => {

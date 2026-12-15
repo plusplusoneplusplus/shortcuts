@@ -46,7 +46,7 @@ import { createProcessWorkspaceResolver } from './processes/process-workspace-re
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
 import { createQueueInfrastructure } from './infrastructure/queue-infrastructure';
 import { sweepOrphanedRunningProcesses, collectResumableFollowUpProcessIds } from './processes/finalize-orphaned-turn';
-import { classifyRestartIntent, clearRestartIntent, readRestartIntent, recordRestartIntent } from './processes/restart-intent';
+import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from './processes/restart-intent';
 import { isSandboxWorkspaceId } from './sandboxes/sandbox-service';
 import { reenqueuePendingAskUserResumes } from './processes/resume-pending-ask-user-answers';
 import { ensureGlobalWorkspace, GLOBAL_WORKSPACE_ID } from './workspaces/global-workspace';
@@ -620,11 +620,13 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     // Runs the last shutdown recorded as in flight: a turn its SIGTERM failed
     // before the server exited is a restart interruption, not a provider
-    // failure. They join the sweep's chats for restart resume. The intent is
-    // cleared once the resumes are scheduled (a crash before that reads it again).
+    // failure. They join the sweep's chats for restart resume. The sweep's
+    // chats are saved into the intent first, so a crash or restart before the
+    // resumes are scheduled finds them again; the intent is cleared once they
+    // are scheduled.
     let restartIntentId: string | undefined;
     try {
-        const intent = readRestartIntent(dataDir);
+        const intent = recordStartupRecovery(dataDir, restartInterruptedProcessIds);
         if (intent) {
             restartIntentId = intent.id;
             const workspaceIds = new Set((await store.getWorkspaces()).map(ws => ws.id));
@@ -635,7 +637,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             });
             const known = new Set(restartInterruptedProcessIds);
             const added = interrupted.filter(id => !known.has(id));
-            restartInterruptedProcessIds = [...restartInterruptedProcessIds, ...added];
+            restartInterruptedProcessIds = mergeRestartCandidates(restartInterruptedProcessIds, interrupted);
             if (added.length > 0) {
                 process.stderr.write(`[ExecutionServer] Startup recovery: ${added.length} run(s) failed by the last shutdown marked as restart-interrupted\n`);
             }
@@ -917,6 +919,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         usageLimitRetryWakeups: cronInfra ? {
             enqueue: createEnqueueWakeup({ store: cronInfra.wakeupStore, executor: cronInfra.wakeupExecutor }),
             cancel: (wakeupId) => cronInfra!.wakeupExecutor.cancel(wakeupId),
+            status: (wakeupId) => cronInfra!.wakeupStore.getById(wakeupId)?.status,
         } : undefined,
         restartInterruptedProcessIds,
         onRestartResumesScheduled: () => { if (restartIntentId) clearRestartIntent(dataDir, restartIntentId); },
@@ -1182,7 +1185,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         server, store, wsServer, port: actualPort, host, url,
         routes: [...builtinRoutes({ store, serverIdentity }), ...routes].map(({ method, pattern }) => ({ method, pattern })),
         close: buildCloseHandler({
-            recordRestartIntent: () => { recordRestartIntent(dataDir, queueFacade, 'shutdown'); },
+            recordRestartIntent: () => { recordRestartIntent(dataDir, queueFacade, 'shutdown', Date.now(), () => bridge.getLiveTurns()); },
             kustoDispose: () => { unsubscribeKustoConfig(); kustoRuntime.dispose(); },
             canvasRunsDispose: () => { unsubscribeCanvasRunsConfig(); canvasMutations.dispose(); },
             canvasExtensionsDispose: () => {
