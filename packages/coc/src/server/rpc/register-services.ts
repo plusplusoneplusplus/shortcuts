@@ -35,6 +35,7 @@ import { registerServerService, type ServerServiceDeps } from './server-service'
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
 import { registerWorkItemService } from './work-item-service';
 import { createMyWorkOps } from '../workspaces/my-work-ops';
+import { createProjectSearchOps } from '../workspaces/project-search-ops';
 
 /** What `server/index.ts` hands over besides the REST route deps. One field per line. */
 export interface RpcServerContext {
@@ -129,6 +130,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         notesRoots: deps.notesRoots,
         previews: deps.filePreviews,
         projectFiles: deps.projectFiles,
+        projectSearch: createProjectSearchOps({ dataDir: ctx.dataDir, store: ctx.store, tree: deps.repoFiles.tree }),
         repos: deps.repoFiles,
         serverFs: { dataDir: ctx.dataDir, workspaceProvider: ctx.store },
         tasks: deps.tasks,

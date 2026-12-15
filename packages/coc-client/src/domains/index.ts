@@ -1,7 +1,6 @@
 export { AdminClient } from './admin';
 export type { CommentsApi } from './comments';
 export type { AskCommentAIResponse, CommentKey, CommentKind, CommentKinds, CommentOf, ResolveCommentsResponse } from './comments';
-export { ExplorerClient } from './explorer';
 export { NotesClient } from './notes';
 export { ProcessesClient } from './processes';
 export { SchedulesClient } from './schedules';

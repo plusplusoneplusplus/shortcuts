@@ -1,7 +1,8 @@
 /**
  * ProjectService projects (repo groups): CreateProject with per-repo notes,
  * UpdateProject's repos / sandbox_setup / thread_marks / adopted_at /
- * member_chats_in_repos semantics, ListRepoAccess and DeleteProject.
+ * member_chats_in_repos semantics, ListRepoAccess, DeleteProject and
+ * FileService search on a project root.
  * Every check makes its own repos and project and deletes them again.
  */
 import * as fs from 'fs';
@@ -9,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { ProjectService } from '@plusplusoneplusplus/coc-api';
+import { FileService, ProjectService, RootKind } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
 import { expectCode, uniqueLabel } from './helpers';
 
@@ -97,5 +98,19 @@ describe.each(conformanceTargets())('ProjectService projects ($name)', (factory)
         const access = await client().listRepoAccess({});
         expect(typeof access.enabled).toBe('boolean');
         await expectCode(client().listRepoAccess({ projectId: uniqueLabel('group-missing') }), Code.NotFound);
+    });
+    it('searches a project root across its member repos', async () => {
+        const files = t.client(FileService);
+        const root = (id: string) => ({ kind: RootKind.PROJECT, id, name: '' });
+        await expectCode(files.searchFiles({ root: root(uniqueLabel('no-such-project')), query: 'a' }), Code.NotFound);
+        await withProject(async (id) => {
+            await expectCode(files.searchFiles({ root: root(id), query: '' }), Code.InvalidArgument);
+            const names = await files.searchFiles({ root: root(id), query: 'readme' });
+            expect(names.project?.memberCount).toBe(2);
+            expect(names.results.every(r => r.repoId !== '')).toBe(true);
+            const text = await files.searchFiles({ root: root(id), query: 'needle', content: true, limit: 10 });
+            expect(text.project?.memberCount).toBe(2);
+            expect(text.project?.limit).toBe(10);
+        });
     });
 });
