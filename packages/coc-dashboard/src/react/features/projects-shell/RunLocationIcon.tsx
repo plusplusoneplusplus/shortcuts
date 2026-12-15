@@ -6,6 +6,7 @@
  *   - box (grey):     this computer, in the chat's own sandbox
  *   - cloud (blue):   a remote server, in the project's folder there
  *   - box (blue):     a remote server, in the chat's own sandbox
+ *   - struck box:     the chat's sandbox was closed (work kept on its branch) or deleted
  *
  * Shown in chat headers and beside the time on Threads tab rows. The tip is a
  * hover card that stays open while the pointer is over it, so its text (the
@@ -27,6 +28,8 @@ export interface RunLocation {
     machine: string;
     /** The sandbox's branch, when known. */
     branch?: string;
+    /** The sandbox is gone: closed (`parked`, work kept on its branch) or deleted (`removed`). */
+    closed?: 'parked' | 'removed';
 }
 
 type ProjectHost = Pick<ShellProject, 'baseUrl' | 'serverLabel' | 'serverId'>;
@@ -45,8 +48,11 @@ export function projectRunLocation(project: ProjectHost | null | undefined): Run
  * Where a project's sandbox chat runs. A "local" sandbox is local to the
  * server that owns the project, so in a remote project it is that remote.
  */
-export function sandboxRunLocation(project: ProjectHost | null | undefined, chat: Pick<RemoteProjectChat, 'serverId' | 'serverLabel' | 'branch'>): RunLocation {
-    const branch = chat.branch ? { branch: chat.branch } : {};
+export function sandboxRunLocation(project: ProjectHost | null | undefined, chat: Pick<RemoteProjectChat, 'serverId' | 'serverLabel' | 'branch' | 'sandboxStatus'>): RunLocation {
+    const branch = {
+        ...(chat.branch ? { branch: chat.branch } : {}),
+        ...(chat.sandboxStatus === 'parked' || chat.sandboxStatus === 'removed' ? { closed: chat.sandboxStatus } : {}),
+    };
     if (chat.serverId === LOCAL_SANDBOX_SERVER_ID) {
         return project?.baseUrl
             ? { kind: 'remote-sandbox', machine: project.serverLabel ?? project.serverId ?? 'a remote server', ...branch }
@@ -62,15 +68,22 @@ export function runLocationTip(location: RunLocation): { heading: string; line: 
         ? `Runs on ${location.machine}`
         : location.machine ? `Runs on this computer (${location.machine})` : 'Runs on this computer';
     const sandbox = location.kind === 'local-sandbox' || location.kind === 'remote-sandbox';
-    const line = sandbox
-        ? `In its own sandbox${location.branch ? ` · ${location.branch}` : ''}`
-        : 'In the project folder';
+    const line = !sandbox
+        ? 'In the project folder'
+        : location.closed === 'parked'
+            ? `Sandbox closed${location.branch ? `; work kept on ${location.branch}` : ''}`
+            : location.closed === 'removed'
+                ? `Sandbox deleted${location.branch ? `; work was on ${location.branch}` : ''}`
+                : `In its own sandbox${location.branch ? ` · ${location.branch}` : ''}`;
     return { heading, line };
 }
 
 const LAPTOP = <g><rect x="3" y="3.5" width="10" height="7" rx="1" /><path d="M1.5 12.5h13" /></g>;
 const CLOUD = <path d="M4.5 12.5h7.2a2.8 2.8 0 0 0 .4-5.6A4 4 0 0 0 4.4 6.2a3.2 3.2 0 0 0 .1 6.3z" />;
 const BOX = <g><path d="M8 1.8 13.5 4.6v6.8L8 14.2 2.5 11.4V4.6z" /><path d="M2.5 4.6 8 7.4l5.5-2.8M8 7.4v6.8" /></g>;
+
+/** The sandbox box with a diagonal strike, for a closed or deleted sandbox. */
+const BOX_CLOSED = <g>{BOX}<path d="M1.5 1.5 14.5 14.5" strokeLinecap="round" /></g>;
 
 const GLYPHS: Record<RunLocationKind, JSX.Element> = { 'local': LAPTOP, 'local-sandbox': BOX, 'remote': CLOUD, 'remote-sandbox': BOX };
 
@@ -112,7 +125,7 @@ export function RunLocationCard({ location }: { location: RunLocation }) {
             <div className="font-semibold text-[#1a1a1a] dark:text-[#f0f0f0]">{tip.heading}</div>
             {sandbox && location.branch ? (
                 <div className="flex items-start gap-1.5">
-                    <span className="min-w-0 break-all">In its own sandbox · <span data-testid="run-location-branch">{location.branch}</span></span>
+                    <span className="min-w-0 break-all">{tip.line.slice(0, tip.line.length - location.branch.length)}<span data-testid="run-location-branch">{location.branch}</span></span>
                     <CopyBranchButton branch={location.branch} />
                 </div>
             ) : (
@@ -135,11 +148,11 @@ export function RunLocationIcon({ location, size = 13, className, focusable = fa
     return (
         <HoverCard className="inline-flex flex-none" testId={`${testId}-hover`} card={() => <RunLocationCard location={location} />}>
             <span role="img" aria-label={`${tip.heading}. ${tip.line}`}
-                tabIndex={focusable ? 0 : undefined} data-testid={testId} data-kind={location.kind}
+                tabIndex={focusable ? 0 : undefined} data-testid={testId} data-kind={location.kind} data-closed={location.closed}
                 className={cn('inline-flex flex-none items-center justify-center rounded outline-none focus-visible:ring-1 focus-visible:ring-[#5b4bdb]',
-                    remote ? 'text-[#0b5cad] dark:text-[#7ab8ff]' : 'text-[#6b6b6b] dark:text-[#a0a0a0]', className)}>
+                    remote && !location.closed ? 'text-[#0b5cad] dark:text-[#7ab8ff]' : 'text-[#6b6b6b] dark:text-[#a0a0a0]', className)}>
                 <svg aria-hidden="true" width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
-                    {GLYPHS[location.kind]}
+                    {location.closed && (location.kind === 'local-sandbox' || location.kind === 'remote-sandbox') ? BOX_CLOSED : GLYPHS[location.kind]}
                 </svg>
             </span>
         </HoverCard>
