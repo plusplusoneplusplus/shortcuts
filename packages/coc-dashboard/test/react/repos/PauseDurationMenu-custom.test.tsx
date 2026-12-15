@@ -15,7 +15,8 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ListExtensionsResponse } from '@plusplusoneplusplus/coc-api';
+import { quotaList } from '../../helpers/provider-quota';
 import { renderWithProviders } from '../test-utils';
 import { _resetRuntimeConfig } from '../../../src/react/utils/config';
 import { ChatListPane } from '../../../src/react/features/chat/ChatListPane';
@@ -38,7 +39,7 @@ const markerOf = (call: any[]) => {
 };
 
 // ── Mutable quota state controlled per test ──────────────────────────────────
-let mockQuotaData: AgentProvidersQuotaResponse | null = null;
+let mockQuotaData: ListExtensionsResponse | null = null;
 
 vi.mock('../../../src/react/shared/useAgentProvidersQuota', () => ({
     useAgentProvidersQuota: () => ({

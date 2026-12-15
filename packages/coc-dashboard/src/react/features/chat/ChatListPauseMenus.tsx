@@ -6,8 +6,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAnchoredPanelPosition } from '../../shared/useAnchoredPanelPosition';
 import { cn } from '../../ui';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { formatQuotaTypeLabel, getMostConstrainedProviderQuota, getQuotaPercent, getTightestFiniteQuotaType } from '../../shared/quotaUtils';
+import { formatQuotaTypeLabel, getMostConstrainedProviderQuota, getQuotaPercent, getTightestFiniteQuotaType, providerQuotas, type ProviderQuotaList } from '../../shared/quotaUtils';
 
 export type QueuePauseOptions = { durationHours?: number; until?: number | string };
 export type PauseMenuScope = 'all' | 'autopilot';
@@ -373,7 +372,7 @@ export function PauseDurationMenu({
 }: {
     testIdScope: string;
     sections: PauseMenuSectionSpec[];
-    quotaData?: AgentProvidersQuotaResponse | null;
+    quotaData?: ProviderQuotaList | null;
     taskDelay?: {
         scope: PauseMenuScope;
         activeMinutes?: number;
@@ -425,9 +424,9 @@ export function PauseDurationMenu({
 
     // max(resetDate) across constrained (<50%) providers for "until all recover"
     let allConstrainedResetMs: number | undefined;
-    for (const provider of quotaData?.providers ?? []) {
-        if (provider.error) continue;
-        const tightest = getTightestFiniteQuotaType(provider.quotaTypes);
+    for (const provider of providerQuotas(quotaData)) {
+        if (provider.quota.error) continue;
+        const tightest = getTightestFiniteQuotaType(provider.quota.snapshots);
         if (!tightest) continue;
         if (getQuotaPercent(tightest.remainingPercentage) >= 50) continue;
         if (!tightest.resetDate) continue;
@@ -444,14 +443,14 @@ export function PauseDurationMenu({
             data-testid={`pause-duration-menu-${testIdScope}`}
             onClick={(e) => e.stopPropagation()}
         >
-            {quotaData && quotaData.providers.some(p => !p.error && getTightestFiniteQuotaType(p.quotaTypes)) && (
+            {providerQuotas(quotaData).some(p => !p.quota.error && getTightestFiniteQuotaType(p.quota.snapshots)) && (
                 <div
                     className="px-2 pt-1 pb-1.5 mb-1 border-b border-[#e8e8e8] dark:border-[#3f3f46]"
                     data-testid={`pause-duration-quota-strip-${testIdScope}`}
                 >
-                    {quotaData.providers.map(provider => {
-                        if (provider.error) return null;
-                        const tightest = getTightestFiniteQuotaType(provider.quotaTypes);
+                    {providerQuotas(quotaData).map(provider => {
+                        if (provider.quota.error) return null;
+                        const tightest = getTightestFiniteQuotaType(provider.quota.snapshots);
                         if (!tightest) return null;
                         const pct = getQuotaPercent(tightest.remainingPercentage);
                         const barColor = pct < 25 ? '#d1242f' : pct < 50 ? '#bf8700' : '#1a7f37';
@@ -539,7 +538,7 @@ export function PauseInsertZone({ index, active, menuOpen, onCloseMenu, onMouseE
     onMouseLeave: () => void;
     onClick: () => void;
     onSelectDuration: (options?: QueuePauseInsertOptions) => void;
-    quotaData: AgentProvidersQuotaResponse | null;
+    quotaData: ProviderQuotaList | null;
 }) {
     const anchorRef = useRef<HTMLDivElement>(null);
     return (

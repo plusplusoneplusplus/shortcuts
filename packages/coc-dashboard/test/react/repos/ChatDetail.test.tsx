@@ -13,6 +13,9 @@
 /* @vitest-environment jsdom */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { toJson } from '@bufbuild/protobuf';
+import { ListExtensionsResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { quotaList, snapshot } from '../../helpers/provider-quota';
 import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import React, { useEffect, type ReactNode, createRef } from 'react';
 import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
@@ -2739,14 +2742,11 @@ describe('ChatDetail', () => {
             });
             setupFetch({
                 '/skills/all': { body: { merged: [] } },
-                '/agent-providers/quota': { body: {
-                    lastUpdated: null,
-                    providers: [
-                        { id: 'codex', quotaTypes: [{ type: 'chat', isUnlimitedEntitlement: false, usedRequests: 10, entitlementRequests: 10, remainingPercentage: 0, usageAllowedWithExhaustedQuota: false, overage: 0, resetDate: '2026-10-01T00:00:00Z' }] },
-                        { id: 'claude', quotaTypes: [{ type: 'chat', isUnlimitedEntitlement: false, usedRequests: 2, entitlementRequests: 10, remainingPercentage: 0.8, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                        { id: 'copilot', quotaTypes: [{ type: 'chat', isUnlimitedEntitlement: false, usedRequests: 7, entitlementRequests: 10, remainingPercentage: 0.3, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                    ],
-                } },
+                'ExtensionService/ListExtensions': { body: toJson(ListExtensionsResponseSchema, quotaList([
+                    { id: 'codex', snapshots: [snapshot({ type: 'chat', usedRequests: 10, entitlementRequests: 10, remainingPercentage: 0, resetDate: '2026-10-01T00:00:00Z' })] },
+                    { id: 'claude', snapshots: [snapshot({ type: 'chat', usedRequests: 2, entitlementRequests: 10, remainingPercentage: 0.8 })] },
+                    { id: 'copilot', snapshots: [snapshot({ type: 'chat', usedRequests: 7, entitlementRequests: 10, remainingPercentage: 0.3 })] },
+                ])) },
                 '/agent-providers': { body: { providers: [
                     { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
                     { id: 'codex', label: 'Codex', enabled: true, available: true },
