@@ -22,6 +22,9 @@ describe('SqliteProcessStore archived filters', () => {
                 timestamp: new Date(`2026-01-0${day}T00:00:00Z`), timeline: [],
             }));
         }
+        // Appending stamps last_event_at from the real clock, which can tie on a fast machine.
+        store.getDatabase().exec(`UPDATE processes SET last_event_at = '2026-01-0' || CASE id
+            WHEN 'live-1' THEN '1' WHEN 'old-1' THEN '2' WHEN 'live-2' THEN '3' ELSE '4' END || 'T00:00:00.000Z'`);
         store.archiveProcesses(['old-1']);
     });
 
