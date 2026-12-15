@@ -41,7 +41,7 @@ describe('ServerChangeFeed', () => {
 describe('topicsOfServerMessage', () => {
     it('maps process, topology and order events', () => {
         expect(topicsOfServerMessage({ type: 'process-updated' })).toEqual(['chats', 'projects']);
-        expect(topicsOfServerMessage({ type: 'workspace-topology-changed' })).toEqual(['chats', 'projects']);
+        expect(topicsOfServerMessage({ type: 'workspace-topology-changed' })).toEqual(['chats', 'projects', 'sandboxes']);
         expect(topicsOfServerMessage({ type: 'project-order-changed' })).toEqual(['projects']);
         expect(topicsOfServerMessage({ type: 'git-changed' })).toEqual([]);
     });
