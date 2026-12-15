@@ -1,15 +1,15 @@
 /**
  * The old git-info REST wire (GET /api/workspaces/:id/git-info and
  * POST /api/git-info/batch) answered through ProjectService.ListRepos (`git`),
- * in that wire's statuses and shapes (via coc-api's `createRepoGitFacade`).
+ * in that wire's statuses and shapes.
  *
  * The REST routes are gone; this keeps the git-info suites' scenarios running
  * end to end over the RPC: `registerGitInfoRpcRoutes` for tests with their own
  * route table, `gitInfoWireRequest` for tests against a whole server.
  */
 
-import { ConnectRouter, createClient, createRouterTransport, Code, ConnectError } from '@connectrpc/connect';
-import { ProjectService, createCocClient, createCocTransport, createRepoGitFacade, type RepoGitFacade } from '@plusplusoneplusplus/coc-api';
+import { ConnectRouter, createClient, type Client, createRouterTransport, Code, ConnectError } from '@connectrpc/connect';
+import { ProjectService, createCocClient, createCocTransport, type Repo } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { registerProjectService } from '../../../src/server/rpc/project-service';
 import { sendJSON } from '../../../src/server/core/api-handler';
@@ -24,6 +24,49 @@ const BATCH = '/api/git-info/batch';
 export function isGitInfoUrl(url: string): boolean {
     const p = new URL(url, 'http://x').pathname;
     return SINGLE.test(p) || p === BATCH;
+}
+
+interface GitInfoRecord {
+    branch: string | null; dirty: boolean; ahead?: number; behind?: number; upstream?: string | null;
+    detached?: boolean; isGitRepo: boolean; remoteUrl: string | null;
+}
+
+/** A repo's git summary in the old REST shape; null when it has none or the read failed. */
+function gitInfoRecord(repo: Repo): GitInfoRecord | null {
+    const g = repo.git;
+    if (!g || g.error) {return null;}
+    if (!g.isGitRepo) {return { branch: null, dirty: false, isGitRepo: false, remoteUrl: null };}
+    return {
+        branch: g.branch || null, dirty: g.dirty, ahead: g.ahead, behind: g.behind,
+        upstream: g.upstream || null, detached: g.detached, isGitRepo: true, remoteUrl: g.remoteUrl || null,
+    };
+}
+
+interface RepoGitFacade {
+    gitInfo(id: string, o?: { refresh?: boolean }): Promise<GitInfoRecord>;
+    gitInfoBatch(ids: string[], o?: { refresh?: boolean; trigger?: string }): Promise<{ results: Record<string, GitInfoRecord | null> }>;
+}
+
+function createRepoGitFacade(rpc: Client<typeof ProjectService>): RepoGitFacade {
+    const list = (ids: string[], o: { refresh?: boolean; trigger?: string } = {}) =>
+        rpc.listRepos({ ids, git: true, refresh: o.refresh === true, trigger: o.trigger ?? '' });
+    return {
+        async gitInfo(id, o) {
+            const repo = (await list([id], o)).repos.find(r => r.id === id);
+            if (!repo) {throw new ConnectError(`workspace ${id} not found`, Code.NotFound);}
+            const info = gitInfoRecord(repo);
+            if (!info) {throw new ConnectError('Could not read Git status.', Code.Unavailable);}
+            return info;
+        },
+        async gitInfoBatch(ids, o) {
+            const results: Record<string, GitInfoRecord | null> = Object.fromEntries(ids.map(id => [id, null]));
+            if (!ids.length) {return { results };}
+            for (const repo of (await list(ids, o)).repos) {
+                if (repo.id in results) {results[repo.id] = gitInfoRecord(repo);}
+            }
+            return { results };
+        },
+    };
 }
 
 const STATUS: Partial<Record<Code, number>> = { [Code.InvalidArgument]: 400, [Code.NotFound]: 404, [Code.Unavailable]: 503 };

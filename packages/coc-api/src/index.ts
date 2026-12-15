@@ -56,7 +56,6 @@ export * from './pull-request-reviews';
 export * from './queue-compat';
 export * from './ralph-compat';
 export * from './repo-chat-list-compat';
-export * from './repo-git-compat';
 export * from './repo-groups-compat';
 export * from './run-location';
 export * from './sandboxes-compat';

@@ -69,7 +69,7 @@ export function buildImplementTargets(
     const currentRemoteUrl =
         typeof current.remoteUrl === 'string' && current.remoteUrl.trim()
             ? current.remoteUrl
-            : currentRepoEntry?.gitInfo?.remoteUrl ?? currentRepoEntry?.workspace?.remoteUrl ?? null;
+            : (currentRepoEntry?.gitInfo?.remoteUrl || currentRepoEntry?.workspace?.remoteUrl) ?? null;
     const currentOriginId =
         current.workspaceId && typeof currentRemoteUrl === 'string' && currentRemoteUrl.trim()
             ? resolveCanonicalOriginId({ workspaceId: current.workspaceId, remoteUrl: currentRemoteUrl })

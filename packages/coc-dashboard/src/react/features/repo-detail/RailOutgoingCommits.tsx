@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CocClient } from '../../api/coc-client';
-import type { GitCommit, GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { GitCommit } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RepoGit } from '../../repos/repoGitRead';
 import { CommitTooltip } from '../git/commits/CommitTooltip';
 import { useCommitListGestures } from '../git/commits/useCommitListGestures';
 import { isTouchOnly } from '../git/commits/commitListTypes';
@@ -17,7 +18,7 @@ interface Props {
     client: CocClient;
     routingRef: string;
     workspaceId: string;
-    info: GitInfoResponse | null | undefined;
+    info: RepoGit | null | undefined;
     readAt?: number;
     loading: boolean;
     failed: boolean;

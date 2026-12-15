@@ -23,7 +23,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { fetchRemoteServers } from '../utils/serverRegistry';
 import { CocClient } from '../api/coc-client';
-import { type GitInfoResponse, type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo, type WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo, type WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../api/cocClient';
 import { registerCloneBaseUrls } from './cloneRegistry';
 import {
@@ -33,7 +33,7 @@ import {
 import { buildRemoteCloneKey } from './cloneIdentity';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
 import { queueApi } from '../api/queue';
-import { repoGitApi } from '../api/repoGit';
+import { listRepoGit, type RepoGit } from './repoGitRead';
 import { workspacesApi } from '../api/workspaces';
 
 /**
@@ -93,7 +93,7 @@ export type RemoteWorkspaceInfo = WorkspaceInfo & {
 };
 
 /** Per-server git-info results keyed by remote workspace id. */
-export type RemoteGitInfoMap = Record<string, GitInfoResponse | null>;
+export type RemoteGitInfoMap = Record<string, RepoGit | null>;
 
 export interface RemoteWorkspaceSource {
     serverId: string;
@@ -360,7 +360,7 @@ async function loadOnlineSource(
         // so the picker can list and route them. (AC-02)
         const { repos: visible, groups: groupRows } = splitRemoteWorkspaces(rawWorkspaces);
         const gitInfo: RemoteGitInfoMap = visible.length > 0
-            ? (await repoGitApi(remoteClient).gitInfoBatch(visible.map(ws => ws.id), { trigger: 'remote-topology-load' })).results ?? {}
+            ? (await listRepoGit(remoteClient, visible.map(ws => ws.id), { trigger: 'remote-topology-load' }))
             : {};
 
         // Remote queue status (AC-05) for the status dot. Resilient: a queue

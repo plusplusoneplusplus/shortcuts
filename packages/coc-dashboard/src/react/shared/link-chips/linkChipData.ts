@@ -176,7 +176,7 @@ export function prChipKey(ref: PrLinkRef): string {
 
 /** The registered workspace whose remote is the PR's repo; local workspaces first. */
 export function findWorkspaceForPr(ref: PrLinkRef, repos: readonly RepoData[]): RepoData | null {
-    const matches = repos.filter(repo => remoteMatchesPr(repo?.gitInfo?.remoteUrl ?? repo?.workspace?.remoteUrl, ref));
+    const matches = repos.filter(repo => remoteMatchesPr(repo?.gitInfo?.remoteUrl || repo?.workspace?.remoteUrl, ref));
     return matches.find(repo => !parseRemoteCloneKey(getWorkspaceSelectionId(repo.workspace))) ?? matches[0] ?? null;
 }
 
