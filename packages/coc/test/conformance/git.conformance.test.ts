@@ -442,15 +442,15 @@ describe.each(conformanceTargets())('GitService notes mirror ($name)', (factory)
     afterAll(async () => { await t?.close(); });
 
     it('answers My Work\'s notes mirror state', async () => {
-        const { mirror } = await t.client(GitService).getNotesMirror({ repoId: 'my_work' });
+        const { notesMirror: mirror } = await t.client(GitService).getStatus({ repoId: 'my_work', notesMirror: true });
         expect(mirror).toBeDefined();
         expect(typeof mirror?.enabled).toBe('boolean');
     });
 
     it('has no notes mirror for other repos and needs a repo id', async () => {
         const git = t.client(GitService);
-        await expectCode(git.getNotesMirror({ repoId: uniqueLabel('no-such-repo') }), Code.NotFound);
-        await expectCode(git.syncNotesMirror({ repoId: uniqueLabel('no-such-repo') }), Code.NotFound);
-        await expectCode(git.getNotesMirror({ repoId: '' }), Code.InvalidArgument);
+        await expectCode(git.getStatus({ repoId: uniqueLabel('no-such-repo'), notesMirror: true }), Code.NotFound);
+        await expectCode(git.run({ repoId: uniqueLabel('no-such-repo'), op: { case: 'syncNotesMirror', value: {} } }), Code.NotFound);
+        await expectCode(git.getStatus({ repoId: '', notesMirror: true }), Code.InvalidArgument);
     });
 });
