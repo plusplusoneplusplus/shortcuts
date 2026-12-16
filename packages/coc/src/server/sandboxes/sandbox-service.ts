@@ -44,6 +44,7 @@ import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
 import { threadRunSummary } from './thread-final-reply';
 import { CanvasStore } from '../canvas/canvas-store';
 import { artifactKindOf } from '../artifacts/artifact-types';
+import { getServerLogger } from '../logging/server-logger';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
@@ -526,8 +527,8 @@ export class SandboxService {
     }
 
     /**
-     * Count the commits on the sandbox's branches that no remote branch has and
-     * save the number on the record, so listing threads reads it without git.
+     * Count distinct commits per repo on the sandbox's branches that no remote
+     * branch has. Save the number so listing threads reads it without git.
      * A repo whose pull request merged counts none (a squash merge leaves its
      * commits on no remote branch). Run when a turn ends, after parking and
      * after a push. Returns the record as saved; a git failure keeps the old number.
@@ -540,13 +541,23 @@ export class SandboxService {
         try {
             for (const repo of record.repos) {
                 if (repo.readOnly || repo.pullRequest?.state === 'merged') {continue;}
+                const cwd = record.status === 'parked' ? clonePath(path.dirname(record.rootPath), repo.url) : repo.path;
+                const refs: string[] = [];
                 if (record.status === 'parked') {
-                    for (const branch of branches) {count += await this.unpushedCommits(repo, clonePath(path.dirname(record.rootPath), repo.url), branch);}
-                } else if (fs.existsSync(repo.path)) {
-                    for (const work of await this.manager.worktreeWork(record, repo, { lookupMerged: false })) {count += work.unpushedCommits;}
+                    const existing = new Set((await this.manager.git(['for-each-ref', '--format=%(refname)', 'refs/heads/'], cwd)).trim().split(/\r?\n/));
+                    refs.push(...branches.map(branch => `refs/heads/${branch}`).filter(ref => existing.has(ref)));
+                } else {
+                    for (const work of await this.manager.worktrees(record, repo)) {
+                        refs.push((await this.manager.git(['rev-parse', '--verify', 'HEAD'], work.dir)).trim());
+                    }
                 }
+                if (!refs.length) {continue;}
+                const output = (await this.manager.git(['rev-list', '--count', ...refs, ...(repo.baseSha ? [`^${repo.baseSha}`] : []), '--not', '--remotes', '--'], cwd)).trim();
+                if (!/^\d+$/.test(output)) {throw new Error('Invalid unpushed commit count');}
+                count += Number(output);
             }
-        } catch {
+        } catch (err) {
+            getServerLogger().warn({ err, sandboxId: id }, 'Could not refresh unpushed commit count; keeping saved count');
             return record;
         }
         const latest = this.manager.get(id);
