@@ -15,6 +15,7 @@ import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plu
 import { InvalidGroupByError, type StatsOps } from '../admin/stats-ops';
 import { getServerLogger } from '../logging/server-logger';
 import { trackWork } from '../logging/event-loop-watchdog';
+import { measurePhases, phaseSummary } from '../logging/request-phases';
 import { SLOW_RPC_MS } from './rpc-handler';
 import { TerminalOpError, type TerminalOps } from '../terminal/terminal-ops';
 import type { TerminalSessionInfo } from '../terminal/types';
@@ -138,17 +139,24 @@ export function serverTimeZone(): string {
  * client asks, so it includes services registered after this one. `more`
  * carries the methods built elsewhere (log and data, remote servers, devices).
  */
-/** Logs a batched read that took {@link SLOW_RPC_MS} or more, like a slow /rpc call. */
-function timeBatchRead(method: string): () => void {
+/**
+ * Runs one batched read with its own phase timings, names it for stall logs,
+ * and logs it with that split when it took {@link SLOW_RPC_MS} or more, like a
+ * slow /rpc call.
+ */
+async function timeBatchRead<T>(method: string, read: () => Promise<T>): Promise<T> {
     const startTime = Date.now();
     const endWork = trackWork(`BatchReads POST /rpc/${method}`);
-    return () => {
-        endWork();
+    try {
+        const { result, phases } = await measurePhases(read);
         const durationMs = Date.now() - startTime;
         if (durationMs >= SLOW_RPC_MS) {
-            getServerLogger().warn({ method: 'POST', path: `/rpc/${method}`, batch: true, durationMs }, 'slow request');
+            getServerLogger().warn({ method: 'POST', path: `/rpc/${method}`, batch: true, durationMs, ...phaseSummary(phases, durationMs) }, 'slow request');
         }
-    };
+        return result;
+    } finally {
+        endWork();
+    }
 }
 
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps, more: Partial<ServiceImpl<typeof ServerService>> = {}): void {
@@ -156,7 +164,7 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
         ...more,
         ...createDelegationMethods(deps.delegation),
         async *batchReads(req, ctx) {
-            yield* runBatchReads(router, req.reads, { signal: ctx.signal, header: ctx.requestHeader, onRead: timeBatchRead });
+            yield* runBatchReads(router, req.reads, { signal: ctx.signal, header: ctx.requestHeader, around: timeBatchRead });
         },
         async getServer(req) {
             const wants = (path: string) => req.readMask?.paths.includes(path) ?? false;

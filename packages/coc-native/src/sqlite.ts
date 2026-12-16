@@ -110,6 +110,8 @@ function restoreJsonSqliteValues(row: NativeSqliteRow): void {
     }
 }
 
+import { observed } from './observe';
+
 export class NativeStatement {
     public constructor(private readonly handle: Bindings.NativeStatementHandle) {}
 
@@ -161,8 +163,10 @@ export class NativeDatabase {
     private readonly handle: Bindings.NativeDatabaseHandle;
 
     public constructor(path: string, options?: NativeDatabaseOptions) {
-        this.handle = withSqliteError(() => new (loadNativeSqlite().NativeDatabaseHandle)(path, options));
-        databaseHandles.set(this, this.handle);
+        const handle = withSqliteError(() => new (loadNativeSqlite().NativeDatabaseHandle)(path, options));
+        // Typed stores get the raw handle (native constructors need it); calls here are timed.
+        databaseHandles.set(this, handle);
+        this.handle = observed(handle, 'sql');
     }
 
     public exec(sql: string): this {
@@ -180,7 +184,7 @@ export class NativeDatabase {
     }
 
     public prepare(sql: string): NativeStatement {
-        return withSqliteError(() => new NativeStatement(this.handle.prepare(sql)));
+        return withSqliteError(() => new NativeStatement(observed(this.handle.prepare(sql), 'sql', sql.replace(/\s+/g, ' ').trim().slice(0, 80))));
     }
 
     public async searchConversations(
