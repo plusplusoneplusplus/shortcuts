@@ -84,14 +84,21 @@ export function hideRepeatedTaskCompleteHtml(html: string, visibleHtml: readonly
 
 const EMPTY_VISIBLE_HTML: readonly string[] = [];
 
-/** Plain text shorter than this, shown just before the completion, is an announcement, not a report. */
+/** Closing text shorter than this is an announcement, not a report. */
 const REPORT_MIN_CHARS = 80;
+/** The closing text must also be at least this share of the summary's length to stand in for it. */
+const REPORT_MIN_SHARE = 0.5;
 
-/** Whether the last reply text shown before the completion is a written report of its own. */
-export function endsWithReport(lastVisibleHtml: string | undefined): boolean {
-    if (!lastVisibleHtml) return false;
-    const text = new DOMParser().parseFromString(lastVisibleHtml, 'text/html').body.textContent ?? '';
-    return text.replace(/\s+/g, ' ').trim().length >= REPORT_MIN_CHARS;
+function plainTextLength(html: string): number {
+    const text = new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '';
+    return text.replace(/\s+/g, ' ').trim().length;
+}
+
+/** Whether the reply text after the last other tool call is a written report that can stand in for the summary. */
+export function endsWithReport(closingHtml: readonly string[], summaryHtml: string): boolean {
+    if (closingHtml.length === 0) return false;
+    const closing = closingHtml.reduce((n, h) => n + plainTextLength(h), 0);
+    return closing >= REPORT_MIN_CHARS && closing >= REPORT_MIN_SHARE * plainTextLength(summaryHtml);
 }
 
 /**
@@ -99,7 +106,7 @@ export function endsWithReport(lastVisibleHtml: string | undefined): boolean {
  * unless the turn's own report already ends it (folded, one click opens) or
  * every block of it is already shown (nothing under the divider).
  */
-export function TaskCompleteMessage({ summary, visibleHtml = EMPTY_VISIBLE_HTML }: { summary: string; visibleHtml?: readonly string[] }) {
+export function TaskCompleteMessage({ summary, visibleHtml = EMPTY_VISIBLE_HTML, closingHtml = EMPTY_VISIBLE_HTML }: { summary: string; visibleHtml?: readonly string[]; closingHtml?: readonly string[] }) {
     const [open, setOpen] = useState(false);
     const { wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled } = useChatRenderContext();
 
@@ -110,7 +117,7 @@ export function TaskCompleteMessage({ summary, visibleHtml = EMPTY_VISIBLE_HTML 
         [summary, wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled, visibleHtml],
     );
 
-    const folded = !!html && endsWithReport(visibleHtml[visibleHtml.length - 1]);
+    const folded = !!html && endsWithReport(closingHtml, html);
     const dividerClass = "flex items-center gap-2 text-xs font-semibold text-[#1a7f37] dark:text-[#3fb950] after:content-[''] after:flex-1 after:border-t after:border-[#d8dee4] dark:after:border-[#3c3c3c]";
     return (
         <div className="task-complete-message mt-3" data-testid="task-complete-message">

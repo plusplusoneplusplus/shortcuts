@@ -72,6 +72,37 @@ describe('task_complete repeats only text already displayed in this reply', () =
         expect(screen.getByTestId('task-complete-divider').tagName).toBe('DIV');
     });
 
+    const announcement = "Now I'll check that it fails without the fix, run the whole file once more and then report back here.";
+    const longSummary = 'Fixed the outputs bar and the grouping. '.repeat(8).trim();
+    const report = 'The outputs bar now stays on one line and the rest sit behind a plus button. Grouping works too. '.repeat(3).trim();
+    const tool = { type: 'tool-complete' as const, toolCall: { id: 't1', toolName: 'bash', args: { command: 'ls' }, result: 'ok', status: 'completed' } };
+
+    it('keeps the summary open after one long announcement that is shorter than half of it', () => {
+        mount([{ type: 'content', content: announcement }, completion(longSummary)]);
+        expect(screen.getByTestId('task-complete-divider').tagName).toBe('DIV');
+        expect(screen.getByTestId('task-complete-message').textContent).toContain('Fixed the outputs bar');
+    });
+
+    it('keeps the summary open when a long report came before the last tool call', () => {
+        mount([{ type: 'content', content: report }, tool, { type: 'content', content: announcement }, completion(longSummary)]);
+        expect(screen.getByTestId('task-complete-divider').tagName).toBe('DIV');
+    });
+
+    it('folds the summary under a report about as long as the summary', () => {
+        mount([{ type: 'content', content: report }, completion(longSummary)]);
+        expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete▸');
+    });
+
+    it('folds the summary under a report split over several blocks', () => {
+        mount([{ type: 'content', content: `${report.slice(0, 100)}\n\n${report.slice(100, 200)}\n\n${report.slice(200)}` }, completion(longSummary)]);
+        expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete▸');
+    });
+
+    it('folds a short summary under a long report', () => {
+        mount([{ type: 'content', content: report }, completion('All done.')]);
+        expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete▸');
+    });
+
     it('closes a folded summary with a second click', () => {
         mount([{ type: 'content', content: haiku }, completion('A new note.')]);
         const divider = screen.getByTestId('task-complete-divider');
