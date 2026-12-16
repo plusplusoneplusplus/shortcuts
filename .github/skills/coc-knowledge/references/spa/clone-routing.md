@@ -187,6 +187,11 @@ read-only preview tab on the owner's clone key, or a source canvas with
 
 ## Per-feature wiring
 
+Report artifact markers resolve durable server identities through topology's server
+observations, including hosts whose closed sandbox workspace is not listed. They
+use a source-owned client rather than the parent chat's clone; see
+[artifact ownership](artifacts.md#project-threads-artifacts).
+
 Wiring sits at the per-feature hook or service seam where a `workspaceId` is already the
 input.
 

@@ -267,7 +267,7 @@ describe('inline canvas:// embed', () => {
         fireEvent.click(screen.getByTestId('canvas-embed-toggle'));
         view.rerender(fixture(true));
         await waitFor(() => expect(screen.getByTestId('canvas-embed-toggle')).toHaveAttribute('aria-expanded', 'false'));
-        expect(mocks.get).toHaveBeenLastCalledWith(recordRequest(scope === 'workspace' ? 'remote:owner:ws-1' : 'ws-1', scope === 'canvas' ? 'other' : 'artifact'));
+        expect(mocks.get).toHaveBeenLastCalledWith(recordRequest('ws-1', scope === 'canvas' ? 'other' : 'artifact'));
     });
 
     it('retains separate Sentinel choices for repeated references after HTML replacement', async () => {

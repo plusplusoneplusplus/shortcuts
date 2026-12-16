@@ -43,6 +43,16 @@ are shown in the preview.
 ## Project threads' artifacts
 
 A project thread runs in a sandbox whose hidden workspace (`sandbox-<id>`) owns its artifacts.
+Thread reports qualify `artifact://` and `canvas://` markers with `server`, `workspace`
+and `chat` query fields: the host's durable identity and the source workspace/chat,
+never a URL or registry alias. Inline readers resolve that identity through dashboard
+topology, verify it before and after the read, and use raw workspace ids on the wire.
+They can read a retained artifact without a registered sandbox workspace. Saved parent
+replies containing bare markers recover their owner from server-receipted report turns
+(including batches); conflicting owners require opening the source thread, not guessing.
+Unreachable hosts, changed identities and missing or purged records show errors without
+trying the parent workspace or another server. Cache keys include the source identity.
+
 The project's Artifacts page (`ArtifactsView`) and the strip above its Threads list list them
 from the one project thread listing (`listSandboxThreads`, one call per project, run by the
 project's own server): each thread and `sandboxChats` entry carries `artifacts` (id, title,
@@ -50,8 +60,9 @@ kind, `updatedAt`) read from the sandbox's workspace files, so closed sandboxes 
 `threadArtifacts.ts` turns them into Files for both views, newest first; the card shows the
 thread title, search matches it, pictures one thread saved share one "N images" card (the viewer adds previous/next; a search or the Images filter groups what matches), and the viewer's "Open chat" goes to that thread. An offline
 host adds the "Could not read ..." line and never delays the other sources (the thread read is
-its own timed job). Deleting a thread drops its link, so its cards disappear; files stay with
-the sandbox and go when the sandbox is purged.
+its own timed job). Normal sandbox release retains chat records, artifacts and revisions
+outside the worktree. Deleting a thread drops its link, so its cards disappear; an explicit
+purge deletes that sandbox's workspace data, including artifacts and revisions.
 Opening one from the page reads it from the server in the link's `remote:<server>:sandbox-<id>` key: the clone registry routes an unregistered workspace key to its server, and `CanvasPanel` waits (then "can't be reached") while that server is unknown, so a read never falls back to this machine.
 
 ## Kinds

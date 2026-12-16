@@ -38,6 +38,7 @@ export interface CanvasEmbedTabInputArgs {
     artifact?: boolean;
     /** The clone the canvas lives on — where its content requests must route. */
     ownerWorkspaceId: string;
+    ownerRoutingRef?: string | null;
     /** The panel's own workspace (a group id inside a repo group). */
     scopeWorkspaceId: string;
     /** The chat the embed was rendered in, not the selected one. */
@@ -66,6 +67,7 @@ export function canvasEmbedTabInput(args: CanvasEmbedTabInputArgs): OpenUnifiedT
         },
         {
             ownerWorkspaceId: args.ownerWorkspaceId,
+            ...(args.ownerRoutingRef === undefined ? {} : { ownerRoutingRef: args.ownerRoutingRef }),
             scopeWorkspaceId: args.scopeWorkspaceId,
             chatId: args.chatId,
             ...(ownerLabel ? { ownerLabel } : {}),
