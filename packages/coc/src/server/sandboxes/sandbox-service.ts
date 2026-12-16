@@ -44,6 +44,7 @@ import { environmentRepoKey, type EnvironmentStore } from '../environments/envir
 import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
 import { threadRunSummary } from './thread-final-reply';
 import { CanvasStore } from '../canvas/canvas-store';
+import type { CanvasDescriptor } from '../canvas/canvas-types';
 import { artifactKindOf } from '../artifacts/artifact-types';
 import { getServerLogger } from '../logging/server-logger';
 
@@ -113,6 +114,8 @@ const RUNNING_STATUSES = ['queued', 'running', 'cancelling'] as const;
 const FINISHED_STATUSES: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
 /** Finished-run previews kept between thread list reads (a finished run does not change). */
 const FINAL_PREVIEW_CACHE_MAX = 500;
+/** How long one artifact listing serves later sandbox lists for the same workspace. */
+const ARTIFACT_LIST_REUSE_MS = 2_000;
 /** Closing with stopChats waits up to STOP_CHATS_POLLS x STOP_CHATS_POLL_MS for stopped chats to settle. */
 const STOP_CHATS_POLLS = 50;
 const STOP_CHATS_POLL_MS = 200;
@@ -146,6 +149,8 @@ export class SandboxService {
     /** processId -> the latest finished run's preview, keyed by that run's end. */
     private readonly finalPreviews = new Map<string, { stamp: string; preview: string | undefined }>();
     private canvases?: CanvasStore;
+    /** Recent artifact listings per workspace, shared by calls close together. */
+    private readonly artifactLists = new Map<string, { at: number; read: Promise<CanvasDescriptor[]> }>();
 
     constructor(private readonly options: SandboxServiceOptions) {
         this.now = options.now ?? (() => new Date().toISOString());
@@ -953,15 +958,30 @@ export class SandboxService {
         const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
             .catch(() => []);
         const chats = await this.withStatusLines(record.workspaceId, processes.map(proc => toSandboxChat(proc)));
-        return { ...record, chats: this.withArtifacts(record.workspaceId, chats) };
+        return { ...record, chats: await this.withArtifacts(record.workspaceId, chats) };
+    }
+
+    /**
+     * A workspace's artifact descriptors, read without blocking the event loop.
+     * Calls within {@link ARTIFACT_LIST_REUSE_MS} share one read: the sandbox
+     * list asks for every sandbox at once, often from several pages together.
+     */
+    private artifactDescriptors(workspaceId: string): Promise<CanvasDescriptor[]> {
+        const now = Date.now();
+        const recent = this.artifactLists.get(workspaceId);
+        if (recent && now - recent.at < ARTIFACT_LIST_REUSE_MS) {return recent.read;}
+        const read = (this.canvases ??= new CanvasStore(this.options.dataDir)).listArtifactsAsync(workspaceId);
+        this.artifactLists.set(workspaceId, { at: now, read });
+        read.catch(() => { if (this.artifactLists.get(workspaceId)?.read === read) {this.artifactLists.delete(workspaceId);} });
+        return read;
     }
 
     /** Adds the artifacts each chat saved (newest first), for its thread row's outputs. */
-    private withArtifacts(workspaceId: string, chats: SandboxChat[]): SandboxChat[] {
+    private async withArtifacts(workspaceId: string, chats: SandboxChat[]): Promise<SandboxChat[]> {
         if (chats.length === 0) {return chats;}
         let descriptors;
         try {
-            descriptors = (this.canvases ??= new CanvasStore(this.options.dataDir)).listArtifacts(workspaceId);
+            descriptors = await this.artifactDescriptors(workspaceId);
         } catch {
             return chats;
         }
