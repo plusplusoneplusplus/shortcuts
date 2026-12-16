@@ -541,7 +541,7 @@ function ThreadArtifactsCard({ artifacts, onOpen }: { artifacts: ThreadArtifact[
             <div className="px-2 pb-1 pt-0.5 text-[11.5px] font-medium text-[#8a8a8a]">
                 {artifacts.length === 1 ? '1 artifact' : `${artifacts.length} artifacts`}
             </div>
-            <ul role="list" aria-label="Artifacts" className="max-h-[260px] overflow-y-auto">
+            <ul role="list" aria-label="Artifacts" className="max-h-[260px] overflow-y-auto overscroll-contain" data-testid="projects-thread-artifacts-list">
                 {artifacts.map(a => (
                     <li key={a.id}>
                         <button type="button" onClick={() => onOpen(a)} data-testid={`projects-thread-artifact-${a.id}`}
