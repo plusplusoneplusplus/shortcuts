@@ -723,16 +723,20 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         } : {}),
     };
     // Opens a card or link of the opened thread in the viewer its header button uses, on the server the thread runs on.
-    const openChatArtifact: ChatArtifactOpener = (ref, wsId) => {
-        const link = sandboxLinks.find(l => l.workspaceId === wsId);
-        const route = link && project ? sandboxChatRoute(project, link)
-            : wsId === openWorkspace || wsId === scopeWorkspace(scope)
-                ? (baseUrl ? { baseUrl, selectionId: buildRemoteCloneKey(project?.serverId ?? baseUrl, wsId) } : {})
+    // Its identity stays fixed: it is a context value that every turn reads, so a new one per render would redraw them all.
+    const openerState = useRef({ sandboxLinks, project, openWorkspace, scope, baseUrl });
+    openerState.current = { sandboxLinks, project, openWorkspace, scope, baseUrl };
+    const openChatArtifact = useCallback<ChatArtifactOpener>((ref, wsId) => {
+        const { sandboxLinks: links, project: proj, openWorkspace: openWs, scope: sc, baseUrl: base } = openerState.current;
+        const link = links.find(l => l.workspaceId === wsId);
+        const route = link && proj ? sandboxChatRoute(proj, link)
+            : wsId === openWs || wsId === scopeWorkspace(sc)
+                ? (base ? { baseUrl: base, selectionId: buildRemoteCloneKey(proj?.serverId ?? base, wsId) } : {})
                 : null;
         if (!route) return false;
         setOpenArtifact({ id: ref.artifactId, title: ref.title, ...(ref.kind ? { kind: ref.kind } : {}), source: { workspaceId: wsId, ...route } });
         return true;
-    };
+    }, []);
     // The opened thread, Claude-app style: one header row, then the live
     // transcript and composer. The list stays mounted underneath (hidden), so
     // going back lands where the user left it.

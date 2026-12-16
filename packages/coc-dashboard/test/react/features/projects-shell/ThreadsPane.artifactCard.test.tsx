@@ -5,9 +5,12 @@
  * @vitest-environment jsdom
  */
 
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
+
+const turnRenders = vi.hoisted(() => ({ count: 0 }));
 
 vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({ ChatDetail: () => <div /> }));
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
@@ -17,6 +20,7 @@ vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => 
 }));
 vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', async importOriginal => {
     const { sandboxThread, ts } = await import('../../../helpers/sandbox-rpc');
+    const { memo } = await import('react');
     const { TurnArtifactCards, useChatArtifactLinkClick } = await import('../../../../src/react/shared/ArtifactCard');
     const base = { projectId: 'group-p', createdAt: ts('2026-12-14T00:00:00Z'), updatedAt: ts('2026-12-14T00:00:00Z') };
     const chats = [
@@ -24,11 +28,17 @@ vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', asyn
         sandboxThread({ ...base, id: 'link2', serverId: 'srv2', baseUrl: 'http://srv2:4000', online: true, sandboxId: 'sb2', workspaceId: 'sandbox-sb2', title: 'Remote thread', chatId: 'queue_b' }),
     ];
     const workspaces: Record<string, string> = { link1: 'sandbox-sb1', link2: 'sandbox-sb2' };
+    const Turn = memo(function Turn({ ws }: { ws: string }) {
+        useChatArtifactLinkClick(ws, 'queue_x');
+        turnRenders.count++;
+        return <span data-testid="turn" />;
+    });
     function Pane({ linkId }: { linkId: string }) {
         const ws = workspaces[linkId];
         const onClick = useChatArtifactLinkClick(ws, 'queue_x');
         return (
             <div onClick={onClick}>
+                <Turn ws={ws} />
                 <TurnArtifactCards artifacts={[{ artifactId: 'doc-1', title: 'The doc', kind: 'markdown', revision: 2 }]} content="" workspaceId={ws} chatId="queue_x" />
                 <a data-testid="raw-link" href={`http://other-host:9/api/raw?root=artifact&id=${ws}&name=doc-2`}>Report</a>
             </div>
@@ -36,7 +46,7 @@ vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', asyn
     }
     return {
         ...(await importOriginal<object>()),
-        useRemoteProjectChats: () => ({ chats, error: null, reload: vi.fn() }),
+        useRemoteProjectChats: () => ({ chats: [...chats], error: null, reload: vi.fn() }),
         RemoteChatPane: (props: { linkId: string }) => <Pane linkId={props.linkId} />,
     };
 });
@@ -93,5 +103,23 @@ describe('Threads panel: a thread\'s documents open in the panel viewer', () => 
         link.dispatchEvent(event);
         expect(event.defaultPrevented).toBe(true);
         expect((await screen.findByTestId('mock-canvas-panel')).dataset).toMatchObject({ ws: 'sandbox-sb2', canvas: 'doc-2', baseUrl: 'http://srv2:4000' });
+    });
+
+    it('does not render the turns of the open thread again when the panel renders with new links', async () => {
+        let bump: () => void = () => {};
+        function Harness() {
+            const [, setTick] = useState(0);
+            bump = () => setTick(n => n + 1);
+            return <ProjectView scope={{ kind: 'project', project }} chats={[]} taskId={null} choices={[]} />;
+        }
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Alink2';
+        render(<AppProvider><Harness /></AppProvider>);
+        await screen.findByTestId('turn');
+        const again = () => act(() => bump());
+        await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+        again();
+        const before = turnRenders.count;
+        again();
+        expect(turnRenders.count).toBe(before);
     });
 });
