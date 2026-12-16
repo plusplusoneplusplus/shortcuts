@@ -30,6 +30,28 @@ export const MAX_BATCH_SIZE = 64;
 const BATCH_METHOD = 'coc.v1.ServerService/BatchReads';
 const READ_PATH = /^(.*)\/rpc\/([\w.]+\/(?:Get|List)[A-Z]\w*)$/;
 const STORAGE_PREFIX = 'coc.batchReads:';
+const GZIP_PREFIX = 'coc.batchGzip:';
+/** Server.features key: this server's CORS allows Connect-Accept-Encoding, so pages on other origins may ask it for gzip. */
+export const CROSS_ORIGIN_GZIP_FEATURE = 'batchReadsGzip';
+
+/** Servers (by RPC base) known to allow a cross-origin batch to ask for gzip. */
+const gzipOk = new Map<string, boolean>();
+
+/** Whether a batch to `rpcBase` from another origin may send Connect-Accept-Encoding. */
+export function crossOriginGzipAllowed(rpcBase: string): boolean {
+    const known = gzipOk.get(rpcBase);
+    if (known !== undefined) {return known;}
+    const stored = storage()?.getItem(GZIP_PREFIX + rpcBase) === '1';
+    gzipOk.set(rpcBase, stored);
+    return stored;
+}
+
+function setCrossOriginGzipAllowed(rpcBase: string, on: boolean): void {
+    gzipOk.set(rpcBase, on);
+    try {
+        if (on) {storage()?.setItem(GZIP_PREFIX + rpcBase, '1');} else {storage()?.removeItem(GZIP_PREFIX + rpcBase);}
+    } catch { /* storage full or blocked: this page still knows */ }
+}
 
 /** Servers (by RPC base) known to serve BatchReads, this page. */
 const supported = new Map<string, boolean>();
@@ -59,11 +81,12 @@ export function setBatchReadsSupported(rpcBase: string, on: boolean): void {
 /** Forgets every server's support (for tests). */
 export function resetBatchReadsSupport(): void {
     supported.clear();
+    gzipOk.clear();
     const store = storage();
     if (!store) {return;}
     for (let i = store.length - 1; i >= 0; i--) {
         const key = store.key(i);
-        if (key?.startsWith(STORAGE_PREFIX)) {store.removeItem(key);}
+        if (key?.startsWith(STORAGE_PREFIX) || key?.startsWith(GZIP_PREFIX)) {store.removeItem(key);}
     }
 }
 
@@ -155,8 +178,8 @@ function batchHeaders(rpcBase: string, init: RequestInit | undefined): Headers {
     headers.set('connect-protocol-version', '1');
     // Each answer comes back gzipped, as single reads do (Content-Encoding):
     // a batch is otherwise about 4x the bytes, which shows over SSH and tunnels.
-    // Same-origin only: no preflight there, and other servers may not allow the header yet.
-    if (typeof DecompressionStream === 'function' && !crossOrigin(rpcBase)) {headers.set('connect-accept-encoding', 'gzip');}
+    // Same origin needs no preflight; another server only once it says its CORS allows the header.
+    if (typeof DecompressionStream === 'function' && (!crossOrigin(rpcBase) || crossOriginGzipAllowed(rpcBase))) {headers.set('connect-accept-encoding', 'gzip');}
     headers.delete('content-length');
     return headers;
 }
@@ -164,9 +187,10 @@ function batchHeaders(rpcBase: string, init: RequestInit | undefined): Headers {
 /** Turns on batching for a server whose GetServer answer lists BatchReads (and off when it doesn't). */
 function learnFromGetServer(rpcBase: string, res: Response): void {
     if (!res.ok) {return;}
-    res.clone().json().then((body: { server?: { methods?: string[] } }) => {
+    res.clone().json().then((body: { server?: { methods?: string[]; features?: Record<string, unknown> } }) => {
         const methods = body?.server?.methods;
         if (Array.isArray(methods)) {setBatchReadsSupported(rpcBase, methods.includes(BATCH_METHOD));}
+        if (body?.server) {setCrossOriginGzipAllowed(rpcBase, body.server.features?.[CROSS_ORIGIN_GZIP_FEATURE] === true);}
     }).catch(() => { /* not JSON: learn nothing */ });
 }
 

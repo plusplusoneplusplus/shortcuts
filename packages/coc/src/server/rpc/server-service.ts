@@ -179,7 +179,9 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     dashboardBuild: deps.dashboardBuild?.() ?? '',
                     chatCount: BigInt(chatCount),
                     commit: readBuildCommit(),
-                    features: runtime ? JSON.parse(JSON.stringify(runtime.features)) as JsonObject : undefined,
+                    // batchReadsGzip: CORS allows Connect-Accept-Encoding (rpc-handler), so a page on
+                    // another origin may ask this server's batches for gzip.
+                    features: { ...(runtime ? JSON.parse(JSON.stringify(runtime.features)) as JsonObject : {}), batchReadsGzip: true },
                     configRevision: BigInt(runtime?.revision ?? 0),
                     bindAddress: deps.bindAddress ?? '',
                     dataStats,
