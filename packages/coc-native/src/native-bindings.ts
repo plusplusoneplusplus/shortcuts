@@ -224,6 +224,12 @@ export declare class NativeProcessStoreHandle {
   getSdkSessionIds(workspaceId: string): Array<string>
   getPendingAskUserCounts(processIds: Array<string>): Array<NativePendingAskUserCount>
   getProcessHistory(id: string, workspaceId: string | undefined | null, limit: number, beforeTurnIndex?: number | undefined | null, light?: boolean | undefined | null): NativeProcessHistoryPage | null
+  /** * `getProcessHistory` on a libuv worker, so a long chat's page read never
+   * holds the Node thread (GetChat, ListMessages).
+   */
+  getProcessHistoryAsync(id: string, workspaceId: string | undefined | null, limit: number, beforeTurnIndex?: number | undefined | null, light?: boolean | undefined | null): Promise<NativeProcessHistoryPage | null>
+  /** `getProcess` (header and every turn) on a libuv worker.  */
+  getProcessAsync(id: string): Promise<NativeProcessRecord | null>
   countProcesses(filter?: NativeProcessReadFilter | undefined | null): number
   getProcessIds(filter?: NativeProcessReadFilter | undefined | null): Array<string>
   clearProcesses(filter?: NativeProcessReadFilter | undefined | null): number

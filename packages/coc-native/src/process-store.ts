@@ -129,6 +129,18 @@ export class NativeProcessStore {
         return withSqliteError(() => this.handle.getProcess(id) ?? undefined);
     }
 
+    /** {@link getProcess} on a native worker: the Node thread stays free while it reads every turn. */
+    public async getProcessAsync(id: string): Promise<NativeProcessRecord | undefined> {
+        const handle = this.handle as Partial<Pick<Bindings.NativeProcessStoreHandle, 'getProcessAsync'>>;
+        // An addon built before the async reads: read on this thread.
+        if (typeof handle.getProcessAsync !== 'function') return this.getProcess(id);
+        try {
+            return (await handle.getProcessAsync(id)) ?? undefined;
+        } catch (error) {
+            return withSqliteError(() => { throw error; });
+        }
+    }
+
     public getProcessBySdkSessionId(sdkSessionId: string): NativeProcessRecord | undefined {
         return withSqliteError(() => this.handle.getProcessBySdkSessionId(sdkSessionId) ?? undefined);
     }
@@ -154,6 +166,23 @@ export class NativeProcessStore {
         light?: boolean,
     ): NativeProcessHistoryPage | undefined {
         return withSqliteError(() => this.handle.getProcessHistory(id, workspaceId, limit, beforeTurnIndex, light) ?? undefined);
+    }
+
+    /** {@link getProcessHistory} on a native worker (a read connection): the Node thread stays free. */
+    public async getProcessHistoryAsync(
+        id: string,
+        workspaceId: string | undefined,
+        limit: number,
+        beforeTurnIndex?: number,
+        light?: boolean,
+    ): Promise<NativeProcessHistoryPage | undefined> {
+        const handle = this.handle as Partial<Pick<Bindings.NativeProcessStoreHandle, 'getProcessHistoryAsync'>>;
+        if (typeof handle.getProcessHistoryAsync !== 'function') return this.getProcessHistory(id, workspaceId, limit, beforeTurnIndex, light);
+        try {
+            return (await handle.getProcessHistoryAsync(id, workspaceId, limit, beforeTurnIndex, light)) ?? undefined;
+        } catch (error) {
+            return withSqliteError(() => { throw error; });
+        }
     }
 
     public countProcesses(filter?: NativeProcessFilter): number {
