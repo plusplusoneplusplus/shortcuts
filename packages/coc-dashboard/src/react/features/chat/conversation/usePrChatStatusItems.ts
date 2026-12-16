@@ -596,19 +596,24 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
             void (async () => {
                 const detected = detectedRef.current;
                 const associations: PrAssociation[] = [];
-                for (const scope of scopesRef.current) {
-                    const { originId: chatOriginId } = scope;
-                    let bindings: PrChatBindingLike[] = [];
+                // Every scope's bindings at once (one batched request), then merged in scope order.
+                const scopes = scopesRef.current;
+                const scopeBindings = await Promise.all(scopes.map(async scope => {
                     try {
                         const response = await prReads(client).listChatBindingsForOrigin(
-                            chatOriginId,
+                            scope.originId,
                             { workspaceId: scope.workspaceId, ...(taskId ? { taskId } : {}) },
                         );
-                        bindings = bindingsFromResponse(response.bindings);
+                        return bindingsFromResponse(response.bindings);
                     } catch {
                         // Bindings unavailable — detected PRs still surface.
+                        return [] as PrChatBindingLike[];
                     }
-                    if (generationRef.current !== generation) return;
+                }));
+                if (generationRef.current !== generation) return;
+                scopes.forEach((scope, index) => {
+                    const { originId: chatOriginId } = scope;
+                    const bindings = scopeBindings[index];
                     associations.push(...unionAssociations({ detected, bindings, workspaceId: scope.workspaceId, chatOriginId })
                         .map(association => ({ ...association, workspaceId: scope.workspaceId })));
 
@@ -619,7 +624,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                                 .catch(() => { /* best-effort persistence */ });
                         }
                     }
-                }
+                });
                 if (generationRef.current !== generation) return;
                 associationsRef.current = associations;
                 checksStatusRef.current.clear();
