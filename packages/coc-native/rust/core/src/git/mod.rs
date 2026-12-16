@@ -290,6 +290,17 @@ pub fn run_git(
     run_command(command, args, options)
 }
 
+/// `options` plus `GIT_OPTIONAL_LOCKS=0`, the environment form of
+/// `--no-optional-locks`. `git status` and `git diff` otherwise refresh and
+/// rewrite `.git/index` (through `index.lock`) while only reading, which stirs
+/// every file watcher on the repository. The environment form keeps the
+/// `git <args> failed` text callers match on unchanged.
+pub(crate) fn read_only(options: &GitCommandOptions) -> GitCommandOptions {
+    let mut options = options.clone();
+    options.env.push(("GIT_OPTIONAL_LOCKS".into(), "0".into()));
+    options
+}
+
 /// Run `git <args>` with no repository attached, and return its trimmed stdout.
 ///
 /// The `-C <repo_root>` prefix is the whole difference from `run_git`. A

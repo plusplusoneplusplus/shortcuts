@@ -45,6 +45,19 @@ describe('ProcessWebSocketServer publishing', () => {
         expect(client.send).not.toHaveBeenCalled();
     });
 
+    it('publishes a refreshed git-info to the change feed without calling git listeners', () => {
+        const git = vi.fn();
+        server.onGitChanged(git);
+
+        server.broadcastGitInfoRefreshed('ws-1');
+
+        expect(git).not.toHaveBeenCalled();
+        expect(published).toEqual([{
+            message: { type: 'git-changed', workspaceId: 'ws-1', trigger: 'git-info-refresh', timestamp: expect.any(Number) },
+            workspaceId: 'ws-1',
+        }]);
+    });
+
     it('publishes file events with a decoded path, not to /ws clients', () => {
         server.broadcastFileEvent('folder%2Ffile.md', { type: 'comment-added', filePath: '', comment: { id: 'c' } } as unknown as ServerMessage);
 
