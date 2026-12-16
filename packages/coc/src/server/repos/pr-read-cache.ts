@@ -15,6 +15,12 @@
 export interface PrReadCacheEntry {
     data: unknown;
     expiresAt: number;
+    /** Lifetime this entry was stored with, when it is not the default. */
+    ttlMs?: number;
+    /** False: never answer from this entry once expired (it is about a moving target). */
+    serveStale?: false;
+    /** What the entry was read for (e.g. the head commit); a reader with another tag ignores it. */
+    tag?: string;
 }
 
 /** How long past expiry an entry may still be served while it refreshes. */
@@ -44,6 +50,10 @@ export interface ReadThroughOptions<T> {
     /** Log label, e.g. `pr-checks-cache`. */
     label: string;
     ttlMs: number;
+    /** Lifetime chosen from the loaded result; `ttlMs` is the default. `serveStale: false` makes readers wait for the provider once it expires. */
+    lifetime?: (data: T) => { ttlMs: number; serveStale?: boolean };
+    /** Only an entry stored with this tag is used; any other is dropped. */
+    tag?: string;
     /** Skip the cache and wait for the provider. */
     force?: boolean;
     load: () => Promise<T>;
@@ -53,34 +63,48 @@ export interface ReadThroughOptions<T> {
 /**
  * Answer from the cache when fresh, or stale within {@link PR_STALE_SERVE_MS}
  * (refreshing in the background); otherwise wait for one shared provider read.
+ * A failed read keeps the last known entry for another lifetime instead of
+ * retrying on every call; a forced read still throws.
  */
 export async function readThroughPrCache<T>(options: ReadThroughOptions<T>): Promise<T> {
-    const { cache, key, label, ttlMs, force, load } = options;
+    const { cache, key, label, ttlMs, force, load, tag } = options;
     const now = options.now ?? Date.now;
     const refresh = () => coalescePrRead(`${label}|${key}`, async () => {
         const data = await load();
-        cache.set(key, { data, expiresAt: now() + ttlMs });
+        const life = options.lifetime?.(data) ?? { ttlMs };
+        cache.set(key, { data, expiresAt: now() + life.ttlMs, ...(life.ttlMs !== ttlMs ? { ttlMs: life.ttlMs } : {}),
+            ...(life.serveStale === false ? { serveStale: false as const } : {}), ...(tag !== undefined ? { tag } : {}) });
         console.debug(`[${label}] set key=${key}`);
         return data;
     });
 
-    const cached = force ? undefined : cache.get(key);
+    let cached = force ? undefined : cache.get(key);
+    if (cached && tag !== undefined && cached.tag !== tag) cached = undefined;
+    const keepOnFailure = (entry: PrReadCacheEntry, err: unknown) => {
+        console.debug(`[${label}] refresh failed key=${key}, keeping last result: ${err instanceof Error ? err.message : String(err)}`);
+        cache.set(key, { ...entry, expiresAt: now() + (entry.ttlMs ?? ttlMs) });
+    };
     if (cached) {
         const at = now();
         if (cached.expiresAt > at) {
             console.debug(`[${label}] hit key=${key}`);
             return cached.data as T;
         }
-        if (at - cached.expiresAt < PR_STALE_SERVE_MS) {
+        if (at - cached.expiresAt < PR_STALE_SERVE_MS && cached.serveStale !== false) {
             console.debug(`[${label}] stale key=${key}, refreshing in background`);
-            refresh().catch(err => {
-                console.debug(`[${label}] background refresh failed key=${key}: ${err instanceof Error ? err.message : String(err)}`);
-            });
+            const entry = cached;
+            refresh().catch(err => keepOnFailure(entry, err));
             return cached.data as T;
         }
     }
     console.debug(`[${label}] ${force ? 'bypass' : 'miss'} key=${key}`);
-    return refresh();
+    try {
+        return await refresh();
+    } catch (err) {
+        if (!cached) throw err;
+        keepOnFailure(cached, err);
+        return cached.data as T;
+    }
 }
 
 /** Drop in-flight bookkeeping. Exported for tests. */
