@@ -292,7 +292,7 @@ hidden. It is laid out like the Claude app and is UI only:
   (`SandboxChat.artifacts` / `RemoteProjectChat.artifacts`, from the sandbox
   workspace's `CanvasStore`) and open through the sandbox's server
   (`ThreadArtifact.source`, a `WorkspaceOwnerContext` around `CanvasPanel`); a thread
-  opened in the panel shows its artifacts (not its PRs) as an outputs bar under
+  opened in the panel shows its artifacts (not its PRs) as a one-line outputs bar (the rest behind "+N") under
   its header (`ThreadOutputsBar`); a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`; the open thread is the hash's
   `?thread=<id>` (`projectsModel.panelThreadFromHash`/`withPanelThread`), so Back,
