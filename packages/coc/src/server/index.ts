@@ -1,5 +1,5 @@
 import type { AddressInfo } from 'net';
-import { createPairingPort, createPhoneGateCheck, installTailnetGate, type PairingPort } from './phone-gate';
+import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { listSessionWorkspaceOwners } from './canvas-extensions/session-workspace';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
@@ -985,6 +985,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     let tailnet: TailnetListener | undefined;
     let pairingPort: PairingPort | undefined;
+    let tunnelPhonePort: TunnelPhonePort | undefined;
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
@@ -1014,6 +1015,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
                 close: () => pairingPort?.close() ?? Promise.resolve(),
             },
+            tunnelPhonePort: {
+                ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
+            },
         },
         canvases: canvasMutations,
         canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
@@ -1040,6 +1044,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     installTailnetGate(server, phoneGate);
     pairingPort = createPairingPort(server, phoneGate);
     server.on('close', () => { void pairingPort?.close(); });
+    // Dev Tunnel phones reach this loopback port through a tunnel port of its own.
+    tunnelPhonePort = createTunnelPhonePort(server, phoneGate, dataDir, () => (server.address() as AddressInfo).port);
+    server.on('close', () => { void tunnelPhonePort?.close(); });
     server.once('close', stopWatchdog);
 
     // Terminal infrastructure (optional — gated by config + native PTY availability)
@@ -1101,6 +1108,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
+    if (hasTunnelPhones(dataDir)) {
+        tunnelPhonePort.ensure().catch(err => process.stderr.write(`[devices] Dev Tunnel phone port: ${err instanceof Error ? err.message : String(err)}\n`));
+    }
     tailnet = createTailnetListener({ main: server, dataDir, host, gate: phoneGate, getPort: () => (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
     server.on('close', () => { void tailnet?.close(); });
     if (teamsMessagingManager.getStatus().enabled) {

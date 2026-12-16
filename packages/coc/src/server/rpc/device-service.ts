@@ -7,7 +7,7 @@ import {
     DeviceSchema, PairingMode, PairingPayloadSchema, SshPairingSchema, TailscalePairingSchema, TunnelPairingSchema, encodePairingQr, type Device, type PairingPayload, type ServerService,
 } from '@plusplusoneplusplus/coc-api';
 import {
-    mintTunnelAccess as nativeMintTunnelAccess, PairingError, Pairings, type PairedDevice, type PairingErrorKind, type PairingMode as NativeMode,
+    mintPhoneTunnelAccess, mintTunnelAccess as nativeMintTunnelAccess, PairingError, Pairings, type PairedDevice, type PairingErrorKind, type PairingMode as NativeMode,
 } from '@plusplusoneplusplus/coc-native';
 
 /** A Dev Tunnel connect token for this server's tunnel. */
@@ -28,6 +28,12 @@ export interface DeviceServiceDeps {
     hostKeyDir?: string;
     /** Mint a connect token for this server's Dev Tunnel. Default: the `devtunnel` CLI this machine is signed in with. */
     mintTunnelAccess?: () => Promise<TunnelAccess>;
+    /**
+     * The loopback port Dev Tunnel phones reach (phone-gate.ts). With it, phones get a token
+     * the relay accepts only on that port's tunnel URL; without it, a tunnel-wide token for
+     * the main port (tests, older setups).
+     */
+    tunnelPhonePort?: { ensure(): Promise<number> };
     /** Starts listening on this machine's Tailscale address and returns it (see tailnet-listener.ts). */
     tailnet?: { ensureListening(): Promise<{ address: string; port: number }> };
     /** Runs the expiry sweep every minute, so a window's one-time key goes even when nobody calls. */
@@ -64,12 +70,29 @@ async function rpc<T>(fn: () => T | Promise<T>): Promise<T> {
 }
 
 /**
- * Default token minting, in auth-sdk: find the Dev Tunnel exposing this server
- * (desktop app, `COC_DEVTUNNEL_ID`, or a running `devtunnel host <id>`) and run
- * `devtunnel token <id> --scopes connect` with the CLI's own sign-in.
+ * Until a live check shows the relay enforces port tokens everywhere CoC runs, a
+ * phone port whose port token can't be minted gets a tunnel-wide token (logged).
+ * Set to false to refuse Dev Tunnel pairing instead.
  */
-export function cliTunnelAccess(dataDir: string, getPort: () => number): () => Promise<TunnelAccess> {
+const ALLOW_TUNNEL_WIDE_FALLBACK = true;
+
+/**
+ * Default token minting, in auth-sdk: find the Dev Tunnel exposing this server
+ * (desktop app, `COC_DEVTUNNEL_ID`, or a running `devtunnel host <id>`) and mint
+ * with the CLI's own sign-in. With a phone port: add it to the tunnel and mint a
+ * connect token limited to it; otherwise `devtunnel token <id> --scopes connect`.
+ */
+export function cliTunnelAccess(dataDir: string, getPort: () => number, phonePort?: { ensure(): Promise<number> }): () => Promise<TunnelAccess> {
     return () => rpc(async () => {
+        if (phonePort) {
+            const access = await mintPhoneTunnelAccess({
+                dataDir, port: getPort(), phonePort: await phonePort.ensure(), allowTunnelFallback: ALLOW_TUNNEL_WIDE_FALLBACK,
+            });
+            if (access.scope === 'tunnel') {
+                process.stderr.write(`[devices] phone port token unavailable (${access.fallbackReason ?? 'unknown'}); handed out a tunnel-wide token\n`);
+            }
+            return { url: access.url, token: access.token, expiresAt: new Date(access.expiresAtMs) };
+        }
         const access = await nativeMintTunnelAccess({ dataDir, port: getPort() });
         return { url: access.url, token: access.token, expiresAt: new Date(access.expiresAtMs) };
     });
@@ -85,7 +108,7 @@ type DeviceMethods = Pick<ServiceImpl<typeof ServerService>,
  * builds the QR payload. `dispose` ends open pairing windows.
  */
 export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceMethods; dispose(): void } {
-    const mintTunnelAccess = deps.mintTunnelAccess ?? cliTunnelAccess(deps.dataDir, deps.getPort);
+    const mintTunnelAccess = deps.mintTunnelAccess ?? cliTunnelAccess(deps.dataDir, deps.getPort, deps.tunnelPhonePort);
     // Loaded now, so one-time SSH keys a crashed run left behind go at startup; a server
     // whose SDK addon can't pair still starts, and pairing calls report the load error.
     let loaded: Pairings | undefined;
@@ -169,7 +192,7 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
                 throw new ConnectError('unknown device', Code.PermissionDenied);
             }
             const access = await mintTunnelAccess();
-            return { token: access.token, expiresAt: timestampFromDate(access.expiresAt) };
+            return { token: access.token, expiresAt: timestampFromDate(access.expiresAt), url: access.url };
         }),
 
         listDevices: () => rpc(() => ({ devices: pairings().list().map(toDevice) })),
