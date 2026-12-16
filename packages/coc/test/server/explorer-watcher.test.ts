@@ -5,10 +5,10 @@ import { FakeNativeWatchService } from '../helpers/fake-native-watch-service';
 
 const ROOT = path.resolve('repo');
 
-function setup(roots: Record<string, string | undefined> = { ws: ROOT }) {
+function setup(roots: Record<string, string | undefined> = { ws: ROOT }, keepAliveMs = 0) {
     const service = new FakeNativeWatchService();
     const changed = vi.fn();
-    const watcher = new ExplorerWatcher(async id => roots[id], changed, service);
+    const watcher = new ExplorerWatcher(async id => roots[id], changed, service, keepAliveMs);
     return { service, changed, watcher };
 }
 
@@ -68,6 +68,59 @@ describe('ExplorerWatcher', () => {
         watcher.release('ws');
         await expect(watcher.acquire('ws')).resolves.toBe(true);
         expect(service.subscriptions.size).toBe(1);
+    });
+
+    it('keeps the watch for a while after the last release, so reopening adds no new watch', async () => {
+        vi.useFakeTimers();
+        try {
+            const { service, watcher } = setup({ ws: ROOT }, 30_000);
+            await watcher.acquire('ws');
+            watcher.release('ws');
+            expect(service.subscriptions.size).toBe(1);
+            await vi.advanceTimersByTimeAsync(10_000);
+            await expect(watcher.acquire('ws')).resolves.toBe(true);
+            expect([...service.subscriptions.keys()]).toEqual([1]);
+            watcher.release('ws');
+            await vi.advanceTimersByTimeAsync(29_000);
+            expect(service.subscriptions.size).toBe(1);
+            await vi.advanceTimersByTimeAsync(1_000);
+            expect(service.subscriptions.size).toBe(0);
+            expect(watcher.isWatching('ws')).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('adds the watch off the event loop when the service can', async () => {
+        const service = new FakeNativeWatchService();
+        let finish: (() => void) | undefined;
+        const asyncService = Object.assign(service, {
+            subscribeAsync: (options: Parameters<typeof service.subscribe>[0], onBatch: Parameters<typeof service.subscribe>[1]) =>
+                new Promise<number>(resolve => { finish = () => resolve(service.subscribe(options, onBatch)); }),
+        });
+        const watcher = new ExplorerWatcher(async () => ROOT, vi.fn(), asyncService, 0);
+        const live = watcher.acquire('ws');
+        await vi.waitFor(() => expect(finish).toBeDefined());
+        expect(watcher.isWatching('ws')).toBe(false);
+        finish!();
+        await expect(live).resolves.toBe(true);
+        expect(watcher.isWatching('ws')).toBe(true);
+    });
+
+    it('drops a watch that finished adding after its last release', async () => {
+        const service = new FakeNativeWatchService();
+        let finish: (() => void) | undefined;
+        const asyncService = Object.assign(service, {
+            subscribeAsync: (options: Parameters<typeof service.subscribe>[0], onBatch: Parameters<typeof service.subscribe>[1]) =>
+                new Promise<number>(resolve => { finish = () => resolve(service.subscribe(options, onBatch)); }),
+        });
+        const watcher = new ExplorerWatcher(async () => ROOT, vi.fn(), asyncService, 0);
+        const live = watcher.acquire('ws');
+        await vi.waitFor(() => expect(finish).toBeDefined());
+        watcher.release('ws');
+        finish!();
+        await expect(live).resolves.toBe(false);
+        expect(service.subscriptions.size).toBe(0);
     });
 
     it('does not subscribe when released before the root resolves', async () => {
