@@ -117,6 +117,14 @@ host namespace, independently of the repository's execution context.
 
 `executors/executor-registry.ts` dispatches task types to chat, shell and
 specialized executors. `process-lifecycle-runner.ts` owns lifecycle and pending-message draining.
+Sandbox admission and queued execution await the late-bound `prepareChatWorkspace`;
+direct follow-ups await it before reading their execution context. `SandboxService`
+restores the owned checkout and rebinds saved process directories. The router moves
+the existing queue, executor and persisted root together, retaining pending work and
+pause state. Sandbox paths must resolve inside that checkout; missing records,
+repositories or retained branches block SDK dispatch. Copilot receives the resolved
+directory explicitly on create and resume.
+
 Delegated review admission also invokes `MultiRepoQueueRouter.recoverPendingMessages` on the
 recorded parent workspace. The owning bridge serializes recovery with follow-up admission,
 reconciles terminal head receipts and admits one live head task. Completed/failed parents can

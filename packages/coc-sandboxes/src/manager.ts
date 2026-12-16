@@ -237,6 +237,7 @@ export class SandboxManager {
     private readonly mergedBranches = new Set<string>();
     /** Background preparations, for tests and shutdown. */
     private readonly pending = new Map<string, Promise<void>>();
+    private readonly restoring = new Set<string>();
     /** Bytes held for checkouts being written now. */
     private reservedBytes = 0;
     /** Preparations running now, and those waiting for a slot. */
@@ -454,7 +455,7 @@ export class SandboxManager {
 
     /** Sandboxes that take a slot: not removed and not parked. */
     private active(): SandboxInfo[] {
-        return this.list().filter(record => record.status !== 'parked');
+        return this.list().filter(record => record.status !== 'parked' || this.restoring.has(record.id));
     }
 
     /** Save a changed record (the host records pull requests this way). */
@@ -475,6 +476,10 @@ export class SandboxManager {
      * Releasing a parked sandbox removes it for good.
      */
     async release(id: string, options: { force?: boolean; park?: boolean | 'always' } = {}): Promise<SandboxInfo> {
+        return this.withSandboxLock(id, () => this.releaseLocked(id, options));
+    }
+
+    private async releaseLocked(id: string, options: { force?: boolean; park?: boolean | 'always' }): Promise<SandboxInfo> {
         const record = this.options.records.get(id);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         if (this.pending.has(id)) {throw new SandboxError(409, 'The sandbox is still being prepared');}
@@ -518,42 +523,81 @@ export class SandboxManager {
         return removed;
     }
 
-    /**
-     * Bring a parked sandbox back: its worktrees are made again from the kept
-     * branches (read-only repos from their base commit) and it becomes `ready`.
-     * It needs a free slot like a new sandbox.
-     */
+    /** Resolve readiness under the same lock as restoration and cleanup. */
+    async ensureReady(id: string): Promise<SandboxInfo> {
+        return this.withSandboxLock(id, async () => {
+            const record = this.get(id);
+            if (!record) {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+            if (record.status === 'ready') {
+                if (fs.existsSync(record.rootPath)) {return record;}
+                this.save({ ...record, status: 'removed', updatedAt: this.now() });
+                return this.reviveRemoved(id);
+            }
+            if (record.status === 'parked') {return this.restoreParked(id);}
+            if (record.status === 'removed') {return this.reviveRemoved(id);}
+            throw new SandboxError(409, record.error ?? 'The sandbox is not ready');
+        });
+    }
+
+    /** Recreate a parked sandbox's worktrees from its kept branches, using a free slot. */
     async restore(id: string): Promise<SandboxInfo> {
-        const record = this.options.records.get(id);
-        if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
-        if (record.status !== 'parked') {throw new SandboxError(409, 'Only a parked sandbox can be restored');}
+        return this.withSandboxLock(id, async () => {
+            const record = this.get(id);
+            if (record?.status === 'ready') {return record;}
+            return this.restoreParked(id);
+        });
+    }
+
+    private async restoreParked(id: string): Promise<SandboxInfo> {
+        const saved = this.options.records.get(id);
+        if (!saved || saved.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+        if (saved.status !== 'parked') {throw new SandboxError(409, 'Only a parked sandbox can be restored');}
+        const record = { ...saved, repos: saved.repos.map(repo => ({ ...repo, path: path.join(saved.rootPath, repo.name) })) };
         const parsed = record.repos.map(repo => {
             const result = parseSandboxRepoUrl(repo.url);
             if (!result.ok) {throw new SandboxError(400, result.error);}
             return result.value;
         });
         this.assertCapacity(parsed);
+        this.restoring.add(id);
         const location = path.dirname(record.rootPath);
-        await fs.promises.mkdir(record.rootPath, { recursive: true });
         let sizeBytes = 0;
         try {
+            await fs.promises.mkdir(record.rootPath, { recursive: true });
+            if (fs.lstatSync(record.rootPath).isSymbolicLink()) {throw new Error('The sandbox root is a symbolic link');}
             for (const repo of record.repos) {
+                if (fs.existsSync(repo.path) && !isInside(realPath(repo.path), realPath(record.rootPath))) {
+                    throw new Error('A checkout resolves outside the sandbox');
+                }
                 const clone = clonePath(location, repo.url);
                 const target = worktreeExecutionPath(clone, repo.path);
                 const ref = repo.readOnly ? (repo.baseSha ?? 'HEAD') : record.branch;
                 const args = repo.readOnly ? ['worktree', 'add', '--detach', target, ref] : ['worktree', 'add', target, ref];
-                await this.withCloneLock(clone, () => this.git(args, clone, { timeout: WORKTREE_TIMEOUT }));
+                await this.withCloneLock(clone, async () => {
+                    if (fs.existsSync(path.join(repo.path, '.git'))) {
+                        const common = (await this.git(['rev-parse', '--git-common-dir'], repo.path)).trim();
+                        const head = (await this.git(repo.readOnly ? ['rev-parse', 'HEAD'] : ['symbolic-ref', '--short', 'HEAD'], repo.path)).trim();
+                        if (path.relative(fs.realpathSync.native(path.resolve(repo.path, common)), fs.realpathSync.native(clone)) !== '' || head !== ref) {
+                            throw new Error('An existing checkout does not match the sandbox repository and branch');
+                        }
+                    } else {
+                        await this.git(['worktree', 'prune'], clone);
+                        await this.git(args, clone, { timeout: WORKTREE_TIMEOUT });
+                    }
+                });
                 sizeBytes += await this.checkoutSize(clone, ref).catch(() => 0);
             }
             await this.options.onPrepared?.(record);
+            const { parkedAt: _parkedAt, keptBranches: _kept, ...rest } = record;
+            const restored: SandboxInfo = { ...rest, status: 'ready', sizeBytes, updatedAt: this.now() };
+            this.save(restored);
+            return restored;
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             throw new SandboxError(500, `Restoring the sandbox failed: ${message.slice(0, 2000)}`);
+        } finally {
+            this.restoring.delete(id);
         }
-        const { parkedAt: _parkedAt, keptBranches: _kept, ...rest } = record;
-        const restored: SandboxInfo = { ...rest, status: 'ready', sizeBytes, updatedAt: this.now() };
-        this.save(restored);
-        return restored;
     }
 
     /**
@@ -564,6 +608,14 @@ export class SandboxManager {
      * like a parked sandbox.
      */
     async revive(id: string): Promise<SandboxInfo> {
+        return this.withSandboxLock(id, async () => {
+            const record = this.get(id);
+            if (record?.status === 'ready') {return record;}
+            return this.reviveRemoved(id);
+        });
+    }
+
+    private async reviveRemoved(id: string): Promise<SandboxInfo> {
         const record = this.options.records.get(id);
         if (!record) {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         if (record.status !== 'removed') {throw new SandboxError(409, 'Only a removed sandbox can be brought back');}
@@ -572,9 +624,11 @@ export class SandboxManager {
         for (const repo of record.repos) {
             const parsed = parseSandboxRepoUrl(repo.url);
             if (!parsed.ok) {throw new SandboxError(400, parsed.error);}
-            const clone = await this.ensureClone(location, parsed.value).catch(() => clonePath(location, repo.url));
-            if (repo.readOnly) {continue;}
+            let clone = clonePath(location, repo.url);
             const has = async (ref: string) => (await this.git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], clone).catch(() => '')).trim() !== '';
+            if (fs.existsSync(path.join(clone, 'HEAD')) && await has(repo.readOnly ? (repo.baseSha ?? 'HEAD') : `refs/heads/${record.branch}`)) {continue;}
+            clone = await this.ensureClone(location, parsed.value);
+            if (repo.readOnly) {continue;}
             if (await has(`refs/heads/${record.branch}`)) {continue;}
             if (await has(`refs/remotes/origin/${record.branch}`)) {
                 await this.withCloneLock(clone, () => this.git(['branch', record.branch, `refs/remotes/origin/${record.branch}`], clone));
@@ -587,7 +641,7 @@ export class SandboxManager {
         }
         this.save({ ...record, status: 'parked', parkedAt: this.now(), updatedAt: this.now() });
         try {
-            return await this.restore(id);
+            return await this.restoreParked(id);
         } catch (error) {
             this.save({ ...record, updatedAt: this.now() });
             throw error;

@@ -74,7 +74,7 @@ export class ExecutorRegistry {
 
     private readonly store: ProcessStore;
     private readonly approvePermissions: boolean;
-    private readonly defaultWorkingDirectory?: string;
+    private defaultWorkingDirectory?: string;
     private readonly dataDir?: string;
     private readonly aiService: ISDKService;
     private readonly resolveSkillConfigFn: ExecutorRegistryOptions['resolveSkillConfig'];
@@ -138,6 +138,16 @@ export class ExecutorRegistry {
     }
 
     readonly runOwnerScript: OwnerScriptRunner = request => this.chatExecutor.runOwnerScript(request);
+
+    rebindWorkingDirectory(workingDirectory: string): void {
+        this.defaultWorkingDirectory = workingDirectory;
+        for (const executor of [
+            this.followUpExecutor, this.chatExecutor, this.autopilotExecutor, this.ralphExecutor,
+            this.taskGenerationExecutor, this.resolveCommentsExecutor, this.commitChatExecutor, this.noteChatExecutor,
+        ]) {
+            executor.rebindWorkingDirectory(workingDirectory);
+        }
+    }
 
     /** Dispatch a task to the appropriate executor based on its type and payload. */
     async dispatch(task: QueuedTask, prompt: string): Promise<unknown> {

@@ -11,4 +11,5 @@ Rules:
 - No chat, queue, process store or pull request code here. CoC's `packages/coc/src/server/sandboxes/sandbox-service.ts` is the host layer: hidden workspace `sandbox-<id>`, chat lists, the hosting switch, PRs, Apply to my folders and the routes. Its cached unpushed count uses `worktrees` to enumerate live heads and counts each commit once per repo; parked counts skip kept branches absent from that repo. Git failures preserve the saved count, apart from the close check's best-effort counts.
 - Workspace imports are limited to `forge` (Git helpers) and `coc-shared` (types).
 - Tests use real Git with local bare repos behind test URLs (the Git runner maps the URL to the path); no network.
+- Restore, revive, release and repo additions share the per-sandbox lock. Restore/revive are idempotent for ready records, reserve capacity while restoring, and reuse a partial checkout only after verifying its clone and branch. Repository paths derive from the saved sandbox root and repo names; checkout creation and `onPrepared` finish before ready is saved.
 - CoC's vitest aliases this package to `src/`; CI builds and tests it in the forge-test job.

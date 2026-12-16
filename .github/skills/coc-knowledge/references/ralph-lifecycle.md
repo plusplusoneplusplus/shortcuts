@@ -62,6 +62,8 @@ and `/resume` for in-flight Ralph task scans, `additionalIterations` validation/
 resume hard caps, and best-effort recovery of `workingDirectory`/`folderPath` from the latest
 iteration process. Final-check gap-fix loops use the same additional-iteration resolver so
 per-repo `maxRalphIterations` fallback stays consistent.
+Sandbox-backed tasks also pass the shared execution-time workspace preparation gate;
+saved iteration paths are rebound before dispatch (see [server execution](server-architecture.md#dispatch-and-shared-turn-flow)).
 
 ### Shared AI controls
 

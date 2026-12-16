@@ -285,6 +285,7 @@ export class RequestRunner {
             };
             const switchModelAfterSessionCreate = !!(options.model && options.reasoningEffort);
 
+            if (options.workingDirectory) sessionOptions.workingDirectory = options.workingDirectory;
             if (options.model && !switchModelAfterSessionCreate) sessionOptions.model = options.model;
             // Token streaming: `assistant.message_delta` events only flow when the
             // session asks for them, so any caller with a chunk callback gets them.
@@ -294,13 +295,15 @@ export class RequestRunner {
             if (options.contextTier && !switchModelAfterSessionCreate) sessionOptions.contextTier = options.contextTier;
             if (options.availableTools) sessionOptions.availableTools = options.availableTools;
             if (options.excludedTools) sessionOptions.excludedTools = options.excludedTools;
-            if (options.skillDirectories?.length) sessionOptions.skillDirectories = options.skillDirectories;
+            if (options.skillDirectories) sessionOptions.skillDirectories = options.skillDirectories;
             if (options.disabledSkills?.length) sessionOptions.disabledSkills = options.disabledSkills;
             // CoC-managed plugins only: an explicit list (even []) also stops the
             // CLI's natively installed plugins (see configurePluginIsolation).
             if (options.pluginDirectories) sessionOptions.pluginDirectories = options.pluginDirectories;
             const instructionDirectories = resolveAccessibleDirectories(options);
-            if (instructionDirectories.length) sessionOptions.instructionDirectories = instructionDirectories;
+            if (instructionDirectories.length || options.additionalDirectories || options.readOnlyDirectories) {
+                sessionOptions.instructionDirectories = instructionDirectories;
+            }
             if (options.infiniteSessions !== undefined) sessionOptions.infiniteSessions = options.infiniteSessions;
             if (options.onUserInputRequest) sessionOptions.onUserInputRequest = options.onUserInputRequest;
             if (options.onMcpAuthRequest) {

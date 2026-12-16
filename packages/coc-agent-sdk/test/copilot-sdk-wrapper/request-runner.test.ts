@@ -288,6 +288,34 @@ describe('RequestRunner.send() — host MCP authentication', () => {
 });
 
 describe('RequestRunner.send() — non-streaming path', () => {
+    it.each(['create', 'resume', 'resume-fallback'])('binds %s to the existing restored directory, not the client or session default', async mode => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'restored-session-'));
+        const cwd = path.join(tmp, 'restored');
+        fs.mkdirSync(cwd);
+        const { runner, mockClient, mockSession } = makeRunner();
+        const check = (config: SessionConfig) => {
+            expect(config.workingDirectory).toBe(cwd);
+            expect(fs.statSync(config.workingDirectory!).isDirectory()).toBe(true);
+        };
+        mockClient.createSession.mockImplementation(async config => { check(config); return mockSession; });
+        mockClient.resumeSession.mockImplementation(async (id, config) => {
+            check(config);
+            if (mode === 'resume-fallback') throw new Error('Session no longer available');
+            return mockSession;
+        });
+        try {
+            expect((await runner.send({
+                prompt: 'Continue', workingDirectory: cwd,
+                sessionId: mode === 'create' ? undefined : 'saved-session', loadDefaultMcpConfig: false,
+                skillDirectories: [], additionalDirectories: [],
+            })).success).toBe(true);
+            const config = mode === 'resume' ? mockClient.resumeSession.mock.calls[0][1] : mockClient.createSession.mock.calls[0][0];
+            expect(config).toMatchObject({ workingDirectory: cwd, skillDirectories: [], instructionDirectories: [] });
+        } finally {
+            fs.rmSync(tmp, { recursive: true, force: true });
+        }
+    });
+
     it('reapplies newly protected roots before the next resumed turn on the same client', async () => {
         const { runner, mockClient, mockSession } = makeRunner();
         const updateOptions = vi.fn().mockResolvedValue({ success: true });

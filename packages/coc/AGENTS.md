@@ -43,6 +43,7 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 - Model order: task, then repo mode default, then repo default, then provider. Explicit `reasoningEffort: false` wins. Automatic effort-tier models must pass the destination catalog check; unavailable mappings may use the same tier's provider default only; catalog read failures preserve the configured tier, and explicit models stay authoritative.
 - Delivery buffers with `appendPendingMessage`. Draining owns deferred turns. `resolveFollowUpMode` keeps the chat mode when mode is omitted. Never default a follow-up to `'ask'`.
 - Queue restore stays stopped until wiring and listen finish. Do not substitute a delay.
+- Sandbox execution awaits `prepareChatWorkspace` before queue dispatch or follow-up context construction. Rebind checkout paths and durable queue routing to the ready sandbox; preserve chat/workspace/session identity. Missing records, checkouts or branches fail before SDK creation, never by creating an empty working directory.
 - Declare every config setting once in `CONFIG_SPEC` (`packages/coc-shared/src/coc/config/config-spec.ts`, shared with the dashboard); types, defaults, schema and the admin registry are derived. Do not hand-write them elsewhere. Browser controls use `ui.tab: 'browser'`. Other UI-only controls use `appearance`.
 - New experimental flags default off and gate server, tools, and UI together.
 - Late-bound capabilities belong only in `executor-runtime-contracts.ts`. The queue bridge extends the runtime once.

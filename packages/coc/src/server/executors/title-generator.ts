@@ -84,6 +84,10 @@ export class TitleGenerationService {
         this.queueManager = queueManager;
     }
 
+    rebindWorkingDirectory(workingDirectory: string): void {
+        this.options.defaultWorkingDirectory = workingDirectory;
+    }
+
     /**
      * Best-effort warm-up of the provider so the first real title generation is
      * fast. Runs an isolated one-shot transform (no MCP/tools, denied

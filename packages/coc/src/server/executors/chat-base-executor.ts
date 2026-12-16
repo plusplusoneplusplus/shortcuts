@@ -72,6 +72,7 @@ import type { QueueRuntimeConfig } from '../queue/queue-runtime-config';
 import { resolveAutoFolderContext, suppressesAutoFolder, suppressesPlanSaveGuidance } from './auto-folder-utils';
 import { buildChatTurnContext } from './chat-turn-context-builder';
 import { isMessagingJobOrigin } from '../messaging/job-notices';
+import { sandboxExecutionPaths } from '../sandboxes/sandbox-execution-path';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
@@ -248,7 +249,7 @@ export interface ChatModeAIOptions {
 
 export abstract class ChatBaseExecutor extends BaseExecutor {
     protected readonly approvePermissions: boolean;
-    protected readonly defaultWorkingDirectory?: string;
+    protected defaultWorkingDirectory?: string;
     protected readonly aiService: ISDKService;
     /**
      * Configuration port for the queue-owned settings below. Held by identity,
@@ -329,6 +330,10 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         this.runtime = options.runtime ?? EMPTY_EXECUTOR_RUNTIME;
         this.provider = options.provider ?? 'copilot';
         this.getTurnPerformanceRecorder = this.runtime.getTurnPerformanceStore;
+    }
+
+    rebindWorkingDirectory(workingDirectory: string): void {
+        this.defaultWorkingDirectory = workingDirectory;
     }
 
     /**
@@ -1212,6 +1217,11 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         const turnAbort = this.registerTurnAbortController(processId, provider);
         let inventoryCapture: Awaited<ReturnType<ChatBaseExecutor['beginToolInventoryCapture']>>;
         try {
+            const payload = task.payload as unknown as ChatPayload;
+            const sandbox = await this.runtime.prepareChatWorkspace?.(payload.workspaceId ?? task.repoId);
+            if (sandbox) {
+                Object.assign(payload, sandboxExecutionPaths(sandbox, payload));
+            }
             inventoryCapture = await this.beginToolInventoryCapture(
                 processId, provider, turnAbort.signal,
                 (task.payload as unknown as ChatPayload).workspaceId,

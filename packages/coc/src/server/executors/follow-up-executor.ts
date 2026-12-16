@@ -276,10 +276,21 @@ export class FollowUpExecutor extends ChatBaseExecutor {
 
         logger.debug(LogCategory.AI, `[FollowUp] Starting follow-up for process ${processId}`);
 
-        const process = await this.store.getProcess(processId);
+        let process = await this.store.getProcess(processId);
         if (!process) {
             throw new Error(`Process not found: ${processId}`);
         }
+        try {
+            await this.runtime.prepareChatWorkspace?.(process.metadata?.workspaceId as string | undefined);
+        } catch (error) {
+            await this.store.updateProcess(processId, {
+                status: 'failed', endTime: new Date(),
+                error: `Could not restore this chat's sandbox: ${error instanceof Error ? error.message : String(error)}`,
+            });
+            throw error;
+        }
+        process = await this.store.getProcess(processId);
+        if (!process) {throw new Error(`Process not found: ${processId}`);}
 
         // The provider and the native session id must come from the same
         // authoritative binding — reading one from `metadata.provider` and the
