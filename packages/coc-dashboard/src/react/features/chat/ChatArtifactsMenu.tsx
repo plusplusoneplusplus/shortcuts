@@ -109,7 +109,7 @@ function ArtifactsMenu({ artifacts, referenceCount, workspaceId, chatId, planPat
                     <SectionTitle label="Artifacts" count={artifacts.length} />
                     <div className="flex flex-col gap-1.5 px-2 pb-1">
                         {artifacts.map(ref => (
-                            <ArtifactCard key={ref.artifactId} artifact={ref} onOpen={workspaceId ? onPick : null} />
+                            <ArtifactCard key={ref.artifactId} artifact={ref} onOpen={workspaceId ? onPick : null} workspaceId={workspaceId} />
                         ))}
                     </div>
                 </section>
