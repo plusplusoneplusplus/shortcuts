@@ -159,7 +159,8 @@ test("Linux desktop packaging builds an x64 AppImage with its matching native an
     const desktop = JSON.parse(readFileSync(new URL("../packages/coc-desktop/package.json", import.meta.url), "utf8"));
     assert.equal(desktop.scripts["dist:linux"], "electron-builder --linux AppImage --x64 -c.npmRebuild=false");
     assert.deepEqual(desktop.build.linux.target, [{ target: "AppImage", arch: ["x64"] }]);
-    assert.equal(desktop.build.linux.artifactName, "CoC-${version}-${arch}.${ext}");
+    assert.equal(desktop.build.linux.artifactName, "CoC-${version}-x64.${ext}");
+    assert.equal(desktop.build.linux.executableName, "coc");
     const job = jobBlock("build-linux");
     assert.match(job, /runs-on: ubuntu-latest/);
     assert.match(job, /ref: \$\{\{ github\.event\.inputs\.tag \|\| github\.ref \}\}/);
