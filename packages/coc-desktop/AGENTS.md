@@ -48,7 +48,7 @@ Follow [root guidance](../../AGENTS.md). Load [coc-knowledge](../../.github/skil
 
 ## Dev Tunnel
 
-The CLI reconciler, host lifecycle, preference store, and launch gate live in `packages/devtunnel` (Electron-free). This package keeps only the Electron wiring (`devtunnel-glue.ts`, used by `main.ts`, which also nudges the host manager on `powerMonitor` resume/unlock) and the Configure dialog (`devtunnel-modal.ts`). Behavior changes belong in `packages/devtunnel` with its tests.
+The CLI reconciler, host lifecycle, preference store, launch gate and profile runtime live in `packages/devtunnel` (Electron-free). `main.ts` selects the built-in CoC profile; `devtunnel-glue.ts` uses its runtime for persistence, pre-attach port lookup and hosting, with injected profile/runtime seams for other hosts. This package keeps Electron wiring, resume/unlock nudges and the Configure dialog (`devtunnel-modal.ts`). Existing CoC state and client contracts are retained. Shared behavior changes belong in `packages/devtunnel` with its tests.
 
 ## Updates
 

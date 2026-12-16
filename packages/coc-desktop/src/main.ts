@@ -65,7 +65,7 @@ import { createDesktopMenuCopyDelegate } from './menu-copy-host';
 import { registerScreenshotShortcut, unregisterScreenshotShortcut } from './screenshot-capture';
 import { startScreenshotCapture, setScreenshotMainWindowProvider } from './screenshot-capture-host';
 import { buildWindowOptions, buildMacInsetCss } from './window-config';
-import { readDevTunnelHttpPort } from '@plusplusoneplusplus/devtunnel';
+import { COC_DEVTUNNEL_PROFILE } from '@plusplusoneplusplus/devtunnel';
 import { createDevTunnelGlue, type DevTunnelGlue } from './devtunnel-glue';
 import {
     buildIssueUrl,
@@ -983,6 +983,7 @@ function startProjectNotifications(serverUrl: string): void {
 function getDevTunnelGlue(): DevTunnelGlue {
     if (!devTunnel) {
         devTunnel = createDevTunnelGlue({
+            profile: COC_DEVTUNNEL_PROFILE,
             dataDir: () => defaultDataDir(),
             logPrefix: '[coc-desktop]',
             rebuildMenu: () => setupApplicationMenu(),
@@ -1129,7 +1130,7 @@ async function bootstrap(): Promise<void> {
             ? getDevTunnelGlue().readConfigSafe()
             : undefined;
         const devTunnelPort = devTunnelConfig?.enabled
-            ? await readDevTunnelHttpPort({ tunnelId: devTunnelConfig.tunnelId })
+            ? await getDevTunnelGlue().readHttpPort()
             : undefined;
         // AC-02: attach to an already-running CoC server, or fork our own
         // against the shared ~/.coc data dir. Fix 2: when we start our own server,
