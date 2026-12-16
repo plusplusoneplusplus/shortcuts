@@ -80,10 +80,10 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
             <SettingsCard title="GitHub accounts"
                 description="Clones, pushes and pull requests use the account picked for each repo: its project's or repo's choice, an owner rule, or the default."
                 data-testid="accounts-github-card">
-                {github.length === 0 && <p className="ar-hint" data-testid="accounts-github-empty">No GitHub accounts yet.</p>}
+                {github.length === 0 && <p className="ar-hint ar-card-pad" data-testid="accounts-github-empty">No GitHub accounts yet.</p>}
                 {github.map(g => (
                     <div key={g.host} data-testid={`accounts-host-${g.host}`}>
-                        {github.length > 1 && <p className="ar-hint" style={{ marginTop: 8 }}>{g.host}</p>}
+                        {github.length > 1 && <p className="ar-hint ar-card-pad" style={{ marginTop: 8 }}>{g.host}</p>}
                         {accountRows(g.accounts)}
                     </div>
                 ))}
@@ -93,7 +93,7 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
             <SettingsCard title="Azure DevOps accounts"
                 description="Uses the Azure CLI's own sign-in. CoC remembers which account to use and asks az for its token; it stores no Azure DevOps tokens."
                 data-testid="accounts-ado-card">
-                {ado.length === 0 && <p className="ar-hint" data-testid="accounts-ado-empty">No Azure DevOps accounts yet.</p>}
+                {ado.length === 0 && <p className="ar-hint ar-card-pad" data-testid="accounts-ado-empty">No Azure DevOps accounts yet.</p>}
                 {ado.map(g => <div key={g.host}>{accountRows(g.accounts)}</div>)}
                 <AzureAdd api={api} connected={state?.accounts ?? []} onAdded={refresh} onError={onError} onSuccess={onSuccess} />
             </SettingsCard>
@@ -304,7 +304,7 @@ function GitHubAdd({ api, signInAvailable, legacyToken, onAdded, onError, onSucc
                     </div>
                 </div>
             )}
-            <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="ar-card-pad" style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                 <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={!signInAvailable || busy || !!session}
                     onClick={signIn} data-testid="github-sign-in">Sign in with GitHub</button>
                 {!tokenOpen && <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setTokenOpen(true)} data-testid="github-add-token">Add a token</button>}
@@ -392,7 +392,7 @@ function AzureAdd({ api, connected, onAdded, onError, onSuccess }: {
             )}
             {cli && (
                 <div data-testid="azure-cli-accounts">
-                    {cli.length === 0 && <p className="ar-hint">The Azure CLI has no signed-in accounts.</p>}
+                    {cli.length === 0 && <p className="ar-hint ar-card-pad">The Azure CLI has no signed-in accounts.</p>}
                     {cli.map(a => (
                         <div key={`${a.upn}|${a.tenant}`} className="ar-row" data-testid={`azure-cli-account-${a.upn}`}>
                             <div className="ar-label-block">
@@ -409,7 +409,7 @@ function AzureAdd({ api, connected, onAdded, onError, onSuccess }: {
                 </div>
             )}
             {cliError && <p className="ar-teams-error" role="alert" data-testid="azure-cli-error">{cliError}</p>}
-            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            <div className="ar-card-pad" style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                 <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" onClick={loadCli} data-testid="azure-cli-list">
                     {cli ? 'Refresh Azure CLI accounts' : 'Connect from Azure CLI'}
                 </button>

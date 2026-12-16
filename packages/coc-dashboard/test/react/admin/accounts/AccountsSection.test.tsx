@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountsSection } from '../../../../src/react/admin/accounts/AccountsSection';
 import { rpcFetch } from '../../../helpers/rpc-fetch';
@@ -177,6 +179,19 @@ describe('AccountsSection', () => {
         await act(async () => { fireEvent.click(screen.getByTestId('azure-cli-account-add')); });
         await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('Connected a@contoso.test'));
         expect(requested('CreateAccount:azureCli')).toEqual([{ azureCli: { upn: 'a@contoso.test', tenant: 't' } }]);
+    });
+
+    it('pads the button rows and hints like the rows of the card, on every width', async () => {
+        route({ ListAccounts: () => state({ accounts: [], githubSignIn: false }) });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        await screen.findByTestId('github-sign-in-unavailable');
+        for (const element of [
+            screen.getByTestId('accounts-github-empty'), screen.getByTestId('accounts-ado-empty'),
+            screen.getByTestId('github-sign-in').parentElement!, screen.getByTestId('azure-cli-list').parentElement!,
+        ]) {expect(element.classList).toContain('ar-card-pad');}
+        const css = readFileSync(resolve(__dirname, '../../../../src/react/admin/admin-redesign.css'), 'utf-8');
+        expect(css).toMatch(/\.ar-card-pad \{\s*padding-left: 20px;\s*padding-right: 20px;/);
+        expect(css).not.toMatch(/@media[^{]*\{[^@]*\.ar-card-pad/);
     });
 
     it('edits and saves owner rules, blocking invalid patterns', async () => {
