@@ -1,4 +1,4 @@
-import { DOCUMENTS_TABLE } from '../document-collection';
+import { DOCUMENTS_TABLE, noteDocumentsWritten } from '../document-collection';
 import { EMPTY_COLLECT_RESULT, type StorageSnapshotDomain } from './types';
 import { getErrorMessage } from './snapshot-fs';
 
@@ -18,7 +18,10 @@ export function createDocumentsDomain(): StorageSnapshotDomain<undefined> {
             try {
                 const db = ctx.store.getDatabase();
                 const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(DOCUMENTS_TABLE);
-                if (exists) db.prepare(`DELETE FROM ${DOCUMENTS_TABLE}`).run();
+                if (exists) {
+                    noteDocumentsWritten();
+                    db.prepare(`DELETE FROM ${DOCUMENTS_TABLE}`).run();
+                }
             } catch (error) {
                 result.errors.push(`Failed to clear documents: ${getErrorMessage(error)}`);
             }
