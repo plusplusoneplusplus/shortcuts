@@ -58,6 +58,9 @@ describe('ChatService full reads match the old process read routes', () => {
     let server: http.Server;
     let facade: ReturnType<typeof createChatReadsFacade>;
     let reads: ReturnType<typeof createChatReadOps>;
+    let chatClient: ReturnType<typeof createCocClient<typeof ChatService>>;
+    /** Workspaces each read-state load asked for. */
+    const seenMapLoads: string[] = [];
 
     function entryOf(p: AIProcess): ProcessIndexEntry {
         return {
@@ -99,6 +102,10 @@ describe('ChatService full reads match the old process read routes', () => {
             total: 1,
         }),
         getWorkspaces: async () => [{ id: REPO }],
+        getSeenMap: (workspaceId: string) => {
+            seenMapLoads.push(workspaceId);
+            return workspaceId === REPO ? { p1: at(5).toISOString() } : {};
+        },
     } as unknown as ProcessStore;
 
     beforeAll(async () => {
@@ -128,7 +135,8 @@ describe('ChatService full reads match the old process read routes', () => {
         server = http.createServer((req, res) => { if (!handler(req, res)) {res.writeHead(404).end();} });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-        facade = createChatReadsFacade(createCocClient(ChatService, createCocTransport({ baseUrl })));
+        chatClient = createCocClient(ChatService, createCocTransport({ baseUrl }));
+        facade = createChatReadsFacade(chatClient);
     });
 
     afterAll(async () => {
@@ -172,6 +180,16 @@ describe('ChatService full reads match the old process read routes', () => {
         const paged = await facade.summaries({ limit: 1, offset: 1 });
         expect(paged).toMatchObject({ total: 2, limit: 1, offset: 1 });
         expect(paged.summaries).toHaveLength(1);
+    });
+
+    it('an all-workspaces chat list loads each workspace read state once per page', async () => {
+        seenMapLoads.length = 0;
+        const res = await chatClient.listChats({ allWorkspaces: true, includeDetail: true, workspaceId: REPO, pageSize: 200 });
+        expect(res.chats.map(c => c.id).sort()).toEqual(['p1', 'p2']);
+        expect(seenMapLoads).toEqual([REPO]);
+        // p1 was seen at its end time: read.
+        expect(res.chats.find(c => c.id === 'p1')?.unread).toBe(false);
+        expect(res.chats.find(c => c.id === 'p1')?.folderId).toBe('f1');
     });
 
     it('search returns every full-text hit', async () => {
