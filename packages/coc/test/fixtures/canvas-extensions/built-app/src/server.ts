@@ -10,6 +10,14 @@ const TYPES: Record<string, string> = {
 
 export interface PageReport { [key: string]: unknown }
 
+export function stopServer(server: Server): Promise<void> {
+    return new Promise((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve());
+        // Chromium preconnects may be accepted without ever sending HTTP headers.
+        server.closeAllConnections();
+    });
+}
+
 export async function startServer(webRoot: string, onReport: (report: PageReport) => void): Promise<Server> {
     const server = createServer(async (request, response) => {
         const url = new URL(request.url ?? '/', 'http://localhost');
