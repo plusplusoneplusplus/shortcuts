@@ -26,7 +26,7 @@ import { ProjectAccountRows } from './ProjectAccountRows';
 import { ProjectPluginRows } from './ProjectPluginRows';
 import { ProjectIcon } from './projectAppearance';
 import { ProjectUsageSection } from './ProjectUsageSection';
-import { saveProjectSettingsPatch } from './projectActions';
+import { restartProjectChat, saveProjectSettingsPatch } from './projectActions';
 import { ProjectService, type Project } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { chatHash, type ShellProject } from './projectsModel';
@@ -285,6 +285,8 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                 <div className={cn('py-2', MUTED)}>Set default models on the server that owns this project.</div>
             )}
 
+            {details.projectChatId && <RestartOrchestratorRow key={details.projectChatId} project={project} />}
+
             <div className="my-3 border-t border-[#ececec] dark:border-[#333]" />
             <ProjectAccountRows projectId={project.workspaceId} baseUrl={project.baseUrl} />
             <ProjectPluginRows projectId={project.workspaceId} baseUrl={project.baseUrl} />
@@ -324,6 +326,35 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                     className="rounded-lg border border-[#f6caca] bg-[#fdecec] px-3 py-1 text-[12.5px] text-[#c62828] hover:bg-[#fbdcdc] dark:border-[#5c2b2b] dark:bg-[#3a1f1f] dark:text-[#f28b82]">Delete</button>
             </Row>
         </div>
+    );
+}
+
+/** Restart the provider process without replacing the project's conversation. */
+function RestartOrchestratorRow({ project }: { project: ShellProject }) {
+    const [busy, setBusy] = useState(false);
+    const [result, setResult] = useState<{ text: string; error?: boolean } | null>(null);
+    const restart = async () => {
+        if (busy) return;
+        setBusy(true);
+        setResult(null);
+        try {
+            await restartProjectChat(project.workspaceId, project.baseUrl);
+            setResult({ text: 'Restarted' });
+        } catch (err) {
+            setResult({ text: getSpaCocClientErrorMessage(err, 'Could not restart the project chat.'), error: true });
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <Row label="Restart orchestrator" sub="Stops its current turn and restarts the provider process on the next message. Keeps the conversation and all threads."
+            testId="project-settings-orchestrator-restart-row">
+            {result && <span role={result.error ? 'alert' : 'status'} className={cn('text-[11.5px]', result.error ? 'text-[#dc2626]' : 'text-[#8a8a8a]')}>{result.text}</span>}
+            <button type="button" onClick={restart} disabled={busy} data-testid="project-settings-orchestrator-restart"
+                className="rounded-lg border border-[#d4d4d4] px-3 py-1 text-[12.5px] hover:bg-[#f3f3f3] disabled:opacity-50 dark:border-[#3c3c3c] dark:hover:bg-[#2a2d2e]">
+                {busy ? 'Restarting…' : 'Restart'}
+            </button>
+        </Row>
     );
 }
 

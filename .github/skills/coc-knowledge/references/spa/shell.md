@@ -354,7 +354,9 @@ hidden. It is laid out like the Claude app and is UI only:
   `useGroupMembers`): name and icon, instructions (Save button, count to
   16,000), per-role default models (`ModalJobAiControls`; local projects only;
   `NewChatArea defaultAiSelection` preselects them for the orchestrator and the
-  project's new chats), the usage-limit retry override, Archive and Delete.
+  project's new chats), the usage-limit retry override, Archive and Delete. The
+  Restart orchestrator action uses ProjectService RestartProjectChat and retains
+  the project chat identity and threads.
   Environment renders `ContextTab`; Advanced shows ids and the orchestrator link.
   The ⋯ menu's "Icon and color" keeps the small `ProjectAppearanceDialog`.
 - Sandboxes (`RemoteProjectChats.tsx`): Context's "Run chats on" picks this
