@@ -82,6 +82,7 @@ export function buildThreadResult(report: ThreadRunReport): ThreadResultReport {
     );
     return {
         title: link.title,
+        initial: report.initial ?? true,
         outcome: report.outcome,
         summary,
         ...(report.reason ? { reason: report.reason.slice(0, 2_000) } : {}),

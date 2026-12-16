@@ -52,17 +52,20 @@ describe('thread run summary', () => {
     });
 
     it.each([
-        [],
         [turn({ content: '   ' })],
         [turn({ content: 'Partial', interrupted: true })],
         [turn({ content: 'Partial', streaming: true })],
-        [turn({ content: 'Old session', historical: true })],
         [turn({ content: 'Progress', timeline: [
             { type: 'content', content: 'Progress', timestamp: new Date() },
             { type: 'tool-failed', timestamp: new Date() },
         ] })],
     ])('leaves no-final-text summaries empty without borrowing previous output (%#)', (...latest) => {
         expect(threadRunSummary({ conversationTurns: [...prior, ...latest] })).toBe('');
+    });
+
+    it('distinguishes no assistant response from an empty final response', () => {
+        expect(threadRunSummary({ conversationTurns: prior })).toBeUndefined();
+        expect(threadRunSummary({ conversationTurns: [...prior, turn({ content: 'Old session', historical: true })] })).toBeUndefined();
     });
 
     it.each(['suggest_follow_ups', 'mcp__coc_llm_tools__suggest_follow_ups', 'react', 'update_checklist'])(
@@ -157,9 +160,10 @@ describe('thread run reports', () => {
         expect(task.payload).toMatchObject({ processId: ORCHESTRATOR, workspaceId: PROJECT, relayRequestId: receipt });
         const prompt = task.payload.prompt as string;
         expect(prompt.startsWith(THREAD_RESULT_INSTRUCTIONS)).toBe(true);
+        expect(prompt).toContain('do not produce a user-facing reply');
         const json = JSON.parse(prompt.slice(prompt.indexOf(THREAD_RESULT_PREFIX) + THREAD_RESULT_PREFIX.length));
         expect(json).toMatchObject({
-            title: 'Fix login', outcome: 'completed', branch: 'coc/fix-login',
+            title: 'Fix login', initial: true, outcome: 'completed', branch: 'coc/fix-login',
             thread: { serverIdentity: 'remote-identity', workspaceId: 'sandbox-sb1', processId: 'queue_thread', threadId: 'rc1', server: 'Devbox' },
             links: ['#chat-references/remote-identity/sandbox-sb1/queue_thread', 'https://github.com/acme/app/pull/12'],
         });
@@ -169,7 +173,7 @@ describe('thread run reports', () => {
         expect(queue.getAll().filter(t => t.processId === ORCHESTRATOR)).toHaveLength(1);
 
         // The next run is its own message (buffered behind the first, still queued, turn).
-        const next = run({ key: 'run:completed:2026-12-14T02:00:00.000Z' });
+        const next = run({ key: 'run:completed:2026-12-14T02:00:00.000Z', initial: false });
         await report(next);
         expect(threadRunReceipt(next)).not.toBe(receipt);
         expect((await store.getProcess(ORCHESTRATOR))?.pendingMessages?.map(m => m.relayRequestId)).toEqual([threadRunReceipt(next)]);
