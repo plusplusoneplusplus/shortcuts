@@ -282,8 +282,10 @@ test("the suites that read git natively download the addon", () => {
 // glibc, in both workflows, or the one we ship cannot load it.
 test('the linux addon is built against the glibc the image ships', () => {
     assert.equal(jobOf('coc-native').container, '${{ matrix.container }}', 'ci.yml: coc-native must honour a per-entry container');
-    assert.ok(jobOf('coc-native').strategy.matrix.include.some((entry) => entry.os.startsWith('ubuntu') && /^node:\d+-bookworm$/.test(entry.container)),
-        'ci.yml: the linux entry must build in a bookworm container');
+    for (const name of ['coc-native', 'native-rust-checks']) {
+        assert.ok(jobOf(name).strategy.matrix.include.some((entry) => entry.os.startsWith('ubuntu') && /^public\.ecr\.aws\/docker\/library\/node:\d+-bookworm$/.test(entry.container)),
+            `ci.yml: ${name} linux entry must build in Docker's public ECR bookworm container`);
+    }
     const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
     const block = jobBlock(release, 'build-native');
     assert.match(block, /^    container: \$\{\{ matrix\.container \}\}$/m, 'release.yml: build-native must honour a per-entry container');

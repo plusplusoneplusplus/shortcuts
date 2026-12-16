@@ -339,6 +339,15 @@ describe('create_pull_request tool', () => {
         });
     });
 
+    it('prefers native creation but permits authorized fallback without duplicate PRs', () => {
+        const { tool } = createCreatePullRequestTool({ workspaceId: WORKSPACE_ID, processId: PROCESS_ID, store });
+        expect(tool.description).toContain('Prefer this tool');
+        expect(tool.description).toContain('gh pr create, az repos pr create');
+        expect(tool.description).toContain('never create a duplicate after an uncertain result');
+        expect(tool.description).toContain('do not bypass permissions, silently switch accounts');
+        expect(tool.description).toContain('never on your own initiative');
+    });
+
     it('guides review-focused PR bodies while retaining exact submission evidence', () => {
         const { tool } = createCreatePullRequestTool({ workspaceId: WORKSPACE_ID, processId: PROCESS_ID, store });
         const body = tool.parameters?.properties?.body;
