@@ -42,12 +42,13 @@ export type {
 
 // Phone pairing (QR windows, paired devices, SSH keys, Dev Tunnel tokens) lives in auth-sdk.
 export {
-    createDeviceCheck, createPhoneGate, hasPairedDevices, isTailnetAddress, loadNativePairing, mintTunnelAccess, PairingError,
+    createDeviceCheck, createPhoneGate, hasPairedDevices, isTailnetAddress, loadNativePairing, mintPhoneTunnelAccess, mintTunnelAccess,
+    PairingError,
     Pairings,
 } from '../sdks/auth-sdk/node/src/index';
 export type {
     ClaimedPairedDevice, OpenedPairingWindow, PairedDevice, PairingErrorKind, PairingMode, PairingOptions, PhoneDoor,
-    PhoneGateVerdict, TunnelAccess,
+    PhoneGateVerdict, PhoneTunnelAccess, TunnelAccess,
 } from '../sdks/auth-sdk/node/src/index';
 
 export {

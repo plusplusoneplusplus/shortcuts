@@ -10,7 +10,7 @@ import { Code } from '@connectrpc/connect';
 import { PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { createDeviceMethods } from '../../src/server/rpc/device-service';
-import { createPairingPort, createPhoneGateCheck, installTailnetGate, type PairingPort } from '../../src/server/phone-gate';
+import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, installTailnetGate, type PairingPort, type TunnelPhonePort } from '../../src/server/phone-gate';
 
 function phoneKey(): string {
     const { publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -108,5 +108,74 @@ describe('phone gate', () => {
         expect(await (await fetch(`${mainUrl}/`)).text()).toBe('dashboard');
         expect(await upgradeStatus((main.address() as AddressInfo).port)).toContain('101');
         expect((await client(mainUrl).listDevices({})).devices).toEqual([]);
+    });
+});
+
+describe('Dev Tunnel phone port', () => {
+    let tmp: string;
+    let dataDir: string;
+    let main: http.Server;
+    let mainUrl: string;
+    let phonePort: TunnelPhonePort;
+    let dispose: () => void;
+
+    beforeEach(async () => {
+        tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-tunnel-phone-'));
+        dataDir = path.join(tmp, 'data');
+        const gate = createPhoneGateCheck(dataDir);
+        const created = createDeviceMethods({
+            dataDir, getPort: () => (main.address() as AddressInfo).port, getServer: () => ({ name: 'box', identity: 'id-1' }),
+            authorizedKeysPath: path.join(tmp, 'authorized_keys'), hostKeyDir: path.join(tmp, 'etc'),
+            // The tunnel URL of the phone port; the relay itself isn't part of this test.
+            mintTunnelAccess: async () => ({ url: `http://127.0.0.1:${await phonePort.ensure()}`, token: 'port-token', expiresAt: new Date('2026-12-17T00:00:00Z') }),
+        });
+        dispose = created.dispose;
+        const handleRpc = createRpcHandler(router => router.service(ServerService, created.methods));
+        main = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(200); res.end('dashboard'); } });
+        await new Promise<void>(resolve => main.listen(0, '127.0.0.1', resolve));
+        mainUrl = `http://127.0.0.1:${(main.address() as AddressInfo).port}`;
+        phonePort = createTunnelPhonePort(main, gate, dataDir, () => (main.address() as AddressInfo).port);
+    });
+
+    afterEach(async () => {
+        dispose();
+        await phonePort.close();
+        main.closeAllConnections();
+        await new Promise<void>(resolve => main.close(() => resolve()));
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    const client = (baseUrl: string, headers: Record<string, string> = {}) => createCocClient(ServerService, createCocTransport({
+        baseUrl, fetch: (input, init) => fetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), ...headers } }),
+    }));
+
+    it('lets only paired tunnel phones through, and never to device admin', async () => {
+        const payload = decodePairingQr((await client(mainUrl).createPairing({ mode: PairingMode.DEV_TUNNEL })).qrText);
+        const url = payload.connection.case === 'tunnel' ? payload.connection.value.url : '';
+        const port = Number(new URL(url).port);
+        expect(port).toBeGreaterThan((main.address() as AddressInfo).port);
+        expect(JSON.parse(fs.readFileSync(path.join(dataDir, 'tunnel-phone.json'), 'utf8'))).toEqual({ port });
+
+        expect((await fetch(`${url}/`)).status).toBe(401);
+        const registered = await client(url).createDevice({ pairingSecret: payload.pairingSecret, name: 'iPhone' });
+        const header = { 'X-Coc-Device': `${registered.device!.id} ${registered.deviceSecret}` };
+        expect(await (await fetch(`${url}/`, { headers: header })).text()).toBe('dashboard');
+        await expect(client(url, header).listDevices({})).rejects.toMatchObject({ code: Code.PermissionDenied });
+        await expect(client(url, header).createPairing({ mode: PairingMode.DEV_TUNNEL })).rejects.toMatchObject({ code: Code.PermissionDenied });
+
+        // Renewal is open (it proves itself in the body) and names the phone port's URL.
+        const renewed = await client(url).renewTunnelAccess({ deviceId: registered.device!.id, deviceSecret: registered.deviceSecret });
+        expect(renewed).toMatchObject({ token: 'port-token', url });
+        await expect(client(url).renewTunnelAccess({ deviceId: registered.device!.id, deviceSecret: 'wrong' })).rejects.toMatchObject({ code: Code.PermissionDenied });
+
+        // Removing the phone cuts it off.
+        await client(mainUrl).deleteDevice({ id: registered.device!.id });
+        expect((await fetch(`${url}/`, { headers: header })).status).toBe(401);
+    });
+
+    it('keeps its port across restarts', async () => {
+        const first = await phonePort.ensure();
+        await phonePort.close();
+        expect(await phonePort.ensure()).toBe(first);
     });
 });
