@@ -14,6 +14,7 @@
  */
 
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
+import { trackWork } from '../logging/event-loop-watchdog';
 
 /** setTimeout's 32-bit limit (~24.8 days). Longer delays re-arm in steps. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -219,6 +220,8 @@ export class BackgroundScheduler {
         let succeeded = true;
         state.running += 1;
         const promise = (async () => {
+            // Names the job in event-loop stall logs while it runs.
+            const endWork = trackWork(`job ${state.spec.id}`);
             try {
                 await state.spec.run(controller.signal);
             } catch (error) {
@@ -226,6 +229,7 @@ export class BackgroundScheduler {
                 getLogger().warn(LogCategory.AI,
                     `[BackgroundScheduler] Job ${state.spec.id} failed: ${error instanceof Error ? error.message : String(error)}`);
             } finally {
+                endWork();
                 state.running -= 1;
             }
         })();
