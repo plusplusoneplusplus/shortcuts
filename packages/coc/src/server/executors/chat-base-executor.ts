@@ -970,6 +970,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         toolGuidance: string;
         /** Whether `ask_user` survived the turn's tool filtering — see `askUserSurvivedFiltering`. */
         askUserAvailable: boolean;
+        /** Whether the CoC decision-card tools are in the turn's final tool bundle. */
+        decisionToolsAvailable: boolean;
     }): Promise<SystemMessageConfig | undefined> {
         const payload = input.task.payload as unknown as ChatPayload;
         return buildChatTurnSystemMessage({
@@ -978,6 +980,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             globalSystemPrompt: this.resolveGlobalSystemPrompt(),
             toolGuidance: input.toolGuidance,
             askUserAvailable: input.askUserAvailable,
+            decisionToolsAvailable: input.decisionToolsAvailable,
             notePath: payload.context?.noteChat?.notePath,
         });
     }
@@ -1081,6 +1084,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             workingDirectory,
             toolGuidance: ctx.toolGuidance,
             askUserAvailable: this.askUserSurvivedFiltering(ctx.tools),
+            decisionToolsAvailable: ctx.tools.some(tool => tool.name === 'request_decision')
+                && ctx.tools.some(tool => tool.name === 'close_decision'),
         });
 
         // When this is a Ralph grilling session, prepend the grilling directive
