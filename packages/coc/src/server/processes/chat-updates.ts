@@ -7,6 +7,7 @@
  * only way in, so the rules live here, next to the stores they write.
  */
 
+import { clearAuthRefusal } from '../llm-tools/decision-tools';
 import * as crypto from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
@@ -102,6 +103,8 @@ export function createChatUpdates({ store, folders, getWsServer }: ChatUpdateDep
             // A turn after `at` shows the chat in its live state again.
             const threadResolution = { resolved, at: new Date().toISOString() };
             await store.updateProcess(process.id, { metadata: { ...(process.metadata ?? {}), threadResolution } as AIProcess['metadata'] });
+            // Resolving the thread ends a "GitHub refused the push" mark: the user has seen it.
+            if (resolved) await clearAuthRefusal(store, process.id).catch(() => undefined);
         },
 
         async setFolder(id, folderId) {

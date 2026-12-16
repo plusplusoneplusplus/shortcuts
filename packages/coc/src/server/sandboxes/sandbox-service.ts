@@ -963,6 +963,7 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
     const asked = (proc.status === 'running' || proc.status === 'cancelling') && Array.isArray(proc.pendingAskUser) ? proc.pendingAskUser.length : 0;
     // Open decision cards wait on the user whether or not a turn runs.
     const decisions = proc.decisions?.filter(d => d.state === 'open').length ?? 0;
+    const note = isResolvedThread(proc) ? undefined : proc.decisions?.find(d => d.state === 'open' && d.kind === 'not-authorized')?.question;
     const resume = readPendingRestartResume(proc.metadata as Record<string, unknown> | undefined, proc.status);
     const retry = readUsageLimitRetryState(proc.metadata as Record<string, unknown> | undefined);
     const retryAt = usageLimitWaitAt(proc.status, retry);
@@ -977,6 +978,7 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
         ...(proc.startTime ? { startedAt: proc.startTime instanceof Date ? proc.startTime.toISOString() : String(proc.startTime) } : {}),
         ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
         ...(decisions > 0 ? { openDecisionCount: decisions } : {}),
+        ...(note ? { needsYouNote: note } : {}),
         ...(isResolvedThread(proc) ? { resolvedAt: threadResolutionOf(proc)!.at! } : {}),
         ...(resume ? { restartResumeAt: resume.firesAt } : {}),
         ...(retryAt ? { usageLimitRetryAt: retryAt, usageLimitProvider: retry?.provider } : {}),

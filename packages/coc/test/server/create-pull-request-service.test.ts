@@ -88,6 +88,13 @@ describe('isAuthRefusal', () => {
         expect(isAuthRefusal(Object.assign(new Error('x'), { status: 401 }))).toBe(true);
         expect(isAuthRefusal(Object.assign(new Error('x'), { status: 422 }))).toBe(false);
     });
+    it('leaves rate limits out, so they stay ordinary failures', () => {
+        expect(isAuthRefusal(Object.assign(new Error('API rate limit exceeded for user'), { status: 403 }))).toBe(false);
+        expect(isAuthRefusal(Object.assign(new Error('You have exceeded a secondary rate limit'), { status: 403 }))).toBe(false);
+        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, response: { headers: { 'x-ratelimit-remaining': '0' } } }))).toBe(false);
+        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, headers: { 'retry-after': '30' } }))).toBe(false);
+        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, response: { headers: { 'x-ratelimit-remaining': '42' } } }))).toBe(true);
+    });
     it.each([
         'git push -u origin pr/403-fix failed: denied',
         '422 Validation Failed',

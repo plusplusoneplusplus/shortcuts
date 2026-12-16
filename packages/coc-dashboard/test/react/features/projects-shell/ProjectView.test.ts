@@ -293,6 +293,26 @@ describe('sandboxThreadState', () => {
         expect(child).toMatchObject({ processId: 'p2', state: 'residual', subtitle: residual });
     });
 
+    it('shows the refusal reason and a Settings > Accounts link for the server that runs the thread', () => {
+        const reason = 'GitHub refused the push: the connected account has no write access';
+        const local = panelThreads([], { kind: 'project', project }, null, {
+            sandbox: [thread({ id: 'rc1', chatId: 'p1', serverId: 'local', title: 'Fix it', state: SandboxThreadState.STARTED, chatStatus: 'completed', openDecisions: 1, online: true, needsYouNote: reason })],
+        });
+        expect(local[0]).toMatchObject({ state: 'needs-you', subtitle: reason, fixLink: { href: '#admin/settings/providers' } });
+
+        const remote = panelThreads([], { kind: 'project', project }, null, {
+            sandbox: [thread({ id: 'rc2', chatId: 'p2', serverId: 'srv', baseUrl: 'https://arm.test', state: SandboxThreadState.STARTED, chatStatus: 'completed', openDecisions: 1, online: true, needsYouNote: reason })],
+        });
+        expect(remote[0].fixLink?.href).toBe('https://arm.test/#admin/settings/providers');
+
+        const quiet = panelThreads([], { kind: 'project', project }, null, {
+            sandbox: [thread({ id: 'rc3', chatId: 'p3', serverId: 'local', online: true, state: SandboxThreadState.STARTED, chatStatus: 'completed' })],
+        });
+        expect(quiet[0].fixLink).toBeUndefined();
+        const [child] = sandboxChildThreads(thread({ id: 'rc4', chatId: 'p1', sandboxChats: [{ chatId: 'p2', status: 'completed', openDecisions: 1, needsYouNote: reason }] }));
+        expect(child).toMatchObject({ state: 'needs-you', subtitle: reason, fixLink: { href: '#admin/settings/providers' } });
+    });
+
     it('never reads a closed or deleted sandbox as working when its server lists no chat status', () => {
         expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, sandboxState: SandboxState.PARKED }))).toBe('done');
         expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, sandboxState: SandboxState.REMOVED }))).toBe('done');
