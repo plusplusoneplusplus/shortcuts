@@ -309,6 +309,65 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-linux:
+    needs: [dependency-security, build-native]
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync desktop version from tag
+        shell: bash
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          export VERSION
+          echo "Setting coc-desktop version to $VERSION"
+          node -e "const fs=require('fs');const p='packages/coc-desktop/package.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version=process.env.VERSION;fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');"
+
+      - name: Build packages
+        run: npm run build
+
+      - name: Download native addon binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: coc-native-linux-x64-gnu
+          path: packages/coc-native/artifacts
+
+      - name: Stage native addon binaries
+        shell: bash
+        run: |
+          node scripts/stage-native-binaries.mjs packages/coc-native/artifacts
+          test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native.linux-x64-gnu.node
+          test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native-sdks.linux-x64-gnu.node
+          test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-symbols-lsp.linux-x64-gnu
+
+      - name: Build Linux x64 distributable
+        run: npm run dist:linux
+        working-directory: packages/coc-desktop
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: coc-linux
+          path: packages/coc-desktop/release/*-x64.AppImage
+          if-no-files-found: error
+          retention-days: 7
+
   # Server image → ghcr.io/<owner>/coc. Runs beside the desktop builds; a
   # docker failure does not block the desktop release (create-release does not
   # need it) and vice versa.
@@ -423,9 +482,9 @@ jobs:
           docker logs coc-release-smoke 2>&1 | grep -F "native file index: loaded"
           docker logs coc-release-smoke 2>&1 | grep -F "native Notes index: loaded"
 
-  # AC-05 — collect both platforms' artifacts into a single draft release.
+  # Collect all desktop platforms' artifacts into a single release.
   create-release:
-    needs: [build-mac, build-win]
+    needs: [build-mac, build-win, build-linux]
     runs-on: ubuntu-latest
     steps:
       # Installers only. The coc-native-* artifacts are the raw N-API
@@ -434,7 +493,7 @@ jobs:
       - name: Download installer artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: coc-{mac,win}
+          pattern: coc-{mac,win,linux}
           path: artifacts
           merge-multiple: true
 
@@ -447,7 +506,7 @@ jobs:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           # Ship the CoC installers only: no loose .node binaries.
-          mapfile -t files < <(find artifacts -type f \( -name '*.dmg' -o -name '*.exe' \) \
+          mapfile -t files < <(find artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*-x64.AppImage' \) \
             ! -name '*.node' | sort)
           if [ "${#files[@]}" -eq 0 ]; then
             echo "::error::No artifacts were downloaded for the release."
@@ -509,6 +568,15 @@ jobs:
 
           ### Windows — CoC
           Run \`CoC.Setup.${VERSION}.exe\`. SmartScreen may warn about an unknown publisher — choose **More info → Run anyway**. This installer is also unsigned for now.
+
+          ### Linux (x64)
+          Download \`CoC-${VERSION}-x64.AppImage\`, then run:
+          \`\`\`bash
+          chmod +x CoC-${VERSION}-x64.AppImage
+          ./CoC-${VERSION}-x64.AppImage
+          \`\`\`
+          Requires a desktop session, glibc 2.36 or newer, and FUSE 2 support (Debian: \`libfuse2\`; Ubuntu 24.04: \`libfuse2t64\`).
+          If FUSE is unavailable, run \`./CoC-${VERSION}-x64.AppImage --appimage-extract-and-run\`.
 
           ### Docker (server only, Linux amd64/arm64)
           \`\`\`

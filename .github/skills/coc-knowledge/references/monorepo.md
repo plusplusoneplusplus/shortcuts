@@ -499,7 +499,8 @@ CoC build metadata uses the root package version and Git commit, with
 `.github/workflows/release.yml` handles stable/prerelease version tags and manual
 dispatch for an existing tag. It copies tag semver into the desktop manifest for
 packaging. Stable releases are drafts; prereleases are published as prereleases.
-Public downloads are CoC macOS DMG and Windows NSIS installers with mandatory
+Public downloads are CoC macOS arm64 DMG, Windows x64 NSIS, and Linux x64
+AppImage (`CoC-<version>-x64.AppImage`) distributions with mandatory
 `<installer>.sha256` sidecars computed from the installer bytes in the release
 job. The job first replaces spaces in installer names with dots (GitHub's upload
 naming), so sidecars name the exact asset the updater downloads; they use
@@ -508,6 +509,9 @@ excluded.
 
 Release CI audits dependencies and builds/tests native artifacts for Linux,
 macOS and Windows on x64/ARM64; installers stage their matching target.
+`dist:linux` packages the GNU x64 native artifacts and Linux Copilot runtime;
+platform-specific file filters exclude foreign runtimes. AppImage needs glibc
+2.36 or newer and FUSE 2, or `--appimage-extract-and-run` without FUSE.
 The parallel Docker job publishes `ghcr.io/plusplusoneplusplus/coc` for
 Linux amd64/arm64: stable tags get version, major.minor and `latest`; prereleases
 get the full prerelease version. GitHub release creation depends on installer
