@@ -316,15 +316,16 @@ function modelOf(process: Pick<AIProcess, 'metadata' | 'conversationTurns'> | un
 }
 
 function questionOf(q: PendingAskUserQuestion): Question {
-    const options = q.type === 'yes-no' || q.type === 'confirm'
+    const sensitive = q.type === 'sensitive-input';
+    const options = sensitive ? [] : q.type === 'yes-no' || q.type === 'confirm'
         ? ['Yes', 'No']
         : (q.options ?? []).map(o => o.label || o.value);
     return create(QuestionSchema, {
         id: q.questionId,
-        text: q.question,
+        text: sensitive ? `${q.question}\n\nOpen this question in the desktop app.` : q.question,
         options,
         recommended: -1,
-        allowText: q.type === 'text' || q.type === 'textarea' || options.length === 0,
+        allowText: !sensitive && (q.type === 'text' || q.type === 'textarea' || options.length === 0),
         multiple: q.type === 'multi-select',
     });
 }
