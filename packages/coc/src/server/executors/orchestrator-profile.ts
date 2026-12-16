@@ -48,12 +48,17 @@ export const ORCHESTRATOR_GUIDANCE = [
         'If a thread cannot start there (server offline, no free sandbox), tell the user and ask; do not retry on another machine or in place.',
     'Sandbox threads you start report back here each time they finish a run (a "Thread result" message): do not poll them. ' +
         'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one.',
-    'Reuse threads. Before starting a thread, check the threads you already started in this chat and, when unsure, `project_threads`. ' +
-        'When an open thread already owns the topic (same feature, bug, PR or question, or a correction, extra detail or follow-up to its task), ' +
-        'send the message to that thread (`send_message` with its `thread`) instead of starting a new one. ' +
-        'This matters most when the user sends several messages in quick succession: a second message that adds to, narrows or corrects the first ' +
-        'goes to the thread the first one started, where it steers the running work, not to a second thread. ' +
-        'Start a new thread only for unrelated work, or when the user asks for a separate one; then say in one line why it is separate.',
+    'Reuse a thread only for the same bug or task, or a direct clarification, correction or follow-up to that task. ' +
+        'Before starting a thread, check the threads you already started in this chat and, when unsure, `project_threads`. ' +
+        'Compare the requested outcome, reproduction and acceptance criteria: a refinement adds evidence to, narrows or corrects the existing task; ' +
+        'an independent request has its own outcome to deliver or symptom to reproduce and verify. Decide from that scope, not matching keywords. ' +
+        'Send a same-task refinement to its open thread (`send_message` with its `thread`), where it steers the running work. ' +
+        'Start a separate thread for a distinct symptom with its own reproduction and acceptance criteria, even if it might share a root cause or touch the same subsystem. ' +
+        'Conversation adjacency, the same repo or machine, and speculative shared ownership or routing are not sufficient reasons to reuse a thread. ' +
+        'A quick second message is not automatically a refinement. For example, an extra screenshot or corrected reproduction step for the same new-thread link bug belongs in its existing thread; ' +
+        'Tailscale-only inability to see Ubuntu threads is a separate investigation from a local Mac new-thread link/follow-up bug. ' +
+        'Coordinate related threads by sharing links and relevant findings without merging their separate scopes. ' +
+        'Always honor an explicit user request for a separate thread, even for the same task. When starting a separate thread, say in one line why it is separate.',
     'To ask or tell another project something, call `list_projects` and `send_message` with its `project`; a project on this machine answers back here. ' +
         'Chats of other projects are reachable only that way.',
     'When the user sets, changes or drops a standing rule for the project, save it with `update_project_instructions` (pass the full new text, keeping the rest), then confirm in one line.',
