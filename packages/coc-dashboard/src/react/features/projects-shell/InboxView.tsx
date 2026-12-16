@@ -11,6 +11,8 @@
  *     the project's listing only, so it shows once, under the project's name.
  */
 
+import { inboxProjects, inboxProjectsKey } from './projectStatus';
+export { inboxProjects } from './projectStatus';
 import { chatReads } from '../../api/chatReads';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
@@ -125,6 +127,24 @@ export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.
         .sort((a, b) => (ORDER[a.state]! - ORDER[b.state]!) || Date.parse(b.activityAt ?? '') - Date.parse(a.activityAt ?? ''));
 }
 
+/**
+ * Each project's newest sandbox thread activity, finished and resolved threads
+ * included (the Inbox keeps only rows that need a look). A Resolve mark is not
+ * activity: only the thread's own times count.
+ */
+export function sandboxActivity(projects: readonly ProjectSandboxThreads[]): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const { project, links, threads } of projects) {
+        let newest = 0;
+        for (const thread of panelThreads([], { kind: 'project', project }, null, { sandbox: links, threads })) {
+            const t = Date.parse(thread.activityAt ?? '');
+            if (Number.isFinite(t) && t > newest) newest = t;
+        }
+        if (newest > 0) out.set(project.selectionId, new Date(newest).toISOString());
+    }
+    return out;
+}
+
 /** Whether any of a project's sandbox threads failed: only then do its Resolve marks change the Inbox. */
 function hasFailedThread(links: readonly SandboxThread[]): boolean {
     return links.some(link => sandboxThreadState(link) === 'failed'
@@ -141,11 +161,6 @@ export async function loadProjectSandboxThreads(project: ShellProject): Promise<
     return threads ? { project, links, threads } : { project, links };
 }
 
-/** Projects whose sandbox threads this computer's Inbox lists: its own projects. Remote ones list theirs on their server. */
-export function inboxProjects(projects: readonly ShellProject[]): ShellProject[] {
-    return projects.filter(p => !p.baseUrl && p.kind === 'group');
-}
-
 /**
  * The Inbox, refreshed while the page is visible and at once when `active`
  * turns on (the Inbox is opened). A project whose listing fails keeps its last
@@ -155,18 +170,24 @@ export interface InboxReadState {
     /** `loading` until the first read ends; `failed` while the recent-threads read fails and nothing was read yet. */
     status: 'loading' | 'ready' | 'failed';
     retry: () => void;
+    /** Newest sandbox thread activity per project selection id, from the last read. */
+    activity?: ReadonlyMap<string, string>;
+    /** The projects (`inboxProjectsKey`) the read that ended covered; compare with the current list before trusting `activity`. */
+    covered?: string;
 }
 
 export function useInbox(projects: readonly ShellProject[] = [], active = false, onState?: (state: InboxReadState) => void): InboxItem[] {
     const [items, setItems] = useState<InboxItem[]>([]);
     const [status, setStatus] = useState<InboxReadState['status']>('loading');
+    const [activity, setActivity] = useState<ReadonlyMap<string, string> | undefined>(undefined);
+    const [covered, setCovered] = useState<string | undefined>(undefined);
     const reloadRef = useRef<() => void>(() => {});
     const retry = useCallback(() => reloadRef.current(), []);
     const onStateRef = useRef(onState);
     onStateRef.current = onState;
-    useEffect(() => { onStateRef.current?.({ status, retry }); }, [status, retry]);
+    useEffect(() => { onStateRef.current?.({ status, retry, activity, covered }); }, [status, retry, activity, covered]);
     const owners = useMemo(() => inboxProjects(projects), [projects]);
-    const ownersKey = owners.map(p => `${p.selectionId}\u0000${p.name}`).join('\u0001');
+    const ownersKey = inboxProjectsKey(projects);
     const ownersRef = useRef(owners);
     ownersRef.current = owners;
     const lastGood = useRef(new Map<string, ProjectSandboxThreads>());
@@ -193,11 +214,17 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
                 ]);
                 if (!live) return;
                 const summaries = [...(working?.summaries ?? []), ...recent.summaries] as unknown as ProcessSummaryLike[];
-                setItems(buildInbox(summaries, Date.now(), sandboxes.filter((s): s is ProjectSandboxThreads => s !== null)));
+                const listed = sandboxes.filter((s): s is ProjectSandboxThreads => s !== null);
+                setItems(buildInbox(summaries, Date.now(), listed));
+                setActivity(sandboxActivity(listed));
+                setCovered(inboxProjectsKey(current));
                 setStatus('ready');
             } catch {
                 // Keep the last good list; with none, say the read failed.
-                if (live) setStatus(prev => (prev === 'ready' ? prev : 'failed'));
+                if (live) {
+                    setStatus(prev => (prev === 'ready' ? prev : 'failed'));
+                    setCovered(inboxProjectsKey(ownersRef.current));
+                }
             } finally {
                 pending = false;
             }

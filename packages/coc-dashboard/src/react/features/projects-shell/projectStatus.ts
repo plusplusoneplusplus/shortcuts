@@ -7,8 +7,8 @@
  */
 
 import type { RepoGroupChatFeedModel, RepoGroupChatRow } from '../../repos/repoGroupChatFeed';
-import type { InboxItem } from './InboxView';
-import { threadState, timeAgo, type ProcessSummaryLike } from './projectsModel';
+import type { InboxItem, InboxReadState } from './InboxView';
+import { threadState, timeAgo, type ProcessSummaryLike, type ShellProject } from './projectsModel';
 
 export interface ProjectStatus {
     working: number;
@@ -57,6 +57,8 @@ export function feedProjectStatus(model: RepoGroupChatFeedModel): ProjectStatus 
 export function mergeProjectStatuses(
     feeds: ReadonlyMap<string, ProjectStatus>,
     inbox: readonly InboxItem[],
+    /** Newest sandbox thread activity per project, finished and resolved threads included. */
+    sandboxActivity?: ReadonlyMap<string, string>,
 ): Map<string, ProjectStatus> {
     const out = new Map<string, ProjectStatus>();
     for (const [id, status] of feeds) {out.set(id, { ...status });}
@@ -70,6 +72,12 @@ export function mergeProjectStatuses(
         const at = newer(status.lastActivityAt, item.activityAt);
         if (at) {status.lastActivityAt = at;}
         out.set(id, status);
+    }
+    for (const [id, at] of sandboxActivity ?? []) {
+        const status = out.get(id);
+        const next = newer(status?.lastActivityAt, at);
+        if (status && next) {status.lastActivityAt = next;}
+        else if (next) {out.set(id, { working: 0, needsYou: 0, queued: 0, lastActivityAt: next });}
     }
     return out;
 }
@@ -88,4 +96,19 @@ export function projectStatusParts(status: ProjectStatus | undefined, now = Date
 export function repoCountLabel(count: number | undefined): string | null {
     if (count === undefined) {return null;}
     return `${count} repo${count === 1 ? '' : 's'}`;
+}
+
+/** Projects whose sandbox threads this computer's Inbox lists: its own projects. Remote ones list theirs on their server. */
+export function inboxProjects(projects: readonly ShellProject[]): ShellProject[] {
+    return projects.filter(p => !p.baseUrl && p.kind === 'group');
+}
+
+/** Identifies the projects whose sandbox listings a read covers. */
+export function inboxProjectsKey(projects: readonly ShellProject[]): string {
+    return inboxProjects(projects).map(project => `${project.selectionId}\u0000${project.name}`).join('\u0001');
+}
+
+/** True once a read that covered exactly the listed projects has ended (or failed), so their activity times will not change again. */
+export function inboxReadSettled(read: InboxReadState | undefined, projects: readonly ShellProject[], projectsLoading: boolean): boolean {
+    return !projectsLoading && read !== undefined && read.status !== 'loading' && read.covered === inboxProjectsKey(projects);
 }

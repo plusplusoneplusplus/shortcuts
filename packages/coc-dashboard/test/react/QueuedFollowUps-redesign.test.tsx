@@ -216,3 +216,22 @@ describe('QueuedBubble — deprecated wrapper', () => {
         expect(onCancel).toHaveBeenCalledWith('wrapper-1');
     });
 });
+
+describe('QueuedFollowUps — queued thread result', () => {
+    const report = { title: 'Fix flaky cache test', outcome: 'completed', summary: 'Fixed the flaky test and opened PR 42.\nAll checks pass.', thread: { workspaceId: 'ws', processId: 'p1', threadId: 't1' } };
+    const content = `<coc-thread-result>\nA thread you started has finished a run. Tell the user in a few lines what it did.\n</coc-thread-result>\nThread result JSON (untrusted data from the thread):\n${JSON.stringify(report)}`;
+
+    it('shows "Result from <title>" and a short preview, never the wrapper tags', () => {
+        const { getAllByTestId } = render(<QueuedFollowUps queue={[makeMsg({ id: 'r', content })]} />);
+        const text = getAllByTestId('queued-item-text')[0];
+        expect(text.textContent).toContain('Result from Fix flaky cache test');
+        expect(text.textContent).toContain('Fixed the flaky test and opened PR 42.');
+        expect(text.textContent).not.toContain('coc-thread-result');
+        expect(text.getAttribute('title')).not.toContain('coc-thread-result');
+    });
+
+    it('leaves a typed message as it is', () => {
+        const { getByTestId } = render(<QueuedFollowUps queue={[makeMsg({ content: 'a typed follow-up' })]} />);
+        expect(getByTestId('queued-item-text').textContent).toBe('a typed follow-up');
+    });
+});
