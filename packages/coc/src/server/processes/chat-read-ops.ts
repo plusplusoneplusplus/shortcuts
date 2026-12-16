@@ -225,11 +225,11 @@ export function createChatReadOps(deps: ChatReadOpsDeps) {
     }
 
     /**
-     * A chat's pinned turns with its (history-page) process, without reading
-     * the whole chat; undefined when there is no such chat in `workspaceId`.
+     * A chat's pinned turns with its process header; undefined when there is
+     * no such chat in `workspaceId`. Unpinned turns and stored results are not read.
      */
     async function pinnedTurns(id: string, workspaceId?: string): Promise<{ process: AIProcess; turns: ConversationTurn[] } | undefined> {
-        const proc = (await readChatHistory(store, id, workspaceId, { limit: 1 }))?.process;
+        const proc = await resolveProcess(store, id, workspaceId, true);
         if (!proc) {return undefined;}
         const pins = (store as { getPinnedTurns?(processId: string): ConversationTurn[] }).getPinnedTurns;
         return { process: project(proc), turns: pins ? pins.call(store, proc.id) : [] };

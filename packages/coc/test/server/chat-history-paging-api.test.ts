@@ -142,10 +142,15 @@ describe('chat history paging API', () => {
     it('reads pins outside the loaded range without full hydration and verifies their owner', async () => {
         store.pinTurn('p', 5, '2026-01-01T00:00:00Z');
         vi.spyOn(store, 'getProcess').mockRejectedValue(new Error('Full hydration forbidden'));
+        vi.spyOn(store, 'getProcessHistory').mockRejectedValue(new Error('Unpinned history hydration forbidden'));
+        vi.spyOn(store, 'getConversationTurns').mockRejectedValue(new Error('Full hydration forbidden'));
         const result = await read('/api/processes/queue_p/turns/pinned?workspace=owner');
         expect(result.status).toBe(200);
         expect(JSON.parse(result.text).turns.map((turn: ConversationTurn) => turn.turnIndex)).toEqual([5]);
         expect((await read('/api/processes/p/turns/pinned?workspace=other')).status).toBe(404);
+        expect((await read('/api/processes/missing/turns/pinned?workspace=owner')).status).toBe(404);
         expect(store.getProcess).not.toHaveBeenCalled();
+        expect(store.getProcessHistory).not.toHaveBeenCalled();
+        expect(store.getConversationTurns).not.toHaveBeenCalled();
     });
 });
