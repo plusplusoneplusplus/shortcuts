@@ -9,12 +9,14 @@
  * results reach the project chat's held queue.
  *
  * Restart stops the project chat's turn and closes its warm provider process,
- * so its next turn starts a new process on the same session.
+ * so its next turn starts a new process on the same session. Reset requires
+ * an idle orchestrator and clears its transcript and session binding in place.
  *
  * Every effect is injected so this module stays free of server wiring.
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { processOperationAdmission } from '../processes/process-operation-admission';
 import { readRepoGroup, setRepoGroupPaused } from './repo-group-workspace';
 
 export const PROJECT_RESUME_MESSAGE = 'The project was paused while you were working and has now resumed. Continue where you left off.';
@@ -26,7 +28,9 @@ export interface LocalProjectThread {
 
 export interface ProjectPauseDeps {
     dataDir: string;
-    store: Pick<ProcessStore, 'getProcessSummaries'>;
+    store: Pick<ProcessStore, 'getProcessSummaries' | 'getProcess' | 'resetConversation'>;
+    /** Check for queued or running work not yet reflected in the process status. */
+    hasActiveTask?(processId: string): boolean;
     /** Pause / resume one workspace's queue. */
     pauseQueue(workspaceId: string): Promise<unknown>;
     resumeQueue(workspaceId: string): Promise<unknown>;
@@ -46,6 +50,7 @@ export interface ProjectPauseOps {
     pause(projectId: string): Promise<void>;
     resume(projectId: string): Promise<void>;
     restartProjectChat(projectId: string): Promise<void>;
+    resetProjectChat(projectId: string): Promise<void>;
     /** Pause again the queues of every paused project (queues start unpaused after a server restart). */
     reapply(projectIds: string[]): Promise<void>;
 }
@@ -111,6 +116,29 @@ export function createProjectPauseOps(deps: ProjectPauseDeps): ProjectPauseOps {
             if ((await runningChats(projectId)).includes(chatId)) await deps.cancelChat(chatId);
             await deps.closeWarm?.(chatId);
             log(`[ProjectPause] restarted project chat ${chatId} of ${projectId}`);
+        },
+
+        async resetProjectChat(projectId) {
+            const chatId = requireProject(projectId).orchestratorProcessId;
+            if (!chatId) throw new Error('the project chat has not started yet');
+            const reset = deps.store.resetConversation?.bind(deps.store);
+            if (!reset) throw new Error('conversation reset is unavailable');
+            await processOperationAdmission.runExclusive(chatId, async () => {
+                const project = requireProject(projectId);
+                if (project.orchestratorProcessId !== chatId) throw new Error('the project chat has changed; retry reset');
+                if (project.pausedAt) throw new Error('resume the project before resetting its conversation');
+                const chat = await deps.store.getProcess(chatId);
+                if (!chat || chat.metadata?.workspaceId !== projectId) throw new Error('the project chat is unavailable');
+                if (!['completed', 'failed', 'cancelled'].includes(chat.status)
+                    || chat.pendingMessages?.length || chat.pendingAskUser?.length || chat.pendingAskUserAnswer
+                    || chat.metadata?.compaction?.state === 'queued' || chat.metadata?.compaction?.state === 'running'
+                    || deps.hasActiveTask?.(chatId)) {
+                    throw new Error('the orchestrator must be idle with no queued messages before resetting');
+                }
+                await deps.closeWarm?.(chatId);
+                if (!await reset(chatId)) throw new Error('the project chat is unavailable');
+                log(`[ProjectPause] reset project chat ${chatId} of ${projectId}`);
+            });
         },
 
         async reapply(projectIds) {
