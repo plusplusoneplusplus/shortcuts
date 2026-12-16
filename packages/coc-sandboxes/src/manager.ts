@@ -577,7 +577,7 @@ export class SandboxManager {
                     if (fs.existsSync(path.join(repo.path, '.git'))) {
                         const common = (await this.git(['rev-parse', '--git-common-dir'], repo.path)).trim();
                         const head = (await this.git(repo.readOnly ? ['rev-parse', 'HEAD'] : ['symbolic-ref', '--short', 'HEAD'], repo.path)).trim();
-                        if (fs.realpathSync(path.resolve(repo.path, common)) !== fs.realpathSync(clone) || head !== ref) {
+                        if (path.relative(fs.realpathSync.native(path.resolve(repo.path, common)), fs.realpathSync.native(clone)) !== '' || head !== ref) {
                             throw new Error('An existing checkout does not match the sandbox repository and branch');
                         }
                     } else {

@@ -291,6 +291,22 @@ describe('SandboxManager', () => {
         expect(prepared).toEqual([sandbox.id, sandbox.id]);
     });
 
+    it('refuses to reuse a partial restore on another branch without changing its work', async () => {
+        const sandbox = await ready();
+        await manager.release(sandbox.id, { park: 'always' });
+        failPrepare = true;
+        await expect(manager.restore(sandbox.id)).rejects.toThrow('workspace refused');
+        const repo = sandbox.repos[0];
+        git(repo.path, 'branch', '-m', 'unrelated-work');
+        fs.writeFileSync(path.join(repo.path, 'retained.txt'), 'keep this');
+        failPrepare = false;
+        await expect(manager.restore(sandbox.id)).rejects.toThrow('does not match');
+        expect(git(repo.path, 'branch', '--show-current').trim()).toBe('unrelated-work');
+        expect(fs.readFileSync(path.join(repo.path, 'retained.txt'), 'utf8')).toBe('keep this');
+        expect(manager.get(sandbox.id)?.status).toBe('parked');
+        expect(prepared).toEqual([sandbox.id]);
+    });
+
     it('moves a removed sandbox folder away at once and deletes it in the background', async () => {
         const sandbox = await ready();
         const trash = path.join(path.dirname(sandbox.rootPath), '.trash');
