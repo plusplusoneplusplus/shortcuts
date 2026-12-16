@@ -4,6 +4,7 @@ vi.unmock('../../../src/react/api/providerModels');
 import {
     getModelEfforts,
     listProviderModels,
+    providerTargetFor,
     setEnabledModels,
     setModelEffort,
 } from '../../../src/react/api/providerModels';
@@ -22,7 +23,18 @@ describe('providerModels over ExtensionService providers', () => {
     beforeEach(() => {
         fetchMock = vi.fn();
     });
-    afterEach(() => vi.restoreAllMocks());
+    afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+    it('relays a model probe from a non-loopback page without nesting an existing relay', async () => {
+        vi.stubGlobal('location', { origin: 'http://100.64.0.2:4000' });
+        const remote = 'http://localhost:4996';
+        const relayed = 'http://100.64.0.2:4000/remote/http%3A%2F%2Flocalhost%3A4996';
+        expect(providerTargetFor(remote).apiBase).toBe(relayed);
+        expect(providerTargetFor(relayed).apiBase).toBe(relayed);
+        fetchMock.mockResolvedValueOnce(connectResponse({ extension: { agentProvider: { models: [] } } }));
+        await listProviderModels('copilot', { ...providerTargetFor(remote), fetch: target.fetch });
+        expect(String(fetchMock.mock.calls[0][0])).toBe(`${relayed}/rpc/coc.v1.ExtensionService/GetExtension`);
+    });
 
     it('maps the provider catalog to the dashboard catalog shape', async () => {
         fetchMock.mockResolvedValueOnce(connectResponse({ extension: { id: 'provider:copilot', agentProvider: {

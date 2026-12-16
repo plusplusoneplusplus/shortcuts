@@ -80,6 +80,15 @@ describe('useChatStyleSelectorEnabled — local workspace', () => {
 });
 
 describe('useChatStyleSelectorEnabled — remote clone', () => {
+    it('uses the relay for an off-machine viewer', async () => {
+        vi.stubGlobal('location', { origin: 'http://100.64.0.2:4000' });
+        const spy = mockFetch(() => runtimeResponse({ chatStyleSelectorEnabled: true }));
+        const { result } = renderHook(() => useChatStyleSelectorEnabled('http://localhost:4996'));
+        await waitFor(() => expect(result.current).toBe(true));
+        expect(spy).toHaveBeenCalledWith(
+            'http://100.64.0.2:4000/remote/http%3A%2F%2Flocalhost%3A4996/api/config/runtime',
+        );
+    });
     beforeEach(() => {
         flagMock.mockReset();
         flagMock.mockReturnValue(true);
@@ -87,6 +96,7 @@ describe('useChatStyleSelectorEnabled — remote clone', () => {
     });
 
     afterEach(() => {
+        vi.unstubAllGlobals();
         globalThis.fetch = originalFetch;
     });
 

@@ -14,8 +14,10 @@ Loopback viewers talk directly to each remote's SSH-forwarded origin
 (`http://127.0.0.1:<localPort>`). Non-loopback viewers (LAN or Tailscale) use
 `dashboardRemoteBaseUrl` to reach the same endpoint through the page origin's
 `/remote/<encoded-endpoint>` relay. Owner URLs and clone keys remain unchanged;
-RPC, health reads and WebSockets retain the relay prefix. The relay accepts only
-current registered endpoints, checks same-origin requests, strips local credentials,
+RPC, health reads and WebSockets retain the relay prefix.
+Capability probes (paging, Style and provider switching) and model catalogs use
+the same transport mapping without changing their owner-keyed caches.
+The relay accepts only current registered endpoints, checks same-origin requests, strips local credentials,
 and streams responses with cancellation. It runs inside phone authorization,
 which also checks the inner path and refuses remote pairing/device admin.
 CORS and SSH bind addresses stay unchanged.
