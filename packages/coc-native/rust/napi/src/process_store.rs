@@ -303,10 +303,15 @@ impl NativeProcessStoreHandle {
 
     /** `getProcess` (header and every turn) on a libuv worker. */
     #[napi(ts_return_type = "Promise<NativeProcessRecord | null>")]
-    pub fn get_process_async(&self, id: String) -> AsyncTask<Blocking<Option<NativeProcessRecord>>> {
+    pub fn get_process_async(
+        &self,
+        id: String,
+    ) -> AsyncTask<Blocking<Option<NativeProcessRecord>>> {
         let database = self.database.clone();
         AsyncTask::new(Blocking::new(move || {
-            process::get_process(&database, &id).map(|found| found.map(record)).map_err(to_napi_error)
+            process::get_process(&database, &id)
+                .map(|found| found.map(record))
+                .map_err(to_napi_error)
         }))
     }
 
