@@ -1491,7 +1491,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     // Relay row thread chips ("Sent to ‹thread›", "Result from ‹thread›"): named from the project's
     // threads when the message didn't carry a title, and opened in the panel like a Threads row.
     const relayThreadHost: RelayThreadHost | null = hasThreads ? {
-        titleFor: ({ chatId, href }) => {
+        titleFor: ({ chatId, threadId, href }) => {
+            if (threadId) return sandboxLinks?.find(link => link.id === threadId)?.title;
             const id = chatId ?? linkedChatProcessId(href);
             if (!id) return undefined;
             const found = findChatForTask(chats, id);
@@ -1503,7 +1504,18 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             }
             return undefined;
         },
-        open: ({ chatId, href }) => {
+        open: ({ chatId, threadId, href }) => {
+            // The project owns this link even while sandbox setup has no chat id.
+            if (threadId) {
+                if (isWideLayout()) {
+                    setPanelOpen(true);
+                    setThreadsRequest(n => n + 1);
+                    window.location.hash = withPanelThread(window.location.hash, `sandbox:${threadId}`);
+                } else {
+                    window.location.hash = remoteChatHash(selection, threadId);
+                }
+                return true;
+            }
             const id = chatId ?? linkedChatProcessId(href);
             return !!id && openChatInPanel(id, href);
         },

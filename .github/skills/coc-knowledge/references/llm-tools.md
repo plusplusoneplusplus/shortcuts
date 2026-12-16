@@ -306,6 +306,11 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   with `thread` are errors. Orchestrator guidance (`ORCHESTRATOR_GUIDANCE`) tells it to reuse
   the open thread that owns a topic, and to send a quick related second message to the
   thread the first one started, instead of starting a duplicate.
+  A returned sandbox `threadId` resolves through the invoking project's stored links
+  to the host chat and exact local workspace or remote clone key. Explicit workspace
+  assertions must match that owner (`local` is a server selector, not a workspace ID).
+  Setup without a chat ID, unknown links and owner mismatches reject with
+  `dispatchState: not-started`; they never create a replacement thread or fall back locally.
 - `attachments: ["img_…"]` sends images the user attached to the invoking chat with a new
   thread or a follow-up, local or remote, as real image attachments (ids, resolution and
   delivery: [server-architecture.md](server-architecture.md#temporary-chat-image-lifetime)).

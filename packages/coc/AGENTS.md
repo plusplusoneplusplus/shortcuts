@@ -31,6 +31,7 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 - Remote create and post go to the destination's own API. Output never carries paths, URLs, or credentials. Admission errors expose `dispatchState`: `not-started`, `rejected`, or `uncertain`. Timeouts, HTTP 408/5xx, and lost replies stay uncertain and forbid blind resubmit.
 - Remote delegation is sender-only. The destination never calls the origin. `originServerIdentity` is a label, not authority. The first claim binds a SHA-256 of the origin's per-request secret. Secrets travel only in POST bodies. The destination hashes the execution envelope before any await.
 - `search_conversations` and `send_message` keep durable server identity, connection alias, and raw workspace id apart. Dashboard source requires an exact `target`. Relay failure never falls back to the local store.
+- `send_message` resolves returned sandbox `threadId` values only through the invoking project's links. Preparing chats reject follow-ups as not started; explicit workspace assertions must match the link's owner.
 - Implement plans on the source. Execute and own PR gates on the target.
 
 ## Runtime

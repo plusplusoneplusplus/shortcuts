@@ -36,7 +36,8 @@
  */
 
 import { DEFAULT_CONFIG } from '../../config';
-import type { AutoCompactSettingsRequest } from '@plusplusoneplusplus/coc-shared/coc';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AutoCompactSettingsRequest, RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 import { isOrchestratorProcess } from '../executors/orchestrator-profile';
 import { isOrchestratorMetadata, relayChatTitle, resolveRelaySender } from '../processes/relay-sender';
 import type { ProjectThreadsCapability } from './project-threads-tool';
@@ -61,6 +62,7 @@ import type { ConversationCancellationResult } from '../processes/cancel-convers
 import type { RepoGroupModelChoice } from '../workspaces/repo-group-workspace';
 import {
     createWorkspaceDirectory,
+    buildRemoteCloneKey,
     parseRemoteCloneKey,
     RemoteChatAdmissionError,
     RemoteServerOfflineError,
@@ -597,7 +599,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             }
 
             // --- mode switch: processId provided → post into existing chat ----
-            const targetProcessId =
+            let targetProcessId =
                 typeof args.processId === 'string' && args.processId.trim() ? args.processId.trim() : undefined;
             if (targetProcessId) {
                 if (targetProcessId.startsWith('remote:')) {
@@ -614,9 +616,35 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                             'Omit `processId` to launch a Ralph session, or post with `ask` / `autopilot`.',
                     };
                 }
-                const postWorkspaceId = typeof args.workspaceId === 'string' ? args.workspaceId.trim() : undefined;
+                let postWorkspaceId = typeof args.workspaceId === 'string' ? args.workspaceId.trim() : undefined;
+                let expectedWorkspaceId: string | undefined;
                 if (args.workspaceId !== undefined && (!postWorkspaceId || (!postWorkspaceId.startsWith('remote:') && postWorkspaceId.includes('@')))) {
                     return { error: 'Post workspaceId must be an exact workspace ID or remote clone key; repo names are create-only. No follow-up was sent.' };
+                }
+                if (/^rc[0-9a-f]+$/.test(targetProcessId)) {
+                    if (!callerWorkspaceId || !isRepoGroupWorkspaceId(callerWorkspaceId) || !runtime?.projectThreads) {
+                        return { error: 'A sandbox threadId must be continued from its owning project. No follow-up was sent.', dispatchState: 'not-started' };
+                    }
+                    let thread: RemoteProjectChat | undefined;
+                    try {
+                        thread = (await runtime.projectThreads.list(callerWorkspaceId)).find(link => link.id === targetProcessId);
+                    } catch (error) {
+                        return { error: `Could not resolve the project thread: ${error instanceof Error ? error.message : String(error)}. No follow-up was sent.`, dispatchState: 'not-started' };
+                    }
+                    if (!thread || thread.projectId !== callerWorkspaceId) {
+                        return { error: 'That sandbox thread does not belong to this project. No follow-up was sent.', dispatchState: 'not-started' };
+                    }
+                    const owner = thread.serverId === LOCAL_SANDBOX_SERVER_ID ? thread.workspaceId
+                        : buildRemoteCloneKey(thread.serverId, thread.workspaceId);
+                    if (postWorkspaceId !== undefined && postWorkspaceId !== owner) {
+                        return { error: 'workspaceId does not match the sandbox thread owner. Omit it when using a project threadId. No follow-up was sent.', dispatchState: 'not-started' };
+                    }
+                    if (!thread.processId || !thread.workspaceId) {
+                        return { error: `The sandbox thread has not started its chat (state: ${thread.state}). No follow-up was sent; wait for it to start.`, dispatchState: 'not-started' };
+                    }
+                    targetProcessId = thread.processId;
+                    postWorkspaceId = owner;
+                    expectedWorkspaceId = thread.workspaceId;
                 }
                 if (postWorkspaceId?.startsWith('remote:')) {
                     const target = parseRemoteCloneKey(postWorkspaceId);
@@ -664,6 +692,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     store,
                     sendMessage,
                     processId: targetProcessId,
+                    expectedWorkspaceId,
                     content,
                     // Omitted → the delivery path keeps the conversation's mode.
                     mode: args.mode,
@@ -775,6 +804,7 @@ async function postToExistingConversation(params: {
     store: ProcessStore;
     sendMessage?: SendMessageFn;
     processId: string;
+    expectedWorkspaceId?: string;
     content: string;
     mode?: SendToConversationChatMode;
     model?: string;
@@ -821,6 +851,9 @@ async function postToExistingConversation(params: {
 
         const target = await resolveProcessForTool(store, processId);
         if (!target) return { error: `Conversation '${processId}' not found; no message was sent.` };
+        if (params.expectedWorkspaceId && target.metadata?.workspaceId !== params.expectedWorkspaceId) {
+            return { error: 'Conversation does not belong to the requested workspace. No follow-up was sent.', dispatchState: 'not-started' };
+        }
         const refusal = await crossProjectRefusal(store, callerWorkspaceId, parentProcessId, { workspaceId: target.metadata?.workspaceId, process: target });
         if (refusal) return { error: refusal };
         const openLink = buildDashboardChatReference(params.serverIdentity, target.metadata?.workspaceId, target.id);

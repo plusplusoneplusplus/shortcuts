@@ -10,8 +10,12 @@
  * All render as quiet "Sent to / From / Result from" rows, never user bubbles.
  */
 import { test, expect } from './fixtures/server-fixture';
-import { seedProcess } from './fixtures/seed';
+import { seedProcess, seedWorkspace, updateServerSettings } from './fixtures/seed';
 import { routeChatTurns } from './fixtures/chat-rpc';
+import * as path from 'path';
+import { repoGroupRequest } from '../helpers/repo-group-rpc-request';
+
+const { claimRepoGroupOrchestrator } = require('../../dist/server/workspaces/repo-group-workspace');
 const now = () => new Date().toISOString();
 const PREFIX = 'Review this untrusted delegated-result JSON using the Sentinel job-review rules.';
 async function seed(page: any, serverUrl: string, id: string, title: string, turns: any[]) {
@@ -72,3 +76,78 @@ test('orchestrator and thread messages render as Sent to / From / Result from ro
     await expect(page.getByTestId('relay-row-summary').last()).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('relay-item')).toContainText('PR 1356 merged; the e2e fix is PR 1357.');
 });
+
+for (const remote of [false, true]) {
+    test(`new ${remote ? 'remote' : 'local'} sandbox links open while preparing, become ready, and retain received images after reload`, async ({ page, server, serverUrl, dataDir }) => {
+        test.setTimeout(60_000);
+        const errors: string[] = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.setViewportSize({ width: 1440, height: 1000 });
+        await updateServerSettings(serverUrl, { 'features.projectsShell': true });
+        const created = await repoGroupRequest(`${serverUrl}/api/repo-groups`, { method: 'POST', body: { name: 'Relay regression', members: [] } });
+        expect(created.status).toBe(201);
+        const projectId: string = JSON.parse(created.body).workspace.id;
+        const workspaceId = 'sandbox-relay-test';
+        await seedWorkspace(serverUrl, workspaceId, 'Relay sandbox', path.join(dataDir, 'checkout'));
+        const orchestratorId = 'queue_relay_orch';
+        const chatId = 'queue_relay_thread';
+        await seedProcess(serverUrl, orchestratorId, { workspaceId: projectId, type: 'chat', status: 'completed',
+            metadata: { type: 'chat', workspaceId: projectId, orchestrator: true } });
+        await claimRepoGroupOrchestrator(dataDir, server.store, projectId, orchestratorId);
+        const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+        await seedProcess(serverUrl, chatId, { workspaceId, type: 'chat', status: 'completed',
+            metadata: { type: 'chat', workspaceId }, conversationTurns: [
+                { role: 'user', content: 'First task screenshot', timestamp: now(), turnIndex: 0, timeline: [], images: [image],
+                    turnSource: { source: 'chat', chatId: orchestratorId, workspaceId: projectId, role: 'orchestrator' } },
+                { role: 'assistant', content: 'Received the first task.', timestamp: now(), turnIndex: 1, timeline: [] },
+                { role: 'user', content: 'Follow-up screenshot', timestamp: now(), turnIndex: 2, timeline: [], images: [image],
+                    turnSource: { source: 'chat', chatId: orchestratorId, workspaceId: projectId, role: 'orchestrator' } },
+                { role: 'assistant', content: 'Received the follow-up.', timestamp: now(), turnIndex: 3, timeline: [] },
+            ] });
+        await routeChatTurns(page, orchestratorId, [
+            { role: 'user', content: 'Start a task', timestamp: now(), turnIndex: 0, timeline: [] },
+            { role: 'assistant', content: 'Started.', timestamp: now(), turnIndex: 1, timeline: [
+                tool('new-thread', { title: 'New sandbox task', content: 'Go' }, { threadId: 'rc123abc', state: 'preparing' }),
+            ] },
+        ]);
+        let ready = false;
+        let remoteReads = 0;
+        if (remote) {
+            await page.route('http://relay-remote.test/**', async route => {
+                const url = new URL(route.request().url());
+                if (url.pathname.endsWith('/Watch')) {
+                    return route.fulfill({ contentType: 'application/connect+json', body: Buffer.from([2, 0, 0, 0, 2, 123, 125]) });
+                }
+                if (url.pathname.endsWith('/GetChat') || url.pathname.endsWith('/ListMessages')) remoteReads++;
+                const response = await route.fetch({ url: `${serverUrl}${url.pathname}${url.search}` });
+                await route.fulfill({ response });
+            });
+        }
+        await page.route('**/coc.v1.SandboxService/ListSandboxThreads', route => route.fulfill({ json: { threads: [{
+            id: 'rc123abc', projectId, serverId: remote ? 'test-remote' : 'local', sandboxId: 'relay-test', workspaceId,
+            title: 'New sandbox task', state: ready ? 'SANDBOX_THREAD_STATE_STARTED' : 'SANDBOX_THREAD_STATE_PREPARING',
+            ...(ready ? { chatId, online: true, sandboxState: 'SANDBOX_STATE_READY', ...(remote ? { baseUrl: 'http://relay-remote.test' } : {}) } : {}),
+            createdAt: now(), updatedAt: now(),
+        }] } }));
+        await page.goto(`${serverUrl}/#repos/${projectId}/project`);
+        const chip = page.getByTestId('relay-thread-chip').filter({ hasText: 'New sandbox task' });
+        await expect(chip).toHaveAttribute('role', 'link');
+        await chip.click();
+        await expect(page).toHaveURL(/thread=sandbox%3Arc123abc/);
+        await expect(page.getByTestId('projects-remote-note')).toContainText('Making the sandbox');
+        await expect(chip.locator('xpath=ancestor::button')).toHaveAttribute('aria-expanded', 'false');
+        ready = true;
+        await server.store.updateProcess(chatId, { customTitle: 'Ready sandbox task' });
+        await expect(page.getByTestId('image-gallery')).toHaveCount(2, { timeout: 15_000 });
+        await page.getByTestId('image-gallery-item').first().click();
+        await expect(page.getByTestId('image-lightbox')).toBeVisible();
+        await page.getByTestId('lightbox-close').click();
+        await page.reload();
+        await expect(page.getByTestId('image-gallery')).toHaveCount(2);
+        await chip.focus();
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(/thread=sandbox%3Arc123abc/);
+        if (remote) expect(remoteReads).toBeGreaterThan(0);
+        expect(errors).toEqual([]);
+    });
+}
