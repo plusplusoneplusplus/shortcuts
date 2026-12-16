@@ -1268,7 +1268,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const unknown = paths.filter(p => p !== 'pinned' && p !== 'archived' && p !== 'text');
             if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
             const { process } = await load(message.chatId);
-            const turn = (await allTurns(process)).find(t => t.turnIndex === index);
+            const history = await store.getProcessHistory(process.id, undefined, {
+                limit: 1, beforeTurnIndex: index + 1, light: true,
+            });
+            const turn = history?.page.turns.find(t => t.turnIndex === index);
             if (!turn) {throw new ConnectError(`message ${message.id} not found`, Code.NotFound);}
             if (paths.includes('text')) {
                 // Edit, or retry with the same text: rewind to the user message and send in its place.

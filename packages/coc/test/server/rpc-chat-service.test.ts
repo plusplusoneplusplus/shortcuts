@@ -203,7 +203,7 @@ describe('Connect RPC: ChatService', () => {
             const process = processes.get(id);
             if (!process) {return undefined;}
             const all = (turns.get(id) ?? []).filter(t => options.beforeTurnIndex === undefined || t.turnIndex < options.beforeTurnIndex);
-            const page = options.limit ? all.slice(-options.limit) : all;
+            const page = all.slice(-(options.limit ?? 30));
             return { process, page: { turns: page, oldestTurnIndex: page[0]?.turnIndex ?? null, hasMore: page.length < all.length, totalTurns: all.length, historyRevision: 1 } };
         },
         getAllProcesses: async () => [...processes.values()],
@@ -919,6 +919,27 @@ describe('Connect RPC: ChatService', () => {
             const deleted = await chats().deleteMessage({ chatId: 'g1', messageId: 't0' });
             expect(deleted).toMatchObject({ text: 'Plan a trip', messagesRemoved: 2 });
             expect(turns.get('g1')).toEqual([]);
+        });
+
+        it('pins, archives and edits a message older than the latest history page', async () => {
+            turns.set('g1', Array.from({ length: 100 }, (_, index) =>
+                turn(index * 2, index % 2 ? 'assistant' : 'user', `Message ${index}`)));
+            turns.get('g1')![0].images = ['data:image/png;base64,AA'];
+
+            const pinned = await chats().updateMessage({ message: { id: 't0', chatId: 'g1', pinned: true }, updateMask: { paths: ['pinned'] } });
+            expect(pinned.message).toMatchObject({ id: 't0', pinned: true });
+            const archived = await chats().updateMessage({ message: { id: 't0', chatId: 'g1', archived: true }, updateMask: { paths: ['archived'] } });
+            expect(archived.message).toMatchObject({ id: 't0', archived: true });
+            await expect(chats().updateMessage({ message: { id: 't1', chatId: 'g1', pinned: true }, updateMask: { paths: ['pinned'] } }))
+                .rejects.toMatchObject({ code: Code.NotFound });
+
+            restReplies['POST /api/processes/g1/message'] = () => {
+                turns.get('g1')!.push(turn(0, 'user', 'Edited'));
+                return { body: { turnIndex: 0 } };
+            };
+            await chats().updateMessage({ message: { id: 't0', chatId: 'g1', parts: [{ kind: { case: 'text', value: 'Edited' } }] }, updateMask: { paths: ['text'] } });
+            expect(turnCalls).toEqual([['pin', 'g1', 0, true], ['archive', 'g1', 0, true], ['rewind', 'g1', 0]]);
+            expect(rest.at(-1)?.body).toMatchObject({ content: 'Edited', images: ['data:image/png;base64,AA'] });
         });
 
         it('passes a batch_id answer set through as given', async () => {
