@@ -15,8 +15,10 @@
 export interface PrReadCacheEntry {
     data: unknown;
     expiresAt: number;
-    /** Lifetime this entry was stored with; a shorter one than the default is never served stale. */
+    /** Lifetime this entry was stored with, when it is not the default. */
     ttlMs?: number;
+    /** False: never answer from this entry once expired (it is about a moving target). */
+    serveStale?: false;
     /** What the entry was read for (e.g. the head commit); a reader with another tag ignores it. */
     tag?: string;
 }
@@ -48,8 +50,8 @@ export interface ReadThroughOptions<T> {
     /** Log label, e.g. `pr-checks-cache`. */
     label: string;
     ttlMs: number;
-    /** Lifetime chosen from the loaded result; `ttlMs` is the longest one a reader expects. */
-    ttlFor?: (data: T) => number;
+    /** Lifetime chosen from the loaded result; `ttlMs` is the default. `serveStale: false` makes readers wait for the provider once it expires. */
+    lifetime?: (data: T) => { ttlMs: number; serveStale?: boolean };
     /** Only an entry stored with this tag is used; any other is dropped. */
     tag?: string;
     /** Skip the cache and wait for the provider. */
@@ -61,7 +63,6 @@ export interface ReadThroughOptions<T> {
 /**
  * Answer from the cache when fresh, or stale within {@link PR_STALE_SERVE_MS}
  * (refreshing in the background); otherwise wait for one shared provider read.
- * An entry stored with a shorter lifetime than `ttlMs` is never served stale.
  * A failed read keeps the last known entry for another lifetime instead of
  * retrying on every call; a forced read still throws.
  */
@@ -70,8 +71,9 @@ export async function readThroughPrCache<T>(options: ReadThroughOptions<T>): Pro
     const now = options.now ?? Date.now;
     const refresh = () => coalescePrRead(`${label}|${key}`, async () => {
         const data = await load();
-        const entryTtl = options.ttlFor ? options.ttlFor(data) : ttlMs;
-        cache.set(key, { data, expiresAt: now() + entryTtl, ...(entryTtl !== ttlMs ? { ttlMs: entryTtl } : {}), ...(tag !== undefined ? { tag } : {}) });
+        const life = options.lifetime?.(data) ?? { ttlMs };
+        cache.set(key, { data, expiresAt: now() + life.ttlMs, ...(life.ttlMs !== ttlMs ? { ttlMs: life.ttlMs } : {}),
+            ...(life.serveStale === false ? { serveStale: false as const } : {}), ...(tag !== undefined ? { tag } : {}) });
         console.debug(`[${label}] set key=${key}`);
         return data;
     });
@@ -88,7 +90,7 @@ export async function readThroughPrCache<T>(options: ReadThroughOptions<T>): Pro
             console.debug(`[${label}] hit key=${key}`);
             return cached.data as T;
         }
-        if (at - cached.expiresAt < PR_STALE_SERVE_MS && (cached.ttlMs ?? ttlMs) >= ttlMs) {
+        if (at - cached.expiresAt < PR_STALE_SERVE_MS && cached.serveStale !== false) {
             console.debug(`[${label}] stale key=${key}, refreshing in background`);
             const entry = cached;
             refresh().catch(err => keepOnFailure(entry, err));
