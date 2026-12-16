@@ -24,6 +24,7 @@ import * as path from 'path';
 import type { AddressInfo } from 'net';
 import type { Duplex } from 'stream';
 import { createPhoneGate, hasPairedDevices, isTailnetAddress, type PhoneDoor, type PhoneGateVerdict } from '@plusplusoneplusplus/coc-native';
+import { parseRemoteProxyPath, REMOTE_PROXY_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 
 export const DEVICE_HEADER = 'x-coc-device';
 
@@ -35,7 +36,13 @@ export function createPhoneGateCheck(dataDir: string): PhoneGateCheck {
     return (door, req) => {
         try {
             gate ??= createPhoneGate(dataDir);
-            return gate(door, req.url ?? '/', req.headers[DEVICE_HEADER] as string | undefined);
+            const url = req.url ?? '/';
+            const credential = req.headers[DEVICE_HEADER] as string | undefined;
+            const verdict = gate(door, url, credential);
+            if (verdict !== 'allow' || !url.startsWith(REMOTE_PROXY_PREFIX)) return verdict;
+            const route = parseRemoteProxyPath(url);
+            if (!route || /\/(?:CreateDevice|RenewTunnelAccess)(?:\?|$)/i.test(route.path)) return 'forbidden';
+            return gate(door, route.path, credential);
         } catch {
             return 'forbidden';
         }

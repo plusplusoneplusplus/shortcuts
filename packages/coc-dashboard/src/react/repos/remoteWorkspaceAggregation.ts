@@ -3,8 +3,9 @@
  *
  * Folds workspaces from SSH/devtunnel-connected remote CoC servers into the
  * local repo data flow. For each ONLINE remote server we fetch its
- * `/api/workspaces` + git-info batch DIRECTLY at the server's `effectiveUrl`
- * (the already-forwarded `http://127.0.0.1:{localPort}`), tag every workspace
+ * `/api/workspaces` + git-info batch at the server's `effectiveUrl`
+ * (the already-forwarded `http://127.0.0.1:{localPort}`, reached through the page
+ * server's relay for off-machine viewers), tag every workspace
  * with `{ baseUrl, serverId, serverLabel }` plus a remote marker, and merge the
  * result with the local list. Offline / unreachable servers contribute their
  * LAST-KNOWN list from a persisted cache, each entry flagged `offline`.
@@ -23,7 +24,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { fetchRemoteServers } from '../utils/serverRegistry';
 import { CocClient } from '../api/coc-client';
-import { type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import { dashboardRemoteBaseUrl, type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../api/cocClient';
 import { registerCloneBaseUrls } from './cloneRegistry';
 import { NETWORK_ERROR_TEXT } from '../features/remote-shell/networkError';
@@ -384,7 +385,7 @@ async function loadOnlineSource(
     const serverLabel = server.label || server.id;
     const baseUrl = server.effectiveUrl;
     try {
-        const remoteClient = new CocClient({ baseUrl, fetch, timeoutMs: 15_000 });
+        const remoteClient = new CocClient({ baseUrl: dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin), fetch, timeoutMs: 15_000 });
         const rawWorkspaces = await listWorkspaceRows(remoteClient);
         markRemoteAnswered(server.id);
         // Repo-group virtual workspaces are kept aside: they get no git-info,
@@ -444,7 +445,7 @@ async function loadOnlineSource(
 
 /** One small request to a server that did not answer; true once it does. Used to decide when to reload everything. */
 export function probeRemoteServer(baseUrl: string): Promise<boolean> {
-    return probeHealth(`${baseUrl.replace(/\/+$/, '')}/api/health`);
+    return probeHealth(`${dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin)}/api/health`);
 }
 
 /**

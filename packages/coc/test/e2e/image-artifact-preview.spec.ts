@@ -52,7 +52,8 @@ test.beforeAll(async () => {
     script = result.outputFiles[0].text;
 });
 
-async function mount(page: Page, options: { projects?: boolean; dark?: boolean; remote?: boolean } = {}) {
+async function mount(page: Page, options: { projects?: boolean; dark?: boolean; remote?: boolean; origin?: string } = {}) {
+    const origin = options.origin ?? 'http://fixture.test';
     const requests: { url: string; path: string }[] = [];
     const images = await page.evaluate(() => [[640, 360], [360, 640]].map(([width, height]) => {
         const canvas = document.createElement('canvas');
@@ -82,10 +83,10 @@ async function mount(page: Page, options: { projects?: boolean; dark?: boolean; 
             body: JSON.stringify({ file: { name: 'Preview', document: { format: 'image', mimeType: 'image/png' } }, content: images[artifactId === 'image-2' ? 1 : 0] }),
         });
     });
-    await page.route('http://fixture.test/**', route => route.request().resourceType() === 'document'
+    await page.route(`${origin}/**`, route => route.request().resourceType() === 'document'
         ? route.fulfill({ contentType: 'text/html', body: '<meta name="viewport" content="width=device-width, initial-scale=1"><div id="fixture"></div>' })
         : route.fallback());
-    await page.goto(`http://fixture.test/?${options.projects ? 'projects' : 'classic'}${options.remote ? '&remote' : ''}`);
+    await page.goto(`${origin}/?${options.projects ? 'projects' : 'classic'}${options.remote ? '&remote' : ''}`);
     await page.evaluate(dark => document.documentElement.classList.toggle('dark', dark), !!options.dark);
     await page.evaluate(dark => {
         document.body.style.background = dark ? '#1e1e1e' : '#fff';
@@ -172,15 +173,22 @@ test('touch: tap still opens the image without a hover request', async ({ browse
     } finally { await context.close(); }
 });
 
-test('connected-server sandbox: lazy request keeps server and raw workspace identity', async ({ page }) => {
-    const requests = await mount(page, { projects: true, remote: true });
-    expect(requests).toEqual([]);
-    await imageCard(page).focus();
-    await bounded(page);
-    expect(requests).toHaveLength(1);
-    expect(requests[0].url).toBe('https://remote.test/rpc/coc.v1.FileService/GetFile');
-    expect(JSON.parse(Buffer.from(requests[0].path, 'base64url').toString())).toEqual(['a', 'sandbox-fixture', 'image-1']);
-});
+for (const { name, origin, transport } of [
+    { name: 'loopback', origin: 'http://127.0.0.1', transport: 'https://remote.test' },
+    { name: 'hostname', origin: 'http://fixture.test', transport: 'http://fixture.test/remote/https%3A%2F%2Fremote.test' },
+    { name: 'LAN', origin: 'http://192.168.1.2', transport: 'http://192.168.1.2/remote/https%3A%2F%2Fremote.test' },
+    { name: 'Tailscale', origin: 'http://100.64.0.2', transport: 'http://100.64.0.2/remote/https%3A%2F%2Fremote.test' },
+]) {
+    test(`connected-server sandbox (${name}): lazy request keeps server and raw workspace identity`, async ({ page }) => {
+        const requests = await mount(page, { projects: true, remote: true, origin });
+        expect(requests).toEqual([]);
+        await imageCard(page).focus();
+        await bounded(page);
+        expect(requests).toHaveLength(1);
+        expect(requests[0].url).toBe(`${transport}/rpc/coc.v1.FileService/GetFile`);
+        expect(JSON.parse(Buffer.from(requests[0].path, 'base64url').toString())).toEqual(['a', 'sandbox-fixture', 'image-1']);
+    });
+}
 
 test('switching cards never shows a previous image, and a failed image shows an error', async ({ page }) => {
     await mount(page, { projects: true });
