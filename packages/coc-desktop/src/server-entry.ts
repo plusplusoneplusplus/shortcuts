@@ -22,6 +22,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { resolveDesktopLogDir } from './desktop-logging';
 import { applyServerStartDelay } from './startup-delay';
+import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
 
 // Minimal structural types for the prebuilt CoC server surface. We require the
 // compiled JS lazily (below) rather than importing the full type graph, keeping
@@ -36,6 +37,7 @@ type CreateExecutionServer = (options: {
     port?: number;
     host?: string;
     dataDir?: string;
+    devTunnelProfile?: DevTunnelProfile;
     store?: unknown;
     fileConfig?: unknown;
 }) => Promise<CocServerHandle>;
@@ -65,6 +67,9 @@ async function main(): Promise<void> {
     const host = process.env.COC_DESKTOP_HOST || '127.0.0.1';
     const port = Number(process.env.COC_DESKTOP_PORT) || 0;
     const dataDir = process.env.COC_DESKTOP_DATA_DIR || path.join(os.homedir(), '.coc');
+    const devTunnelProfile = selectDevTunnelProfile();
+    // Validate before creating directories, logs or SQLite state in this process.
+    createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
 
     // Test seam: no-op unless the startup smoke test asks for late readiness.
     await applyServerStartDelay();
@@ -107,7 +112,7 @@ async function main(): Promise<void> {
 
     const store = createProcessStore(dataDir, fileConfig?.store?.backend);
 
-    const server = await createExecutionServer({ port, host, dataDir, store, fileConfig });
+    const server = await createExecutionServer({ port, host, dataDir, devTunnelProfile, store, fileConfig });
 
     send({ type: 'listening', port: server.port });
 

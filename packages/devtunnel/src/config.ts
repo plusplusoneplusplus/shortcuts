@@ -85,10 +85,16 @@ export interface DevTunnelConfigStore {
      * default tunnel identity on the same machine.
      */
     defaultSuffix?: string;
+    /** Profile-owned preference filename; existing callers retain the desktop file. */
+    fileName?: string;
 }
 
-function configPath(dataDir: string): string {
-    return path.join(dataDir, DESKTOP_DEVTUNNEL_FILENAME);
+function configPath(dataDir: string, store: DevTunnelConfigStore): string {
+    const fileName = store.fileName ?? DESKTOP_DEVTUNNEL_FILENAME;
+    if (!fileName || fileName === '.' || fileName === '..' || /[\\/\x00]/.test(fileName)) {
+        throw new DevTunnelConfigError('Dev tunnel preference filename must be a basename');
+    }
+    return path.join(dataDir, fileName);
 }
 
 /**
@@ -164,7 +170,7 @@ export function readDevTunnelConfig(
     const readText = store.readText ?? ((p) => fs.readFileSync(p, 'utf8'));
     let text: string;
     try {
-        text = readText(configPath(dataDir));
+        text = readText(configPath(dataDir, store));
     } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
             return defaultDevTunnelConfig(undefined, store.defaultSuffix);
@@ -206,8 +212,8 @@ export function writeDevTunnelConfig(
     const ensureDir = store.ensureDir ?? ((d) => { fs.mkdirSync(d, { recursive: true }); });
     const writeText = store.writeText ?? ((p, data) => fs.writeFileSync(p, data));
     const rename = store.rename ?? ((from, to) => fs.renameSync(from, to));
+    const finalPath = configPath(dataDir, store);
     ensureDir(dataDir);
-    const finalPath = configPath(dataDir);
     const tmpPath = `${finalPath}.tmp`;
     writeText(tmpPath, formatted.text);
     rename(tmpPath, finalPath);

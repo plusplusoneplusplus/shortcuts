@@ -13,7 +13,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `coc/` | CLI, HTTP server and runtime composition; serves the dashboard bundle; [server](server-architecture.md) |
 | `coc-dashboard/` | Private React dashboard (`src/`, built to `dist/` and copied into coc's `dist`); [SPA](spa/shell.md), [rules](../../../../packages/coc-dashboard/AGENTS.md) |
 | `coc-desktop/` | Private Electron host embedding the CoC server |
-| `devtunnel/` | Private, Electron-free Dev Tunnels host management (CLI reconcile, host lifecycle/reconnect, preference store, launch gate) used by `coc-desktop`; [devtunnel](../../../../packages/devtunnel/AGENTS.md) |
+| `devtunnel/` | Private, Electron-free JSON-profile runtime (CLI reconcile, host lifecycle/reconnect, preference store, launch gate and named pairing capabilities). Desktop and server load `SHORTCUTS_PROFILE` or built-in `profiles/coc.json`; [devtunnel](../../../../packages/devtunnel/AGENTS.md) |
 | `coc-api/` | Protobuf API contract (`proto/coc/v1`), generated TypeScript, and the Connect client transport shared by server and clients |
 | `coc-client/` | Node/browser REST and realtime client, plus browser-safe rules shared by server and dashboard; [clone routing](spa/clone-routing.md) |
 | `coc-mobile/` | Expo iOS/Android app wrapping the dashboard in a WebView via its Dev Tunnel URL; outside root workspaces and CI; [mobile rules](../../../../packages/coc-mobile/AGENTS.md) |
@@ -107,7 +107,7 @@ coc-core -> coc-native -> coc-agent-sdk -> forge -> coc-git-providers
 
 Forge's prebuild builds core, native, SDK, workflow and memory before forge itself.
 CoC's prebuild builds those plus forge, client, connector and the other workspace deps, then emits build
-metadata; CoC's build cleans `dist` and compiles/copies the SPA. coc-desktop's prebuild builds `devtunnel`.
+metadata; CoC's build cleans `dist` and compiles/copies the SPA. CoC's prebuild builds `devtunnel` after `coc-native`; coc-desktop's prebuild also builds `devtunnel`.
 See `packages/forge/scripts/prebuild.mjs` and `packages/coc/scripts/prebuild.mjs`.
 SDK imports native Git output, so native TypeScript emission must precede SDK.
 Desktop packaging needs the server package built.
