@@ -55,11 +55,11 @@ describe('send_message', () => {
         const { sendMessage, deliver } = makeTools();
         deliver.mockResolvedValueOnce({ turnIndex: -1, delivery: 'queued' });
         const result = await sendMessage.handler!({ thread: 'queue_target', content: 'stop that' }, invocation) as any;
-        expect(result).toMatchObject({ delivery: 'queued', note: expect.stringContaining('waits for the thread\'s current turn') });
+        expect(result).toMatchObject({ delivery: 'queued', note: expect.stringContaining('queued for a separate turn') });
         expect(result.note).toContain('cancel_thread');
     });
 
-    it('steers every follow-up, also one that changes mode, model or effort, and ignores an old delivery arg', async () => {
+    it('passes follow-up settings to delivery and ignores an old delivery arg', async () => {
         const { sendMessage, deliver } = makeTools();
         await sendMessage.handler!({ thread: 'queue_target', content: 'x', mode: 'ask' }, invocation);
         expect(deliver).toHaveBeenLastCalledWith(expect.objectContaining({ deliveryMode: 'steer', mode: 'ask' }));

@@ -6,11 +6,8 @@
  *   `server` (project chats only) it runs in a fresh sandbox made by that
  *   machine's sandbox manager; otherwise it runs in place, in the caller's
  *   checkout (or an explicit registered `workspaceId`).
- * - `send_message` with `thread` posts a follow-up, always as a steer: it
- *   joins the target's running turn, or starts a turn when the target is
- *   idle. A mode, model or effort change rides along for the target's next
- *   turn. Only providers that cannot steer (OpenCode, ACP) hold it until the
- *   running turn ends.
+ * - `send_message` with `thread` posts a follow-up. An explicit mode starts a
+ *   new turn; otherwise it steers when possible and queues when it cannot.
  * - `cancel_thread` stops a thread's running turn and keeps its history.
  *
  * Both are thin front ends over the create/post/cancel engine in
@@ -59,7 +56,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
         description:
             'Start a thread or continue one. Without `thread`, starts a new fire-and-forget thread: in place (your own checkout, or a registered `workspaceId`), '
             + 'or, from a chat in a project, in a fresh sandbox when you pass `repos` (GitHub or Azure DevOps URLs) and/or `server` (`local` or an id from `list_remote_servers`; '
-            + 'default: the project\'s "Run chats on"). With `thread`, posts a follow-up that steers into the thread\'s running turn (or starts a turn when it is idle). Returns `{ thread, openLink, turnIndex?, delivery? }` (`delivery`: steered or queued), or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). '
+            + 'default: the project\'s "Run chats on"). With `thread`, posts a follow-up: an explicit mode queues a new turn; otherwise it steers when possible. Returns `{ thread, openLink, turnIndex?, delivery? }` (`delivery`: steered or queued), or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). '
             + 'Supply a short, task-specific `title` for new threads. `mode: "ralph"` starts a Ralph goal loop in place; `entryPoint: "grill"` interviews first. '
             + 'Prefer `provider: "auto"` unless a provider/model was requested. `resultDelivery.status: "tracked"` reports back later. '
             + 'Do not promise an automatic return or start a duplicate job. Stop a thread with `cancel_thread` (a message to a running thread may wait for its current turn and never stops it). '
@@ -86,7 +83,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
                 },
                 server: { type: 'string', description: 'New sandbox thread: `local` or a server id from list_remote_servers. Default: the project\'s "Run chats on". Without repos, uses the project\'s repos.' },
                 workspaceId: { type: 'string', description: 'New in-place thread: id from list_workspaces, remote:<serverId>:<workspaceId>, repo name or name@server; default your own workspace. Remote follow-up: required clone key.' },
-                mode: { type: 'string', enum: ['autopilot', 'ask', 'ralph'], description: 'ask: read-only; autopilot: edit and run; ralph: new in-place goal loop. New-thread default: ask (autopilot for sandbox threads). Follow-up default: unchanged.' },
+                mode: { type: 'string', enum: ['autopilot', 'ask', 'ralph'], description: 'ask: read-only; autopilot: edit and run; ralph: new in-place goal loop only. Explicit follow-up mode runs in a new turn; omitted preserves the current mode. New-thread default: ask (autopilot for sandbox threads).' },
                 entryPoint: { type: 'string', enum: ['grill', 'execute'], description: 'Ralph only: grill interviews and waits for Start; execute (default) starts.' },
                 title: { type: 'string', description: 'New thread title, max 80 characters.' },
                 model: { type: 'string', description: 'Overrides the AI model.' },
@@ -102,7 +99,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
         },
         handler: async (args: SendMessageArgs, invocation) => {
             const { thread, ...rest } = args ?? {} as SendMessageArgs;
-            // Older callers may still pass `delivery`; every follow-up steers.
+            // Older callers may still pass `delivery`; admission owns the mode boundary.
             delete (rest as { delivery?: unknown }).delivery;
             if (rest.project !== undefined && thread !== undefined) {
                 return { error: 'project sends to another project\'s project chat; omit thread.', dispatchState: 'not-started' as const };
@@ -115,7 +112,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
                 ...(thread !== undefined ? { processId: thread, deliveryMode: 'steer' as const } : {}),
             }, invocation);
             if (thread !== undefined && 'delivery' in result && result.delivery === 'queued') {
-                return { ...result, note: 'The message waits for the thread\'s current turn to end; it does not interrupt or stop it. Use `cancel_thread` to stop the thread.' };
+                return { ...result, note: 'The message is queued for a separate turn; it does not interrupt or stop a running turn. Use `cancel_thread` to stop the thread.' };
             }
             return result;
         },

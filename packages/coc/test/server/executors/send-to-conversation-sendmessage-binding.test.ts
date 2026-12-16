@@ -284,5 +284,49 @@ describe('send_to_conversation post-mode delivery binding (real ProcessMessageDe
             expect((bridge.enqueue as any).mock.calls[0][0].payload.mode).toBe('ask');
         });
 
+        it.each(['running', 'queued'])('buffers an explicit mode behind a %s turn without steering', async status => {
+            const { store, bridge, tool } = setup({ findTaskByProcessId: vi.fn(() => ({ status })) });
+            await store.addProcess({
+                id: 'queue_target', status,
+                metadata: { type: 'chat', workspaceId: WS_ID, mode: 'ask' },
+                conversationTurns: [],
+            } as any);
+
+            const result = await tool.handler({ processId: 'queue_target', content: 'implement', mode: 'autopilot', deliveryMode: 'steer' }) as any;
+
+            expect(result).toMatchObject({ delivery: 'queued' });
+            expect(bridge.steerProcess).not.toHaveBeenCalled();
+            expect((await store.getProcess('queue_target') as any).pendingMessages).toMatchObject([{ content: 'implement', mode: 'autopilot' }]);
+        });
+
+        it.each([
+            [{ mode: 'ralph' }, 'Ralph'],
+            [{ mode: 'ask', ralph: { sessionId: 'session', phase: 'grilling' } }, 'Ralph'],
+            [{ mode: 'ask', orchestrator: true }, 'read-only'],
+        ])('rejects unsupported mode transitions before sending', async (metadata, reason) => {
+            const { store, bridge, tool } = setup();
+            await store.addProcess({
+                id: 'queue_target', status: 'completed',
+                metadata: { type: 'chat', workspaceId: WS_ID, ...metadata }, conversationTurns: [],
+            } as any);
+
+            const result = await tool.handler({ processId: 'queue_target', content: 'implement', mode: 'autopilot' }) as any;
+
+            expect(result.error).toContain(reason);
+            expect(bridge.enqueue).not.toHaveBeenCalled();
+            expect(bridge.steerProcess).not.toHaveBeenCalled();
+        });
+
+        it('does not elevate a conversation with an enforced read-only payload', async () => {
+            const { store, bridge, tool } = setup();
+            await store.addProcess({
+                id: 'queue_target', status: 'completed', payload: { readonly: true },
+                metadata: { type: 'chat', workspaceId: WS_ID, mode: 'ask' }, conversationTurns: [],
+            } as any);
+            const result = await tool.handler({ processId: 'queue_target', content: 'implement', mode: 'autopilot' }) as any;
+            expect(result.error).toContain('read-only');
+            expect(bridge.enqueue).not.toHaveBeenCalled();
+        });
+
     });
 });

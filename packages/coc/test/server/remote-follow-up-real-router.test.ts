@@ -134,6 +134,7 @@ describe('remote follow-up through the real remote router', () => {
         expect(sends).toHaveLength(1);
         const wire = JSON.parse(sends[0].body!);
         expect(wire).toMatchObject({ chatId: 'chat-queue', text: 'Please continue the fix', workspaceId: WORKSPACE, deliveryOnly: true });
+        expect(wire.options).toMatchObject({ mode: 'autopilot', modeBoundary: true });
         expect(typeof wire.idempotencyKey).toBe('string');
 
         // What the remote actually admitted: one follow-up task with the exact options.
@@ -145,6 +146,35 @@ describe('remote follow-up through the real remote router', () => {
         });
         const proc = await remote.store.getProcess('chat-queue');
         expect(proc?.conversationTurns?.at(-1)).toMatchObject({ role: 'user', turnIndex: 2 });
+    });
+
+    it('refuses explicit mode changes when the remote lacks the boundary capability', async () => {
+        await addChat(remote, 'chat-old');
+        const fetchWithoutCapability = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+            const response = await fetch(input, init);
+            const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+            if (!url.endsWith('/api/health')) return response;
+            const health = await response.json() as Record<string, unknown>;
+            delete health.followUpModeBoundary;
+            return new Response(JSON.stringify(health), { status: response.status, headers: response.headers });
+        }) as typeof fetch;
+        const { directory, calls } = directoryFor(remote, fetchWithoutCapability);
+
+        await expect(directory.postRemoteChat!({
+            serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-old', content: 'implement', mode: 'autopilot',
+        })).rejects.toMatchObject({ dispatchState: 'not-started', message: expect.stringContaining('does not support safe') });
+        expect(sendMessageCalls(calls)).toHaveLength(0);
+    });
+
+    it('rejects a mode change on a remote Ralph conversation', async () => {
+        await addChat(remote, 'chat-ralph', {
+            metadata: { type: 'chat', workspaceId: WORKSPACE, provider: 'copilot', mode: 'ralph' },
+        } as never);
+        const { directory } = directoryFor(remote);
+        await expect(directory.postRemoteChat!({
+            serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-ralph', content: 'implement', mode: 'autopilot',
+        })).rejects.toMatchObject({ dispatchState: 'rejected', message: expect.stringContaining('mode transition') });
+        expect(await queuedTasks(remote)).toHaveLength(0);
     });
 
     it('carries steer delivery as immediate', async () => {

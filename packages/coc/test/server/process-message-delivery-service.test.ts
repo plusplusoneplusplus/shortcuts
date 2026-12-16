@@ -325,6 +325,17 @@ describe('normalizeFollowUpInput', () => {
 // ============================================================================
 
 describe('ProcessMessageDeliveryService.deliver', () => {
+    it('refuses a busy explicit mode change when no queue is available', async () => {
+        const store = makeStore();
+        const proc = makeProc({ status: 'running', metadata: { type: 'chat', mode: 'ask' } });
+        const executeFollowUp = vi.fn();
+        const service = makeService(store, { executeFollowUp });
+
+        await expect(service.deliver(proc, makeInput({ mode: 'autopilot', modeBoundary: true, deliveryMode: 'immediate' })))
+            .rejects.toThrow('Cannot safely queue a mode change');
+        expect(executeFollowUp).not.toHaveBeenCalled();
+        expect(store.appendConversationTurn).not.toHaveBeenCalled();
+    });
     it('rejects a provider switch when the task becomes busy after the route snapshot', async () => {
         const store = makeStore();
         const current = makeProc({
