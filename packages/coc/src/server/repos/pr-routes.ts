@@ -891,6 +891,8 @@ export interface PullRequestActions {
     checkLog(repoId: string, prId: string, checkId: string, tailLines: number): Promise<CheckLog>;
     /** Whether the account the server uses for the repo wrote the pull request; undefined when unknown. */
     viewerIsAuthor(repoId: string, prId: string): Promise<boolean | undefined>;
+    /** The account the server uses for the repo (cached), or undefined when the provider can't say. */
+    viewer(repoId: string, prId: string): Promise<{ id?: string; login?: string } | undefined>;
     /** Merge now; 409 when the pull request can't be merged. */
     merge(repoId: string, prId: string, input: MergePullRequestInput): Promise<MergePullRequestResult>;
 }
@@ -1212,6 +1214,19 @@ export function createPullRequestActions(
         return { repoId, prId, repo, cacheScopeId: storageScope.storageOriginId, ...(force ? { force } : {}) };
     }
 
+    /** The account the server uses for a repo, cached per storage scope; undefined when the provider can't say. */
+    async function viewerFor(repoId: string, prId: string) {
+        const o = await readOptions(repoId, positiveNumber(prId));
+        const cached = viewerCache.get(o.cacheScopeId);
+        let viewer = cached && cached.expiresAt > Date.now() ? cached.viewer : undefined;
+        if (!viewer) {
+            const prSvc = await serviceForRepo(o.repo);
+            viewer = await prSvc.getViewer?.().catch(() => undefined);
+            if (viewer) {viewerCache.set(o.cacheScopeId, { viewer, expiresAt: Date.now() + VIEWER_TTL_MS });}
+        }
+        return { viewer, o };
+    }
+
     /** The repo and the storage scope its pull request state (progress, recents, chats) lives under. */
     /**
      * Where a repo's pull request state (chat bindings, review progress, recent
@@ -1384,16 +1399,10 @@ export function createPullRequestActions(
             if (!check) {throw new PullRequestRouteError(404, `Check ${checkId} not found`);}
             return providerWrite(repoId, prId, 'Check logs', svc => svc.getCheckLog?.(repoId, prId, check, tailLines), 'none');
         },
+        viewer: async (repoId, prId) => (await viewerFor(repoId, prId)).viewer,
         async viewerIsAuthor(repoId, prId) {
-            const o = await readOptions(repoId, positiveNumber(prId));
-            const cached = viewerCache.get(o.cacheScopeId);
-            let viewer = cached && cached.expiresAt > Date.now() ? cached.viewer : undefined;
-            if (!viewer) {
-                const prSvc = await serviceForRepo(o.repo);
-                viewer = await prSvc.getViewer?.().catch(() => undefined);
-                if (!viewer) {return undefined;}
-                viewerCache.set(o.cacheScopeId, { viewer, expiresAt: Date.now() + VIEWER_TTL_MS });
-            }
+            const { viewer, o } = await viewerFor(repoId, prId);
+            if (!viewer) {return undefined;}
             const pr = await providerRead(() => getPullRequestDetail({ repoId, prId, cacheScopeId: o.cacheScopeId, repo: o.repo }));
             const author = pr.author;
             if (!author) {return undefined;}
