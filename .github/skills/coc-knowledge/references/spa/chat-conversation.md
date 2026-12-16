@@ -60,6 +60,9 @@ and `ConversationArea` lands on the "New" divider instead when it sits above the
 
 ### ConversationTurnBubble
 
+Pin, archive and edit mutations resolve the exact requested turn through an
+index-addressed bounded read, independently of the latest loaded page.
+
 Git review openers retain the chat's concrete source owner and optional endpoint.
 `ChatDetail` threads `sourceSelectionId` and `sourceBaseUrl` through
 `ConversationArea`, pinned and normal turn bubbles, commit strips and whisper
