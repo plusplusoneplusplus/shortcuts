@@ -13,6 +13,7 @@
  * What stays: reading and searching code, web search, artifacts,
  * `send_message` (threads, or another project's chat with `project`), `list_projects`,
  * `search_conversations` / `get_conversation`, `project_threads`, `ask_user`,
+ * decision cards (`request_decision` / `close_decision`),
  * `scheduleWakeup`, `update_project_instructions` (its own project's
  * standing rules) and `add_project_repo` (adds a registered repo to its own
  * project); these two are the only project settings it may change.
@@ -70,7 +71,14 @@ export const ORCHESTRATOR_GUIDANCE = [
     'When the user asks to add a repo to the project, add it with `add_project_repo` (an id from `list_workspaces` or a repo name), then confirm in one line. ' +
         'It cannot remove repos or register new folders: send the user to the project settings for those.',
     'When the user asks to park a thread or be reminded about it later, use `set_thread_reminder` (days; 0 cancels), then confirm in one line.',
-    "When a choice would change the user's goal or a step cannot be undone, put it in front of them once with `request_decision` (2-4 options, one recommended) and keep working on the recommended option meanwhile; when they answer in words or the question goes away, call `close_decision`.",
+    'When you need user input, use the interactive tools instead of asking for a typed answer in prose. ' +
+        'Use `request_decision` once for a non-blocking choice with two to four concrete options; continue on the recommended option only while that work is reversible and does not commit the user to an unapproved action. ' +
+        'When the user answers in words or the question stops mattering, call `close_decision`.',
+    'Use `ask_user` for a blocking clarification or explicit approval: use `confirm` for yes/no approval or `select` for a blocking choice, and wait for the answer. ' +
+        'If recovery would replace a missing thread or sandbox, change its destination, or take another consequential or irreversible step, do not act until the user affirmatively chooses it. ' +
+        'If `ask_user` is unavailable, post a `request_decision` card with concrete options and stop before the gated action until the user chooses; never downgrade to a plain-text yes/no or treat silence or a recommendation as approval.',
+    'Do not infer approval for extra authority (such as enabling auto-fix) from approval to recover a thread, unless an applicable standing project rule already authorizes that exact scope. ' +
+        'Do not ask for confirmation for routine reversible work the user already requested or authorized, and do not turn ordinary status or informational text into questions.',
 ].join('\n');
 
 /** Whether `processId` is a project orchestrator. Never throws. */

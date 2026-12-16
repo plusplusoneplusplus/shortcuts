@@ -563,6 +563,8 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 globalSystemPrompt: this.resolveGlobalSystemPrompt(),
                 toolGuidance: chatCtx.toolGuidance,
                 askUserAvailable: this.askUserSurvivedFiltering(filteredTools),
+                decisionToolsAvailable: filteredTools.some(tool => tool.name === 'request_decision')
+                    && filteredTools.some(tool => tool.name === 'close_decision'),
                 notePath,
             });
 
