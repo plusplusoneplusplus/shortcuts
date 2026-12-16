@@ -397,7 +397,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     type: 'string',
                     enum: ['autopilot', 'ask', 'ralph'],
                     description: 'Ask: read-only; Autopilot: edit/run; Ralph: new goal loop only. ' +
-                        'New-chat default: ask. Post default: unchanged.',
+                        'New-chat default: ask; project/sandbox threads: autopilot. Post default: unchanged.',
                 },
                 entryPoint: {
                     type: 'string', enum: ['grill', 'execute'],
@@ -734,7 +734,8 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     callerWorkspaceId, invocation.toolCallId) } : {}),
                 content,
                 attachments: images.attachments,
-                mode: args.mode ?? DEFAULT_MODE,
+                // A project thread is coding work: it starts in autopilot unless asked otherwise.
+                mode: args.mode ?? (orchestratorThread ? 'autopilot' : DEFAULT_MODE),
                 model: threadModel,
                 explicitProvider: threadProvider,
                 reasoningEffort: threadEffort,

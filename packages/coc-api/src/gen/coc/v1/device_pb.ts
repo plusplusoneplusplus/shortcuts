@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/device.proto.
  */
 export const file_coc_v1_device: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvZGV2aWNlLnByb3RvEgZjb2MudjEibwoUQ3JlYXRlUGFpcmluZ1JlcXVlc3QSIQoEbW9kZRgBIAEoDjITLmNvYy52MS5QYWlyaW5nTW9kZRIQCghzc2hfaG9zdBgCIAEoCRIQCghzc2hfcG9ydBgDIAEoBRIQCghzc2hfdXNlchgEIAEoCSJsChVDcmVhdGVQYWlyaW5nUmVzcG9uc2USEgoKcGFpcmluZ19pZBgBIAEoCRIPCgdxcl90ZXh0GAIgASgJEi4KCmV4cGlyZXNfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIqACCg5QYWlyaW5nUGF5bG9hZBIPCgd2ZXJzaW9uGAEgASgFEhMKC3NlcnZlcl9uYW1lGAIgASgJEhcKD3NlcnZlcl9pZGVudGl0eRgDIAEoCRIWCg5wYWlyaW5nX3NlY3JldBgEIAEoCRIuCgpleHBpcmVzX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIhCgNzc2gYBiABKAsyEi5jb2MudjEuU3NoUGFpcmluZ0gAEicKBnR1bm5lbBgHIAEoCzIVLmNvYy52MS5UdW5uZWxQYWlyaW5nSAASLQoJdGFpbHNjYWxlGAggASgLMhguY29jLnYxLlRhaWxzY2FsZVBhaXJpbmdIAEIMCgpjb25uZWN0aW9uIoEBCgpTc2hQYWlyaW5nEgwKBGhvc3QYASABKAkSDAoEcG9ydBgCIAEoBRIMCgR1c2VyGAMgASgJEh0KFWhvc3Rfa2V5X2ZpbmdlcnByaW50cxgEIAMoCRIVCg1ib290c3RyYXBfa2V5GAUgASgJEhMKC3JlbW90ZV9wb3J0GAYgASgFImEKDVR1bm5lbFBhaXJpbmcSCwoDdXJsGAEgASgJEg0KBXRva2VuGAIgASgJEjQKEHRva2VuX2V4cGlyZXNfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIh8KEFRhaWxzY2FsZVBhaXJpbmcSCwoDdXJsGAEgASgJIioKFERlbGV0ZVBhaXJpbmdSZXF1ZXN0EhIKCnBhaXJpbmdfaWQYASABKAkiFwoVRGVsZXRlUGFpcmluZ1Jlc3BvbnNlIk8KE0NyZWF0ZURldmljZVJlcXVlc3QSFgoOcGFpcmluZ19zZWNyZXQYASABKAkSDAoEbmFtZRgCIAEoCRISCgpwdWJsaWNfa2V5GAMgASgJIqABChRDcmVhdGVEZXZpY2VSZXNwb25zZRIeCgZkZXZpY2UYASABKAsyDi5jb2MudjEuRGV2aWNlEhUKDWRldmljZV9zZWNyZXQYAiABKAkSFAoMdHVubmVsX3Rva2VuGAMgASgJEjsKF3R1bm5lbF90b2tlbl9leHBpcmVzX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJEChhSZW5ld1R1bm5lbEFjY2Vzc1JlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEhUKDWRldmljZV9zZWNyZXQYAiABKAkiWgoZUmVuZXdUdW5uZWxBY2Nlc3NSZXNwb25zZRINCgV0b2tlbhgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKmAQoGRGV2aWNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSIQoEbW9kZRgDIAEoDjITLmNvYy52MS5QYWlyaW5nTW9kZRItCglwYWlyZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGxhc3Rfc2Vlbl9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiFAoSTGlzdERldmljZXNSZXF1ZXN0IjYKE0xpc3REZXZpY2VzUmVzcG9uc2USHwoHZGV2aWNlcxgBIAMoCzIOLmNvYy52MS5EZXZpY2UiIQoTRGVsZXRlRGV2aWNlUmVxdWVzdBIKCgJpZBgBIAEoCSIWChREZWxldGVEZXZpY2VSZXNwb25zZSp6CgtQYWlyaW5nTW9kZRIcChhQQUlSSU5HX01PREVfVU5TUEVDSUZJRUQQABIUChBQQUlSSU5HX01PREVfU1NIEAESGwoXUEFJUklOR19NT0RFX0RFVl9UVU5ORUwQAhIaChZQQUlSSU5HX01PREVfVEFJTFNDQUxFEANiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChNjb2MvdjEvZGV2aWNlLnByb3RvEgZjb2MudjEibwoUQ3JlYXRlUGFpcmluZ1JlcXVlc3QSIQoEbW9kZRgBIAEoDjITLmNvYy52MS5QYWlyaW5nTW9kZRIQCghzc2hfaG9zdBgCIAEoCRIQCghzc2hfcG9ydBgDIAEoBRIQCghzc2hfdXNlchgEIAEoCSJsChVDcmVhdGVQYWlyaW5nUmVzcG9uc2USEgoKcGFpcmluZ19pZBgBIAEoCRIPCgdxcl90ZXh0GAIgASgJEi4KCmV4cGlyZXNfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIqACCg5QYWlyaW5nUGF5bG9hZBIPCgd2ZXJzaW9uGAEgASgFEhMKC3NlcnZlcl9uYW1lGAIgASgJEhcKD3NlcnZlcl9pZGVudGl0eRgDIAEoCRIWCg5wYWlyaW5nX3NlY3JldBgEIAEoCRIuCgpleHBpcmVzX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIhCgNzc2gYBiABKAsyEi5jb2MudjEuU3NoUGFpcmluZ0gAEicKBnR1bm5lbBgHIAEoCzIVLmNvYy52MS5UdW5uZWxQYWlyaW5nSAASLQoJdGFpbHNjYWxlGAggASgLMhguY29jLnYxLlRhaWxzY2FsZVBhaXJpbmdIAEIMCgpjb25uZWN0aW9uIpcBCgpTc2hQYWlyaW5nEgwKBGhvc3QYASABKAkSDAoEcG9ydBgCIAEoBRIMCgR1c2VyGAMgASgJEh0KFWhvc3Rfa2V5X2ZpbmdlcnByaW50cxgEIAMoCRIVCg1ib290c3RyYXBfa2V5GAUgASgJEhMKC3JlbW90ZV9wb3J0GAYgASgFEhQKDHBhaXJpbmdfcG9ydBgHIAEoBSJhCg1UdW5uZWxQYWlyaW5nEgsKA3VybBgBIAEoCRINCgV0b2tlbhgCIAEoCRI0ChB0b2tlbl9leHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIfChBUYWlsc2NhbGVQYWlyaW5nEgsKA3VybBgBIAEoCSIqChREZWxldGVQYWlyaW5nUmVxdWVzdBISCgpwYWlyaW5nX2lkGAEgASgJIhcKFURlbGV0ZVBhaXJpbmdSZXNwb25zZSJPChNDcmVhdGVEZXZpY2VSZXF1ZXN0EhYKDnBhaXJpbmdfc2VjcmV0GAEgASgJEgwKBG5hbWUYAiABKAkSEgoKcHVibGljX2tleRgDIAEoCSKgAQoUQ3JlYXRlRGV2aWNlUmVzcG9uc2USHgoGZGV2aWNlGAEgASgLMg4uY29jLnYxLkRldmljZRIVCg1kZXZpY2Vfc2VjcmV0GAIgASgJEhQKDHR1bm5lbF90b2tlbhgDIAEoCRI7Chd0dW5uZWxfdG9rZW5fZXhwaXJlc19hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiRAoYUmVuZXdUdW5uZWxBY2Nlc3NSZXF1ZXN0EhEKCWRldmljZV9pZBgBIAEoCRIVCg1kZXZpY2Vfc2VjcmV0GAIgASgJImcKGVJlbmV3VHVubmVsQWNjZXNzUmVzcG9uc2USDQoFdG9rZW4YASABKAkSLgoKZXhwaXJlc19hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCwoDdXJsGAMgASgJIqYBCgZEZXZpY2USCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIhCgRtb2RlGAMgASgOMhMuY29jLnYxLlBhaXJpbmdNb2RlEi0KCXBhaXJlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF9zZWVuX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIUChJMaXN0RGV2aWNlc1JlcXVlc3QiNgoTTGlzdERldmljZXNSZXNwb25zZRIfCgdkZXZpY2VzGAEgAygLMg4uY29jLnYxLkRldmljZSIhChNEZWxldGVEZXZpY2VSZXF1ZXN0EgoKAmlkGAEgASgJIhYKFERlbGV0ZURldmljZVJlc3BvbnNlKnoKC1BhaXJpbmdNb2RlEhwKGFBBSVJJTkdfTU9ERV9VTlNQRUNJRklFRBAAEhQKEFBBSVJJTkdfTU9ERV9TU0gQARIbChdQQUlSSU5HX01PREVfREVWX1RVTk5FTBACEhoKFlBBSVJJTkdfTU9ERV9UQUlMU0NBTEUQA2IGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.CreatePairingRequest
@@ -176,19 +176,28 @@ export type SshPairing = Message<"coc.v1.SshPairing"> & {
 
   /**
    * One-time Ed25519 private key (32-byte seed, base64). It may only forward
-   * to the CoC port and is removed once the phone registers its own key or
-   * the window closes.
+   * to pairing_port (which serves CreateDevice and nothing else) and is
+   * removed once the phone registers its own key or the window closes.
    *
    * @generated from field: string bootstrap_key = 5;
    */
   bootstrapKey: string;
 
   /**
-   * Port of coc serve on the host, reached as 127.0.0.1:<remote_port>.
+   * Port of coc serve on the host, reached as 127.0.0.1:<remote_port>. The
+   * phone's own key forwards here once paired.
    *
    * @generated from field: int32 remote_port = 6;
    */
   remotePort: number;
+
+  /**
+   * Loopback port the one-time key forwards to while pairing; it serves
+   * CreateDevice only. Unset (0) from older servers: pair through remote_port.
+   *
+   * @generated from field: int32 pairing_port = 7;
+   */
+  pairingPort: number;
 };
 
 /**
@@ -203,14 +212,17 @@ export const SshPairingSchema: GenMessage<SshPairing> = /*@__PURE__*/
  */
 export type TunnelPairing = Message<"coc.v1.TunnelPairing"> & {
   /**
-   * https://<code>-<port>.<cluster>.devtunnels.ms
+   * https://<code>-<port>.<cluster>.devtunnels.ms: the server's phone port,
+   * where every request but CreateDevice and RenewTunnelAccess carries
+   * "X-Coc-Device: <device id> <device secret>".
    *
    * @generated from field: string url = 1;
    */
   url: string;
 
   /**
-   * Send as "X-Tunnel-Authorization: tunnel <token>".
+   * Send as "X-Tunnel-Authorization: tunnel <token>". The relay accepts it
+   * only on the phone port.
    *
    * @generated from field: string token = 2;
    */
@@ -386,6 +398,14 @@ export type RenewTunnelAccessResponse = Message<"coc.v1.RenewTunnelAccessRespons
    * @generated from field: google.protobuf.Timestamp expires_at = 2;
    */
   expiresAt?: Timestamp | undefined;
+
+  /**
+   * Where the token works: the phone port's tunnel URL. A phone paired before
+   * the phone port existed moves its route here. Empty from older servers.
+   *
+   * @generated from field: string url = 3;
+   */
+  url: string;
 };
 
 /**

@@ -8,11 +8,14 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import type { AdminDataOps } from '../admin/admin-data-ops';
 import { readDataStats } from './admin-service';
 import {
-    API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods, TerminalSchema, VoiceSchema, type Terminal, type Voice,
+    API_VERSION, GetServerResponseSchema, runBatchReads, ServerSchema, ServerService, servedMethods, TerminalSchema, VoiceSchema, type Terminal, type Voice,
     type DistributionSchema, type ListTokenUsageResponseSchema, type ListTurnPerformanceResponseSchema, type TokenUsageSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/forge';
 import { InvalidGroupByError, type StatsOps } from '../admin/stats-ops';
+import { getServerLogger } from '../logging/server-logger';
+import { trackWork } from '../logging/event-loop-watchdog';
+import { SLOW_RPC_MS } from './rpc-handler';
 import { TerminalOpError, type TerminalOps } from '../terminal/terminal-ops';
 import type { TerminalSessionInfo } from '../terminal/types';
 import { VoiceOpError, type VoiceModelsResponse, type VoiceOps, type VoiceStatus } from '../voice/voice-ops';
@@ -135,10 +138,26 @@ export function serverTimeZone(): string {
  * client asks, so it includes services registered after this one. `more`
  * carries the methods built elsewhere (log and data, remote servers, devices).
  */
+/** Logs a batched read that took {@link SLOW_RPC_MS} or more, like a slow /rpc call. */
+function timeBatchRead(method: string): () => void {
+    const startTime = Date.now();
+    const endWork = trackWork(`BatchReads POST /rpc/${method}`);
+    return () => {
+        endWork();
+        const durationMs = Date.now() - startTime;
+        if (durationMs >= SLOW_RPC_MS) {
+            getServerLogger().warn({ method: 'POST', path: `/rpc/${method}`, batch: true, durationMs }, 'slow request');
+        }
+    };
+}
+
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps, more: Partial<ServiceImpl<typeof ServerService>> = {}): void {
     router.service(ServerService, {
         ...more,
         ...createDelegationMethods(deps.delegation),
+        async *batchReads(req, ctx) {
+            yield* runBatchReads(router, req.reads, { signal: ctx.signal, header: ctx.requestHeader, onRead: timeBatchRead });
+        },
         async getServer(req) {
             const wants = (path: string) => req.readMask?.paths.includes(path) ?? false;
             if (wants('data_stats') && !deps.admin) {throw new ConnectError('data stats are not available on this server', Code.Unimplemented);}

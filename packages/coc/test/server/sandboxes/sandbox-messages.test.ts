@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromBinary, toBinary } from '@bufbuild/protobuf';
-import { RunLocationKind, SandboxChatSchema, SandboxState, SandboxThreadSchema, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
-import { sandboxChatJson, sandboxChatMessage, sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
+import { RunLocationKind, SandboxChatSchema, SandboxSchema, SandboxState, SandboxThreadSchema, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
+import { sandboxChatJson, sandboxChatMessage, sandboxJson, sandboxMessage, sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 
 describe('sandbox thread messages', () => {
     it('carries the limit provider and retry time across a connected server, tolerating an older host', () => {
@@ -29,6 +29,25 @@ describe('sandbox thread messages', () => {
         expect(roundTrip(parked).keptBranches).toEqual(['coc/next']);
         expect(sandboxThreadMessage(parked).runLocation?.branch).toBe('coc/next');
         expect(roundTrip({ ...thread, branch: 'coc/old' }).keptBranches).toBeUndefined();
+    });
+
+    it('carries startup timings: a sandbox\'s steps, its first chat\'s queue time, a thread\'s milestones', () => {
+        const startup = { steps: [{ step: 'clone' as const, repo: 'app', ms: 4200 }, { step: 'setup' as const, repo: 'app', ms: 900, failed: true }], totalMs: 5300 };
+        const sandbox = {
+            id: 'sb1', title: 'Fix it', status: 'ready' as const, workspaceId: 'sandbox-sb1', rootPath: '/sb/sb1', branch: 'coc/fix', repos: [],
+            createdAt: '2026-12-13T10:00:00.000Z', updatedAt: '2026-12-13T10:00:05.000Z', chats: [],
+            firstChat: { state: 'started' as const, processId: 'p1', queuedAt: '2026-12-13T10:00:06.000Z' }, startup,
+        };
+        expect(sandboxJson(fromBinary(SandboxSchema, toBinary(SandboxSchema, sandboxMessage(sandbox))))).toMatchObject({
+            startup, firstChat: { queuedAt: '2026-12-13T10:00:06.000Z' },
+        });
+        const timed = { ...thread, startup, recordMs: 120, chatQueuedAt: '2026-12-13T10:00:06.000Z', chatStartedAt: '2026-12-13T10:00:07.000Z' };
+        expect(roundTrip(timed)).toMatchObject({ startup, recordMs: 120, chatQueuedAt: timed.chatQueuedAt, chatStartedAt: timed.chatStartedAt });
+        // Untimed (older) threads and sandboxes stay untimed.
+        expect(roundTrip(thread)).not.toHaveProperty('startup');
+        expect(roundTrip(thread)).not.toHaveProperty('recordMs');
+        const chat = { processId: 'p', status: 'running', startedAt: '2026-12-13T10:00:07.000Z' };
+        expect(sandboxChatJson(sandboxChatMessage(chat))).toEqual(chat);
     });
 
     it('says a thread\'s host is offline instead of leaving it unknown', () => {

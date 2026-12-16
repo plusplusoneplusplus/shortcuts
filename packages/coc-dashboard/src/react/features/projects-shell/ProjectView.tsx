@@ -58,7 +58,8 @@ import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
 import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
-import { RunLocationIcon, projectRunLocation, sandboxRunLocation } from './RunLocationIcon';
+import { RunLocationIcon, projectRunLocation, sandboxRunLocation, withStartup } from './RunLocationIcon';
+import { threadStartupTimes } from '../../shared/sandboxStartup';
 import type { ThreadHost } from './threadConnection';
 import { ThreadList, ThreadOutputsBar, type ThreadActions, type ThreadArtifact, type ThreadItem } from './ThreadList';
 import { useSeenMap } from './useSeenMap';
@@ -511,7 +512,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 ...(link.pullRequests.length ? { pullRequests: threadPullRequests(link) } : {}),
                 ...(artifacts.length ? { artifacts } : {}),
                 ...(link.resolvedAt ? { resolution: { resolved: true, at: isoTime(link.resolvedAt)! } } : {}),
-                location: sandboxRunLocation(project, link),
+                location: withStartup(sandboxRunLocation(project, link), threadStartupTimes(link)),
                 ...(host ? { host } : {}),
             }, link.chatId || undefined));
             items.push(...sandboxChildThreads(link, project).map(item => pausedItem(item, item.processId)));

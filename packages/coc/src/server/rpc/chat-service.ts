@@ -612,6 +612,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             chat.folderId = deps.chatUpdates?.folderOf(entry.workspaceId, entry.id) ?? '';
             return chat;
         },
+        toChats: entries => {
+            const groups = new Map<string, RepoGroupFile | undefined>();
+            const seenMaps = new Map<string, Record<string, string> | undefined>();
+            return entries.map(entry => {
+                if (!groups.has(entry.workspaceId)) {groups.set(entry.workspaceId, groupOf(entry.workspaceId));}
+                return toChat(entry, groups.get(entry.workspaceId), undefined, { at: seenMapOf(entry.workspaceId, seenMaps)?.[entry.id] });
+            });
+        },
         toMessage: (chatId, turn, process) => turnToMessage(chatId, turn, process.pendingAskUser ?? []),
     }) : undefined;
     function needFullReads() {

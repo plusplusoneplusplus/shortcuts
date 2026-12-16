@@ -92,6 +92,32 @@ describe('SandboxManager', () => {
         return manager.get(created.id)!;
     }
 
+    it('keeps each preparation step\'s time on the record: clone first, fetch after', async () => {
+        const first = await ready();
+        expect(first.startup?.steps.map(step => [step.step, step.repo])).toEqual([
+            ['slot', undefined], ['clone', 'app'], ['base', 'app'], ['worktree', 'app'], ['finish', undefined],
+        ]);
+        expect(first.startup?.steps.every(step => step.ms >= 0 && !step.failed)).toBe(true);
+        expect(first.startup?.totalMs).toBeGreaterThanOrEqual(0);
+        // The shared clone exists now: the next sandbox only fetches.
+        const second = await ready('Second');
+        expect(second.startup?.steps.map(step => step.step)).toEqual(['slot', 'fetch', 'base', 'worktree', 'finish']);
+    });
+
+    it('marks a failed setup command (sandbox still ready) and a failed last step (sandbox failed)', async () => {
+        const created = await manager.acquire({ repos: [{ url: URL_APP, setupCommand: 'exit 3' }], title: 'Setup fails' });
+        await manager.waitForPrepared(created.id);
+        const withSetup = manager.get(created.id)!;
+        expect(withSetup.status).toBe('ready');
+        expect(withSetup.startup?.steps.find(step => step.step === 'setup')).toMatchObject({ repo: 'app', failed: true });
+
+        failPrepare = true;
+        const failed = await ready('Fails');
+        expect(failed.status).toBe('failed');
+        expect(failed.startup?.steps.at(-1)).toMatchObject({ step: 'finish', failed: true });
+        expect(failed.startup?.totalMs).toBeGreaterThanOrEqual(0);
+    });
+
     it('makes a worktree from the shared clone and runs onPrepared before ready', async () => {
         const sandbox = await ready();
         expect(sandbox.status).toBe('ready');

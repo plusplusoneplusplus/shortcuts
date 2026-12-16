@@ -16,3 +16,11 @@ describe('ORCHESTRATOR_GUIDANCE: project instructions vs task queues', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('Give each thread only its own item in its brief');
     });
 });
+
+describe('ORCHESTRATOR_GUIDANCE: thread mode', () => {
+    it('starts threads in autopilot and keeps ask for explicit read-only requests', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Threads start in autopilot');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('pass `mode: "ask"` only when the user asks for a read-only thread');
+        expect(ORCHESTRATOR_GUIDANCE).not.toContain('ask for analysis');
+    });
+});

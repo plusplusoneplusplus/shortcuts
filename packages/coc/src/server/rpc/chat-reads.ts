@@ -24,6 +24,12 @@ export interface ChatReadRpcDeps {
     reads: ChatReadOps;
     /** A Chat for an index entry, as ChatService lists it. */
     toChat: (entry: ProcessIndexEntry, process?: AIProcess) => Chat;
+    /**
+     * Chats for a page of index entries, reading each workspace's read state and
+     * group once for the whole page (toChat reads them per chat). Folder ids are
+     * left to the caller. Falls back to toChat per entry when omitted.
+     */
+    toChats?: (entries: ProcessIndexEntry[]) => Chat[];
     /** The index entry a process would have. */
     entryOf: (process: AIProcess) => ProcessIndexEntry;
     /** A turn as a light message (parts), as ChatService sends it. */
@@ -144,8 +150,10 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
             limit, offset,
         };
         const page = await connect(() => reads.summaries(filter));
-        const chats = page.summaries.map(entry => {
-            const chat = deps.toChat(entry as ProcessIndexEntry);
+        const entries = page.summaries as ProcessIndexEntry[];
+        const base = deps.toChats ? deps.toChats(entries) : entries.map(entry => deps.toChat(entry));
+        const chats = entries.map((entry, i) => {
+            const chat = base[i];
             chat.detail = chatDetailToProto(entry as unknown as Record<string, unknown>);
             nameProjectChat(chat);
             chat.folderId = typeof entry.folderId === 'string' ? entry.folderId : '';
