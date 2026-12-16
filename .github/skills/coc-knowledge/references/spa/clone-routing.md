@@ -20,6 +20,10 @@ and streams responses with cancellation. It runs inside phone authorization,
 which also checks the inner path and refuses remote pairing/device admin.
 CORS and SSH bind addresses stay unchanged.
 
+`ChatService.ListMessages` applies its optional raw `workspace_id` to compact and
+full history pages; an explicit mismatch is not found. Omitted scope keeps the
+chat-id lookup for clients that do not have a workspace.
+
 A remote workspace id is a plain `ws-v2-...` id with no `remote:` marker on the wire, so a
 mis-routed call looks perfectly valid to the local server and simply misses:
 
