@@ -13,7 +13,7 @@ import { parseThreadResultPayload, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PRE
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import {
-    createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, threadBatchReceipt, threadParentKey, threadRunReceipt, threadRunSummary,
+    buildThreadResult, createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, threadBatchReceipt, threadParentKey, threadRunReceipt, threadRunSummary,
     type ThreadResultBatching,
 } from '../../../src/server/sandboxes/thread-run-reports';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
@@ -105,6 +105,21 @@ function run(overrides: Partial<ThreadRunReport> = {}): ThreadRunReport {
 }
 
 describe('thread run reports', () => {
+    it('qualifies report artifacts with the trusted source, preserving already-owned links', () => {
+        const qualified = 'artifact://existing?server=other&workspace=sandbox-other&chat=thread-other';
+        const result = buildThreadResult(run({ summary: `Recovery: [report](artifact://recovery). canvas://query\n${qualified}` }));
+        const artifact = 'artifact://recovery?server=remote-identity&workspace=sandbox-sb1&chat=queue_thread';
+        expect(result.summary).toContain(`[report](${artifact})`);
+        expect(result.summary).toContain('canvas://query?server=remote-identity&workspace=sandbox-sb1&chat=queue_thread');
+        expect(result.summary).toContain(qualified);
+        expect(result.links).toContain(artifact);
+        expect(result.links.some(link => link.includes(PROJECT) && link.startsWith('artifact://'))).toBe(false);
+    });
+
+    it('does not invent an owner when the source identity is unknown', () => {
+        expect(buildThreadResult(run({ serverIdentity: undefined, summary: 'artifact://recovery' })).summary).toBe('artifact://recovery');
+    });
+
     let directory: string;
     let store: SqliteProcessStore;
     let queue: TaskQueueManager;

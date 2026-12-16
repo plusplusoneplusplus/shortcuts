@@ -18,6 +18,8 @@ import { useConversationSearchHighlight } from './hooks/useConversationSearchHig
 import { PendingTaskInfoPanel } from '../../queue/PendingTaskInfoPanel';
 import { cn } from '../../ui/cn';
 import { KustoEmbedGroupProvider } from '../../shared/KustoEmbedGroup';
+import { ReportedCanvasOwnersContext, reportedCanvasOwners } from '../../shared/reportedCanvasOwners';
+import { scanTurnsForArtifacts } from '../../utils/conversationScan';
 import { QueuedFollowUps } from './QueuedBubble';
 import { BackgroundTasksIndicator } from './BackgroundTasksIndicator';
 import { AskUserInline } from './AskUserInline';
@@ -359,6 +361,7 @@ export function ConversationArea({
 }: ConversationAreaProps) {
     const [showArchived, setShowArchived] = useState(false);
     const turnsInOrder = useMemo(() => [...turns].sort(compareConversationTurns), [turns]);
+    const recordOwners = useMemo(() => reportedCanvasOwners(turnsInOrder, scanTurnsForArtifacts(turnsInOrder).map(ref => ref.artifactId)), [turnsInOrder]);
     // The AI's progress checklist (update_checklist): the latest list, shown once after the turns.
     const checklist = useMemo(() => latestChecklist(turnsInOrder), [turnsInOrder]);
     const unreadTurnIndex = useUnreadDivider(taskId ? `${sourceBaseUrl ?? ''}|${taskId}` : undefined, turnsInOrder, !loading);
@@ -424,6 +427,7 @@ export function ConversationArea({
 
     return (
         <ChatUnreadTurnProvider value={unreadTurnIndex}>
+        <ReportedCanvasOwnersContext.Provider value={recordOwners}>
         {/* overflow-clip, not overflow-x-hidden: hiding one axis turns the other
             into `auto`, which made this wrapper a second scroller around the chat. */}
         <div
@@ -807,6 +811,7 @@ export function ConversationArea({
                 </div>
             )}
         </div>
+        </ReportedCanvasOwnersContext.Provider>
         </ChatUnreadTurnProvider>
     );
 }

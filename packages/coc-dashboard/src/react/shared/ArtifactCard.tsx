@@ -101,7 +101,7 @@ function useOpenArtifactsPage(workspaceId: string | undefined): ((artifactId: st
 /** The artifact a markdown link names: an `artifact://<id>` link in this chat's workspace, or `/api/raw?root=artifact&id=<workspace>&name=<id>` on any host. */
 function artifactOfHref(href: string, chatWorkspaceId: string): { workspaceId: string; artifactId: string } | null {
     const link = parseCanvasLink(href);
-    if (link) return link.artifact ? { workspaceId: chatWorkspaceId, artifactId: link.canvasId } : null;
+    if (link) return link.artifact && !link.owner ? { workspaceId: chatWorkspaceId, artifactId: link.canvasId } : null;
     let url: URL;
     try { url = new URL(href, window.location.href); } catch { return null; }
     const params = url.searchParams;

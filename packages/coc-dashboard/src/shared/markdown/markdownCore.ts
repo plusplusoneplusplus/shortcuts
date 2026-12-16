@@ -242,7 +242,7 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
                 }
                 if (flavor.canvasEmbeds && /^(canvas|artifact):\/\//i.test(url)) {
                     const parsed = parseCanvasLink(url);
-                    if (parsed) return `<div class="md-canvas-embed" data-canvas-id="${escapeAttr(parsed.canvasId)}"></div>`;
+                    if (parsed) return `<div class="md-canvas-embed" data-canvas-id="${escapeAttr(parsed.canvasId)}"${parsed.owner ? ` data-canvas-reference="${escapeAttr(url)}"` : ''}></div>`;
                 }
                 if (/^https?:\/\/|^mailto:/i.test(url)) {
                     const target = /^https?:/i.test(url) || !flavor.safeUrls ? ' target="_blank" rel="noopener noreferrer"' : '';
@@ -283,13 +283,14 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
             level: 'inline',
             start: (source: string) => source.search(/(canvas|artifact):\/\//i),
             tokenizer(source: string) {
-                const match = source.match(/^(?:canvas|artifact):\/\/([a-z0-9][a-z0-9-]{0,127})(?=$|[\s<>"'`*\[\](),.!?;:])/i);
+                const match = source.match(/^(?:canvas|artifact):\/\/[a-z0-9][a-z0-9-]{0,127}(?:\?[a-z0-9%_=&-]+)?(?=$|[\s<>"'`*\[\](),.!?;:])/i);
                 if (!match) return undefined;
                 const parsed = parseCanvasLink(match[0]);
-                return parsed ? { type: 'canvasEmbed', raw: match[0], canvasId: parsed.canvasId } : undefined;
+                return parsed ? { type: 'canvasEmbed', raw: match[0], canvasId: parsed.canvasId, reference: parsed.owner ? match[0] : undefined } : undefined;
             },
             renderer(token) {
-                return `<div class="md-canvas-embed" data-canvas-id="${escapeAttr((token as unknown as { canvasId: string }).canvasId)}"></div>`;
+                const embed = token as unknown as { canvasId: string; reference?: string };
+                return `<div class="md-canvas-embed" data-canvas-id="${escapeAttr(embed.canvasId)}"${embed.reference ? ` data-canvas-reference="${escapeAttr(embed.reference)}"` : ''}></div>`;
             },
         }] });
     }

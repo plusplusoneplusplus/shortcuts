@@ -140,7 +140,7 @@ export function RichEditorCore({
         const canvasLink = parseCanvasLink(href);
         if (canvasLink) {
             if (ownerWorkspaceId) {
-                openCanvasLink({ canvasId: canvasLink.canvasId, artifact: canvasLink.artifact, ownerWorkspaceId, host });
+                openCanvasLink({ ...canvasLink, ownerWorkspaceId, host });
             }
             return true;
         }

@@ -14,6 +14,7 @@ export * from './ralph';
 export * from './ask-user-textarea';
 export * from './chat-folder-validation';
 export * from './chat-reference';
+export * from './canvas-reference';
 export * from './chat-style-prompts';
 export * from './cron-utils';
 export * from './repo-events';
