@@ -750,6 +750,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 }, { state: 'failed', reason: 'Never delivered; nothing to return.' });
             },
         },
+        getOrchestratorThreadAutoCompactTokens: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.chat?.orchestratorThreadAutoCompactTokens ?? DEFAULT_CONFIG.chat.orchestratorThreadAutoCompactTokens,
         projectThreadModel: projectId => readRepoGroup(dataDir, projectId)?.models?.threads,
         projectRunOn: projectId => readRepoGroup(dataDir, projectId)?.runOn?.serverId,
         projectInstructions: {
@@ -1372,6 +1373,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                     workspaceId: sandbox.workspaceId,
                     mode: request.mode === 'ask' ? 'ask' : 'autopilot',
                     content: request.content,
+                    autoCompact: request.autoCompact,
                     priority: 'normal',
                     title: sandbox.title,
                     ...(request.provider ? { provider: request.provider as ChatProvider } : {}),

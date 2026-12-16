@@ -802,6 +802,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 afterEffortTier,
                 ...(afterCustomModelEffort ? { afterCustomModelEffort } : {}),
                 mode: normalizedPayloadMode,
+                ...(isChatPayload(task.payload) && task.payload.context?.autoCompact
+                    ? { autoCompact: task.payload.context.autoCompact } : {}),
                 ...(isChatPayload(task.payload) && task.payload.context?.browserMode === true ? { browserMode: true } : {}),
                 ...(isChatPayload(task.payload) && task.payload.context?.orchestrator === true && normalizedPayloadMode === 'ask'
                     ? { orchestrator: true } : {}),

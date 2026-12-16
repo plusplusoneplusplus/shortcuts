@@ -204,12 +204,13 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
                 project: z.string().optional(),
                 instructions: z.string().optional(),
             }).optional().describe('Sandbox start for another CoC server: the server and project that asked.'),
+            autoCompact: z.object({ enabled: z.boolean(), thresholdTokens: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).optional().describe('Initial per-thread auto-compaction settings.'),
             attachments: z.array(z.record(z.string(), z.unknown())).optional().describe('Sandbox start: task attachments for uploads the content names.'),
             ...chatTuning,
         },
         annotations: { readOnlyHint: false, destructiveHint: false },
     }, args => run(async () => {
-        const newOnly = ['workspaceId', 'project', 'server', 'repos', 'title', 'requestId', 'origin', 'attachments'] as const;
+        const newOnly = ['workspaceId', 'project', 'server', 'repos', 'title', 'requestId', 'origin', 'attachments', 'autoCompact'] as const;
         if (args.thread !== undefined) {
             const extra = newOnly.filter(key => args[key] !== undefined);
             if (extra.length > 0) {throw new Error(`${extra.join(', ')} only apply to a new thread; omit thread.`);}
@@ -229,6 +230,7 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         if (places !== 1) {throw new Error('A new thread needs exactly one place: workspaceId, project, or repos.');}
         if (args.server !== undefined && args.project === undefined) {throw new Error('server applies with project only.');}
         const firstChat = {
+            ...(args.autoCompact ? { autoCompact: args.autoCompact } : {}),
             content: args.content, mode: args.mode ?? 'autopilot',
             ...(args.provider ? { provider: args.provider } : {}),
             ...(args.model ? { model: args.model } : {}),
