@@ -456,7 +456,8 @@ describe('repo sandbox host', () => {
         });
         sdk.mockSendMessage.mockImplementation(async options => {
             expect(options.workingDirectory).toBe(expected);
-            expect(git(options.workingDirectory!, 'rev-parse', '--show-toplevel')).toBe(expected);
+            const gitRoot = fs.realpathSync.native(git(options.workingDirectory!, 'rev-parse', '--show-toplevel'));
+            expect(path.relative(fs.realpathSync.native(expected), gitRoot)).toBe('');
             expect(git(options.workingDirectory!, 'branch', '--show-current')).toBe(sandbox.branch);
             expect(fs.readFileSync(path.join(options.workingDirectory!, 'saved.txt'), 'utf8')).toBe('preserved');
             expect(options.sessionId).toBe(continuation === 'resume' || continuation === 'restart' ? 'original-session' : undefined);
@@ -482,7 +483,8 @@ describe('repo sandbox host', () => {
                         : { restartedFrom: 'moved-chat' }),
                 },
             };
-            expect((await queued.execute(task)).success).toBe(true);
+            const result = await queued.execute(task);
+            expect(result.success, result.error?.message).toBe(true);
             expect(task.payload).toMatchObject({ workingDirectory: expected, folderPath: continuation === 'retry' ? tmp : expected });
             if (continuation === 'retry') {
                 expect(await store.getProcess('queue_retry-turn')).toMatchObject({ workingDirectory: expected, status: 'completed' });
@@ -495,6 +497,7 @@ describe('repo sandbox host', () => {
         }
         expect(sdk.mockSendMessage).toHaveBeenCalledOnce();
         const current = await store.getProcess('moved-chat');
+        expect(current?.error).toBeUndefined();
         expect(current).toMatchObject({ id: 'moved-chat', workingDirectory: expected, status: 'completed',
             metadata: { workspaceId: sandbox.workspaceId } });
         expect(current?.conversationTurns?.[0]).toMatchObject(history[0]);
