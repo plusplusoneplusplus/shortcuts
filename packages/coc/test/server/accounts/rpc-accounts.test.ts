@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import * as fs from 'fs';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
@@ -18,6 +18,7 @@ describe('SettingService accounts RPCs', () => {
     let dataDir: string;
     let server: http.Server;
     let client: ReturnType<typeof createCocClient<typeof SettingService>>;
+    let inspect: MockInstance;
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-accounts-rpc-'));
@@ -28,6 +29,7 @@ describe('SettingService accounts RPCs', () => {
             listGhAccounts: async () => [{ host: 'github.com', login: 'me' }],
             readGhToken: async () => 'gho_cli',
         });
+        inspect = vi.spyOn(accounts, 'inspectGitHubToken');
         const handle = createRpcHandler(router => registerSettingService(router, {
             dataDir, accounts, runtimeConfig: { getSnapshot: () => ({ config: {}, sources: {}, revision: 0 }), updateConfig: async () => ({}), defaults: {} } as never,
         }));
@@ -117,6 +119,21 @@ describe('SettingService accounts RPCs', () => {
     it('does not offer the old token when none is stored', async () => {
         expect(await client.listAccounts({})).toMatchObject({ legacyGithubToken: false });
         expect(await code(client.createAccount({ source: { case: 'githubLegacyImport', value: {} } }))).toBe(Code.FailedPrecondition);
+    });
+
+    it('checks a connected account by id on request only, and never returns the token', async () => {
+        const { account } = await client.createAccount({ source: { case: 'githubToken', value: { token: 'ghp_secret', host: '' } } });
+        inspect.mockClear();
+        await client.listAccounts({});
+        await client.listAccounts({ verify: false });
+        expect(inspect).not.toHaveBeenCalled();
+
+        const res = await client.createAccount({ source: { case: 'githubTokenCheck', value: { id: account!.id } } });
+        expect(inspect).toHaveBeenCalledTimes(1);
+        expect(res.account?.login).toBe('me');
+        expect(res.access?.tokenKind).toBe('classic');
+        expect(JSON.stringify(res, (_k, v) => typeof v === 'bigint' ? String(v) : v)).not.toContain('ghp_secret');
+        expect(await code(client.createAccount({ source: { case: 'githubTokenCheck', value: { id: 'github:github.com:nobody' } } }))).toBe(Code.NotFound);
     });
 
     it('requires a source', async () => {

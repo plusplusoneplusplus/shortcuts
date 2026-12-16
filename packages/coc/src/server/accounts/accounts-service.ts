@@ -238,6 +238,12 @@ export class AccountsService {
         return inspectGitHubToken({ token, host: account.host, scopes: account.scopes ?? [], repos, fetch: this.fetch });
     }
 
+    /** A connected GitHub account and its stored token (missing: `undefined`); `undefined` when `id` is no GitHub account. */
+    async githubAccountToken(id: string): Promise<{ account: ConnectedAccount; token: string | undefined } | undefined> {
+        const account = (await this.store.read()).accounts.find(a => a.id === id && a.provider === 'github');
+        return account && { account, token: await this.store.secret(account.id) };
+    }
+
     // -- GitHub ------------------------------------------------------------------
 
     /** Add a pasted token: checks it with GitHub first. */

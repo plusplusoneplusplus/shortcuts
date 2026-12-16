@@ -127,6 +127,12 @@ export function createAccountRpcs(
                         throw error;
                     }
                 }
+                case 'githubTokenCheck': {
+                    const found = await service().githubAccountToken(source.value.id);
+                    if (!found) {throw new ConnectError('Unknown account', Code.NotFound);}
+                    if (!found.token) {throw new ConnectError('This account has no token; sign in again', Code.FailedPrecondition);}
+                    return { account: toAccount(found.account), access: await accessOf(found.token, found.account) };
+                }
                 case 'azureCli': {
                     const upn = trimmed(source.value.upn);
                     const tenant = trimmed(source.value.tenant);

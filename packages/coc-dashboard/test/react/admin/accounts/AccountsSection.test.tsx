@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -114,6 +114,37 @@ describe('AccountsSection', () => {
         expect(screen.getByTestId('github-token-access-repos').textContent).toContain('acme/lib: can push');
         expect(panel.textContent).toContain('This token cannot push to acme/app.');
         expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('checks a connected account on click only and shows what its token can do', async () => {
+        let answer: (value: unknown) => void = () => undefined;
+        route({
+            ListAccounts: () => state(),
+            'CreateAccount:githubTokenCheck': () => new Promise(resolve => { answer = resolve; }),
+        });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        await screen.findByTestId('account-row-me');
+        expect(requested('CreateAccount:githubTokenCheck')).toEqual([]);
+        const button = within(screen.getByTestId('account-row-me')).getByTestId('account-check-access');
+        fireEvent.click(button);
+        await waitFor(() => expect(button.textContent).toBe('Checking…'));
+        expect(requested('CreateAccount:githubTokenCheck')).toEqual([{ githubTokenCheck: { id: me.id } }]);
+        await act(async () => { answer({ account: me, access: { tokenKind: 'classic', scopes: ['public_repo'], warnings: ['This classic token has no `repo` scope.'] } }); });
+        expect((await screen.findByTestId('github-token-access')).textContent).toContain('(me)');
+        expect(screen.getByTestId('github-token-access-warning').textContent).toContain('no `repo` scope');
+        expect(button.textContent).toBe('Check access');
+    });
+
+    it('shows the usual error line when the check fails', async () => {
+        route({
+            ListAccounts: () => state(),
+            'CreateAccount:githubTokenCheck': () => { throw new Error('boom'); },
+        });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        await screen.findByTestId('account-row-me');
+        await act(async () => { fireEvent.click(within(screen.getByTestId('account-row-me')).getByTestId('account-check-access')); });
+        await waitFor(() => expect(onError).toHaveBeenCalled());
+        expect(screen.queryByTestId('github-token-access')).toBeNull();
     });
 
     it('offers the old token as a click-import and shows its scopes', async () => {

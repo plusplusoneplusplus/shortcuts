@@ -166,6 +166,10 @@ message CreateAccountRequest {
   message AzureCliSignIn {}
   message GitHubCliImport {}
   message GitHubLegacyImport {}
+  message GitHubTokenCheck {
+    // A connected GitHub account.
+    string id = 1;
+  }
   oneof source {
     GitHubToken github_token = 1;
     // An account the Azure CLI already holds.
@@ -178,18 +182,20 @@ message CreateAccountRequest {
     GitHubCliImport github_cli_import = 5;
     // Turns the old providers.json GitHub token into an account.
     GitHubLegacyImport github_legacy_import = 6;
+    // Checks what a connected account's token can do. Creates nothing.
+    GitHubTokenCheck github_token_check = 7;
   }
 }
 
 message CreateAccountResponse {
-  // github_token, github_legacy_import, azure_cli.
+  // github_token, github_legacy_import, github_token_check, azure_cli.
   Account account = 1;
   // github_sign_in, azure_cli_sign_in.
   AccountSignIn sign_in = 2;
   // github_cli_import.
   repeated Account imported = 3;
   repeated AccountImportFailure failed = 4;
-  // github_token, github_legacy_import.
+  // github_token, github_legacy_import, github_token_check.
   AccountAccess access = 5;
 }
 

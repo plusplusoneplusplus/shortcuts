@@ -77,6 +77,11 @@ export function createMockAccounts(): { rpcs: MockAccountRpcs; keys: MockSetting
                         account: github('octocat', source.value.host || 'github.com', AccountSource.PAT),
                         access: create(AccountAccessSchema, { tokenKind: 'classic', scopes: ['repo', 'workflow'] }),
                     };
+                case 'githubTokenCheck': {
+                    const account = accounts.find(a => a.id === source.value.id && a.provider === AccountProvider.GITHUB);
+                    if (!account) {throw new ConnectError('Unknown account', Code.NotFound);}
+                    return { account, access: create(AccountAccessSchema, { tokenKind: 'classic', scopes: ['repo', 'workflow'] }) };
+                }
                 case 'githubLegacyImport':
                     throw new ConnectError('There is no old GitHub token to import', Code.FailedPrecondition);
                 case 'azureCli':
