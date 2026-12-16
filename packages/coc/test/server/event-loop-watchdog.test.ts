@@ -1,6 +1,10 @@
 import { EventEmitter } from 'events';
+import * as fs from 'fs';
+import * as os from 'os';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startEventLoopWatchdog, trackRequest, trackWork, type EventLoopStall } from '../../src/server/logging/event-loop-watchdog';
+import { installRequestPhases, takeTickOps } from '../../src/server/logging/request-phases';
+import { BackgroundScheduler } from '../../src/server/schedule/background-scheduler';
 
 function busyWait(ms: number): void {
     const end = Date.now() + ms;
@@ -38,6 +42,49 @@ describe('event loop watchdog', () => {
         expect(byName['POST /rpc/coc.v1.ChatService/GetChat'].ms).toBeGreaterThanOrEqual(190);
         expect(byName['POST /rpc/coc.v1.ChatService/ListChats']).toMatchObject({ finished: false });
         waiting.emit('close');
+    });
+
+    it('lists the sync fs calls made during a stall with no request running', async () => {
+        installRequestPhases();
+        const stalls: EventLoopStall[] = [];
+        stop = startEventLoopWatchdog({ intervalMs: 20, stallMs: 100, onStall: s => stalls.push(s) });
+        await sleep(30);
+
+        const dir = os.tmpdir();
+        const end = Date.now() + 200;
+        let reads = 0;
+        while (Date.now() < end) { fs.readdirSync(dir); reads++; }
+        await sleep(40);
+
+        expect(stalls).toHaveLength(1);
+        expect(stalls[0].suspects).toEqual([]);
+        const op = stalls[0].blockingOps?.find(o => o.startsWith('fs:readdirSync '));
+        expect(op).toBeDefined();
+        expect(op).toContain(`x${reads}`);
+    });
+
+    it('names a running background job as a suspect', async () => {
+        const stalls: EventLoopStall[] = [];
+        stop = startEventLoopWatchdog({ intervalMs: 20, stallMs: 100, onStall: s => stalls.push(s) });
+        await sleep(30);
+        const scheduler = new BackgroundScheduler();
+        let finish!: () => void;
+        scheduler.register({ id: 'test:busy', when: { after: 0 }, run: async () => {
+            busyWait(150);
+            await new Promise<void>(resolve => { finish = resolve; });
+        } });
+        await sleep(60);
+        expect(stalls).toHaveLength(1);
+        expect(stalls[0].suspects.map(s => s.request)).toContain('job test:busy');
+        finish();
+        await scheduler.shutdown();
+    });
+
+    it('starts each tick with no blocking ops', () => {
+        installRequestPhases();
+        fs.existsSync(os.tmpdir());
+        expect(takeTickOps().some(o => o.startsWith('fs:existsSync '))).toBe(true);
+        expect(takeTickOps()).toEqual([]);
     });
 
     it('stays quiet without a stall and leaves out requests that finished earlier', async () => {
