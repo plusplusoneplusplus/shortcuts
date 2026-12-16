@@ -311,6 +311,11 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   even with a suspected shared cause or subsystem; conversation adjacency, repo, machine
   and speculative ownership/routing do not justify reuse. Related threads share findings
   without merging scopes. Explicit requests for a separate thread take precedence.
+  A returned sandbox `threadId` resolves through the invoking project's stored links
+  to the host chat and exact local workspace or remote clone key. Explicit workspace
+  assertions must match that owner (`local` is a server selector, not a workspace ID).
+  Setup without a chat ID, unknown links and owner mismatches reject with
+  `dispatchState: not-started`; they never create a replacement thread or fall back locally.
 - `attachments: ["img_…"]` sends images the user attached to the invoking chat with a new
   thread or a follow-up, local or remote, as real image attachments (ids, resolution and
   delivery: [server-architecture.md](server-architecture.md#temporary-chat-image-lifetime)).

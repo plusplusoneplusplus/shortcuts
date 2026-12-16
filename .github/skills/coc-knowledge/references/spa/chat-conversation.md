@@ -62,6 +62,13 @@ and `ConversationArea` lands on the "New" divider instead when it sits above the
 
 ### ConversationTurnBubble
 
+Cross-chat messages render through `relayMessages` and `RelayRow`. Sandbox creation
+results keep their project-scoped `threadId` separately from the eventual host chat ID;
+`RelayThreadHost` opens that link through the project's sandbox route while preparing
+and after startup. Incoming relay turns retain their persisted `images` data URLs and
+render `ImageGallery` with its shared lightbox, opening image-bearing messages by default.
+Images come from the receiving chat's owner-scoped history, never sender-local paths.
+
 Pin, archive and edit mutations resolve the exact requested turn through an
 index-addressed bounded read, independently of the latest loaded page.
 Fork-at-message validation scans bounded pages backwards to find the last

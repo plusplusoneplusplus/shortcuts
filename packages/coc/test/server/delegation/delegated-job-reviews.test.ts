@@ -331,8 +331,8 @@ describe('delegated success/failure review scheduling', () => {
         await store.appendConversationTurn(parentId, turnIndex => ({ role: 'assistant', content: 'Job failed; suggest examining logs',
             timestamp: new Date(), turnIndex }));
         queue.markStarted(id); queue.markCompleted(id, 'Reviewed');
-        await flush();
-        expect(queueMessagingResult).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed', body: 'Job failed; suggest examining logs' }));
+        await vi.waitFor(() => expect(queueMessagingResult).toHaveBeenCalledWith(
+            expect.objectContaining({ status: 'failed', body: 'Job failed; suggest examining logs' })));
     });
 
     it('fails return delivery when the parent is removed after review admission', async () => {

@@ -29,7 +29,7 @@ function makeTools(opts: { workspaceId?: string; runtime?: SendToConversationRun
         store, workspaceId, enqueueChat, sendMessage: deliver, parentProcessId: PARENT,
         runtime: { serverIdentity: 'local-installation', isAutoProviderRoutingAvailable: () => true, ...opts.runtime },
     });
-    return { ...tools, enqueueChat, deliver };
+    return { ...tools, enqueueChat, deliver, store };
 }
 
 const thread = { id: 'rc1', projectId: 'group-p', serverId: 'devbox', sandboxId: 'sb', workspaceId: 'sandbox-sb', title: 'Fix it', state: 'preparing', createdAt: '', updatedAt: '' };
@@ -94,6 +94,68 @@ describe('send_message', () => {
             projectId: 'group-p', parentProcessId: PARENT, content: 'Fix the bug', mode: 'autopilot', title: 'Fix it',
             serverId: 'devbox', repos: [{ url: 'https://github.com/acme/app', baseRef: 'release' }],
         }));
+        expect(enqueueChat).not.toHaveBeenCalled();
+    });
+
+    it('continues a newly created local sandbox by its returned threadId once its chat starts', async () => {
+        const start = vi.fn().mockResolvedValue({ ...thread, serverId: 'local' });
+        const list = vi.fn().mockResolvedValue([{ ...thread, serverId: 'local' }]);
+        const { sendMessage, deliver, enqueueChat, store } = makeTools({
+            workspaceId: 'group-p', runtime: { projectThreads: { start, list } },
+        });
+        const created = await sendMessage.handler!({ content: 'Fix it', server: 'local' }, invocation);
+        expect(created).toMatchObject({ threadId: 'rc1' });
+        expect(await sendMessage.handler!({ thread: 'rc1', content: 'Also this' }, invocation))
+            .toMatchObject({ error: expect.stringContaining('has not started'), dispatchState: 'not-started' });
+        expect(deliver).not.toHaveBeenCalled();
+        list.mockResolvedValue([{ ...thread, serverId: 'local', state: 'started', processId: 'queue_sandbox' }]);
+        expect(await sendMessage.handler!({ thread: 'rc1', content: 'Also this' }, invocation))
+            .toMatchObject({ error: expect.stringContaining('requested workspace'), dispatchState: 'not-started' });
+        expect(deliver).not.toHaveBeenCalled();
+        vi.mocked(store.getProcess).mockImplementation(async id => ({
+            id, metadata: { workspaceId: id === PARENT ? 'group-p' : 'sandbox-sb', provider: 'copilot' },
+        }) as never);
+        expect(await sendMessage.handler!({ thread: 'rc1', content: 'Also this' }, invocation))
+            .toMatchObject({ thread: 'queue_sandbox', turnIndex: 3, openLink: '#chat-references/local-installation/sandbox-sb/queue_sandbox' });
+        expect(list).toHaveBeenLastCalledWith('group-p');
+        expect(deliver).toHaveBeenCalledTimes(1);
+        expect(deliver).toHaveBeenCalledWith(expect.objectContaining({ processId: 'queue_sandbox', content: 'Also this', deliveryMode: 'steer' }));
+        expect(enqueueChat).not.toHaveBeenCalled();
+        expect(start).toHaveBeenCalledTimes(1);
+    });
+
+    it('resolves a returned remote sandbox threadId to its exact owner and forwards images', async () => {
+        const postRemoteChat = vi.fn().mockResolvedValue({ processId: 'queue_remote', serverIdentity: 'remote-owner', turnIndex: 2, delivery: 'steered' });
+        const list = vi.fn().mockResolvedValue([{ ...thread, state: 'started', processId: 'queue_remote' }]);
+        const { sendMessage, deliver } = makeTools({ workspaceId: 'group-p', runtime: {
+            projectThreads: { start: vi.fn(), list },
+            workspaceDirectory: { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), postRemoteChat },
+        } });
+        expect(await sendMessage.handler!({ thread: 'rc1', content: 'See this', attachments: [PNG_ID] }, invocation))
+            .toMatchObject({ thread: 'queue_remote', openLink: '#chat-references/remote-owner/sandbox-sb/queue_remote', delivery: 'steered' });
+        expect(postRemoteChat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            serverId: 'devbox', workspaceId: 'sandbox-sb', processId: 'queue_remote', deliveryMode: 'steer',
+            attachments: [expect.objectContaining({ dataUrl: PNG })],
+        }));
+        expect(deliver).not.toHaveBeenCalled();
+    });
+
+    it('never sends a canonical thread to a mismatched workspace, another project, or a fallback owner', async () => {
+        const list = vi.fn().mockResolvedValue([{ ...thread, state: 'started', processId: 'queue_remote' }]);
+        const { sendMessage, deliver, enqueueChat } = makeTools({ workspaceId: 'group-p',
+            runtime: { projectThreads: { start: vi.fn(), list } } });
+        expect(await sendMessage.handler!({ thread: 'rc1', workspaceId: 'local', content: 'x' }, invocation))
+            .toMatchObject({ error: expect.stringContaining('does not match'), dispatchState: 'not-started' });
+        list.mockResolvedValue([{ ...thread, projectId: 'group-other', processId: 'queue_other' }]);
+        expect(await sendMessage.handler!({ thread: 'rc1', content: 'x' }, invocation))
+            .toMatchObject({ error: expect.stringContaining('does not belong'), dispatchState: 'not-started' });
+        list.mockResolvedValue([]);
+        expect(await sendMessage.handler!({ thread: 'rc1', content: 'x' }, invocation))
+            .toMatchObject({ dispatchState: 'not-started' });
+        list.mockRejectedValue(new Error('Host unavailable'));
+        expect(await sendMessage.handler!({ thread: 'rc1', content: 'x' }, invocation))
+            .toMatchObject({ error: expect.stringContaining('Host unavailable'), dispatchState: 'not-started' });
+        expect(deliver).not.toHaveBeenCalled();
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 

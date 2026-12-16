@@ -27,7 +27,7 @@ export const SEND_MESSAGE_TOOL_NAME = 'send_message';
 export const CANCEL_THREAD_TOOL_NAME = 'cancel_thread';
 
 export interface SendMessageArgs extends Omit<SendToConversationArgs, 'action' | 'processId' | 'deliveryMode'> {
-    /** Thread to continue (a chat id, or `remote:<serverId>:<id>` with its remote `workspaceId`). Omit to start a new thread. */
+    /** Chat id, or the sandbox threadId returned to this project. Omit to start a new thread. */
     thread?: string;
 }
 
@@ -66,7 +66,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
             type: 'object',
             properties: {
                 project: { type: 'string', description: 'Another project to message (its project chat): id from list_projects, name, or name@server. Takes only content.' },
-                thread: { type: 'string', description: 'Thread to continue: exact chat id (queue_<taskId> included); remote follow-ups also need the remote workspaceId. Omit to start a new thread.' },
+                thread: { type: 'string', description: 'Thread to continue: exact chat id (queue_<taskId> included), or a returned sandbox threadId from its owning project (resolves its owner once started). Remote chat ids also need the remote workspaceId. Omit to start a new thread.' },
                 content: { type: 'string', description: 'The message, or the Ralph goal. Concise Markdown: Task, Context, Deliverable, Constraints. Ask for reports as Outcome, Findings, Evidence, Gaps.' },
                 repos: {
                     type: 'array',
