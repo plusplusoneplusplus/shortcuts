@@ -151,8 +151,10 @@ describe('Connect RPC: PullRequestService', () => {
             ],
         }]]);
         await expect(client().submitReview({ repoId: 'ws1', number: 3 })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await expect(client().submitReview({ repoId: 'ws1', number: 3, event: ReviewEvent.REQUEST_CHANGES })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        expect(actionCalls).toHaveLength(1);
+        // No body: an Azure DevOps "wait for author" vote; GitHub's adapter refuses it itself.
+        await client().submitReview({ repoId: 'ws1', number: 3, event: ReviewEvent.REQUEST_CHANGES });
+        expect(actionCalls[1]).toEqual(['submitReview', 'ws1', '3', { event: 'request-changes', body: '', comments: [] }]);
+        expect(actionCalls).toHaveLength(2);
     });
 
     it('creates, replies to and resolves review threads', async () => {
@@ -179,6 +181,28 @@ describe('Connect RPC: PullRequestService', () => {
         const states = (await client().listReviewThreads({ repoId: 'ws1', number: 3 })).threads.map(t => [t.status, t.resolved]);
         expect(states).toEqual([['by-design', true], ['pending', false]]);
         await expect(client().replyToReviewThread({ repoId: 'ws1', number: 3, threadId: '41', body: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('flags the reviewer who is the server account by id (Azure DevOps) or login (GitHub)', async () => {
+        actions.viewer = async (...args: unknown[]) => { actionCalls.push(['viewer', ...args]); return answers.viewer as never; };
+        answers.reviewers = { reviewers: [
+            { identity: { id: 'AAA-guid', displayName: 'Me' }, vote: 'waiting-for-author' },
+            { identity: { id: 'bbb', displayName: 'Other', login: 'other' }, vote: 'approved' },
+        ] };
+        answers.viewer = { id: 'aaa-GUID' };
+        let res = await client().listReviewers({ repoId: 'ws1', number: 3 });
+        expect(res.reviewers.map(r => [r.person?.name, r.isViewer])).toEqual([['Me', true], ['Other', false]]);
+        answers.viewer = { login: 'Other' };
+        res = await client().listReviewers({ repoId: 'ws1', number: 3 });
+        expect(res.reviewers.map(r => r.isViewer)).toEqual([false, true]);
+        answers.viewer = undefined;
+        res = await client().listReviewers({ repoId: 'ws1', number: 3 });
+        expect(res.reviewers.map(r => r.isViewer)).toEqual([false, false]);
+        answers.get = pr(3, { reviewers: [{ identity: { id: 'aaa-guid', displayName: 'Me' }, vote: 'approved' }] });
+        answers.viewer = { id: 'AAA-GUID' };
+        const detail = await client().getPullRequest({ repoId: 'ws1', number: 3 });
+        expect(detail.pullRequest?.reviewers.map(r => r.isViewer)).toEqual([true]);
+        expect(actionCalls).toContainEqual(['viewer', 'ws1', '3']);
     });
 
     it('marks a reviewer required or optional', async () => {

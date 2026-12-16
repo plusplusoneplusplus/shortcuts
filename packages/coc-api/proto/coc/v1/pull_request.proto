@@ -113,6 +113,9 @@ message Reviewer {
   Person person = 1;
   ReviewVote vote = 2;
   bool required = 3;
+  // The account the server uses for this repo, so the app can show its own
+  // vote. False when the server can't tell.
+  bool is_viewer = 4;
 }
 
 enum Mergeability {
@@ -523,7 +526,8 @@ message SubmitReviewRequest {
   string repo_id = 1;
   int32 number = 2;
   ReviewEvent event = 3;
-  // Markdown. Required for REQUEST_CHANGES, and for COMMENT without comments.
+  // Markdown. Required for COMMENT without comments, and for REQUEST_CHANGES on
+  // GitHub (FailedPrecondition there); optional on Azure DevOps (vote -5 alone).
   string body = 4;
   repeated PendingReviewComment comments = 5;
 }

@@ -321,6 +321,7 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         getPullRequest(req) {
             const pullRequest = clone(PullRequestSchema, one(req.repoId, req.number).pullRequest);
             pullRequest.viewerIsAuthor = pullRequest.author?.login === MOCK_ME.login;
+            for (const r of pullRequest.reviewers) {r.isViewer = r.person?.id === MOCK_ME.id;}
             return { pullRequest };
         },
         listPullRequestCommits(req) {
@@ -331,7 +332,9 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             return { checks, state: combined(checks) };
         },
         listReviewers(req) {
-            return { reviewers: one(req.repoId, req.number).pullRequest.reviewers };
+            const reviewers = one(req.repoId, req.number).pullRequest.reviewers;
+            for (const r of reviewers) {r.isViewer = r.person?.id === MOCK_ME.id;}
+            return { reviewers };
         },
         listReviewThreads(req) {
             const ms = (t: ReviewThread) => (t.createdAt ? Number(t.createdAt.seconds) * 1000 + t.createdAt.nanos / 1e6 : 0);
@@ -371,7 +374,7 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
                 : req.event === ReviewEvent.RESET_VOTE ? ReviewVote.NONE : undefined;
             if (vote !== undefined) {
                 const reviewers = found.pullRequest.reviewers.filter(r => r.person?.id !== MOCK_ME.id);
-                reviewers.push({ $typeName: 'coc.v1.Reviewer', person: person(), vote, required: false });
+                reviewers.push({ $typeName: 'coc.v1.Reviewer', person: person(), vote, required: false, isViewer: true });
                 found.pullRequest.reviewers = reviewers;
             }
             const reviewId = `review-${++seq}`;

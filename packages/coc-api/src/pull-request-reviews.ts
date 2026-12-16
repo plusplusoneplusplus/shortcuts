@@ -44,11 +44,15 @@ export function validateReviewCommentPosition(p: ReviewCommentPosition, name = '
  * The checks the mock and the real server share for the review-writing RPCs,
  * so both answer InvalidArgument the same way.
  */
-export function validateSubmitReview(req: SubmitReviewRequest): void {
+export function validateSubmitReview(req: SubmitReviewRequest, options: { requestChangesNeedsBody?: boolean } = {}): void {
     need(req.repoId, 'repo_id');
     needNumber(req.number);
     if (req.event === ReviewEvent.UNSPECIFIED) {throw invalid('event is required');}
-    if (req.event === ReviewEvent.REQUEST_CHANGES && !req.body.trim()) {throw invalid('body is required to request changes');}
+    // GitHub refuses REQUEST_CHANGES without a body; an Azure DevOps "wait for
+    // author" vote needs none, so the real server leaves this to the provider.
+    if ((options.requestChangesNeedsBody ?? true) && req.event === ReviewEvent.REQUEST_CHANGES && !req.body.trim()) {
+        throw invalid('body is required to request changes');
+    }
     if (req.event === ReviewEvent.COMMENT && !req.body.trim() && req.comments.length === 0) {
         throw invalid('a comment review needs a body or comments');
     }
