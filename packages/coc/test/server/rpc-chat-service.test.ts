@@ -77,6 +77,17 @@ describe('turnToMessage', () => {
         expect(message.role).toBe(Role.USER);
     });
 
+    it('never projects sensitive input as an ordinary question form', () => {
+        const message = turnToMessage('p1', turn(1, 'assistant', ''), [{
+            batchId: 'b', questionId: 'secret', question: 'Import cookies', type: 'sensitive-input',
+            sink: 'browser.cookies', sinkArgs: { domain: 'example.com' }, turnIndex: 1, index: 0, batchSize: 1,
+        }]);
+        expect(message.parts[0].kind.value).toMatchObject({
+            id: 'secret', text: 'Import cookies\n\nOpen this question in the desktop app.', options: [], allowText: false,
+        });
+        expect(message.parts[0].kind.value).not.toHaveProperty('sinkArgs');
+    });
+
     it('drops the server-injected style, mode and skills blocks from a user turn', () => {
         const stored = '<chat-style>\nSelected style: Direct.\nBe brief.\n</chat-style>\n<coc-chat-mode>ask</coc-chat-mode>\nFix the bug';
         expect(turnToMessage('p1', turn(0, 'user', stored)).parts.map(p => p.kind.value)).toEqual(['Fix the bug']);
@@ -1151,6 +1162,45 @@ describe('Connect RPC: ChatService', () => {
         entries.splice(entries.findIndex(e => e.id === 'g2'), 1);
         await reading;
         expect(events).toEqual(['heartbeat:', 'chat:g1:Trip plan', 'chat:g2:Failing', 'synced:', 'chat:g2:Renamed', 'removedChatId:g2']);
+    });
+
+    it('replays pending questions without a saved assistant message and clears them after a native answer', async () => {
+        const process = processes.get('t1')!;
+        process.pendingAskUser = [{
+            batchId: 'native', questionId: 'pick', question: 'Choose one', type: 'select',
+            options: [{ label: 'Option A', value: 'a' }], turnIndex: 21, index: 0, batchSize: 2,
+        }, {
+            batchId: 'native', questionId: 'many', question: 'Choose several', type: 'multi-select',
+            options: [{ label: 'X', value: 'x' }, { label: 'Y', value: 'y' }], turnIndex: 21, index: 1, batchSize: 2,
+        }];
+        turns.set('t1', [turn(20, 'user', 'Ask me')]);
+        const pending: string[][] = [];
+        for await (const response of watchOne(baseUrl, { case: 'chat', value: { chatId: 't1' } })) {
+            if (response.event.case !== 'chat') {continue;}
+            pending.push(response.event.value.pendingQuestions.map(q => q.id));
+            if (pending.length === 1) {
+                // Reopen while a normal follow-up is waiting, before the assistant is persisted.
+                turns.get('t1')!.push(turn(22, 'user', 'One more detail'));
+                for await (const reopened of watchOne(baseUrl, { case: 'chat', value: { chatId: 't1' } })) {
+                    if (reopened.event.case !== 'chat') {continue;}
+                    expect(reopened.event.value.pendingQuestions.map(q => q.id)).toEqual(['pick', 'many']);
+                    break;
+                }
+                await chats().answerQuestion({ chatId: 't1', answers: [
+                    { questionId: 'pick', options: ['Option A'] }, { questionId: 'many', options: ['X', 'Y'] },
+                ] });
+                expect(turnCalls).toEqual([['answer', 't1', 'native', [
+                    { questionId: 'pick', answer: 'a' }, { questionId: 'many', answer: ['x', 'y'] },
+                ]]]);
+                process.pendingAskUser = undefined;
+            } else {
+                expect(response.event.value.pendingQuestions).toEqual([]);
+                break;
+            }
+        }
+        expect(pending).toEqual([['pick', 'many'], []]);
+        await expect(chats().answerQuestion({ chatId: 't1', questionId: 'pick', answer: 'Option A' }))
+            .rejects.toMatchObject({ code: Code.FailedPrecondition });
     });
 
     it('a chat subscription sends the chat, then new messages whole and streamed text as part updates', async () => {

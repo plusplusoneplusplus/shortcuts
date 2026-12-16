@@ -539,7 +539,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 onNestedToolEvent: this.buildNestedToolEventHandler(processId),
                 workingDirectory,
                 askUser: this.buildAskUserWiring(processId, {
-                    computeTurnIndex: () => process.conversationTurns?.length ?? 0,
+                    computeTurnIndex: () => runningAssistantTurnIndex,
                     isInteractive: () => turnSource === undefined || isMessagingJobOrigin(process.metadata?.messagingOrigin),
                     questionRelayRequestId: () => interactiveTurn ? options?.relayRequestId : undefined,
                 }),

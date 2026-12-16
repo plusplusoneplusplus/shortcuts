@@ -1431,14 +1431,14 @@ describe('FollowUpExecutor', () => {
         expect(bundleArgs.askUser.deps.isInteractive()).toBe(false);
     });
 
-    it('emits follow-up ask_user questions with the next assistant turn index', async () => {
+    it.each([0, 20])('emits follow-up ask_user questions with the next assistant turn index (offset=%s)', async offset => {
         const proc = makeProcess({
             id: 'proc-ask-user-event',
             metadata: { type: 'chat', workspaceId: 'ws-ask', mode: 'ask' },
             conversationTurns: [
-                { role: 'user', content: 'Hello', timestamp: new Date(), turnIndex: 0, timeline: [] },
-                { role: 'assistant', content: 'Hi there', timestamp: new Date(), turnIndex: 1, timeline: [] },
-                { role: 'user', content: 'follow up', timestamp: new Date(), turnIndex: 2, timeline: [] },
+                { role: 'user', content: 'Hello', timestamp: new Date(), turnIndex: offset, timeline: [] },
+                { role: 'assistant', content: 'Hi there', timestamp: new Date(), turnIndex: offset + 1, timeline: [] },
+                { role: 'user', content: 'follow up', timestamp: new Date(), turnIndex: offset + 2, timeline: [] },
             ],
         });
         await store.addProcess(proc);
@@ -1449,7 +1449,7 @@ describe('FollowUpExecutor', () => {
         await executor.executeFollowUp('proc-ask-user-event', 'ask for approval');
 
         const askUser = mockBuildChatToolBundle.mock.calls[0][0].askUser;
-        expect(askUser.deps.computeTurnIndex()).toBe(3);
+        expect(askUser.deps.computeTurnIndex()).toBe(offset + 3);
 
         const questionPayload = {
             batchId: 'batch-1',
