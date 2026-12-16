@@ -303,9 +303,12 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   too. A steer into a provider that cannot steer (OpenCode, ACP) is buffered as a pending
   message; an idle target starts a turn. Results carry `delivery: steered | queued`, and
   the capability emits the same SSE delivery events as `POST /message`. `repos`/`server`
-  with `thread` are errors. Orchestrator guidance (`ORCHESTRATOR_GUIDANCE`) tells it to reuse
-  the open thread that owns a topic, and to send a quick related second message to the
-  thread the first one started, instead of starting a duplicate.
+  with `thread` are errors. Orchestrator guidance (`ORCHESTRATOR_GUIDANCE`) limits reuse
+  to the same bug/task or a direct clarification, correction or follow-up, judged by
+  outcome, reproduction and acceptance criteria. Distinct symptoms get separate threads
+  even with a suspected shared cause or subsystem; conversation adjacency, repo, machine
+  and speculative ownership/routing do not justify reuse. Related threads share findings
+  without merging scopes. Explicit requests for a separate thread take precedence.
 - `attachments: ["img_…"]` sends images the user attached to the invoking chat with a new
   thread or a follow-up, local or remote, as real image attachments (ids, resolution and
   delivery: [server-architecture.md](server-architecture.md#temporary-chat-image-lifetime)).
