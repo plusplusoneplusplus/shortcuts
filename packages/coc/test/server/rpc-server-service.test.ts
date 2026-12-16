@@ -69,15 +69,16 @@ describe('Connect RPC: ServerService', () => {
         await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
         const client = createCocClient(ServerService, createCocTransport({ baseUrl: `http://127.0.0.1:${(server!.address() as AddressInfo).port}` }));
         const { server: info } = await client.getServer({});
-        expect(info?.features).toEqual({ serversEnabled: true, prewarmDebounceMs: 300 });
+        expect(info?.features).toEqual({ serversEnabled: true, prewarmDebounceMs: 300, batchReadsGzip: true });
         expect(info?.configRevision).toBe(7n);
         expect(info?.bindAddress).toBe('0.0.0.0');
     });
 
-    it('leaves features unset without a runtime config', async () => {
+    it('lists only server capabilities as features without a runtime config', async () => {
         const { baseUrl } = await start();
         const { server: info } = await createCocClient(ServerService, createCocTransport({ baseUrl })).getServer({});
-        expect(info?.features).toBeUndefined();
+        // batchReadsGzip: CORS allows Connect-Accept-Encoding, so other origins may ask for gzip.
+        expect(info?.features).toEqual({ batchReadsGzip: true });
         expect(info?.bindAddress).toBe('');
     });
 

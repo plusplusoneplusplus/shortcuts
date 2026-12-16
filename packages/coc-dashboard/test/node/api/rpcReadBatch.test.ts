@@ -159,4 +159,42 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
         expect(projectList.repos.length).toBeGreaterThan(0);
         expect(methods.slice(1).sort()).toEqual(['coc.v1.ChatService/ListChats', 'coc.v1.ProjectService/ListRepos']);
     });
+
+    it('asks another origin for gzip once its GetServer says its CORS allows it', async () => {
+        const g = globalThis as { location?: unknown };
+        const had = 'location' in g;
+        const saved = g.location;
+        g.location = { href: 'http://127.0.0.1:1/', origin: 'http://127.0.0.1:1' };
+        try {
+            let accept: string | null = null;
+            let batches = 0;
+            const fetchFor = (advertise: boolean) => async (url: string, init?: RequestInit) => {
+                if (url.endsWith('/BatchReads')) {batches++; accept = new Headers(init?.headers).get('connect-accept-encoding');}
+                const res = await globalThis.fetch(url, init);
+                if (!url.endsWith('/GetServer')) {return res;}
+                const body = await res.json() as { server: Record<string, unknown> };
+                if (advertise) {body.server.features = { ...(body.server.features as object ?? {}), batchReadsGzip: true };}
+                return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+            };
+            const readAll = async (fetch: ReturnType<typeof fetchFor>) => {
+                await createRpcClient(ServerService, target(fetch)).getServer({});
+                await new Promise(resolve => setTimeout(resolve, 10));
+                const chats = createRpcClient(ChatService, target(fetch));
+                const projects = createRpcClient(ProjectService, target(fetch));
+                return Promise.all([chats.listChats({ pageSize: 100, includeDetail: true }), projects.listRepos({})]);
+            };
+
+            // An older server (no feature): batched, but no gzip header.
+            await readAll(fetchFor(false));
+            expect(batches).toBe(1);
+            expect(accept).toBeNull();
+
+            // A server that says its CORS allows the header (separate fetch: no shared reads).
+            const [listed] = await readAll(fetchFor(true));
+            expect(accept).toBe('gzip');
+            expect(listed.chats.length).toBeGreaterThan(0);
+        } finally {
+            if (had) {g.location = saved;} else {delete g.location;}
+        }
+    });
 });
