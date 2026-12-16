@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import * as fs from 'fs';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
@@ -18,16 +18,20 @@ describe('SettingService accounts RPCs', () => {
     let dataDir: string;
     let server: http.Server;
     let client: ReturnType<typeof createCocClient<typeof SettingService>>;
+    let inspect: MockInstance;
+    let githubReply: () => Promise<unknown>;
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-accounts-rpc-'));
         const accounts = new AccountsService(dataDir, {
-            fetch: async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ login: 'me' }) }),
+            fetch: (async () => githubReply()) as never,
             runAz: async () => JSON.stringify([{ id: 's', tenantId: 't', isDefault: true, user: { name: 'a@b.test', type: 'user' } }]),
             clientId: () => undefined,
             listGhAccounts: async () => [{ host: 'github.com', login: 'me' }],
             readGhToken: async () => 'gho_cli',
         });
+        githubReply = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ login: 'me' }) });
+        inspect = vi.spyOn(accounts, 'inspectGitHubToken');
         const handle = createRpcHandler(router => registerSettingService(router, {
             dataDir, accounts, runtimeConfig: { getSnapshot: () => ({ config: {}, sources: {}, revision: 0 }), updateConfig: async () => ({}), defaults: {} } as never,
         }));
@@ -117,6 +121,44 @@ describe('SettingService accounts RPCs', () => {
     it('does not offer the old token when none is stored', async () => {
         expect(await client.listAccounts({})).toMatchObject({ legacyGithubToken: false });
         expect(await code(client.createAccount({ source: { case: 'githubLegacyImport', value: {} } }))).toBe(Code.FailedPrecondition);
+    });
+
+    describe('CheckAccountAccess', () => {
+        const ok = (scopes: string) => ({ ok: true, status: 200, headers: { get: () => scopes }, json: async () => ({ login: 'me' }) });
+        const add = async () => (await client.createAccount({ source: { case: 'githubToken', value: { token: 'ghp_secret', host: '' } } })).account!;
+
+        it('asks GitHub on request only, reads the scopes now, saves nothing and never returns the token', async () => {
+            const account = await add();
+            const before = fs.readFileSync(path.join(dataDir, 'accounts.json'), 'utf8');
+            inspect.mockClear();
+            await client.listAccounts({});
+            await client.listAccounts({ verify: false });
+            expect(inspect).not.toHaveBeenCalled();
+
+            githubReply = async () => ok('public_repo');
+            const res = await client.checkAccountAccess({ id: account.id });
+            expect(res.access).toMatchObject({ tokenKind: 'classic', scopes: ['public_repo'] });
+            expect(res.access?.warnings.join(' ')).toContain('repo');
+            expect(JSON.stringify(res, (_k, v) => typeof v === 'bigint' ? String(v) : v)).not.toContain('ghp_secret');
+            expect(fs.readFileSync(path.join(dataDir, 'accounts.json'), 'utf8')).toBe(before);
+            expect(await code(client.checkAccountAccess({ id: 'github:github.com:nobody' }))).toBe(Code.NotFound);
+        });
+
+        it('says plainly that GitHub refuses the token (401)', async () => {
+            const account = await add();
+            githubReply = async () => ({ ok: false, status: 401, headers: { get: () => null }, json: async () => ({}) });
+            const error = await client.checkAccountAccess({ id: account.id }).catch(e => ConnectError.from(e));
+            expect(error).toMatchObject({ code: Code.FailedPrecondition, rawMessage: 'GitHub no longer accepts this token. Add a new one.' });
+        });
+
+        it('says GitHub could not be reached on a network failure, not that the token is bad', async () => {
+            const account = await add();
+            githubReply = async () => { throw new TypeError('fetch failed'); };
+            const error = await client.checkAccountAccess({ id: account.id }).catch(e => ConnectError.from(e));
+            expect(error).toMatchObject({ code: Code.Unavailable });
+            expect(error.rawMessage).toContain('GitHub could not be reached');
+            expect(error.rawMessage).not.toContain('token');
+        });
     });
 
     it('requires a source', async () => {

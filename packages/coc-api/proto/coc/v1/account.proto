@@ -193,6 +193,16 @@ message CreateAccountResponse {
   AccountAccess access = 5;
 }
 
+message CheckAccountAccessRequest {
+  // A connected GitHub account.
+  string id = 1;
+}
+
+message CheckAccountAccessResponse {
+  // From GitHub now, not from what was saved when the account was added.
+  AccountAccess access = 1;
+}
+
 message GetAccountSignInRequest {
   string id = 1;
 }

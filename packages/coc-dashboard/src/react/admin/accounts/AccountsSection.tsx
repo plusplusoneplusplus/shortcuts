@@ -39,6 +39,8 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
     const api = useMemo(() => accountsApi(server.client), [server.client]);
     const [state, setState] = useState<AccountsState | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [access, setAccess] = useState<{ login: string; access: TokenAccessView } | null>(null);
+    const [checking, setChecking] = useState<string | null>(null);
 
     const refresh = useCallback(async () => {
         try {
@@ -69,8 +71,21 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
         return <p className="ar-teams-error" role="alert" data-testid="accounts-load-error">{loadError}</p>;
     }
 
+    const checkAccess = async (account: ConnectedAccountView) => {
+        setChecking(account.id);
+        try {
+            const result = await api.checkGitHubAccount(account.id);
+            setAccess(result ? { login: account.login, access: result } : null);
+        } catch (err) {
+            onError(getSpaCocClientErrorMessage(err, 'Could not check this token'));
+        } finally {
+            setChecking(null);
+        }
+    };
+
     const accountRows = (accounts: ConnectedAccountView[]) => accounts.map(account => (
-        <AccountRow key={account.id} account={account}
+        <AccountRow key={account.id} account={account} checking={checking === account.id}
+            onCheck={account.provider === 'github' ? () => checkAccess(account) : undefined}
             onDefault={() => run(() => api.setDefault(account.id), `${account.login} is now the default for ${account.host}`)}
             onRemove={() => run(() => api.remove(account.id), `Removed ${account.login}`)} />
     ));
@@ -80,20 +95,21 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
             <SettingsCard title="GitHub accounts"
                 description="Clones, pushes and pull requests use the account picked for each repo: its project's or repo's choice, an owner rule, or the default."
                 data-testid="accounts-github-card">
-                {github.length === 0 && <p className="ar-hint" data-testid="accounts-github-empty">No GitHub accounts yet.</p>}
+                {github.length === 0 && <p className="ar-hint ar-card-pad" data-testid="accounts-github-empty">No GitHub accounts yet.</p>}
                 {github.map(g => (
                     <div key={g.host} data-testid={`accounts-host-${g.host}`}>
-                        {github.length > 1 && <p className="ar-hint" style={{ marginTop: 8 }}>{g.host}</p>}
+                        {github.length > 1 && <p className="ar-hint ar-card-pad" style={{ marginTop: 8 }}>{g.host}</p>}
                         {accountRows(g.accounts)}
                     </div>
                 ))}
-                <GitHubAdd api={api} signInAvailable={state?.githubSignIn ?? false} legacyToken={state?.legacyGithubToken ?? false} onAdded={refresh} onError={onError} onSuccess={onSuccess} />
+                {access && <TokenAccessPanel login={access.login} access={access.access} onClose={() => setAccess(null)} />}
+                <GitHubAdd api={api} onAccess={(login, result) => setAccess(result ? { login, access: result } : null)} signInAvailable={state?.githubSignIn ?? false} legacyToken={state?.legacyGithubToken ?? false} onAdded={refresh} onError={onError} onSuccess={onSuccess} />
             </SettingsCard>
 
             <SettingsCard title="Azure DevOps accounts"
                 description="Uses the Azure CLI's own sign-in. CoC remembers which account to use and asks az for its token; it stores no Azure DevOps tokens."
                 data-testid="accounts-ado-card">
-                {ado.length === 0 && <p className="ar-hint" data-testid="accounts-ado-empty">No Azure DevOps accounts yet.</p>}
+                {ado.length === 0 && <p className="ar-hint ar-card-pad" data-testid="accounts-ado-empty">No Azure DevOps accounts yet.</p>}
                 {ado.map(g => <div key={g.host}>{accountRows(g.accounts)}</div>)}
                 <AzureAdd api={api} connected={state?.accounts ?? []} onAdded={refresh} onError={onError} onSuccess={onSuccess} />
             </SettingsCard>
@@ -106,7 +122,9 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
     );
 }
 
-function AccountRow({ account, onDefault, onRemove }: { account: ConnectedAccountView; onDefault: () => void; onRemove: () => void }) {
+function AccountRow({ account, checking, onCheck, onDefault, onRemove }: {
+    account: ConnectedAccountView; checking: boolean; onCheck?: () => void; onDefault: () => void; onRemove: () => void;
+}) {
     const [confirm, setConfirm] = useState(false);
     return (
         <div className="ar-row" data-testid={`account-row-${account.login}`}>
@@ -126,6 +144,7 @@ function AccountRow({ account, onDefault, onRemove }: { account: ConnectedAccoun
             </div>
             <div className="ar-control" style={{ gap: 6 }}>
                 {account.needsSignIn && <span className="ar-badge ar-badge-warning" data-testid="account-needs-sign-in">Needs sign-in</span>}
+                {onCheck && <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={checking} onClick={onCheck} data-testid="account-check-access">{checking ? 'Checking…' : 'Check access'}</button>}
                 {account.isDefault
                     ? <span className="ar-badge ar-badge-accent" data-testid="account-default">Default</span>
                     : <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={onDefault} data-testid="account-make-default">Make default</button>}
@@ -190,8 +209,9 @@ function DeviceCodePanel({ api, session, onDone, onCancel }: {
     );
 }
 
-function GitHubAdd({ api, signInAvailable, legacyToken, onAdded, onError, onSuccess }: {
+function GitHubAdd({ api, onAccess, signInAvailable, legacyToken, onAdded, onError, onSuccess }: {
     api: ReturnType<typeof accountsApi>;
+    onAccess: (login: string, access: TokenAccessView | undefined) => void;
     signInAvailable: boolean;
     legacyToken: boolean;
     onAdded: () => Promise<void>;
@@ -203,7 +223,6 @@ function GitHubAdd({ api, signInAvailable, legacyToken, onAdded, onError, onSucc
     const [token, setToken] = useState('');
     const [host, setHost] = useState('');
     const [busy, setBusy] = useState(false);
-    const [access, setAccess] = useState<{ login: string; access: TokenAccessView } | null>(null);
 
     const signIn = async () => {
         setBusy(true);
@@ -220,7 +239,7 @@ function GitHubAdd({ api, signInAvailable, legacyToken, onAdded, onError, onSucc
         try {
             const { account, access: result } = await api.addGitHubTokenChecked(token.trim(), host.trim() || undefined);
             setToken(''); setHost(''); setTokenOpen(false);
-            setAccess(result ? { login: account.login, access: result } : null);
+            onAccess(account.login, result);
             await onAdded();
             onSuccess(`Added ${account.login}`);
         } catch (err) {
@@ -234,7 +253,7 @@ function GitHubAdd({ api, signInAvailable, legacyToken, onAdded, onError, onSucc
         setBusy(true);
         try {
             const { account, access: result } = await api.importLegacyGitHubToken();
-            setAccess(result ? { login: account.login, access: result } : null);
+            onAccess(account.login, result);
             await onAdded();
             onSuccess(`Imported the old GitHub token as ${account.login}`);
         } catch (err) {
@@ -277,7 +296,6 @@ function GitHubAdd({ api, signInAvailable, legacyToken, onAdded, onError, onSucc
                     </div>
                 </div>
             )}
-            {access && <TokenAccessPanel login={access.login} access={access.access} onClose={() => setAccess(null)} />}
             {session && (
                 <DeviceCodePanel api={api} session={session} onCancel={() => setSession(null)}
                     onDone={async next => {
@@ -304,7 +322,7 @@ function GitHubAdd({ api, signInAvailable, legacyToken, onAdded, onError, onSucc
                     </div>
                 </div>
             )}
-            <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="ar-card-pad" style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                 <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={!signInAvailable || busy || !!session}
                     onClick={signIn} data-testid="github-sign-in">Sign in with GitHub</button>
                 {!tokenOpen && <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setTokenOpen(true)} data-testid="github-add-token">Add a token</button>}
@@ -392,7 +410,7 @@ function AzureAdd({ api, connected, onAdded, onError, onSuccess }: {
             )}
             {cli && (
                 <div data-testid="azure-cli-accounts">
-                    {cli.length === 0 && <p className="ar-hint">The Azure CLI has no signed-in accounts.</p>}
+                    {cli.length === 0 && <p className="ar-hint ar-card-pad">The Azure CLI has no signed-in accounts.</p>}
                     {cli.map(a => (
                         <div key={`${a.upn}|${a.tenant}`} className="ar-row" data-testid={`azure-cli-account-${a.upn}`}>
                             <div className="ar-label-block">
@@ -409,7 +427,7 @@ function AzureAdd({ api, connected, onAdded, onError, onSuccess }: {
                 </div>
             )}
             {cliError && <p className="ar-teams-error" role="alert" data-testid="azure-cli-error">{cliError}</p>}
-            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+            <div className="ar-card-pad" style={{ display: 'flex', gap: 8, marginTop: 10 }}>
                 <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" onClick={loadCli} data-testid="azure-cli-list">
                     {cli ? 'Refresh Azure CLI accounts' : 'Connect from Azure CLI'}
                 </button>

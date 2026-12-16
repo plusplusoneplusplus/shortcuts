@@ -62,6 +62,10 @@ service SettingService {
   // update_mask "is_default" (with account.is_default true) makes the
   // account its host's default.
   rpc UpdateAccount(UpdateAccountRequest) returns (UpdateAccountResponse);
+  // Asks GitHub what a connected account's token can do now; changes nothing.
+  // GitHub refusing the token is FailedPrecondition, GitHub not answering is
+  // Unavailable. The token never leaves the server.
+  rpc CheckAccountAccess(CheckAccountAccessRequest) returns (CheckAccountAccessResponse);
   // Removes the account and its token.
   rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
   // A device-code sign-in started by CreateAccount.

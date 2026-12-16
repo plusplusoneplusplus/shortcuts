@@ -132,6 +132,8 @@ export function accountsApi(client: Pick<CocClient, 'options'>) {
         addGitHubToken: (token: string, host?: string) => account({ case: 'githubToken', value: { token, host: host ?? '' } }),
         /** Same as `addGitHubToken`, with what the token can do. */
         addGitHubTokenChecked: (token: string, host?: string) => withAccess({ case: 'githubToken', value: { token, host: host ?? '' } }),
+        /** What a connected account's token can do; the server reads the token by id. */
+        checkGitHubAccount: async (id: string) => toAccess((await rpc.checkAccountAccess({ id })).access),
         /** Turns the old providers.json token into an account, on a click. */
         importLegacyGitHubToken: () => withAccess({ case: 'githubLegacyImport', value: {} }),
         importGitHubCli: async () => {

@@ -1,7 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountsSection } from '../../../../src/react/admin/accounts/AccountsSection';
-import { rpcFetch } from '../../../helpers/rpc-fetch';
+import { rpcError, rpcFetch } from '../../../helpers/rpc-fetch';
 
 /** SettingService's account calls, answered by the handlers a test routes (keyed `Method` or `CreateAccount:<source>`). */
 const mocks = vi.hoisted(() => ({
@@ -9,7 +11,7 @@ const mocks = vi.hoisted(() => ({
     requests: [] as Array<{ method: string; body: any }>,
 }));
 const fetch = rpcFetch(Object.fromEntries(
-    ['ListAccounts', 'CreateAccount', 'GetAccountSignIn', 'DeleteAccountSignIn', 'UpdateAccount', 'DeleteAccount', 'UpdateSettings'].map(method => [
+    ['ListAccounts', 'CreateAccount', 'CheckAccountAccess', 'GetAccountSignIn', 'DeleteAccountSignIn', 'UpdateAccount', 'DeleteAccount', 'UpdateSettings'].map(method => [
         `SettingService/${method}`,
         (body: any) => {
             const key = method === 'CreateAccount' ? `CreateAccount:${Object.keys(body)[0]}` : method === 'ListAccounts' && body.azureCli ? 'ListAccounts:azureCli' : method;
@@ -114,6 +116,37 @@ describe('AccountsSection', () => {
         expect(onError).not.toHaveBeenCalled();
     });
 
+    it('checks a connected account on click only and shows what its token can do', async () => {
+        let answer: (value: unknown) => void = () => undefined;
+        route({
+            ListAccounts: () => state(),
+            CheckAccountAccess: () => new Promise(resolve => { answer = resolve; }),
+        });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        await screen.findByTestId('account-row-me');
+        expect(requested('CheckAccountAccess')).toEqual([]);
+        const button = within(screen.getByTestId('account-row-me')).getByTestId('account-check-access');
+        fireEvent.click(button);
+        await waitFor(() => expect(button.textContent).toBe('Checking…'));
+        expect(requested('CheckAccountAccess')).toEqual([{ id: me.id }]);
+        await act(async () => { answer({ access: { tokenKind: 'classic', scopes: ['public_repo'], warnings: ['This classic token has no `repo` scope.'] } }); });
+        expect((await screen.findByTestId('github-token-access')).textContent).toContain('(me)');
+        expect(screen.getByTestId('github-token-access-warning').textContent).toContain('no `repo` scope');
+        expect(button.textContent).toBe('Check access');
+    });
+
+    it('shows the usual error line when the check fails', async () => {
+        route({
+            ListAccounts: () => state(),
+            CheckAccountAccess: () => { throw rpcError('failed_precondition', 'GitHub no longer accepts this token. Add a new one.'); },
+        });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        await screen.findByTestId('account-row-me');
+        await act(async () => { fireEvent.click(within(screen.getByTestId('account-row-me')).getByTestId('account-check-access')); });
+        await waitFor(() => expect(onError).toHaveBeenCalledWith('GitHub no longer accepts this token. Add a new one.'));
+        expect(screen.queryByTestId('github-token-access')).toBeNull();
+    });
+
     it('offers the old token as a click-import and shows its scopes', async () => {
         let imported = false;
         route({
@@ -177,6 +210,19 @@ describe('AccountsSection', () => {
         await act(async () => { fireEvent.click(screen.getByTestId('azure-cli-account-add')); });
         await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('Connected a@contoso.test'));
         expect(requested('CreateAccount:azureCli')).toEqual([{ azureCli: { upn: 'a@contoso.test', tenant: 't' } }]);
+    });
+
+    it('pads the button rows and hints like the rows of the card, on every width', async () => {
+        route({ ListAccounts: () => state({ accounts: [], githubSignIn: false }) });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        await screen.findByTestId('github-sign-in-unavailable');
+        for (const element of [
+            screen.getByTestId('accounts-github-empty'), screen.getByTestId('accounts-ado-empty'),
+            screen.getByTestId('github-sign-in').parentElement!, screen.getByTestId('azure-cli-list').parentElement!,
+        ]) {expect(element.classList).toContain('ar-card-pad');}
+        const css = readFileSync(resolve(__dirname, '../../../../src/react/admin/admin-redesign.css'), 'utf-8');
+        expect(css).toMatch(/\.ar-card-pad \{\s*padding-left: 20px;\s*padding-right: 20px;/);
+        expect(css).not.toMatch(/@media[^{]*\{[^@]*\.ar-card-pad/);
     });
 
     it('edits and saves owner rules, blocking invalid patterns', async () => {

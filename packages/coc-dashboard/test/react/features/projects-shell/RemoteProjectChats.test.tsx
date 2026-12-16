@@ -249,6 +249,15 @@ describe('NewThreadButton', () => {
         expect(screen.getByText('Build box, in its own new sandbox')).toBeInTheDocument();
     });
 
+    it('puts the cursor in the message box on open and gives focus back to the button on close', () => {
+        render(<NewThreadButton project={project} serverLabel="this computer" />);
+        const button = screen.getByRole('button', { name: 'New thread' });
+        open();
+        expect(screen.getByTestId('projects-remote-input')).toHaveFocus();
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(button).toHaveFocus();
+    });
+
     it('starts a sandbox thread directly, opens it and tells the thread lists', async () => {
         sandboxRpc.createSandboxThread.mockResolvedValue({ thread: chat({ id: 'rc9' }) });
         const changed = vi.fn();
