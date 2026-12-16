@@ -45,7 +45,7 @@ import { ThreadBatchRow } from './ThreadBatchRow';
 import { dispatchOpenWhisperDiff } from '../whisper-diff/whisperDiffEvent';
 import { detectCommitsByToolCallId, type DetectedCommit } from './commitDetection';
 import { CommitStrip } from './CommitStrip';
-import { TurnArtifactCards } from '../../../shared/ArtifactCard';
+import { TurnArtifactCards, useChatArtifactLinkClick } from '../../../shared/ArtifactCard';
 import { scanTurnForArtifacts } from '../../../utils/conversationScan';
 import { ScriptTerminalBlock } from './ScriptTerminalBlock';
 import { CompactionSummaryDisclosure } from './CompactionSummaryDisclosure';
@@ -1469,6 +1469,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     const turnArtifacts = useMemo(() => (isUser ? [] : scanTurnForArtifacts(turn)), [isUser, turn]);
     const isScript = !isUser && processType === TaskDefs.runScript.kind;
     const { showReportIntent, toolCompactness, groupSingleLineMessages } = useDisplaySettings();
+    const onArtifactLinkClick = useChatArtifactLinkClick(wsId, taskId);
     const htmlEmbedEnabled = useHtmlEmbedPreference(wsId) && !turn.streaming;
     // Excalidraw diagrams are now canvases, so enable inline embeds whenever the
     // canvas feature is on (the legacy excalidraw flag still enables it too).
@@ -1932,6 +1933,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             {...(taskId ? { 'data-chat-id': taskId } : {})}
             {...(turnIndex != null ? { 'data-turn-index': turnIndex } : {})}
             onContextMenu={handleContextMenu}
+            onClick={onArtifactLinkClick}
         >
             {contextMenu && (
                 <ContextMenu
