@@ -205,6 +205,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     const hasConnectedOnceRef = useRef(false);
     // The first reads (project list, runtime config) failed, for example because the server was restarting.
     const loadedOnceRef = useRef(false);
+    /** The first load while it runs: a connect during it waits for it rather than reading everything twice. */
+    const firstLoadRef = useRef<Promise<void> | undefined>(undefined);
     const [waitingForServer, setWaitingForServer] = useState(false);
     const gitInfoAbortRef = useRef<AbortController | null>(null);
 
@@ -648,6 +650,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     // Read again what the first load missed: the project list and the runtime config. Keeps waiting if one still fails.
     const readFirstAgain = useCallback(async () => {
         await retryRuntimeConfig();
+        // The WebSocket often connects while the first load is still running; that is not a failed load.
+        if (firstLoadRef.current) {await firstLoadRef.current;}
         if (!loadedOnceRef.current) {await fetchRepos('reconnect');}
         setWaitingForServer(!loadedOnceRef.current || !runtimeConfigLoaded());
     }, [fetchRepos]);
@@ -723,7 +727,11 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     }, [silentKey, fetchRepos]);
 
     useEffect(() => {
-        void fetchRepos('initial-topology-load').then(() => setWaitingForServer(!loadedOnceRef.current || !runtimeConfigLoaded()));
+        const firstLoad = fetchRepos('initial-topology-load').finally(() => {
+            if (firstLoadRef.current === firstLoad) {firstLoadRef.current = undefined;}
+        });
+        firstLoadRef.current = firstLoad;
+        void firstLoad.then(() => setWaitingForServer(!loadedOnceRef.current || !runtimeConfigLoaded()));
         connect();
         return () => {
             disconnect();

@@ -17,6 +17,7 @@ import { moveProjectToFront, moveProjectToPlace, sortProjectsByOrder } from '../
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
 import { servedMethods } from '../methods';
+import { runBatchReads } from '../batch-reads';
 import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { EventService } from '../gen/coc/v1/event_pb';
 import { createEventService, type ChatWatches, type ProjectWatches } from '../events';
@@ -385,6 +386,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
     /** The router the routes registered on, for Server.methods. */
     let served: ConnectRouter | undefined;
     const server: Partial<ServiceImpl<typeof ServerService>> = {
+        async *batchReads(req, context) {
+            if (!served) {throw new ConnectError('the mock is still starting', Code.Unavailable);}
+            yield* runBatchReads(served, req.reads, { signal: context.signal, header: context.requestHeader });
+        },
         getServer: (req) => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', dashboardBuild: 'mock-build', chatCount: BigInt(store.data.chats.length), commit: 'mock', features: { serversEnabled: true }, configRevision: 1n, bindAddress: '127.0.0.1', methods: served ? servedMethods(served) : [],
             dataStats: req.readMask?.paths.includes('data_stats') ? admin.dataStats() : undefined,
             voice: req.readMask?.paths.includes('voice') ? voiceMethods.voice() : undefined, timeZone: 'UTC' }) }),

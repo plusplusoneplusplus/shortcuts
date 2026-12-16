@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
-import { watchPageEvents, HIDDEN_WATCH_GRACE_MS } from '../../../src/react/api/pageWatch';
+import { watchPageEvents, HIDDEN_WATCH_GRACE_MS, CHANGES_HANDOFF_DRAIN_MS } from '../../../src/react/api/pageWatch';
 import { fakeWatchStream, type FakeWatchStream } from '../../helpers/watch-stream';
 
 const controllers: AbortController[] = [];
@@ -200,6 +200,9 @@ describe('page-local Watch owner', () => {
         streams[1].push({ subscriptionId: 'changes', synced: true });
         streams[1].push({ subscriptionId: 'changes', changed: { topic: 'chats', ids: ['after'] } });
         await flush();
+        // The old stream stays open briefly for change signals it held back.
+        expect(streams[0].signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(CHANGES_HANDOFF_DRAIN_MS);
         expect(streams[0].signal.aborted).toBe(true);
         expect(notifications.events.filter((event: any) => event.case === 'notification')).toHaveLength(1);
         expect(changes.events.filter((event: any) => event.case === 'synced')).toHaveLength(1);
@@ -229,7 +232,7 @@ describe('page-local Watch owner', () => {
         expect(streams).toHaveLength(2);
     });
 
-    it('requests state resync on a retained synced subscription without publishing another synced', async () => {
+    it('does not ask a retained changes subscription to resync, and publishes no second synced', async () => {
         const changes = listen({ case: 'changes', value: {} });
         await flush();
         streams[0].push({ heartbeat: true });
@@ -242,7 +245,8 @@ describe('page-local Watch owner', () => {
         streams[1].push({ heartbeat: true });
         streams[1].push({ subscriptionId: 'changes', synced: true });
         await flush();
-        expect(changes.resync).toHaveBeenCalledTimes(1);
+        // The old stream delivers its held-back signals instead (CHANGES_HANDOFF_DRAIN_MS).
+        expect(changes.resync).not.toHaveBeenCalled();
         expect(changes.events.filter((e: any) => e.case === 'synced')).toHaveLength(1);
         expect(changes.disconnect).not.toHaveBeenCalled();
     });
@@ -315,6 +319,7 @@ describe('page-local Watch owner', () => {
         expect(notes.events.filter((e: any) => e.case === 'notification')).toHaveLength(3);
         streams[1].push({ heartbeat: true });
         await flush();
+        await vi.advanceTimersByTimeAsync(CHANGES_HANDOFF_DRAIN_MS);
         expect(streams[0].signal.aborted).toBe(true);
         expect(changes.disconnect).not.toHaveBeenCalled();
         files.abort.abort();
@@ -337,6 +342,7 @@ describe('page-local Watch owner', () => {
         expect(notifications.events.filter((e: any) => e.case === 'notification')).toHaveLength(1);
         streams[1].push({ heartbeat: true });
         await flush();
+        await vi.advanceTimersByTimeAsync(CHANGES_HANDOFF_DRAIN_MS);
         expect(streams[0].signal.aborted).toBe(true);
     });
 

@@ -56,24 +56,38 @@ let recentlyFinished: Tracked[] = [];
 let clock: () => number = Date.now;
 
 /**
- * Records an HTTP request so a stall can name it. Call once per request, as
- * the server receives it; tracking ends when the response finishes or the
- * connection closes. Cheap enough for every request.
+ * Records a piece of work by name so a stall can name it. Returns the
+ * function that ends it. Batched reads use it to name each read.
  */
-export function trackRequest(req: { method?: string; url?: string }, res: { once(event: 'close' | 'finish', fn: () => void): unknown }): void {
-    const entry: Tracked = {
-        request: `${req.method ?? 'GET'} ${(req.url ?? '/').split('?')[0]}`,
-        startedAt: clock(),
-    };
+export function trackWork(name: string): () => void {
+    const entry: Tracked = { request: name, startedAt: clock() };
     inFlight.add(entry);
     let done = false;
-    const finish = (): void => {
+    return () => {
         if (done) {return;}
         done = true;
         inFlight.delete(entry);
         entry.finishedAt = clock();
         recentlyFinished.push(entry);
     };
+}
+
+/**
+ * Records an HTTP request so a stall can name it. Call once per request, as
+ * the server receives it; tracking ends when the response finishes or the
+ * connection closes. Cheap enough for every request.
+ *
+ * Connect streams (`application/connect+...`) are left out: Watch streams
+ * stay open for minutes, so they would always look like the longest-running
+ * suspect, and BatchReads names each of its reads through {@link trackWork}.
+ */
+export function trackRequest(
+    req: { method?: string; url?: string; headers?: Record<string, string | string[] | undefined> },
+    res: { once(event: 'close' | 'finish', fn: () => void): unknown },
+): void {
+    const type = req.headers?.['content-type'];
+    if (typeof type === 'string' && type.startsWith('application/connect+')) {return;}
+    const finish = trackWork(`${req.method ?? 'GET'} ${(req.url ?? '/').split('?')[0]}`);
     res.once('finish', finish);
     res.once('close', finish);
 }

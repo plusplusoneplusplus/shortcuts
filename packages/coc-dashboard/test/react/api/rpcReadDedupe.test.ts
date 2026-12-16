@@ -181,10 +181,10 @@ describe('dedupeRpcReads', () => {
             invalidateRpcReads();
             return sent === 0;
         };
-        for (const [name, service] of [['ResolveComments', 'ReviewService'], ['ResolveReviewThread', 'ReviewService'], ['ReportActiveRepo', 'ProjectService'], ['ResolveAnything', 'X']]) {
+        for (const [name, service] of [['ResolveComments', 'ReviewService'], ['ResolveReviewThread', 'ReviewService'], ['ResolveAnything', 'X']]) {
             expect(await reused(name, service), name).toBe(false);
         }
-        for (const [name, service] of [['Compare', 'GitService'], ['Diff', 'GitService'], ['SearchChats', 'ChatService'], ['SearchFiles', 'FileService'], ['SearchMessages', 'MessagingService']]) {
+        for (const [name, service] of [['ReportActiveRepo', 'ProjectService'], ['Compare', 'GitService'], ['Diff', 'GitService'], ['SearchChats', 'ChatService'], ['SearchFiles', 'FileService'], ['SearchMessages', 'MessagingService']]) {
             expect(await reused(name, service), name).toBe(true);
         }
     });

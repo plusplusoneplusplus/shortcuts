@@ -3,7 +3,7 @@ vi.unmock('../../../src/react/api/rpc');
 vi.unmock('../../../src/react/api/serverChanges');
 import type { CocClient } from '../../../src/react/api/coc-client';
 import { subscribeServerChanges, subscribeServerConnected, serverChangesLive, resetServerChanges, CHANGES_RETRY_MS } from '../../../src/react/api/serverChanges';
-import { watchPageEvents } from '../../../src/react/api/pageWatch';
+import { CHANGES_HANDOFF_DRAIN_MS, watchPageEvents } from '../../../src/react/api/pageWatch';
 import { fakeWatchStream, type FakeWatchStream } from '../../helpers/watch-stream';
 import { ServerChangeFeed, watchChanges } from '@plusplusoneplusplus/coc-api';
 
@@ -35,7 +35,7 @@ function clientAt(baseUrl: string, fetchMock: ReturnType<typeof vi.fn>): CocClie
 afterEach(() => { resetServerChanges(); vi.useRealTimers(); });
 
 describe('subscribeServerChanges', () => {
-    it('re-reads state whose coalesced change was still buffered when a handoff closes the old stream', async () => {
+    it('keeps the old stream open through a handoff so its held-back change still arrives, without re-reading everything', async () => {
         vi.useFakeTimers();
         const streams: FakeWatchStream[] = [];
         const fetchMock = vi.fn(async (_url, init) => {
@@ -46,8 +46,10 @@ describe('subscribeServerChanges', () => {
         const projects = ['first'];
         const snapshots: string[][] = [];
         const refresh = vi.fn(() => snapshots.push([...projects]));
+        const chats = vi.fn();
         const client = clientAt('https://handoff.test', fetchMock);
         const stopRepos = subscribeServerChanges(client, 'repos', refresh);
+        const stopChats = subscribeServerChanges(client, 'chats', chats);
         const connected = vi.fn();
         const stopConnected = subscribeServerConnected(client, connected);
         const abortFiles = new AbortController();
@@ -59,8 +61,8 @@ describe('subscribeServerChanges', () => {
             streams[0].push({ subscriptionId: 'changes', changed: { topic: 'repos', ids: ['first'] } });
             await vi.advanceTimersByTimeAsync(0);
             expect(snapshots).toEqual([['first']]);
-            // The server saved this project, but its old subscription has not
-            // emitted its throttled change before the new subscription starts.
+            // The server saved this project, but its old subscription holds the
+            // signal back (one per topic per second) until after the handoff.
             projects.push('third');
             filesDone = (async () => {
                 for await (const _event of watchPageEvents({ apiBase: 'https://handoff.test/api', fetch: fetchMock },
@@ -71,19 +73,32 @@ describe('subscribeServerChanges', () => {
             streams[1].push({ subscriptionId: 'changes', synced: true });
             streams[1].push({ subscriptionId: 'files', synced: true });
             await vi.advanceTimersByTimeAsync(0);
+            // Adding a subscription is not a reconnect: no topic is re-read.
+            expect(snapshots).toEqual([['first']]);
+            expect(chats).not.toHaveBeenCalled();
+            expect(connected).toHaveBeenCalledTimes(1);
+            const oldSignal = (fetchMock.mock.calls[0][1] as RequestInit).signal!;
+            expect(oldSignal.aborted).toBe(false);
+
+            // The held-back signal arrives through the old stream.
+            streams[0].push({ subscriptionId: 'changes', changed: { topic: 'repos', ids: ['third'] } });
+            await vi.advanceTimersByTimeAsync(0);
             expect(snapshots).toEqual([['first'], ['first', 'third']]);
-            expect(refresh).toHaveBeenLastCalledWith([], []);
-            expect(connected).toHaveBeenCalledTimes(2);
+            expect(refresh).toHaveBeenLastCalledWith([], ['third']);
+
+            await vi.advanceTimersByTimeAsync(CHANGES_HANDOFF_DRAIN_MS);
+            expect(oldSignal.aborted).toBe(true);
             expect(serverChangesLive(client)).toBe(true);
         } finally {
             stopRepos();
+            stopChats();
             stopConnected();
             abortFiles.abort();
             await filesDone;
         }
     });
 
-    it('refreshes connect-listener state when membership changes during the real one-second batch delay', async () => {
+    it('still delivers a change the old stream held back when membership changes during the real one-second batch delay', async () => {
         vi.useFakeTimers();
         const feed = new ServerChangeFeed();
         const streams: FakeWatchStream[] = [];
@@ -126,11 +141,15 @@ describe('subscribeServerChanges', () => {
             await vi.advanceTimersByTimeAsync(0);
             streams[1].push({ subscriptionId: 'files', synced: true });
             await vi.advanceTimersByTimeAsync(0);
-            // Replacement has no delta: it began at the saved version. Its
-            // initial synced must still trigger the normal connect refresh.
+            // Replacement has no delta: it began at the saved version. The old
+            // stream stays open until its batching delay ends and sends the change.
             expect(streams).toHaveLength(2);
-            expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+            expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
+            expect(snapshots.at(-1)).toEqual(['first']);
+            await vi.advanceTimersByTimeAsync(1000);
             expect(snapshots.at(-1)).toEqual(['first', 'third']);
+            await vi.advanceTimersByTimeAsync(CHANGES_HANDOFF_DRAIN_MS);
+            expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
             expect(serverChangesLive(client)).toBe(true);
         } finally {
             stopChanged();

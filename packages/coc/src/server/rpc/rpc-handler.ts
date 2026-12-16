@@ -33,7 +33,7 @@ function logSlowCall(req: http.IncomingMessage, res: http.ServerResponse, startT
 }
 
 /** Request headers the Connect protocol sends besides Content-Type. */
-const CONNECT_HEADERS = ['Connect-Protocol-Version', 'Connect-Timeout-Ms'];
+const CONNECT_HEADERS = ['Connect-Protocol-Version', 'Connect-Timeout-Ms', 'Connect-Accept-Encoding', 'Connect-Content-Encoding'];
 
 /**
  * Returns a request listener that serves `/rpc/*` and reports whether it
