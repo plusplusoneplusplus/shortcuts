@@ -436,6 +436,39 @@ describe('remote project chats', () => {
         slow.mockRestore();
     });
 
+    it('does not hold the thread list on a slow host it has never listed (after a restart)', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        await settle(created.sandboxId);
+        expect((await chats.list(groupId))[0]).toMatchObject({ id: created.id, online: true, sandboxStatus: 'ready' });
+
+        const signalled = vi.fn();
+        const restarted = new RemoteProjectChats({
+            onLinksChanged: signalled,
+            dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', fetchImpl: remoteFetch,
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, addedAt: 0, updatedAt: 0 } as any] },
+        });
+        const realList = host.list.bind(host);
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        const slow = vi.spyOn(host, 'list').mockImplementation(async origin => { await gate; return realList(origin); });
+        try {
+            const started = Date.now();
+            const [first] = await restarted.list(groupId);
+            expect(Date.now() - started).toBeLessThan(LISTING_WAIT_MS + 1_000);
+            // Still listing: the row keeps its last known state and stays online, not 'removed'.
+            expect(first).toMatchObject({ id: created.id, online: true });
+            expect(first.sandboxStatus).not.toBe('removed');
+            expect(signalled).not.toHaveBeenCalled();
+
+            release();
+            await vi.waitFor(() => expect(signalled).toHaveBeenCalledWith(groupId));
+            expect((await restarted.list(groupId))[0]).toMatchObject({ id: created.id, online: true, sandboxStatus: 'ready' });
+        } finally {
+            release();
+            slow.mockRestore();
+        }
+    });
+
     it.each([
         ['no content', { content: ' ' }, 400, 'content'],
     ])('refuses %s', async (_name, body, status, message) => {
