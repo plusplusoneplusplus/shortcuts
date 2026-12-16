@@ -198,10 +198,12 @@ ADO TF401027/TF401019) fails with `not-authorized` (`isAuthRefusal` /
 `notAuthorizedMessage` in `git/create-pull-request-service.ts`). The message keeps
 the remote's text, names the permissions the CoC account needs (fine-grained GitHub
 token: Contents and Pull requests Read and write; ADO: Code Read & write), and tells
-the agent to report it rather than hand the PR to another chat. The tool description
-says the same for every failure.
+the agent to report it without bypassing access controls. The tool is preferred for
+creation and binding; authorized CLI/API alternatives in the same writable repo are
+allowed when unavailable or unsuccessful, after checking for existing PRs and
+without silently changing credentials.
 
-The `submit-commits-as-pr` skill calls this tool with a nonempty exact commit SHA
+The `submit-commits-as-pr` skill prefers this tool with a nonempty exact commit SHA
 array, oldest first, and explicit `autoMerge: true` unless the user disables it.
 PR-body guidance lives in the skill and tool's `body` schema.
 Invoking the skill authorizes that default; general tool calls still default to
