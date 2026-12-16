@@ -20,7 +20,20 @@ vi.mock('os', async (importOriginal) => {
     };
 });
 
-import { loadSkillsForWorkspace, skillCache } from '../../src/server/skills/skill-handler';
+// Lets a test hold one folder's read open, like a cloud folder that is slow to answer.
+const slowFolders = new Map<string, Promise<void>>();
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return {
+        ...actual,
+        readSkillFolder: async (folder: string) => {
+            await slowFolders.get(folder);
+            return actual.readSkillFolder(folder);
+        },
+    };
+});
+
+import { loadSkillsForWorkspace, resetSlowSkillFolderCache, skillCache, SLOW_SKILL_FOLDER_WAIT_MS } from '../../src/server/skills/skill-handler';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
 
@@ -32,6 +45,9 @@ describe('loadSkillsForWorkspace — OneDrive skill directories', () => {
 
     beforeEach(() => {
         skillCache.clear();
+        slowFolders.clear();
+        resetSlowSkillFolderCache();
+        
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-od-'));
         workspaceDir = path.join(tmpDir, 'repo');
         fs.mkdirSync(workspaceDir, { recursive: true });
@@ -69,6 +85,33 @@ describe('loadSkillsForWorkspace — OneDrive skill directories', () => {
         expect(odSkill!.source).toBe('extra-folder');
         expect(odSkill!.folderPath).toBe(oneDriveSkillsDir);
         expect(odSkill!.description).toBe('OneDrive skill');
+    });
+
+    it('does not wait long for a slow OneDrive folder, and uses its skills once the read lands', async () => {
+        const fakeHome = path.join(tmpDir, 'home');
+        const oneDriveSkillsDir = path.join(fakeHome, 'OneDrive', 'skills');
+        fs.mkdirSync(path.join(oneDriveSkillsDir, 'cloud-skill'), { recursive: true });
+        fs.writeFileSync(path.join(oneDriveSkillsDir, 'cloud-skill', 'SKILL.md'), '# cloud-skill');
+        fs.mkdirSync(path.join(workspaceDir, '.github', 'skills', 'repo-skill'), { recursive: true });
+        fs.writeFileSync(path.join(workspaceDir, '.github', 'skills', 'repo-skill', 'SKILL.md'), '# repo-skill');
+        vi.mocked(os.homedir).mockReturnValue(fakeHome);
+        let release: () => void = () => undefined;
+        slowFolders.set(path.normalize(oneDriveSkillsDir), new Promise<void>(resolve => { release = resolve; }));
+
+        const ws: WorkspaceInfo = { id: workspaceId, name: 'Test', rootPath: workspaceDir } as WorkspaceInfo;
+        const started = Date.now();
+        const first = await loadSkillsForWorkspace(ws, undefined, store);
+        expect(Date.now() - started).toBeLessThan(SLOW_SKILL_FOLDER_WAIT_MS + 1_000);
+        expect(first.map(s => s.name)).toContain('repo-skill');
+        expect(first.find(s => s.name === 'cloud-skill')).toBeUndefined();
+
+        // The read finishes in the background; the next list has it even if the folder is slow again.
+        release();
+        await vi.waitFor(async () => {
+            slowFolders.set(path.normalize(oneDriveSkillsDir), new Promise<void>(() => undefined));
+            const next = await loadSkillsForWorkspace(ws, undefined, store);
+            expect(next.find(s => s.name === 'cloud-skill')?.folderPath).toBe(oneDriveSkillsDir);
+        }, { timeout: 5_000, interval: 50 });
     });
 
     it('includes skills from the plain OneDrive/skills convention', async () => {

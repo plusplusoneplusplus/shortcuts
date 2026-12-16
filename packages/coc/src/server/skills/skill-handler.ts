@@ -290,6 +290,49 @@ export interface LoadSkillsOptions {
     autoDetectDefaultFolders?: boolean;
 }
 
+/**
+ * How long a skills list waits for an auto-detected OneDrive folder. Cloud
+ * folders can take seconds to answer (4 s seen on a Mac right after a
+ * restart); past this the list uses that folder's last known skills and the
+ * read finishes in the background for the next list.
+ */
+export const SLOW_SKILL_FOLDER_WAIT_MS = 300;
+
+/** Last finished read of each auto-detected OneDrive folder. */
+const lastSlowFolderSkills = new Map<string, SkillInfo[]>();
+
+/** Test hook: forget the last known OneDrive folder reads. */
+export function resetSlowSkillFolderCache(): void {
+    lastSlowFolderSkills.clear();
+}
+
+/**
+ * Reads a folder that may sit on slow cloud storage, waiting at most
+ * {@link SLOW_SKILL_FOLDER_WAIT_MS}. A read still running then keeps going and
+ * is remembered when it lands.
+ */
+async function readSlowSkillFolder(folder: string, read: (folder: string) => Promise<SkillInfo[]>): Promise<SkillInfo[]> {
+    const pending = read(folder).then(skills => {
+        lastSlowFolderSkills.set(folder, skills.map(skill => ({ ...skill })));
+        return skills;
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<undefined>(resolve => {
+        timer = setTimeout(resolve, SLOW_SKILL_FOLDER_WAIT_MS, undefined);
+        timer.unref?.();
+    });
+    try {
+        const skills = await Promise.race([pending, late]);
+        if (skills) return skills;
+    } catch {
+        return [];
+    } finally {
+        clearTimeout(timer);
+    }
+    pending.catch(() => {});
+    return (lastSlowFolderSkills.get(folder) ?? []).map(skill => ({ ...skill }));
+}
+
 /** Folder reads in flight, so concurrent loads for several repos share the global and OneDrive folders. */
 const skillFolderReads = new Map<string, Promise<SkillInfo[]>>();
 
@@ -457,8 +500,10 @@ export async function loadSkillsForWorkspace(
     const oneDriveSkills: SkillInfo[] = [];
     const seenNames = new Set([...localNames, ...globalNames, ...globalExtraSkills.map(s => s.name), ...extraSkills.map(s => s.name)]);
     if (options?.autoDetectDefaultFolders !== false) {
-        for (const oneDriveSkillsDir of oneDriveSkillDirs) {
-            for (const skill of await read(oneDriveSkillsDir)) {
+        // All folders wait out the same short deadline together.
+        const oneDriveReads = oneDriveSkillDirs.map(dir => readSlowSkillFolder(dir, read));
+        for (const [index, oneDriveSkillsDir] of oneDriveSkillDirs.entries()) {
+            for (const skill of await oneDriveReads[index]) {
                 if (seenNames.has(skill.name)) continue;
                 seenNames.add(skill.name);
                 skill.source = 'extra-folder';
