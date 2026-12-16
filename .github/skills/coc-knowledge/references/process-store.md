@@ -462,9 +462,11 @@ metadata persist the resolved instruction. Copilot
 forwards it to the history RPC; Claude uses the native `/compact` argument; Codex
 ignores custom instructions and warns.
 
-`processes/auto-compact.ts` owns `metadata.autoCompact`, default off per conversation in
-every chat mode (Ask, Autopilot, Ralph). The default `thresholdTokens` is 700000,
-a finite positive safe integer. The lifecycle runner's `onResponseCompleted` hook checks
+`processes/auto-compact.ts` owns `metadata.autoCompact`. Ordinary chats default off
+with `thresholdTokens` 700000. Orchestrator-created threads seed enabled settings
+from live `chat.orchestratorThreadAutoCompactTokens` (500000), carried in creation
+context through in-place, local and remote sandbox starts. Thresholds are positive
+safe integers; existing per-thread settings and follow-ups keep their own state. The lifecycle runner's `onResponseCompleted` hook checks
 after a completed, persisted first or follow-up response, before pending-message drain. One mutation admission claims the latest non-display-only
 assistant turn and admits its task (`lastEvaluatedTurnIndex`, one attempt per response) only when
 `currentTokens > thresholdTokens`, independently of `tokenLimit`. Unknown usage, pauses
