@@ -11,7 +11,7 @@
  *
  * Both the card and whisper-row variants render this same component.
  */
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { MarkdownView } from '../../../../shared/MarkdownView';
 import { chatMarkdownToHtml } from '../markdownHtml';
 import { useChatRenderContext } from '../ChatRenderContext';
@@ -33,7 +33,10 @@ export function TaskCompleteBody({ summary }: { summary: string }) {
     );
 }
 
-/** Remove whole top-level blocks only; never edit their sentences or list items. */
+/**
+ * '' when every block of the summary is already shown in `visibleHtml`, else the
+ * summary unchanged: a part of it is never cut, or a lead-in would end mid-sentence.
+ */
 export function hideRepeatedTaskCompleteHtml(html: string, visibleHtml: readonly string[]): string {
     const parse = (source: string) => new DOMParser().parseFromString(source, 'text/html').body;
     const normalize = (text: string | null) => (text ?? '').replace(/\s+/g, '');
@@ -76,15 +79,28 @@ export function hideRepeatedTaskCompleteHtml(html: string, visibleHtml: readonly
         const section = blocks.slice(i + 1, end);
         if (section.length && section.every(block => hidden.has(block))) hidden.add(blocks[i]);
     }
-    if (!hidden.size) return html;
-    hidden.forEach(block => block.remove());
-    return body.innerHTML.trim();
+    return blocks.length > 0 && blocks.every(block => hidden.has(block)) ? '' : html;
 }
 
 const EMPTY_VISIBLE_HTML: readonly string[] = [];
 
-/** A finished call keeps its completion divider even when its summary repeats. */
+/** Plain text shorter than this, shown just before the completion, is an announcement, not a report. */
+const REPORT_MIN_CHARS = 80;
+
+/** Whether the last reply text shown before the completion is a written report of its own. */
+export function endsWithReport(lastVisibleHtml: string | undefined): boolean {
+    if (!lastVisibleHtml) return false;
+    const text = new DOMParser().parseFromString(lastVisibleHtml, 'text/html').body.textContent ?? '';
+    return text.replace(/\s+/g, ' ').trim().length >= REPORT_MIN_CHARS;
+}
+
+/**
+ * A finished call keeps its completion divider. The summary shows under it,
+ * unless the turn's own report already ends it (folded, one click opens) or
+ * every block of it is already shown (nothing under the divider).
+ */
 export function TaskCompleteMessage({ summary, visibleHtml = EMPTY_VISIBLE_HTML }: { summary: string; visibleHtml?: readonly string[] }) {
+    const [open, setOpen] = useState(false);
     const { wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled } = useChatRenderContext();
 
     const html = useMemo(
@@ -94,16 +110,24 @@ export function TaskCompleteMessage({ summary, visibleHtml = EMPTY_VISIBLE_HTML 
         [summary, wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled, visibleHtml],
     );
 
+    const folded = !!html && endsWithReport(visibleHtml[visibleHtml.length - 1]);
+    const dividerClass = "flex items-center gap-2 text-xs font-semibold text-[#1a7f37] dark:text-[#3fb950] after:content-[''] after:flex-1 after:border-t after:border-[#d8dee4] dark:after:border-[#3c3c3c]";
     return (
         <div className="task-complete-message mt-3" data-testid="task-complete-message">
-            <div
-                className="flex items-center gap-2 text-xs font-semibold text-[#1a7f37] dark:text-[#3fb950] after:content-[''] after:flex-1 after:border-t after:border-[#d8dee4] dark:after:border-[#3c3c3c]"
-                data-testid="task-complete-divider"
-            >
-                <span aria-hidden="true">✓</span>
-                <span>Task complete</span>
-            </div>
-            {html && <div data-testid="task-complete-markdown">
+            {folded ? (
+                <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} data-testid="task-complete-divider"
+                    className={`${dividerClass} w-full cursor-pointer border-0 bg-transparent p-0 text-left`}>
+                    <span aria-hidden="true">✓</span>
+                    <span>Task complete</span>
+                    <span aria-hidden="true" className="font-normal text-[#8a8a8a]">{open ? '▾' : '▸'}</span>
+                </button>
+            ) : (
+                <div className={dividerClass} data-testid="task-complete-divider">
+                    <span aria-hidden="true">✓</span>
+                    <span>Task complete</span>
+                </div>
+            )}
+            {html && (!folded || open) && <div data-testid="task-complete-markdown">
                 <MarkdownView html={html} tableWrapToggle />
             </div>}
         </div>
