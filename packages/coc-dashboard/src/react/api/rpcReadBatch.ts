@@ -137,14 +137,26 @@ function encodeRequest(reads: Waiting[]): Uint8Array<ArrayBuffer> {
     return out;
 }
 
+/**
+ * Whether `rpcBase` is another origin than the page. A cross-origin batch must
+ * send only headers every server's CORS allowlist has: servers before
+ * Connect-Accept-Encoding was allowed refuse the preflight, and the batch never leaves.
+ */
+function crossOrigin(rpcBase: string): boolean {
+    const here = (globalThis as { location?: { href?: string; origin?: string } }).location;
+    if (!here?.href) {return false;}
+    try { return new URL(rpcBase, here.href).origin !== new URL(here.href).origin; } catch { return false; }
+}
+
 /** The batch request's headers: the first read's, for a streaming JSON call. */
-function batchHeaders(init: RequestInit | undefined): Headers {
+function batchHeaders(rpcBase: string, init: RequestInit | undefined): Headers {
     const headers = new Headers(init?.headers);
     headers.set('content-type', 'application/connect+json');
     headers.set('connect-protocol-version', '1');
     // Each answer comes back gzipped, as single reads do (Content-Encoding):
     // a batch is otherwise about 4x the bytes, which shows over SSH and tunnels.
-    if (typeof DecompressionStream === 'function') {headers.set('connect-accept-encoding', 'gzip');}
+    // Same-origin only: no preflight there, and other servers may not allow the header yet.
+    if (typeof DecompressionStream === 'function' && !crossOrigin(rpcBase)) {headers.set('connect-accept-encoding', 'gzip');}
     headers.delete('content-length');
     return headers;
 }
@@ -204,11 +216,14 @@ export function batchRpcReads(base?: FetchFn): FetchFn {
         try {
             res = await fetchImpl(`${rpcBase}/rpc/${BATCH_METHOD}`, {
                 method: 'POST',
-                headers: batchHeaders(reads[0].init),
+                headers: batchHeaders(rpcBase, reads[0].init),
                 body: encodeRequest(reads),
             });
-        } catch (err) {
-            for (const read of reads) {read.reject(err);}
+        } catch {
+            // The batch never got an answer (refused preflight, network): each read
+            // goes alone, so a batch-only failure can't take the page down; a server
+            // that is really down fails them one by one as before.
+            for (const read of reads) {sendAlone(read);}
             return;
         }
         if (!res.ok || !res.body) {

@@ -117,4 +117,46 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
         // At least one answer was big enough to come back compressed (flag 0x01).
         expect(flags.some(f => (f & 1) === 1)).toBe(true);
     });
+
+    it('asks a server on another origin for no gzip, so older servers allow the batch', async () => {
+        setBatchReadsSupported(server.url, true);
+        const g = globalThis as { location?: unknown };
+        const had = 'location' in g;
+        const saved = g.location;
+        g.location = { href: 'http://127.0.0.1:1/', origin: 'http://127.0.0.1:1' };
+        try {
+            let headers: Headers | undefined;
+            const fetch = (url: string, init?: RequestInit) => {
+                if (url.endsWith('/BatchReads')) {headers = new Headers(init?.headers);}
+                return globalThis.fetch(url, init);
+            };
+            const chats = createRpcClient(ChatService, target(fetch));
+            const projects = createRpcClient(ProjectService, target(fetch));
+            await Promise.all([chats.listChats({ pageSize: 1 }), projects.listRepos({})]);
+            expect(headers).toBeDefined();
+            expect(headers!.has('connect-accept-encoding')).toBe(false);
+            // Only headers every server's CORS allowlist has.
+            const allowed = new Set(['content-type', 'connect-protocol-version', 'connect-timeout-ms', 'authorization']);
+            expect([...headers!.keys()].filter(k => !allowed.has(k))).toEqual([]);
+        } finally {
+            if (had) {g.location = saved;} else {delete g.location;}
+        }
+    });
+
+    it('sends each read alone when the batch request itself fails (refused preflight, network)', async () => {
+        setBatchReadsSupported(server.url, true);
+        const methods: string[] = [];
+        const fetch = (url: string, init?: RequestInit) => {
+            const method = url.slice(url.indexOf('/rpc/') + '/rpc/'.length);
+            methods.push(method);
+            if (method.endsWith('/BatchReads')) {return Promise.reject(new TypeError('Failed to fetch'));}
+            return globalThis.fetch(url, init);
+        };
+        const chats = createRpcClient(ChatService, target(fetch));
+        const projects = createRpcClient(ProjectService, target(fetch));
+        const [listed, projectList] = await Promise.all([chats.listChats({ pageSize: 1 }), projects.listRepos({})]);
+        expect(listed.chats.length).toBeLessThanOrEqual(1);
+        expect(projectList.repos.length).toBeGreaterThan(0);
+        expect(methods.slice(1).sort()).toEqual(['coc.v1.ChatService/ListChats', 'coc.v1.ProjectService/ListRepos']);
+    });
 });
