@@ -763,10 +763,15 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         };
     }
 
-    /** Every turn of a chat, oldest first. */
-    async function allTurns(process: AIProcess): Promise<ConversationTurn[]> {
-        const history = await store.getProcessHistory(process.id, undefined, { light: true });
-        return history?.page.turns ?? process.conversationTurns ?? [];
+    async function lastVisibleTurn(processId: string): Promise<ConversationTurn | undefined> {
+        let beforeTurnIndex: number | undefined;
+        while (true) {
+            const history = await store.getProcessHistory(processId, undefined, { limit: PAGE_SIZE, light: true, beforeTurnIndex });
+            if (!history) {throw new ConnectError(`chat ${processId} not found`, Code.NotFound);}
+            const last = history.page.turns.filter(t => !t.displayOnly).at(-1);
+            if (last || !history.page.hasMore || history.page.oldestTurnIndex === null) {return last;}
+            beforeTurnIndex = history.page.oldestTurnIndex;
+        }
     }
 
     const turnActions = (): TurnActions => {
@@ -1331,8 +1336,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async forkChat(req) {
             const { process } = await load(req.chatId);
             if (req.messageId) {
-                const turns = (await allTurns(process)).filter(t => !t.displayOnly);
-                if (turnIndexOf(req.messageId) !== turns.at(-1)?.turnIndex) {
+                const index = turnIndexOf(req.messageId);
+                if (index === undefined || index !== (await lastVisibleTurn(process.id))?.turnIndex) {
                     throw new ConnectError('forking at an earlier message is not supported yet; fork the whole chat', Code.Unimplemented);
                 }
             }
