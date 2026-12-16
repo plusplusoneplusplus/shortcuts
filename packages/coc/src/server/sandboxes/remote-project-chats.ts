@@ -69,6 +69,8 @@ const REQUEST_TIMEOUT_MS = 10_000;
  * one slow remote never holds up the project's thread list.
  */
 export const LISTING_WAIT_MS = 1_500;
+/** A host's first listing is still running (see `liveSandboxes`). */
+const PENDING = Symbol('listing pending');
 /** A sandbox still preparing after this long is marked failed. */
 const PREPARE_DEADLINE_MS = 60 * 60 * 1000;
 
@@ -449,10 +451,13 @@ export class RemoteProjectChats {
         // Every host at once: a slow remote no longer delays the others.
         const listed = await Promise.all([...byServer].map(async ([serverId, serverLinks]) => {
             const host = this.host(serverId);
-            const live = host?.reachable ? await this.liveSandboxes(serverId, host, `${this.options.serverIdentity}:${projectId}`) : undefined;
-            return { serverLinks, host, live };
+            const listing = host?.reachable ? await this.liveSandboxes(serverId, host, `${this.options.serverIdentity}:${projectId}`, projectId) : undefined;
+            // Still listing a reachable host for the first time: its rows keep their last known state
+            // and stay online; dashboards are signalled when the listing lands.
+            const pending = listing === PENDING;
+            return { serverLinks, host, live: pending ? undefined : listing, pending };
         }));
-        for (const { serverLinks, host, live } of listed) {
+        for (const { serverLinks, host, live, pending } of listed) {
             for (const stored of serverLinks) {
                 const sandbox = live?.get(stored.sandboxId);
                 const tracked = live ? this.trackRemoval(stored, sandbox) : stored;
@@ -461,7 +466,7 @@ export class RemoteProjectChats {
                 const link = !live ? tracked : chat ? this.rememberChat(tracked, chat) : withoutKnownChat(tracked);
                 out.push({
                     ...publicLink(link, host?.label),
-                    online: live !== undefined,
+                    online: live !== undefined || pending,
                     ...(live && host?.baseUrl ? { baseUrl: host.baseUrl } : {}),
                     ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch, ...keptBranchesOf(sandbox), ...pullRequestsOf(sandbox), ...setupFailuresOf(sandbox), ...(sandbox.available?.length ? { availableRepos: sandbox.available.map(r => r.name) } : {}) } : live ? { sandboxStatus: 'removed' as const } : {}),
                     ...(chat ? {
@@ -489,9 +494,12 @@ export class RemoteProjectChats {
      * A host's sandboxes for one origin, by id; undefined when the host can't
      * be listed. Concurrent callers share one read. Once a host has answered,
      * a read slower than {@link LISTING_WAIT_MS} returns the last answer and
-     * keeps going in the background to refresh it.
+     * keeps going in the background to refresh it. A host never listed yet
+     * (e.g. after a restart) that takes longer answers {@link PENDING} and
+     * signals `projectId`'s dashboards when its listing lands, instead of
+     * holding the thread list for up to {@link REQUEST_TIMEOUT_MS}.
      */
-    private liveSandboxes(serverId: string, host: SandboxHost, origin: string): Promise<Map<string, SandboxInfo> | undefined> {
+    private liveSandboxes(serverId: string, host: SandboxHost, origin: string, projectId: string): Promise<Map<string, SandboxInfo> | undefined | typeof PENDING> {
         const key = `${serverId}\u0000${origin}`;
         let entry = this.listings.get(key);
         if (!entry) {
@@ -511,12 +519,19 @@ export class RemoteProjectChats {
             .finally(() => { current.read = undefined; });
         const read = current.read;
         const last = current.last;
-        if (!last) return read;
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const stale = new Promise<Map<string, SandboxInfo>>(resolve => {
-            timer = setTimeout(() => resolve(last), LISTING_WAIT_MS);
+        let late = false;
+        const stale = new Promise<Map<string, SandboxInfo> | typeof PENDING>(resolve => {
+            timer = setTimeout(() => {
+                late = true;
+                resolve(last ?? PENDING);
+            }, LISTING_WAIT_MS);
             timer.unref?.();
         });
+        if (!last) {
+            // First listing ran late: re-read the thread list once it lands.
+            void read.then(() => { if (late) this.linksChanged(projectId); });
+        }
         return Promise.race([read, stale]).finally(() => clearTimeout(timer));
     }
 
