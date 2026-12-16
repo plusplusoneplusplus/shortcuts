@@ -118,6 +118,8 @@ describe('Connect RPC: ServerService', () => {
         expect(res.status).toBe(204);
         expect(res.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:5173');
         expect(res.headers.get('access-control-allow-headers')).toContain('Connect-Protocol-Version');
+        // A batched read asks for gzipped answers; a page on another server must be allowed to.
+        expect(res.headers.get('access-control-allow-headers')).toContain('Connect-Accept-Encoding');
     });
 
     it('does not reflect non-loopback origins', async () => {
