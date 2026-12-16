@@ -1,4 +1,5 @@
 import type { AddressInfo } from 'net';
+import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { listSessionWorkspaceOwners } from './canvas-extensions/session-workspace';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
@@ -20,6 +21,7 @@ import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
 import { getServerLogger } from './logging/server-logger';
+import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watchdog';
 import { builtinRoutes, createRequestHandler } from './router';
 import { getOrCreateServerIdentity } from './servers/server-identity';
 import { registerAllRoutes } from './routes/index';
@@ -982,6 +984,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     });
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     let tailnet: TailnetListener | undefined;
+    let pairingPort: PairingPort | undefined;
+    let tunnelPhonePort: TunnelPhonePort | undefined;
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
@@ -1007,6 +1011,13 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
             scheduler: backgroundScheduler,
             tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
+            pairingPort: {
+                ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
+                close: () => pairingPort?.close() ?? Promise.resolve(),
+            },
+            tunnelPhonePort: {
+                ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
+            },
         },
         canvases: canvasMutations,
         canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
@@ -1020,11 +1031,23 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         runtimeConfig: runtimeConfigService,
         deps: rpcDeps,
     }));
+    const stopWatchdog = startEventLoopWatchdog();
     const server = http.createServer((req, res) => {
+        trackRequest(req, res);
         if (!handleMcp(req, res) && !handleRpc(req, res)) {
             handler(req, res);
         }
     });
+    // Phones: tailnet peers pass auth-sdk's phone gate before any handler, also on a
+    // wildcard bind; SSH one-time keys reach only the CreateDevice-only pairing port.
+    const phoneGate = createPhoneGateCheck(dataDir);
+    installTailnetGate(server, phoneGate);
+    pairingPort = createPairingPort(server, phoneGate);
+    server.on('close', () => { void pairingPort?.close(); });
+    // Dev Tunnel phones reach this loopback port through a tunnel port of its own.
+    tunnelPhonePort = createTunnelPhonePort(server, phoneGate, dataDir, () => (server.address() as AddressInfo).port);
+    server.on('close', () => { void tunnelPhonePort?.close(); });
+    server.once('close', stopWatchdog);
 
     // Terminal infrastructure (optional — gated by config + native PTY availability)
     terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);
@@ -1085,7 +1108,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
-    tailnet = createTailnetListener({ main: server, dataDir, host, getPort: () => (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
+    if (hasTunnelPhones(dataDir)) {
+        tunnelPhonePort.ensure().catch(err => process.stderr.write(`[devices] Dev Tunnel phone port: ${err instanceof Error ? err.message : String(err)}\n`));
+    }
+    tailnet = createTailnetListener({ main: server, dataDir, host, gate: phoneGate, getPort: () => (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
     server.on('close', () => { void tailnet?.close(); });
     if (teamsMessagingManager.getStatus().enabled) {
         void teamsMessagingManager.connect().catch(err => {

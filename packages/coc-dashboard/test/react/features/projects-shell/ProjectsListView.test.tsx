@@ -191,6 +191,18 @@ describe('ProjectsListView card status', () => {
         expect(screen.queryByTestId('projects-section-error')).toBeNull();
     });
 
+    it('holds back the activity time, keeping its space, until the thread states are known', () => {
+        const { rerender } = render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} statusesReady={false} onNewProject={vi.fn()} />);
+        const alpha = card('Alpha');
+        expect(alpha.querySelector('[data-testid="projects-list-card-activity"]')).toBeNull();
+        expect(alpha.textContent).not.toContain('5m');
+        expect(alpha.querySelector('[data-testid="projects-list-card-activity-pending"]')).toBeTruthy();
+        expect(alpha.querySelector('[data-testid="projects-list-card-working"]')!.textContent).toContain('2 working');
+        rerender(<ProjectsListView projectSections={SECTIONS} statuses={statuses} statusesReady onNewProject={vi.fn()} />);
+        expect(card('Alpha').querySelector('[data-testid="projects-list-card-activity"]')!.textContent).toContain('Active 5m ago');
+        expect(card('Alpha').querySelector('[data-testid="projects-list-card-activity-pending"]')).toBeNull();
+    });
+
     it('shows no status line for a project with no known status', () => {
         render(<ProjectsListView projectSections={SECTIONS} statuses={statuses} onNewProject={vi.fn()} />);
         const beta = card('Beta Tools');

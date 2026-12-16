@@ -75,7 +75,10 @@ describe('Tailscale pairing', () => {
         expect(await (await fetch(`${url}/`, { headers: header })).text()).toBe('dashboard');
         expect((await fetch(`${url}/`, { headers: { 'X-Coc-Device': `${registered.device!.id} wrong` } })).status).toBe(401);
         const authed = createCocClient(ServerService, createCocTransport({ baseUrl: url, fetch: (input, init) => fetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), ...header } }) }));
-        expect((await authed.listDevices({})).devices).toHaveLength(1);
+        // Even a paired phone can't manage devices or open more pairing windows.
+        await expect(authed.listDevices({})).rejects.toMatchObject({ code: Code.PermissionDenied });
+        await expect(authed.createPairing({ mode: PairingMode.TAILSCALE })).rejects.toMatchObject({ code: Code.PermissionDenied });
+        expect((await local().listDevices({})).devices).toHaveLength(1);
 
         // Removing the phone cuts it off at once.
         await local().deleteDevice({ id: registered.device!.id });

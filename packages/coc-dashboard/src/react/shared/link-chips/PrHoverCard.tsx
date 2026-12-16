@@ -195,17 +195,20 @@ export function placeCard(anchor: HTMLElement): CardPlacement {
 }
 
 /** A floating card at `placement`, portaled to the body. */
-export function FloatingCard({ placement, onMouseEnter, onMouseLeave, children }: {
+export const FloatingCard = React.forwardRef<HTMLDivElement, {
     placement: CardPlacement;
     onMouseEnter: () => void;
     onMouseLeave: () => void;
     children: React.ReactNode;
-}) {
+}>(function FloatingCard({ placement, onMouseEnter, onMouseLeave, children }, ref) {
+    // Never taller than the room between the anchor and the window edge; scroll inside past that.
+    const maxHeight = Math.max(120, (placement.above ? placement.top : window.innerHeight - placement.top) - 8);
     return createPortal(
         <div
+            ref={ref}
             role="tooltip"
-            className={HOVER_CARD_CLASS}
-            style={{ top: placement.top, left: placement.left, ...(placement.above ? { transform: 'translateY(-100%)' } : {}) }}
+            className={`${HOVER_CARD_CLASS} overflow-y-auto overscroll-contain`}
+            style={{ top: placement.top, left: placement.left, maxHeight, ...(placement.above ? { transform: 'translateY(-100%)' } : {}) }}
             onMouseEnter={onMouseEnter}
             onMouseLeave={onMouseLeave}
             onClick={event => event.stopPropagation()}
@@ -214,7 +217,7 @@ export function FloatingCard({ placement, onMouseEnter, onMouseLeave, children }
         </div>,
         document.body,
     );
-}
+});
 
 /**
  * Wraps a trigger (a link) and shows `card(close)` beside it after a short hover
@@ -229,6 +232,7 @@ export function HoverCard({ card, children, className, testId = 'pr-hover-trigge
     openOnClick?: boolean;
 }) {
     const triggerRef = useRef<HTMLSpanElement>(null);
+    const cardRef = useRef<HTMLDivElement>(null);
     const [placement, setPlacement] = useState<CardPlacement | null>(null);
     const openTimer = useRef<number | undefined>(undefined);
     const closeTimer = useRef<number | undefined>(undefined);
@@ -252,11 +256,16 @@ export function HoverCard({ card, children, className, testId = 'pr-hover-trigge
     useEffect(() => {
         if (!placement) {return undefined;}
         const close = () => setPlacement(null);
+        // A page scroll moves the anchor away, so close; scrolling inside the card (a long list) must not.
+        const onScroll = (event: Event) => {
+            if (event.target instanceof Node && cardRef.current?.contains(event.target)) {return;}
+            close();
+        };
         const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') {close();} };
-        window.addEventListener('scroll', close, true);
+        window.addEventListener('scroll', onScroll, true);
         window.addEventListener('keydown', onKey);
         return () => {
-            window.removeEventListener('scroll', close, true);
+            window.removeEventListener('scroll', onScroll, true);
             window.removeEventListener('keydown', onKey);
         };
     }, [placement]);
@@ -278,7 +287,7 @@ export function HoverCard({ card, children, className, testId = 'pr-hover-trigge
         >
             {children}
             {placement && (
-                <FloatingCard placement={placement} onMouseEnter={clearTimers} onMouseLeave={scheduleClose}>
+                <FloatingCard ref={cardRef} placement={placement} onMouseEnter={clearTimers} onMouseLeave={scheduleClose}>
                     {card(() => { clearTimers(); setPlacement(null); })}
                 </FloatingCard>
             )}

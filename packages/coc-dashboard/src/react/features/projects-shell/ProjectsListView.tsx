@@ -38,9 +38,11 @@ export function filterProjectSections(sections: readonly ProjectSection[], query
 }
 
 /** A card's status line: working and needs-you counts, then time since the last activity. */
-function ProjectCardStatus({ status }: { status: ProjectStatus | undefined }) {
-    const parts = projectStatusParts(status);
-    if (parts.length === 0) {return null;}
+function ProjectCardStatus({ status, ready }: { status: ProjectStatus | undefined; ready: boolean }) {
+    const allParts = projectStatusParts(status);
+    // The activity time can still change once thread states arrive; keep its space until then.
+    const parts = ready ? allParts : allParts.filter(part => part.key !== 'activity');
+    if (allParts.length === 0) {return null;}
     return (
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-list-card-status">
             {parts.map(part => (
@@ -50,14 +52,17 @@ function ProjectCardStatus({ status }: { status: ProjectStatus | undefined }) {
                     <span className={part.key === 'needs-you' ? 'font-semibold text-[#9a5b00] dark:text-[#e0a040]' : undefined}>{part.text}</span>
                 </span>
             ))}
+            {!ready && <span aria-hidden="true" className="invisible whitespace-nowrap" data-testid="projects-list-card-activity-pending">Active 0m ago</span>}
         </span>
     );
 }
 
-export function ProjectsListView({ projectSections, statuses, onNewProject, onRetry, loading = false, loadError = false }: {
+export function ProjectsListView({ projectSections, statuses, statusesReady = true, onNewProject, onRetry, loading = false, loadError = false }: {
     projectSections: ProjectSection[];
     /** Each project's status by selection id, from data the shell already reads. Missing projects show no status line. */
     statuses?: ReadonlyMap<string, ProjectStatus>;
+    /** False until thread states are known; the card then holds back the activity time, which they can change. */
+    statusesReady?: boolean;
     onNewProject: () => void;
     /** Reload the project lists (Retry on a remote server whose list failed to load). */
     onRetry?: () => void | Promise<void>;
@@ -115,7 +120,7 @@ export function ProjectsListView({ projectSections, statuses, onNewProject, onRe
                                     <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-list-card-location">
                                         {[projectLocationLabel(project), repoCountLabel(statuses?.get(project.selectionId)?.repoCount)].filter(Boolean).join(' · ')}
                                     </span>
-                                    <ProjectCardStatus status={statuses?.get(project.selectionId)} />
+                                    <ProjectCardStatus status={statuses?.get(project.selectionId)} ready={statusesReady} />
                                 </a>
                             ))}
                         </div>

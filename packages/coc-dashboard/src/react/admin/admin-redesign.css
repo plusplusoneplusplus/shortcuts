@@ -2137,6 +2137,12 @@
   .admin-redesign .aip-query-grid {
     grid-template-columns: 1fr;
   }
+  .admin-redesign .aip-auto-rule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-redesign .aip-auto-rule-controls {
+    justify-content: flex-start;
+  }
 }
 @container ar-main (max-width: 600px) {
   .admin-redesign .aip-summary-grid {

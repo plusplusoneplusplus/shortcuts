@@ -129,6 +129,18 @@ describe('ConversationTurnBubble — interrupted assistant turns', () => {
         expect(container.querySelector('[data-testid="markdown-view"]')?.textContent).toContain('Partial answer before timeout.');
     });
 
+    it('puts the banner after what the turn wrote, for a stop and for other early ends', () => {
+        for (const interruptionReason of ['Stopped by user', 'Request timed out after 90000ms']) {
+            const { getByTestId, container, unmount } = render(
+                <ConversationTurnBubble turn={makeTurn({ interruptionReason, content: 'CHERRY', timeline: [{ type: 'content', timestamp: '2026-01-15T14:19:01Z', content: 'CHERRY' }] })} />,
+            );
+            const text = container.querySelector('[data-testid="markdown-view"]')!;
+            const banner = getByTestId('interrupted-turn-banner');
+            expect(text.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            unmount();
+        }
+    });
+
     it('renders the restart action inside the banner only when provided', () => {
         const { getByTestId, queryByTestId, rerender } = render(<ConversationTurnBubble turn={makeTurn()} />);
         expect(queryByTestId('interrupted-turn-restart')).toBeNull();

@@ -1116,9 +1116,8 @@ export function FollowUpInputArea({
                             {!hideModeSelector && !settingsPending && (modelCommand || useEffortTierMode) && (
                                 <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                             )}
-                            {/* Effort tier and style sit here, or in the "⋯" menu when the toolbar is minimal. */}
+                            {/* Effort tier sits here, or in the "⋯" menu when the toolbar is minimal. */}
                             {!isToolbarMinimal && effortTierSelector}
-                            {!isToolbarMinimal && chatStyleSelector}
                             {/* Model selector chip — shows the active model
                                  (override or session). Hidden when tier mode is active. */}
                             {!settingsPending && !useEffortTierMode && modelCommand && (
@@ -1207,6 +1206,8 @@ export function FollowUpInputArea({
                                     className="ml-0.5"
                                 />
                             )}
+                            {/* Style always trails Effort, whether tiers or the legacy pill show. */}
+                            {!isToolbarMinimal && chatStyleSelector}
                             {/* Flexible middle — hosts the live metadata (cwd +
                                  context-window fuel gauge) right-aligned. Its
                                  flex-basis is 0 so the wrapping algorithm sees a
