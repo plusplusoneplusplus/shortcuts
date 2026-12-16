@@ -828,6 +828,7 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
             throw new PullRequestPreconditionError(`GitHub has no "${input.event}" review; use approve, request changes or comment`);
         }
         if (event === 'REQUEST_CHANGES' && !input.body?.trim()) {
+            // Keep the words "body" and "request changes": the iOS app matches them to ask for a comment.
             throw new PullRequestPreconditionError('GitHub needs a review body to request changes');
         }
         const { data } = await this.octokit.request<{ id: number; html_url?: string }>(

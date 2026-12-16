@@ -51,6 +51,7 @@ export function validateSubmitReview(req: SubmitReviewRequest, options: { reques
     // GitHub refuses REQUEST_CHANGES without a body; an Azure DevOps "wait for
     // author" vote needs none, so the real server leaves this to the provider.
     if ((options.requestChangesNeedsBody ?? true) && req.event === ReviewEvent.REQUEST_CHANGES && !req.body.trim()) {
+        // Keep the words "body" and "request changes": the iOS app matches them to ask for a comment.
         throw invalid('body is required to request changes');
     }
     if (req.event === ReviewEvent.COMMENT && !req.body.trim() && req.comments.length === 0) {
