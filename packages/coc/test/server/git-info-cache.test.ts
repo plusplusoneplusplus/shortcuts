@@ -200,6 +200,50 @@ describe('GitInfoCacheService', () => {
         expect(await read).toMatchObject({ data: RESULT_B, outcome: 'invalidated' });
     });
 
+    it('a staleOk read of an invalidated entry answers the old data at once and signals when the re-read differs', async () => {
+        cache.start(fetchFn, activeIds([]));
+        const changed = vi.fn();
+        cache.onChanged(changed);
+        await cache.getOrFetch('ws-a');
+        let finish!: (v: GitInfoResult) => void;
+        fetchFn.mockImplementation(() => new Promise<GitInfoResult>(r => { finish = r; }));
+        cache.invalidate('ws-a');
+
+        expect(await cache.getOrFetchWithOutcome('ws-a', false, { staleOk: true })).toMatchObject({ data: RESULT_A, outcome: 'stale' });
+        // A plain caller still waits for the re-read, and shares it.
+        let answered = false;
+        const plain = cache.getOrFetch('ws-a').then(r => { answered = true; return r; });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(answered).toBe(false);
+        expect(fetchFn).toHaveBeenCalledTimes(2);
+
+        finish(RESULT_B);
+        expect(await plain).toEqual(RESULT_B);
+        expect(changed).toHaveBeenCalledTimes(1);
+        expect(changed).toHaveBeenCalledWith('ws-a');
+        expect(await cache.getOrFetchWithOutcome('ws-a', false, { staleOk: true })).toMatchObject({ data: RESULT_B, outcome: 'hit' });
+    });
+
+    it('a staleOk read signals nothing when the re-read finds the same data, and waits on a cold entry', async () => {
+        cache.start(fetchFn, activeIds([]));
+        const changed = vi.fn();
+        cache.onChanged(changed);
+        let finish!: (v: GitInfoResult) => void;
+        fetchFn.mockImplementation(() => new Promise<GitInfoResult>(r => { finish = r; }));
+        let answered = false;
+        const cold = cache.getOrFetchWithOutcome('ws-a', false, { staleOk: true }).then(r => { answered = true; return r; });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(answered).toBe(false);
+        finish(RESULT_A);
+        expect(await cold).toMatchObject({ data: RESULT_A, outcome: 'miss' });
+
+        cache.invalidate('ws-a');
+        expect(await cache.getOrFetchWithOutcome('ws-a', false, { staleOk: true })).toMatchObject({ data: RESULT_A, outcome: 'stale' });
+        finish(RESULT_A);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(changed).not.toHaveBeenCalled();
+    });
+
     it('a missing entry and an explicit refresh wait for git even when a stale entry exists', async () => {
         cache.start(fetchFn, activeIds([]));
         let finish!: (v: GitInfoResult) => void;

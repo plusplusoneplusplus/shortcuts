@@ -8,7 +8,7 @@ import { RepoGitSchema, type RepoGit } from '@plusplusoneplusplus/coc-api';
 import { gitInfoCache as sharedCache, type GitInfoCacheRead, type GitInfoResult } from '../git/git-info-cache';
 import { getServerLogger } from '../logging/server-logger';
 
-export type GitInfoReader = { getOrFetchWithOutcome(workspaceId: string, refresh?: boolean): Promise<GitInfoCacheRead> };
+export type GitInfoReader = { getOrFetchWithOutcome(workspaceId: string, refresh?: boolean, options?: { staleOk?: boolean }): Promise<GitInfoCacheRead> };
 
 const CONCURRENCY = 4;
 const TRIGGERS = new Set(['initial-topology-load', 'remote-topology-load', 'topology-change', 'manual-refresh', 'reconnect']);
@@ -41,7 +41,9 @@ export async function readRepoGitSummaries(
     for (let i = 0; i < ids.length; i += CONCURRENCY) {
         await Promise.all(ids.slice(i, i + CONCURRENCY).map(async id => {
             try {
-                const read = await cache.getOrFetchWithOutcome(id, options.refresh === true);
+                // A list never waits for a re-read after a git change: it shows the last
+                // status, and open pages hear (git-changed) when the re-read differs.
+                const read = await cache.getOrFetchWithOutcome(id, options.refresh === true, { staleOk: true });
                 out.set(id, toRepoGit(read.data));
                 outcomes[read.outcome] = (outcomes[read.outcome] ?? 0) + 1;
                 if (read.outcome === 'hit' || read.outcome === 'inflight' || read.outcome === 'error-retry') {cacheHits++;}
