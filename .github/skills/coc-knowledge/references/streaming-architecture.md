@@ -60,6 +60,11 @@ transports run `streamChatActivity` (`streaming/sse-handler.ts`) through a sink,
 match; `rpc/chat-activity.ts` adapts the sink to the RPC stream. The SSE route stays until the
 chat REST reads are deleted.
 
+Warm-only subscriptions with an explicit provider read only the process header
+and check workspace ownership before opening. Without a provider, a light history
+page supplies the latest accepted user attribution without the stored prompt/result.
+Neither path flushes or replays conversation content.
+
 `api/pageWatch.ts` owns page-local Watch connections: one list lane (changes,
 files, messaging and permitted browser notifications) and one chat lane (activity
 and warm status) per server/fetch scope, at most 32 distinct targets per lane.

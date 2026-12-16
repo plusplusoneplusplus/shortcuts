@@ -5,6 +5,7 @@
 
 import type { ProcessStore, ProcessOutputEvent, ConversationTurnsPage } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
+import { getProcessInfo } from '@plusplusoneplusplus/forge';
 import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared';
 import type { WarmStatus } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getServerLogger } from '../logging/server-logger';
@@ -230,8 +231,10 @@ export async function streamChatActivity(
     const requestedWarmProvider = asProviderId(options.warmProvider);
     const send = sink.send;
     // 1. Look up the process — 404 if not found
-    let history = await store.getProcessHistory(processId, wsId, { limit: PAGE_TURNS });
-    let process = history?.process;
+    const headerOnly = warmOnly && requestedWarmProvider !== undefined;
+    let history = headerOnly ? undefined
+        : await store.getProcessHistory(processId, wsId, { limit: PAGE_TURNS, ...(warmOnly ? { light: true } : {}) });
+    let process = headerOnly ? await getProcessInfo(store, processId, wsId) : history?.process;
     if (!process || (wsId !== undefined && process.metadata?.workspaceId !== wsId)) {
         getServerLogger().warn({ processId }, 'SSE: process not found');
         return false;
