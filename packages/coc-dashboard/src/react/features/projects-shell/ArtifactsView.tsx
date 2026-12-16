@@ -7,7 +7,8 @@
  * to the chat that made it. The open artifact lives in the URL
  * (`#artifacts/<selectionId>/<artifactId>`), so Back closes it and it can be
  * linked or reloaded. A project's sandbox threads' artifacts list under the
- * project, with the thread's title (see threadArtifacts.ts). A server that is offline or does not answer never
+ * project, with the thread's title (see threadArtifacts.ts). Pictures one
+ * thread saved share one card ("N images"); the viewer steps through them. A server that is offline or does not answer never
  * blanks the page: the rest shows, with one quiet line naming that server.
  */
 
@@ -190,6 +191,29 @@ export function filterArtifacts(items: readonly ListedArtifact[], query: string,
             || (source.serverLabel ?? '').toLowerCase().includes(q) || artifactKindLabel(artifact).toLowerCase().includes(q)));
 }
 
+/** One card: an artifact, or `group` (newest first) when one thread saved several pictures. */
+export interface ArtifactCardEntry { entry: ListedArtifact; group?: ListedArtifact[] }
+
+const sameArtifact = (a: ListedArtifact, b: ListedArtifact) => artifactIdOf(a.artifact) === artifactIdOf(b.artifact) && a.source.selectionId === b.source.selectionId;
+
+/** Cards for newest-first artifacts: pictures saved by one thread share a card at its newest picture's place; a lone picture keeps its own. */
+export function groupArtifactCards(items: readonly ListedArtifact[]): ArtifactCardEntry[] {
+    const keyOf = ({ artifact, source }: ListedArtifact) => artifact.document?.chatId && artifactType(artifact) === 'images'
+        ? `${source.selectionId}|${source.workspaceId}|${artifact.document.chatId}` : '';
+    const groups = new Map<string, ListedArtifact[]>();
+    for (const item of items) {
+        const key = keyOf(item);
+        if (key) groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
+    const cards: ArtifactCardEntry[] = [];
+    for (const item of items) {
+        const group = groups.get(keyOf(item));
+        if (!group || group.length < 2) cards.push({ entry: item });
+        else if (group[0] === item) cards.push({ entry: item, group });
+    }
+    return cards;
+}
+
 /** The source an artifact link names, before (or without) the list: a listed source, or one rebuilt from the link. */
 function sourceFor(selectionId: string, sources: readonly ArtifactSource[]): ArtifactSource {
     const listed = sources.find(s => s.selectionId === selectionId);
@@ -227,6 +251,7 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
     const loading = !reads || (reads.pending > 0 && reads.items.length === 0);
     const failed = useMemo(() => [...new Set([...unreachable, ...(reads?.failedServers ?? [])])].sort((a, b) => a.localeCompare(b)), [unreachable, reads?.failedServers]);
     const shown = useMemo(() => filterArtifacts(items ?? [], query, type), [items, query, type]);
+    const cards = useMemo(() => groupArtifactCards(shown), [shown]);
     // The open artifact comes from the URL. Before the list loads (a reload or
     // a shared link) it still opens, named by its source alone.
     const selected = useMemo<ListedArtifact | null>(() => {
@@ -238,6 +263,8 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
     const select = (entry: ListedArtifact | null) => {
         location.hash = entry ? artifactHash(entry.source.selectionId, artifactIdOf(entry.artifact)) : ARTIFACTS_HASH;
     };
+    const siblings = selected ? cards.find(c => c.group?.some(g => sameArtifact(g, selected)))?.group : undefined;
+    const siblingIndex = siblings && selected ? siblings.findIndex(g => sameArtifact(g, selected)) : -1;
     const selectedRemote = !!selected && (!!selected.source.baseUrl || !!parseRemoteCloneKey(selected.source.selectionId));
 
     return (
@@ -269,18 +296,18 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
                         </div>
                     )}
                     <div className={cn('grid gap-3', selected ? 'grid-cols-1' : '[grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]')}>
-                        {shown.map(entry => {
+                        {cards.map(({ entry, group }) => {
                             const { artifact, source } = entry;
-                            const active = !!selected && artifactIdOf(selected.artifact) === artifactIdOf(artifact) && selected.source.selectionId === source.selectionId;
+                            const active = !!selected && (group ? group.some(g => sameArtifact(g, selected)) : sameArtifact(entry, selected));
                             return (
                                 <button key={`${source.selectionId}/${artifactIdOf(artifact)}`} type="button" onClick={() => select(entry)} data-testid="projects-artifacts-card"
                                     className={cn('flex min-h-[88px] min-w-0 flex-col gap-1 rounded-xl border p-3 text-left hover:border-[#a0a0a0] dark:text-[#e0e0e0]',
                                         active ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-[#e0e0e0] dark:border-[#3c3c3c]')}>
                                     <ArtifactThumbnail artifact={thumbnailArtifactOf(artifact, { workspaceId: source.workspaceId, ...(source.baseUrl ? { baseUrl: source.baseUrl } : {}) })}
                                         width="fill" height={96} fallback={artifactIcon(artifactKindOf(artifact))} />
-                                    <span className="line-clamp-2 text-[14px] font-semibold">{artifact.name || 'Untitled'}</span>
+                                    <span className="line-clamp-2 text-[14px] font-semibold">{(group && entry.thread?.title) || artifact.name || 'Untitled'}</span>
                                     <span className="mt-auto flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                                        <span className="truncate">{artifactKindLabel(artifact)} · {source.name}</span>
+                                        <span className="truncate">{group ? `${group.length} images` : artifactKindLabel(artifact)} · {source.name}</span>
                                         <ServerName source={source} testId="projects-artifacts-server" />
                                         <span className="ml-auto flex-none">{timeAgo(artifactUpdatedAt(artifact))}</span>
                                     </span>
@@ -299,6 +326,15 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
                         <span className="min-w-0 truncate text-[#616161] dark:text-[#a0a0a0]">{selected.source.name}</span>
                         <ServerName source={selected.source} testId="projects-artifacts-viewer-server" />
                         <span className="flex-1" />
+                        {siblings && siblingIndex >= 0 && (
+                            <span className="flex flex-none items-center gap-1 text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-artifacts-siblings">
+                                <button type="button" disabled={siblingIndex === 0} onClick={() => select(siblings[siblingIndex - 1])} aria-label="Previous image" data-testid="projects-artifacts-prev"
+                                    className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-[#2a2d2e]">‹</button>
+                                <span>{siblingIndex + 1} / {siblings.length}</span>
+                                <button type="button" disabled={siblingIndex === siblings.length - 1} onClick={() => select(siblings[siblingIndex + 1])} aria-label="Next image" data-testid="projects-artifacts-next"
+                                    className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-[#2a2d2e]">›</button>
+                            </span>
+                        )}
                         {selected.artifact.document?.chatId && (
                             <a href={selected.thread?.hash ?? chatHash(selected.source.selectionId, selected.artifact.document.chatId)} data-testid="projects-artifacts-open-chat"
                                 className="flex-none text-[12px] text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]">Open chat</a>
