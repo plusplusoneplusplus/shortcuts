@@ -20,6 +20,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `forge/` | Queue/process stores, Git, policies, connectors and utilities; never re-exports other packages |
 | `coc-core/` | Dependency-free foundation: logger, base errors, runtime cancellation; Node-only `./platform` (exec, WSL routing, path security) and browser-safe `./platform/path-utils` |
 | `coc-agent-sdk/` | Providers, sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
+| `coc-sandboxes/` | Shared-clone/worktree lifecycle, quotas and cleanup on every host; atomic root moves preserve checkouts on lock failures and parked checkpoints preserve branches on post-move failures; [sandbox rules](../../../../packages/coc-sandboxes/AGENTS.md) |
 | `coc-native/` | Rust/N-API capabilities, standalone auth/teams/whatsapp, shared messaging contract with opaque paired-account identity, symbol language server and native WebView2/WKWebView browser helper; [native contracts](../../../../packages/coc-native/AGENTS.md) |
 | `coc-connector/` | CoC/forge-independent messaging facade using native contract types and Teams Azure CLI auth; `/teams` and lazy `/whatsapp` exports; [connector contracts](../../../../packages/coc-connector/AGENTS.md) |
 

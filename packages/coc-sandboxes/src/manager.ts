@@ -33,7 +33,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { createHash, randomBytes } from 'crypto';
-import { addWorktree, execGitAsync, removeWorktree, worktreeExecutionPath, WORKTREE_TIMEOUT, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
+import { addWorktree, execGitAsync, worktreeExecutionPath, WORKTREE_TIMEOUT, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import { isPullRequestSettled, type CreateSandboxRequest, type SandboxAvailableRepo, type SandboxCapabilities, type SandboxHostAuth, type SandboxInfo, type SandboxManagerStatus, type SandboxRepo, type SandboxStartupStep, type SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
@@ -176,6 +176,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SNAPSHOT_MESSAGE = 'coc: snapshot before cleanup';
 /** Folder under the sandbox location where removed sandboxes wait to be deleted. */
 const TRASH_DIR = '.trash';
+const POST_MOVE_ERROR = 'The sandbox folder was moved and its branches kept, but cleanup failed: ';
 
 const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => new Promise(resolve => {
     let output = '';
@@ -500,11 +501,30 @@ export class SandboxManager {
                     throw new SandboxError(409, `${repo.name} has uncommitted changes; discard with force to remove anyway`);
                 }
             }
-            await this.discardFolder(record, present.map(repo => clonePath(location, repo.url)));
-            await this.options.onRemoved?.(record);
+            await this.discardFolder(record);
+            // Once the folder moves, even a failed housekeeping step must not
+            // leave a ready record pointing at a checkout that no longer exists.
+            const { sizeBytes: _size, error: _error, ...rest } = record;
+            const checkpoint: SandboxInfo = {
+                ...rest, status: 'parked', parkedAt: this.now(), updatedAt: this.now(),
+                keptBranches: [...new Set([...(record.keptBranches ?? []), ...keptBranches])],
+            };
+            this.save(checkpoint);
+            try {
+                for (const clone of new Set(record.repos.map(repo => clonePath(location, repo.url)))) {
+                    if (fs.existsSync(clone)) {
+                        await this.withCloneLock(clone, () => this.git(['worktree', 'prune', '--expire', 'now'], clone));
+                    }
+                }
+                await this.options.onRemoved?.(checkpoint);
+            } catch (error) {
+                const message = `${POST_MOVE_ERROR}${error instanceof Error ? error.message : String(error)}. Restore the sandbox before continuing work.`;
+                this.save({ ...checkpoint, error: message });
+                throw new SandboxError(500, message);
+            }
         }
         // Its checkout is gone, so it holds no disk space any more.
-        const { sizeBytes: _sizeBytes, ...kept } = record;
+        const { sizeBytes: _sizeBytes, error: _error, ...kept } = record;
         if (park) {
             const { keptBranches: _previous, ...rest } = kept;
             const holding = [...new Set(keptBranches)];
@@ -588,8 +608,8 @@ export class SandboxManager {
                 sizeBytes += await this.checkoutSize(clone, ref).catch(() => 0);
             }
             await this.options.onPrepared?.(record);
-            const { parkedAt: _parkedAt, keptBranches: _kept, ...rest } = record;
-            const restored: SandboxInfo = { ...rest, status: 'ready', sizeBytes, updatedAt: this.now() };
+            const { parkedAt: _parkedAt, keptBranches: _kept, error, ...rest } = record;
+            const restored: SandboxInfo = { ...rest, status: 'ready', sizeBytes, updatedAt: this.now(), ...(error && !error.startsWith(POST_MOVE_ERROR) ? { error } : {}) };
             this.save(restored);
             return restored;
         } catch (error) {
@@ -680,6 +700,7 @@ export class SandboxManager {
             }
         }
         await this.collectCache().catch(() => undefined);
+        await this.collectTrash();
         return released;
     }
 
@@ -697,8 +718,18 @@ export class SandboxManager {
         for (const clone of await this.listClones()) {
             await this.withCloneLock(clone, () => this.git(['worktree', 'prune'], clone)).catch(() => undefined);
         }
-        // Folders a previous run moved away but had not finished deleting.
-        void fs.promises.rm(path.join(this.sandboxesDir, TRASH_DIR), { recursive: true, force: true }).catch(() => undefined);
+        await this.collectTrash();
+    }
+
+    private async collectTrash(): Promise<void> {
+        // Only retry named sandbox trash, never an entire shared location.
+        const trashDir = path.join(this.sandboxesDir, TRASH_DIR);
+        if (fs.existsSync(trashDir)) {
+            for (const entry of await fs.promises.readdir(trashDir, { withFileTypes: true })) {
+                const match = /^(sb[0-9a-f]+)-\d+$/.exec(entry.name);
+                if (entry.isDirectory() && match) {this.deleteTrash(match[1], path.join(trashDir, entry.name));}
+            }
+        }
     }
 
     async isDirty(repo: SandboxRepo): Promise<boolean> {
@@ -731,7 +762,8 @@ export class SandboxManager {
     /** This repo's worktrees inside the sandbox, excluding other sandboxes sharing its clone. */
     async worktrees(record: SandboxInfo, repo: SandboxRepo): Promise<{ dir: string; branch?: string }[]> {
         const root = realPath(record.rootPath);
-        const listed = (await this.git(['worktree', 'list', '--porcelain'], repo.path)).split(/\r?\n\r?\n/).flatMap(block => {
+        const clone = clonePath(path.dirname(record.rootPath), repo.url);
+        const listed = (await this.git(['worktree', 'list', '--porcelain'], clone)).split(/\r?\n\r?\n/).flatMap(block => {
             const lines = block.split(/\r?\n/);
             const dir = lines.find(line => line.startsWith('worktree '))?.slice('worktree '.length);
             if (!dir || lines.includes('bare')) {return [];}
@@ -739,9 +771,8 @@ export class SandboxManager {
             return [{ dir, ...(branch ? { branch } : {}) }];
         }).filter(entry => fs.existsSync(entry.dir) && isInside(realPath(entry.dir), root));
         const mine = realPath(repo.path);
-        if (!listed.some(entry => realPath(entry.dir) === mine)) {
-            const branch = (await this.git(['symbolic-ref', '--short', '-q', 'HEAD'], repo.path).catch(() => '')).trim();
-            listed.unshift({ dir: repo.path, ...(branch ? { branch } : {}) });
+        if (fs.existsSync(repo.path) && (!fs.existsSync(path.join(repo.path, '.git')) || !listed.some(entry => realPath(entry.dir) === mine))) {
+            throw new SandboxError(409, `Cannot inspect ${repo.name}: its checkout is missing Git metadata or worktree registration. Files and branches have been kept. Recover or inspect the checkout before closing the sandbox.`);
         }
         return listed;
     }
@@ -834,37 +865,43 @@ export class SandboxManager {
     /**
      * Take a sandbox folder away without waiting for a big delete: it is moved
      * into `<location>/.trash` (one rename), its worktrees are pruned from the
-     * clones, and the files are deleted in the background. When the move fails
-     * (e.g. another volume) the worktrees are removed in place, as before.
+     * clones, and the files are deleted in the background. A failed move must
+     * never fall back to deleting in place: Windows can allow deletion of the
+     * contents while a process's current directory keeps the root locked.
      */
-    private async discardFolder(record: SandboxInfo, clones: string[]): Promise<void> {
+    private async discardFolder(record: SandboxInfo): Promise<void> {
         const trashDir = path.join(path.dirname(record.rootPath), TRASH_DIR);
         const trash = path.join(trashDir, `${record.id}-${Date.now()}`);
-        let moved = false;
-        if (fs.existsSync(record.rootPath)) {
-            try {
-                await fs.promises.mkdir(trashDir, { recursive: true });
-                await fs.promises.rename(record.rootPath, trash);
-                moved = true;
-            } catch {
-                moved = false;
-            }
+        if (!fs.existsSync(record.rootPath)) {return;}
+        try {
+            await fs.promises.mkdir(trashDir, { recursive: true });
+            await fs.promises.rename(record.rootPath, trash);
+        } catch (error) {
+            throw new SandboxError(409, `Cannot move sandbox "${record.id}" for cleanup: ${error instanceof Error ? error.message : String(error)}. The checkout and branches have been kept. Close terminals or tools using this sandbox (including processes with its current directory), then retry; no processes were stopped.`);
         }
-        if (moved) {
-            for (const clone of new Set(clones)) {
-                await this.withCloneLock(clone, () => this.git(['worktree', 'prune'], clone)).catch(() => undefined);
-            }
-            const deleting = fs.promises.rm(trash, { recursive: true, force: true }).catch(() => undefined);
-            this.trashDeletes.add(deleting);
-            void deleting.finally(() => this.trashDeletes.delete(deleting));
-            return;
-        }
-        for (const repo of record.repos) {
-            if (!fs.existsSync(repo.path)) {continue;}
-            const clone = clonePath(path.dirname(record.rootPath), repo.url);
-            await this.withCloneLock(clone, () => removeWorktree(clone, repo.path, { force: true }, this.worktreeGit));
-        }
-        await fs.promises.rm(record.rootPath, { recursive: true, force: true });
+        this.deleteTrash(record.id, trash);
+    }
+
+    private deleteTrash(id: string, trash: string): void {
+        const prefix = `Sandbox trash cleanup failed at "${trash}": `;
+        const deleting = fs.promises.rm(trash, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).then(() =>
+            this.withSandboxLock(id, async () => {
+                const latest = this.get(id);
+                if (latest?.error?.startsWith(prefix)) {
+                    const { error: _error, ...rest } = latest;
+                    this.save(rest);
+                }
+            }),
+        ).catch(error =>
+            this.withSandboxLock(id, async () => {
+                const latest = this.get(id);
+                if (latest) {
+                    this.save({ ...latest, error: `${prefix}${error instanceof Error ? error.message : String(error)}. Release the file lock; cleanup retries during scheduled upkeep or server recovery.` });
+                }
+            }),
+        );
+        this.trashDeletes.add(deleting);
+        void deleting.finally(() => this.trashDeletes.delete(deleting));
     }
 
     /** Resolves once every background folder delete has finished (tests, shutdown). */
