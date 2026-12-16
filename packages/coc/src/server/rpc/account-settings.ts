@@ -12,12 +12,12 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { GitHubAuthError, type ConnectedAccount } from '@plusplusoneplusplus/coc-git-providers';
-import { getAccountsService, LegacyTokenUnavailableError, type AccountsService, type SignInSession } from '../accounts/accounts-service';
+import { AccountNotSignedInError, getAccountsService, LegacyTokenUnavailableError, type AccountsService, type SignInSession } from '../accounts/accounts-service';
 import { githubRepoOfRemote, type GitHubTokenAccess, type RepoPushState } from '../accounts/github-token-access';
 import { readProvidersConfig } from '../providers/providers-config';
 
 type AccountRpcs = Pick<ServiceImpl<typeof SettingService>,
-    'listAccounts' | 'createAccount' | 'getAccountSignIn' | 'deleteAccountSignIn' | 'updateAccount' | 'deleteAccount'>;
+    'listAccounts' | 'createAccount' | 'checkAccountAccess' | 'getAccountSignIn' | 'deleteAccountSignIn' | 'updateAccount' | 'deleteAccount'>;
 
 const PROVIDER: Record<string, AccountProvider> = { github: AccountProvider.GITHUB, ado: AccountProvider.ADO };
 const SOURCE: Record<string, AccountSource> = {
@@ -127,12 +127,6 @@ export function createAccountRpcs(
                         throw error;
                     }
                 }
-                case 'githubTokenCheck': {
-                    const found = await service().githubAccountToken(source.value.id);
-                    if (!found) {throw new ConnectError('Unknown account', Code.NotFound);}
-                    if (!found.token) {throw new ConnectError('This account has no token; sign in again', Code.FailedPrecondition);}
-                    return { account: toAccount(found.account), access: await accessOf(found.token, found.account) };
-                }
                 case 'azureCli': {
                     const upn = trimmed(source.value.upn);
                     const tenant = trimmed(source.value.tenant);
@@ -151,6 +145,23 @@ export function createAccountRpcs(
                     throw new ConnectError('source is required', Code.InvalidArgument);
             }
         }),
+
+        async checkAccountAccess(req) {
+            const repos = async () => { const a = (await service().list()).accounts.find(x => x.id === req.id); return a ? serverRepos(a.host) : []; };
+            try {
+                const access = await service().checkGitHubAccount(req.id, await repos());
+                if (!access) {throw new ConnectError('Unknown account', Code.NotFound);}
+                return { access: toAccess(access) };
+            } catch (error) {
+                if (error instanceof ConnectError) {throw error;}
+                if (error instanceof AccountNotSignedInError) {throw new ConnectError('This account has no token. Add a new one.', Code.FailedPrecondition);}
+                if (error instanceof GitHubAuthError && error.status === 401) {
+                    throw new ConnectError('GitHub no longer accepts this token. Add a new one.', Code.FailedPrecondition);
+                }
+                const why = error instanceof Error ? error.message : String(error);
+                throw new ConnectError(`GitHub could not be reached: ${why}`, Code.Unavailable);
+            }
+        },
 
         async getAccountSignIn(req) {
             const session = service().getSignIn(req.id);

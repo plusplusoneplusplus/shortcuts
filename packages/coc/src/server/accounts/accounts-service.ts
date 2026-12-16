@@ -238,10 +238,19 @@ export class AccountsService {
         return inspectGitHubToken({ token, host: account.host, scopes: account.scopes ?? [], repos, fetch: this.fetch });
     }
 
-    /** A connected GitHub account and its stored token (missing: `undefined`); `undefined` when `id` is no GitHub account. */
-    async githubAccountToken(id: string): Promise<{ account: ConnectedAccount; token: string | undefined } | undefined> {
+    /**
+     * What a connected account's token can do now: GitHub is asked again for the
+     * token's scopes (they may have changed since it was added). Saves nothing.
+     * `undefined` when `id` is no GitHub account. Throws {@link AccountNotSignedInError}
+     * without a token, and GitHubAuthError (status 401: the token is refused).
+     */
+    async checkGitHubAccount(id: string, repos: string[]): Promise<GitHubTokenAccess | undefined> {
         const account = (await this.store.read()).accounts.find(a => a.id === id && a.provider === 'github');
-        return account && { account, token: await this.store.secret(account.id) };
+        if (!account) return undefined;
+        const token = await this.store.secret(account.id);
+        if (!token) throw new AccountNotSignedInError(account.host, account.login, 'its token is missing');
+        const user = await fetchGitHubUser({ token, host: account.host, fetch: this.fetch });
+        return this.inspectGitHubToken(token, { ...account, scopes: user.scopes }, repos);
     }
 
     // -- GitHub ------------------------------------------------------------------

@@ -8,7 +8,7 @@ import { SettingScopeKind, type SettingScope, type SettingService } from '../gen
 import type { MockSettingKeys } from './mock-integrations';
 
 export type MockAccountRpcs = Pick<ServiceImpl<typeof SettingService>,
-    'listAccounts' | 'createAccount' | 'getAccountSignIn' | 'deleteAccountSignIn' | 'updateAccount' | 'deleteAccount'>;
+    'listAccounts' | 'createAccount' | 'checkAccountAccess' | 'getAccountSignIn' | 'deleteAccountSignIn' | 'updateAccount' | 'deleteAccount'>;
 
 /**
  * Connected accounts in memory, answering like the server: a GitHub token
@@ -68,6 +68,10 @@ export function createMockAccounts(): { rpcs: MockAccountRpcs; keys: MockSetting
         async listAccounts(req) {
             return { ...state(), ...(req.azureCli ? { azureCliAccounts: [azure] } : {}) };
         },
+        async checkAccountAccess(req) {
+            if (!accounts.some(a => a.id === req.id && a.provider === AccountProvider.GITHUB)) {throw new ConnectError('Unknown account', Code.NotFound);}
+            return { access: create(AccountAccessSchema, { tokenKind: 'classic', scopes: ['repo', 'workflow'] }) };
+        },
         async createAccount(req) {
             const source = req.source;
             switch (source.case) {
@@ -77,11 +81,6 @@ export function createMockAccounts(): { rpcs: MockAccountRpcs; keys: MockSetting
                         account: github('octocat', source.value.host || 'github.com', AccountSource.PAT),
                         access: create(AccountAccessSchema, { tokenKind: 'classic', scopes: ['repo', 'workflow'] }),
                     };
-                case 'githubTokenCheck': {
-                    const account = accounts.find(a => a.id === source.value.id && a.provider === AccountProvider.GITHUB);
-                    if (!account) {throw new ConnectError('Unknown account', Code.NotFound);}
-                    return { account, access: create(AccountAccessSchema, { tokenKind: 'classic', scopes: ['repo', 'workflow'] }) };
-                }
                 case 'githubLegacyImport':
                     throw new ConnectError('There is no old GitHub token to import', Code.FailedPrecondition);
                 case 'azureCli':

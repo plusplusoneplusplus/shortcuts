@@ -74,7 +74,7 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
     const checkAccess = async (account: ConnectedAccountView) => {
         setChecking(account.id);
         try {
-            const result = (await api.checkGitHubAccount(account.id)).access;
+            const result = await api.checkGitHubAccount(account.id);
             setAccess(result ? { login: account.login, access: result } : null);
         } catch (err) {
             onError(getSpaCocClientErrorMessage(err, 'Could not check this token'));

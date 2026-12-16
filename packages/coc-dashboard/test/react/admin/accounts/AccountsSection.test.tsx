@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountsSection } from '../../../../src/react/admin/accounts/AccountsSection';
-import { rpcFetch } from '../../../helpers/rpc-fetch';
+import { rpcError, rpcFetch } from '../../../helpers/rpc-fetch';
 
 /** SettingService's account calls, answered by the handlers a test routes (keyed `Method` or `CreateAccount:<source>`). */
 const mocks = vi.hoisted(() => ({
@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
     requests: [] as Array<{ method: string; body: any }>,
 }));
 const fetch = rpcFetch(Object.fromEntries(
-    ['ListAccounts', 'CreateAccount', 'GetAccountSignIn', 'DeleteAccountSignIn', 'UpdateAccount', 'DeleteAccount', 'UpdateSettings'].map(method => [
+    ['ListAccounts', 'CreateAccount', 'CheckAccountAccess', 'GetAccountSignIn', 'DeleteAccountSignIn', 'UpdateAccount', 'DeleteAccount', 'UpdateSettings'].map(method => [
         `SettingService/${method}`,
         (body: any) => {
             const key = method === 'CreateAccount' ? `CreateAccount:${Object.keys(body)[0]}` : method === 'ListAccounts' && body.azureCli ? 'ListAccounts:azureCli' : method;
@@ -120,16 +120,16 @@ describe('AccountsSection', () => {
         let answer: (value: unknown) => void = () => undefined;
         route({
             ListAccounts: () => state(),
-            'CreateAccount:githubTokenCheck': () => new Promise(resolve => { answer = resolve; }),
+            CheckAccountAccess: () => new Promise(resolve => { answer = resolve; }),
         });
         render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
         await screen.findByTestId('account-row-me');
-        expect(requested('CreateAccount:githubTokenCheck')).toEqual([]);
+        expect(requested('CheckAccountAccess')).toEqual([]);
         const button = within(screen.getByTestId('account-row-me')).getByTestId('account-check-access');
         fireEvent.click(button);
         await waitFor(() => expect(button.textContent).toBe('Checking…'));
-        expect(requested('CreateAccount:githubTokenCheck')).toEqual([{ githubTokenCheck: { id: me.id } }]);
-        await act(async () => { answer({ account: me, access: { tokenKind: 'classic', scopes: ['public_repo'], warnings: ['This classic token has no `repo` scope.'] } }); });
+        expect(requested('CheckAccountAccess')).toEqual([{ id: me.id }]);
+        await act(async () => { answer({ access: { tokenKind: 'classic', scopes: ['public_repo'], warnings: ['This classic token has no `repo` scope.'] } }); });
         expect((await screen.findByTestId('github-token-access')).textContent).toContain('(me)');
         expect(screen.getByTestId('github-token-access-warning').textContent).toContain('no `repo` scope');
         expect(button.textContent).toBe('Check access');
@@ -138,12 +138,12 @@ describe('AccountsSection', () => {
     it('shows the usual error line when the check fails', async () => {
         route({
             ListAccounts: () => state(),
-            'CreateAccount:githubTokenCheck': () => { throw new Error('boom'); },
+            CheckAccountAccess: () => { throw rpcError('failed_precondition', 'GitHub no longer accepts this token. Add a new one.'); },
         });
         render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
         await screen.findByTestId('account-row-me');
         await act(async () => { fireEvent.click(within(screen.getByTestId('account-row-me')).getByTestId('account-check-access')); });
-        await waitFor(() => expect(onError).toHaveBeenCalled());
+        await waitFor(() => expect(onError).toHaveBeenCalledWith('GitHub no longer accepts this token. Add a new one.'));
         expect(screen.queryByTestId('github-token-access')).toBeNull();
     });
 
