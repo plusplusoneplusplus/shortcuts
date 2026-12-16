@@ -468,7 +468,7 @@ export class RemoteProjectChats {
                     ...publicLink(link, host?.label),
                     online: live !== undefined || pending,
                     ...(live && host?.baseUrl ? { baseUrl: host.baseUrl } : {}),
-                    ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch, ...keptBranchesOf(sandbox), ...pullRequestsOf(sandbox), ...setupFailuresOf(sandbox), ...(sandbox.available?.length ? { availableRepos: sandbox.available.map(r => r.name) } : {}) } : live ? { sandboxStatus: 'removed' as const } : {}),
+                    ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch, ...keptBranchesOf(sandbox), ...pullRequestsOf(sandbox), ...(sandbox.unpushedCommits ? { unpushedCommits: sandbox.unpushedCommits } : {}), ...setupFailuresOf(sandbox), ...(sandbox.available?.length ? { availableRepos: sandbox.available.map(r => r.name) } : {}) } : live ? { sandboxStatus: 'removed' as const } : {}),
                     ...(chat ? {
                         chatStatus: chat.status,
                         ...(chat.title ? { title: chat.title } : {}),

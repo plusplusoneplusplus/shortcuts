@@ -436,7 +436,7 @@ export class SandboxService {
         }
         const updated: SandboxInfo = { ...record, repos, updatedAt: this.now() };
         this.manager.save(updated);
-        return { sandbox: await this.withChats(updated), results };
+        return { sandbox: await this.withChats(await this.refreshUnpushed(id) ?? updated), results };
     }
 
     /**
@@ -476,7 +476,8 @@ export class SandboxService {
         this.assertEnabled(record);
         if (record && record.status !== 'ready' && record.status !== 'parked') {throw new SandboxError(409, 'Only a ready sandbox can be closed');}
         if (record?.status === 'ready' && options.stopChats) {await this.stopChats(record);}
-        const parked = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always' });
+        const released = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always' });
+        const parked = await this.refreshUnpushed(id) ?? released;
         await this.resolveChats(parked);
         return this.withChats(parked);
     }
@@ -522,6 +523,38 @@ export class SandboxService {
             }
         }
         return check;
+    }
+
+    /**
+     * Count the commits on the sandbox's branches that no remote branch has and
+     * save the number on the record, so listing threads reads it without git.
+     * A repo whose pull request merged counts none (a squash merge leaves its
+     * commits on no remote branch). Run when a turn ends, after parking and
+     * after a push. Returns the record as saved; a git failure keeps the old number.
+     */
+    async refreshUnpushed(id: string): Promise<SandboxInfo | undefined> {
+        const record = this.manager.get(id);
+        if (!record || (record.status !== 'ready' && record.status !== 'parked')) {return record;}
+        let count = 0;
+        const branches = [...new Set([record.branch, ...(record.keptBranches ?? [])])];
+        try {
+            for (const repo of record.repos) {
+                if (repo.readOnly || repo.pullRequest?.state === 'merged') {continue;}
+                if (record.status === 'parked') {
+                    for (const branch of branches) {count += await this.unpushedCommits(repo, clonePath(path.dirname(record.rootPath), repo.url), branch);}
+                } else if (fs.existsSync(repo.path)) {
+                    for (const work of await this.manager.worktreeWork(record, repo, { lookupMerged: false })) {count += work.unpushedCommits;}
+                }
+            }
+        } catch {
+            return record;
+        }
+        const latest = this.manager.get(id);
+        if (!latest || latest.status === 'removed' || (latest.unpushedCommits ?? 0) === count) {return latest;}
+        const { unpushedCommits: _previous, ...rest } = latest;
+        const next: SandboxInfo = { ...rest, ...(count > 0 ? { unpushedCommits: count } : {}) };
+        this.manager.save(next);
+        return next;
     }
 
     /** Commits on the sandbox branch that no remote branch has (not pushed, so in no PR). */
@@ -662,6 +695,7 @@ export class SandboxService {
                     // Idle with no PR: free the slot but leave the thread as it is
                     // (it may still await review); a new message brings the sandbox back.
                     await this.manager.release(record.id, { park: 'always' });
+                    await this.refreshUnpushed(record.id);
                 }
                 released.push(record.id);
             } catch {
@@ -774,6 +808,8 @@ export class SandboxService {
                 return next && repo.pullRequest?.url === next.url ? { ...repo, pullRequest: next } : repo;
             });
             this.manager.save({ ...latest, repos: merged });
+            // A merged PR ends the count (a squash merge leaves commits on no remote branch).
+            await this.refreshUnpushed(record.id);
         }
         return changed;
     }

@@ -24,6 +24,15 @@ describe('sandbox thread messages', () => {
         expect(roundTrip(thread).sandboxStatus).toBeUndefined();
     });
 
+    it('carries the commits not pushed, and leaves the field out when there are none or the host is older', () => {
+        expect(roundTrip({ ...thread, unpushedCommits: 3 }).unpushedCommits).toBe(3);
+        expect(roundTrip(thread)).not.toHaveProperty('unpushedCommits');
+        const sandbox = { id: 'sb1', title: 'Fix it', status: 'parked' as const, workspaceId: 'sandbox-sb1', rootPath: '/sb/sb1', branch: 'coc/fix', repos: [], createdAt: thread.createdAt, updatedAt: thread.updatedAt, chats: [] };
+        const via = (extra: object) => sandboxJson(fromBinary(SandboxSchema, toBinary(SandboxSchema, sandboxMessage({ ...sandbox, ...extra }))));
+        expect(via({ unpushedCommits: 2 }).unpushedCommits).toBe(2);
+        expect(via({})).not.toHaveProperty('unpushedCommits');
+    });
+
     it('names the branches that hold a closed sandbox\'s work', () => {
         const parked = { ...thread, branch: 'coc/old', sandboxStatus: 'parked' as const, keptBranches: ['coc/next'] };
         expect(roundTrip(parked).keptBranches).toEqual(['coc/next']);

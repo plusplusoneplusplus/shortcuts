@@ -253,6 +253,8 @@ message Sandbox {
   string environment_id = 27;
   // Preparation timings; absent on sandboxes made before they were kept.
   SandboxStartup startup = 28;
+  // Commits on its branches that no remote branch has, as last counted (0: none, or its pull request merged).
+  int32 unpushed_commits = 29;
 }
 
 message ListSandboxesRequest {
@@ -501,6 +503,8 @@ message SandboxThread {
   google.protobuf.Timestamp chat_started_at = 37;
   // Why its chat needs the user besides a question or decision.
   string needs_you_note = 38;
+  // Commits on its sandbox branches that no remote branch has (0 when none, or when its pull request merged).
+  int32 unpushed_commits = 39;
 }
 
 // Where a chat runs, as the desktop's run-location icon shows it.

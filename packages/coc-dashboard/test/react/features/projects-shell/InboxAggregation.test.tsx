@@ -167,6 +167,36 @@ describe('useInbox', () => {
     });
 });
 
+describe('Not pushed yet', () => {
+    const pushedLess = (id: string, extra: LinkInit = {}) => link(id, { chatStatus: 'completed', unpushedCommits: 2, sandboxState: SandboxState.PARKED, branch: 'coc/x', ...extra });
+    const items = buildInbox([], NOW, [{ project: coc, links: [
+        link('working'), pushedLess('parked'), link('failed', { chatStatus: 'failed' }), link('asks', { pendingQuestions: 1 }), pushedLess('open', { pullRequests: [{ repo: 'a', url: 'https://x/pr/1', state: SandboxPullRequestState.OPEN }] }),
+    ] }]);
+
+    it('lists them in a group after the failed ones, and not as needing you', () => {
+        expect(items.map(i => i.title)).toEqual(['Thread asks', 'Thread failed', 'Thread parked', 'Thread working']);
+        const row = items.find(i => i.title === 'Thread parked')!;
+        expect(row).toMatchObject({ notPushed: true, state: 'done', preview: 'Finished, 2 commits not pushed' });
+        const statuses = mergeProjectStatuses(new Map(), items);
+        expect(statuses.get('group-coc')).toMatchObject({ needsYou: 1, working: 1 });
+    });
+
+    it('shows the group heading once, and Resolve removes the row', async () => {
+        mockUpdateProjectThreads.mockResolvedValue({});
+        render(<InboxView items={items} projects={[coc]} />);
+        expect(screen.getAllByTestId('projects-inbox-not-pushed')).toHaveLength(1);
+        const rows = screen.getAllByTestId('projects-inbox-row');
+        await act(async () => { fireEvent.click(rows[2].querySelector('[data-testid="projects-inbox-resolve"]')!); });
+        expect(mockUpdateProjectThreads).toHaveBeenCalledWith('group-coc', { threadId: 'sandbox:parked', resolved: true }, undefined);
+        expect(screen.queryByTestId('projects-inbox-not-pushed')).toBeNull();
+    });
+
+    it('leaves a resolved thread out', () => {
+        const threads = { threadMarks: { 'sandbox:parked': create(ThreadMarkSchema, { resolved: true, markedAt: ts('2026-12-14T05:55:00Z') }) } };
+        expect(buildInbox([], NOW, [{ project: coc, links: [pushedLess('parked')], threads }])).toEqual([]);
+    });
+});
+
 describe('InboxView sandbox rows', () => {
     const items: InboxItem[] = buildInbox([], NOW, [{ project: coc, links: [remoteLink('dictation', { sandboxChats: [{ chatId: 'queue_child', title: 'Child', status: 'running' }] })] }]);
 
