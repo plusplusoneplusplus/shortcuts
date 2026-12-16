@@ -888,7 +888,7 @@ commands, `mcp_call` and `run_tool_script`, skips extension session tools, and a
 `project_threads`, `update_project_instructions` and `add_project_repo` (see
 [add_project_repo](#add_project_repo)) plus orchestrator guidance (omit `workspaceId` and
 `server`; pass `server` only when the user asks for another machine; on a failed start ask the
-user rather than retry elsewhere). Its turns keep their model but always run at
+user rather than retry elsewhere). Orchestrator guidance is the read-only policy on every turn, including provider handoffs: the generic Ask-mode directive is skipped in both the prompt and the displayed transcript. Implementation requests route through `send_message`, not a mode switch. Its turns keep their model but always run at
 that model's lowest reasoning effort (`resolveChatTurnPolicy` `lowestEffort`; a model
 with no known levels runs at its own default), whatever the composer sends. Its
 composer and the Project settings orchestrator row show `ORCHESTRATOR_EFFORT_NOTE`
