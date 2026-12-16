@@ -57,7 +57,8 @@ describe('request phases', () => {
     it('keeps fs.realpathSync.native callable after timing realpathSync', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-phases-'));
         expect(typeof fs.realpathSync.native).toBe('function');
-        expect(fs.realpathSync.native(dir)).toBe(fs.realpathSync(dir));
+        // Windows: native expands 8.3 short names (RUNNER~1) that the JS realpath keeps.
+        expect(fs.realpathSync.native(dir).toLowerCase()).toBe(fs.realpathSync.native(fs.realpathSync(dir)).toLowerCase());
         fs.rmSync(dir, { recursive: true, force: true });
     });
 });
