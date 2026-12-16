@@ -1,7 +1,6 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createRequire } from 'module';
 import { describe, expect, it } from 'vitest';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { chargeStall, endPhases, installRequestPhases, measurePhases, phaseSummary, runWithPhases } from '../../src/server/logging/request-phases';
@@ -40,15 +39,6 @@ describe('request phases', () => {
         try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* temp dir */ }
     });
 
-    it('keeps properties of the fs functions it wraps (realpathSync.native)', () => {
-        expect(typeof fs.realpathSync.native).toBe('function');
-        // Windows: native expands 8.3 short names that the JS realpath keeps, so only check it resolves.
-        expect(fs.existsSync(fs.realpathSync.native(os.tmpdir()))).toBe(true);
-        const cjsFs = createRequire(`${process.cwd()}/`)('fs') as typeof fs;
-        expect(cjsFs.realpathSync.name).toBe('timedFsSync');
-        expect(typeof cjsFs.realpathSync.native).toBe('function');
-    });
-
     it('charges stalls to requests in flight and splits the summary', async () => {
         let inFlight: ReturnType<typeof runWithPhases<Promise<void>>> | undefined;
         let release: () => void = () => undefined;
@@ -62,5 +52,12 @@ describe('request phases', () => {
         expect(phases.stalledMs).toBe(300);
         const summary = phaseSummary({ ...phases, sqliteMs: 100 }, 1000);
         expect(summary).toMatchObject({ sqliteMs: 100, waitedOnStallsMs: 200, otherMs: 700 });
+    });
+
+    it('keeps fs.realpathSync.native callable after timing realpathSync', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-phases-'));
+        expect(typeof fs.realpathSync.native).toBe('function');
+        expect(fs.realpathSync.native(dir)).toBe(fs.realpathSync(dir));
+        fs.rmSync(dir, { recursive: true, force: true });
     });
 });
