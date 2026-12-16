@@ -107,7 +107,8 @@
           "arch": ["x64"]
         }
       ],
-      "artifactName": "CoC-${version}-${arch}.${ext}",
+      "artifactName": "CoC-${version}-x64.${ext}",
+      "executableName": "coc",
       "category": "Development",
       "icon": "../../media/coc-icon.png",
       "files": [
