@@ -88,6 +88,20 @@ export class RepoQueueRegistry extends EventEmitter {
         return this.queues.has(this.normalizePath(repoPath));
     }
 
+    /** Move a queue's routing key without replacing its pending work or executor. */
+    relocateRepo(previousPath: string, nextPath: string): void {
+        const previous = this.normalizePath(previousPath);
+        const next = this.normalizePath(nextPath);
+        if (previous === next) {return;}
+        const queue = this.queues.get(previous);
+        if (!queue) {return;}
+        if (this.queues.has(next)) {throw new Error('Cannot relocate a queue onto another queue');}
+        this.removeEventForwarding(previous);
+        this.queues.delete(previous);
+        this.queues.set(next, queue);
+        this.setupQueueEventForwarding(next, queue);
+    }
+
     /**
      * Remove a repository's queue and clean up resources.
      * Does NOT call queue.reset() or queue.clear() - just removes the reference.

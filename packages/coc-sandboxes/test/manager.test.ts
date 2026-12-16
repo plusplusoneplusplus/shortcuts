@@ -274,7 +274,21 @@ describe('SandboxManager', () => {
         await manager.release(lost.id, { force: true });
         await expect(manager.revive(lost.id)).rejects.toMatchObject({ status: 410 });
         expect(manager.get(lost.id)?.status).toBe('removed');
-        await expect(manager.revive(revived.id)).rejects.toMatchObject({ status: 409 });
+        expect((await manager.revive(revived.id)).id).toBe(revived.id);
+    });
+
+    it('retries an interrupted restore without overwriting work or creating another checkout', async () => {
+        const sandbox = await ready();
+        await manager.release(sandbox.id, { park: 'always' });
+        failPrepare = true;
+        await expect(manager.restore(sandbox.id)).rejects.toThrow('workspace refused');
+        fs.writeFileSync(path.join(sandbox.repos[0].path, 'retained.txt'), 'keep this');
+        failPrepare = false;
+        const results = await Promise.all([manager.restore(sandbox.id), manager.restore(sandbox.id)]);
+        expect(results.map(result => result.id)).toEqual([sandbox.id, sandbox.id]);
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'retained.txt'), 'utf8')).toBe('keep this');
+        expect(manager.list()).toHaveLength(1);
+        expect(prepared).toEqual([sandbox.id, sandbox.id]);
     });
 
     it('moves a removed sandbox folder away at once and deletes it in the background', async () => {

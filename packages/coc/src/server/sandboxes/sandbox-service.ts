@@ -47,6 +47,7 @@ import { CanvasStore } from '../canvas/canvas-store';
 import type { CanvasDescriptor } from '../canvas/canvas-types';
 import { artifactKindOf } from '../artifacts/artifact-types';
 import { getServerLogger } from '../logging/server-logger';
+import { sandboxExecutionPath } from './sandbox-execution-path';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
@@ -600,17 +601,49 @@ export class SandboxService {
     }
 
     /**
-     * Before a turn in a chat whose workspace is a parked sandbox: bring the
-     * sandbox back so the turn has its folders. Anything else is left alone.
+     * Restore and validate the owned checkout before routing or executing a turn.
      */
-    async ensureReadyForWorkspace(workspaceId: string | undefined): Promise<void> {
+    async ensureReadyForWorkspace(workspaceId: string | undefined): Promise<SandboxInfo | undefined> {
         if (!workspaceId || !isSandboxWorkspaceId(workspaceId)) {return;}
-        const record = this.manager.get(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
-        if (record?.status === 'parked') {await this.restore(record.id);}
-        if (record?.status === 'removed') {
-            this.assertEnabled(record);
-            await this.manager.revive(record.id);
+        let record = this.manager.get(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
+        if (!record || record.workspaceId !== workspaceId) {throw new SandboxError(404, 'This chat has no matching sandbox record');}
+        if (record.status !== 'ready' || !fs.existsSync(record.rootPath)) {this.assertEnabled(record);}
+        if (record.status === 'preparing') {
+            await this.manager.waitForPrepared(record.id);
+            const prepared = this.manager.get(record.id);
+            if (!prepared) {throw new SandboxError(404, 'This chat has no matching sandbox record');}
+            record = prepared;
         }
+        record = await this.manager.ensureReady(record.id);
+        try {
+            sandboxExecutionPath(record);
+            const ready = record;
+            const repos = ready.repos.map(repo => {
+                const repoPath = sandboxExecutionPath(ready, repo.path);
+                if (!fs.lstatSync(path.join(repoPath, '.git')).isFile()) {
+                    throw new Error('The sandbox repository is not a worktree');
+                }
+                return { ...repo, path: repoPath };
+            });
+            if (repos.some((repo, index) => repo.path !== ready.repos[index].path)) {
+                record = { ...record, repos };
+                this.manager.save(record);
+            }
+        } catch (error) {
+            throw new SandboxError(410, `This chat's sandbox checkout is missing or inaccessible: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        const registered = (await this.options.store.getWorkspaces()).find(ws => ws.id === workspaceId);
+        if (registered?.rootPath !== record.rootPath) {
+            await this.options.store.registerWorkspace({ id: workspaceId, name: record.title, rootPath: record.rootPath, virtual: true });
+        }
+        const processes = await this.options.store.getAllProcesses({ workspaceId, exclude: ['conversation', 'toolCalls'] });
+        for (const proc of processes) {
+            const workingDirectory = sandboxExecutionPath(record, proc.workingDirectory);
+            if (workingDirectory !== proc.workingDirectory) {
+                await this.options.store.updateProcess(proc.id, { workingDirectory });
+            }
+        }
+        return record;
     }
 
     /**

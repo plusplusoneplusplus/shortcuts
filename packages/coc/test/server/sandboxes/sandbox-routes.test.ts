@@ -6,7 +6,7 @@
  * URL check still sees network URLs while no network is used.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -20,6 +20,16 @@ import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
 import { EnvironmentStore } from '../../../src/server/environments/environment-store';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
+import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
+import { createMockSDKService } from '../../helpers/mock-sdk-service';
+import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
+import type { QueuedTask } from '@plusplusoneplusplus/forge';
+import { RepoQueueRegistry } from '@plusplusoneplusplus/forge';
+import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
+import { SqliteQueuePersistence } from '../../../src/server/queue/sqlite-queue-persistence';
+import { createSendMessageCapability } from '../../../src/server/processes/send-message-capability';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -403,6 +413,198 @@ describe('repo sandbox host', () => {
         expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}?force=true`, 'DELETE')).status).toBe(200);
         expect((await store.getProcess('chat2'))?.metadata).toMatchObject({ threadResolution: { resolved: true } });
         await expect(service.ensureReadyForWorkspace(sandbox.workspaceId)).rejects.toMatchObject({ status: 410 });
+    });
+
+    it('coalesces concurrent restoration and preserves an existing ready checkout', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }, { url: URL_LIB, readOnly: true }] });
+        fs.writeFileSync(path.join(sandbox.repos[0].path, 'saved.txt'), 'pending work');
+        await service.park(sandbox.id);
+        const before = gitCalls.filter(args => args[0] === 'worktree' && args[1] === 'add').length;
+        const restored = await Promise.all(Array.from({ length: 3 }, () => service.ensureReadyForWorkspace(sandbox.workspaceId)));
+        expect(restored.every(record => record?.id === sandbox.id && record.status === 'ready')).toBe(true);
+        expect(gitCalls.filter(args => args[0] === 'worktree' && args[1] === 'add')).toHaveLength(before + 2);
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'saved.txt'), 'utf8')).toBe('pending work');
+        const calls = gitCalls.length;
+        enabled = false;
+        await service.ensureReadyForWorkspace(sandbox.workspaceId);
+        expect(gitCalls).toHaveLength(calls);
+        expect(git(sandbox.repos[0].path, 'branch', '--show-current')).toBe(sandbox.branch);
+        expect(git(sandbox.repos[1].path, 'rev-parse', 'HEAD')).toBe(sandbox.repos[1].baseSha);
+    });
+
+    it.each(['resume', 'switch', 'restart', 'retry'] as const)('executes a %s in the moved restored checkout, retaining chat identity and history', async continuation => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        fs.writeFileSync(path.join(sandbox.repos[0].path, 'saved.txt'), 'preserved');
+        const history = [{ role: 'user' as const, content: 'Keep my history', timestamp: new Date(), turnIndex: 0, timeline: [] }];
+        await store.addProcess({
+            id: 'moved-chat', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'History',
+            workingDirectory: sandbox.repos[0].path, sdkSessionId: 'original-session', conversationTurns: history,
+            metadata: { type: 'chat', workspaceId: sandbox.workspaceId, provider: 'copilot', mode: 'autopilot' },
+        });
+        await service.park(sandbox.id);
+        const records = new DocumentCollection<SandboxInfo>(store.getDatabase(), 'sandboxes');
+        const parked = records.get('_server', sandbox.id)!;
+        const moved = path.join(tmp, 'relocated');
+        fs.renameSync(path.dirname(sandbox.rootPath), moved);
+        records.put('_server', sandbox.id, { ...parked, rootPath: path.join(moved, sandbox.id) });
+        const expected = path.join(moved, sandbox.id, sandbox.repos[0].name);
+        const sdk = createMockSDKService();
+        const resolveSkillConfig = vi.fn(async (_ws: string | undefined, cwd?: string) => {
+            expect(cwd).toBe(expected);
+            expect(fs.existsSync(cwd!)).toBe(true);
+            return {};
+        });
+        sdk.mockSendMessage.mockImplementation(async options => {
+            expect(options.workingDirectory).toBe(expected);
+            expect(git(options.workingDirectory!, 'rev-parse', '--show-toplevel')).toBe(expected);
+            expect(git(options.workingDirectory!, 'branch', '--show-current')).toBe(sandbox.branch);
+            expect(fs.readFileSync(path.join(options.workingDirectory!, 'saved.txt'), 'utf8')).toBe('preserved');
+            expect(options.sessionId).toBe(continuation === 'resume' || continuation === 'restart' ? 'original-session' : undefined);
+            return { success: true, response: 'Restored', sessionId: continuation === 'restart' ? 'original-session' : 'continued-session' };
+        });
+        const runtime = {
+            prepareChatWorkspace: (workspaceId: string | undefined) => service.ensureReadyForWorkspace(workspaceId),
+            resolveAiServiceForProvider: () => sdk.service,
+        };
+        const executor = new FollowUpExecutor(store, {
+            aiService: sdk.service, resolveSkillConfig, resolveWorkspaceIdForPath: async () => sandbox.workspaceId,
+            runtime,
+        });
+        if (continuation === 'restart' || continuation === 'retry') {
+            const queued = new CLITaskExecutor(store, { aiService: sdk.service, runtime });
+            const task: QueuedTask = {
+                id: 'retry-turn', type: 'chat', status: 'running', priority: 'normal', createdAt: Date.now(),
+                repoId: sandbox.workspaceId, config: {},
+                payload: {
+                    kind: 'chat', mode: 'autopilot', prompt: 'Continue', workspaceId: sandbox.workspaceId,
+                    workingDirectory: sandbox.repos[0].path, folderPath: continuation === 'retry' ? tmp : sandbox.repos[0].path,
+                    ...(continuation === 'restart' ? { processId: 'moved-chat', resumeSessionId: 'original-session' }
+                        : { restartedFrom: 'moved-chat' }),
+                },
+            };
+            expect((await queued.execute(task)).success).toBe(true);
+            expect(task.payload).toMatchObject({ workingDirectory: expected, folderPath: continuation === 'retry' ? tmp : expected });
+            if (continuation === 'retry') {
+                expect(await store.getProcess('queue_retry-turn')).toMatchObject({ workingDirectory: expected, status: 'completed' });
+            }
+        } else {
+            await executor.executeFollowUp('moved-chat', 'Continue', undefined, 'autopilot',
+                undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+                continuation === 'switch' ? { requestedProvider: 'codex' } : undefined);
+            expect(resolveSkillConfig).toHaveBeenCalledOnce();
+        }
+        expect(sdk.mockSendMessage).toHaveBeenCalledOnce();
+        const current = await store.getProcess('moved-chat');
+        expect(current).toMatchObject({ id: 'moved-chat', workingDirectory: expected, status: 'completed',
+            metadata: { workspaceId: sandbox.workspaceId } });
+        expect(current?.conversationTurns?.[0]).toMatchObject(history[0]);
+        expect((await store.getWorkspaces()).find(ws => ws.id === sandbox.workspaceId)?.rootPath).toBe(path.join(moved, sandbox.id));
+        expect(records.get('_server', sandbox.id)?.repos[0].path).toBe(expected);
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+    });
+
+    it('revives a removed sandbox from its pushed branch under the same identity', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        git(sandbox.repos[0].path, 'push', 'origin', sandbox.branch);
+        await service.remove(sandbox.id, { force: true });
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        const restored = await service.ensureReadyForWorkspace(sandbox.workspaceId);
+        expect(restored).toMatchObject({ id: sandbox.id, workspaceId: sandbox.workspaceId, status: 'ready' });
+        expect(git(sandbox.repos[0].path, 'branch', '--show-current')).toBe(sandbox.branch);
+    });
+
+    it('restores a cross-chat send_message before queue admission and persists the new owner routing', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        await store.addProcess({ id: 'target', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: '',
+            workingDirectory: sandbox.rootPath, sdkSessionId: 'target-session',
+            metadata: { type: 'chat', workspaceId: sandbox.workspaceId, mode: 'autopilot' } });
+        const sdk = createMockSDKService();
+        const registry = new RepoQueueRegistry();
+        const router = new MultiRepoQueueRouter(registry, store, { autoStart: false, aiService: sdk.service });
+        const persistence = new SqliteQueuePersistence(router, store.getDatabase());
+        try {
+            router.registerRepoId(sandbox.workspaceId, sandbox.rootPath);
+            const previousBridge = router.getOrCreateBridge(sandbox.rootPath);
+            const queue = registry.getQueueForRepo(sandbox.rootPath);
+            queue.pause();
+            await service.park(sandbox.id);
+            const records = new DocumentCollection<SandboxInfo>(store.getDatabase(), 'sandboxes');
+            const parked = records.get('_server', sandbox.id)!;
+            const location = path.join(tmp, 'moved-host');
+            fs.renameSync(path.dirname(sandbox.rootPath), location);
+            const root = path.join(location, sandbox.id);
+            records.put('_server', sandbox.id, { ...parked, rootPath: root });
+            router.setChatWorkspacePreparer(workspaceId => service.ensureReadyForWorkspace(workspaceId));
+            const post = createSendMessageCapability(store, router);
+            expect(await post({ processId: 'target', content: 'Other thread finished', deliveryMode: 'enqueue' })).toMatchObject({ delivery: 'queued' });
+            expect(router.getBridgeByRepoId(sandbox.workspaceId)).toBe(previousBridge);
+            expect(registry.getQueueForRepo(root)).toBe(queue);
+            expect(queue.isPaused()).toBe(true);
+            expect(queue.getQueued()).toHaveLength(1);
+            expect(queue.getQueued()[0].payload).toMatchObject({ workingDirectory: root, processId: 'target' });
+            expect(store.getDatabase().prepare('SELECT root_path FROM queue_repo_paths WHERE repo_id = ?')
+                .get(sandbox.workspaceId)).toEqual({ root_path: root });
+            expect(fs.existsSync(root)).toBe(true);
+            expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+            expect(sdk.mockSendMessage).not.toHaveBeenCalled();
+        } finally {
+            persistence.dispose();
+            router.dispose();
+        }
+    });
+
+    it.each(['direct', 'queued'])('rejects %s execution with missing checkouts or foreign saved paths without an empty-folder fallback', async execution => {
+        await expect(service.ensureReadyForWorkspace('sandbox-missing')).rejects.toMatchObject({ status: 404 });
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        await store.addProcess({ id: 'foreign-path', type: 'chat', status: 'completed', startTime: new Date(),
+            promptPreview: '', workingDirectory: tmp, metadata: { type: 'chat', workspaceId: sandbox.workspaceId } });
+        await expect(service.ensureReadyForWorkspace(sandbox.workspaceId)).rejects.toThrow('does not belong');
+        await store.updateProcess('foreign-path', { workingDirectory: sandbox.rootPath });
+        fs.rmSync(sandbox.repos[0].path, { recursive: true, force: true });
+        const sdk = createMockSDKService();
+        const runtime = { prepareChatWorkspace: (workspaceId: string | undefined) => service.ensureReadyForWorkspace(workspaceId) };
+        const executor = new FollowUpExecutor(store, {
+            aiService: sdk.service, resolveSkillConfig: async () => ({}), resolveWorkspaceIdForPath: async () => sandbox.workspaceId,
+            runtime,
+        });
+        const run = execution === 'direct'
+            ? executor.executeFollowUp('foreign-path', 'Continue', undefined, 'autopilot')
+            : new CLITaskExecutor(store, { aiService: sdk.service, runtime }).execute({
+                id: 'missing-checkout', type: 'chat', status: 'running', priority: 'normal', createdAt: Date.now(), config: {},
+                payload: { kind: 'chat', mode: 'autopilot', processId: 'foreign-path', prompt: 'Continue', workspaceId: sandbox.workspaceId },
+            });
+        await expect(run).rejects.toThrow('missing or inaccessible');
+        expect(sdk.mockSendMessage).not.toHaveBeenCalled();
+        expect((await store.getProcess('foreign-path'))?.status).toBe('failed');
+        expect(fs.existsSync(sandbox.repos[0].path)).toBe(false);
+    });
+
+    it('recovers a ready record whose entire checkout vanished from its retained branch', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        const head = git(sandbox.repos[0].path, 'rev-parse', 'HEAD');
+        fs.rmSync(sandbox.rootPath, { recursive: true, force: true });
+        const restored = await service.ensureReadyForWorkspace(sandbox.workspaceId);
+        expect(restored).toMatchObject({ id: sandbox.id, status: 'ready' });
+        expect(git(sandbox.repos[0].path, 'rev-parse', 'HEAD')).toBe(head);
+        expect(git(sandbox.repos[0].path, 'branch', '--show-current')).toBe(sandbox.branch);
+    });
+
+    it('refuses symlink escapes during restoration and execution without changing their target', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        const outside = path.join(tmp, 'outside');
+        fs.mkdirSync(outside);
+        fs.writeFileSync(path.join(outside, 'keep.txt'), 'untouched');
+        const escaped = path.join(sandbox.rootPath, 'escape');
+        fs.symlinkSync(outside, escaped, 'junction');
+        await store.addProcess({ id: 'escape', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: '',
+            workingDirectory: escaped, metadata: { type: 'chat', workspaceId: sandbox.workspaceId } });
+        await expect(service.ensureReadyForWorkspace(sandbox.workspaceId)).rejects.toThrow('outside this sandbox');
+        fs.unlinkSync(escaped);
+        await service.park(sandbox.id);
+        fs.symlinkSync(outside, sandbox.rootPath, 'junction');
+        await expect(service.ensureReadyForWorkspace(sandbox.workspaceId)).rejects.toThrow('symbolic link');
+        expect(fs.readdirSync(outside)).toEqual(['keep.txt']);
+        expect(fs.readFileSync(path.join(outside, 'keep.txt'), 'utf8')).toBe('untouched');
     });
 
     it('removes a sandbox, refusing while running or dirty unless forced', async () => {

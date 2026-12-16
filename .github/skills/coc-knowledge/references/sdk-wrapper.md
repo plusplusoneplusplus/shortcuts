@@ -77,7 +77,7 @@ A **facade singleton**; all logic lives in collaborators: `SdkLoader` (binary di
 
 ### Per-session client isolation
 
-Copilot requests create fresh session objects. Cold requests own their client process; warm-scoped requests borrow the client managed by `WarmClientRegistry`. Per-request working directories and session options stay isolated.
+Copilot requests create fresh session objects. Cold requests own their client process; warm-scoped requests borrow the client managed by `WarmClientRegistry`. `RequestRunner` supplies the resolved `workingDirectory` in session options for create, resume and resume fallback, independently of client defaults or saved session metadata. Explicit empty skill/discovery roots clear the request's retained contribution on resume. The host restores sandbox paths before building tools or invoking the SDK.
 
 ### Canvas extension ownership
 

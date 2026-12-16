@@ -49,6 +49,7 @@ import { EMPTY_EXECUTOR_RUNTIME } from '../executors/executor-runtime-contracts'
 import type { ExecutorRuntimeCapabilities, InFlightTurn } from '../executors/executor-runtime-contracts';
 import { readActiveProviderSession, resolveRecordedProvider, turnProviderAttribution } from '../processes/active-provider-session';
 import { executeImplementPlanWithPrGate } from './implement-plan-pr-gate';
+import { sandboxExecutionPaths } from '../sandboxes/sandbox-execution-path';
 
 /**
  * Clone a final-check payload into a repair follow-up: same processId (so the
@@ -164,6 +165,7 @@ export interface QueueExecutorBridge {
     setEffortTiersForProvider?(getEffortTiersForProvider: GetEffortTiersForProvider): void;
     /** Late-bind the Dreams runner after route composition creates it. */
     setDreamRunExecutor?(dreamRunExecutor: DreamRunExecutor): void;
+    rebindWorkingDirectory?(workingDirectory: string): void;
 }
 
 export interface RalphSessionCompleteEvent {
@@ -208,7 +210,7 @@ function isUnder(root: string, candidate: string): boolean {
 
 export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     private readonly approvePermissions: boolean;
-    private readonly defaultWorkingDirectory?: string;
+    private defaultWorkingDirectory?: string;
     private readonly aiService: ISDKService;
     private queueManager?: TaskQueueManager;
     private queueExecutor?: QueueExecutor;
@@ -638,6 +640,12 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         });
     }
 
+    rebindWorkingDirectory(workingDirectory: string): void {
+        this.defaultWorkingDirectory = workingDirectory;
+        this.executors.rebindWorkingDirectory(workingDirectory);
+        this.titleGenerationService.rebindWorkingDirectory(workingDirectory);
+    }
+
     async execute(task: QueuedTask): Promise<TaskExecutionResult> {
         // Compaction acquires the same gate in compactProcess. Its queue metadata
         // admission stays short so incoming messages can still be buffered.
@@ -648,6 +656,27 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     private async executeAdmitted(task: QueuedTask): Promise<TaskExecutionResult> {
         try {
+            if (isChatPayload(task.payload) && !this.cancelledTasks.has(task.id)) {
+                const ownerId = task.payload.processId ?? task.processId;
+                const owner = ownerId ? await getProcessInfo(this.store, ownerId) : undefined;
+                try {
+                    const sandbox = await this.runtime.prepareChatWorkspace?.(
+                        (owner?.metadata?.workspaceId as string | undefined) ?? task.payload.workspaceId ?? task.repoId);
+                    if (sandbox) {
+                        task.payload.workspaceId = sandbox.workspaceId;
+                        Object.assign(task.payload, sandboxExecutionPaths(sandbox, {
+                            workingDirectory: owner?.workingDirectory ?? task.payload.workingDirectory, folderPath: task.payload.folderPath,
+                        }));
+                        this.queueManager?.updateTask(task.id, { payload: task.payload });
+                    }
+                } catch (error) {
+                    if (owner && !this.cancelledTasks.has(task.id)) {
+                        await this.store.updateProcess(owner.id, { status: 'failed', endTime: new Date(),
+                            error: `Could not prepare this chat's sandbox: ${error instanceof Error ? error.message : String(error)}` });
+                    }
+                    throw error;
+                }
+            }
             if (task.payload.kind === 'compact') {
                 const proc = await processOperationAdmission.runExclusive(task.processId!, async () => {
                     const current = await getProcessInfo(this.store, task.processId!, task.payload.workspaceId as string | undefined);

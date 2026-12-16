@@ -14,6 +14,28 @@ describe('RepoQueueRegistry', () => {
         registry = new RepoQueueRegistry();
     });
 
+    it('relocates the existing queue with pending work, pause state and event routing intact', () => {
+        const previous = path.resolve('old-sandbox');
+        const next = path.resolve('restored-sandbox');
+        const queue = registry.getQueueForRepo(previous);
+        const id = queue.enqueue({ type: 'custom', payload: {}, config: {}, priority: 'normal' });
+        queue.pause();
+        const onChange = vi.fn();
+        registry.on('queueChange', onChange);
+        registry.relocateRepo(previous, next);
+        expect(registry.getQueueForRepo(next)).toBe(queue);
+        expect(registry.hasRepo(previous)).toBe(false);
+        expect(queue.getTask(id)?.status).toBe('queued');
+        expect(queue.isPaused()).toBe(true);
+        queue.resume();
+        expect(onChange.mock.calls.every(([root]) => root === next)).toBe(true);
+        expect(onChange).toHaveBeenCalled();
+        expect(() => registry.relocateRepo(next, next)).not.toThrow();
+        registry.getQueueForRepo(previous);
+        expect(() => registry.relocateRepo(next, previous)).toThrow('another queue');
+        expect(registry.getQueueForRepo(next)).toBe(queue);
+    });
+
     // ====================================================================
     // Constructor
     // ====================================================================
