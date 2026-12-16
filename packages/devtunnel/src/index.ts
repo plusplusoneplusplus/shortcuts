@@ -7,3 +7,7 @@ export * from './profile-loader';
 export * from './capabilities/coc';
 export * from './profiles/coc';
 export * from './runtime';
+export * from './http-host';
+export * from './http-proxy';
+export * from './capabilities/teapot';
+export * from './profiles/teapot';

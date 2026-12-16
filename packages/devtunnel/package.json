@@ -8,8 +8,10 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./profiles/coc.json": "./dist/profiles/coc.json"
+    "./profiles/coc.json": "./dist/profiles/coc.json",
+    "./profiles/teapot.json": "./dist/profiles/teapot.json"
   },
+  "bin": { "shortcuts-tunnel": "dist/host-cli.js" },
   "files": [
     "dist"
   ],
@@ -19,7 +21,8 @@
     "test:run": "vitest run"
   },
   "dependencies": {
-    "@plusplusoneplusplus/coc-native": "^0.1.0"
+    "@plusplusoneplusplus/coc-native": "^0.1.0",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
