@@ -11,6 +11,17 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 describe('owning server paging capability', () => {
+    it('probes paging through the page relay for an off-machine viewer', async () => {
+        vi.stubGlobal('location', { origin: 'http://100.64.0.2:4000' });
+        const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ features: { chatHistoryPagingEnabled: true } }) });
+        vi.stubGlobal('fetch', fetch);
+        const { result } = renderHook(() => useChatHistoryPagingEnabled('http://localhost:4996'));
+        await waitFor(() => expect(result.current).toBe(true));
+        expect(fetch).toHaveBeenCalledWith(
+            'http://100.64.0.2:4000/remote/http%3A%2F%2Flocalhost%3A4996/api/config/runtime',
+            { signal: expect.any(AbortSignal) },
+        );
+    });
     it('always pages the local server, whatever the runtime config says', () => {
         const { result } = renderHook(() => useChatHistoryPagingEnabled());
         expect(result.current).toBe(true);

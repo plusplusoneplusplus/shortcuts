@@ -14,11 +14,17 @@ Loopback viewers talk directly to each remote's SSH-forwarded origin
 (`http://127.0.0.1:<localPort>`). Non-loopback viewers (LAN or Tailscale) use
 `dashboardRemoteBaseUrl` to reach the same endpoint through the page origin's
 `/remote/<encoded-endpoint>` relay. Owner URLs and clone keys remain unchanged;
-RPC, health reads and WebSockets retain the relay prefix. The relay accepts only
-current registered endpoints, checks same-origin requests, strips local credentials,
+RPC, health reads and WebSockets retain the relay prefix.
+Capability probes (paging, Style and provider switching) and model catalogs use
+the same transport mapping without changing their owner-keyed caches.
+The relay accepts only current registered endpoints, checks same-origin requests, strips local credentials,
 and streams responses with cancellation. It runs inside phone authorization,
 which also checks the inner path and refuses remote pairing/device admin.
 CORS and SSH bind addresses stay unchanged.
+
+`ChatService.ListMessages` applies its optional raw `workspace_id` to compact and
+full history pages; an explicit mismatch is not found. Omitted scope keeps the
+chat-id lookup for clients that do not have a workspace.
 
 A remote workspace id is a plain `ws-v2-...` id with no `remote:` marker on the wire, so a
 mis-routed call looks perfectly valid to the local server and simply misses:

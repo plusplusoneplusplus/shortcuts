@@ -101,9 +101,10 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
         const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
         if (req.pageToken && !Number.isFinite(before)) {throw new ConnectError('bad page_token', Code.InvalidArgument);}
         const limit = req.pageSize > 0 ? Math.min(req.pageSize, 200) : 200;
-        const detail = await connect(() => reads.get(req.chatId, { exclude: ['conversation'] }));
+        const workspaceId = req.workspaceId || undefined;
+        const detail = await connect(() => reads.get(req.chatId, { workspaceId, exclude: ['conversation'] }));
         if (!detail) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
-        const page = await reads.turns(req.chatId, undefined, { limit, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
+        const page = await reads.turns(req.chatId, workspaceId, { limit, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
         const turns = page?.turns ?? [];
         const messages = turns.map(turn => {
             const message = deps.toMessage(detail.process.id, turn, detail.process);

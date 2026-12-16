@@ -28,6 +28,7 @@ describe('useChatProviderSwitchingEnabled', () => {
     });
 
     afterEach(() => {
+        vi.unstubAllGlobals();
         globalThis.fetch = originalFetch;
         delete (window as { __DASHBOARD_CONFIG__?: unknown }).__DASHBOARD_CONFIG__;
     });
@@ -40,6 +41,15 @@ describe('useChatProviderSwitchingEnabled', () => {
         expect(result.current).toBe(true);
     });
 
+    it('uses the relay for a remote owner from a non-loopback page', async () => {
+        vi.stubGlobal('location', { origin: 'http://100.64.0.2:4000' });
+        globalThis.fetch = vi.fn(async () => runtimeResponse({ chatProviderSwitchingEnabled: true })) as unknown as typeof fetch;
+        const { result } = renderHook(() => useChatProviderSwitchingEnabled('http://localhost:4996'));
+        await waitFor(() => expect(result.current).toBe(true));
+        expect(globalThis.fetch).toHaveBeenCalledWith(
+            'http://100.64.0.2:4000/remote/http%3A%2F%2Flocalhost%3A4996/api/config/runtime',
+        );
+    });
     it('reads capability from the owning remote server and configured API base', async () => {
         (window as { __DASHBOARD_CONFIG__?: { apiBasePath?: string } }).__DASHBOARD_CONFIG__ = { apiBasePath: '/coc-api' };
         globalThis.fetch = vi.fn(async () => runtimeResponse({ chatProviderSwitchingEnabled: true })) as unknown as typeof fetch;

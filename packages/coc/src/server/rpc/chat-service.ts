@@ -1150,7 +1150,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
             // Read only the page: load() reads every turn, which made a long chat's
             // first page cost as much as its whole history.
-            const history = await store.getProcessHistory(req.chatId, undefined, {
+            const history = await store.getProcessHistory(req.chatId, req.workspaceId || undefined, {
                 light: true,
                 limit: Math.min(req.pageSize > 0 ? req.pageSize : PAGE_SIZE, MAX_PAGE_SIZE),
                 ...(before !== undefined && Number.isSafeInteger(before) && before >= 0 ? { beforeTurnIndex: before } : {}),
