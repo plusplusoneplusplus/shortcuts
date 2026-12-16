@@ -2,10 +2,9 @@
  * `send_message` and `cancel_thread`: the one way an agent starts or continues
  * a thread, here or on a remote CoC server.
  *
- * - `send_message` without `thread` starts a new thread. With `repos` and/or
- *   `server` (project chats only) it runs in a fresh sandbox made by that
- *   machine's sandbox manager; otherwise it runs in place, in the caller's
- *   checkout (or an explicit registered `workspaceId`).
+ * - `send_message` without `thread` starts a new thread. Project orchestrators
+ *   always start a project-owned sandbox. Other chats can explicitly request a
+ *   sandbox with `repos` and/or `server`, or start in place.
  * - `send_message` with `thread` posts a follow-up. An explicit mode starts a
  *   new turn; otherwise it steers when possible and queues when it cannot.
  * - `cancel_thread` stops a thread's running turn and keeps its history.
@@ -54,9 +53,9 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
 
     const sendMessage = defineTool<SendMessageArgs>(SEND_MESSAGE_TOOL_NAME, {
         description:
-            'Start a thread or continue one. Without `thread`, starts a new fire-and-forget thread: in place (your own checkout, or a registered `workspaceId`), '
-            + 'or, from a chat in a project, in a fresh sandbox when you pass `repos` (GitHub or Azure DevOps URLs) and/or `server` (`local` or an id from `list_remote_servers`; '
-            + 'default: the project\'s "Run chats on"). With `thread`, posts a follow-up: an explicit mode queues a new turn; otherwise it steers when possible. Returns `{ thread, openLink, turnIndex?, delivery? }` (`delivery`: steered or queued), or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). '
+            'Start a thread or continue one. Without `thread`, project orchestrators start a fresh project-owned sandbox; other chats start in place (your checkout or a registered `workspaceId`), '
+            + 'or in a fresh sandbox from a project chat when you pass `repos` (GitHub or Azure DevOps URLs) and/or `server` (`local` or an id from `list_remote_servers`). '
+            + 'Sandbox threads default to the project\'s "Run chats on", or local if unset for an orchestrator. With `thread`, posts a follow-up: an explicit mode queues a new turn; otherwise it steers when possible. Returns `{ thread, openLink, turnIndex?, delivery? }` (`delivery`: steered or queued), or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). '
             + 'Supply a short, task-specific `title` for new threads. `mode: "ralph"` starts a Ralph goal loop in place; `entryPoint: "grill"` interviews first. '
             + 'Prefer `provider: "auto"` unless a provider/model was requested. `resultDelivery.status: "tracked"` reports back later. '
             + 'Do not promise an automatic return or start a duplicate job. Stop a thread with `cancel_thread` (a message to a running thread may wait for its current turn and never stops it). '
@@ -82,7 +81,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
                     },
                 },
                 server: { type: 'string', description: 'New sandbox thread: `local` or a server id from list_remote_servers. Default: the project\'s "Run chats on". Without repos, uses the project\'s repos.' },
-                workspaceId: { type: 'string', description: 'New in-place thread: id from list_workspaces, remote:<serverId>:<workspaceId>, repo name or name@server; default your own workspace. Remote follow-up: required clone key.' },
+                workspaceId: { type: 'string', description: 'New in-place thread (not project orchestrators): id from list_workspaces, remote:<serverId>:<workspaceId>, repo name or name@server; default your own workspace. Remote follow-up: required clone key.' },
                 mode: { type: 'string', enum: ['autopilot', 'ask', 'ralph'], description: 'ask: read-only; autopilot: edit and run; ralph: new in-place goal loop only. Explicit follow-up mode runs in a new turn; omitted preserves the current mode. New-thread default: ask (autopilot for sandbox threads).' },
                 entryPoint: { type: 'string', enum: ['grill', 'execute'], description: 'Ralph only: grill interviews and waits for Start; execute (default) starts.' },
                 title: { type: 'string', description: 'New thread title, max 80 characters.' },

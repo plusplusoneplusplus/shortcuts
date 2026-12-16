@@ -45,7 +45,7 @@ export const ORCHESTRATOR_GUIDANCE = [
         'then say in one line what you started. Threads start in autopilot (they can edit and run commands in their sandbox); ' +
         'pass `mode: "ask"` only when the user asks for a read-only thread.',
     'If using Codex code mode, find deferred `mcp__coc_llm_tools__send_message` in `ALL_TOOLS` and call it through `functions.exec`. If delegation is unavailable or fails, report the actual blocker rather than asking to change modes.',
-    'New threads run where the project\'s "Run chats on" setting says. Pass `server` only when the user asks for a different machine. ' +
+    'New threads run where the project\'s "Run chats on" setting says, or in a local sandbox if unset. Pass `server` only when the user asks for a different machine. ' +
         'If a thread cannot start there (server offline, no free sandbox), tell the user and ask; do not retry on another machine or in place.',
     'Sandbox threads you start report back here each time they finish a run (a "Thread result" message): do not poll them. ' +
         'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one.',
@@ -81,13 +81,15 @@ export const ORCHESTRATOR_GUIDANCE = [
         'Do not ask for confirmation for routine reversible work the user already requested or authorized, and do not turn ordinary status or informational text into questions.',
 ].join('\n');
 
-/** Whether `processId` is a project orchestrator. Never throws. */
-export async function isOrchestratorProcess(store: ProcessStore, processId: string | undefined, workspaceId?: string): Promise<boolean> {
+/** Whether `processId` is a project orchestrator. */
+export async function isOrchestratorProcess(store: ProcessStore, processId: string | undefined, workspaceId?: string, requireProcess = false): Promise<boolean> {
     if (!processId) return false;
     try {
         const process = await getProcessInfo(store, processId, workspaceId);
+        if (!process && requireProcess) throw new Error('Invoking chat not found');
         return (process?.metadata as { orchestrator?: unknown } | undefined)?.orchestrator === true;
-    } catch {
+    } catch (error) {
+        if (requireProcess) throw error;
         return false;
     }
 }

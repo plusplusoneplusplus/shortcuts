@@ -15,11 +15,11 @@ const PARENT = 'queue_parent';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 const PNG_ID = chatImageId(PNG);
 
-function makeTools(opts: { workspaceId?: string; runtime?: SendToConversationRuntimeOptions } = {}) {
+function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime?: SendToConversationRuntimeOptions } = {}) {
     const workspaceId = opts.workspaceId ?? 'ws-1';
     const store = {
         getWorkspaces: vi.fn().mockResolvedValue([{ id: workspaceId, name: workspaceId, rootPath: `/repo/${workspaceId}` }]),
-        getProcess: vi.fn(async (id: string) => ({ id, metadata: { workspaceId, provider: 'copilot' },
+        getProcess: vi.fn(async (id: string) => ({ id, metadata: { workspaceId, provider: 'copilot', ...(id === PARENT && opts.orchestrator ? { orchestrator: true } : {}) },
             // The invoking chat holds one user-attached image.
             ...(id === PARENT ? { conversationTurns: [{ role: 'user', content: 'see this', images: [PNG] }] } : {}) }) as never),
     } as Partial<ProcessStore> as ProcessStore;
@@ -41,6 +41,15 @@ describe('send_message', () => {
         expect(result).toMatchObject({ thread: 'queue_task-1' });
         expect(result).not.toHaveProperty('processId');
         expect(enqueueChat).toHaveBeenCalledTimes(1);
+    });
+
+    it('enforces project sandbox creation at the model-facing tool boundary', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { sendMessage, enqueueChat } = makeTools({ workspaceId: 'group-p', orchestrator: true, runtime: { projectThreads: { start, list: vi.fn() } } });
+        expect(await sendMessage.handler!({ content: 'Fix it', workspaceId: 'ws-repo' }, invocation)).toMatchObject({ error: expect.stringContaining('cannot target another workspace') });
+        expect(await sendMessage.handler!({ content: 'Fix it' }, invocation)).toMatchObject({ threadId: 'rc1' });
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'group-p', requireSandbox: true }));
+        expect(enqueueChat).not.toHaveBeenCalled();
     });
 
     it('steers follow-ups by default and reports how the target took it', async () => {

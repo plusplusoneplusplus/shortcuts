@@ -20,8 +20,8 @@ export const PROJECT_THREADS_TOOL_NAME = 'project_threads';
 export interface ProjectThreadsCapability {
     /**
      * Start a thread in a fresh project sandbox. Resolves `undefined` when the
-     * project runs its chats in the project folder instead, or when
-     * `mainWorkspaceId` is not one of its repos with a remote URL.
+     * project runs its chats in the project folder and a sandbox is not required,
+     * or when `mainWorkspaceId` is not one of its repos with a remote URL.
      */
     start(input: {
         projectId: string;
@@ -38,6 +38,8 @@ export interface ProjectThreadsCapability {
         repos?: Array<{ url: string; baseRef?: string; readOnly?: boolean }>;
         /** `local` or a remote server id instead of the project's "Run chats on". */
         serverId?: string;
+        /** Use a local sandbox when the project has no configured sandbox host. */
+        requireSandbox?: boolean;
         /** Images (`img_…` ids) from the `parentProcessId` chat for the first message. */
         imageIds?: string[];
         /**

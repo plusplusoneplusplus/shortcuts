@@ -679,24 +679,30 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             }
 
             // --- create mode: start a brand-new conversation ------------------
-            const fromOrchestrator = !!callerWorkspaceId && !!parentProcessId
-                && await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId);
+            let fromOrchestrator = false;
+            if (callerWorkspaceId && parentProcessId) {
+                try {
+                    fromOrchestrator = await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId, isRepoGroupWorkspaceId(callerWorkspaceId));
+                } catch {
+                    return { error: 'Could not verify the invoking project chat; no thread was started.', dispatchState: 'not-started' };
+                }
+            }
             const autoCompact = fromOrchestrator ? {
                 enabled: true,
                 thresholdTokens: runtime?.getOrchestratorThreadAutoCompactTokens?.() ?? DEFAULT_CONFIG.chat.orchestratorThreadAutoCompactTokens,
             } : undefined;
-            if (args.repos !== undefined || args.server !== undefined) {
-                return startSandboxThread(args, content, { callerWorkspaceId, parentProcessId, runtime, provider, model, effortTier, imageIds, autoCompact });
+            if (fromOrchestrator && args.workspaceId !== undefined && args.workspaceId !== callerWorkspaceId) {
+                return { error: 'Project orchestrators cannot target another workspace for a new thread; omit workspaceId and use repos to select sandbox repositories.', dispatchState: 'not-started' };
             }
-            // A local repo the orchestrator names still follows the project's "Run chats on"
-            // (projectThreads.start runs it in place when it is not a project repo);
-            // a remote or unknown target runs in place.
-            const mainWorkspaceId = fromOrchestrator && args.workspaceId
-                ? await resolveLocalWorkspaceId(store, directory, args.workspaceId) : undefined;
-            const orchestratorThread = fromOrchestrator && args.mode !== 'ralph' && !!(runtime?.projectThreads || runtime?.projectThreadModel) && (!args.workspaceId || !!mainWorkspaceId);
+            if (fromOrchestrator && args.mode === 'ralph') {
+                return { error: 'Project orchestrator threads must run in a sandbox; mode ralph is only available in place.', dispatchState: 'not-started' };
+            }
+            if (args.repos !== undefined || args.server !== undefined) {
+                return startSandboxThread(args, content, { callerWorkspaceId, parentProcessId, runtime, provider, model, effortTier, imageIds, autoCompact, fromOrchestrator });
+            }
             // A thread the orchestrator starts without naming a provider, model or
             // tier uses the project's default thread model (project settings).
-            const projectModel = orchestratorThread && provider === undefined && !model && effortTier === undefined
+            const projectModel = fromOrchestrator && provider === undefined && !model && effortTier === undefined
                 ? runtime?.projectThreadModel?.(callerWorkspaceId!) : undefined;
             const threadProvider = projectModel
                 ? (projectModel.autoProviderRouting ? 'auto' : projectModel.provider as SendToConversationProvider | undefined)
@@ -704,11 +710,15 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             const threadTier = projectModel ? projectModel.effortTier as SendToConversationEffortTier | undefined : effortTier;
             const threadModel = projectModel && !threadTier ? projectModel.model : model;
             const threadEffort = projectModel && !threadTier ? projectModel.reasoningEffort : undefined;
-            if (orchestratorThread && runtime?.projectThreads) {
+            if (fromOrchestrator) {
+                if (!runtime?.projectThreads) {
+                    return { error: 'Project sandbox threads are unavailable; no thread was started.', dispatchState: 'not-started' };
+                }
                 try {
                     const thread = await runtime.projectThreads.start({
                         projectId: callerWorkspaceId!,
                         parentProcessId: parentProcessId!,
+                        requireSandbox: true,
                         content,
                         ...(autoCompact ? { autoCompact } : {}),
                         mode: args.mode === 'ask' ? 'ask' : 'autopilot',
@@ -718,12 +728,12 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                         ...(!threadModel && threadTier ? { effortTier: threadTier } : {}),
                         ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
                         ...(imageIds ? { imageIds } : {}),
-                        ...(mainWorkspaceId ? { mainWorkspaceId } : {}),
                     });
                     if (thread) {
                         return projectThreadResult(thread, 'Started as a project thread in its own sandbox. Its chat starts once the sandbox is ready; '
                             + '`project_threads` reports its chat and state.');
                     }
+                    return { error: 'Could not start the project sandbox thread; no thread was started.', dispatchState: 'not-started' };
                 } catch (error) {
                     return { error: `Could not start the project thread: ${error instanceof Error ? error.message : String(error)}. `
                         + 'Tell the user and ask before starting it on another machine or in place.' };
@@ -743,8 +753,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     callerWorkspaceId, invocation.toolCallId) } : {}),
                 content,
                 attachments: images.attachments,
-                // A project thread is coding work: it starts in autopilot unless asked otherwise.
-                mode: args.mode ?? (orchestratorThread ? 'autopilot' : DEFAULT_MODE),
+                mode: args.mode ?? DEFAULT_MODE,
                 model: threadModel,
                 explicitProvider: threadProvider,
                 reasoningEffort: threadEffort,
@@ -1127,16 +1136,6 @@ export function buildChatTaskSpec(params: {
     };
 }
 
-/** The local workspace id `requested` names (id or repo name), or undefined. Never throws. */
-async function resolveLocalWorkspaceId(store: ProcessStore, directory: WorkspaceDirectory, requested: string): Promise<string | undefined> {
-    try {
-        const target = await resolveCreateTarget({ store, directory, requested });
-        return 'kind' in target && target.kind === 'local' ? target.workspaceId : undefined;
-    } catch {
-        return undefined;
-    }
-}
-
 export type CreateTarget =
     | { kind: 'local'; workspaceId: string }
     | { kind: 'remote'; serverId: string; workspaceId: string; cloneKey: string };
@@ -1492,9 +1491,10 @@ async function startSandboxThread(
         effortTier?: SendToConversationEffortTier;
         imageIds?: string[];
         autoCompact?: AutoCompactSettingsRequest;
+        fromOrchestrator?: boolean;
     },
 ): Promise<SendToConversationResult> {
-    if (args.workspaceId !== undefined) return { error: 'Pass either repos/server (a fresh sandbox) or workspaceId (an existing folder), not both.' };
+    if (args.workspaceId !== undefined && !(ctx.fromOrchestrator && args.workspaceId === ctx.callerWorkspaceId)) return { error: 'Pass either repos/server (a fresh sandbox) or workspaceId (an existing folder), not both.' };
     if (args.mode === 'ralph') return { error: 'Ralph runs in place only; omit repos and server.' };
     if (args.repos !== undefined && (!Array.isArray(args.repos) || args.repos.length === 0
         || args.repos.some(repo => !repo || typeof repo.url !== 'string' || !repo.url.trim()))) {
@@ -1510,6 +1510,7 @@ async function startSandboxThread(
         const thread = await ctx.runtime.projectThreads.start({
             projectId: ctx.callerWorkspaceId,
             parentProcessId: ctx.parentProcessId,
+            ...(ctx.fromOrchestrator ? { requireSandbox: true } : {}),
             content,
             ...(ctx.autoCompact ? { autoCompact: ctx.autoCompact } : {}),
             mode: args.mode === 'ask' ? 'ask' : 'autopilot',
