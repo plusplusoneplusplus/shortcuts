@@ -24,6 +24,8 @@ export interface BatchReadsOptions {
     header?: Headers;
     /** Called as each read starts; the function it returns, as it ends (for timing and stall logs). */
     onRead?: (method: string) => (() => void) | void;
+    /** Runs each read (for per-read context such as timing); defaults to running it as is. */
+    around?: (method: string, read: () => Promise<BatchReadResult>) => Promise<BatchReadResult>;
 }
 
 /** Headers a read must not inherit from the batch call. */
@@ -120,7 +122,9 @@ export async function* runBatchReads(router: ConnectRouter, reads: readonly Batc
         } else if (handler.method.methodKind !== 'unary' || !READ_NAME.test(name)) {
             result = Promise.resolve(failure(index, new ConnectError(`${read.method} is not a read; a batch runs only Get* and List* calls`, Code.InvalidArgument)));
         } else {
-            result = runRead(handler, index, read, options);
+            result = options.around
+                ? options.around(read.method, () => runRead(handler, index, read, options))
+                : runRead(handler, index, read, options);
         }
         pending.set(index, result);
     });

@@ -8,10 +8,12 @@ use std::time::Instant;
 use coc_native_core::watch::{
     PendingBatch, WatchBatch, WatchError, WatchFilter, WatchService, WatchSubscription,
 };
-use napi::bindgen_prelude::Function;
+use napi::bindgen_prelude::{AsyncTask, Function};
 use napi::threadsafe_function::ThreadsafeFunctionCallMode;
 use napi::{Env, Error, Result, Status};
 use napi_derive::napi;
+
+use crate::task::Blocking;
 
 #[napi(object)]
 pub struct NativeWatchSubscriptionOptions {
@@ -28,14 +30,16 @@ pub struct NativeWatchSubscriptionOptions {
 struct Delivery {
     disposed: bool,
     scheduled: bool,
-    subscribing: bool,
+    /// Subscriptions being added now (sync or on a worker): their first batches
+    /// may arrive before their id is in `active`.
+    subscribing: u32,
     active: BTreeMap<u32, String>,
     pending: BTreeMap<u32, PendingBatch>,
 }
 
 impl Delivery {
     fn enqueue(&mut self, batch: WatchBatch) -> bool {
-        if self.disposed || (!self.subscribing && !self.active.contains_key(&batch.subscription_id))
+        if self.disposed || (self.subscribing == 0 && !self.active.contains_key(&batch.subscription_id))
         {
             return false;
         }
@@ -70,7 +74,7 @@ impl Delivery {
 
 #[napi]
 pub struct NativeWatchService {
-    service: Option<WatchService>,
+    service: Option<Arc<WatchService>>,
     delivery: Arc<Mutex<Delivery>>,
 }
 
@@ -120,7 +124,7 @@ impl NativeWatchService {
                 eprintln!("[native-watch] callback wakeup failed: {status}");
             }
         });
-        Ok(Self { service: Some(service), delivery })
+        Ok(Self { service: Some(Arc::new(service)), delivery })
     }
 
     #[napi]
@@ -129,28 +133,22 @@ impl NativeWatchService {
             .service
             .as_ref()
             .ok_or_else(|| Error::new(Status::Closing, "Native watch service disposed"))?;
-        // Core requests wait for its worker, which can concurrently enqueue a
-        // batch. Never hold the delivery lock while waiting for that worker.
-        self.delivery.lock().unwrap().subscribing = true;
-        let workspace_id = options.workspace_id;
-        let result = service.subscribe(WatchSubscription {
-            workspace_id: workspace_id.clone(),
-            root: PathBuf::from(options.root),
-            recursive: options.recursive,
-            filter: WatchFilter {
-                ignore_dirs: options.ignore_dirs,
-                extensions: options.extensions,
-                respect_gitignore: options.respect_gitignore,
-            },
-            debounce_ms: options.debounce_ms,
-        });
-        let mut delivery = self.delivery.lock().unwrap();
-        delivery.subscribing = false;
-        if let Ok(id) = result.as_ref() {
-            delivery.active.insert(*id, workspace_id);
-        }
-        delivery.prune_pending();
-        result.map_err(watch_error)
+        subscribe_with(service, &self.delivery, options)
+    }
+
+    /// `subscribe` on a libuv worker: adding a recursive watch walks the whole
+    /// tree, which held the Node thread for ~0.3 s on a large repo. Changes
+    /// seen before the promise resolves may not be delivered, so a caller
+    /// reads the tree after it resolves.
+    #[napi(ts_return_type = "Promise<number>")]
+    pub fn subscribe_async(&self, options: NativeWatchSubscriptionOptions) -> Result<AsyncTask<Blocking<u32>>> {
+        let service = Arc::clone(
+            self.service
+                .as_ref()
+                .ok_or_else(|| Error::new(Status::Closing, "Native watch service disposed"))?,
+        );
+        let delivery = Arc::clone(&self.delivery);
+        Ok(AsyncTask::new(Blocking::new(move || subscribe_with(&service, &delivery, options))))
     }
 
     #[napi]
@@ -198,6 +196,56 @@ impl Drop for NativeWatchService {
     fn drop(&mut self) {
         if let Err(error) = self.dispose() {
             eprintln!("[native-watch] shutdown failed: {error}");
+        }
+    }
+}
+
+fn subscribe_with(
+    service: &WatchService,
+    delivery: &Mutex<Delivery>,
+    options: NativeWatchSubscriptionOptions,
+) -> Result<u32> {
+    // Core requests wait for its worker, which can concurrently enqueue a
+    // batch. Never hold the delivery lock while waiting for that worker.
+    {
+        let mut state = delivery.lock().unwrap();
+        if state.disposed {
+            return Err(Error::new(Status::Closing, "Native watch service disposed"));
+        }
+        state.subscribing += 1;
+    }
+    let workspace_id = options.workspace_id;
+    let result = service.subscribe(WatchSubscription {
+        workspace_id: workspace_id.clone(),
+        root: PathBuf::from(options.root),
+        recursive: options.recursive,
+        filter: WatchFilter {
+            ignore_dirs: options.ignore_dirs,
+            extensions: options.extensions,
+            respect_gitignore: options.respect_gitignore,
+        },
+        debounce_ms: options.debounce_ms,
+    });
+    let mut state = delivery.lock().unwrap();
+    state.subscribing -= 1;
+    match result {
+        Ok(id) if state.disposed => {
+            drop(state);
+            let _ = service.unsubscribe(id);
+            Err(Error::new(Status::Closing, "Native watch service disposed"))
+        }
+        Ok(id) => {
+            state.active.insert(id, workspace_id);
+            if state.subscribing == 0 {
+                state.prune_pending();
+            }
+            Ok(id)
+        }
+        Err(error) => {
+            if state.subscribing == 0 {
+                state.prune_pending();
+            }
+            Err(watch_error(error))
         }
     }
 }
@@ -273,10 +321,10 @@ mod tests {
     #[test]
     fn retains_initial_batches_until_subscription_registration() {
         let mut delivery = delivery();
-        delivery.subscribing = true;
+        delivery.subscribing = 1;
         assert!(delivery.enqueue(batch(3, &["initial.md"], false)));
         delivery.active.insert(3, "workspace-c".into());
-        delivery.subscribing = false;
+        delivery.subscribing = 0;
         delivery.prune_pending();
         assert_eq!(delivery.drain(), vec![batch(3, &["initial.md"], false)]);
     }
