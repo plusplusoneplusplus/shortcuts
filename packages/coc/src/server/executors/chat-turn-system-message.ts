@@ -15,6 +15,7 @@
  *   6. Memory V2 context
  *   7. tool guidance
  *   7b. Codex `ask_user` discovery note (Codex only, when the tool is enabled)
+ *   7c. Codex decision-card discovery note (Codex only, when the tools are enabled)
  *   8. note file context
  *
  * **This message is mode-invariant for switchable chats.** It carries no `mode` input:
@@ -58,6 +59,8 @@ export interface ChatTurnSystemMessageInput {
      * `chat.askUser.enabled`, which would advertise a tool the workspace removed.
      */
     askUserAvailable?: boolean;
+    /** Whether CoC's decision-card tools survived into this turn's final tool bundle. */
+    decisionToolsAvailable?: boolean;
     /** Note being edited by a note chat, when applicable. */
     notePath?: string;
 }
@@ -104,6 +107,22 @@ export function buildCodexAskUserDiscoveryBlock(
     return CODEX_ASK_USER_DISCOVERY_MESSAGE;
 }
 
+const CODEX_DECISION_TOOLS_DISCOVERY_MESSAGE = `\
+<codex-decision-tools-discovery>
+CoC's decision-card tools are available on this turn, even though no bare top-level declarations are shown to you.
+
+- In Codex code mode, find \`mcp__coc_llm_tools__request_decision\` and \`mcp__coc_llm_tools__close_decision\` in \`ALL_TOOLS\` and call them through \`functions.exec\` as \`tools.mcp__coc_llm_tools__request_decision(...)\` and \`tools.mcp__coc_llm_tools__close_decision(...)\`.
+</codex-decision-tools-discovery>`;
+
+/** Return the Codex decision-tool discovery block only when both tools are in this turn. */
+export function buildCodexDecisionToolsDiscoveryBlock(
+    provider: ChatProvider | undefined,
+    decisionToolsAvailable: boolean | undefined,
+): string | undefined {
+    if (provider !== 'codex' || !decisionToolsAvailable) return undefined;
+    return CODEX_DECISION_TOOLS_DISCOVERY_MESSAGE;
+}
+
 // ============================================================================
 // Builder
 // ============================================================================
@@ -122,6 +141,7 @@ export function buildChatTurnSystemMessage(
         .append(buildSourceLocationMarkdownLinkSystemMessage(input.provider)?.content)
         .appendToolGuidance(input.toolGuidance)
         .append(buildCodexAskUserDiscoveryBlock(input.provider, input.askUserAvailable))
+        .append(buildCodexDecisionToolsDiscoveryBlock(input.provider, input.decisionToolsAvailable))
         .appendNoteFile(input.notePath)
         .build();
 }
