@@ -707,7 +707,7 @@ describe('SqliteProcessStore — running chat row preview', () => {
         const first = 'I will look at the sandbox.';
         await store.upsertStreamingTurn('rp-1', first, true, [text(first)]);
 
-        const history = vi.spyOn((store as any).native, 'getProcessHistory');
+        const history = vi.spyOn((store as any).native, 'getProcessHistoryAsync');
         const preview = async () => (await store.getProcessSummaries()).entries.find(e => e.id === 'rp-1')?.lastReplyPreview;
 
         expect(await preview()).toBe(first);

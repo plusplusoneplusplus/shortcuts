@@ -779,6 +779,8 @@ const FINAL_PREVIEW_TURNS = 4;
  * on every listing (blocking the event loop while live chat lists re-list on each change).
  */
 const FINAL_PREVIEW_CACHE_MAX = 50_000;
+/** Preview reads in flight at once for one chat list (the native read pool is small). */
+const PREVIEW_READ_CONCURRENCY = 4;
 
 export class SqliteProcessStore implements ProcessStore {
     private readonly db: NativeDatabase;
@@ -1153,6 +1155,8 @@ export class SqliteProcessStore implements ProcessStore {
         };
 
         const entries: ProcessIndexEntry[] = [];
+        // Previews not cached yet are read after the loop, on the native read pool.
+        const misses: Array<{ entry: ProcessIndexEntry; id: string; stamp: string; opening: string; read: (turns: ConversationTurn[]) => string | undefined }> = [];
         for (const raw of rows) {
             const row = raw as unknown as SummaryRow;
             const startMs = new Date(row.start_time).getTime();
@@ -1188,12 +1192,22 @@ export class SqliteProcessStore implements ProcessStore {
             // last_event_at does not move while a turn streams, so a running chat adds the size of its newest assistant turn.
             const stamp = `${row.status}|${row.last_event_at ?? ''}|${row.end_time ?? ''}` +
                 (row.status === 'running' && row.last_reply_preview ? `|${this.streamingTurnSize(row.id)}` : '');
-            const lastReplyPreview = FINISHED_PREVIEW_STATUSES.has(row.status) && row.last_reply_preview
-                ? this.finishedReplyPreview(row.id, stamp, row.last_reply_preview, finalReplyText)
-                : row.status === 'running' && row.last_reply_preview
-                    ? this.finishedReplyPreview(row.id, stamp, row.last_reply_preview, latestNoteText)
-                    : computeReplyPreview(row.last_reply_preview);
-            if (lastReplyPreview) entry.lastReplyPreview = lastReplyPreview;
+            const read = FINISHED_PREVIEW_STATUSES.has(row.status) && row.last_reply_preview ? finalReplyText
+                : row.status === 'running' && row.last_reply_preview ? latestNoteText
+                    : undefined;
+            if (read) {
+                const cached = this.finalPreviews.get(row.id);
+                if (cached?.stamp === stamp) {
+                    if (cached.preview) entry.lastReplyPreview = cached.preview;
+                } else {
+                    // Hold the key's place so entries keep their field order once the preview lands.
+                    entry.lastReplyPreview = undefined;
+                    misses.push({ entry, id: row.id, stamp, opening: row.last_reply_preview ?? '', read });
+                }
+            } else {
+                const lastReplyPreview = computeReplyPreview(row.last_reply_preview);
+                if (lastReplyPreview) entry.lastReplyPreview = lastReplyPreview;
+            }
             const liveStatus = typeof row.live_status === 'string' ? row.live_status.trim() : '';
             if (liveStatus) entry.liveStatus = liveStatus;
             const usageLimitRetry = jsonParse<{ firesAt?: unknown; resetsAt?: unknown }>(row.usage_limit_retry_json ?? null);
@@ -1203,8 +1217,28 @@ export class SqliteProcessStore implements ProcessStore {
             if (row.folder_id != null) entry.folderId = row.folder_id;
             entries.push(entry);
         }
+        await this.fillReplyPreviews(misses);
 
         return { entries, total };
+    }
+
+    /**
+     * Reads the previews {@link getProcessSummaries} had no cached copy of, a
+     * few at a time on the native read pool, so a cold chat list (every chat
+     * after a restart) no longer reads hundreds of chats' last turns on the
+     * main thread.
+     */
+    private async fillReplyPreviews(misses: Array<{ entry: ProcessIndexEntry; id: string; stamp: string; opening: string; read: (turns: ConversationTurn[]) => string | undefined }>): Promise<void> {
+        let next = 0;
+        const worker = async () => {
+            while (next < misses.length) {
+                const miss = misses[next++];
+                const preview = await this.finishedReplyPreview(miss.id, miss.stamp, miss.opening, miss.read);
+                if (preview) miss.entry.lastReplyPreview = preview;
+                else delete miss.entry.lastReplyPreview;
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(PREVIEW_READ_CONCURRENCY, misses.length) }, worker));
     }
 
     /** Byte sizes of a chat's newest assistant turn (content, timeline): changes whenever a streamed note lands, with no JSON parse. */
@@ -1227,12 +1261,12 @@ export class SqliteProcessStore implements ProcessStore {
      * change of `stamp`. Falls back to `opening` when those turns hold no
      * response to read.
      */
-    private finishedReplyPreview(id: string, stamp: string, opening: string, read: (turns: ConversationTurn[]) => string | undefined): string | undefined {
+    private async finishedReplyPreview(id: string, stamp: string, opening: string, read: (turns: ConversationTurn[]) => string | undefined): Promise<string | undefined> {
         const cached = this.finalPreviews.get(id);
         if (cached?.stamp === stamp) return cached.preview;
         let preview: string | undefined;
         try {
-            const history = this.native.getProcessHistory(id, undefined, FINAL_PREVIEW_TURNS, undefined, true);
+            const history = await this.native.getProcessHistoryAsync(id, undefined, FINAL_PREVIEW_TURNS, undefined, true);
             const turns = ((history?.turns ?? []) as unknown as TurnRow[]).map(rowToTurn);
             const text = read(turns);
             preview = text === undefined ? computeReplyPreview(opening) : computeReplyPreview(text);
