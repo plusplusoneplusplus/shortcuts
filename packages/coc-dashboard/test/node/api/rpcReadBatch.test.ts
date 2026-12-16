@@ -91,4 +91,30 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
         expect(await gaveUp).toBeInstanceOf(Error);
         expect((await kept).repos.length).toBeGreaterThan(0);
     });
+
+    it('gets large batched answers gzipped and decodes them', async () => {
+        setBatchReadsSupported(server.url, true);
+        const flags: number[] = [];
+        let accept = '';
+        const fetch = async (url: string, init?: RequestInit) => {
+            const res = await globalThis.fetch(url, init);
+            if (url.endsWith('/BatchReads')) {
+                accept = new Headers(init?.headers).get('connect-accept-encoding') ?? '';
+                const bytes = new Uint8Array(await res.clone().arrayBuffer());
+                for (let at = 0; at + 5 <= bytes.length;) {
+                    flags.push(bytes[at]);
+                    at += 5 + new DataView(bytes.buffer, at + 1, 4).getUint32(0);
+                }
+            }
+            return res;
+        };
+        const chats = createRpcClient(ChatService, target(fetch));
+        const projects = createRpcClient(ProjectService, target(fetch));
+        const direct = await createRpcClient(ChatService, { apiBase: `${server.url}/api` }).listChats({ pageSize: 100, includeDetail: true });
+        const [listed] = await Promise.all([chats.listChats({ pageSize: 100, includeDetail: true }), projects.listRepos({})]);
+        expect(accept).toBe('gzip');
+        expect(listed.chats.map(c => c.id)).toEqual(direct.chats.map(c => c.id));
+        // At least one answer was big enough to come back compressed (flag 0x01).
+        expect(flags.some(f => (f & 1) === 1)).toBe(true);
+    });
 });

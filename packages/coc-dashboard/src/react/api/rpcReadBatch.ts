@@ -97,8 +97,14 @@ function abortError(signal: AbortSignal): unknown {
     return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
 }
 
-/** Envelope flag for the stream's last message (Connect protocol). */
+/** Envelope flags (Connect protocol): a gzip-compressed message, the stream's last message. */
+const COMPRESSED = 0x01;
 const END_STREAM = 0x02;
+
+async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
+    const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+}
 
 /** Yields each Connect envelope's flags and JSON text from a streaming body. */
 async function* envelopes(body: ReadableStream<Uint8Array>): AsyncGenerator<{ flags: number; json: string }> {
@@ -109,7 +115,9 @@ async function* envelopes(body: ReadableStream<Uint8Array>): AsyncGenerator<{ fl
         while (buffer.length >= 5) {
             const size = new DataView(buffer.buffer, buffer.byteOffset, buffer.length).getUint32(1);
             if (buffer.length < 5 + size) {break;}
-            yield { flags: buffer[0], json: decoder.decode(buffer.subarray(5, 5 + size)) };
+            const flags = buffer[0];
+            const payload = buffer.subarray(5, 5 + size);
+            yield { flags, json: decoder.decode(flags & COMPRESSED ? await gunzip(payload) : payload) };
             buffer = buffer.slice(5 + size);
         }
         const { done, value } = await reader.read();
@@ -134,6 +142,9 @@ function batchHeaders(init: RequestInit | undefined): Headers {
     const headers = new Headers(init?.headers);
     headers.set('content-type', 'application/connect+json');
     headers.set('connect-protocol-version', '1');
+    // Each answer comes back gzipped, as single reads do (Content-Encoding):
+    // a batch is otherwise about 4x the bytes, which shows over SSH and tunnels.
+    if (typeof DecompressionStream === 'function') {headers.set('connect-accept-encoding', 'gzip');}
     headers.delete('content-length');
     return headers;
 }
