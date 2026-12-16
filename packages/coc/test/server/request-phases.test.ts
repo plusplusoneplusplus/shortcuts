@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { createRequire } from 'module';
 import { describe, expect, it } from 'vitest';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { chargeStall, endPhases, installRequestPhases, measurePhases, phaseSummary, runWithPhases } from '../../src/server/logging/request-phases';
@@ -34,7 +35,17 @@ describe('request phases', () => {
         endPhases(outside);
         db.prepare('SELECT 1').get();
         expect(outside.sqliteCalls).toBe(0);
-        fs.rmSync(dir, { recursive: true, force: true });
+        db.close();
+        // Windows can hold the DB files a moment after close.
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* temp dir */ }
+    });
+
+    it('keeps properties of the fs functions it wraps (realpathSync.native)', () => {
+        expect(typeof fs.realpathSync.native).toBe('function');
+        expect(fs.realpathSync.native(os.tmpdir())).toBe(fs.realpathSync(os.tmpdir()));
+        const cjsFs = createRequire(`${process.cwd()}/`)('fs') as typeof fs;
+        expect(cjsFs.realpathSync.name).toBe('timedFsSync');
+        expect(typeof cjsFs.realpathSync.native).toBe('function');
     });
 
     it('charges stalls to requests in flight and splits the summary', async () => {
