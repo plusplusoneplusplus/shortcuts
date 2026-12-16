@@ -555,6 +555,13 @@ export declare class NativeTaskQueueStateHandle {
 export declare class NativeWatchService {
   constructor(onBatch: (arg: WatchBatch) => void)
   subscribe(options: NativeWatchSubscriptionOptions): number
+  /**
+   * `subscribe` on a libuv worker: adding a recursive watch walks the whole
+   * tree, which held the Node thread for ~0.3 s on a large repo. Changes
+   * seen before the promise resolves may not be delivered, so a caller
+   * reads the tree after it resolves.
+   */
+  subscribeAsync(options: NativeWatchSubscriptionOptions): Promise<number>
   unsubscribe(id: number): void
   unwatchWorkspace(workspaceId: string): void
   dispose(): void

@@ -27,6 +27,35 @@ function setup() {
 
 describe('NativeWatchService', () => {
     afterEach(() => vi.restoreAllMocks());
+    it('adds a watch on the native worker when the addon can, and delivers its batches', async () => {
+        const { service, handle, emit } = setup();
+        const subscribeAsync = vi.fn(async () => 7);
+        Object.assign(handle, { subscribeAsync });
+        const changed = vi.fn();
+        const id = await service.subscribeAsync(options, changed);
+        expect(id).toBe(7);
+        expect(subscribeAsync).toHaveBeenCalledOnce();
+        expect(handle.subscribe).not.toHaveBeenCalled();
+        emit({ subscriptionId: 7, paths: ['a.md'], rescan: false });
+        expect(changed).toHaveBeenCalledOnce();
+    });
+
+    it('falls back to adding the watch on this thread with an older addon', async () => {
+        const { service, handle } = setup();
+        await expect(service.subscribeAsync(options, vi.fn())).resolves.toBe(1);
+        expect(handle.subscribe).toHaveBeenCalledOnce();
+    });
+
+    it('refuses a watch that finished adding after the service was disposed', async () => {
+        const { service, handle } = setup();
+        let finish: ((id: number) => void) | undefined;
+        Object.assign(handle, { subscribeAsync: () => new Promise<number>(resolve => { finish = resolve; }) });
+        const pending = service.subscribeAsync(options, vi.fn());
+        service.dispose();
+        finish!(3);
+        await expect(pending).rejects.toThrow(/disposed/);
+    });
+
     it('creates one native owner lazily for all consumers and workspaces', () => {
         const { service, create, handle, emit } = setup();
         expect(create).not.toHaveBeenCalled();

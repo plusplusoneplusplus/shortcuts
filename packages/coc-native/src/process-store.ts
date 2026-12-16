@@ -11,6 +11,7 @@
  * in `rust/napi/src/process_store.rs`.
  */
 
+import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import {
@@ -113,7 +114,7 @@ export class NativeProcessStore {
 
     public constructor(database: NativeDatabase) {
         const databaseHandle = nativeDatabaseHandle(database);
-        this.handle = new (loadNativeProcessStore().NativeProcessStoreHandle)(databaseHandle);
+        this.handle = observed(new (loadNativeProcessStore().NativeProcessStoreHandle)(databaseHandle), 'process');
     }
 
     /** Insert a process row and its turn rows in one transaction. */
