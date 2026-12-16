@@ -3,7 +3,7 @@
  */
 
 import { subscribeWorkspaceChanges } from '../../repos/workspaceChanges';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
 import { notesGit } from '../notes/notesGit';
@@ -106,8 +106,8 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
         return () => { cancelled = true; };
     }, [selectedId, workspaceId, client]);
 
-    // Auto-select first schedule when schedules load and nothing is selected
-    useEffect(() => {
+    // Commit the default before the list can receive a click that it would overwrite.
+    useLayoutEffect(() => {
         if (selectedId === null && schedules.length > 0) {
             const id = schedules[0].id;
             setSelectedId(id);
