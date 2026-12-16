@@ -1501,7 +1501,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         sandboxRpc.threads = remoteProjectChats;
         // A project orchestrator's new threads start in the project's sandboxes.
         sendToConversationRuntime.projectThreads = {
-            start: ({ projectId, ...request }) => remoteProjectChats.startThread(projectId, request),
+            start: ({ projectId, requireSandbox, ...request }) => remoteProjectChats.startThread(projectId, request, requireSandbox),
             list: projectId => remoteProjectChats.list(projectId),
             reportingThread: (projectId, target) => remoteProjectChats.reportingThread(projectId, target),
             remoteThread: (projectId, target) => remoteProjectChats.remoteThread(projectId, target),

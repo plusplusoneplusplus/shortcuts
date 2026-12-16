@@ -257,7 +257,8 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   it starts a sandbox thread through `runtime.projectThreads.start` (`RemoteProjectChats`:
   explicit repos replace the project's members, explicit `serverId` replaces its "Run chats
   on"). Sandbox threads start only from chats in a project; `workspaceId` and Ralph are
-  refused with them. Without them the thread runs in place.
+  refused with them. Without them ordinary chats run in place; project orchestrators
+  always start project-owned sandboxes, using the configured host or local when unset.
   A sandbox thread started by a chat reports back to it: the link records `parentProcessId`
   and `report: { state: 'watching' }` (new links only; never backfilled), and the result says
   `resultDelivery: { status: 'tracked', jobId: <link id> }`. The `remote-project-chats:report`
@@ -904,11 +905,11 @@ with no known levels runs at its own default), whatever the composer sends. Its
 composer and the Project settings orchestrator row show `ORCHESTRATOR_EFFORT_NOTE`
 instead of an effort choice (tiers there only pick the model). In create mode, `send_message`
 from an orchestrator starts the thread through `runtime.projectThreads.start` →
-`RemoteProjectChats.startThread` (a fresh project sandbox, link `parentProcessId` = the
-orchestrator) when the project has `runOn`, also when its `workspaceId` names a local repo: a
-project member with a remote URL becomes `mainWorkspaceId`, checked out first. A non-member, a
-folder without a remote URL, a remote or unknown target, Ralph, or a project without `runOn`
-runs in place as usual. The project context names the `runOn` server. `project_threads` lists what the project Threads tab
+`RemoteProjectChats.startThread` in a fresh project-owned sandbox (link `parentProcessId` =
+the orchestrator). The configured `runOn` host wins, or local is used when unset; explicit
+`server` and `repos` select a host and repositories. Other `workspaceId` targets and Ralph
+are rejected, and an unavailable or failed sandbox never falls back to in-place creation.
+Follow-ups retain their existing workspace routing. The project context names the `runOn` server. `project_threads` lists what the project Threads tab
 shows: every chat in the project workspace (any depth, except the orchestrator,
 with `startedBy`) and the project's sandbox links and their child chats. Open
 threads come back in full; resolved ones (Threads tab rule: cancelled, or

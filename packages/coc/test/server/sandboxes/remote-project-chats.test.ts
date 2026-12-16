@@ -536,6 +536,18 @@ describe('remote project chats', () => {
         expect(await chats.startThread('group-missing', { content: 'Go' })).toBeUndefined();
     });
 
+    it('requires a sandbox while preserving configured and explicit hosts', async () => {
+        const start = vi.spyOn(chats, 'start').mockRejectedValue(new Error('sandbox unavailable'));
+        const request = { content: 'Go' };
+        await expect(chats.startThread(groupId, request, true)).rejects.toThrow('sandbox unavailable');
+        expect(start).toHaveBeenLastCalledWith(groupId, request);
+        await expect(chats.startThread(groupId, { ...request, serverId: 'other' }, true)).rejects.toThrow('sandbox unavailable');
+        expect(start).toHaveBeenLastCalledWith(groupId, { ...request, serverId: 'other' });
+        await updateRepoGroup(localData, localStore, groupId, { runOn: null });
+        await expect(chats.startThread(groupId, request, true)).rejects.toThrow('sandbox unavailable');
+        expect(start).toHaveBeenLastCalledWith(groupId, { ...request, serverId: 'local' });
+    });
+
     it('starts the thread over the remote\'s /mcp when the remote is reached through a tunnel', async () => {
         remoteKind = 'devtunnel';
         const created = await chats.start(groupId, { content: 'Fix the login bug', provider: 'claude' });

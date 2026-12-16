@@ -281,13 +281,14 @@ export class RemoteProjectChats {
     /**
      * A new project thread (orchestrator or outside MCP client) in a sandbox, or
      * `undefined` when it runs in place instead: the project runs its chats in
-     * its folders and names no repos or server, or `mainWorkspaceId` is not one
-     * of the project's repos with a remote URL.
+     * its folders and names no repos or server (unless a sandbox is required),
+     * or `mainWorkspaceId` is not one of the project's repos with a remote URL.
      */
-    async startThread(projectId: string, request: StartRemoteProjectChatRequest): Promise<RemoteProjectChat | undefined> {
+    async startThread(projectId: string, request: StartRemoteProjectChatRequest, requireSandbox = false): Promise<RemoteProjectChat | undefined> {
         const group = readRepoGroup(this.options.dataDir, projectId);
-        if (!group || !(group.runOn || request.repos || request.serverId)) return undefined;
+        if (!group || !(group.runOn || request.repos || request.serverId || requireSandbox)) return undefined;
         const { mainWorkspaceId, ...rest } = request;
+        if (requireSandbox && !group.runOn && !rest.serverId) rest.serverId = LOCAL_SANDBOX_SERVER_ID;
         const main = mainWorkspaceId && mainWorkspaceId !== projectId ? mainWorkspaceId : undefined;
         if (!main) return this.start(projectId, rest);
         if (rest.repos || !group.members.includes(main)) return undefined;

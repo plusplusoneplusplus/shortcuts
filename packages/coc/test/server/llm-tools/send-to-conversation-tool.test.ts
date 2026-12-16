@@ -2380,32 +2380,43 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
         expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'ask' }));
     });
 
-    it('starts an orchestrator project-folder thread in autopilot by default, ordinary chats in ask', async () => {
+    it('passes explicit server and repository selection through the project sandbox path', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { tool, enqueueChat } = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true },
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        const repos = [{ url: 'https://github.com/example/app', baseRef: 'dev' }, { url: 'https://github.com/example/docs', readOnly: true }];
+        expect(await tool.handler({ content: 'x', server: 'devbox', repos }, invocationStub)).toMatchObject({ threadId: 'rc1' });
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'group-p', requireSandbox: true, serverId: 'devbox', repos }));
+        expect(enqueueChat).not.toHaveBeenCalled();
+    });
+
+    it('does not fall back when sandbox creation returns no thread or is unavailable', async () => {
         const start = vi.fn().mockResolvedValue(undefined);
         const orchestrator = makeTool({
             workspaceId: 'group-p', storeWorkspaces: ['group-p'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
             runtime: { projectThreads: { start, list: vi.fn() } },
         });
-        asSuccess(await orchestrator.tool.handler({ content: 'Fix the bug' }, invocationStub));
-        expect(payloadOf(orchestrator.captured.input!).mode).toBe('autopilot');
-        asSuccess(await orchestrator.tool.handler({ content: 'Just look', mode: 'ask' }, invocationStub));
-        expect(payloadOf(orchestrator.captured.input!).mode).toBe('ask');
+        expect(await orchestrator.tool.handler({ content: 'Fix the bug' }, invocationStub)).toMatchObject({ error: expect.stringContaining('sandbox') });
+        expect(orchestrator.enqueueChat).not.toHaveBeenCalled();
+        const unavailable = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'], parentMeta: { orchestrator: true } });
+        expect(await unavailable.tool.handler({ content: 'x' }, invocationStub)).toMatchObject({ error: expect.stringContaining('unavailable') });
+        expect(unavailable.enqueueChat).not.toHaveBeenCalled();
         const plain = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'], runtime: { projectThreads: { start, list: vi.fn() } } });
         asSuccess(await plain.tool.handler({ content: 'x' }, invocationStub));
         expect(payloadOf(plain.captured.input!).mode).toBe('ask');
     });
 
-    it('falls back to a project-folder chat when the project does not use sandboxes', async () => {
-        const start = vi.fn().mockResolvedValue(undefined);
-        const { tool, enqueueChat } = makeTool({
-            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
-            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
-            runtime: { projectThreads: { start, list: vi.fn() } },
-        });
-        asSuccess(await tool.handler({ content: 'Fix the bug' }, invocationStub));
-        expect(start).toHaveBeenCalled();
-        expect(enqueueChat).toHaveBeenCalled();
+    it('does not create in place when the project caller cannot be verified', async () => {
+        const enqueueChat = vi.fn();
+        const store = makeStore(['group-p']);
+        vi.mocked(store.getProcess).mockRejectedValue(new Error('store unavailable'));
+        const { tool } = createSendToConversationTool({ store, workspaceId: 'group-p', parentProcessId: DEFAULT_PARENT_ID, enqueueChat });
+        expect(await tool.handler({ content: 'Fix it' }, invocationStub)).toMatchObject({ error: expect.stringContaining('verify'), dispatchState: 'not-started' });
+        expect(enqueueChat).not.toHaveBeenCalled();
     });
 
     it('never routes an ordinary chat through project threads', async () => {
@@ -2416,41 +2427,32 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
         expect(start).not.toHaveBeenCalled();
     });
 
-    it('sends an orchestrator thread that names a local repo through the project, naming that repo', async () => {
+    it('rejects repo and remote workspace targets and permits its own group', async () => {
         const start = vi.fn().mockResolvedValue(thread);
         const { tool, enqueueChat } = makeTool({
             workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
             runtime: { projectThreads: { start, list: vi.fn() } },
         });
-        expect(await tool.handler({ content: 'x', workspaceId: 'ws-app' }, invocationStub)).toMatchObject({ threadId: 'rc1' });
-        expect(start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'group-p', mainWorkspaceId: 'ws-app' }));
+        for (const workspaceId of ['ws-app', 'remote:srv:ws-app', 'nope']) {
+            expect(await tool.handler({ content: 'x', workspaceId }, invocationStub)).toMatchObject({ error: expect.stringContaining('cannot target another workspace'), dispatchState: 'not-started' });
+        }
+        expect(start).not.toHaveBeenCalled();
         expect(await tool.handler({ content: 'x', workspaceId: 'group-p' }, invocationStub)).toMatchObject({ threadId: 'rc1' });
-        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ mainWorkspaceId: 'group-p' }));
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'group-p', requireSandbox: true }));
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 
-    it('runs an orchestrator thread in the named repo when the project does not take it', async () => {
-        const start = vi.fn().mockResolvedValue(undefined);
-        const { tool, captured } = makeTool({
+    it('rejects Ralph instead of launching it in place', async () => {
+        const launchRalph = vi.fn();
+        const { tool, enqueueChat } = makeTool({
             workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
-            runtime: { projectThreads: { start, list: vi.fn() } },
+            launchRalph,
         });
-        asSuccess(await tool.handler({ content: 'x', workspaceId: 'ws-app' }, invocationStub));
-        expect(start).toHaveBeenCalled();
-        expect((captured.input!.payload as Record<string, unknown>).workspaceId).toBe('ws-app');
-    });
-
-    it('never sends an orchestrator thread for an unknown target through the project', async () => {
-        const start = vi.fn().mockResolvedValue(thread);
-        const { tool } = makeTool({
-            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
-            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
-            runtime: { projectThreads: { start, list: vi.fn() } },
-        });
-        expect(await tool.handler({ content: 'x', workspaceId: 'nope' }, invocationStub)).toMatchObject({ error: expect.stringContaining('Unknown workspaceId') });
-        expect(start).not.toHaveBeenCalled();
+        expect(await tool.handler({ content: 'x', mode: 'ralph' }, invocationStub)).toMatchObject({ error: expect.stringContaining('sandbox') });
+        expect(launchRalph).not.toHaveBeenCalled();
+        expect(enqueueChat).not.toHaveBeenCalled();
     });
 
     it('starts sandbox threads with the project\'s default thread model', async () => {
@@ -2466,26 +2468,28 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
         expect(start).toHaveBeenCalledWith(expect.objectContaining({ provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' }));
     });
 
-    it('uses the project\'s default thread tier for project-folder threads', async () => {
-        const { tool, captured } = makeTool({
+    it('uses the project\'s default thread tier for sandbox threads', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { tool } = makeTool({
             workspaceId: 'group-p', storeWorkspaces: ['group-p'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
-            runtime: { projectThreadModel: () => ({ provider: 'copilot', effortTier: 'high', model: 'tier-model' }) },
+            runtime: { projectThreads: { start, list: vi.fn() }, projectThreadModel: () => ({ provider: 'copilot', effortTier: 'high', model: 'tier-model' }) },
         });
         asSuccess(await tool.handler({ content: 'Fix the bug' }, invocationStub));
-        expect(captured.input!.config?.effortTier).toBe('high');
-        expect(captured.input!.config?.model).toBeUndefined();
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ effortTier: 'high' }));
+        expect(start.mock.calls[0][0].model).toBeUndefined();
     });
 
     it('lets an explicit model or provider win over the project default, and ignores it for ordinary chats', async () => {
         const projectThreadModel = vi.fn().mockReturnValue({ provider: 'claude', model: 'claude-opus-4-8' });
+        const start = vi.fn().mockResolvedValue(thread);
         const explicit = makeTool({
             workspaceId: 'group-p', storeWorkspaces: ['group-p'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
-            runtime: { projectThreadModel },
+            runtime: { projectThreads: { start, list: vi.fn() }, projectThreadModel },
         });
         asSuccess(await explicit.tool.handler({ content: 'x', model: 'gpt-5' }, invocationStub));
-        expect(explicit.captured.input!.config?.model).toBe('gpt-5');
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ model: 'gpt-5' }));
         const plain = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'], runtime: { projectThreadModel } });
         asSuccess(await plain.tool.handler({ content: 'x' }, invocationStub));
         expect(plain.captured.input!.config?.model).toBeUndefined();
@@ -2566,24 +2570,25 @@ describe('orchestrator thread auto-compaction', () => {
         return makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta, runtime });
     }
-    it('seeds 500,000 tokens for in-place threads without changing ordinary chats', async () => {
-        const parent = orchestrator();
+    it('seeds 500,000 tokens for sandbox threads without changing ordinary chats', async () => {
+        const start = vi.fn().mockResolvedValue({ id: 'rc1', state: 'preparing' });
+        const parent = orchestrator({ projectThreads: { start, list: vi.fn() } });
         asSuccess(await parent.tool.handler({ content: 'Fix it' }, invocationStub));
-        expect(payloadOf(parent.captured.input!).context).toMatchObject({ autoCompact: { enabled: true, thresholdTokens: 500_000 } });
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ autoCompact: { enabled: true, thresholdTokens: 500_000 } }));
         const ordinary = makeTool();
         asSuccess(await ordinary.tool.handler({ content: 'Fix it' }, invocationStub));
         expect(payloadOf(ordinary.captured.input!).context).not.toHaveProperty('autoCompact');
     });
     it('reads the live custom value for each new thread and sends it to sandbox starts', async () => {
         let threshold = 250_000;
-        const start = vi.fn().mockResolvedValue(undefined);
+        const start = vi.fn().mockResolvedValue({ id: 'rc1', state: 'preparing' });
         const parent = orchestrator({ getOrchestratorThreadAutoCompactTokens: () => threshold,
             projectThreads: { start, list: vi.fn() } });
         asSuccess(await parent.tool.handler({ content: 'Fix it' }, invocationStub));
         expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ autoCompact: { enabled: true, thresholdTokens: 250_000 } }));
         threshold = 600_000;
         asSuccess(await parent.tool.handler({ content: 'Fix more' }, invocationStub));
-        expect(payloadOf(parent.captured.input!).context).toMatchObject({ autoCompact: { enabled: true, thresholdTokens: 600_000 } });
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ autoCompact: { enabled: true, thresholdTokens: 600_000 } }));
         await parent.tool.handler({ content: 'Fix remotely', server: 'devbox' }, invocationStub);
         expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ serverId: 'devbox', autoCompact: { enabled: true, thresholdTokens: 600_000 } }));
     });
@@ -2594,5 +2599,19 @@ describe('orchestrator thread auto-compaction', () => {
             runtime: { getOrchestratorThreadAutoCompactTokens: () => { throw new Error('must not read defaults on a follow-up'); } } });
         asSuccess(await parent.tool.handler({ content: 'Continue', processId: 'queue_target' }, invocationStub));
         expect(sendMessage).toHaveBeenCalled();
+    });
+
+    it('keeps an owned remote follow-up on its remote workspace, including explicit mode', async () => {
+        const postRemoteChat = vi.fn().mockResolvedValue({ serverIdentity: 'remote-owner', processId: 'queue_target', turnIndex: 2 });
+        const reportingThread = vi.fn().mockReturnValue('link-1');
+        const parent = orchestrator({
+            workspaceDirectory: { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), postRemoteChat },
+            projectThreads: { start: vi.fn(), list: vi.fn(), reportingThread },
+        });
+        expect(await parent.tool.handler({ content: 'Continue', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1', mode: 'ask' }, invocationStub))
+            .toMatchObject({ processId: 'queue_target' });
+        expect(postRemoteChat).toHaveBeenCalledWith(expect.objectContaining({ serverId: 'srv-1', workspaceId: 'sandbox-1', mode: 'ask' }));
+        expect(reportingThread).toHaveBeenCalled();
+        expect(parent.enqueueChat).not.toHaveBeenCalled();
     });
 });
