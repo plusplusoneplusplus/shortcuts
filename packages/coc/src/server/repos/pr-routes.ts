@@ -452,10 +452,17 @@ async function fillPullRequestDiffStats(
 }
 
 // ============================================================================
-// PR detail cache (in-memory, 10-min TTL)
+// PR detail cache (in-memory; 1 min for open/draft, 10 min for merged/closed)
 // ============================================================================
 
 const PR_DETAIL_TTL_MS = 10 * 60 * 1000;
+/** Lifetime of an open or draft pull request's detail and checks: they change while people push and CI runs. */
+const PR_OPEN_TTL_MS = 60 * 1000;
+
+/** Merged and closed pull requests rarely change; any other state is still moving. */
+function prSettled(pr: { status?: string } | undefined): boolean {
+    return pr?.status === 'merged' || pr?.status === 'closed';
+}
 
 interface PrDetailCacheEntry {
     data: any;
@@ -480,6 +487,7 @@ async function getCachedPullRequestDetail(
         key: makePrDetailCacheKey(cacheScopeId, prId),
         label: 'pr-detail-cache',
         ttlMs: PR_DETAIL_TTL_MS,
+        ttlFor: pr => (prSettled(pr) ? PR_DETAIL_TTL_MS : PR_OPEN_TTL_MS),
         force,
         load: () => getPullRequest(repoId, prId),
     });
@@ -825,10 +833,8 @@ async function resolvePullRequestDetailForFullContext(
         signal.throwIfAborted();
         const pr = await getPullRequest(repoId, prId);
         signal.throwIfAborted();
-        prDetailCache.set(makePrDetailCacheKey(cacheScopeId, prId), {
-            data: pr,
-            expiresAt: Date.now() + PR_DETAIL_TTL_MS,
-        });
+        const ttlMs = prSettled(pr) ? PR_DETAIL_TTL_MS : PR_OPEN_TTL_MS;
+        prDetailCache.set(makePrDetailCacheKey(cacheScopeId, prId), { data: pr, expiresAt: Date.now() + ttlMs, ...(ttlMs !== PR_DETAIL_TTL_MS ? { ttlMs } : {}) });
         return pr;
     } catch (err) {
         signal.throwIfAborted();
@@ -854,7 +860,7 @@ export interface PullRequestActions {
     setAutoMerge(repoId: string, prId: string, enabled: boolean, mergeMethod?: string): Promise<void>;
     /** One page of the repo's pull requests, newest created first, from a 60-minute cache. */
     list(repoId: string, options?: PullRequestListOptions): Promise<{ pullRequests: any[]; total: number; fetchedAt: number }>;
-    /** One pull request with its detail fields, from a 10-minute cache. */
+    /** One pull request with its detail fields, from a cache (1 minute while open or draft, 10 minutes once merged or closed). */
     get(repoId: string, prId: string, force?: boolean): Promise<ProviderPullRequest>;
     /** The whole pull request's unified diff. */
     diff(repoId: string, prId: string, signal?: AbortSignal): Promise<string>;
@@ -1088,11 +1094,23 @@ export function createPullRequestActions(
             prChecksCache.delete(cacheKey);
             console.debug(`[pr-checks-cache] bypass key=${cacheKey}`);
         }
+        // The pull request decides the lifetime and which head commit the
+        // checks belong to; it is read through its own cache, so this adds no
+        // provider call when the row has just read it.
+        const detail = await getCachedPullRequestDetail(
+            options.cacheScopeId,
+            options.repoId,
+            options.prId,
+            async (repoId, prId) => (await serviceForRepo(options.repo)).getPullRequest(repoId, prId),
+        ).catch(() => undefined);
+        const settled = prSettled(detail);
         return await readThroughPrCache({
             cache: prChecksCache,
             key: cacheKey,
             label: 'pr-checks-cache',
             ttlMs: PR_CHECKS_TTL_MS,
+            ttlFor: () => (settled ? PR_CHECKS_TTL_MS : PR_OPEN_TTL_MS),
+            ...(!settled && detail?.headSha ? { tag: detail.headSha } : {}),
             force: options.force,
             load: async () => {
                 const prSvc = await serviceForRepo(options.repo);
