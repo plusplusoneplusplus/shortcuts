@@ -14,7 +14,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { Code } from '@connectrpc/connect';
 import { toConnectError } from '../../src/server/rpc/pull-request-service';
-import { createPullRequestActions, PullRequestRouteError, type PullRequestActions, clearPrListCache, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
+import { createPullRequestActions, PullRequestRouteError, type PullRequestActions, clearPrListCache, setPrListDiffStatsWaitForTests, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { type IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
@@ -697,6 +697,94 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         expect(res.status).toBe(200);
         const body = await res.json() as { pullRequests: Array<{ diffStats?: unknown }> };
         expect(body.pullRequests[0].diffStats).toBeUndefined();
+    });
+
+    describe('slow diff stats', () => {
+        const statsDiff = [
+            'diff --git a/src/foo.ts b/src/foo.ts',
+            '--- a/src/foo.ts',
+            '+++ b/src/foo.ts',
+            '@@ -1 +1,2 @@',
+            ' keep',
+            '+added',
+        ].join('\n');
+        const prsFor = (n: number) => Array.from({ length: n }, (_, i) => ({
+            ...mockPr, id: i + 1, number: i + 1, baseSha: 'base', headSha: `head-${i + 1}`,
+            createdAt: new Date(Date.UTC(2024, 0, 1 + i)),
+        }));
+        afterEach(() => {
+            setPrListDiffStatsWaitForTests();
+        });
+
+        it('answers before slow diffs finish and fills stats in behind the list', async () => {
+            setPrListDiffStatsWaitForTests(20);
+            let release!: () => void;
+            const gate = new Promise<void>(resolve => { release = resolve; });
+            (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue(prsFor(1));
+            (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockImplementation(async () => { await gate; return statsDiff; });
+
+            const first = await fetch(originPullRequestsUrl('', REPO_ID));
+            expect(first.status).toBe(200);
+            expect((await first.json()).pullRequests[0].diffStats).toBeUndefined();
+
+            release();
+            await vi.waitFor(async () => {
+                const later = await fetch(originPullRequestsUrl('', REPO_ID));
+                expect((await later.json()).pullRequests[0].diffStats).toEqual({ additions: 1, deletions: 0, changedFiles: 1 });
+            });
+            expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
+            expect(mockSvc.getDiff).toHaveBeenCalledTimes(1);
+        });
+
+        it('reads a few diffs at a time, newest PRs only', async () => {
+            let running = 0;
+            let peak = 0;
+            (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue(prsFor(40));
+            (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+                running++;
+                peak = Math.max(peak, running);
+                await new Promise(resolve => setTimeout(resolve, 2));
+                running--;
+                return statsDiff;
+            });
+
+            const res = await fetch(originPullRequestsUrl('?top=100', REPO_ID));
+            expect(res.status).toBe(200);
+            const rows = (await res.json()).pullRequests as Array<{ number: number; diffStats?: unknown }>;
+            expect(peak).toBeLessThanOrEqual(4);
+            expect(mockSvc.getDiff).toHaveBeenCalledTimes(30);
+            expect(rows.find(r => r.number === 40)?.diffStats).toBeDefined();
+            expect(rows.find(r => r.number === 1)?.diffStats).toBeUndefined();
+        });
+
+        it('shares one provider read between concurrent list calls', async () => {
+            (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue(prsFor(1));
+            const [a, b] = await Promise.all([
+                fetch(originPullRequestsUrl('', REPO_ID)),
+                fetch(originPullRequestsUrl('', REPO_ID)),
+            ]);
+            expect(a.status).toBe(200);
+            expect(b.status).toBe(200);
+            expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
+        });
+
+        it('reuses stats of unchanged PRs after the list cache expires', async () => {
+            (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue(prsFor(1));
+            (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockResolvedValue(statsDiff);
+            await fetch(originPullRequestsUrl('', REPO_ID));
+
+            const realNow = Date.now;
+            const clock = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 2 * 60 * 60 * 1000);
+            let later: Response;
+            try {
+                later = await fetch(originPullRequestsUrl('', REPO_ID));
+            } finally {
+                clock.mockRestore();
+            }
+            expect((await later.json()).pullRequests[0].diffStats).toEqual({ additions: 1, deletions: 0, changedFiles: 1 });
+            expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
+            expect(mockSvc.getDiff).toHaveBeenCalledTimes(1);
+        });
     });
 
     it('passes status to upstream and always fetches top 100', async () => {
