@@ -34,7 +34,9 @@ describe('request phases', () => {
         endPhases(outside);
         db.prepare('SELECT 1').get();
         expect(outside.sqliteCalls).toBe(0);
-        fs.rmSync(dir, { recursive: true, force: true });
+        db.close();
+        // Windows can hold the DB files a moment after close.
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* temp dir */ }
     });
 
     it('charges stalls to requests in flight and splits the summary', async () => {
@@ -55,7 +57,8 @@ describe('request phases', () => {
     it('keeps fs.realpathSync.native callable after timing realpathSync', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-phases-'));
         expect(typeof fs.realpathSync.native).toBe('function');
-        expect(fs.realpathSync.native(dir)).toBe(fs.realpathSync(dir));
+        // Windows: native expands 8.3 short names (RUNNER~1) that the JS realpath keeps.
+        expect(fs.realpathSync.native(dir).toLowerCase()).toBe(fs.realpathSync.native(fs.realpathSync(dir)).toLowerCase());
         fs.rmSync(dir, { recursive: true, force: true });
     });
 });
