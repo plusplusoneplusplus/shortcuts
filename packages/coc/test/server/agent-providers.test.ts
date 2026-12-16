@@ -6,7 +6,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
     buildAgentProvidersResponse,
 } from '../../src/server/agent-providers/agent-providers-routes';
-import { AgentProvidersQuotaCache } from '../../src/server/agent-providers/quota-cache';
+import { AgentProvidersQuotaCache, fetchAgentProvidersQuota } from '../../src/server/agent-providers/quota-cache';
 import { registerProviderQuotaTestRoute } from './helpers/agent-provider-test-routes';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import type { IAvailabilityResult } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -284,6 +284,32 @@ describe('live config reflection', () => {
 });
 
 // ── Quota cache ────────────────────────────────────────────────────────────────
+
+describe('fetchAgentProvidersQuota', () => {
+    it('asks every provider at once and keeps the list order', async () => {
+        const started: string[] = [];
+        const release: Record<string, () => void> = {};
+        const service = (id: string) => ({
+            getAccountQuota: () => {
+                started.push(id);
+                return new Promise<ReturnType<typeof quotaResult>>(resolve => { release[id] = () => resolve(quotaResult(id)); });
+            },
+        });
+        const pending = fetchAgentProvidersQuota({
+            runtimeConfigService: makeService(true, true),
+            getCopilotSdkService: () => service('copilot'),
+            getCodexSdkService: () => service('codex'),
+            getClaudeSdkService: () => service('claude'),
+        });
+        await Promise.resolve();
+        // All three lookups are in flight before any answers.
+        expect(started.sort()).toEqual(['claude', 'codex', 'copilot']);
+        release.claude(); release.codex(); release.copilot();
+        const { providers } = await pending;
+        expect(providers.map(p => p.id)).toEqual(['copilot', 'codex', 'claude']);
+        expect(providers[1].quotaTypes[0].type).toBe('codex');
+    });
+});
 
 describe('AgentProvidersQuotaCache', () => {
     it('returns a cached response without recalling provider services', async () => {
