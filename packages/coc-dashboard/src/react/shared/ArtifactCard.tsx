@@ -20,6 +20,7 @@ import { useCanvasTabHostForChat } from '../features/repo-detail/unified-right-p
 import { canvasEmbedTabInput } from '../features/repo-detail/unified-right-panel/unifiedCanvasEmbeds';
 import { openUnifiedPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
+import { ImageArtifactPreview } from './ImageArtifactPreview';
 
 const KIND_ICONS: Record<string, string> = {
     markdown: '📄', code: '⌨️', svg: '🖼️', excalidraw: '✏️', html: '🌐', image: '🖼️',
@@ -129,7 +130,8 @@ export function useChatArtifactLinkClick(workspaceId: string | undefined, chatId
     }, [viewer, openPage, workspaceId]);
 }
 
-export function ArtifactCard({ artifact, onOpen }: { artifact: ChatArtifactRef; onOpen: ((ref: ChatArtifactRef) => void) | null }) {
+export function ArtifactCard({ artifact, onOpen, workspaceId }: { artifact: ChatArtifactRef; onOpen: ((ref: ChatArtifactRef) => void) | null; workspaceId?: string }) {
+    const preview = artifact.kind === 'image' && !!workspaceId;
     const body = (
         <>
             <span aria-hidden="true" className="text-base leading-none">{KIND_ICONS[artifact.kind] ?? '📄'}</span>
@@ -143,20 +145,26 @@ export function ArtifactCard({ artifact, onOpen }: { artifact: ChatArtifactRef; 
         </>
     );
     const className = 'flex w-full max-w-sm items-center gap-2 rounded-md border border-[#e0e0e0] bg-white px-2.5 py-1.5 text-left dark:border-[#3c3c3c] dark:bg-[#252526]';
-    return onOpen ? (
+    const card = onOpen ? (
         <button
             type="button"
             className={`${className} hover:bg-[#f3f3f3] dark:hover:bg-[#2d2d2d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]`}
             onClick={() => onOpen(artifact)}
-            title="Open as a tab in the right panel"
+            title={preview ? undefined : 'Open as a tab in the right panel'}
             data-testid="artifact-card"
             data-artifact-id={artifact.artifactId}
         >
             {body}
         </button>
     ) : (
-        <div className={className} data-testid="artifact-card" data-artifact-id={artifact.artifactId}>{body}</div>
+        <div className={className} tabIndex={preview ? 0 : undefined} data-testid="artifact-card" data-artifact-id={artifact.artifactId}>{body}</div>
     );
+    return preview ? (
+        <ImageArtifactPreview key={`${workspaceId}:${artifact.artifactId}:${artifact.revision}`}
+            workspaceId={workspaceId} artifactId={artifact.artifactId} title={artifact.title}>
+            {card}
+        </ImageArtifactPreview>
+    ) : card;
 }
 
 /** Cards for the artifacts one turn wrote, skipping any the turn's text already embeds inline. */
@@ -177,7 +185,7 @@ export function TurnArtifactCards({ artifacts, content, workspaceId, chatId }: {
     if (shown.length === 0) return null;
     return (
         <div className="mt-2 flex flex-col gap-1.5" data-testid="turn-artifact-cards">
-            {shown.map(ref => <ArtifactCard key={ref.artifactId} artifact={ref} onOpen={onOpen} />)}
+            {shown.map(ref => <ArtifactCard key={ref.artifactId} artifact={ref} onOpen={onOpen} workspaceId={workspaceId} />)}
         </div>
     );
 }

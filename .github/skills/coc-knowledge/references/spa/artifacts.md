@@ -30,9 +30,15 @@ as an artifact (`artifactId`, `write_artifact`) and a Kusto record as a canvas
 assistant turn that wrote them, skipping ids the turn text already embeds as
 `artifact://<id>`; the chat header's `ChatArtifactsMenu` lists each artifact once. Both open
 the `coc://artifact/<id>` tab through `canvasEmbedTabInput` when the panel shows this chat
-(`useUnifiedPanelHostForChat`). Otherwise turn cards are informational, and the header menu
-opens the artifact in a `Dialog` with `CanvasPanel` (Projects view, pop-outs, side-panel
-chats). No API call.
+(`useUnifiedPanelHostForChat`). A Projects thread uses its `ChatArtifactOpenerProvider`
+viewer. Without a viewer, turn cards open the Artifacts page and the header menu uses a
+`Dialog` with `CanvasPanel`. Image cards in both lists use `shared/ImageArtifactPreview.tsx`: hover or keyboard
+focus mounts a bounded, portaled image preview; leaving, Escape, scrolling, resizing or
+opening the artifact dismisses it. Touch keeps the normal Open action. Content loads only
+while previewing, through `getCanvas` and the owner/clone-aware client, with raw workspace
+ids at the API boundary. Unresolved remote owners wait without reading locally; changed
+cards/revisions discard old responses. Loading, unsupported formats and read/decode errors
+are shown in the preview.
 
 ## Project threads' artifacts
 
