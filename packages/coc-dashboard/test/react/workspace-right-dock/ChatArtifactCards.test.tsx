@@ -1,8 +1,9 @@
 /**
  * Artifact cards under a turn and the chat header's merged "Artifacts" menu
  * (artifacts + references) open the artifact's Artifact tab in the panel
- * showing this chat. Turn cards stay informational when no panel shows it; the
- * header menu opens a viewer dialog instead.
+ * showing this chat. With no panel the turn card opens the Artifacts page and the
+ * header menu opens a viewer dialog. A link to one of the chat's artifacts opens
+ * the same viewer.
  *
  * @vitest-environment jsdom
  */
@@ -10,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { act } from 'react';
 import type { ClientConversationTurn } from '../../../src/react/types/dashboard';
-import { TurnArtifactCards } from '../../../src/react/shared/ArtifactCard';
+import { TurnArtifactCards, useChatArtifactLinkClick } from '../../../src/react/shared/ArtifactCard';
 
 const { mockBreakpoint } = vi.hoisted(() => ({ mockBreakpoint: { isMobile: false } }));
 vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({ useBreakpoint: () => mockBreakpoint }));
@@ -77,13 +78,25 @@ describe('TurnArtifactCards', () => {
         expect(cards[0]).toHaveTextContent('rev 3');
     });
 
-    it('is informational when the panel shows another chat or none', () => {
+    it('opens the Artifacts page when the panel shows another chat or none', async () => {
         for (const host of [null, { workspaceId: 'ws-1', chatId: 'task-B' }]) {
+            window.location.hash = '#repos/ws-1/chats/task-A';
             withHost(host, <TurnArtifactCards artifacts={[plan]} content="" workspaceId="ws-1" chatId="task-A" />);
-            expect(screen.getByTestId('artifact-card').tagName).toBe('DIV');
-            expect(screen.queryByText('Open ↗')).toBeNull();
+            await act(async () => { fireEvent.click(screen.getByTestId('artifact-card')); });
+            expect(window.location.hash).toBe('#artifacts/ws-1/plan-1');
+            expect(visibleTabs(readUnifiedPanelState('ws-1'), 'task-A')).toHaveLength(0);
             cleanup();
         }
+    });
+
+    it('opens the Artifacts page in a new tab from a pop-out window', async () => {
+        window.location.hash = '#popout/activity/task-A';
+        const open = vi.spyOn(window, 'open').mockReturnValue(null);
+        withHost(null, <TurnArtifactCards artifacts={[plan]} content="" workspaceId="ws-1" chatId="task-A" />);
+        await act(async () => { fireEvent.click(screen.getByTestId('artifact-card')); });
+        expect(open).toHaveBeenCalledWith(expect.stringMatching(/#artifacts\/ws-1\/plan-1$/), '_blank');
+        expect(window.location.hash).toBe('#popout/activity/task-A');
+        open.mockRestore();
     });
 
     // A project thread opened inside the panel's Threads tab has no host of its
@@ -105,13 +118,72 @@ describe('TurnArtifactCards', () => {
         });
     });
 
-    it('stays informational for a chat other than the embedded thread', () => {
+    it('opens the Artifacts page for a chat other than the embedded thread', async () => {
+        window.location.hash = '';
         render(
             <CanvasTabGuestProvider guest={{ chatId: 'thread-1', host: { workspaceId: 'ws-1', chatId: 'orchestrator' } }}>
                 <TurnArtifactCards artifacts={[plan]} content="" workspaceId="ws-1" chatId="thread-2" />
             </CanvasTabGuestProvider>,
         );
-        expect(screen.getByTestId('artifact-card').tagName).toBe('DIV');
+        await act(async () => { fireEvent.click(screen.getByTestId('artifact-card')); });
+        expect(window.location.hash).toBe('#artifacts/ws-1/plan-1');
+        expect(visibleTabs(readUnifiedPanelState('ws-1'), 'orchestrator')).toHaveLength(0);
+    });
+});
+
+function LinkBox({ children }: { children: React.ReactNode }) {
+    const onClick = useChatArtifactLinkClick('ws-1', 'task-A');
+    return <div onClick={onClick}>{children}</div>;
+}
+
+function click(el: Element, init: MouseEventInit = {}) {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+    el.dispatchEvent(event);
+    return event;
+}
+
+describe('links to a chat\'s artifacts', () => {
+    const panelHost = { workspaceId: 'ws-1', chatId: 'task-A' };
+    const renderLinks = () => withHost(panelHost, (
+        <LinkBox>
+            <a data-testid="raw" href="http://another-host:4000/api/raw?root=artifact&id=ws-1&name=doc-9">Report</a>
+            <a data-testid="unknown" href="http://another-host:4000/api/raw?root=artifact&id=ws-other&name=doc-9">Other</a>
+            <a data-testid="repo-raw" href="http://another-host:4000/api/raw?root=repo&id=ws-1&path=a.md">Repo</a>
+            <a data-testid="scheme" href="artifact://doc-8">Scheme</a>
+        </LinkBox>
+    ));
+
+    it('opens a raw artifact link in the panel whatever its host name', () => {
+        renderLinks();
+        expect(click(screen.getByTestId('raw')).defaultPrevented).toBe(true);
+        expect(visibleTabs(readUnifiedPanelState('ws-1'), 'task-A')[0]).toMatchObject({ browserUrl: 'coc://artifact/doc-9', label: 'Report' });
+    });
+
+    it('opens an artifact:// link in the panel', () => {
+        renderLinks();
+        expect(click(screen.getByTestId('scheme')).defaultPrevented).toBe(true);
+        expect(visibleTabs(readUnifiedPanelState('ws-1'), 'task-A')[0]).toMatchObject({ browserUrl: 'coc://artifact/doc-8' });
+    });
+
+    it('leaves links to an unknown workspace and other raw roots alone', () => {
+        renderLinks();
+        expect(click(screen.getByTestId('unknown')).defaultPrevented).toBe(false);
+        expect(click(screen.getByTestId('repo-raw')).defaultPrevented).toBe(false);
+        expect(visibleTabs(readUnifiedPanelState('ws-1'), 'task-A')).toHaveLength(0);
+    });
+
+    it('keeps Cmd/Ctrl-click opening the link itself', () => {
+        renderLinks();
+        expect(click(screen.getByTestId('raw'), { metaKey: true }).defaultPrevented).toBe(false);
+        expect(click(screen.getByTestId('raw'), { ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(visibleTabs(readUnifiedPanelState('ws-1'), 'task-A')).toHaveLength(0);
+    });
+
+    it('opens the Artifacts page from a chat with no viewer', () => {
+        window.location.hash = '';
+        withHost(null, <LinkBox><a data-testid="raw" href="http://another-host:4000/api/raw?root=artifact&id=ws-1&name=doc-9">Report</a></LinkBox>);
+        expect(click(screen.getByTestId('raw')).defaultPrevented).toBe(true);
+        expect(window.location.hash).toBe('#artifacts/ws-1/doc-9');
     });
 });
 
