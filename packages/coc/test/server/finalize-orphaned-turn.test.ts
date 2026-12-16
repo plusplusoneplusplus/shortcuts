@@ -168,6 +168,42 @@ describe('sweepOrphanedRunningProcesses', () => {
         expect(result).toEqual({ finalized: 0, revived: 0, failedIds: [] });
     });
 
+    it('reads candidate headers without hydrating transcripts and retains compaction recovery', async () => {
+        store.processes.set('orphan', {
+            id: 'orphan', type: 'chat', promptPreview: '', fullPrompt: '',
+            status: 'running', startTime: new Date(),
+            conversationTurns: [
+                { role: 'assistant', content: 'partial', timestamp: new Date(), turnIndex: 0, streaming: true },
+            ],
+        });
+        store.processes.set('compact', {
+            id: 'compact', type: 'chat', promptPreview: '', fullPrompt: '',
+            status: 'running', startTime: new Date(),
+            metadata: { workspaceId: 'other', compaction: { state: 'running', priorStatus: 'completed' } },
+        });
+        store.getProcessInfo = vi.fn(async id => {
+            const process = store.processes.get(id);
+            return process ? { ...process, conversationTurns: undefined } : undefined;
+        });
+        vi.mocked(store.getProcess).mockRejectedValue(new Error('Full process hydration forbidden'));
+
+        expect(await sweepOrphanedRunningProcesses(store)).toEqual({
+            finalized: 2, revived: 0, failedIds: ['orphan'],
+        });
+        expect(store.getAllProcesses).toHaveBeenCalledExactlyOnceWith({
+            status: ['running', 'cancelling'], exclude: ['conversation'],
+        });
+        expect(store.getProcessInfo).toHaveBeenCalledTimes(2);
+        expect(store.getProcess).not.toHaveBeenCalled();
+        expect(store.processes.get('orphan')?.conversationTurns?.[0]).toMatchObject({
+            content: 'partial', interrupted: true,
+        });
+        expect(store.processes.get('compact')).toMatchObject({
+            status: 'completed',
+            metadata: { workspaceId: 'other', compaction: { state: 'failed', error: 'Compaction interrupted by server restart' } },
+        });
+    });
+
     it('preserves accumulated assistant content from streaming turns', async () => {
         store.processes.set('p1', {
             id: 'p1', type: 'clarification', promptPreview: '', fullPrompt: '',
