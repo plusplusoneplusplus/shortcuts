@@ -211,11 +211,13 @@ describe('SQLite history isolation', () => {
         vi.spyOn(store, 'getConversationTurns').mockRejectedValue(new Error('native full hydration'));
         const native = (store as unknown as { native: NativeProcessStore }).native;
         vi.spyOn(native, 'getProcess').mockImplementation(() => { throw new Error('full record'); });
+        vi.spyOn(native, 'getProcessAsync').mockRejectedValue(new Error('full record'));
         vi.spyOn(native, 'getTurnRows').mockImplementation(() => { throw new Error('full turns'); });
-        const history = vi.spyOn(native, 'getProcessHistory');
+        // Read on a native worker, off the Node thread.
+        const history = vi.spyOn(native, 'getProcessHistoryAsync');
         expect((await store.getProcessHistory('history'))!.page.turns).toHaveLength(30);
         expect(history).toHaveBeenCalledWith('history', undefined, 30, undefined, undefined);
-        expect(history.mock.results[0]!.value.turns).toHaveLength(30);
+        expect((await history.mock.results[0]!.value)!.turns).toHaveLength(30);
     });
 
     it('retains tombstones and archives, counts index gaps, and invalidates every direct writer', async () => {
@@ -300,4 +302,24 @@ it('in-memory revision tracking preserves shapes and detects history replacement
     expect(processes.getProcessHistory('history')!.page.historyRevision).toBe(1);
     expect(processes.get('history')).not.toHaveProperty('historyRevision');
     expect(processes.getProcessHistory('history', 'ws-b')).toBeUndefined();
+});
+
+describe('SQLite history reads off the Node thread', () => {
+    it('keeps the event loop free while a long chat page is read', async () => {
+        const store = await createStore('sqlite') as SqliteProcessStore;
+        await store.addProcess(processFixture());
+        let ticks = 0;
+        const timer = setInterval(() => { ticks++; }, 0);
+        try {
+            const reads = Promise.all(Array.from({ length: 20 }, () => store.getProcessHistory('history', undefined, { limit: 200 })));
+            // The reads run on native workers: timers keep firing meanwhile.
+            await new Promise(resolve => setTimeout(resolve, 0));
+            const pages = await reads;
+            expect(pages.every(p => p && p.page.turns.length > 0)).toBe(true);
+            expect(ticks).toBeGreaterThan(0);
+            expect((await store.getProcess('history'))!.conversationTurns!.length).toBeGreaterThan(0);
+        } finally {
+            clearInterval(timer);
+        }
+    });
 });

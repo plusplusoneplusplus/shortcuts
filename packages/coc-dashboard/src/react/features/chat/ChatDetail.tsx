@@ -241,6 +241,8 @@ export interface ChatDetailProps {
      * existing consumers are unchanged.
      */
     hideHeader?: boolean;
+    /** The chat's workspace is closed (a parked sandbox): no workspace settings are read until it is back. */
+    workspaceClosed?: boolean;
     /**
      * Publishes the conversation metadata the built-in header would have
      * rendered, so hosts that pass `hideHeader` can render the shared "i"
@@ -276,7 +278,7 @@ export interface ChatDetailProps {
     fileLinksCover?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, onChatDeleted, fileLinksCover = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, workspaceClosed = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, onChatDeleted, fileLinksCover = false }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -623,7 +625,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [composerProvider, conversationProvider, effortOverride, modelCommand.modelOverride, modelCommand.setModelOverride, selectedFollowUpEffortTier]);
     const cronEnabled = isCronEnabled();
     const canvasEnabled = isCanvasEnabled();
-    const browserEnabled = useBrowserToolEnabled(browserRoutingRef);
+    const browserEnabled = useBrowserToolEnabled(workspaceClosed ? undefined : browserRoutingRef);
     const handleBrowserModeChange = useCallback((browserMode: boolean) => {
         const update = (prev: any) => prev ? { ...prev, metadata: { ...prev.metadata, browserMode } } : prev;
         setProcessDetails(update);
@@ -728,7 +730,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (!chatProviderSwitchingEnabled) setPendingProvider(null);
     }, [chatProviderSwitchingEnabled]);
 
-    const canRetrieveConversations = useConversationRetrievalCapability(workspaceId);
+    const canRetrieveConversations = useConversationRetrievalCapability(workspaceId, !workspaceClosed);
 
     // ── Docked source-file canvas (right panel) ─────────────────────────────
     // Mutually exclusive with the whisper diff: opening either closes the other

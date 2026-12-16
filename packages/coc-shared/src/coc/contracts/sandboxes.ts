@@ -1,3 +1,5 @@
+import type { AutoCompactSettingsRequest } from './processes';
+
 /**
  * Repo sandboxes: a CoC server hosting throwaway worktree sets for repo URLs
  * on behalf of another CoC server's project.
@@ -62,6 +64,7 @@ export interface CreateSandboxRequest {
 
 /** The first chat a sandbox thread queues once its sandbox is ready. */
 export interface SandboxFirstChatRequest {
+    autoCompact?: AutoCompactSettingsRequest;
     content: string;
     /** Default `autopilot`. */
     mode?: 'ask' | 'autopilot';
@@ -568,6 +571,7 @@ export interface RemoteProjectChat {
 }
 
 export interface StartRemoteProjectChatRequest {
+    autoCompact?: AutoCompactSettingsRequest;
     content: string;
     mode?: 'ask' | 'autopilot';
     provider?: string;

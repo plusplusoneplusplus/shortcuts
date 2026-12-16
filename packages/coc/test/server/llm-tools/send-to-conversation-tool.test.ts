@@ -2558,3 +2558,40 @@ describe('remote Ralph launch over AutomationService.CreateAutomation ralph', ()
         expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/api/ralph-launch'))).toBe(false);
     });
 });
+
+
+describe('orchestrator thread auto-compaction', () => {
+    function orchestrator(runtime: NonNullable<MakeToolOpts['runtime']> = {}) {
+        return makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta, runtime });
+    }
+    it('seeds 500,000 tokens for in-place threads without changing ordinary chats', async () => {
+        const parent = orchestrator();
+        asSuccess(await parent.tool.handler({ content: 'Fix it' }, invocationStub));
+        expect(payloadOf(parent.captured.input!).context).toMatchObject({ autoCompact: { enabled: true, thresholdTokens: 500_000 } });
+        const ordinary = makeTool();
+        asSuccess(await ordinary.tool.handler({ content: 'Fix it' }, invocationStub));
+        expect(payloadOf(ordinary.captured.input!).context).not.toHaveProperty('autoCompact');
+    });
+    it('reads the live custom value for each new thread and sends it to sandbox starts', async () => {
+        let threshold = 250_000;
+        const start = vi.fn().mockResolvedValue(undefined);
+        const parent = orchestrator({ getOrchestratorThreadAutoCompactTokens: () => threshold,
+            projectThreads: { start, list: vi.fn() } });
+        asSuccess(await parent.tool.handler({ content: 'Fix it' }, invocationStub));
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ autoCompact: { enabled: true, thresholdTokens: 250_000 } }));
+        threshold = 600_000;
+        asSuccess(await parent.tool.handler({ content: 'Fix more' }, invocationStub));
+        expect(payloadOf(parent.captured.input!).context).toMatchObject({ autoCompact: { enabled: true, thresholdTokens: 600_000 } });
+        await parent.tool.handler({ content: 'Fix remotely', server: 'devbox' }, invocationStub);
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ serverId: 'devbox', autoCompact: { enabled: true, thresholdTokens: 600_000 } }));
+    });
+    it('does not apply defaults when posting to an existing thread', async () => {
+        const sendMessage = vi.fn().mockResolvedValue({ turnIndex: 1 });
+        const parent = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta, sendMessage,
+            runtime: { getOrchestratorThreadAutoCompactTokens: () => { throw new Error('must not read defaults on a follow-up'); } } });
+        asSuccess(await parent.tool.handler({ content: 'Continue', processId: 'queue_target' }, invocationStub));
+        expect(sendMessage).toHaveBeenCalled();
+    });
+});

@@ -176,6 +176,14 @@ message SandboxFirstChat {
   string effort_tier = 6;
   // Task attachments the content names, as JSON.
   string attachments_json = 7;
+  // Initial per-thread auto-compaction settings.
+  SandboxAutoCompactSettings auto_compact = 8;
+}
+
+// Initial auto-compaction settings for a sandbox chat.
+message SandboxAutoCompactSettings {
+  bool enabled = 1;
+  int64 threshold_tokens = 2;
 }
 
 enum SandboxFirstChatState {

@@ -152,6 +152,18 @@ describe('remote project chats', () => {
         await chats.advance();
     }
 
+    it.each(['url', 'devtunnel'] as const)('propagates compaction settings through a %s host', async kind => {
+        remoteKind = kind;
+        const autoCompact = { enabled: true, thresholdTokens: 345_678 };
+        const link = await chats.start(groupId, { content: 'Fix it', autoCompact });
+        await settle(link.sandboxId);
+        if (kind === 'url') {
+            expect(startRemoteChat.mock.calls[0][0].body.payload.context.autoCompact).toEqual(autoCompact);
+        } else {
+            expect(remoteStartChat).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ autoCompact }));
+        }
+    });
+
     it('stores runOn in group.json and clears it with null', async () => {
         expect(readRepoGroup(localData, groupId)?.runOn).toEqual({ serverId: 'devbox' });
         await updateRepoGroup(localData, localStore, groupId, { name: 'Shop 2' });

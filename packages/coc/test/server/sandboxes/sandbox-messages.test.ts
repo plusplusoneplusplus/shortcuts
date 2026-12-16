@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromBinary, toBinary } from '@bufbuild/protobuf';
+import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { RunLocationKind, SandboxChatSchema, SandboxSchema, SandboxState, SandboxThreadSchema, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
 import { sandboxChatJson, sandboxChatMessage, sandboxJson, sandboxMessage, sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 
@@ -93,5 +93,15 @@ describe('sandbox thread messages', () => {
         expect(local.runLocation).toMatchObject({ kind: RunLocationKind.SERVER_SANDBOX, machine: 'box', branch: 'coc/x', sandboxState: SandboxState.READY });
         const remote = sandboxThreadMessage({ ...thread, serverId: 'mac', serverLabel: 'Mac', online: false });
         expect(remote.runLocation).toMatchObject({ kind: RunLocationKind.REMOTE_SANDBOX, machine: 'Mac', unreachable: true });
+    });
+});
+
+
+describe('sandbox first chat compaction wire settings', () => {
+    it.each([{ enabled: true, thresholdTokens: 500_000 }, { enabled: false, thresholdTokens: 234_567 }])('round trips %j', async autoCompact => {
+        const { createSandboxRequestMessage, createSandboxRequestJson } = await import('../../../src/server/sandboxes/sandbox-messages');
+        const { CreateSandboxRequestSchema } = await import('@plusplusoneplusplus/coc-api');
+        const request = { repos: [], firstChat: { content: 'Fix it', autoCompact } };
+        expect(createSandboxRequestJson(fromBinary(CreateSandboxRequestSchema, toBinary(CreateSandboxRequestSchema, create(CreateSandboxRequestSchema, createSandboxRequestMessage(request)))))).toEqual(request);
     });
 });

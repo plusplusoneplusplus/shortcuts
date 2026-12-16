@@ -75,6 +75,7 @@ const PENDING = Symbol('listing pending');
 const PREPARE_DEADLINE_MS = 60 * 60 * 1000;
 
 interface PendingStart {
+    autoCompact?: StartRemoteProjectChatRequest['autoCompact'];
     content: string;
     mode: 'ask' | 'autopilot';
     provider?: string;
@@ -388,6 +389,7 @@ export class RemoteProjectChats {
             const attachments = [...forwarded.attachments, ...images.attachments];
             return {
                 content: forwarded.content, mode,
+                ...(request.autoCompact ? { autoCompact: request.autoCompact } : {}),
                 ...(request.provider ? { provider: request.provider } : {}),
                 ...(request.model ? { model: request.model } : {}),
                 ...(typeof request.reasoningEffort === 'string' && request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
@@ -428,6 +430,7 @@ export class RemoteProjectChats {
             ...(request.parentProcessId && this.options.reportRun ? { report: { state: 'watching' as const } } : {}),
             ...(host.startThread ? { firstChatOnHost: true } : { pending: {
                 content, mode,
+                ...(request.autoCompact ? { autoCompact: request.autoCompact } : {}),
                 ...(request.provider ? { provider: request.provider } : {}),
                 ...(request.model ? { model: request.model } : {}),
                 ...(typeof request.reasoningEffort === 'string' && request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
@@ -870,6 +873,7 @@ export class RemoteProjectChats {
             const taskSpec = buildChatTaskSpec({
                 workspaceId: sandbox.workspaceId,
                 mode: pending.mode,
+                autoCompact: pending.autoCompact,
                 content: forwarded.content,
                 priority: 'normal',
                 title: link.title,

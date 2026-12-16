@@ -913,7 +913,8 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     async getProcess(id: string, _workspaceId?: string): Promise<AIProcess | undefined> {
-        const record = this.native.getProcess(id);
+        // On a native worker: a long chat's every turn no longer holds the server's thread.
+        const record = await this.native.getProcessAsync(id);
         if (!record) return undefined;
         return rowToProcess(record.process as unknown as ProcessRow, (record.turns as unknown as TurnRow[]).map(rowToTurn));
     }
@@ -964,7 +965,8 @@ export class SqliteProcessStore implements ProcessStore {
 
     async getProcessHistory(id: string, workspaceId?: string, options?: ProcessHistoryOptions): Promise<{ process: AIProcess; page: ConversationTurnsPage } | undefined> {
         const { limit, beforeTurnIndex } = validateProcessHistoryOptions(options);
-        const history = this.native.getProcessHistory(id, workspaceId, limit, beforeTurnIndex, options?.light);
+        // On a native worker (read connection): the page read never holds the server's thread.
+        const history = await this.native.getProcessHistoryAsync(id, workspaceId, limit, beforeTurnIndex, options?.light);
         if (!history) return undefined;
         const row = history.process as unknown as ProcessRow & { history_revision: number };
         const turns = (history.turns as unknown as TurnRow[]).map(rowToTurn);

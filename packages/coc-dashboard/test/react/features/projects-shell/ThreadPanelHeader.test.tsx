@@ -60,6 +60,37 @@ describe('ThreadPanelHeader', () => {
         expect(screen.queryByTestId('projects-thread-outputs-bar')).toBeNull();
     });
 
+    it('keeps many artifacts on one line: what fits, then a "+N" button listing all', () => {
+        const barWidth = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            return this.dataset.testid === 'projects-thread-outputs-bar' ? 400 : 0;
+        });
+        const pillWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+            return this.getAttribute('role') === 'listitem' ? 100 : 0;
+        });
+        try {
+            const onOpenArtifact = vi.fn();
+            const artifacts = Array.from({ length: 18 }, (_, i) => ({ id: `a${i}`, title: `Pic ${i}` }));
+            render(<ThreadOutputsBar item={{ id: 't', title: 'T', subtitle: '', state: 'done', artifacts }} onOpenArtifact={onOpenArtifact} />);
+            // 400 - 52 for "+N": three pills of 100 and gaps of 12 fit.
+            expect(screen.getAllByTestId('projects-thread-outputs-artifact')).toHaveLength(3);
+            expect(screen.getByTestId('projects-thread-outputs-bar').className).toContain('flex-nowrap');
+            fireEvent.click(screen.getByTestId('projects-thread-outputs-more'));
+            expect(screen.getByTestId('projects-thread-outputs-more').textContent).toBe('+15');
+            expect(screen.getAllByTestId(/^projects-thread-artifact-a/)).toHaveLength(18);
+            fireEvent.click(screen.getByTestId('projects-thread-artifact-a17'));
+            expect(onOpenArtifact).toHaveBeenCalledWith(artifacts[17]);
+        } finally {
+            barWidth.mockRestore();
+            pillWidth.mockRestore();
+        }
+    });
+
+    it('shows every pill and no "+N" when they all fit', () => {
+        render(<ThreadOutputsBar item={{ id: 't', title: 'T', subtitle: '', state: 'done', artifacts: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }] }} onOpenArtifact={vi.fn()} />);
+        expect(screen.getAllByTestId('projects-thread-outputs-artifact')).toHaveLength(2);
+        expect(screen.queryByTestId('projects-thread-outputs-more')).toBeNull();
+    });
+
     it('goes back from the back button', () => {
         const onBack = renderHeader();
         fireEvent.click(screen.getByTestId('projects-panel-back'));

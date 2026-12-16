@@ -39,7 +39,8 @@ struct Delivery {
 
 impl Delivery {
     fn enqueue(&mut self, batch: WatchBatch) -> bool {
-        if self.disposed || (self.subscribing == 0 && !self.active.contains_key(&batch.subscription_id))
+        if self.disposed
+            || (self.subscribing == 0 && !self.active.contains_key(&batch.subscription_id))
         {
             return false;
         }
@@ -141,7 +142,10 @@ impl NativeWatchService {
     /// seen before the promise resolves may not be delivered, so a caller
     /// reads the tree after it resolves.
     #[napi(ts_return_type = "Promise<number>")]
-    pub fn subscribe_async(&self, options: NativeWatchSubscriptionOptions) -> Result<AsyncTask<Blocking<u32>>> {
+    pub fn subscribe_async(
+        &self,
+        options: NativeWatchSubscriptionOptions,
+    ) -> Result<AsyncTask<Blocking<u32>>> {
         let service = Arc::clone(
             self.service
                 .as_ref()

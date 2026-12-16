@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import { TaskCompleteMessage } from '../../src/react/features/chat/conversation/tool-calls/TaskCompleteBody';
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
@@ -51,14 +51,66 @@ describe('task_complete repeats only text already displayed in this reply', () =
         expect(screen.getAllByText(/Autumn rain falls soft/)).toHaveLength(1);
     });
 
-    it.each([`${haiku}\n\nA new note.`, `A new note.\n\n${haiku}`])(
-        'removes the whole repeated haiku paragraph and retains the new paragraph: %s', summary => {
+    it.each([`${haiku}\n\nA new note.`, `A new note.\n\n${haiku}`, `Read the notes and wrote the haiku:\n\n${haiku}`])(
+        'never cuts part of a summary: folds it whole under the turn\'s own report: %s', summary => {
             mount([{ type: 'content', content: haiku }, completion(summary)]);
             const message = screen.getByTestId('task-complete-message');
-            expect(message.textContent).toContain('A new note.');
-            expect(message.textContent).not.toContain('Autumn rain falls soft');
+            expect(message.textContent).toBe('✓Task complete▸');
+            expect(screen.getAllByText(/Autumn rain falls soft/)).toHaveLength(1);
+            fireEvent.click(screen.getByTestId('task-complete-divider'));
+            expect(message.textContent).toContain(summary.split('\n')[0].replace('Read the notes and wrote the haiku:', 'wrote the haiku:'));
+            expect(screen.getAllByText(/Autumn rain falls soft/)).toHaveLength(2);
         },
     );
+
+    it('shows the summary open when the turn has no text or only a short announcement', () => {
+        mount([completion('All tests passed.')]);
+        expect(screen.getByTestId('task-complete-message').textContent?.trim()).toBe('✓Task completeAll tests passed.');
+        cleanup();
+        mount([{ type: 'content', content: 'Now finishing up.' }, completion('All tests passed.')]);
+        expect(screen.getByTestId('task-complete-message').textContent?.trim()).toBe('✓Task completeAll tests passed.');
+        expect(screen.getByTestId('task-complete-divider').tagName).toBe('DIV');
+    });
+
+    const announcement = "Now I'll check that it fails without the fix, run the whole file once more and then report back here.";
+    const longSummary = 'Fixed the outputs bar and the grouping. '.repeat(8).trim();
+    const report = 'The outputs bar now stays on one line and the rest sit behind a plus button. Grouping works too. '.repeat(3).trim();
+    const tool = { type: 'tool-complete' as const, toolCall: { id: 't1', toolName: 'bash', args: { command: 'ls' }, result: 'ok', status: 'completed' } };
+
+    it('keeps the summary open after one long announcement that is shorter than half of it', () => {
+        mount([{ type: 'content', content: announcement }, completion(longSummary)]);
+        expect(screen.getByTestId('task-complete-divider').tagName).toBe('DIV');
+        expect(screen.getByTestId('task-complete-message').textContent).toContain('Fixed the outputs bar');
+    });
+
+    it('keeps the summary open when a long report came before the last tool call', () => {
+        mount([{ type: 'content', content: report }, tool, { type: 'content', content: announcement }, completion(longSummary)]);
+        expect(screen.getByTestId('task-complete-divider').tagName).toBe('DIV');
+    });
+
+    it('folds the summary under a report about as long as the summary', () => {
+        mount([{ type: 'content', content: report }, completion(longSummary)]);
+        expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete▸');
+    });
+
+    it('folds the summary under a report split over several blocks', () => {
+        mount([{ type: 'content', content: `${report.slice(0, 100)}\n\n${report.slice(100, 200)}\n\n${report.slice(200)}` }, completion(longSummary)]);
+        expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete▸');
+    });
+
+    it('folds a short summary under a long report', () => {
+        mount([{ type: 'content', content: report }, completion('All done.')]);
+        expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete▸');
+    });
+
+    it('closes a folded summary with a second click', () => {
+        mount([{ type: 'content', content: haiku }, completion('A new note.')]);
+        const divider = screen.getByTestId('task-complete-divider');
+        fireEvent.click(divider);
+        expect(divider.getAttribute('aria-expanded')).toBe('true');
+        fireEvent.click(divider);
+        expect(screen.queryByTestId('task-complete-markdown')).toBeNull();
+    });
 
     it.each(['Changed a.ts.', '- a.ts', 'a.ts b.ts'])(
         'keeps the entire a.ts and b.ts list after %s', previous => {
@@ -104,23 +156,8 @@ describe('task_complete repeats only text already displayed in this reply', () =
         expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete');
     });
 
-    it('keeps the heading when a new sentence above the haiku remains', () => {
-        mount([{ type: 'content', content: haiku }, completion(`## Haiku\n\nA new note.\n\n${haiku}`)]);
-        const message = screen.getByTestId('task-complete-message');
-        expect(message.querySelector('h2')?.textContent).toBe('Haiku');
-        expect(message.textContent).toContain('A new note.');
-        expect(message.textContent).not.toContain('Autumn rain');
-    });
-
-    it('hides headings with their hidden subsections without hiding the next section', () => {
-        mount([{ type: 'content', content: haiku }, completion(`# Poetry\n\n## Haiku\n\n${haiku}\n\n# Findings\n\nA new note.`)]);
-        const message = screen.getByTestId('task-complete-message');
-        expect([...message.querySelectorAll('h1, h2')].map(heading => heading.textContent)).toEqual(['Findings']);
-        expect(message.textContent).toContain('A new note.');
-    });
-
     it('keeps a heading without a section to hide', () => {
-        mount([{ type: 'content', content: haiku }, completion('## Findings')]);
+        mount([{ type: 'content', content: 'Done.' }, completion('## Findings')]);
         expect(screen.getByTestId('task-complete-message').querySelector('h2')?.textContent).toBe('Findings');
     });
 
