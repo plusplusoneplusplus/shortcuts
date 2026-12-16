@@ -81,6 +81,9 @@ The action bar carries New chat, refresh, and the ALL/AP split pause pill. A sco
 segmented control selects Chats / Scheduled (when `cron.enabled`) / Automations / All,
 persisted in `localStorage['coc-activity-scope']`.
 
+The workspace Automations tab (`RepoSchedulesTab`) commits its default first-row
+selection in a layout effect, before the loaded list can receive clicks. A user's
+selection then owns the detail pane and schedule hash.
 
 ### Scoped Ctrl+F
 

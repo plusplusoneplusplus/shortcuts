@@ -173,6 +173,21 @@ describe('Split-panel layout', () => {
         });
     });
 
+    it('keeps a row selected when clicked as soon as the list appears', async () => {
+        const ready = renderWithSchedules([MOCK_SCHEDULE, MOCK_SCHEDULE_2]);
+        await waitFor(() => {
+            // Click at the DOM mutation, before passive default-selection effects can run.
+            fireEvent.click(screen.getByText(MOCK_SCHEDULE_2.name));
+        });
+        await ready;
+        await waitFor(() => {
+            expect(screen.getByText(MOCK_SCHEDULE_2.target)).toBeTruthy();
+        });
+        expect(screen.getByRole('option', { name: /Second Schedule/ })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('option', { name: /Test Schedule/ })).toHaveAttribute('aria-selected', 'false');
+        expect(location.hash).toBe('#repos/ws-1/schedules/sched-2');
+    });
+
     it('clicking "+ New" shows schedule form in the right panel while left list remains visible', async () => {
         await renderWithSchedules();
 
