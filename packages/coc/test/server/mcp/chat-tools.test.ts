@@ -112,12 +112,13 @@ describe('CoC MCP chat tools', () => {
         const result = await c.callTool({ name: 'send_message', arguments: {
             content: 'Fix it', repos: [{ url: 'https://github.com/acme/app', setupCommand: 'npm ci' }], title: 'Fix',
             requestId: 'rc1', origin: { server: 'laptop', project: 'group-p' }, provider: 'claude', mode: 'ask',
+            autoCompact: { enabled: true, thresholdTokens: 345_678 },
         } }) as { content: Array<{ text: string }> };
         expect(JSON.parse(result.content[0].text)).toEqual({ sandbox: { id: 'sb1', status: 'preparing' } });
         expect(startSandboxThread).toHaveBeenCalledWith({
             repos: [{ url: 'https://github.com/acme/app', setupCommand: 'npm ci' }], title: 'Fix', requestId: 'rc1',
             origin: { server: 'laptop', project: 'group-p' },
-            firstChat: { content: 'Fix it', mode: 'ask', provider: 'claude' },
+            firstChat: { content: 'Fix it', mode: 'ask', provider: 'claude', autoCompact: { enabled: true, thresholdTokens: 345_678 } },
         });
     });
 

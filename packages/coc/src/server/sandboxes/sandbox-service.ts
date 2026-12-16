@@ -1,3 +1,4 @@
+import { parseAutoCompactSettings } from '../processes/auto-compact';
 /**
  * Repo sandbox host: CoC's layer over the `coc-sandboxes` package's
  * `SandboxManager`, which makes the worktree sets from repo URLs and owns the
@@ -989,10 +990,13 @@ function sanitizeFirstChat(request: SandboxFirstChatRequest): SandboxFirstChatRe
     const content = typeof request?.content === 'string' ? request.content.trim() : '';
     if (!content) {throw new SandboxError(400, 'firstChat.content is required');}
     const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined;
+    const autoCompact = request.autoCompact === undefined ? undefined : parseAutoCompactSettings(request.autoCompact);
+    if (typeof autoCompact === 'string') throw new SandboxError(400, autoCompact);
     const fields = { provider: text(request.provider), model: text(request.model), reasoningEffort: text(request.reasoningEffort), effortTier: text(request.effortTier) };
     return {
         content,
         mode: request.mode === 'ask' ? 'ask' : 'autopilot',
+        ...(autoCompact ? { autoCompact } : {}),
         ...Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)),
         ...(Array.isArray(request.attachments) && request.attachments.length > 0 ? { attachments: request.attachments } : {}),
     };

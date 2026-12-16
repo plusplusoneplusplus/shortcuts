@@ -26,6 +26,13 @@ describe('launchRalphSession', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
+    it('carries an orchestrator thread compaction seed to the first Ralph iteration', async () => {
+        const autoCompact = { enabled: true, thresholdTokens: 500_000 };
+        const result = await launchRalphSession({ goalSpec: 'Fix it', workspaceId: 'ws-1', autoCompact }, deps);
+        expect(result.ok).toBe(true);
+        expect(enqueue.mock.calls[0][0].payload.context.autoCompact).toEqual(autoCompact);
+    });
+
     it('enqueues iteration 1 and returns the queue process id and session id', async () => {
         const result = await launchRalphSession({
             goalSpec: '  Build the feature  ',
