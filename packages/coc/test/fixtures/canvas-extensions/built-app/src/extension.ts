@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import type { Server } from 'node:http';
 import { joinSession, createCanvas } from '@github/copilot-sdk/extension';
 import manifest from './manifest.json';
-import { startServer, type PageReport } from './server';
+import { startServer, stopServer, type PageReport } from './server';
 
 declare const __ENTRY_FORMAT__: string;
 
@@ -62,7 +62,7 @@ const sessionReady = joinSession({
         async onClose(ctx) {
             const server = servers.get(ctx.instanceId);
             servers.delete(ctx.instanceId);
-            await new Promise<void>(resolve => server ? server.close(() => resolve()) : resolve());
+            if (server) await stopServer(server);
         },
     })],
 });
