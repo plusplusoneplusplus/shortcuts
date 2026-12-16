@@ -404,6 +404,7 @@ export function canvasOpenInput(canvas: OpenMenuCanvasResult & { artifact?: bool
     const repoLabel = repoLabelFor(context)?.repoLabel;
     return canvasPageInput(canvas, {
         ownerWorkspaceId: context.ownerWorkspaceId,
+        ...(context.ownerRoutingRef === undefined ? {} : { ownerRoutingRef: context.ownerRoutingRef }),
         chatId: context.chatId,
         ...(context.chatId ? { browserChatId: context.chatId } : {}),
         ...(repoLabel ? { repoLabel } : {}),

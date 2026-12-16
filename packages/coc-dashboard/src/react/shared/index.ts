@@ -18,6 +18,8 @@ export { ExcalidrawPreview } from './ExcalidrawPreview';
 export type { ExcalidrawPreviewProps } from './ExcalidrawPreview';
 export { CanvasEmbed } from './CanvasEmbed';
 export type { CanvasEmbedProps } from './CanvasEmbed';
+export { canvasReferenceRoute, reportedCanvasOwners, ReportedCanvasOwnersContext } from './reportedCanvasOwners';
+export type { ReportedCanvasOwners } from './reportedCanvasOwners';
 export { ArtifactCard, TurnArtifactCards, artifactKindLabel, useOpenChatArtifact } from './ArtifactCard';
 export { ImageArtifactPreview } from './ImageArtifactPreview';
 export { KustoEmbedGroupProvider, useKustoEmbedGroup } from './KustoEmbedGroup';

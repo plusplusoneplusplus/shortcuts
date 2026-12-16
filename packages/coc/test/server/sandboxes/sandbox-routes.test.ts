@@ -252,6 +252,21 @@ describe('repo sandbox host', () => {
         expect(chats.find(c => c.processId === 'p2')?.artifacts).toBeUndefined();
     });
 
+    it('retains artifacts and their revisions across normal sandbox cleanup and store reload, until explicit purge', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }, { url: URL_LIB }] });
+        await store.addProcess({ id: 'report-chat', type: 'chat', promptPreview: 'Report', startTime: new Date(), status: 'completed', metadata: { workspaceId: sandbox.workspaceId } });
+        const canvases = new CanvasStore(dataDir);
+        const report = canvases.createCanvas({ workspaceId: sandbox.workspaceId, title: 'Recovery', type: 'markdown', content: '# First', processId: 'report-chat' });
+        canvases.updateCanvas(sandbox.workspaceId, report.id, { content: '# Retained', editor: 'ai' });
+        expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}`, 'DELETE')).status).toBe(200);
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        const reloaded = new CanvasStore(dataDir);
+        expect(reloaded.getCanvas(sandbox.workspaceId, report.id)).toMatchObject({ content: '# Retained', revision: 2, processId: 'report-chat' });
+        expect(reloaded.getVersion(sandbox.workspaceId, report.id, 1)?.content).toBe('# First');
+        expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}?purge=true`, 'DELETE')).status).toBe(200);
+        expect(new CanvasStore(dataDir).getCanvas(sandbox.workspaceId, report.id)).toBeNull();
+    });
+
     describe('thread row reply preview', () => {
         const user = (content: string, turnIndex: number) => ({ role: 'user', content, timestamp: new Date(), turnIndex, timeline: [] });
         const tool = (name: string, id: string) => [

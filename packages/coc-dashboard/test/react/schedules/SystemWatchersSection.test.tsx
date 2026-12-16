@@ -12,9 +12,10 @@ const triggersApi = {
     removeSentinelTodo: vi.fn(),
 };
 const connect = vi.fn(() => ({ close: vi.fn() }));
+const client = { triggers: triggersApi, events: { connect } };
 
 vi.mock('../../../src/react/repos/cloneRouting', () => ({
-    useCocClient: () => ({ triggers: triggersApi, events: { connect } }),
+    useCocClient: () => client,
 }));
 
 vi.mock('../../../src/react/utils/format', () => ({
@@ -71,6 +72,25 @@ describe('SystemWatchersSection', () => {
         await screen.findByTestId('automation-item-trigger:ci');
         fireEvent.click(screen.getByTestId('system-watchers-header'));
         expect(screen.queryByTestId('automation-item-trigger:ci')).toBeNull();
+    });
+
+    it('keeps its subscription through renders and closes it on workspace change and unmount', async () => {
+        const { rerender, unmount } = render(<SystemWatchersSection workspaceId="ws" />);
+        await screen.findByTestId('automation-item-trigger:ci');
+        fireEvent.click(screen.getByTestId('system-watchers-header'));
+        rerender(<SystemWatchersSection workspaceId="ws" />);
+        expect(triggersApi.list).toHaveBeenCalledTimes(1);
+        expect(connect).toHaveBeenCalledTimes(1);
+        const firstConnection = connect.mock.results[0].value;
+        expect(firstConnection.close).not.toHaveBeenCalled();
+
+        rerender(<SystemWatchersSection workspaceId="other" />);
+        await waitFor(() => expect(triggersApi.list).toHaveBeenLastCalledWith('other'));
+        expect(connect).toHaveBeenCalledTimes(2);
+        expect(firstConnection.close).toHaveBeenCalledTimes(1);
+        const secondConnection = connect.mock.results[1].value;
+        unmount();
+        expect(secondConnection.close).toHaveBeenCalledTimes(1);
     });
 });
 

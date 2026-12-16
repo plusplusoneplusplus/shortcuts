@@ -48,13 +48,18 @@ Follow [root guidance](../../AGENTS.md). Load [coc-knowledge](../../.github/skil
 
 ## Dev Tunnel
 
-The CLI reconciler, host lifecycle, preference store, and launch gate live in `packages/devtunnel` (Electron-free). This package keeps only the Electron wiring (`devtunnel-glue.ts`, used by `main.ts`, which also nudges the host manager on `powerMonitor` resume/unlock) and the Configure dialog (`devtunnel-modal.ts`). Behavior changes belong in `packages/devtunnel` with its tests.
+The CLI reconciler, host lifecycle, preference store, launch gate and profile runtime live in `packages/devtunnel` (Electron-free). `main.ts` loads the JSON file selected by `SHORTCUTS_PROFILE` or the built-in CoC JSON once at startup; `devtunnel-glue.ts` uses its runtime for persistence, pre-attach port lookup and hosting. The resolved filename is forwarded only to an owned fork; an attached external server must be launched separately with the matching selector. Invalid JSON/capabilities fail before attach or server startup. This package keeps Electron wiring, resume/unlock nudges and the Configure dialog (`devtunnel-modal.ts`). Existing CoC state and client contracts are retained. Shared behavior changes belong in `packages/devtunnel` with its tests.
 
 ## Updates
 
 One `UpdateCoordinator` serves manual updates and opt-in Auto Update: When Idle. Invalid `desktop-update.json` modes default to Off. Install needs ten minutes of OS idle and an empty unfiltered owned-server queue. External servers use OS idle only and are never stopped. Recheck idle and cancellation after async queue reads. Off cancels pending automatic installs. Quit disposes the scheduler before the coordinator. Manual browser downloads stay independent. The Windows helper keeps real-process coverage.
 
 ## Validation
+
+Release packaging uses `dist:mac`, `dist:win`, and `dist:linux` (x64 AppImage).
+Stage the matching native prebuilts first; keep Copilot runtime exclusions
+platform-specific so Linux retains its agent. Release policy tests live in
+`scripts/release-workflow.test.mjs` at the repository root.
 
 `npm run build`. Targeted tests: `npm run test:run -- test/<file>`. Lint: `npx eslint src/<file> --quiet`.
 

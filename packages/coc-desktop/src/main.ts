@@ -65,7 +65,7 @@ import { createDesktopMenuCopyDelegate } from './menu-copy-host';
 import { registerScreenshotShortcut, unregisterScreenshotShortcut } from './screenshot-capture';
 import { startScreenshotCapture, setScreenshotMainWindowProvider } from './screenshot-capture-host';
 import { buildWindowOptions, buildMacInsetCss } from './window-config';
-import { readDevTunnelHttpPort } from '@plusplusoneplusplus/devtunnel';
+import { selectDevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
 import { createDevTunnelGlue, type DevTunnelGlue } from './devtunnel-glue';
 import {
     buildIssueUrl,
@@ -120,11 +120,13 @@ let isQuitting = false;
  */
 let desktopLogger: RotatingFileLogger | null = null;
 /**
- * AC-01/03/04: shared DevTunnel Electron glue. Null until lazily created on
- * win32. Owns the host manager, modal lifecycle, config persistence, and menu
+ * AC-01/03/04: shared DevTunnel Electron glue. Selected once during startup;
+ * Windows owns the host manager, modal lifecycle, config persistence and menu
  * snapshot.
  */
 let devTunnel: DevTunnelGlue | null = null;
+/** Absolute startup selection for an owned server; never applied to an external server. */
+let devTunnelProfileFile: string | undefined;
 let messagesNotifier: { stop(): void } | null = null;
 let projectNotifier: { stop(): void } | null = null;
 /** The Report an Issue… modal window, while open (all platforms). */
@@ -979,10 +981,14 @@ function startProjectNotifications(serverUrl: string): void {
     });
 }
 
-/** Lazily create the DevTunnel glue with CoC Desktop's identity. */
+/** Select once at startup for pre-attach port lookup, hosting and the owned server. */
 function getDevTunnelGlue(): DevTunnelGlue {
     if (!devTunnel) {
+        const profilePath = process.env.SHORTCUTS_PROFILE;
+        const profile = selectDevTunnelProfile({ profileFile: profilePath || undefined });
+        devTunnelProfileFile = profilePath ? path.resolve(profilePath) : undefined;
         devTunnel = createDevTunnelGlue({
+            profile,
             dataDir: () => defaultDataDir(),
             logPrefix: '[coc-desktop]',
             rebuildMenu: () => setupApplicationMenu(),
@@ -1125,11 +1131,13 @@ async function bootstrap(): Promise<void> {
     splashWindow = createSplashWindow();
 
     try {
+        // Validate supplied profiles on every platform before attach or server startup.
+        const tunnel = getDevTunnelGlue();
         const devTunnelConfig = process.platform === 'win32'
-            ? getDevTunnelGlue().readConfigSafe()
+            ? tunnel.readConfigSafe()
             : undefined;
         const devTunnelPort = devTunnelConfig?.enabled
-            ? await readDevTunnelHttpPort({ tunnelId: devTunnelConfig.tunnelId })
+            ? await tunnel.readHttpPort()
             : undefined;
         // AC-02: attach to an already-running CoC server, or fork our own
         // against the shared ~/.coc data dir. Fix 2: when we start our own server,
@@ -1138,6 +1146,7 @@ async function bootstrap(): Promise<void> {
         const executableSearchPaths = readExecutableSearchPaths(defaultDataDir()).paths;
         serverHandle = await attachOrStart({
             attachPort: devTunnelPort,
+            tunnelProfileFile: devTunnelProfileFile,
             executableSearchPaths,
             onServerOutput: desktopLogger
                 ? (chunk) => desktopLogger?.write(chunk)
@@ -1149,6 +1158,9 @@ async function bootstrap(): Promise<void> {
         process.stdout.write(
             `[coc-desktop] server ${serverHandle.started ? 'started (forked)' : 'attached (external)'} at ${serverHandle.url}\n`,
         );
+        if (!serverHandle.started && devTunnelProfileFile) {
+            process.stderr.write('[coc-desktop] External server profile is unchanged. Start it with the matching SHORTCUTS_PROFILE for consistent tunnel pairing.\n');
+        }
         // AC-03: render the live SPA served from 127.0.0.1.
         await showServedSpa(serverHandle.url);
         void refreshMcpServerMenuState();

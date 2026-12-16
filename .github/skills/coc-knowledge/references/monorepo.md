@@ -13,7 +13,7 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `coc/` | CLI, HTTP server and runtime composition; serves the dashboard bundle; [server](server-architecture.md) |
 | `coc-dashboard/` | Private React dashboard (`src/`, built to `dist/` and copied into coc's `dist`); [SPA](spa/shell.md), [rules](../../../../packages/coc-dashboard/AGENTS.md) |
 | `coc-desktop/` | Private Electron host embedding the CoC server |
-| `devtunnel/` | Private, Electron-free Dev Tunnels host management (CLI reconcile, host lifecycle/reconnect, preference store, launch gate) used by `coc-desktop`; [devtunnel](../../../../packages/devtunnel/AGENTS.md) |
+| `devtunnel/` | Private, Electron-free JSON-profile runtime (CLI reconcile, host lifecycle/reconnect, preference store, launch gate and named pairing capabilities). Desktop and server load `SHORTCUTS_PROFILE` or built-in `profiles/coc.json`; [devtunnel](../../../../packages/devtunnel/AGENTS.md) |
 | `coc-api/` | Protobuf API contract (`proto/coc/v1`), generated TypeScript, and the Connect client transport shared by server and clients |
 | `coc-client/` | Node/browser REST and realtime client, plus browser-safe rules shared by server and dashboard; [clone routing](spa/clone-routing.md) |
 | `coc-mobile/` | Expo iOS/Android app wrapping the dashboard in a WebView via its Dev Tunnel URL; outside root workspaces and CI; [mobile rules](../../../../packages/coc-mobile/AGENTS.md) |
@@ -107,7 +107,7 @@ coc-core -> coc-native -> coc-agent-sdk -> forge -> coc-git-providers
 
 Forge's prebuild builds core, native, SDK, workflow and memory before forge itself.
 CoC's prebuild builds those plus forge, client, connector and the other workspace deps, then emits build
-metadata; CoC's build cleans `dist` and compiles/copies the SPA. coc-desktop's prebuild builds `devtunnel`.
+metadata; CoC's build cleans `dist` and compiles/copies the SPA. CoC's prebuild builds `devtunnel` after `coc-native`; coc-desktop's prebuild also builds `devtunnel`.
 See `packages/forge/scripts/prebuild.mjs` and `packages/coc/scripts/prebuild.mjs`.
 SDK imports native Git output, so native TypeScript emission must precede SDK.
 Desktop packaging needs the server package built.
@@ -499,7 +499,8 @@ CoC build metadata uses the root package version and Git commit, with
 `.github/workflows/release.yml` handles stable/prerelease version tags and manual
 dispatch for an existing tag. It copies tag semver into the desktop manifest for
 packaging. Stable releases are drafts; prereleases are published as prereleases.
-Public downloads are CoC macOS DMG and Windows NSIS installers with mandatory
+Public downloads are CoC macOS arm64 DMG, Windows x64 NSIS, and Linux x64
+AppImage (`CoC-<version>-x64.AppImage`) distributions with mandatory
 `<installer>.sha256` sidecars computed from the installer bytes in the release
 job. The job first replaces spaces in installer names with dots (GitHub's upload
 naming), so sidecars name the exact asset the updater downloads; they use
@@ -508,6 +509,9 @@ excluded.
 
 Release CI audits dependencies and builds/tests native artifacts for Linux,
 macOS and Windows on x64/ARM64; installers stage their matching target.
+`dist:linux` packages the GNU x64 native artifacts and Linux Copilot runtime;
+platform-specific file filters exclude foreign runtimes. AppImage needs glibc
+2.36 or newer and FUSE 2, or `--appimage-extract-and-run` without FUSE.
 The parallel Docker job publishes `ghcr.io/plusplusoneplusplus/coc` for
 Linux amd64/arm64: stable tags get version, major.minor and `latest`; prereleases
 get the full prerelease version. GitHub release creation depends on installer

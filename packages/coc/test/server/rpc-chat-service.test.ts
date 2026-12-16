@@ -3,7 +3,7 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import type { AddressInfo } from 'net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
 import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
@@ -961,6 +961,31 @@ describe('Connect RPC: ChatService', () => {
             expect((await chats().forkChat({ chatId: 'g1' })).chat?.id).toBe('g1-fork');
             expect((await chats().forkChat({ chatId: 'g1', messageId: 't1' })).chat?.id).toBe('g1-fork');
             await expect(chats().forkChat({ chatId: 'g1', messageId: 't0' })).rejects.toMatchObject({ code: Code.Unimplemented });
+        });
+
+        it('finds the last visible fork point before multiple pages of display-only turns', async () => {
+            turns.set('g1', [
+                turn(0, 'user', 'Question'), turn(1, 'assistant', 'Answer'),
+                ...Array.from({ length: 70 }, (_, index) => turn(index + 2, 'assistant', 'Display only', { displayOnly: true })),
+            ]);
+            const read = vi.spyOn(store, 'getProcessHistory');
+            try {
+                expect((await chats().forkChat({ chatId: 'g1', messageId: 't1' })).chat?.id).toBe('g1-fork');
+                const sourceReads = read.mock.calls.filter(([id]) => id === 'g1');
+                expect(sourceReads.map(([, , options]) => options?.beforeTurnIndex)).toEqual([undefined, undefined, 52, 32, 12]);
+                expect(sourceReads.every(([, , options]) => options?.limit === 20 && options.light === true)).toBe(true);
+                await expect(chats().forkChat({ chatId: 'g1', messageId: 't0' })).rejects.toMatchObject({ code: Code.Unimplemented });
+                expect(updates).toEqual([['fork', 'g1']]);
+            } finally {
+                read.mockRestore();
+            }
+        });
+
+        it.each(['t0', 'invalid'])('does not fork at %s when no visible message exists', async messageId => {
+            turns.set('g1', Array.from({ length: 45 }, (_, index) =>
+                turn(index * 2, 'assistant', 'Display only', { displayOnly: true })));
+            await expect(chats().forkChat({ chatId: 'g1', messageId })).rejects.toMatchObject({ code: Code.Unimplemented });
+            expect(updates).toEqual([]);
         });
 
         it('retries a usage limit now, and says when nothing is waiting', async () => {

@@ -40,6 +40,7 @@ import {
     nativeNotesIndexStatus,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-core/platform';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
@@ -269,6 +270,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const port = options.port ?? 4000;
     const host = options.host ?? '127.0.0.1';
     const dataDir = options.dataDir ?? path.join(os.homedir(), '.coc');
+    const devTunnelProfile = selectDevTunnelProfile({ profile: options.devTunnelProfile });
+    // Reject invalid capabilities before opening stores, migrating state or listening.
+    createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
@@ -1008,6 +1012,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             bindAddress: host,
         },
         devices: {
+            profile: devTunnelProfile,
             getPort: () => Number(new URL(localBaseUrl).port) || port,
             getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
             scheduler: backgroundScheduler,

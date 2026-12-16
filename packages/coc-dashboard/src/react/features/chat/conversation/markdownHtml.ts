@@ -26,8 +26,8 @@ export const parseCanvasEmbedLink = parseCanvasLink;
  */
 function injectCanvasEmbedWorkspace(html: string, wsId: string): string {
     return html.replace(
-        /<div class="md-canvas-embed" data-canvas-id="([^"]*)"><\/div>/g,
-        (_match, canvasId) => `<div class="md-canvas-embed" data-canvas-id="${canvasId}" data-ws-id="${escapeAttr(wsId)}"></div>`,
+        /<div class="md-canvas-embed" data-canvas-id="([^"]*)"([^>]*)><\/div>/g,
+        (_match, canvasId, reference) => `<div class="md-canvas-embed" data-canvas-id="${canvasId}"${reference} data-ws-id="${escapeAttr(wsId)}"></div>`,
     );
 }
 
