@@ -147,6 +147,7 @@ export class QueueExecutor extends EventEmitter {
             const current = this.queueManager.getTaskCounts();
             this.emit('drain-progress', { queued: current.queued, running: current.running });
         }, 1000);
+        let timeout: ReturnType<typeof setTimeout> | undefined;
 
         try {
             const idlePromise = this.queueManager.waitUntilIdle();
@@ -156,7 +157,7 @@ export class QueueExecutor extends EventEmitter {
             if (timeoutMs !== undefined && timeoutMs > 0) {
                 // Race between idle and timeout
                 const timeoutPromise = new Promise<'timeout'>((resolve) => {
-                    setTimeout(() => resolve('timeout'), timeoutMs);
+                    timeout = setTimeout(() => resolve('timeout'), timeoutMs);
                 });
 
                 const result = await Promise.race([
@@ -181,6 +182,7 @@ export class QueueExecutor extends EventEmitter {
             return { outcome };
         } finally {
             clearInterval(pollInterval);
+            clearTimeout(timeout);
             this.dispose();
         }
     }
@@ -430,8 +432,9 @@ export class QueueExecutor extends EventEmitter {
             .finally(() => this.queueManager.endExecution(task.id));
         if (timeoutMs === 0) return execution;
 
+        let timeout: ReturnType<typeof setTimeout> | undefined;
         const timeoutPromise = new Promise<TaskExecutionResult>((_, reject) => {
-            setTimeout(() => {
+            timeout = setTimeout(() => {
                 reject(new Error(`Task timed out after ${timeoutMs}ms`));
             }, timeoutMs);
         });
@@ -453,6 +456,8 @@ export class QueueExecutor extends EventEmitter {
                 error: error as Error,
                 durationMs: Date.now() - startTime,
             };
+        } finally {
+            clearTimeout(timeout);
         }
     }
 
