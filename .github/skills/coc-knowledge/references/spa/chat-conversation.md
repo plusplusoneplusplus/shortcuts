@@ -42,7 +42,9 @@ errors. Other composer errors revoke a preceding message retry.
 An IntersectionObserver loads shared `PAGE_TURNS` pages through the owner client, with
 one in-flight read, layout anchoring and automatic capped backoff. Hash `turn`/`turnIndex`,
 `coc-jump-to-turn` and pinned navigation load contiguous pages before highlighting.
-Pins have an independent owner-scoped read; find searches loaded turns. `navigateToTurn`
+Pins have an independent owner-scoped read: the server checks a metadata-only
+process header and reads only pinned turns, not the latest unpinned output or stored result.
+Find searches loaded turns. `navigateToTurn`
 resolves whether it highlighted the turn; an optional `accept` check rejects a loaded turn
 and cancels background retries so a failed verification never jumps later. `ChatDetail` mounts
 the conversation minimap only after hydration for non-Sentinel displayed modes, resolved
