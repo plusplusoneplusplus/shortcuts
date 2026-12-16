@@ -12,6 +12,7 @@
  * in `rust/napi/src/queue_store.rs`.
  */
 
+import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import {
@@ -56,7 +57,7 @@ export class NativeQueueStore {
 
     public constructor(database: NativeDatabase) {
         const databaseHandle = nativeDatabaseHandle(database);
-        this.handle = new (loadNativeQueueStore().NativeQueueStoreHandle)(databaseHandle);
+        this.handle = observed(new (loadNativeQueueStore().NativeQueueStoreHandle)(databaseHandle), 'queue');
     }
 
     /** Insert or replace a task or pause-marker row; missing columns bind NULL. */

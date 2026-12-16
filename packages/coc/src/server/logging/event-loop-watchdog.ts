@@ -15,6 +15,7 @@
  */
 
 import { getServerLogger } from './server-logger';
+import { chargeStall } from './request-phases';
 
 export interface EventLoopWatchdogOptions {
     /** How often to tick. Default 100 ms. */
@@ -141,6 +142,8 @@ function runWatchdog(options: EventLoopWatchdogOptions): () => void {
     const timer = setInterval(() => {
         const now = clock();
         const blockedMs = now - last - intervalMs;
+        // Every request in flight waited this long (small lags too: they add up).
+        if (blockedMs >= 10) {chargeStall(blockedMs);}
         if (blockedMs >= stallMs) {
             report({ blockedMs, suspects: collectSuspects(now, last), inFlight: inFlight.size });
         }

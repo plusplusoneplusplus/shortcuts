@@ -22,6 +22,7 @@ import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
 import { getServerLogger } from './logging/server-logger';
 import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watchdog';
+import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { getOrCreateServerIdentity } from './servers/server-identity';
 import { registerAllRoutes } from './routes/index';
@@ -1031,6 +1032,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         runtimeConfig: runtimeConfigService,
         deps: rpcDeps,
     }));
+    installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();
     const server = http.createServer((req, res) => {
         trackRequest(req, res);

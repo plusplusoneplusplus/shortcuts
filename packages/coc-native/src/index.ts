@@ -91,6 +91,8 @@ export type {
     NativeDevTunnelPublicUrlParts,
 } from './devtunnel';
 export { loadNativeWatch, nativeWatchStatus } from './watch';
+export { setNativeCallObserver } from './observe';
+export type { NativeCallObserver } from './observe';
 export type {
     NativeWatchAddon,
     NativeWatchBatch,
