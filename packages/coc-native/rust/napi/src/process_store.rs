@@ -11,8 +11,11 @@ use coc_native_core::store::process::{self, HistoryPage, ProcessRecord};
 use coc_native_core::store::prompt_history::{self, AutocompleteQuery};
 use coc_native_core::store::relay::{self, RelayProjection};
 use coc_native_core::store::{conversation, schema, workspace};
+use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
 use napi_derive::napi;
+
+use crate::task::Blocking;
 
 use crate::sqlite::{
     process_read_filter, to_core_value, to_js_row, to_js_rows, to_napi_error, JsSqliteRow,
@@ -268,6 +271,48 @@ impl NativeProcessStoreHandle {
         )
         .map(|page| page.map(history))
         .map_err(to_napi_error)
+    }
+
+    /**
+     * `getProcessHistory` on a libuv worker, so a long chat's page read never
+     * holds the Node thread (GetChat, ListMessages).
+     */
+    #[napi(ts_return_type = "Promise<NativeProcessHistoryPage | null>")]
+    pub fn get_process_history_async(
+        &self,
+        id: String,
+        workspace_id: Option<String>,
+        limit: i64,
+        before_turn_index: Option<i64>,
+        light: Option<bool>,
+    ) -> AsyncTask<Blocking<Option<NativeProcessHistoryPage>>> {
+        let database = self.database.clone();
+        AsyncTask::new(Blocking::new(move || {
+            process::get_process_history(
+                &database,
+                &id,
+                workspace_id.as_deref(),
+                limit,
+                before_turn_index,
+                light.unwrap_or(false),
+            )
+            .map(|page| page.map(history))
+            .map_err(to_napi_error)
+        }))
+    }
+
+    /** `getProcess` (header and every turn) on a libuv worker. */
+    #[napi(ts_return_type = "Promise<NativeProcessRecord | null>")]
+    pub fn get_process_async(
+        &self,
+        id: String,
+    ) -> AsyncTask<Blocking<Option<NativeProcessRecord>>> {
+        let database = self.database.clone();
+        AsyncTask::new(Blocking::new(move || {
+            process::get_process(&database, &id)
+                .map(|found| found.map(record))
+                .map_err(to_napi_error)
+        }))
     }
 
     #[napi]
