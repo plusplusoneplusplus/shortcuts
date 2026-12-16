@@ -299,6 +299,34 @@ describe('ThreadList', () => {
         }
     });
 
+    it('keeps the +N artifacts card open while its long list scrolls, and closes on a page scroll', () => {
+        vi.useFakeTimers();
+        try {
+            const artifacts = Array.from({ length: 18 }, (_, i) => ({ id: `x${i}`, title: `Shot ${i}` }));
+            render(<ThreadList items={[{ ...items[0], artifacts }]} taskId={null} actions={{ onOpen: vi.fn(), onOpenArtifact: vi.fn() }} />);
+            const trigger = screen.getByTestId('projects-thread-artifacts-trigger');
+            fireEvent.mouseEnter(trigger);
+            act(() => { vi.advanceTimersByTime(400); });
+            const list = screen.getByTestId('projects-thread-artifacts-list');
+            expect(list.className).toContain('max-h-[260px]');
+            expect(list.className).toContain('overflow-y-auto');
+            expect(list.className).toContain('overscroll-contain');
+            const floating = screen.getByRole('tooltip');
+            expect(floating.className).toContain('overflow-y-auto');
+            expect(floating.style.maxHeight).not.toBe('');
+            // Moving from the tile into the card keeps it open.
+            fireEvent.mouseLeave(trigger);
+            fireEvent.mouseEnter(floating);
+            act(() => { vi.advanceTimersByTime(1000); });
+            fireEvent.scroll(list);
+            expect(screen.getByTestId('projects-thread-artifacts-card')).toBeTruthy();
+            fireEvent.scroll(window);
+            expect(screen.queryByTestId('projects-thread-artifacts-card')).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('shows PR chips for sandbox and bound PRs, and no artifact chip without an open action', () => {
         const withPrs: ThreadItem[] = [{
             ...items[0],
