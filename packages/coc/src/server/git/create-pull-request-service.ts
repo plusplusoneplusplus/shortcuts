@@ -6,8 +6,9 @@
  * - The provider comes only from the `origin` remote URL.
  * - PRs are created through the provider REST APIs (no `gh` / `az` CLI), with
  *   the connected account the accounts resolver picks for the remote.
- * - **commits mode** cherry-picks the given commits onto a fresh branch in a
- *   temporary linked worktree, so the caller's worktree may be dirty and its
+ * - **commits mode** cherry-picks the given commits onto a fresh branch, in
+ *   memory with `git merge-tree` on Git 2.40+, else in a temporary linked
+ *   worktree, so the caller's worktree may be dirty and its
  *   branch/HEAD never changes. Any cherry-pick or rebase conflict aborts the
  *   whole run: the worktree is removed, the branch deleted, and the error names
  *   the conflicting commit.
@@ -101,6 +102,8 @@ export class CreatePullRequestError extends Error {
         message: string,
         /** The commit whose cherry-pick conflicted (commits mode). */
         readonly commit?: string,
+        /** For `not-authorized`: the provider and the step the host refused. */
+        readonly refusal?: { provider: PullRequestProvider; step: 'push' | 'pull-request' },
     ) {
         super(message);
         this.name = 'CreatePullRequestError';
@@ -165,8 +168,26 @@ export function detectPullRequestProvider(remoteUrl: string): PullRequestProvide
 /** Git or provider output that means the remote refused the credentials CoC sent. */
 const AUTH_REFUSED = /permission to \S+ denied|authentication failed|bad credentials|resource not accessible by|could not read username|requires authentication|returned error: 40[13]\b|\b40[13] (?:forbidden|unauthorized)\b|TF40102[79]/i;
 
+const RATE_LIMITED = /rate limit|abuse detection|too many requests/i;
+
+/** GitHub answers rate limits with 403/429; those are not a credential refusal. */
+function isRateLimit(err: unknown): boolean {
+    const e = err as { status?: unknown; response?: { headers?: unknown }; headers?: unknown } | null;
+    if (e?.status === 429) return true;
+    if (RATE_LIMITED.test(errorText(err))) return true;
+    const headers = (e?.response?.headers ?? e?.headers) as Record<string, unknown> | { get?: (k: string) => string | null } | undefined;
+    const read = (k: string): string | undefined => {
+        if (!headers) return undefined;
+        if (typeof (headers as { get?: unknown }).get === 'function') return (headers as { get: (k: string) => string | null }).get(k) ?? undefined;
+        const v = (headers as Record<string, unknown>)[k];
+        return v == null ? undefined : String(v);
+    };
+    return read('x-ratelimit-remaining') === '0' || read('retry-after') !== undefined;
+}
+
 /** True when `err` (a Git failure or a provider API error) is the remote refusing CoC's credentials. */
 export function isAuthRefusal(err: unknown): boolean {
+    if (isRateLimit(err)) return false;
     const status = (err as { status?: unknown } | null)?.status;
     return status === 401 || status === 403 || AUTH_REFUSED.test(errorText(err));
 }
@@ -339,6 +360,29 @@ class PullRequestRun {
             branch = `${baseName}-${i}`;
         }
 
+        // Git 2.40+ replays the commits in the object database: no checkout of the
+        // whole repo (slow on large repos) and nothing to clean up on a conflict.
+        const picked = await this.git(() => this.gitOps.pickCommitsInMemory(repoRoot, base, commits));
+        if (picked.kind === 'conflict') {
+            throw new CreatePullRequestError(
+                'conflict',
+                `Cherry-picking ${picked.sha} onto ${REMOTE}/${base} conflicted. The run was aborted and cleaned up; `
+                + 'fix or rebase the source commits yourself, then try again.',
+                picked.sha,
+            );
+        }
+        if (picked.kind === 'picked') {
+            await this.git(() => this.gitOps.createBranch(repoRoot, branch, picked.tip));
+            let kept = false;
+            try {
+                await this.push(target, repoRoot, branch);
+                kept = true;
+                return await this.openPullRequest(target, branch);
+            } finally {
+                if (!kept) await this.gitOk(() => this.gitOps.deleteBranch(repoRoot, branch));
+            }
+        }
+
         const worktree = await this.git(() => this.gitOps.addWorktree(repoRoot, branch, path.join(tempParent, 'worktree'), base));
         let keepBranch = false;
         try {
@@ -428,7 +472,7 @@ class PullRequestRun {
             await this.gitOps.pushBranch(root, branch);
         } catch (err) {
             const text = errorText(err);
-            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text));
+            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text), undefined, { provider: target.provider, step: 'push' });
             throw new CreatePullRequestError('command-failed', text);
         }
     }
@@ -438,7 +482,7 @@ class PullRequestRun {
             return await call();
         } catch (err) {
             const text = `Could not ${what}: ${errorText(err)}`;
-            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text));
+            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text), undefined, { provider: target.provider, step: 'pull-request' });
             throw new CreatePullRequestError('command-failed', text);
         }
     }

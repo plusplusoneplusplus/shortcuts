@@ -52,6 +52,8 @@ export interface InboxItem {
     preview: string;
     /** Pull requests the thread opened, with their last known state (sandbox threads). */
     pullRequests?: ThreadItem['pullRequests'];
+    /** Set while GitHub refused the thread's push: where to fix it (Settings > Accounts of the server that runs it). */
+    fixLink?: ThreadItem['fixLink'];
     /** A chat on this server. */
     summary?: ProcessSummaryLike;
     /** A thread in one of a local project's sandboxes, on this computer or a remote server. */
@@ -118,6 +120,7 @@ export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.
                 // A note such as "Sandbox closed" is already the row's where line.
                 preview: thread.subtitle === where ? '' : thread.subtitle,
                 ...(thread.pullRequests?.length ? { pullRequests: thread.pullRequests } : {}),
+                ...(thread.fixLink ? { fixLink: thread.fixLink } : {}),
                 sandbox: { project, threadId: thread.id, linkId: link.id, ...(thread.processId ? { processId: thread.processId } : {}), where },
             });
         }
@@ -352,7 +355,7 @@ export function InboxView({ items, projects, read, unreachable = [] }: {
                                         else setUntraceable(prev => new Set(prev).add(item.key));
                                     });
                                 } : undefined}
-                                className={`flex items-start gap-3 px-3 pt-3 text-inherit no-underline sm:px-4 ${prs.length ? 'pb-1.5' : 'pb-3'}`}>
+                                className={`flex items-start gap-3 px-3 pt-3 text-inherit no-underline sm:px-4 ${prs.length || item.fixLink ? 'pb-1.5' : 'pb-3'}`}>
                                 {/* A fixed badge column from sm up lines the titles up; phones keep the width for the title. */}
                                 <span className="mt-px flex-none sm:w-[80px]"><ThreadStateBadge state={state} /></span>
                                 <span className="flex min-w-0 flex-1 flex-col gap-px">
@@ -371,6 +374,12 @@ export function InboxView({ items, projects, read, unreachable = [] }: {
                                     {lost && <span className="text-[12px] text-[#a1260d] dark:text-[#f48771]" data-testid="projects-inbox-untraceable">This sandbox's project can't be found, so the thread can't be opened. Resolve it to clear it.</span>}
                                 </span>
                             </a>
+                            {item.fixLink && (
+                                <div className="pb-2.5 pl-3 pr-3 sm:pl-4 sm:pr-4">
+                                    <a href={item.fixLink.href} data-testid="projects-inbox-fix-link"
+                                        className="text-[12px] text-[#0066b8] underline hover:text-[#005a9e] dark:text-[#4fc1ff]">{item.fixLink.label}</a>
+                                </div>
+                            )}
                             {prs.length > 0 && (
                                 <div data-testid="projects-inbox-prs" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 pb-2.5 pl-3 pr-3 sm:pl-4 sm:pr-4">
                                     <ThreadPrList prs={prs} />

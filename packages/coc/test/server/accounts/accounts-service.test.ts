@@ -173,18 +173,32 @@ describe('AccountsService', () => {
         expect((await svc.list()).accounts[0].needsSignIn).toBe(true);
     });
 
-    it('imports the old providers.json GitHub token once, only when no GitHub account exists', async () => {
+    it('offers the old providers.json GitHub token without importing it, and imports it on request', async () => {
         const svc = service();
         const read = vi.fn(async () => 'ghp_pat');
-        await svc.importLegacyGitHubToken(read);
-        await svc.importLegacyGitHubToken(read);
-        expect(read).toHaveBeenCalledTimes(1);
-        expect((await svc.list()).accounts).toEqual([expect.objectContaining({ login: 'me', source: 'pat', isDefault: true })]);
+        expect(await svc.legacyGitHubTokenOffered(read)).toBe(true);
+        expect(await svc.legacyGitHubTokenOffered(read)).toBe(true);
+        expect((await svc.list()).accounts).toEqual([]);
 
-        const other = service();
-        await other.importLegacyGitHubToken(async () => 'nope');
-        expect((await other.list()).accounts).toHaveLength(1);
+        const { account } = await svc.importLegacyGitHubToken(read);
+        expect(account).toMatchObject({ login: 'me', source: 'pat' });
+        expect((await svc.list()).accounts).toEqual([expect.objectContaining({ login: 'me', source: 'pat', isDefault: true })]);
+        expect(await svc.legacyGitHubTokenOffered(read)).toBe(false);
+        await expect(svc.importLegacyGitHubToken(read)).rejects.toThrow(/already connected/);
+        expect(await service().legacyGitHubTokenOffered(async () => undefined)).toBe(false);
     });
+
+    it('does not bring a removed account back in a new process', async () => {
+        const read = async () => 'ghp_pat';
+        const first = service();
+        await first.importLegacyGitHubToken(read);
+        expect(await first.remove('github:github.com:me')).toBe(true);
+
+        const restarted = service();
+        expect(await restarted.legacyGitHubTokenOffered(read)).toBe(true);
+        expect((await restarted.list()).accounts).toEqual([]);
+    });
+
     it('imports every GitHub CLI sign-in it can verify and reports the rest', async () => {
         const svc = new AccountsService(dataDir, {
             fetch: fakeGitHub({ users: { gho_a: 'alice' } }),

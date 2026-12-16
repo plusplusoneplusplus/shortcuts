@@ -117,6 +117,37 @@ message ListAccountsResponse {
   repeated AzureCliAccount azure_cli_accounts = 5;
   // azure_cli: why the Azure CLI could not be read.
   string azure_cli_error = 6;
+  // An old GitHub token in providers.json can be imported as an account (no
+  // GitHub account is connected yet). Listing never imports it.
+  bool legacy_github_token = 7;
+}
+
+// What a GitHub token can do, as far as GitHub tells. Never blocks adding it.
+message AccountAccess {
+  // "classic", "fine-grained", "oauth", "app" or "unknown".
+  string token_kind = 1;
+  // Classic and OAuth tokens: the scopes GitHub reports.
+  repeated string scopes = 2;
+  // Fine-grained tokens: access is checked per repository, not by scopes.
+  bool per_repository = 3;
+  // One line each, e.g. a missing `repo` or `workflow` scope.
+  repeated string warnings = 4;
+  // Repositories of this server on the token's host.
+  repeated TokenRepoAccess repos = 5;
+}
+
+enum TokenPushState {
+  TOKEN_PUSH_STATE_UNSPECIFIED = 0;
+  TOKEN_PUSH_STATE_CAN_PUSH = 1;
+  TOKEN_PUSH_STATE_READ_ONLY = 2;
+  // GitHub did not say (not found, no access, or the check failed).
+  TOKEN_PUSH_STATE_UNKNOWN = 3;
+}
+
+message TokenRepoAccess {
+  // "owner/name".
+  string repo = 1;
+  TokenPushState push = 2;
 }
 
 message CreateAccountRequest {
@@ -134,6 +165,7 @@ message CreateAccountRequest {
   }
   message AzureCliSignIn {}
   message GitHubCliImport {}
+  message GitHubLegacyImport {}
   oneof source {
     GitHubToken github_token = 1;
     // An account the Azure CLI already holds.
@@ -144,17 +176,21 @@ message CreateAccountRequest {
     AzureCliSignIn azure_cli_sign_in = 4;
     // Copies every account the GitHub CLI (gh) is signed in to.
     GitHubCliImport github_cli_import = 5;
+    // Turns the old providers.json GitHub token into an account.
+    GitHubLegacyImport github_legacy_import = 6;
   }
 }
 
 message CreateAccountResponse {
-  // github_token, azure_cli.
+  // github_token, github_legacy_import, azure_cli.
   Account account = 1;
   // github_sign_in, azure_cli_sign_in.
   AccountSignIn sign_in = 2;
   // github_cli_import.
   repeated Account imported = 3;
   repeated AccountImportFailure failed = 4;
+  // github_token, github_legacy_import.
+  AccountAccess access = 5;
 }
 
 message GetAccountSignInRequest {

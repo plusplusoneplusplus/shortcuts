@@ -66,6 +66,51 @@ export async function updateDecisions<T>(
     }
 }
 
+export type RefusalStep = 'push' | 'pull-request';
+
+/** The one-line reason a refused push or pull request puts on the chat. */
+export function authRefusalReason(provider: 'github' | 'ado', step: RefusalStep): string {
+    const host = provider === 'ado' ? 'Azure DevOps' : 'GitHub';
+    return `${host} refused the ${step === 'push' ? 'push' : 'pull request'}: the connected account has no write access`;
+}
+
+type DecisionStore = Pick<ProcessStore, 'getProcess' | 'getProcessInfo' | 'updateProcess'>;
+
+/**
+ * Put the chat in the needs-you state because the Git host refused its push or
+ * pull request (`not-authorized`). It is a server-posted card: no options, the
+ * reason in `question`. One open card at most; a new refusal replaces its text.
+ */
+export async function postAuthRefusal(store: DecisionStore | undefined, processId: string, reason: string, now: Date = new Date()): Promise<void> {
+    if (!store) return;
+    await updateDecisions(store, processId, decisions => {
+        const open = decisions.findIndex(d => d.kind === 'not-authorized' && d.state === 'open');
+        if (open >= 0) {
+            if (decisions[open].question === reason) return { decisions, result: undefined };
+            decisions[open] = { ...decisions[open], question: reason };
+            return { decisions, result: undefined };
+        }
+        const card: ProcessDecision = {
+            id: `${DECISION_ID_PREFIX}${randomUUID().replace(/-/g, '').slice(0, 16)}`,
+            kind: 'not-authorized', question: reason, options: [], recommended: 0, state: 'open', createdAt: now.toISOString(),
+        };
+        return { decisions: [...decisions, card], result: undefined };
+    });
+}
+
+/** Clear the needs-you state a refusal left: a later push or pull request worked, or the chat was resolved. */
+export async function clearAuthRefusal(store: DecisionStore | undefined, processId: string, now: Date = new Date()): Promise<void> {
+    if (!store) return;
+    const process = await getProcessInfo(store, processId);
+    if (!process?.decisions?.some(d => d.kind === 'not-authorized' && d.state === 'open')) return;
+    await updateDecisions(store, processId, decisions => ({
+        decisions: decisions.map(d => d.kind === 'not-authorized' && d.state === 'open'
+            ? { ...d, state: 'closed' as const, answeredBy: 'agent' as const, settledAt: now.toISOString() }
+            : d),
+        result: undefined,
+    }));
+}
+
 /** Settle one open card. Throws when it is unknown or already settled. */
 export function settleDecision(decisions: ProcessDecision[], id: string, settle: { chosen?: number; by: 'user' | 'agent' }, at: string): ProcessDecision {
     const index = decisions.findIndex(d => d.id === id);

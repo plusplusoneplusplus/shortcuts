@@ -158,7 +158,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         [state.workspaces, remoteWorkspaces, remoteFailures, overrides],
     );
     const { projectSections, repos: singleRepos, archived: archivedProjects } = useMemo(() => splitProjects(sections), [sections]);
-    const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl })), [projectSections]);
+    const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl, ...(p.serverLabel ? { serverLabel: p.serverLabel } : {}) })), [projectSections]);
     const allProjects = useMemo(() => sections.flatMap(s => s.projects), [sections]);
     // A chat in a sandbox opens as a thread of the project that started it; read the list at call time so a refresh never restarts the lookup.
     const allProjectsRef = useRef(allProjects);

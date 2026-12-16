@@ -144,6 +144,12 @@ async function resolvePrStorageScopeForRoute(
 
 const PR_LIST_TTL_MS = 60 * 60 * 1000;
 const PR_LIST_FETCH_TOP = 100;
+/** How long a list read waits for diff stats before answering without the rest. */
+let PR_LIST_DIFF_STATS_WAIT_MS = 1_500;
+/** PRs whose diffs are read at once (an Azure DevOps diff is itself many reads). */
+const PR_LIST_DIFF_STATS_CONCURRENCY = 4;
+/** Newest PRs per list that get diff stats; older rows go without. */
+const PR_LIST_DIFF_STATS_MAX = 30;
 interface PrCacheEntry {
     data: any[];
     fetchedAt: number;
@@ -207,7 +213,10 @@ async function createPullRequestsServiceForRepo(
     return prSvc;
 }
 
-async function refreshPullRequestListCache(
+/** Shared provider reads per list cache key, so concurrent list calls make one. */
+const prListRefreshes = new Map<string, Promise<PrCacheEntry>>();
+
+function refreshPullRequestListCache(
     dataDir: string,
     svc: RepoTreeService,
     repoId: string,
@@ -215,18 +224,39 @@ async function refreshPullRequestListCache(
     cacheScopeId: string,
     status: string,
     scope: 'mine' | 'all',
+    force = false,
 ): Promise<PrCacheEntry> {
-    const repo = await svc.resolveRepo(repoId);
-    if (!repo) throw new PullRequestRouteError(404, `Repo ${repoId} not found`);
-    const cfg = await readProvidersConfig(dataDir);
-    const prSvc = await createPullRequestsServiceForRepo(dataDir, repo, cfg);
-    let prs = await prSvc.listPullRequests(repoId, { status, top: PR_LIST_FETCH_TOP, scope });
-    prs = await enrichPullRequestsWithDiffStats(repoId, prs, prSvc,
-        (prId, fetchDiff) => loadPullRequestPatch(repo, workspaceId, prId, cfg, fetchDiff));
-    const fetchedAt = Date.now();
-    const entry = { data: prs, fetchedAt, expiresAt: fetchedAt + PR_LIST_TTL_MS };
-    prListCache.set(makePrCacheKey(cacheScopeId, status, scope), entry);
-    return entry;
+    const key = makePrCacheKey(cacheScopeId, status, scope);
+    const shared = prListRefreshes.get(key);
+    if (shared && !force) return shared;
+    const refresh = (async () => {
+        const repo = await svc.resolveRepo(repoId);
+        if (!repo) throw new PullRequestRouteError(404, `Repo ${repoId} not found`);
+        const cfg = await readProvidersConfig(dataDir);
+        const prSvc = await createPullRequestsServiceForRepo(dataDir, repo, cfg);
+        const prs = await prSvc.listPullRequests(repoId, { status, top: PR_LIST_FETCH_TOP, scope });
+        const fetchedAt = Date.now();
+        const entry: PrCacheEntry = { data: [...prs], fetchedAt, expiresAt: fetchedAt + PR_LIST_TTL_MS };
+        // Diff stats cost a full diff per PR (thousands of reads on Azure DevOps),
+        // so the list answers after a short wait and the rest fill in behind it.
+        const stats = fillPullRequestDiffStats(entry, cacheScopeId, repoId, prSvc, force,
+            (prId, fetchDiff) => loadPullRequestPatch(repo, workspaceId, prId, cfg, fetchDiff));
+        let waited: ReturnType<typeof setTimeout> | undefined;
+        const budget = new Promise<void>(resolve => { waited = setTimeout(resolve, PR_LIST_DIFF_STATS_WAIT_MS); });
+        try {
+            await Promise.race([stats, budget]);
+        } finally {
+            clearTimeout(waited);
+        }
+        stats.catch(err => console.warn(`[pr-list] background diff stats stopped for repo=${repoId}: ${err instanceof Error ? err.message : String(err)}`));
+        // Background fills update this same entry in place.
+        prListCache.set(key, entry);
+        return entry;
+    })();
+    prListRefreshes.set(key, refresh);
+    const forget = () => { if (prListRefreshes.get(key) === refresh) prListRefreshes.delete(key); };
+    refresh.then(forget, forget);
+    return refresh;
 }
 
 export interface WarmPullRequestWorkspaceCacheOptions {
@@ -343,43 +373,82 @@ export async function fetchOriginPullRequestChecksHeadless(
     };
 }
 
+/** Overrides how long list reads wait for diff stats (undefined restores the default). Tests only. */
+export function setPrListDiffStatsWaitForTests(ms?: number): void {
+    PR_LIST_DIFF_STATS_WAIT_MS = ms ?? 1_500;
+}
+
 /** Clear all cached PR list entries. Exported for testing. */
 export function clearPrListCache(): void {
     prListCache.clear();
+    prListRefreshes.clear();
+    prDiffStatsCache.clear();
 }
 
 function getPullRequestProviderId(pr: any): number | string | undefined {
     return pr?.number ?? pr?.id;
 }
 
-async function enrichPullRequestsWithDiffStats(
-    repoId: string,
-    prs: any[],
-    prSvc: IPullRequestsService,
-    loadPatch: (prId: number | string, fetchDiff: () => Promise<string>) => ReturnType<typeof loadPullRequestPatch>,
-): Promise<any[]> {
-    const getDiff = prSvc.getDiff?.bind(prSvc);
-    if (!getDiff) return prs;
+interface DiffStats { additions: number; deletions: number; changedFiles: number }
 
-    return Promise.all(prs.map(async pr => {
-        try {
-            const prId = getPullRequestProviderId(pr);
-            if (prId == null) return pr;
-            const { summary } = await loadPatch(prId, () => getDiff(repoId, prId));
-            return { ...pr, diffStats: {
-                additions: summary.additions,
-                deletions: summary.deletions,
-                changedFiles: summary.filesChanged,
-            } };
-        } catch (err) {
-            rethrowIfAddonUnavailable(err);
-            const prId = getPullRequestProviderId(pr);
-            console.warn(
-                `[pr-list] failed to load diff stats for repo=${repoId} pr=${prId ?? '(unknown)'}: ${err instanceof Error ? err.message : String(err)}`,
-            );
-            return pr;
+/** Last diff stats per PR, reused while its base and head commits are unchanged. */
+const prDiffStatsCache = new Map<string, { baseSha: string; headSha: string; stats: DiffStats }>();
+const PR_DIFF_STATS_CACHE_MAX = 2_000;
+
+function rememberDiffStats(key: string, baseSha: string, headSha: string, stats: DiffStats): void {
+    prDiffStatsCache.delete(key);
+    prDiffStatsCache.set(key, { baseSha, headSha, stats });
+    if (prDiffStatsCache.size > PR_DIFF_STATS_CACHE_MAX) {
+        const oldest = prDiffStatsCache.keys().next().value;
+        if (oldest !== undefined) prDiffStatsCache.delete(oldest);
+    }
+}
+
+/**
+ * Adds `diffStats` to the newest PRs of a list entry in place, a few PRs at a
+ * time. Unchanged PRs reuse their last stats unless `force`. Rejects only
+ * when the native addon is missing.
+ */
+async function fillPullRequestDiffStats(
+    entry: PrCacheEntry,
+    cacheScopeId: string,
+    repoId: string,
+    prSvc: IPullRequestsService,
+    force: boolean,
+    loadPatch: (prId: number | string, fetchDiff: () => Promise<string>) => ReturnType<typeof loadPullRequestPatch>,
+): Promise<void> {
+    const getDiff = prSvc.getDiff?.bind(prSvc);
+    if (!getDiff) return;
+    const targets = sortPullRequestsByCreatedDesc(entry.data).slice(0, PR_LIST_DIFF_STATS_MAX);
+    const fill = async (pr: any) => {
+        const prId = getPullRequestProviderId(pr);
+        if (prId == null) return;
+        const key = `${cacheScopeId}|${repoId}|${prId}`;
+        const known = prDiffStatsCache.get(key);
+        let diffStats: DiffStats | undefined;
+        if (!force && known && pr.headSha && pr.baseSha && known.headSha === pr.headSha && known.baseSha === pr.baseSha) {
+            diffStats = known.stats;
+        } else {
+            try {
+                const { summary } = await loadPatch(prId, () => getDiff(repoId, prId));
+                diffStats = { additions: summary.additions, deletions: summary.deletions, changedFiles: summary.filesChanged };
+                if (pr.headSha && pr.baseSha) rememberDiffStats(key, pr.baseSha, pr.headSha, diffStats);
+            } catch (err) {
+                rethrowIfAddonUnavailable(err);
+                console.warn(
+                    `[pr-list] failed to load diff stats for repo=${repoId} pr=${prId}: ${err instanceof Error ? err.message : String(err)}`,
+                );
+                return;
+            }
         }
-    }));
+        const at = entry.data.indexOf(pr);
+        if (at >= 0) entry.data[at] = { ...pr, diffStats };
+    };
+    let next = 0;
+    const worker = async () => {
+        while (next < targets.length) await fill(targets[next++]);
+    };
+    await Promise.all(Array.from({ length: Math.min(PR_LIST_DIFF_STATS_CONCURRENCY, targets.length) }, worker));
 }
 
 // ============================================================================
@@ -822,6 +891,8 @@ export interface PullRequestActions {
     checkLog(repoId: string, prId: string, checkId: string, tailLines: number): Promise<CheckLog>;
     /** Whether the account the server uses for the repo wrote the pull request; undefined when unknown. */
     viewerIsAuthor(repoId: string, prId: string): Promise<boolean | undefined>;
+    /** The account the server uses for the repo (cached), or undefined when the provider can't say. */
+    viewer(repoId: string, prId: string): Promise<{ id?: string; login?: string } | undefined>;
     /** Merge now; 409 when the pull request can't be merged. */
     merge(repoId: string, prId: string, input: MergePullRequestInput): Promise<MergePullRequestResult>;
 }
@@ -890,7 +961,7 @@ export function createPullRequestActions(
         if (cached && cached.expiresAt > Date.now()) {
             entry = cached;
         } else {
-            entry = await refreshPullRequestListCache(dataDir, svc, options.repoId, options.workspaceId, cacheScopeId, status, providerScope);
+            entry = await refreshPullRequestListCache(dataDir, svc, options.repoId, options.workspaceId, cacheScopeId, status, providerScope, force);
         }
 
         // Fixed order: newest-created first, applied before paging so infinite-scroll
@@ -1143,6 +1214,19 @@ export function createPullRequestActions(
         return { repoId, prId, repo, cacheScopeId: storageScope.storageOriginId, ...(force ? { force } : {}) };
     }
 
+    /** The account the server uses for a repo, cached per storage scope; undefined when the provider can't say. */
+    async function viewerFor(repoId: string, prId: string) {
+        const o = await readOptions(repoId, positiveNumber(prId));
+        const cached = viewerCache.get(o.cacheScopeId);
+        let viewer = cached && cached.expiresAt > Date.now() ? cached.viewer : undefined;
+        if (!viewer) {
+            const prSvc = await serviceForRepo(o.repo);
+            viewer = await prSvc.getViewer?.().catch(() => undefined);
+            if (viewer) {viewerCache.set(o.cacheScopeId, { viewer, expiresAt: Date.now() + VIEWER_TTL_MS });}
+        }
+        return { viewer, o };
+    }
+
     /** The repo and the storage scope its pull request state (progress, recents, chats) lives under. */
     /**
      * Where a repo's pull request state (chat bindings, review progress, recent
@@ -1315,16 +1399,10 @@ export function createPullRequestActions(
             if (!check) {throw new PullRequestRouteError(404, `Check ${checkId} not found`);}
             return providerWrite(repoId, prId, 'Check logs', svc => svc.getCheckLog?.(repoId, prId, check, tailLines), 'none');
         },
+        viewer: async (repoId, prId) => (await viewerFor(repoId, prId)).viewer,
         async viewerIsAuthor(repoId, prId) {
-            const o = await readOptions(repoId, positiveNumber(prId));
-            const cached = viewerCache.get(o.cacheScopeId);
-            let viewer = cached && cached.expiresAt > Date.now() ? cached.viewer : undefined;
-            if (!viewer) {
-                const prSvc = await serviceForRepo(o.repo);
-                viewer = await prSvc.getViewer?.().catch(() => undefined);
-                if (!viewer) {return undefined;}
-                viewerCache.set(o.cacheScopeId, { viewer, expiresAt: Date.now() + VIEWER_TTL_MS });
-            }
+            const { viewer, o } = await viewerFor(repoId, prId);
+            if (!viewer) {return undefined;}
             const pr = await providerRead(() => getPullRequestDetail({ repoId, prId, cacheScopeId: o.cacheScopeId, repo: o.repo }));
             const author = pr.author;
             if (!author) {return undefined;}

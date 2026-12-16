@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/account.proto.
  */
 export const file_coc_v1_account: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvYWNjb3VudC5wcm90bxIGY29jLnYxIvkBCgdBY2NvdW50EgoKAmlkGAEgASgJEikKCHByb3ZpZGVyGAIgASgOMhcuY29jLnYxLkFjY291bnRQcm92aWRlchIMCgRob3N0GAMgASgJEg0KBWxvZ2luGAQgASgJEhQKDGRpc3BsYXlfbmFtZRgFIAEoCRISCgphdmF0YXJfdXJsGAYgASgJEiUKBnNvdXJjZRgHIAEoDjIVLmNvYy52MS5BY2NvdW50U291cmNlEg4KBnRlbmFudBgIIAEoCRIOCgZzY29wZXMYCSADKAkSFQoNbmVlZHNfc2lnbl9pbhgKIAEoCBISCgppc19kZWZhdWx0GAsgASgIIi0KC0FjY291bnRSdWxlEg8KB3BhdHRlcm4YASABKAkSDQoFbG9naW4YAiABKAkiZgoOQWNjb3VudEJpbmRpbmcSKgoFc2NvcGUYASABKA4yGy5jb2MudjEuQWNjb3VudEJpbmRpbmdTY29wZRILCgNrZXkYAiABKAkSDAoEaG9zdBgDIAEoCRINCgVsb2dpbhgEIAEoCSJmCg9BenVyZUNsaUFjY291bnQSCwoDdXBuGAEgASgJEg4KBnRlbmFudBgCIAEoCRIUCgxzdWJzY3JpcHRpb24YAyABKAkSDQoFbGFiZWwYBCABKAkSEQoJaXNfYWN0aXZlGAUgASgIIvEBCg1BY2NvdW50U2lnbkluEgoKAmlkGAEgASgJEikKCHByb3ZpZGVyGAIgASgOMhcuY29jLnYxLkFjY291bnRQcm92aWRlchIMCgRob3N0GAMgASgJEikKBXN0YXRlGAQgASgOMhouY29jLnYxLkFjY291bnRTaWduSW5TdGF0ZRIRCgl1c2VyX2NvZGUYBSABKAkSGAoQdmVyaWZpY2F0aW9uX3VyaRgGIAEoCRISCgpleHBpcmVzX2F0GAcgASgDEiAKB2FjY291bnQYCCABKAsyDy5jb2MudjEuQWNjb3VudBINCgVlcnJvchgJIAEoCSJCChRBY2NvdW50SW1wb3J0RmFpbHVyZRIMCgRob3N0GAEgASgJEg0KBWxvZ2luGAIgASgJEg0KBWVycm9yGAMgASgJIjgKE0xpc3RBY2NvdW50c1JlcXVlc3QSDgoGdmVyaWZ5GAEgASgIEhEKCWF6dXJlX2NsaRgCIAEoCCLtAQoUTGlzdEFjY291bnRzUmVzcG9uc2USIQoIYWNjb3VudHMYASADKAsyDy5jb2MudjEuQWNjb3VudBIiCgVydWxlcxgCIAMoCzITLmNvYy52MS5BY2NvdW50UnVsZRIoCghiaW5kaW5ncxgDIAMoCzIWLmNvYy52MS5BY2NvdW50QmluZGluZxIWCg5naXRodWJfc2lnbl9pbhgEIAEoCBIzChJhenVyZV9jbGlfYWNjb3VudHMYBSADKAsyFy5jb2MudjEuQXp1cmVDbGlBY2NvdW50EhcKD2F6dXJlX2NsaV9lcnJvchgGIAEoCSKQBAoUQ3JlYXRlQWNjb3VudFJlcXVlc3QSQAoMZ2l0aHViX3Rva2VuGAEgASgLMiguY29jLnYxLkNyZWF0ZUFjY291bnRSZXF1ZXN0LkdpdEh1YlRva2VuSAASOgoJYXp1cmVfY2xpGAIgASgLMiUuY29jLnYxLkNyZWF0ZUFjY291bnRSZXF1ZXN0LkF6dXJlQ2xpSAASQwoOZ2l0aHViX3NpZ25faW4YAyABKAsyKS5jb2MudjEuQ3JlYXRlQWNjb3VudFJlcXVlc3QuR2l0SHViU2lnbkluSAASSAoRYXp1cmVfY2xpX3NpZ25faW4YBCABKAsyKy5jb2MudjEuQ3JlYXRlQWNjb3VudFJlcXVlc3QuQXp1cmVDbGlTaWduSW5IABJJChFnaXRodWJfY2xpX2ltcG9ydBgFIAEoCzIsLmNvYy52MS5DcmVhdGVBY2NvdW50UmVxdWVzdC5HaXRIdWJDbGlJbXBvcnRIABoqCgtHaXRIdWJUb2tlbhINCgV0b2tlbhgBIAEoCRIMCgRob3N0GAIgASgJGicKCEF6dXJlQ2xpEgsKA3VwbhgBIAEoCRIOCgZ0ZW5hbnQYAiABKAkaHAoMR2l0SHViU2lnbkluEgwKBGhvc3QYASABKAkaEAoOQXp1cmVDbGlTaWduSW4aEQoPR2l0SHViQ2xpSW1wb3J0QggKBnNvdXJjZSKyAQoVQ3JlYXRlQWNjb3VudFJlc3BvbnNlEiAKB2FjY291bnQYASABKAsyDy5jb2MudjEuQWNjb3VudBImCgdzaWduX2luGAIgASgLMhUuY29jLnYxLkFjY291bnRTaWduSW4SIQoIaW1wb3J0ZWQYAyADKAsyDy5jb2MudjEuQWNjb3VudBIsCgZmYWlsZWQYBCADKAsyHC5jb2MudjEuQWNjb3VudEltcG9ydEZhaWx1cmUiJQoXR2V0QWNjb3VudFNpZ25JblJlcXVlc3QSCgoCaWQYASABKAkiQgoYR2V0QWNjb3VudFNpZ25JblJlc3BvbnNlEiYKB3NpZ25faW4YASABKAsyFS5jb2MudjEuQWNjb3VudFNpZ25JbiIoChpEZWxldGVBY2NvdW50U2lnbkluUmVxdWVzdBIKCgJpZBgBIAEoCSIdChtEZWxldGVBY2NvdW50U2lnbkluUmVzcG9uc2UiaQoUVXBkYXRlQWNjb3VudFJlcXVlc3QSIAoHYWNjb3VudBgBIAEoCzIPLmNvYy52MS5BY2NvdW50Ei8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayI5ChVVcGRhdGVBY2NvdW50UmVzcG9uc2USIAoHYWNjb3VudBgBIAEoCzIPLmNvYy52MS5BY2NvdW50IiIKFERlbGV0ZUFjY291bnRSZXF1ZXN0EgoKAmlkGAEgASgJIhcKFURlbGV0ZUFjY291bnRSZXNwb25zZSpqCg9BY2NvdW50UHJvdmlkZXISIAocQUNDT1VOVF9QUk9WSURFUl9VTlNQRUNJRklFRBAAEhsKF0FDQ09VTlRfUFJPVklERVJfR0lUSFVCEAESGAoUQUNDT1VOVF9QUk9WSURFUl9BRE8QAiqaAQoNQWNjb3VudFNvdXJjZRIeChpBQ0NPVU5UX1NPVVJDRV9VTlNQRUNJRklFRBAAEhgKFEFDQ09VTlRfU09VUkNFX09BVVRIEAESFgoSQUNDT1VOVF9TT1VSQ0VfUEFUEAISGQoVQUNDT1VOVF9TT1VSQ0VfR0hfQ0xJEAMSHAoYQUNDT1VOVF9TT1VSQ0VfQVpVUkVfQ0xJEAQqfwoTQWNjb3VudEJpbmRpbmdTY29wZRIlCiFBQ0NPVU5UX0JJTkRJTkdfU0NPUEVfVU5TUEVDSUZJRUQQABIeChpBQ0NPVU5UX0JJTkRJTkdfU0NPUEVfUkVQTxABEiEKHUFDQ09VTlRfQklORElOR19TQ09QRV9QUk9KRUNUEAIqxAEKEkFjY291bnRTaWduSW5TdGF0ZRIlCiFBQ0NPVU5UX1NJR05fSU5fU1RBVEVfVU5TUEVDSUZJRUQQABIiCh5BQ0NPVU5UX1NJR05fSU5fU1RBVEVfU1RBUlRJTkcQARIhCh1BQ0NPVU5UX1NJR05fSU5fU1RBVEVfV0FJVElORxACEh4KGkFDQ09VTlRfU0lHTl9JTl9TVEFURV9ET05FEAMSIAocQUNDT1VOVF9TSUdOX0lOX1NUQVRFX0ZBSUxFRBAEYgZwcm90bzM", [file_google_protobuf_field_mask]);
+  fileDesc("ChRjb2MvdjEvYWNjb3VudC5wcm90bxIGY29jLnYxIvkBCgdBY2NvdW50EgoKAmlkGAEgASgJEikKCHByb3ZpZGVyGAIgASgOMhcuY29jLnYxLkFjY291bnRQcm92aWRlchIMCgRob3N0GAMgASgJEg0KBWxvZ2luGAQgASgJEhQKDGRpc3BsYXlfbmFtZRgFIAEoCRISCgphdmF0YXJfdXJsGAYgASgJEiUKBnNvdXJjZRgHIAEoDjIVLmNvYy52MS5BY2NvdW50U291cmNlEg4KBnRlbmFudBgIIAEoCRIOCgZzY29wZXMYCSADKAkSFQoNbmVlZHNfc2lnbl9pbhgKIAEoCBISCgppc19kZWZhdWx0GAsgASgIIi0KC0FjY291bnRSdWxlEg8KB3BhdHRlcm4YASABKAkSDQoFbG9naW4YAiABKAkiZgoOQWNjb3VudEJpbmRpbmcSKgoFc2NvcGUYASABKA4yGy5jb2MudjEuQWNjb3VudEJpbmRpbmdTY29wZRILCgNrZXkYAiABKAkSDAoEaG9zdBgDIAEoCRINCgVsb2dpbhgEIAEoCSJmCg9BenVyZUNsaUFjY291bnQSCwoDdXBuGAEgASgJEg4KBnRlbmFudBgCIAEoCRIUCgxzdWJzY3JpcHRpb24YAyABKAkSDQoFbGFiZWwYBCABKAkSEQoJaXNfYWN0aXZlGAUgASgIIvEBCg1BY2NvdW50U2lnbkluEgoKAmlkGAEgASgJEikKCHByb3ZpZGVyGAIgASgOMhcuY29jLnYxLkFjY291bnRQcm92aWRlchIMCgRob3N0GAMgASgJEikKBXN0YXRlGAQgASgOMhouY29jLnYxLkFjY291bnRTaWduSW5TdGF0ZRIRCgl1c2VyX2NvZGUYBSABKAkSGAoQdmVyaWZpY2F0aW9uX3VyaRgGIAEoCRISCgpleHBpcmVzX2F0GAcgASgDEiAKB2FjY291bnQYCCABKAsyDy5jb2MudjEuQWNjb3VudBINCgVlcnJvchgJIAEoCSJCChRBY2NvdW50SW1wb3J0RmFpbHVyZRIMCgRob3N0GAEgASgJEg0KBWxvZ2luGAIgASgJEg0KBWVycm9yGAMgASgJIjgKE0xpc3RBY2NvdW50c1JlcXVlc3QSDgoGdmVyaWZ5GAEgASgIEhEKCWF6dXJlX2NsaRgCIAEoCCKKAgoUTGlzdEFjY291bnRzUmVzcG9uc2USIQoIYWNjb3VudHMYASADKAsyDy5jb2MudjEuQWNjb3VudBIiCgVydWxlcxgCIAMoCzITLmNvYy52MS5BY2NvdW50UnVsZRIoCghiaW5kaW5ncxgDIAMoCzIWLmNvYy52MS5BY2NvdW50QmluZGluZxIWCg5naXRodWJfc2lnbl9pbhgEIAEoCBIzChJhenVyZV9jbGlfYWNjb3VudHMYBSADKAsyFy5jb2MudjEuQXp1cmVDbGlBY2NvdW50EhcKD2F6dXJlX2NsaV9lcnJvchgGIAEoCRIbChNsZWdhY3lfZ2l0aHViX3Rva2VuGAcgASgIIoUBCg1BY2NvdW50QWNjZXNzEhIKCnRva2VuX2tpbmQYASABKAkSDgoGc2NvcGVzGAIgAygJEhYKDnBlcl9yZXBvc2l0b3J5GAMgASgIEhAKCHdhcm5pbmdzGAQgAygJEiYKBXJlcG9zGAUgAygLMhcuY29jLnYxLlRva2VuUmVwb0FjY2VzcyJFCg9Ub2tlblJlcG9BY2Nlc3MSDAoEcmVwbxgBIAEoCRIkCgRwdXNoGAIgASgOMhYuY29jLnYxLlRva2VuUHVzaFN0YXRlIvcEChRDcmVhdGVBY2NvdW50UmVxdWVzdBJACgxnaXRodWJfdG9rZW4YASABKAsyKC5jb2MudjEuQ3JlYXRlQWNjb3VudFJlcXVlc3QuR2l0SHViVG9rZW5IABI6CglhenVyZV9jbGkYAiABKAsyJS5jb2MudjEuQ3JlYXRlQWNjb3VudFJlcXVlc3QuQXp1cmVDbGlIABJDCg5naXRodWJfc2lnbl9pbhgDIAEoCzIpLmNvYy52MS5DcmVhdGVBY2NvdW50UmVxdWVzdC5HaXRIdWJTaWduSW5IABJIChFhenVyZV9jbGlfc2lnbl9pbhgEIAEoCzIrLmNvYy52MS5DcmVhdGVBY2NvdW50UmVxdWVzdC5BenVyZUNsaVNpZ25JbkgAEkkKEWdpdGh1Yl9jbGlfaW1wb3J0GAUgASgLMiwuY29jLnYxLkNyZWF0ZUFjY291bnRSZXF1ZXN0LkdpdEh1YkNsaUltcG9ydEgAEk8KFGdpdGh1Yl9sZWdhY3lfaW1wb3J0GAYgASgLMi8uY29jLnYxLkNyZWF0ZUFjY291bnRSZXF1ZXN0LkdpdEh1YkxlZ2FjeUltcG9ydEgAGioKC0dpdEh1YlRva2VuEg0KBXRva2VuGAEgASgJEgwKBGhvc3QYAiABKAkaJwoIQXp1cmVDbGkSCwoDdXBuGAEgASgJEg4KBnRlbmFudBgCIAEoCRocCgxHaXRIdWJTaWduSW4SDAoEaG9zdBgBIAEoCRoQCg5BenVyZUNsaVNpZ25JbhoRCg9HaXRIdWJDbGlJbXBvcnQaFAoSR2l0SHViTGVnYWN5SW1wb3J0QggKBnNvdXJjZSLZAQoVQ3JlYXRlQWNjb3VudFJlc3BvbnNlEiAKB2FjY291bnQYASABKAsyDy5jb2MudjEuQWNjb3VudBImCgdzaWduX2luGAIgASgLMhUuY29jLnYxLkFjY291bnRTaWduSW4SIQoIaW1wb3J0ZWQYAyADKAsyDy5jb2MudjEuQWNjb3VudBIsCgZmYWlsZWQYBCADKAsyHC5jb2MudjEuQWNjb3VudEltcG9ydEZhaWx1cmUSJQoGYWNjZXNzGAUgASgLMhUuY29jLnYxLkFjY291bnRBY2Nlc3MiJQoXR2V0QWNjb3VudFNpZ25JblJlcXVlc3QSCgoCaWQYASABKAkiQgoYR2V0QWNjb3VudFNpZ25JblJlc3BvbnNlEiYKB3NpZ25faW4YASABKAsyFS5jb2MudjEuQWNjb3VudFNpZ25JbiIoChpEZWxldGVBY2NvdW50U2lnbkluUmVxdWVzdBIKCgJpZBgBIAEoCSIdChtEZWxldGVBY2NvdW50U2lnbkluUmVzcG9uc2UiaQoUVXBkYXRlQWNjb3VudFJlcXVlc3QSIAoHYWNjb3VudBgBIAEoCzIPLmNvYy52MS5BY2NvdW50Ei8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayI5ChVVcGRhdGVBY2NvdW50UmVzcG9uc2USIAoHYWNjb3VudBgBIAEoCzIPLmNvYy52MS5BY2NvdW50IiIKFERlbGV0ZUFjY291bnRSZXF1ZXN0EgoKAmlkGAEgASgJIhcKFURlbGV0ZUFjY291bnRSZXNwb25zZSpqCg9BY2NvdW50UHJvdmlkZXISIAocQUNDT1VOVF9QUk9WSURFUl9VTlNQRUNJRklFRBAAEhsKF0FDQ09VTlRfUFJPVklERVJfR0lUSFVCEAESGAoUQUNDT1VOVF9QUk9WSURFUl9BRE8QAiqaAQoNQWNjb3VudFNvdXJjZRIeChpBQ0NPVU5UX1NPVVJDRV9VTlNQRUNJRklFRBAAEhgKFEFDQ09VTlRfU09VUkNFX09BVVRIEAESFgoSQUNDT1VOVF9TT1VSQ0VfUEFUEAISGQoVQUNDT1VOVF9TT1VSQ0VfR0hfQ0xJEAMSHAoYQUNDT1VOVF9TT1VSQ0VfQVpVUkVfQ0xJEAQqfwoTQWNjb3VudEJpbmRpbmdTY29wZRIlCiFBQ0NPVU5UX0JJTkRJTkdfU0NPUEVfVU5TUEVDSUZJRUQQABIeChpBQ0NPVU5UX0JJTkRJTkdfU0NPUEVfUkVQTxABEiEKHUFDQ09VTlRfQklORElOR19TQ09QRV9QUk9KRUNUEAIqxAEKEkFjY291bnRTaWduSW5TdGF0ZRIlCiFBQ0NPVU5UX1NJR05fSU5fU1RBVEVfVU5TUEVDSUZJRUQQABIiCh5BQ0NPVU5UX1NJR05fSU5fU1RBVEVfU1RBUlRJTkcQARIhCh1BQ0NPVU5UX1NJR05fSU5fU1RBVEVfV0FJVElORxACEh4KGkFDQ09VTlRfU0lHTl9JTl9TVEFURV9ET05FEAMSIAocQUNDT1VOVF9TSUdOX0lOX1NUQVRFX0ZBSUxFRBAEKo8BCg5Ub2tlblB1c2hTdGF0ZRIgChxUT0tFTl9QVVNIX1NUQVRFX1VOU1BFQ0lGSUVEEAASHQoZVE9LRU5fUFVTSF9TVEFURV9DQU5fUFVTSBABEh4KGlRPS0VOX1BVU0hfU1RBVEVfUkVBRF9PTkxZEAISHAoYVE9LRU5fUFVTSF9TVEFURV9VTktOT1dOEANiBnByb3RvMw", [file_google_protobuf_field_mask]);
 
 /**
  * @generated from message coc.v1.Account
@@ -343,6 +343,14 @@ export type ListAccountsResponse = Message<"coc.v1.ListAccountsResponse"> & {
    * @generated from field: string azure_cli_error = 6;
    */
   azureCliError: string;
+
+  /**
+   * An old GitHub token in providers.json can be imported as an account (no
+   * GitHub account is connected yet). Listing never imports it.
+   *
+   * @generated from field: bool legacy_github_token = 7;
+   */
+  legacyGithubToken: boolean;
 };
 
 /**
@@ -351,6 +359,79 @@ export type ListAccountsResponse = Message<"coc.v1.ListAccountsResponse"> & {
  */
 export const ListAccountsResponseSchema: GenMessage<ListAccountsResponse> = /*@__PURE__*/
   messageDesc(file_coc_v1_account, 7);
+
+/**
+ * What a GitHub token can do, as far as GitHub tells. Never blocks adding it.
+ *
+ * @generated from message coc.v1.AccountAccess
+ */
+export type AccountAccess = Message<"coc.v1.AccountAccess"> & {
+  /**
+   * "classic", "fine-grained", "oauth", "app" or "unknown".
+   *
+   * @generated from field: string token_kind = 1;
+   */
+  tokenKind: string;
+
+  /**
+   * Classic and OAuth tokens: the scopes GitHub reports.
+   *
+   * @generated from field: repeated string scopes = 2;
+   */
+  scopes: string[];
+
+  /**
+   * Fine-grained tokens: access is checked per repository, not by scopes.
+   *
+   * @generated from field: bool per_repository = 3;
+   */
+  perRepository: boolean;
+
+  /**
+   * One line each, e.g. a missing `repo` or `workflow` scope.
+   *
+   * @generated from field: repeated string warnings = 4;
+   */
+  warnings: string[];
+
+  /**
+   * Repositories of this server on the token's host.
+   *
+   * @generated from field: repeated coc.v1.TokenRepoAccess repos = 5;
+   */
+  repos: TokenRepoAccess[];
+};
+
+/**
+ * Describes the message coc.v1.AccountAccess.
+ * Use `create(AccountAccessSchema)` to create a new message.
+ */
+export const AccountAccessSchema: GenMessage<AccountAccess> = /*@__PURE__*/
+  messageDesc(file_coc_v1_account, 8);
+
+/**
+ * @generated from message coc.v1.TokenRepoAccess
+ */
+export type TokenRepoAccess = Message<"coc.v1.TokenRepoAccess"> & {
+  /**
+   * "owner/name".
+   *
+   * @generated from field: string repo = 1;
+   */
+  repo: string;
+
+  /**
+   * @generated from field: coc.v1.TokenPushState push = 2;
+   */
+  push: TokenPushState;
+};
+
+/**
+ * Describes the message coc.v1.TokenRepoAccess.
+ * Use `create(TokenRepoAccessSchema)` to create a new message.
+ */
+export const TokenRepoAccessSchema: GenMessage<TokenRepoAccess> = /*@__PURE__*/
+  messageDesc(file_coc_v1_account, 9);
 
 /**
  * @generated from message coc.v1.CreateAccountRequest
@@ -397,6 +478,14 @@ export type CreateAccountRequest = Message<"coc.v1.CreateAccountRequest"> & {
      */
     value: CreateAccountRequest_GitHubCliImport;
     case: "githubCliImport";
+  } | {
+    /**
+     * Turns the old providers.json GitHub token into an account.
+     *
+     * @generated from field: coc.v1.CreateAccountRequest.GitHubLegacyImport github_legacy_import = 6;
+     */
+    value: CreateAccountRequest_GitHubLegacyImport;
+    case: "githubLegacyImport";
   } | { case: undefined; value?: undefined };
 };
 
@@ -405,7 +494,7 @@ export type CreateAccountRequest = Message<"coc.v1.CreateAccountRequest"> & {
  * Use `create(CreateAccountRequestSchema)` to create a new message.
  */
 export const CreateAccountRequestSchema: GenMessage<CreateAccountRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 8);
+  messageDesc(file_coc_v1_account, 10);
 
 /**
  * @generated from message coc.v1.CreateAccountRequest.GitHubToken
@@ -429,7 +518,7 @@ export type CreateAccountRequest_GitHubToken = Message<"coc.v1.CreateAccountRequ
  * Use `create(CreateAccountRequest_GitHubTokenSchema)` to create a new message.
  */
 export const CreateAccountRequest_GitHubTokenSchema: GenMessage<CreateAccountRequest_GitHubToken> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 8, 0);
+  messageDesc(file_coc_v1_account, 10, 0);
 
 /**
  * @generated from message coc.v1.CreateAccountRequest.AzureCli
@@ -451,7 +540,7 @@ export type CreateAccountRequest_AzureCli = Message<"coc.v1.CreateAccountRequest
  * Use `create(CreateAccountRequest_AzureCliSchema)` to create a new message.
  */
 export const CreateAccountRequest_AzureCliSchema: GenMessage<CreateAccountRequest_AzureCli> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 8, 1);
+  messageDesc(file_coc_v1_account, 10, 1);
 
 /**
  * @generated from message coc.v1.CreateAccountRequest.GitHubSignIn
@@ -468,7 +557,7 @@ export type CreateAccountRequest_GitHubSignIn = Message<"coc.v1.CreateAccountReq
  * Use `create(CreateAccountRequest_GitHubSignInSchema)` to create a new message.
  */
 export const CreateAccountRequest_GitHubSignInSchema: GenMessage<CreateAccountRequest_GitHubSignIn> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 8, 2);
+  messageDesc(file_coc_v1_account, 10, 2);
 
 /**
  * @generated from message coc.v1.CreateAccountRequest.AzureCliSignIn
@@ -481,7 +570,7 @@ export type CreateAccountRequest_AzureCliSignIn = Message<"coc.v1.CreateAccountR
  * Use `create(CreateAccountRequest_AzureCliSignInSchema)` to create a new message.
  */
 export const CreateAccountRequest_AzureCliSignInSchema: GenMessage<CreateAccountRequest_AzureCliSignIn> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 8, 3);
+  messageDesc(file_coc_v1_account, 10, 3);
 
 /**
  * @generated from message coc.v1.CreateAccountRequest.GitHubCliImport
@@ -494,14 +583,27 @@ export type CreateAccountRequest_GitHubCliImport = Message<"coc.v1.CreateAccount
  * Use `create(CreateAccountRequest_GitHubCliImportSchema)` to create a new message.
  */
 export const CreateAccountRequest_GitHubCliImportSchema: GenMessage<CreateAccountRequest_GitHubCliImport> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 8, 4);
+  messageDesc(file_coc_v1_account, 10, 4);
+
+/**
+ * @generated from message coc.v1.CreateAccountRequest.GitHubLegacyImport
+ */
+export type CreateAccountRequest_GitHubLegacyImport = Message<"coc.v1.CreateAccountRequest.GitHubLegacyImport"> & {
+};
+
+/**
+ * Describes the message coc.v1.CreateAccountRequest.GitHubLegacyImport.
+ * Use `create(CreateAccountRequest_GitHubLegacyImportSchema)` to create a new message.
+ */
+export const CreateAccountRequest_GitHubLegacyImportSchema: GenMessage<CreateAccountRequest_GitHubLegacyImport> = /*@__PURE__*/
+  messageDesc(file_coc_v1_account, 10, 5);
 
 /**
  * @generated from message coc.v1.CreateAccountResponse
  */
 export type CreateAccountResponse = Message<"coc.v1.CreateAccountResponse"> & {
   /**
-   * github_token, azure_cli.
+   * github_token, github_legacy_import, azure_cli.
    *
    * @generated from field: coc.v1.Account account = 1;
    */
@@ -525,6 +627,13 @@ export type CreateAccountResponse = Message<"coc.v1.CreateAccountResponse"> & {
    * @generated from field: repeated coc.v1.AccountImportFailure failed = 4;
    */
   failed: AccountImportFailure[];
+
+  /**
+   * github_token, github_legacy_import.
+   *
+   * @generated from field: coc.v1.AccountAccess access = 5;
+   */
+  access?: AccountAccess | undefined;
 };
 
 /**
@@ -532,7 +641,7 @@ export type CreateAccountResponse = Message<"coc.v1.CreateAccountResponse"> & {
  * Use `create(CreateAccountResponseSchema)` to create a new message.
  */
 export const CreateAccountResponseSchema: GenMessage<CreateAccountResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 9);
+  messageDesc(file_coc_v1_account, 11);
 
 /**
  * @generated from message coc.v1.GetAccountSignInRequest
@@ -549,7 +658,7 @@ export type GetAccountSignInRequest = Message<"coc.v1.GetAccountSignInRequest"> 
  * Use `create(GetAccountSignInRequestSchema)` to create a new message.
  */
 export const GetAccountSignInRequestSchema: GenMessage<GetAccountSignInRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 10);
+  messageDesc(file_coc_v1_account, 12);
 
 /**
  * @generated from message coc.v1.GetAccountSignInResponse
@@ -566,7 +675,7 @@ export type GetAccountSignInResponse = Message<"coc.v1.GetAccountSignInResponse"
  * Use `create(GetAccountSignInResponseSchema)` to create a new message.
  */
 export const GetAccountSignInResponseSchema: GenMessage<GetAccountSignInResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 11);
+  messageDesc(file_coc_v1_account, 13);
 
 /**
  * @generated from message coc.v1.DeleteAccountSignInRequest
@@ -583,7 +692,7 @@ export type DeleteAccountSignInRequest = Message<"coc.v1.DeleteAccountSignInRequ
  * Use `create(DeleteAccountSignInRequestSchema)` to create a new message.
  */
 export const DeleteAccountSignInRequestSchema: GenMessage<DeleteAccountSignInRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 12);
+  messageDesc(file_coc_v1_account, 14);
 
 /**
  * @generated from message coc.v1.DeleteAccountSignInResponse
@@ -596,7 +705,7 @@ export type DeleteAccountSignInResponse = Message<"coc.v1.DeleteAccountSignInRes
  * Use `create(DeleteAccountSignInResponseSchema)` to create a new message.
  */
 export const DeleteAccountSignInResponseSchema: GenMessage<DeleteAccountSignInResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 13);
+  messageDesc(file_coc_v1_account, 15);
 
 /**
  * @generated from message coc.v1.UpdateAccountRequest
@@ -620,7 +729,7 @@ export type UpdateAccountRequest = Message<"coc.v1.UpdateAccountRequest"> & {
  * Use `create(UpdateAccountRequestSchema)` to create a new message.
  */
 export const UpdateAccountRequestSchema: GenMessage<UpdateAccountRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 14);
+  messageDesc(file_coc_v1_account, 16);
 
 /**
  * @generated from message coc.v1.UpdateAccountResponse
@@ -637,7 +746,7 @@ export type UpdateAccountResponse = Message<"coc.v1.UpdateAccountResponse"> & {
  * Use `create(UpdateAccountResponseSchema)` to create a new message.
  */
 export const UpdateAccountResponseSchema: GenMessage<UpdateAccountResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 15);
+  messageDesc(file_coc_v1_account, 17);
 
 /**
  * @generated from message coc.v1.DeleteAccountRequest
@@ -654,7 +763,7 @@ export type DeleteAccountRequest = Message<"coc.v1.DeleteAccountRequest"> & {
  * Use `create(DeleteAccountRequestSchema)` to create a new message.
  */
 export const DeleteAccountRequestSchema: GenMessage<DeleteAccountRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 16);
+  messageDesc(file_coc_v1_account, 18);
 
 /**
  * @generated from message coc.v1.DeleteAccountResponse
@@ -667,7 +776,7 @@ export type DeleteAccountResponse = Message<"coc.v1.DeleteAccountResponse"> & {
  * Use `create(DeleteAccountResponseSchema)` to create a new message.
  */
 export const DeleteAccountResponseSchema: GenMessage<DeleteAccountResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_account, 17);
+  messageDesc(file_coc_v1_account, 19);
 
 /**
  * @generated from enum coc.v1.AccountProvider
@@ -794,4 +903,37 @@ export enum AccountSignInState {
  */
 export const AccountSignInStateSchema: GenEnum<AccountSignInState> = /*@__PURE__*/
   enumDesc(file_coc_v1_account, 3);
+
+/**
+ * @generated from enum coc.v1.TokenPushState
+ */
+export enum TokenPushState {
+  /**
+   * @generated from enum value: TOKEN_PUSH_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: TOKEN_PUSH_STATE_CAN_PUSH = 1;
+   */
+  CAN_PUSH = 1,
+
+  /**
+   * @generated from enum value: TOKEN_PUSH_STATE_READ_ONLY = 2;
+   */
+  READ_ONLY = 2,
+
+  /**
+   * GitHub did not say (not found, no access, or the check failed).
+   *
+   * @generated from enum value: TOKEN_PUSH_STATE_UNKNOWN = 3;
+   */
+  UNKNOWN = 3,
+}
+
+/**
+ * Describes the enum coc.v1.TokenPushState.
+ */
+export const TokenPushStateSchema: GenEnum<TokenPushState> = /*@__PURE__*/
+  enumDesc(file_coc_v1_account, 4);
 

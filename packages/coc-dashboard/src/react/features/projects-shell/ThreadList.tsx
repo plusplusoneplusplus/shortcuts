@@ -36,6 +36,8 @@ export interface ThreadItem {
     linkId?: string;
     /** For another chat in that sandbox (one the linked chat started): its process id. */
     processId?: string;
+    /** Set while GitHub refused the thread's push: where to fix it (Settings > Accounts of the server that runs it). */
+    fixLink?: { label: string; href: string };
     /** Pull requests the thread opened (sandbox threads). */
     pullRequests?: Array<{ name: string; url: string; state?: SandboxPullRequestState }>;
     /** Pull requests bound to a local chat, by repo workspace and number (shown only; they don't move the row's group). */
@@ -342,7 +344,7 @@ function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (ti
     );
 }
 
-export function ThreadList({ items: storedItems, taskId, actions, moreResolved = false }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions; moreResolved?: boolean }) {
+export function ThreadList({ items: storedItems, taskId, actions, moreResolved = false, headerAction }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions; moreResolved?: boolean; headerAction?: React.ReactNode }) {
     const items = useThreadHostStates(useLivePullRequestStates(storedItems));
     const [query, setQuery] = useState('');
     const [view, setView] = useState<ThreadViewOptions>(() => readThreadView());
@@ -388,6 +390,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                 <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search threads" aria-label="Search threads"
                     data-testid="projects-panel-search"
                     className="min-w-0 flex-1 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                {headerAction}
                 <ViewOptionsButton view={view} onChange={changeView} />
             </div>
             <div className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="projects-panel-threads">
@@ -488,9 +491,13 @@ function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenAr
         ...(item.boundPrs ?? []).map(pr => ({ key: `${pr.workspaceId}#${pr.number}`, ref: pr })),
     ];
     const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];
-    if (prs.length === 0 && artifacts.length === 0) return null;
+    if (prs.length === 0 && artifacts.length === 0 && !item.fixLink) return null;
     return (
         <div className="-mt-1 flex flex-col gap-1 pb-2 pr-2" data-testid="projects-thread-outputs">
+            {item.fixLink && (
+                <a href={item.fixLink.href} data-testid="projects-thread-fix-link"
+                    className="w-fit text-[11.5px] text-[#0066b8] underline hover:text-[#005a9e] dark:text-[#4fc1ff]">{item.fixLink.label}</a>
+            )}
             {prs.length > 0 && (
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
                     <ThreadPrList prs={prs} />

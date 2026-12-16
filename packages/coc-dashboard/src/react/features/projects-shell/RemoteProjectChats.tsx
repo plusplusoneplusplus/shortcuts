@@ -44,6 +44,7 @@ import { SandboxCloseConfirmDialog, closeCheckFromListing, closeCheckNeedsConfir
 import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
+import { Dialog, cn } from '../../ui';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 /**
@@ -365,31 +366,52 @@ export function SandboxSetupEditor({ project, members, runServerId, setup, onCha
 }
 
 /** Composer for a project that runs its chats remotely: sends the first message to the remote's new sandbox. */
-export function RemoteComposer({ project, serverId, serverLabel, onStarted }: { project: ShellProject; serverId?: string; serverLabel: string; onStarted?: (chat: SandboxThread) => void }) {
+export function RemoteComposer({ project, serverId, serverLabel, onStarted, draft = '', onDraftChange, className, pending, externalError, onBusyChange, onLateResult }: {
+    project: ShellProject; serverId?: string; serverLabel: string; onStarted?: (chat: SandboxThread) => void;
+    /** The text to start with, and a way to keep it outside (a closed dialog keeps its draft). */
+    draft?: string; onDraftChange?: (text: string) => void; className?: string;
+    /** A start from an earlier, closed composer is still running. */
+    pending?: boolean;
+    /** The refusal of such an earlier start, shown until a new send begins. */
+    externalError?: string | null;
+    onBusyChange?: (busy: boolean) => void;
+    /** The start finished after this composer was closed: nothing is navigated or cleared here. */
+    onLateResult?: (result: { text: string; chat?: SandboxThread; error?: string }) => void;
+}) {
+    const alive = useRef(true);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
     const inputRef = useRef<HTMLTextAreaElement>(null);
     useNewChatFocus(inputRef);
-    const [content, setContent] = useState('');
+    const [content, setContentState] = useState(draft);
+    const setContent = (text: string) => { setContentState(text); onDraftChange?.(text); };
     const [mode, setMode] = useState<'ask' | 'autopilot'>('autopilot');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const send = async () => {
         const text = content.trim();
-        if (!text || busy) return;
+        if (!text || busy || pending) return;
         setBusy(true);
+        onBusyChange?.(true);
         setError(null);
         try {
             const chat = await startSandboxThread(project.workspaceId, { content: text, mode });
-            setContent('');
-            onStarted?.(chat);
-            window.location.hash = remoteChatHash(project.selectionId, chat.id);
+            if (alive.current) {
+                setContent('');
+                onStarted?.(chat);
+                window.location.hash = remoteChatHash(project.selectionId, chat.id);
+            } else {
+                onLateResult?.({ text, chat });
+            }
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Could not start the chat.'));
+            const message = getSpaCocClientErrorMessage(err, 'Could not start the chat.');
+            if (alive.current) setError(message); else onLateResult?.({ text, error: message });
         } finally {
-            setBusy(false);
+            onBusyChange?.(false);
+            if (alive.current) setBusy(false);
         }
     };
     return (
-        <div className="mx-auto flex w-full max-w-[720px] flex-col gap-2 px-5 pb-6" data-testid="projects-remote-composer">
+        <div className={cn('mx-auto flex w-full max-w-[720px] flex-col gap-2 px-5 pb-6', className)} data-testid="projects-remote-composer">
             <div className="flex items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                 <span>Runs on</span>
                 {serverId && <RemoteStatusDot serverId={serverId} label={serverLabel} testId="projects-run-on-status" />}
@@ -397,7 +419,9 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted }: { 
             </div>
             <textarea ref={inputRef} value={content} onChange={e => setContent(e.target.value)} rows={4} placeholder="What should we work on?" aria-label="Message"
                 data-testid="projects-remote-input"
-                onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }}
+                onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
+                }}
                 className="w-full resize-y rounded-xl border border-[#d4d4d4] bg-white px-3 py-2 text-[13.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
             <div className="flex items-center gap-2">
                 <select value={mode} onChange={e => setMode(e.target.value as 'ask' | 'autopilot')} aria-label="Mode" data-testid="projects-remote-mode"
@@ -405,13 +429,59 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted }: { 
                     <option value="autopilot">Autopilot</option>
                     <option value="ask">Ask</option>
                 </select>
-                <button type="button" onClick={() => void send()} disabled={!content.trim() || busy} data-testid="projects-remote-send"
+                <button type="button" onClick={() => void send()} disabled={!content.trim() || busy || pending} data-testid="projects-remote-send"
                     className="ml-auto rounded-lg bg-[#1e1e1e] px-3 py-1.5 text-[12.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
-                    {busy ? 'Starting…' : 'Send'}
+                    {busy || pending ? 'Starting…' : 'Send'}
                 </button>
             </div>
-            {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
+            {(error ?? externalError) && <div role="alert" className="text-[12px] text-[#dc2626]">{error ?? externalError}</div>}
         </div>
+    );
+}
+
+/** The name of the machine that runs a project's threads, for the composer. */
+export function runServerLabel(runServerId: string, chats: readonly SandboxThread[] | null | undefined): string {
+    return runServerId === LOCAL_SANDBOX_SERVER_ID ? 'this computer' : chats?.find(c => c.serverId === runServerId)?.serverLabel ?? runServerId;
+}
+
+/** Drafts of the New thread dialog, kept per project while it is closed. */
+const newThreadDrafts = new Map<string, string>();
+
+/**
+ * "New thread" in the Threads panel: starts a sandbox thread straight away,
+ * without the project chat (which may be busy or waiting for a usage limit).
+ * The composer opens in a dialog; Esc closes it and keeps the text.
+ */
+export function NewThreadButton({ project, serverId, serverLabel }: { project: ShellProject; serverId?: string; serverLabel: string }) {
+    const [open, setOpen] = useState(false);
+    const draftKey = `${project.baseUrl ?? ''}|${project.workspaceId}`;
+    const close = useCallback(() => setOpen(false), []);
+    const [pending, setPending] = useState(false);
+    const [lateError, setLateError] = useState<string | null>(null);
+    const [generation, setGeneration] = useState(0);
+    const onBusyChange = useCallback((busy: boolean) => { setPending(busy); if (busy) setLateError(null); }, []);
+    const onLateResult = useCallback(({ text, chat, error }: { text: string; chat?: SandboxThread; error?: string }) => {
+        if (error) { setLateError(error); return; }
+        if (chat) notifyRemoteProjectChatsChanged(project.workspaceId);
+        // Text typed since the send stays; the sent text is dropped.
+        if (newThreadDrafts.get(draftKey)?.trim() === text) {
+            newThreadDrafts.delete(draftKey);
+            setGeneration(g => g + 1);
+        }
+    }, [draftKey, project.workspaceId]);
+    return (
+        <>
+            <button type="button" onClick={() => setOpen(true)} aria-label="New thread" title="New thread: start work without the project chat" data-testid="projects-new-thread"
+                className="flex h-7 w-7 flex-none items-center justify-center rounded-lg text-[#616161] hover:bg-[#ececec] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e] dark:hover:text-white">
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
+            </button>
+            <Dialog open={open} onClose={close} title="New thread" id="new-thread-dialog" className="max-w-[560px]">
+                <RemoteComposer key={generation} project={project} serverId={serverId} serverLabel={serverLabel} className="px-0 pb-0"
+                    pending={pending} externalError={lateError} onBusyChange={onBusyChange} onLateResult={onLateResult} draft={newThreadDrafts.get(draftKey) ?? ''}
+                    onDraftChange={text => { if (text) newThreadDrafts.set(draftKey, text); else newThreadDrafts.delete(draftKey); }}
+                    onStarted={() => { notifyRemoteProjectChatsChanged(project.workspaceId); close(); }} />
+            </Dialog>
+        </>
     );
 }
 

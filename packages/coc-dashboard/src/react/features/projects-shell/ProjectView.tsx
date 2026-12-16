@@ -33,7 +33,7 @@ import { SandboxPullRequestState, SandboxState, SandboxThreadState, type Project
 import { isoTime } from '../../utils/protoTime';
 import { getRepoGroup, projectThreadMark, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
 import { aiSelectionFromModelChoice, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
-import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, isLocalSandboxChat, remoteChatNote, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
+import { NewThreadButton, RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, isLocalSandboxChat, remoteChatNote, runServerLabel, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
 import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
 import { cn, Dialog } from '../../ui';
 import { ChatHeaderAccessoryProvider, ChatHeaderExtraActionsProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
@@ -400,6 +400,12 @@ export function sandboxHost(project: ShellProject | null | undefined, link: Pick
     return { serverId: link.serverId, ...(link.baseUrl ? { baseUrl: link.baseUrl } : {}), online: link.online };
 }
 
+/** Where to fix a refused push: Settings > Accounts of the server that runs the thread. */
+export function accountsFixLink(host: Pick<ThreadHost, 'baseUrl'> | undefined, needsYouNote: string | undefined): Pick<ThreadItem, 'fixLink'> {
+    if (!needsYouNote) return {};
+    return { fixLink: { label: 'Open Settings > Accounts', href: `${host?.baseUrl ?? ''}/#admin/settings/providers`.replace(/^\/#/, '#') } };
+}
+
 /** The other chats in a link's sandbox (threads its chat started, and theirs) as thread rows. */
 export function sandboxChildThreads(link: SandboxThread, project?: ShellProject | null): ThreadItem[] {
     const others = link.sandboxChats;
@@ -415,6 +421,7 @@ export function sandboxChildThreads(link: SandboxThread, project?: ShellProject 
             processId: c.chatId,
             title,
             subtitle: threadStatusLine({ ...c, usageLimitRetryAt: isoTime(c.usageLimitRetryAt) }),
+            ...accountsFixLink(host, c.needsYouNote),
             state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus, isoTime(c.usageLimitRetryAt)),
             activityAt: isoTime(c.activityAt) ?? isoTime(link.updatedAt),
             ...(resolvedAt ? { resolution: { resolved: true, at: resolvedAt } } : {}),
@@ -447,7 +454,9 @@ function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): str
  * start of its latest reply; else nothing. Who started a thread or where it
  * runs is context the list already gives, so it is not repeated here.
  */
-export function threadStatusLine(chat: { status?: string; liveStatus?: string; lastReplyPreview?: string; usageLimitRetryAt?: string }): string {
+export function threadStatusLine(chat: { status?: string; liveStatus?: string; lastReplyPreview?: string; usageLimitRetryAt?: string; needsYouNote?: string }): string {
+    // Why the thread needs the user (GitHub refused its push) beats the latest reply.
+    if (chat.needsYouNote) return chat.needsYouNote;
     if (chat.status === 'failed' && chat.usageLimitRetryAt && usageLimitWaiting(chat.usageLimitRetryAt)) return usageLimitRetryLine(chat.usageLimitRetryAt);
     const live = chat.status === 'running' ? statusLine(chat.liveStatus) : '';
     return live || statusLine(chat.lastReplyPreview);
@@ -506,7 +515,8 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
                 title: link.title,
-                subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt) }),
+                subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt), needsYouNote: link.needsYouNote }),
+                ...accountsFixLink(host, link.needsYouNote),
                 state: sandboxThreadState(link),
                 activityAt: isoTime(link.activityAt) ?? isoTime(link.updatedAt),
                 ...(link.pullRequests.length ? { pullRequests: threadPullRequests(link) } : {}),
@@ -607,8 +617,12 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const project = scope.kind === 'project' ? scope.project : null;
     const serverOffline = useServerOffline(project?.baseUrl ? project : {});
     const group = scopeHasThreads(scope);
-    const { orchestratorId, threadsState, paused, markThread, remindThread, members } = useGroupMembers(group ? project : null, chats.length);
+    const { orchestratorId, threadsState, paused, markThread, remindThread, members, runServerId } = useGroupMembers(group ? project : null, chats.length);
     const sandbox = useRemoteProjectChats(group && project ? project.workspaceId : null, project?.baseUrl);
+    // Starts a sandbox thread without the project chat: only where this project's own threads run in sandboxes.
+    const newThread = group && project && !project.baseUrl && runServerId
+        ? <NewThreadButton project={project} serverId={runServerId === LOCAL_SANDBOX_SERVER_ID ? undefined : runServerId} serverLabel={runServerLabel(runServerId, sandbox.chats)} />
+        : null;
     const [resolutions, markChat] = useChatResolutions();
     // Renames and archives show at once, ahead of the next chat list refresh.
     const [titles, setTitles] = useState<Record<string, string>>({});
@@ -760,6 +774,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                 const stored = threadFiles.find(t => t.file === a);
                 setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a), ...(stored ? { source: stored.source } : {}) });
             }} />
+            {items.length === 0 && newThread && <div className="flex flex-none justify-end p-2">{newThread}</div>}
             {items.length === 0 && chatsLoad && !chatsLoad.loaded && serverOffline
                 ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads-offline">
                     {project?.serverLabel ?? 'The server'} is offline. Its threads show here when it is back.
@@ -778,7 +793,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                 ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">
                     {group ? 'No threads in this project yet.' : 'This chat has not started any threads.'}
                   </div>
-                : <ThreadList items={rows} taskId={taskId} actions={actions} moreResolved={chatsTruncated} />}
+                : <ThreadList items={rows} taskId={taskId} actions={actions} moreResolved={chatsTruncated} headerAction={newThread} />}
         </div>
         </>
     );
@@ -932,13 +947,20 @@ function usePanelOpen(): [boolean, (open: boolean) => void] {
 
 // ── Main pane ────────────────────────────────────────────────────────────────
 
-export interface ProjectChoice { selectionId: string; name: string; remote?: boolean }
+export interface ProjectChoice { selectionId: string; name: string; remote?: boolean; serverLabel?: string }
 
 /** "No project" or a project, shown above a new chat's composer. */
-function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectChoice[] }) {
+export function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectChoice[] }) {
     const value = scopeSelection(scope);
     const list = useProjectListStatus();
     const listProblem = choices.length === 0 && list.state !== 'ready' ? list.state : null;
+    // As in the sidebar: local projects first, then one group per server. A closed select hides its group, so the picked project names its server.
+    const local = choices.filter(c => !c.serverLabel);
+    const servers = new Map<string, ProjectChoice[]>();
+    for (const c of choices) if (c.serverLabel) servers.set(c.serverLabel, [...(servers.get(c.serverLabel) ?? []), c]);
+    const option = (c: ProjectChoice) => (
+        <option key={c.selectionId} value={c.selectionId}>{c.selectionId === value && c.serverLabel ? `${c.name} · ${c.serverLabel}` : c.name}</option>
+    );
     return (
         <label className="inline-flex items-center gap-1.5 rounded-full border border-[#d4d4d4] bg-white px-2.5 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]">
             <span className="text-[#616161] dark:text-[#a0a0a0]">Project</span>
@@ -946,8 +968,11 @@ function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectCho
                 onChange={e => { window.location.hash = newChatHash(e.target.value); }}
                 className="max-w-[220px] truncate border-0 bg-transparent font-semibold text-[#1e1e1e] outline-none dark:text-[#e0e0e0]">
                 <option value={GLOBAL_WORKSPACE_ID}>No project</option>
-                {scope.kind === 'project' && !choices.some(c => c.selectionId === value) && <option value={value}>{scope.project.name}</option>}
-                {choices.map(c => <option key={c.selectionId} value={c.selectionId}>{c.name}</option>)}
+                {scope.kind === 'project' && !choices.some(c => c.selectionId === value) && (
+                    <option value={value}>{scope.project.serverLabel ? `${scope.project.name} · ${scope.project.serverLabel}` : scope.project.name}</option>
+                )}
+                {local.map(option)}
+                {[...servers].map(([label, list]) => <optgroup key={label} label={label}>{list.map(option)}</optgroup>)}
                 {listProblem && <option disabled value="">{listProblem === 'loading' ? 'Loading projects…' : 'Projects did not load'}</option>}
             </select>
             {listProblem === 'error' && list.retry && (
@@ -1096,9 +1121,7 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
             <div className="flex min-h-0 flex-1 flex-col">
                 {localGroup && runServerId
                     ? <><div className="min-h-0 flex-1 overflow-y-auto">{hero}</div><RemoteComposer project={localGroup} serverId={runServerId === LOCAL_SANDBOX_SERVER_ID ? undefined : runServerId}
-                        serverLabel={runServerId === LOCAL_SANDBOX_SERVER_ID
-                            ? 'this computer'
-                            : remote.chats?.find(c => c.serverId === runServerId)?.serverLabel ?? runServerId} /></>
+                        serverLabel={runServerLabel(runServerId, remote.chats)} /></>
                     : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)}
                         defaultAiSelection={models?.threads}
                         hero={() => hero} />}
