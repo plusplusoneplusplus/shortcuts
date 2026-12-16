@@ -56,6 +56,11 @@ One `UpdateCoordinator` serves manual updates and opt-in Auto Update: When Idle.
 
 ## Validation
 
+Release packaging uses `dist:mac`, `dist:win`, and `dist:linux` (x64 AppImage).
+Stage the matching native prebuilts first; keep Copilot runtime exclusions
+platform-specific so Linux retains its agent. Release policy tests live in
+`scripts/release-workflow.test.mjs` at the repository root.
+
 `npm run build`. Targeted tests: `npm run test:run -- test/<file>`. Lint: `npx eslint src/<file> --quiet`.
 
 Linux webview e2e, after desktop compile and SPA stylesheet build:

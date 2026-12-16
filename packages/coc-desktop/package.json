@@ -13,6 +13,7 @@
     "pack": "electron-builder --dir",
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win nsis --x64 -c.npmRebuild=false",
+    "dist:linux": "electron-builder --linux AppImage --x64 -c.npmRebuild=false",
     "dist": "npm run dist:mac && npm run dist:win",
     "lint": "eslint src",
     "test": "vitest",
@@ -68,7 +69,6 @@
       "node_modules/@plusplusoneplusplus/coc-native/dist/**/*",
       "node_modules/@plusplusoneplusplus/coc-native/prebuilt/**/*",
       "!release/**",
-      "!**/@github/copilot/**/{linux,linuxmusl}-*/**",
       "!**/@github/copilot/mxc-bin/**"
     ],
     "mac": {
@@ -82,6 +82,7 @@
         "NSMicrophoneUsageDescription": "CoC uses the microphone for voice dictation in the chat composer. Audio is transcribed on this computer."
       },
       "files": [
+        "!**/@github/copilot/**/{linux,linuxmusl}-*/**",
         "!**/@github/copilot/**/win32-*/**",
         "!**/@github/copilot/**/darwin-x64/**"
       ]
@@ -95,7 +96,24 @@
       ],
       "icon": "../../media/coc-icon.png",
       "files": [
+        "!**/@github/copilot/**/{linux,linuxmusl}-*/**",
         "!**/@github/copilot/**/darwin-*/**"
+      ]
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "CoC-${version}-${arch}.${ext}",
+      "category": "Development",
+      "icon": "../../media/coc-icon.png",
+      "files": [
+        "!**/@github/copilot/**/darwin-*/**",
+        "!**/@github/copilot/**/win32-*/**",
+        "!**/@github/copilot/**/linuxmusl-*/**"
       ]
     },
     "nsis": {
