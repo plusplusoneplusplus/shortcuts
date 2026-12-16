@@ -119,7 +119,7 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
             repos: { type: 'array', items: { type: 'object' } },
             server: { type: 'string' },
             workspaceId: { type: 'string' },
-            mode: { type: 'string' },
+            mode: { type: 'string', enum: ['ask', 'autopilot', 'ralph'] },
             entryPoint: { type: 'string' },
             title: { type: 'string' },
             model: { type: 'string' },

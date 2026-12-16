@@ -25,12 +25,13 @@ import type {
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { CHAT_STYLES, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
+import { CHAT_STYLES, DEFAULT_CHAT_STYLE, getRalphContext, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import type { ChatProvider } from '../tasks/task-types';
 import {
     normalizeChatMode,
     normalizeChatModeOrDefault,
+    isTerminalChatMode,
     resolveChatProvider,
     VALID_CHAT_PROVIDERS,
 } from '../tasks/task-types';
@@ -50,6 +51,7 @@ import { cleanupChatAttachmentTempDir } from '../executors/chat-image-policy';
 import type { FileAttachmentMeta } from '../core/attachment-utils';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import { hasLiveAskUser } from '../llm-tools/ask-user-resume';
+import { isOrchestratorMetadata } from './relay-sender';
 
 /** Non-terminal statuses where a task may still be executing (mirrors the route). */
 const NONTERMINAL_STATUSES: Set<string> = new Set(['queued', 'running', 'cancelling', 'created']);
@@ -260,6 +262,8 @@ export interface FollowUpMessageInput {
     fileAttachmentMeta?: FileAttachmentMeta[];
     selectedSkillNames?: string[];
     mode?: string;
+    /** An explicit cross-chat mode selection must run in a new turn. */
+    modeBoundary?: boolean;
     chatStyle?: ChatStyle;
     browserDemo?: { inputAllowed: false };
     model?: string;
@@ -345,6 +349,25 @@ export class ReviewParentStoppedError extends ReviewDeliveryRejectedError {}
 /** Definitive rejection before a tracked remote follow-up enters durable delivery. */
 export class RemoteFollowUpRejectedError extends ReviewDeliveryRejectedError {}
 
+export class FollowUpModeTransitionError extends Error {}
+
+function validateFollowUpModeBoundary(proc: AIProcess, mode: string | undefined): void {
+    const current = normalizeChatModeOrDefault(proc.metadata?.mode);
+    if (mode !== 'ask' && mode !== 'autopilot') {
+        throw new FollowUpModeTransitionError('A follow-up mode must be ask or autopilot.');
+    }
+    if (isTerminalChatMode(current) && mode !== current) {
+        throw new FollowUpModeTransitionError(`Cannot change the mode of a ${current} conversation.`);
+    }
+    if ((getRalphContext(proc) || current === 'ralph') && mode !== current) {
+        throw new FollowUpModeTransitionError('Cannot change the mode of a Ralph conversation through send_message.');
+    }
+    if (mode === 'autopilot' && (isOrchestratorMetadata(proc)
+        || (proc as AIProcess & { payload?: { readonly?: boolean } }).payload?.readonly === true)) {
+        throw new FollowUpModeTransitionError('This conversation must remain read-only.');
+    }
+}
+
 /** Thrown when the underlying enqueue/dispatch fails; the route maps it to 500. */
 export class FollowUpDeliveryError extends Error {
     constructor(public readonly originalError?: unknown) {
@@ -409,6 +432,13 @@ export class ProcessMessageDeliveryService {
                 : await this.store.getProcess(proc.id, workspaceId)) ?? proc;
             const nextTurnIndex = slim ? await this.store.getNextTurnIndex!(currentProc.id) : undefined;
             const currentBinding = readActiveProviderSession(currentProc);
+            if (input.modeBoundary) {
+                validateFollowUpModeBoundary(currentProc, input.mode);
+                if (!this.bridge.enqueue && (NONTERMINAL_STATUSES.has(currentProc.status)
+                    || ['running', 'queued'].includes(this.bridge.findTaskByProcessId?.(currentProc.id)?.status ?? ''))) {
+                    throw new FollowUpModeTransitionError('Cannot safely queue a mode change while this conversation is busy.');
+                }
+            }
             const isProviderSwitch = input.provider !== undefined
                 && input.provider !== currentBinding.provider;
             if (isProviderSwitch && (
@@ -456,6 +486,14 @@ export class ProcessMessageDeliveryService {
                     || readActiveProviderSession(current).segmentId !== binding.segmentId) {
                     throw new RemoteFollowUpRejectedError('Remote follow-up target is unavailable or changed');
                 }
+                if (body.mode !== undefined) {
+                    try {
+                        validateFollowUpModeBoundary(current, normalizeChatMode(body.mode));
+                    } catch (error) {
+                        if (error instanceof FollowUpModeTransitionError) { throw new RemoteFollowUpRejectedError(error.message); }
+                        throw error;
+                    }
+                }
             };
             validate(proc);
             const normalized = normalizeFollowUpInput(body, binding.provider as ChatProvider);
@@ -471,6 +509,7 @@ export class ProcessMessageDeliveryService {
                     mode, previousMode: normalizeChatModeOrDefault(proc.metadata?.mode), process: proc,
                 })),
                 mode, model: fields.model, effort: fields.effort,
+                modeBoundary: body.mode !== undefined,
                 provider: binding.provider as ChatProvider,
                 ...(proc.status === 'cancelled' ? { resumeSessionId: binding.sessionId } : {}),
                 relayRequestId: receiptId, requestReceiptId: receiptId,
@@ -726,7 +765,7 @@ export class ProcessMessageDeliveryService {
                 const parentTask = this.bridge.findTaskByProcessId?.(id);
                 if (compactionPending) {
                     await bufferAsPendingMessage();
-                } else if (parentTask && parentTask.status === 'running' && !input.browserDemo && this.bridge.steerProcess
+                } else if (parentTask && parentTask.status === 'running' && !input.modeBoundary && !input.browserDemo && this.bridge.steerProcess
                     && (input.deliveryMode === 'immediate' || (!reviewReceiptId && !input.images?.length && !input.attachments?.length
                         && !input.selectedSkillNames?.length && !input.resumeSessionId && !scheduling.queuePriority
                         && !scheduling.respectQueueBarriers && (!input.provider || input.provider === activeBinding.provider)

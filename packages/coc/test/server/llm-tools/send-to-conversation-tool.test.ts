@@ -1504,9 +1504,10 @@ describe('follow-ups to a remote project thread that reports back', () => {
 
     it('reports tracked delivery for the project thread and sends no second result origin', async () => {
         const { tool, postRemoteChat, reportingThread } = fixture('thread-7');
-        const result = asSuccess(await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub));
+        const result = asSuccess(await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1', mode: 'autopilot' }, invocationStub));
         expect(reportingThread).toHaveBeenCalledWith('ws-1', { serverId: 'srv-1', workspaceId: 'sandbox-1', processId: 'queue_target', parentProcessId: DEFAULT_PARENT_ID });
         expect(result.resultDelivery).toEqual({ status: 'tracked', jobId: 'thread-7' });
+        expect(postRemoteChat.mock.lastCall![0]).toMatchObject({ mode: 'autopilot', workspaceId: 'sandbox-1' });
         expect(postRemoteChat.mock.lastCall![0]).not.toHaveProperty('resultOrigin');
     });
 
@@ -1709,7 +1710,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
                         .map(([k, t]) => [k, { model: t.model, ...(t.reasoningEffort ? { effort: t.reasoningEffort } : {}) }])) : {};
                     return Response.json({ extension: { agentProvider: { effortTiers: tiers } } });
                 }
-                if (url.endsWith('/api/health')) return Response.json({ serverIdentity: 'destination-owner' });
+                if (url.endsWith('/api/health')) return Response.json({ serverIdentity: 'destination-owner', followUpModeBoundary: true });
                 if (url.endsWith(SEND_MESSAGE)) return Response.json({ delivery: { processId: 'queue_target', turnIndex: 7 } });
                 const proc = { id: 'queue_target', type: 'chat', metadata: { workspaceId: 'ws-1', provider: 'copilot', mode: 'ask' },
                     activeProviderSession: { provider: 'codex', segmentId: 'segment', firstTurnIndex: 0 } };
@@ -1771,7 +1772,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         const rpc = h.fetchImpl.mock.calls.find(([url]) => url.endsWith('/rpc/coc.v1.ExtensionService/GetExtension'));
         expect(JSON.parse(rpc![1]!.body as string)).toEqual({ id: 'provider:codex' });
         expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('/api/agent-providers'))).toBe(false);
-        expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
+        expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', mode: 'autopilot', modeBoundary: true,
             model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'immediate' });
         h.assertNoLocal();
     });
@@ -1787,7 +1788,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         asSuccess(await h.call({ effortTier: 'high', mode: 'autopilot', provider: 'claude' }));
         expect(h.fetchImpl.mock.calls.map(([url]) => url)).toContain('http://private-destination:4000/rpc/coc.v1.ExtensionService/GetExtension');
         expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('/api/agent-providers'))).toBe(false);
-        expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
+        expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', mode: 'autopilot', modeBoundary: true,
             model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'immediate' });
         h.assertNoLocal();
     });

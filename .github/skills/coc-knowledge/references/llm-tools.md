@@ -296,12 +296,13 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   then `report.state` is `failed` with a reason (also on `project_threads` rows); a removed
   sandbox or resolved thread stops watching. Chats a thread starts inside its sandbox and
   in-place threads are not reported.
-- `send_message` with `thread` posts a follow-up (engine post mode), always as a steer
-  (`deliveryMode: "steer"`, immediate); the tool has no queue option, and the /mcp
-  `send_message` does the same. A `mode`, `model` or `effortTier` change rides along for the
-  target's next turn. Remote follow-ups (plain and receipt-tracked) steer on the destination
-  too. A steer into a provider that cannot steer (OpenCode, ACP) is buffered as a pending
-  message; an idle target starts a turn. Results carry `delivery: steered | queued`, and
+- `send_message` with `thread` posts a follow-up (engine post mode). An explicit `ask` or
+  `autopilot` mode runs in a new turn, buffering behind running or queued work; omitted mode
+  preserves the target's mode and steers when possible. Ralph and read-only orchestrator
+  transitions are rejected. Remote destinations must advertise safe mode-boundary support;
+  plain and receipt-tracked delivery apply it on the owning server. The /mcp tool follows
+  the same rule. A provider that cannot steer buffers the message. Results carry
+  `delivery: steered | queued`, and
   the capability emits the same SSE delivery events as `POST /message`. `repos`/`server`
   with `thread` are errors. Orchestrator guidance (`ORCHESTRATOR_GUIDANCE`) limits reuse
   to the same bug/task or a direct clarification, correction or follow-up, judged by

@@ -924,6 +924,9 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     || (target.serverIdentity && health.serverIdentity !== target.serverIdentity)) {
                     throw new Error('Remote owner unavailable or replaced');
                 }
+                if (request.mode && health.followUpModeBoundary !== true) {
+                    throw new RemoteChatAdmissionError('Remote server does not support safe follow-up mode changes. No follow-up was sent.', 'not-started');
+                }
                 serverIdentity = health.serverIdentity;
                 const detail = await rejectedAsRest(async () => {
                     const { chat } = await remoteChatService(target.effectiveUrl, listTimeoutMs)
@@ -953,7 +956,11 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 const before = await requestJson(`${target.effectiveUrl}/api/health`, listTimeoutMs);
                 assertCurrentTarget(server.id, target);
                 if (before?.serverIdentity !== serverIdentity) throw new Error('Remote owner changed');
-            } catch {
+                if (request.mode && before.followUpModeBoundary !== true) {
+                    throw new RemoteChatAdmissionError('Remote server does not support safe follow-up mode changes. No follow-up was sent.', 'not-started');
+                }
+            } catch (error) {
+                if (error instanceof RemoteChatAdmissionError) { throw error; }
                 throw new RemoteChatAdmissionError('Remote chat ownership or follow-up settings could not be verified. No follow-up was sent.', 'not-started');
             }
             let body: any;
@@ -980,6 +987,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     idempotencyKey: randomUUID(),
                     options: JSON.parse(JSON.stringify({
                     ...(request.mode ? { mode: request.mode } : {}),
+                    ...(request.mode ? { modeBoundary: true } : {}),
                     ...(model ? { model } : {}),
                     ...(reasoningEffort ? { reasoningEffort } : {}),
                     ...(request.attachments?.length ? { attachments: request.attachments } : {}),
@@ -990,7 +998,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             } catch (err) {
                 const status = httpStatusOf(err);
                 throw new RemoteChatAdmissionError(status !== undefined && isFollowUpRejection(status)
-                    ? `Remote server rejected the follow-up (HTTP ${status}). No follow-up was admitted.`
+                    ? `Remote server rejected the follow-up (HTTP ${status})${request.mode ? '; the requested mode transition may be unsupported' : ''}. No follow-up was admitted.`
                     : 'Remote follow-up admission is uncertain. Inspect the remote chat before retrying. Do not send a duplicate follow-up.',
                 status !== undefined && isFollowUpRejection(status) ? 'rejected' : 'uncertain');
             }
