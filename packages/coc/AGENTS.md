@@ -37,6 +37,7 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 
 - One `server-identity.json` UUID per data dir. Unreadable identity fails startup. Do not replace it with an alias or URL.
 - Production processes use native `SqliteProcessStore`. `store.backend: file` is a test fixture. Native failure fails startup. No JavaScript persistence fallback.
+- Project orchestrator reset requires idle admission and atomically clears transcript and provider binding while preserving chat identity and thread links.
 - Fresh session objects per turn. Never cache sessions or add `sendFollowUp`. Only supported provider client processes may stay warm, keyed by `processId`. Resume the active provider only. Never pass session ids across providers. Stopped chats require `resumeSessionId` and `strictSessionResume`. Failed resume is non-resumable.
 - Model order: task, then repo mode default, then repo default, then provider. Explicit `reasoningEffort: false` wins. Automatic effort-tier models must pass the destination catalog check; unavailable mappings may use the same tier's provider default only; catalog read failures preserve the configured tier, and explicit models stay authoritative.
 - Delivery buffers with `appendPendingMessage`. Draining owns deferred turns. `resolveFollowUpMode` keeps the chat mode when mode is omitted. Never default a follow-up to `'ask'`.

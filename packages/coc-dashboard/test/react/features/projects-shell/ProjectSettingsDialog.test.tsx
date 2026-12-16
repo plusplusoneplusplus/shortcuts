@@ -12,6 +12,7 @@ import type { ShellProject } from '../../../../src/react/features/projects-shell
 const getRepoGroup = vi.fn();
 const saveProjectSettingsPatch = vi.fn();
 const restartProjectChat = vi.fn();
+const resetProjectChat = vi.fn();
 let aiSelection: { resolved: Record<string, unknown>; dirty: boolean };
 
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal =>
@@ -22,6 +23,7 @@ vi.mock('../../../../src/react/features/projects-shell/projectActions', async im
     return {
         ...(await importOriginal<object>()),
         restartProjectChat: (...args: unknown[]) => restartProjectChat(...args),
+        resetProjectChat: (...args: unknown[]) => resetProjectChat(...args),
         saveProjectSettingsPatch: async (id: string, fields: any, paths: string[], baseUrl?: string) =>
             groupProject(await saveProjectSettingsPatch(id, groupPatch(fields, paths), baseUrl)),
     };
@@ -61,6 +63,7 @@ describe('ProjectSettingsDialog', () => {
     beforeEach(() => {
         getRepoGroup.mockReset().mockResolvedValue(details);
         restartProjectChat.mockReset().mockResolvedValue(undefined);
+        resetProjectChat.mockReset().mockResolvedValue(undefined);
         listSavedEnvironments.mockReset().mockResolvedValue({ environments: [] });
         saveProjectSettingsPatch.mockReset().mockImplementation(async (_id, patch) => ({ ...details, ...patch }));
         aiSelection = { resolved: { provider: 'claude', effortTier: 'high' }, dirty: false };
@@ -146,11 +149,35 @@ describe('ProjectSettingsDialog', () => {
         expect(await screen.findByText('Restarted')).toBeTruthy();
     });
 
+    it.each([undefined, 'http://remote'])('requires confirmation before resetting history on the owning server (%s)', async baseUrl => {
+        renderDialog({ project: { ...project, baseUrl } });
+        const reset = await screen.findByTestId('project-settings-orchestrator-reset');
+        fireEvent.click(reset);
+        expect(resetProjectChat).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByText('Cancel'));
+        expect(screen.queryByTestId('project-settings-orchestrator-reset-confirm')).toBeNull();
+        fireEvent.click(screen.getByTestId('project-settings-orchestrator-reset'));
+        fireEvent.click(screen.getByTestId('project-settings-orchestrator-reset-confirm'));
+        await screen.findByText('Conversation reset');
+        expect(resetProjectChat).toHaveBeenCalledWith('group-p', baseUrl);
+        expect(restartProjectChat).not.toHaveBeenCalled();
+    });
+
+    it('reports reset failures', async () => {
+        resetProjectChat.mockRejectedValueOnce(new Error('orchestrator must be idle'));
+        renderDialog();
+        fireEvent.click(await screen.findByTestId('project-settings-orchestrator-reset'));
+        fireEvent.click(screen.getByTestId('project-settings-orchestrator-reset-confirm'));
+        expect(await screen.findByRole('alert')).toBeTruthy();
+        expect((screen.getByTestId('project-settings-orchestrator-reset') as HTMLButtonElement).disabled).toBe(false);
+    });
+
     it('hides restart before an orchestrator exists', async () => {
         getRepoGroup.mockResolvedValue({ ...details, orchestratorProcessId: undefined });
         renderDialog();
         await screen.findByTestId('project-settings-general');
         expect(screen.queryByTestId('project-settings-orchestrator-restart')).toBeNull();
+        expect(screen.queryByTestId('project-settings-orchestrator-reset')).toBeNull();
     });
 
     it('saves the usage-limit override and its reset to the Chat setting', async () => {

@@ -409,6 +409,17 @@ export function createMockServices(options: MockServiceOptions = {}) {
         ...createMockEnvironments(defaultMockEnvironments()),
         getProject: (req) => ({ project: store.project(req.id) }),
         restartProjectChat: (req) => { store.project(req.projectId); return {}; },
+        resetProjectChat: (req) => {
+            const project = store.project(req.projectId);
+            if (!project.projectChatId) {throw new ConnectError('the project chat has not started yet', Code.FailedPrecondition);}
+            const chat = store.chat(project.projectChatId);
+            if (chat.state === ChatState.WORKING || project.pausedAt) {throw new ConnectError('the orchestrator must be idle and the project resumed', Code.FailedPrecondition);}
+            const removed = store.data.messages.filter(m => m.chatId === chat.id);
+            store.data.messages = store.data.messages.filter(m => m.chatId !== chat.id);
+            for (const message of removed) store.emit({ removedMessage: message });
+            store.touch(chat, { preview: '' });
+            return {};
+        },
         getProjectUsage: (req) => { if (req.projectId) {store.project(req.projectId);} return { models: [], threads: [], uncountedServers: [] }; },
         createProject: (req) => {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}

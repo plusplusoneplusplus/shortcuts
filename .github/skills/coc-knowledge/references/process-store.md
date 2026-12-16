@@ -34,6 +34,13 @@ wakeup, schedule, trigger, turn-performance, chat-binding, task-group, startup
 repair, and route stores. The admin database browser opens `processes.db` by path
 through its own short-lived native handle so each request closes what it owns.
 
+### Conversation reset
+
+`resetConversation` atomically truncates all turns and clears prompt, response,
+session binding and context counters. It retains chat identity, selected provider,
+configuration and child links; callers serialize admission and require idle work.
+A later follow-up starts a fresh provider session without replaying old turns.
+
 ### Conversation search
 
 `searchConversations` runs through a typed Rust `AsyncTask` on the SQLite read

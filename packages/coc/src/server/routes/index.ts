@@ -1516,6 +1516,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         pauseQueue: workspaceId => queueOps.pause({ repoId: workspaceId }),
         resumeQueue: workspaceId => queueOps.resume({ repoId: workspaceId }),
         cancelChat: processId => chatSettings.cancel(processId),
+        hasActiveTask: processId => ['queued', 'running'].includes(bridge.findTaskByProcessId(processId)?.status ?? ''),
         sendMessage: (processId, content) => sendProjectMessage({ processId, content, deliveryMode: 'enqueue' }),
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
             .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)

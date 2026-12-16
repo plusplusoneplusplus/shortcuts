@@ -9,7 +9,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-import type { AIProcess } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -150,6 +150,42 @@ describe('follow-up provider switching', () => {
         if (requestedProvider !== 'copilot') {
             expect(sent.systemMessage?.content).toContain('<conversation_handoff>');
             expect(sent.systemMessage?.content).toContain('Fix it');
+        }
+    });
+
+    it.each(['copilot', 'claude', 'codex'] as const)('starts clean and injects delegation after resetting to %s', async requestedProvider => {
+        const id = 'proc-orchestrator-reset';
+        await seedCopilotChat(id, 'workspace-orchestrator', 'PRIVATE OLD CONVERSATION');
+        const proc = store.processes.get(id)!;
+        const realStore = new SqliteProcessStore({ dbPath: ':memory:' });
+        try {
+            await realStore.addProcess({ ...proc, metadata: { ...proc.metadata!, mode: 'ask', orchestrator: true } });
+            await realStore.resetConversation(id);
+            await realStore.appendConversationTurn(id, turnIndex => ({
+                role: 'user', content: 'New request', timestamp: new Date(), turnIndex, timeline: [],
+            }));
+            mockSendMessage.mockImplementationOnce(async (options: any) => {
+                options.onSessionCreated?.('fresh-session');
+                return { success: true, response: 'Delegated', sessionId: 'fresh-session' };
+            });
+            const executor = new CLITaskExecutor(realStore, {
+                runtime: { getEnqueueChat: () => vi.fn(async () => 'thread-id') } as any,
+            });
+            await executor.executeFollowUp(
+                id, 'New request', undefined, 'ask', undefined, undefined, undefined, undefined,
+                undefined, undefined, undefined, { requestedProvider, historyCutoffTurnIndex: 0 },
+            );
+
+            const sent = mockSendMessage.mock.calls[0][0];
+            expect(sent.sessionId).toBeUndefined();
+            expect(sent.prompt).not.toContain('PRIVATE OLD CONVERSATION');
+            expect(sent.systemMessage?.content).not.toContain('PRIVATE OLD CONVERSATION');
+            expect(sent.systemMessage?.content).not.toContain('<conversation_handoff>');
+            expect(sent.systemMessage?.content).toContain('must be delegated');
+            expect(sent.tools.map((tool: { name: string }) => tool.name)).toContain('send_message');
+            expect((await realStore.getProcess(id))?.activeProviderSession?.sessionId).toBe('fresh-session');
+        } finally {
+            realStore.close();
         }
     });
 
