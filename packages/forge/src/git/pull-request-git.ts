@@ -8,6 +8,24 @@ const LONG_RUNNING_TIMEOUT = 600_000;
 const PROBE_TIMEOUT = 15_000;
 const NO_PROMPT = { GIT_TERMINAL_PROMPT: '0' };
 
+/** Result of {@link createPullRequestGit}'s `pickCommitsInMemory`. */
+export type InMemoryPickResult =
+    | { kind: 'picked'; tip: string }
+    | { kind: 'conflict'; sha: string }
+    /** Git is older than 2.40 (no `merge-tree --merge-base`) or a commit is a merge: use a worktree. */
+    | { kind: 'unsupported' };
+
+/** `git version` output to [major, minor], or undefined when unreadable. */
+function parseGitVersion(text: string): [number, number] | undefined {
+    const match = text.match(/(\d+)\.(\d+)/);
+    return match ? [Number(match[1]), Number(match[2])] : undefined;
+}
+
+/** A failed `merge-tree --write-tree` with nothing on stderr is a conflict (exit 1); anything else is an error. */
+function isMergeTreeConflict(err: unknown): boolean {
+    return err instanceof Error && /failed:\s*$/.test(err.message);
+}
+
 /** Runs `git <args>` for `repoRoot` and resolves with trimmed stdout. */
 export type PullRequestGitRunner = (repoRoot: string, args: string[], options?: ExecGitOptions) => Promise<string>;
 
@@ -74,6 +92,38 @@ export function createPullRequestGit(run: PullRequestGitRunner = runNative) {
         removeWorktree: (repoRoot: string, filePath: string): Promise<void> =>
             removeWorktree(repoRoot, filePath, { force: true }, worktreeRunner),
         deleteBranch: (repoRoot: string, branch: string): Promise<string> => run(repoRoot, ['branch', '-D', branch]),
+        /**
+         * Replays `commits` onto `origin/<base>` without a checkout: each pick is a
+         * `merge-tree --write-tree` three-way merge plus `commit-tree`, keeping the
+         * original author and message. Picks already on base are skipped. Nothing
+         * is written outside the object database, so a conflict leaves no state.
+         */
+        async pickCommitsInMemory(repoRoot: string, base: string, commits: string[]): Promise<InMemoryPickResult> {
+            const version = parseGitVersion(await run(repoRoot, ['version']));
+            if (!version || version[0] < 2 || (version[0] === 2 && version[1] < 40)) return { kind: 'unsupported' };
+            let tip = await run(repoRoot, ['rev-parse', '--verify', `origin/${base}^{commit}`]);
+            for (const sha of commits) {
+                const parents = (await run(repoRoot, ['rev-list', '--parents', '-n', '1', sha])).split(/\s+/).slice(1);
+                if (parents.length !== 1) return { kind: 'unsupported' };
+                let tree: string;
+                try {
+                    tree = (await run(repoRoot, ['merge-tree', '--write-tree', `--merge-base=${parents[0]}`, tip, sha], {
+                        timeout: LONG_RUNNING_TIMEOUT,
+                    })).split(/\s+/)[0];
+                } catch (err) {
+                    if (isMergeTreeConflict(err)) return { kind: 'conflict', sha };
+                    throw err;
+                }
+                if (tree === await run(repoRoot, ['rev-parse', `${tip}^{tree}`])) continue;
+                const [name, email, date] = (await run(repoRoot, ['log', '-1', '--format=%an%x00%ae%x00%aI', sha])).split('\0');
+                const message = await run(repoRoot, ['log', '-1', '--format=%B', sha]);
+                tip = await run(repoRoot, ['commit-tree', tree, '-p', tip, '-m', message], {
+                    env: { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date },
+                });
+            }
+            return { kind: 'picked', tip };
+        },
+        createBranch: (repoRoot: string, branch: string, sha: string): Promise<string> => run(repoRoot, ['branch', branch, sha]),
         cherryPick: (repoRoot: string, sha: string): Promise<string> => run(repoRoot, ['cherry-pick', sha], { timeout: LONG_RUNNING_TIMEOUT }),
         skipCherryPick: (repoRoot: string): Promise<string> => run(repoRoot, ['cherry-pick', '--skip'], { timeout: LONG_RUNNING_TIMEOUT }),
         abortCherryPick: (repoRoot: string): Promise<string> => run(repoRoot, ['cherry-pick', '--abort']),

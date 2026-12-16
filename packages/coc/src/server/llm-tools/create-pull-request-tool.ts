@@ -101,7 +101,7 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
             + 'Use this ONLY when the user explicitly asks to create, open, or submit a '
             + 'PR — never on your own initiative. Do not open PRs any other way (CLI or API); this tool '
             + 'is what links the PR to the chat (and, in a sandbox chat, lets CoC close the sandbox once the PR merges). Two modes: pass `commits` (a SHA, a list of SHAs, or `A..B`) to '
-            + 'cherry-pick those commits onto a fresh branch off origin/<base> in a temporary worktree (your checkout '
+            + 'cherry-pick those commits onto a fresh branch off origin/<base> without touching your checkout (your checkout '
             + 'is untouched; any conflict aborts the whole run and reports the conflicting SHA — do NOT try to resolve '
             + 'it); or omit `commits` to open a PR from the current branch (pushed if needed). If the branch already '
             + 'has an open PR, that PR is returned. Uses the account connected in CoC for the remote. If it fails (for '
