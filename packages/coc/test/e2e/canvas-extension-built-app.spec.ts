@@ -3,12 +3,31 @@ import { promises as fs } from 'node:fs';
 import * as os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { once } from 'node:events';
+import { connect } from 'node:net';
 import { CanvasExtensionHost } from '../../src/server/canvas-extensions/extension-host';
+import { startServer, stopServer } from '../fixtures/canvas-extensions/built-app/src/server';
 
 // The npm-built sample in a real browser: a localhost canvas URL, a code-split chunk loaded with
 // import(), a module Worker, streamed WASM and bundled CSS, with results posted back to the
 // extension and read through an agent action.
 const formats = ['mjs', 'cjs'] as const;
+
+test('built app shutdown closes an accepted browser preconnect without HTTP headers', async () => {
+    const server = await startServer(os.tmpdir(), () => {});
+    const accepted = once(server, 'connection');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Fixture listener unavailable');
+    const socket = connect(address.port, '127.0.0.1');
+    try {
+        await accepted;
+        await stopServer(server);
+    } finally {
+        socket.destroy();
+        server.closeAllConnections();
+        if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+});
 
 for (const format of formats) {
     test(`built ${format} canvas extension runs its web app`, async ({ page }) => {

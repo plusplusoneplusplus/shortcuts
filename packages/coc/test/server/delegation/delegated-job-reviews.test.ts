@@ -258,9 +258,10 @@ describe('delegated success/failure review scheduling', () => {
         if (status === 'completed') queue.markCompleted(id, 'Here is the result');
         else if (status === 'failed') queue.markFailed(id, new Error('provider failure'));
         else queue.cancelTask(id);
-        await flush();
-        expect(row().terminal?.delivery.state).toBe(status === 'completed' ? 'delivered' : 'failed');
-        expect(reconcileMessagingNotices).toHaveBeenCalled();
+        await vi.waitFor(() => {
+            expect(row().terminal?.delivery.state).toBe(status === 'completed' ? 'delivered' : 'failed');
+            expect(reconcileMessagingNotices).toHaveBeenCalled();
+        });
         await restart();
         expect(bridge.enqueue).toHaveBeenCalledOnce();
     });
@@ -317,11 +318,18 @@ describe('delegated success/failure review scheduling', () => {
         queueMessagingResult.mockImplementation(() => {
             expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('queued');
         });
+        const getProcess = store.getProcess.bind(store);
+        vi.spyOn(store, 'getProcess').mockImplementationOnce(async (...args) => {
+            // Model a read-pool response slower than the former 10 ms flush.
+            await new Promise(resolve => setTimeout(resolve, 25));
+            return getProcess(...args);
+        });
         queue.markStarted(id); queue.markCompleted(id, 'Ignored queue response');
-        await flush();
-        expect(queueMessagingResult).toHaveBeenCalledWith({ receiptId: id, workspaceId: parentWorkspace, processId: parentId,
-            origin: job.messagingOrigin, repo: 'Child repository', title: job.title, status: 'completed', body: 'Reviewed result; next step' });
-        expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('delivered');
+        await vi.waitFor(() => {
+            expect(queueMessagingResult).toHaveBeenCalledWith({ receiptId: id, workspaceId: parentWorkspace, processId: parentId,
+                origin: job.messagingOrigin, repo: 'Child repository', title: job.title, status: 'completed', body: 'Reviewed result; next step' });
+            expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('delivered');
+        });
     });
 
     it('marks the external job outcome failed even when its parent review succeeds', async () => {
@@ -341,10 +349,9 @@ describe('delegated success/failure review scheduling', () => {
         await reviews.schedule(job);
         await store.removeProcess(parentId);
         queue.markStarted(id); queue.markCompleted(id, 'Saved answer');
-        await flush();
+        await vi.waitFor(() => expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery)
+            .toMatchObject({ state: 'failed', reason: 'Parent unavailable when returning the review answer.' }));
         expect(queueMessagingResult).not.toHaveBeenCalled();
-        expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery)
-            .toMatchObject({ state: 'failed', reason: 'Parent unavailable when returning the review answer.' });
     });
 
     it('recovers an outbound write failure without another parent review', async () => {
@@ -379,7 +386,7 @@ describe('delegated success/failure review scheduling', () => {
         queue.markStarted(id);
         if (status === 'failed') queue.markFailed(id, new Error('review failed'));
         else queue.cancelTask(id);
-        await flush();
+        await vi.waitFor(() => expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('failed'));
         expect(queueMessagingResult).not.toHaveBeenCalled();
     });
 
@@ -462,7 +469,7 @@ describe('delegated success/failure review scheduling', () => {
             timestamp: new Date(), turnIndex, timeline: [] }));
         await store.updateProcess(parentId, { status: 'completed' });
         queue.markCompleted('active', 'Current answer');
-        await flush();
+        await vi.waitFor(() => expect(row().terminal?.delivery.state).toBe('delivered'));
         const proc = await store.getProcess(parentId);
         expect(proc?.conversationTurns?.map(turn => turn.content)).toEqual([
             'Current answer', 'Delegated job "Fix child search" in "Child repository" was cancelled.',
@@ -478,8 +485,7 @@ describe('delegated success/failure review scheduling', () => {
         expect(row().terminal?.delivery.state).toBe('pending');
         expect((await store.getProcess(parentId))?.conversationTurns ?? []).toEqual([]);
         queue.markStarted('active'); queue.markCompleted('active', 'Done');
-        await flush();
-        expect(row().terminal?.delivery.state).toBe('delivered');
+        await vi.waitFor(() => expect(row().terminal?.delivery.state).toBe('delivered'));
     });
 
     it('recovers a deferred cancellation notice after restart', async () => {
