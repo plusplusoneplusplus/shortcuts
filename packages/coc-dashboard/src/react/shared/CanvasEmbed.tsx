@@ -8,6 +8,8 @@ import { useCanvasTabHostForChat } from '../features/repo-detail/unified-right-p
 import { canvasEmbedTabInput } from '../features/repo-detail/unified-right-panel/unifiedCanvasEmbeds';
 import { openUnifiedPanelTab } from '../features/repo-detail/unified-right-panel/unifiedPanelOpen';
 import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
+import { useThreadArtifactOpener } from './ArtifactCard';
+import { isArtifactCanvasType } from './canvasLink';
 import { ExcalidrawPreview } from './ExcalidrawPreview';
 import { useKustoEmbedGroup } from './KustoEmbedGroup';
 import { readCachedCanvas, rememberCanvas } from '../features/canvas/canvasRecordCache';
@@ -64,6 +66,8 @@ function CanvasEmbedOpenAction({
     const { chatId } = useChatRenderContext();
     const host = useCanvasTabHostForChat(chatId);
     const workspaces = useWorkspacesWithRemoteOptional();
+    // A thread in a project's Threads panel has no panel host; its viewer opens artifacts.
+    const thread = useThreadArtifactOpener();
 
     const input = useMemo(
         () =>
@@ -83,13 +87,14 @@ function CanvasEmbedOpenAction({
         [host, workspaceId, canvasId, title, type, workspaces],
     );
 
-    if (host === null || input === null) return null;
+    const openInThread = host === null && thread !== null && isArtifactCanvasType(type);
+    if (!openInThread && (host === null || input === null)) return null;
 
     return (
         <button
             type="button"
             className="shrink-0 rounded px-1.5 py-1 text-[11px] text-[#657188] hover:bg-[#eef1f6] hover:text-[#172033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb] dark:text-[#a0a0a0] dark:hover:bg-[#2d2d2d] dark:hover:text-[#cccccc]"
-            onClick={() => openUnifiedPanelTab(host.workspaceId, input)}
+            onClick={() => (host && input ? openUnifiedPanelTab(host.workspaceId, input) : thread?.({ artifactId: canvasId, title }, workspaceId))}
             data-testid="canvas-embed-open-in-panel"
             title="Open as a tab in the right panel"
         >

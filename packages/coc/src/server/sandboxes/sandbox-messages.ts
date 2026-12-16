@@ -162,6 +162,7 @@ export function sandboxMessage(s: SandboxInfo): Sandbox {
         }) : undefined,
         environmentId: s.environmentId ?? '',
         startup: startupMessage(s.startup),
+        unpushedCommits: s.unpushedCommits ?? 0,
     });
 }
 
@@ -246,7 +247,7 @@ export function sandboxThreadMessage(t: RemoteProjectChat, localMachine = ''): S
             sandboxId: t.sandboxId, branch: t.keptBranches?.length ? t.keptBranches.join(', ') : t.branch, sandboxStatus: t.sandboxStatus, online: t.online,
         }),
         startup: startupMessage(t.startup), recordMs: BigInt(Math.max(0, Math.round(t.recordMs ?? 0))),
-        chatQueuedAt: time(t.chatQueuedAt), chatStartedAt: time(t.chatStartedAt),
+        chatQueuedAt: time(t.chatQueuedAt), chatStartedAt: time(t.chatStartedAt), unpushedCommits: t.unpushedCommits ?? 0,
     });
 }
 
@@ -341,6 +342,7 @@ export function sandboxJson(s: Sandbox): SandboxInfo {
             ...opt('processId', s.firstChat.chatId), ...opt('error', s.firstChat.error), ...opt('queuedAt', iso(s.firstChat.queuedAt)),
         } } : {}),
         ...startupJson(s.startup),
+        ...(s.unpushedCommits ? { unpushedCommits: s.unpushedCommits } : {}),
         ...(s.local ? { local: true } : {}),
         ...opt('environmentId', s.environmentId),
     };
@@ -397,5 +399,6 @@ export function sandboxThreadJson(t: SandboxThread): RemoteProjectChat {
         } } : {}),
         ...startupJson(t.startup), ...(t.recordMs ? { recordMs: Number(t.recordMs) } : {}),
         ...opt('chatQueuedAt', iso(t.chatQueuedAt)), ...opt('chatStartedAt', iso(t.chatStartedAt)),
+        ...(t.unpushedCommits ? { unpushedCommits: t.unpushedCommits } : {}),
     };
 }

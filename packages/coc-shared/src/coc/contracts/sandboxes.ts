@@ -332,6 +332,12 @@ export interface SandboxInfo {
     environmentId?: string;
     /** Preparation timings (kept since Dec 2026; absent on older sandboxes). */
     startup?: SandboxStartup;
+    /**
+     * Commits on its branches that no remote branch has, as last counted (when
+     * a turn ended, when it was parked, after a push); absent or 0 when none or
+     * when its pull request merged. Listing reads it and starts no git process.
+     */
+    unpushedCommits?: number;
 }
 
 export interface SandboxCapabilities {
@@ -560,6 +566,8 @@ export interface RemoteProjectChat {
     chatQueuedAt?: string;
     /** When its chat's first run started. */
     chatStartedAt?: string;
+    /** Commits on its sandbox branches that no remote branch has (see `SandboxInfo.unpushedCommits`). */
+    unpushedCommits?: number;
 }
 
 export interface StartRemoteProjectChatRequest {

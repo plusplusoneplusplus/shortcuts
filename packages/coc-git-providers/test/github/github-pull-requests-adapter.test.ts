@@ -536,7 +536,7 @@ describe('GitHubPullRequestsAdapter', () => {
     });
 
     describe('getChecks', () => {
-        it('preserves abort reasons in best-effort reads without starting the next source', async () => {
+        it('preserves abort reasons in best-effort reads', async () => {
             const controller = new AbortController();
             const reason = new Error('cancelled checks');
             vi.mocked(octokit.checks.listForRef).mockImplementationOnce(async () => {
@@ -544,7 +544,21 @@ describe('GitHubPullRequestsAdapter', () => {
                 throw new Error('transport interrupted');
             });
             await expect(adapter.getChecks('repo', 42, undefined, controller.signal)).rejects.toBe(reason);
-            expect(octokit.repos.getCombinedStatusForRef).not.toHaveBeenCalled();
+        });
+
+        it('asks for check runs and commit statuses at the same time', async () => {
+            let releaseRuns: () => void = () => undefined;
+            vi.mocked(octokit.checks.listForRef).mockImplementationOnce(() => new Promise(resolve => {
+                releaseRuns = () => resolve({ data: { check_runs: [mockGitHubCheckRun] } } as never);
+            }));
+            const pending = adapter.getChecks('repo', 42, 'head-sha');
+            await new Promise(resolve => setTimeout(resolve, 0));
+            // The status read started while check runs are still in flight.
+            expect(octokit.repos.getCombinedStatusForRef).toHaveBeenCalledWith(expect.objectContaining({ ref: 'head-sha' }));
+            releaseRuns();
+            const checks = await pending;
+            // Check runs still come first.
+            expect(checks[0]).toMatchObject({ name: mockGitHubCheckRun.name });
         });
 
         it('checks cancellation after resolving an unpinned head', async () => {

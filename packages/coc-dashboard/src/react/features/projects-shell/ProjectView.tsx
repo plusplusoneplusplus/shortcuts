@@ -33,7 +33,7 @@ import { SandboxPullRequestState, SandboxState, SandboxThreadState, type Project
 import { isoTime } from '../../utils/protoTime';
 import { getRepoGroup, projectThreadMark, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
 import { aiSelectionFromModelChoice, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
-import { NewThreadButton, RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, isLocalSandboxChat, remoteChatNote, runServerLabel, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
+import { NewThreadButton, RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, isLocalSandboxChat, commitCountText, remoteChatNote, runServerLabel, unpushedCommitCount, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
 import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
 import { cn, Dialog } from '../../ui';
 import { ChatHeaderAccessoryProvider, ChatHeaderExtraActionsProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
@@ -51,6 +51,8 @@ import { ContentSearchOverlayHost } from '../repo-detail/content-search/ContentS
 import type { ContentSearchOverlayMatch } from '../repo-detail/content-search/ContentSearchOverlay';
 import { openContentSearchMatch } from '../repo-detail/content-search/contentSearchOpen';
 import { revisionOf } from '../canvas/canvasRecords';
+import { ChatArtifactOpenerProvider, type ChatArtifactOpener } from '../../shared/ArtifactCard';
+import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import { ArtifactStrip, artifactIdOf, artifactKindOf, useArtifacts } from './ArtifactStrip';
 import { mergeThreadArtifacts, sandboxThreadArtifacts } from './threadArtifacts';
 import { useThreadPrBindings } from './useThreadPrBindings';
@@ -363,6 +365,12 @@ const PR_STATE_NAME: Partial<Record<SandboxPullRequestState, PullRequestStateNam
     [SandboxPullRequestState.MERGED]: 'merged', [SandboxPullRequestState.CLOSED]: 'closed',
 };
 
+/** Second line of a finished thread whose commits are on no remote branch and in no open or merged pull request; null otherwise. */
+export function notPushedLine(link: SandboxThread): string | null {
+    const unpushed = unpushedCommitCount(link);
+    return unpushed > 0 && sandboxThreadState(link) === 'done' ? `Finished, ${commitCountText(unpushed)}` : null;
+}
+
 /** A sandbox thread's pull requests as Threads row chips. */
 function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
     return link.pullRequests.map(pr => {
@@ -515,7 +523,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
                 title: link.title,
-                subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt), needsYouNote: link.needsYouNote }),
+                subtitle: notPushedLine(link) ?? remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt), needsYouNote: link.needsYouNote }),
                 ...accountsFixLink(host, link.needsYouNote),
                 state: sandboxThreadState(link),
                 activityAt: isoTime(link.activityAt) ?? isoTime(link.updatedAt),
@@ -720,6 +728,21 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
             },
         } : {}),
     };
+    // Opens a card or link of the opened thread in the viewer its header button uses, on the server the thread runs on.
+    // Its identity stays fixed: it is a context value that every turn reads, so a new one per render would redraw them all.
+    const openerState = useRef({ sandboxLinks, project, openWorkspace, scope, baseUrl });
+    openerState.current = { sandboxLinks, project, openWorkspace, scope, baseUrl };
+    const openChatArtifact = useCallback<ChatArtifactOpener>((ref, wsId) => {
+        const { sandboxLinks: links, project: proj, openWorkspace: openWs, scope: sc, baseUrl: base } = openerState.current;
+        const link = links.find(l => l.workspaceId === wsId);
+        const route = link && proj ? sandboxChatRoute(proj, link)
+            : wsId === openWs || wsId === scopeWorkspace(sc)
+                ? (base ? { baseUrl: base, selectionId: buildRemoteCloneKey(proj?.serverId ?? base, wsId) } : {})
+                : null;
+        if (!route) return false;
+        setOpenArtifact({ id: ref.artifactId, title: ref.title, ...(ref.kind ? { kind: ref.kind } : {}), source: { workspaceId: wsId, ...route } });
+        return true;
+    }, []);
     // The opened thread, Claude-app style: one header row, then the live
     // transcript and composer. The list stays mounted underneath (hidden), so
     // going back lands where the user left it.
@@ -734,10 +757,12 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                 {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
                 <UnifiedPanelHostProvider host={null}>
                     <CanvasTabGuestProvider guest={canvasGuest}>
+                    <ChatArtifactOpenerProvider value={openChatArtifact}>
                     {open.linkId && project
                         ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded headerActions={headerActions} onHeaderMetadataChange={setOpenMeta} onOpenProcess={openProcess} />
                         : <ChatDetail key={open.id} taskId={open.id} workspaceId={openWorkspace}
                             sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={openProcess} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover />}
+                    </ChatArtifactOpenerProvider>
                     </CanvasTabGuestProvider>
                 </UnifiedPanelHostProvider>
             </div>

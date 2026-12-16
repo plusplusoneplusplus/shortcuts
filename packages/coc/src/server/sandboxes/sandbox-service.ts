@@ -45,6 +45,7 @@ import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
 import { threadRunSummary } from './thread-final-reply';
 import { CanvasStore } from '../canvas/canvas-store';
 import { artifactKindOf } from '../artifacts/artifact-types';
+import { getServerLogger } from '../logging/server-logger';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
@@ -437,7 +438,7 @@ export class SandboxService {
         }
         const updated: SandboxInfo = { ...record, repos, updatedAt: this.now() };
         this.manager.save(updated);
-        return { sandbox: await this.withChats(updated), results };
+        return { sandbox: await this.withChats(await this.refreshUnpushed(id) ?? updated), results };
     }
 
     /**
@@ -477,7 +478,8 @@ export class SandboxService {
         this.assertEnabled(record);
         if (record && record.status !== 'ready' && record.status !== 'parked') {throw new SandboxError(409, 'Only a ready sandbox can be closed');}
         if (record?.status === 'ready' && options.stopChats) {await this.stopChats(record);}
-        const parked = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always' });
+        const released = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always' });
+        const parked = await this.refreshUnpushed(id) ?? released;
         await this.resolveChats(parked);
         return this.withChats(parked);
     }
@@ -523,6 +525,48 @@ export class SandboxService {
             }
         }
         return check;
+    }
+
+    /**
+     * Count distinct commits per repo on the sandbox's branches that no remote
+     * branch has. Save the number so listing threads reads it without git.
+     * A repo whose pull request merged counts none (a squash merge leaves its
+     * commits on no remote branch). Run when a turn ends, after parking and
+     * after a push. Returns the record as saved; a git failure keeps the old number.
+     */
+    async refreshUnpushed(id: string): Promise<SandboxInfo | undefined> {
+        const record = this.manager.get(id);
+        if (!record || (record.status !== 'ready' && record.status !== 'parked')) {return record;}
+        let count = 0;
+        const branches = [...new Set([record.branch, ...(record.keptBranches ?? [])])];
+        try {
+            for (const repo of record.repos) {
+                if (repo.readOnly || repo.pullRequest?.state === 'merged') {continue;}
+                const cwd = record.status === 'parked' ? clonePath(path.dirname(record.rootPath), repo.url) : repo.path;
+                const refs: string[] = [];
+                if (record.status === 'parked') {
+                    const existing = new Set((await this.manager.git(['for-each-ref', '--format=%(refname)', 'refs/heads/'], cwd)).trim().split(/\r?\n/));
+                    refs.push(...branches.map(branch => `refs/heads/${branch}`).filter(ref => existing.has(ref)));
+                } else {
+                    for (const work of await this.manager.worktrees(record, repo)) {
+                        refs.push((await this.manager.git(['rev-parse', '--verify', 'HEAD'], work.dir)).trim());
+                    }
+                }
+                if (!refs.length) {continue;}
+                const output = (await this.manager.git(['rev-list', '--count', ...refs, ...(repo.baseSha ? [`^${repo.baseSha}`] : []), '--not', '--remotes', '--'], cwd)).trim();
+                if (!/^\d+$/.test(output)) {throw new Error('Invalid unpushed commit count');}
+                count += Number(output);
+            }
+        } catch (err) {
+            getServerLogger().warn({ err, sandboxId: id }, 'Could not refresh unpushed commit count; keeping saved count');
+            return record;
+        }
+        const latest = this.manager.get(id);
+        if (!latest || latest.status === 'removed' || (latest.unpushedCommits ?? 0) === count) {return latest;}
+        const { unpushedCommits: _previous, ...rest } = latest;
+        const next: SandboxInfo = { ...rest, ...(count > 0 ? { unpushedCommits: count } : {}) };
+        this.manager.save(next);
+        return next;
     }
 
     /** Commits on the sandbox branch that no remote branch has (not pushed, so in no PR). */
@@ -663,6 +707,7 @@ export class SandboxService {
                     // Idle with no PR: free the slot but leave the thread as it is
                     // (it may still await review); a new message brings the sandbox back.
                     await this.manager.release(record.id, { park: 'always' });
+                    await this.refreshUnpushed(record.id);
                 }
                 released.push(record.id);
             } catch {
@@ -775,6 +820,8 @@ export class SandboxService {
                 return next && repo.pullRequest?.url === next.url ? { ...repo, pullRequest: next } : repo;
             });
             this.manager.save({ ...latest, repos: merged });
+            // A merged PR ends the count (a squash merge leaves commits on no remote branch).
+            await this.refreshUnpushed(record.id);
         }
         return changed;
     }

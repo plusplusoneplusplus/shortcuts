@@ -674,13 +674,8 @@ export class SandboxManager {
         return false;
     }
 
-    /**
-     * Every worktree of a writable repo that sits inside the sandbox folder (the
-     * main checkout and any a chat added with `git worktree add`), with the work
-     * each holds. The shared clone also lists other sandboxes' worktrees; those
-     * are left out. An unreadable worktree counts as holding uncommitted work.
-     */
-    async worktreeWork(record: SandboxInfo, repo: SandboxRepo, options: { lookupMerged?: boolean } = {}): Promise<SandboxWorktreeWork[]> {
+    /** This repo's worktrees inside the sandbox, excluding other sandboxes sharing its clone. */
+    async worktrees(record: SandboxInfo, repo: SandboxRepo): Promise<{ dir: string; branch?: string }[]> {
         const root = realPath(record.rootPath);
         const listed = (await this.git(['worktree', 'list', '--porcelain'], repo.path)).split(/\r?\n\r?\n/).flatMap(block => {
             const lines = block.split(/\r?\n/);
@@ -694,6 +689,18 @@ export class SandboxManager {
             const branch = (await this.git(['symbolic-ref', '--short', '-q', 'HEAD'], repo.path).catch(() => '')).trim();
             listed.unshift({ dir: repo.path, ...(branch ? { branch } : {}) });
         }
+        return listed;
+    }
+
+    /**
+     * Every worktree of a writable repo that sits inside the sandbox folder (the
+     * main checkout and any a chat added with `git worktree add`), with the work
+     * each holds. The shared clone also lists other sandboxes' worktrees; those
+     * are left out. An unreadable worktree counts as holding uncommitted work.
+     */
+    async worktreeWork(record: SandboxInfo, repo: SandboxRepo, options: { lookupMerged?: boolean } = {}): Promise<SandboxWorktreeWork[]> {
+        const listed = await this.worktrees(record, repo);
+        const mine = realPath(repo.path);
         const clone = clonePath(path.dirname(record.rootPath), repo.url);
         const mainRef = await this.defaultBranchRef(clone, repo);
         const others = listed.map(entry => realPath(entry.dir));

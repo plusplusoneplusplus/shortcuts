@@ -14,13 +14,13 @@
 import { inboxProjects, inboxProjectsKey } from './projectStatus';
 export { inboxProjects } from './projectStatus';
 import { chatReads } from '../../api/chatReads';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setChatResolved } from '../../api/chatUpdates';
 import { ThreadStateBadge } from './ThreadStateDot';
 import { getRepoGroup, listSandboxThreads, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
-import { panelThreads, sandboxChatState, sandboxThreadState, threadStatusLine } from './ProjectView';
+import { notPushedLine, panelThreads, sandboxChatState, sandboxThreadState, threadStatusLine } from './ProjectView';
 import { ThreadPrList } from './ThreadPrChip';
 import type { ThreadItem } from './ThreadList';
 import { isLocalSandboxChat, remoteChatNote } from './RemoteProjectChats';
@@ -52,6 +52,8 @@ export interface InboxItem {
     preview: string;
     /** Pull requests the thread opened, with their last known state (sandbox threads). */
     pullRequests?: ThreadItem['pullRequests'];
+    /** A finished thread whose commits are on no remote branch: listed under "Not pushed yet", not as needing you. */
+    notPushed?: boolean;
     /** Set while GitHub refused the thread's push: where to fix it (Settings > Accounts of the server that runs it). */
     fixLink?: ThreadItem['fixLink'];
     /** A chat on this server. */
@@ -78,9 +80,13 @@ export interface ProjectSandboxThreads {
     threads?: ProjectThreadsState;
 }
 
-const ORDER: Partial<Record<ThreadState, number>> = { 'needs-you': 0, failed: 1, working: 2, queued: 3, limited: 4 };
+const ORDER: Partial<Record<ThreadState, number>> = { 'needs-you': 0, failed: 1, working: 3, queued: 4, limited: 5 };
+/** Where the "Not pushed yet" group sits: after the failed ones. */
+const NOT_PUSHED_ORDER = 2;
+const rank = (item: InboxItem): number => item.notPushed ? NOT_PUSHED_ORDER : ORDER[item.state]!;
 
 function inInbox(item: InboxItem, now: number): boolean {
+    if (item.notPushed) return true;
     if (item.state === 'failed') return now - Date.parse(item.activityAt ?? '') < FAILED_WINDOW_MS;
     return ORDER[item.state] !== undefined;
 }
@@ -120,6 +126,7 @@ export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.
                 // A note such as "Sandbox closed" is already the row's where line.
                 preview: thread.subtitle === where ? '' : thread.subtitle,
                 ...(thread.pullRequests?.length ? { pullRequests: thread.pullRequests } : {}),
+                ...(!thread.processId && notPushedLine(link) ? { notPushed: true } : {}),
                 ...(thread.fixLink ? { fixLink: thread.fixLink } : {}),
                 sandbox: { project, threadId: thread.id, linkId: link.id, ...(thread.processId ? { processId: thread.processId } : {}), where },
             });
@@ -127,7 +134,7 @@ export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.
     }
     return items
         .filter(item => inInbox(item, now))
-        .sort((a, b) => (ORDER[a.state]! - ORDER[b.state]!) || Date.parse(b.activityAt ?? '') - Date.parse(a.activityAt ?? ''));
+        .sort((a, b) => (rank(a) - rank(b)) || Date.parse(b.activityAt ?? '') - Date.parse(a.activityAt ?? ''));
 }
 
 /**
@@ -317,7 +324,7 @@ export function InboxView({ items, projects, read, unreachable = [] }: {
             <div className="mx-auto flex max-w-[860px] flex-col gap-3 px-4 py-4 md:px-7 md:py-6">
                 <div>
                     <h1 className="m-0 max-md:sr-only text-[22px] font-bold">Inbox</h1>
-                    <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed today, or are working now, across every project on this computer, wherever its sandboxes run.</p>
+                    <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed today, are working now, or finished with commits not pushed, across every project on this computer, wherever its sandboxes run.</p>
                 </div>
                 {unreachable.map(label => (
                     <div key={label} role="status" data-testid="projects-inbox-unreachable" className="text-[12px] text-[#8a8a8a]">
@@ -332,7 +339,7 @@ export function InboxView({ items, projects, read, unreachable = [] }: {
                 )}
                 {visible.length === 0 && read?.status === 'loading' && <div role="status" className="text-[13px] text-[#616161]">Loading…</div>}
                 {visible.length === 0 && (!read || read.status === 'ready') && <div className="text-[13px] text-[#616161]">Nothing needs you right now.</div>}
-                {visible.map(item => {
+                {visible.map((item, index) => {
                     const { summary, sandbox: thread, state } = item;
                     const workspaceId = summary?.workspaceId ?? '';
                     // A chat in a sandbox here that no local project lists.
@@ -345,7 +352,9 @@ export function InboxView({ items, projects, read, unreachable = [] }: {
                     const ago = timeAgo(item.activityAt);
                     const prs = (item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } }));
                     return (
-                        <div key={item.key} data-testid="projects-inbox-row"
+                        <Fragment key={item.key}>
+                        {item.notPushed && !visible[index - 1]?.notPushed && <h2 data-testid="projects-inbox-not-pushed" className="m-0 mt-1 text-[13px] font-semibold text-[#616161] dark:text-[#a0a0a0]">Not pushed yet</h2>}
+                        <div data-testid="projects-inbox-row"
                             className="group relative rounded-xl border border-[#e0e0e0] text-[13px] text-[#1e1e1e] hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
                             <a href={href} data-testid="projects-inbox-item"
                                 onClick={loose ? event => {
@@ -391,6 +400,7 @@ export function InboxView({ items, projects, read, unreachable = [] }: {
                                 Resolve
                             </button>
                         </div>
+                        </Fragment>
                     );
                 })}
             </div>

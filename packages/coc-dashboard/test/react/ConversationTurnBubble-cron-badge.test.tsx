@@ -96,12 +96,20 @@ describe('ConversationTurnBubble steered label', () => {
     it('labels a user turn that was steered into the running turn', () => {
         const { container } = render(<ConversationTurnBubble turn={makeTurn({ steered: true })} />);
         const label = container.querySelector('[data-testid="steered-label"]');
-        expect(label?.textContent).toContain('steered');
-        expect(label?.getAttribute('title')).toBe('Sent into the running turn');
+        expect(label?.textContent).toBe('Follow-up sent during reply');
+        expect(label?.closest('.turn-bubble')).toBeTruthy();
+        expect(label?.getAttribute('role')).toBeNull();
+        expect(label?.getAttribute('tabindex')).toBeNull();
+        expect(container.querySelector('[data-testid="user-plain-text"]')?.textContent).toBe('Hello');
     });
 
     it('shows no label on a normal user turn', () => {
         const { container } = render(<ConversationTurnBubble turn={makeTurn()} />);
+        expect(container.querySelector('[data-testid="steered-label"]')).toBeNull();
+    });
+
+    it('shows no label on an assistant turn even if steered is set', () => {
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'assistant', steered: true })} />);
         expect(container.querySelector('[data-testid="steered-label"]')).toBeNull();
     });
 });
