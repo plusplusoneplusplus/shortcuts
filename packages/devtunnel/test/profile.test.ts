@@ -6,7 +6,7 @@ import * as cli from '../src/cli';
 import * as host from '../src/host';
 import { COC_DEVTUNNEL_PROFILE } from '../src/profiles/coc';
 import { createDevTunnelRuntime } from '../src/runtime';
-import type { DevTunnelProfile } from '../src/profile';
+import type { DevTunnelPairingAdapter, DevTunnelProfile } from '../src/profile';
 
 const mocks = vi.hoisted(() => ({
     native: vi.fn(), load: vi.fn(), pairings: vi.fn(), instance: {},
@@ -40,8 +40,15 @@ function customProfile(): DevTunnelProfile {
             tunnelId: 'SAMPLE_TUNNEL_ID', tunnelUrl: 'SAMPLE_TUNNEL_URL', cliTimeout: 'SAMPLE_CLI_SEC',
             urlTimeout: 'SAMPLE_URL_SEC', restartInterval: 'SAMPLE_RESTART_HOURS', livenessInterval: 'SAMPLE_LIVE_SEC',
         },
-        pairing: { create: vi.fn(() => mocks.instance as Pairings), mintAccess: vi.fn().mockResolvedValue({ url: URL, token: 'sample', expiresAt: new Date(123) }) },
+        pairing: { capability: 'sample' },
     };
+}
+
+function customAdapters(): Readonly<Record<string, DevTunnelPairingAdapter>> {
+    return { sample: {
+        create: vi.fn(() => mocks.instance as Pairings),
+        mintAccess: vi.fn().mockResolvedValue({ url: URL, token: 'sample', expiresAt: new Date(123) }),
+    } };
 }
 
 beforeEach(() => {
@@ -63,6 +70,22 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 describe('profile runtime', () => {
+    it('resolves registered capability names and rejects unsupported discovery settings before state access', () => {
+        const readText = vi.fn();
+        expect(() => createDevTunnelRuntime({ profile: { ...COC_DEVTUNNEL_PROFILE, pairing: { capability: 'unknown' } }, dataDir: 'data', getPort: () => 4000, store: { readText } })).toThrow('Unsupported Dev Tunnel pairing capability');
+        for (const profile of [
+            { ...COC_DEVTUNNEL_PROFILE, preferenceFileName: 'other.json' },
+            { ...COC_DEVTUNNEL_PROFILE, cliFallbackDirectory: ['.other', 'bin'] },
+            { ...COC_DEVTUNNEL_PROFILE, environment: { ...COC_DEVTUNNEL_PROFILE.environment, tunnelId: 'OTHER_TUNNEL_ID' } },
+        ]) {
+            expect(() => createDevTunnelRuntime({ profile, dataDir: 'data', getPort: () => 4000, store: { readText } })).toThrow('CoC pairing requires');
+        }
+        expect(readText).not.toHaveBeenCalled();
+        expect(mocks.load).not.toHaveBeenCalled();
+        expect(mocks.pairings).not.toHaveBeenCalled();
+        expect(mocks.mint).not.toHaveBeenCalled();
+    });
+
     it('constructs lazily and preserves the default profile and missing-config defaults', () => {
         const readText = vi.fn(() => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }); });
         const runtime = createDevTunnelRuntime({ dataDir: 'data', getPort: () => undefined, store: { readText } });
@@ -85,7 +108,7 @@ describe('profile runtime', () => {
         let dataDir = 'first';
         const readText = vi.fn().mockReturnValue('native-input');
         const writeText = vi.fn(), rename = vi.fn(), ensureDir = vi.fn();
-        const runtime = createDevTunnelRuntime({ profile, dataDir: () => dataDir, getPort: () => 4000, store: { readText, writeText, rename, ensureDir } });
+        const runtime = createDevTunnelRuntime({ profile, pairingAdapters: customAdapters(), dataDir: () => dataDir, getPort: () => 4000, store: { readText, writeText, rename, ensureDir } });
         expect(runtime.readConfig()).toEqual(config);
         expect(mocks.core.parseDevTunnelConfigText).toHaveBeenCalledWith('native-input');
         runtime.defaultTunnelId();
@@ -98,7 +121,7 @@ describe('profile runtime', () => {
         expect(ensureDir).toHaveBeenCalledWith('second');
         expect(writeText).toHaveBeenCalledWith(path.join('second', `${profile.preferenceFileName}.tmp`), 'native-formatted-config');
         expect(rename).toHaveBeenCalledWith(path.join('second', `${profile.preferenceFileName}.tmp`), path.join('second', profile.preferenceFileName));
-        const override = createDevTunnelRuntime({ profile, dataDir: 'other', getPort: () => 1, store: { readText, fileName: 'explicit.json', defaultSuffix: 'explicit' } });
+        const override = createDevTunnelRuntime({ profile, pairingAdapters: customAdapters(), dataDir: 'other', getPort: () => 1, store: { readText, fileName: 'explicit.json', defaultSuffix: 'explicit' } });
         override.readConfig(); override.defaultConfig(); override.defaultTunnelId();
         expect(readText).toHaveBeenCalledWith(path.join('other', 'explicit.json'));
         expect(mocks.core.defaultDevTunnelId).toHaveBeenLastCalledWith(os.hostname(), 'explicit');
@@ -130,14 +153,15 @@ describe('profile runtime', () => {
 
     it('uses only the explicit custom adapter and keeps independent environment snapshots unmodified', async () => {
         const profile = customProfile(), env = { SAMPLE_TUNNEL_ID: 'first', OMITTED: undefined };
-        const first = createDevTunnelRuntime({ profile, dataDir: 'one', getPort: () => 4000, env });
+        const pairingAdapters = customAdapters();
+        const first = createDevTunnelRuntime({ profile, pairingAdapters, dataDir: 'one', getPort: () => 4000, env });
         env.SAMPLE_TUNNEL_ID = 'second';
-        const second = createDevTunnelRuntime({ profile, dataDir: 'two', getPort: () => 5000, env });
+        const second = createDevTunnelRuntime({ profile, pairingAdapters, dataDir: 'two', getPort: () => 5000, env });
         expect(first.createPairings()).toBe(mocks.instance);
         const phonePort = { ensure: vi.fn().mockResolvedValue(4100) };
         await expect(first.mintTunnelAccess(phonePort)).resolves.toMatchObject({ token: 'sample' });
         await second.mintTunnelAccess();
-        const calls = vi.mocked(profile.pairing.mintAccess).mock.calls;
+        const calls = vi.mocked(pairingAdapters.sample.mintAccess).mock.calls;
         expect(calls[0][0]).toMatchObject({ dataDir: 'one', env: { SAMPLE_TUNNEL_ID: 'first' }, phonePort });
         expect(calls[0][0].getPort()).toBe(4000);
         expect(calls[1][0]).toMatchObject({ dataDir: 'two', env: { SAMPLE_TUNNEL_ID: 'second' } });
@@ -155,7 +179,7 @@ describe('profile runtime', () => {
         const resolve = vi.spyOn(cli, 'resolveDevTunnelCliPath').mockReturnValue('sample-cli');
         const factory = vi.spyOn(host, 'createDevTunnelHostManager');
         const runner = vi.fn().mockResolvedValue(result);
-        const runtime = createDevTunnelRuntime({ profile, dataDir: 'data', getPort: () => 4000, env, homeDir: 'home', platform: 'linux', runner });
+        const runtime = createDevTunnelRuntime({ profile, pairingAdapters: customAdapters(), dataDir: 'data', getPort: () => 4000, env, homeDir: 'home', platform: 'linux', runner });
         expect(await runtime.readHttpPort('sample')).toBe(4000);
         expect(await runtime.readPublicUrl('sample', 4000)).toBe(URL);
         expect(resolve).toHaveBeenCalledWith({ env, homeDir: 'home', platform: 'linux', fallbackDirectory: profile.cliFallbackDirectory });
@@ -191,7 +215,7 @@ describe('profile runtime', () => {
         expect(factory).toHaveBeenLastCalledWith(expect.objectContaining(deps));
         manager.dispose();
         const resolve = vi.spyOn(cli, 'resolveDevTunnelCliPath').mockReturnValue(undefined);
-        const scoped = createDevTunnelRuntime({ profile: customProfile(), dataDir: 'data', getPort: () => 4000 });
+        const scoped = createDevTunnelRuntime({ profile: customProfile(), pairingAdapters: customAdapters(), dataDir: 'data', getPort: () => 4000 });
         expect(await scoped.readPublicUrl('sample', 4000)).toBeUndefined();
         expect(await scoped.readHttpPort('sample')).toBeUndefined();
         expect(resolve).toHaveBeenCalledTimes(2);
@@ -206,7 +230,7 @@ describe('profile runtime', () => {
         expect(mocks.core.resolveDevTunnelDurationMs).toHaveBeenCalledWith('cli-timeout', '18');
         expect(mocks.core.runDevTunnelCli).toHaveBeenCalledWith('cli', ['port', 'list', 'sample'], 1234);
         const env = { SAMPLE_CLI_SEC: '19', COC_DEVTUNNEL_CLI_TIMEOUT_SEC: '99' };
-        const scoped = createDevTunnelRuntime({ profile: customProfile(), dataDir: 'data', getPort: () => 4000, cliPath: 'cli', env });
+        const scoped = createDevTunnelRuntime({ profile: customProfile(), pairingAdapters: customAdapters(), dataDir: 'data', getPort: () => 4000, cliPath: 'cli', env });
         env.SAMPLE_CLI_SEC = '20'; await scoped.readHttpPort('sample');
         expect(mocks.core.resolveDevTunnelDurationMs).toHaveBeenLastCalledWith('cli-timeout', '19');
         expect(env).toEqual({ SAMPLE_CLI_SEC: '20', COC_DEVTUNNEL_CLI_TIMEOUT_SEC: '99' });

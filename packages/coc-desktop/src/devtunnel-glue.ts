@@ -21,6 +21,7 @@ import {
     type DevTunnelHostErrorInfo,
     type DevTunnelHostManager,
     type DevTunnelProfile,
+    type DevTunnelPairingAdapters,
     type DevTunnelRuntime,
 } from '@plusplusoneplusplus/devtunnel';
 import {
@@ -43,8 +44,12 @@ export interface DevTunnelGlueOptions {
     rebuildMenu: () => void;
     /** Optional store seam for config read/write. */
     store?: DevTunnelConfigStore;
-    /** Tunnel configuration and pairing identity. Defaults to CoC. */
+    /** Tunnel configuration and pairing identity. Defaults to SHORTCUTS_PROFILE, then CoC. */
     profile?: DevTunnelProfile;
+    /** JSON profile path; mutually exclusive with an explicit profile object. */
+    profileFile?: string;
+    /** Trusted pairing capabilities for tests or alternate hosts. */
+    pairingAdapters?: DevTunnelPairingAdapters;
     /** Optional bound runtime seam for tests or alternate hosts. */
     runtime?: DevTunnelRuntime;
     /** Current server port, if known. */
@@ -114,6 +119,8 @@ export interface DevTunnelGlue {
 export function createDevTunnelGlue(opts: DevTunnelGlueOptions): DevTunnelGlue {
     const runtime = opts.runtime ?? createDevTunnelRuntime({
         profile: opts.profile,
+        profileFile: opts.profileFile,
+        pairingAdapters: opts.pairingAdapters,
         dataDir: opts.dataDir,
         getPort: opts.getServerPort,
         store: opts.store,

@@ -13,11 +13,16 @@ import {
     createDevTunnelHostManager, probeDevTunnelHostConnections, readDevTunnelPublicUrl,
     type DevTunnelHostManager, type DevTunnelHostManagerDeps,
 } from './host';
-import type { DevTunnelPairingContext, DevTunnelProfile, TunnelAccess } from './profile';
+import type { DevTunnelPairingAdapter, DevTunnelPairingContext, DevTunnelProfile, TunnelAccess } from './profile';
 import { COC_DEVTUNNEL_PROFILE } from './profiles/coc';
+import { COC_PAIRING_ADAPTER } from './capabilities/coc';
+import { selectDevTunnelProfile } from './profile-loader';
 
 export interface DevTunnelRuntimeOptions {
     profile?: DevTunnelProfile;
+    profileFile?: string;
+    /** Trusted host registrations; profile files can select names, never import code. */
+    pairingAdapters?: Readonly<Record<string, DevTunnelPairingAdapter>>;
     dataDir: string | (() => string);
     getPort: () => number | undefined;
     store?: DevTunnelConfigStore;
@@ -44,7 +49,13 @@ export interface DevTunnelRuntime {
 
 /** Compose the existing store, CLI and host core without loading the native addon. */
 export function createDevTunnelRuntime(options: DevTunnelRuntimeOptions): DevTunnelRuntime {
-    const profile = options.profile ?? COC_DEVTUNNEL_PROFILE;
+    const profile = selectDevTunnelProfile(options);
+    const adapters: Readonly<Record<string, DevTunnelPairingAdapter>> = options.pairingAdapters ?? { coc: COC_PAIRING_ADAPTER };
+    const adapter = Object.hasOwn(adapters, profile.pairing.capability) ? adapters[profile.pairing.capability] : undefined;
+    if (!adapter || typeof adapter.create !== 'function' || typeof adapter.mintAccess !== 'function') {
+        throw new Error('Unsupported Dev Tunnel pairing capability');
+    }
+    adapter.validate?.(profile);
     const store: DevTunnelConfigStore = {
         ...options.store,
         fileName: options.store?.fileName ?? profile.preferenceFileName,
@@ -102,7 +113,7 @@ export function createDevTunnelRuntime(options: DevTunnelRuntimeOptions): DevTun
             });
         },
         createPairings(overrides = {}) {
-            return profile.pairing.create({
+            return adapter.create({
                 ...overrides,
                 dataDir: overrides.dataDir ?? dataDir(),
                 authorizedKeysPath: overrides.authorizedKeysPath ?? path.join(options.homeDir ?? os.homedir(), '.ssh', 'authorized_keys'),
@@ -111,8 +122,8 @@ export function createDevTunnelRuntime(options: DevTunnelRuntimeOptions): DevTun
             });
         },
         mintTunnelAccess(phonePort) {
-            return profile.pairing.mintAccess({
-                dataDir: dataDir(), env: environment(), phonePort,
+            return adapter.mintAccess({
+                profile, dataDir: dataDir(), env: environment(), phonePort,
                 getPort: () => {
                     const port = options.getPort();
                     if (port === undefined) { throw new Error('The server port is not available'); }

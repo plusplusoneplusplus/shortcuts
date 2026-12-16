@@ -82,6 +82,8 @@ export interface AttachOrStartOptions {
      * appended to the forked server's PATH. Never applied to an attached server.
      */
     executableSearchPaths?: readonly string[];
+    /** Startup-resolved JSON profile path, forwarded only to a server we fork. */
+    tunnelProfileFile?: string;
     deps?: AttachOrStartDeps;
 }
 
@@ -284,6 +286,7 @@ export async function attachOrStart(options: AttachOrStartOptions = {}): Promise
         COC_DESKTOP_HOST: host,
         COC_DESKTOP_PORT: String(requestedPort),
         COC_DESKTOP_DATA_DIR: dataDir,
+        ...(options.tunnelProfileFile !== undefined ? { SHORTCUTS_PROFILE: options.tunnelProfileFile } : {}),
     });
 
     // Fix 2: tee the forked server's piped stdout/stderr into the caller's sink

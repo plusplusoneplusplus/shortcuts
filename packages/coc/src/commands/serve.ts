@@ -19,6 +19,7 @@ import {
 import { loadConfigFile, createProcessStore, configFilePathForDataDir } from '../config';
 import { setupServerLogging } from '../server/logging/setup-server-logging';
 import type { ServeCommandOptions } from '../server/types';
+import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
 
 // ============================================================================
 // Execute Serve Command
@@ -31,6 +32,15 @@ export async function executeServe(options: ServeCommandOptions): Promise<number
     const port = options.port ?? 4000;
     const host = options.host ?? '127.0.0.1';
     const dataDir = resolveDataDir(options.dataDir ?? '~/.coc');
+    let devTunnelProfile: DevTunnelProfile;
+    try {
+        devTunnelProfile = selectDevTunnelProfile();
+        // Preflight has no state or native effects; fail before logging or opening stores.
+        createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
+    } catch {
+        printError('Failed to start server: invalid Dev Tunnel profile. Check SHORTCUTS_PROFILE.');
+        return EXIT_CODES.EXECUTION_ERROR;
+    }
     const drainEnabled = options.noDrain !== true;
     const DEFAULT_DRAIN_TIMEOUT_S = 30;
     const drainTimeoutMs = options.drainTimeout !== undefined && options.drainTimeout > 0
@@ -60,6 +70,7 @@ export async function executeServe(options: ServeCommandOptions): Promise<number
             port,
             host,
             dataDir,
+            devTunnelProfile,
             store,
             theme: options.theme ?? 'auto',
             fileConfig,

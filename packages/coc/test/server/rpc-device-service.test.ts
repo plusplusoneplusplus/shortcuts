@@ -9,7 +9,7 @@ import { Code } from '@connectrpc/connect';
 import { PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { PairingError, type Pairings } from '@plusplusoneplusplus/coc-native';
-import { COC_DEVTUNNEL_PROFILE, type DevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
+import { COC_DEVTUNNEL_PROFILE, type DevTunnelPairingAdapter, type DevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
 import { cliTunnelAccess, createDeviceMethods } from '../../src/server/rpc/device-service';
 
 function hostKeyLine(): string {
@@ -139,6 +139,29 @@ describe.each([undefined, COC_DEVTUNNEL_PROFILE])('Connect RPC: ServerService de
 });
 
 describe('device service profile wiring', () => {
+    it('selects JSON configuration from the startup environment and rejects invalid selection before pairing', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'device-profile-file-'));
+        const previous = process.env.SHORTCUTS_PROFILE;
+        const create = vi.fn(() => ({ closeAll: vi.fn() }) as unknown as Pairings);
+        try {
+            const file = path.join(dir, 'profile.json');
+            fs.writeFileSync(file, JSON.stringify({ ...COC_DEVTUNNEL_PROFILE, id: 'configured', pairing: { capability: 'configured' } }));
+            process.env.SHORTCUTS_PROFILE = file;
+            const service = createDeviceMethods({
+                dataDir: dir, getPort: () => 4000, getServer: () => ({ name: 'box', identity: 'id' }),
+                pairingAdapters: { configured: { create, mintAccess: vi.fn() } },
+            });
+            service.dispose();
+            expect(create).toHaveBeenCalledTimes(1);
+            fs.writeFileSync(file, '{invalid');
+            expect(() => createDeviceMethods({ dataDir: dir, getPort: () => 4000, getServer: () => ({ name: 'box', identity: 'id' }) })).toThrow('Unable to load');
+            expect(create).toHaveBeenCalledTimes(1);
+        } finally {
+            if (previous === undefined) { delete process.env.SHORTCUTS_PROFILE; } else { process.env.SHORTCUTS_PROFILE = previous; }
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     it('uses the custom backend and mint adapter with overrides and the current server port', async () => {
         const dataDir = path.join(os.tmpdir(), 'device-profile-data');
         const authorizedKeysPath = path.join(dataDir, 'keys');
@@ -156,15 +179,15 @@ describe('device service profile wiring', () => {
         const create = vi.fn(() => backend as unknown as Pairings);
         const phonePort = { ensure: vi.fn(async () => 6000) };
         const observed: Array<{ dataDir: string; port: number; phonePort: number | undefined }> = [];
-        const mintAccess = vi.fn<DevTunnelProfile['pairing']['mintAccess']>(async ctx => {
+        const mintAccess = vi.fn<DevTunnelPairingAdapter['mintAccess']>(async ctx => {
             observed.push({ dataDir: ctx.dataDir, port: ctx.getPort(), phonePort: await ctx.phonePort?.ensure() });
             return { url: 'https://custom.example.com', token: `custom-${observed.length}`, expiresAt };
         });
-        const profile: DevTunnelProfile = { ...COC_DEVTUNNEL_PROFILE, id: 'custom', pairing: { create, mintAccess } };
+        const profile: DevTunnelProfile = { ...COC_DEVTUNNEL_PROFILE, id: 'custom', pairing: { capability: 'custom' } };
         let port = 4100;
         const scheduler = { register: vi.fn() };
         const service = createDeviceMethods({
-            profile, dataDir, getPort: () => port, getServer: () => ({ name: 'custom-box', identity: 'server-id' }),
+            profile, pairingAdapters: { custom: { create, mintAccess } }, dataDir, getPort: () => port, getServer: () => ({ name: 'custom-box', identity: 'server-id' }),
             authorizedKeysPath, hostKeyDir, pairingWindowMs: 42_000, tunnelPhonePort: phonePort, scheduler,
         });
         try {
@@ -202,9 +225,9 @@ describe('device service profile wiring', () => {
 
     it('keeps cliTunnelAccess native errors mapped to Connect errors for a custom profile', async () => {
         const failure = new PairingError('Unavailable', 'custom mint unavailable');
-        const mintAccess = vi.fn<DevTunnelProfile['pairing']['mintAccess']>(async () => { throw failure; });
-        const profile: DevTunnelProfile = { ...COC_DEVTUNNEL_PROFILE, pairing: { ...COC_DEVTUNNEL_PROFILE.pairing, mintAccess } };
-        const mint = cliTunnelAccess(path.join(os.tmpdir(), 'device-profile-data'), () => 4500, undefined, profile);
+        const mintAccess = vi.fn<DevTunnelPairingAdapter['mintAccess']>(async () => { throw failure; });
+        const profile: DevTunnelProfile = { ...COC_DEVTUNNEL_PROFILE, pairing: { capability: 'custom' } };
+        const mint = cliTunnelAccess(path.join(os.tmpdir(), 'device-profile-data'), () => 4500, undefined, profile, { custom: { create: vi.fn(), mintAccess } });
         await expect(mint()).rejects.toMatchObject({ code: Code.Unavailable, rawMessage: failure.message });
         expect(mintAccess).toHaveBeenCalledTimes(1);
     });
@@ -214,7 +237,8 @@ describe('device service profile wiring', () => {
         const mintAccess = vi.fn();
         const mintTunnelAccess = vi.fn(async () => { throw new PairingError('FailedPrecondition', 'override failure'); });
         const service = createDeviceMethods({
-            profile: { ...COC_DEVTUNNEL_PROFILE, pairing: { create, mintAccess } },
+            profile: { ...COC_DEVTUNNEL_PROFILE, pairing: { capability: 'custom' } },
+            pairingAdapters: { custom: { create, mintAccess } },
             dataDir: path.join(os.tmpdir(), 'device-profile-data'), getPort: () => 4000,
             getServer: () => ({ name: 'box', identity: 'id' }), mintTunnelAccess,
         });

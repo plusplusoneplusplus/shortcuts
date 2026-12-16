@@ -8,7 +8,7 @@ import {
 import {
     PairingError, type Pairings, type PairedDevice, type PairingErrorKind, type PairingMode as NativeMode,
 } from '@plusplusoneplusplus/coc-native';
-import { createDevTunnelRuntime, COC_DEVTUNNEL_PROFILE, type DevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
+import { createDevTunnelRuntime, type DevTunnelProfile, type DevTunnelPairingAdapters } from '@plusplusoneplusplus/devtunnel';
 
 /** A Dev Tunnel connect token for this server's tunnel. */
 export interface TunnelAccess {
@@ -19,8 +19,12 @@ export interface TunnelAccess {
 
 export interface DeviceServiceDeps {
     dataDir: string;
-    /** Tunnel configuration and pairing backend. Defaults to CoC. */
+    /** Tunnel configuration and pairing identity. Defaults to SHORTCUTS_PROFILE, then CoC. */
     profile?: DevTunnelProfile;
+    /** JSON profile path; mutually exclusive with an explicit profile object. */
+    profileFile?: string;
+    /** Trusted host capabilities, never loaded from profile JSON. */
+    pairingAdapters?: DevTunnelPairingAdapters;
     /** Port `coc serve` listens on; paired SSH phones may only forward to 127.0.0.1:<port>. */
     getPort: () => number;
     getServer: () => { name: string; identity: string };
@@ -72,8 +76,8 @@ async function rpc<T>(fn: () => T | Promise<T>): Promise<T> {
 }
 
 /** Mint through the selected profile, preserving native-to-Connect error mapping. */
-export function cliTunnelAccess(dataDir: string, getPort: () => number, phonePort?: { ensure(): Promise<number> }, profile: DevTunnelProfile = COC_DEVTUNNEL_PROFILE): () => Promise<TunnelAccess> {
-    const runtime = createDevTunnelRuntime({ profile, dataDir, getPort });
+export function cliTunnelAccess(dataDir: string, getPort: () => number, phonePort?: { ensure(): Promise<number> }, profile?: DevTunnelProfile, pairingAdapters?: DevTunnelPairingAdapters): () => Promise<TunnelAccess> {
+    const runtime = createDevTunnelRuntime({ profile, pairingAdapters, dataDir, getPort });
     return () => rpc(() => runtime.mintTunnelAccess(phonePort));
 }
 
@@ -87,7 +91,10 @@ type DeviceMethods = Pick<ServiceImpl<typeof ServerService>,
  * builds the QR payload. `dispose` ends open pairing windows.
  */
 export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceMethods; dispose(): void } {
-    const runtime = createDevTunnelRuntime({ profile: deps.profile, dataDir: deps.dataDir, getPort: deps.getPort });
+    const runtime = createDevTunnelRuntime({
+        profile: deps.profile, profileFile: deps.profileFile, pairingAdapters: deps.pairingAdapters,
+        dataDir: deps.dataDir, getPort: deps.getPort,
+    });
     const mintTunnelAccess = deps.mintTunnelAccess ?? (() => rpc(() => runtime.mintTunnelAccess(deps.tunnelPhonePort)));
     // Loaded now, so one-time SSH keys a crashed run left behind go at startup; a server
     // whose SDK addon can't pair still starts, and pairing calls report the load error.
