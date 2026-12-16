@@ -6,8 +6,9 @@
  * - The provider comes only from the `origin` remote URL.
  * - PRs are created through the provider REST APIs (no `gh` / `az` CLI), with
  *   the connected account the accounts resolver picks for the remote.
- * - **commits mode** cherry-picks the given commits onto a fresh branch in a
- *   temporary linked worktree, so the caller's worktree may be dirty and its
+ * - **commits mode** cherry-picks the given commits onto a fresh branch, in
+ *   memory with `git merge-tree` on Git 2.40+, else in a temporary linked
+ *   worktree, so the caller's worktree may be dirty and its
  *   branch/HEAD never changes. Any cherry-pick or rebase conflict aborts the
  *   whole run: the worktree is removed, the branch deleted, and the error names
  *   the conflicting commit.
@@ -357,6 +358,29 @@ class PullRequestRun {
         let branch = baseName;
         for (let i = 2; await this.branchExists(repoRoot, branch); i++) {
             branch = `${baseName}-${i}`;
+        }
+
+        // Git 2.40+ replays the commits in the object database: no checkout of the
+        // whole repo (slow on large repos) and nothing to clean up on a conflict.
+        const picked = await this.git(() => this.gitOps.pickCommitsInMemory(repoRoot, base, commits));
+        if (picked.kind === 'conflict') {
+            throw new CreatePullRequestError(
+                'conflict',
+                `Cherry-picking ${picked.sha} onto ${REMOTE}/${base} conflicted. The run was aborted and cleaned up; `
+                + 'fix or rebase the source commits yourself, then try again.',
+                picked.sha,
+            );
+        }
+        if (picked.kind === 'picked') {
+            await this.git(() => this.gitOps.createBranch(repoRoot, branch, picked.tip));
+            let kept = false;
+            try {
+                await this.push(target, repoRoot, branch);
+                kept = true;
+                return await this.openPullRequest(target, branch);
+            } finally {
+                if (!kept) await this.gitOk(() => this.gitOps.deleteBranch(repoRoot, branch));
+            }
         }
 
         const worktree = await this.git(() => this.gitOps.addWorktree(repoRoot, branch, path.join(tempParent, 'worktree'), base));

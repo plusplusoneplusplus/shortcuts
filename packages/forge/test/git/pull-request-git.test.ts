@@ -186,3 +186,33 @@ it('fails a push when the credential provider fails, instead of using other cred
     }
     expect(run).not.toHaveBeenCalled();
 });
+
+describe('pickCommitsInMemory', () => {
+    it.each(['git version 2.39.5 (Apple Git-154)', 'git version 1.9.0', 'unreadable'])('falls back to a worktree on %s', async version => {
+        const run = vi.fn().mockResolvedValue(version);
+        expect(await createPullRequestGit(run).pickCommitsInMemory(repo, 'main', ['a'])).toEqual({ kind: 'unsupported' });
+        expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back to a worktree for a merge commit', async () => {
+        const run = vi.fn(async (_root: string, args: string[]) => {
+            if (args[0] === 'version') return 'git version 2.43.0';
+            if (args[0] === 'rev-parse') return 'tip';
+            return 'm p1 p2';
+        });
+        expect(await createPullRequestGit(run).pickCommitsInMemory(repo, 'main', ['m'])).toEqual({ kind: 'unsupported' });
+    });
+
+    it('reports a conflict when merge-tree fails with nothing on stderr, and rethrows real errors', async () => {
+        const runWith = (error: Error) => vi.fn(async (_root: string, args: string[]) => {
+            if (args[0] === 'version') return 'git version 2.45.1';
+            if (args[0] === 'rev-parse') return 'tip';
+            if (args[0] === 'rev-list') return 'a parent';
+            throw error;
+        });
+        expect(await createPullRequestGit(runWith(new Error('git merge-tree failed: '))).pickCommitsInMemory(repo, 'main', ['a']))
+            .toEqual({ kind: 'conflict', sha: 'a' });
+        await expect(createPullRequestGit(runWith(new Error('git merge-tree failed: fatal: bad object'))).pickCommitsInMemory(repo, 'main', ['a']))
+            .rejects.toThrow('bad object');
+    });
+});
