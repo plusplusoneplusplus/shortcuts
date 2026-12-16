@@ -17,6 +17,7 @@ import { toJson } from '@bufbuild/protobuf';
 import { ListExtensionsResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { quotaList, snapshot } from '../../helpers/provider-quota';
 import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
+import { rpcRequestBody } from '../../helpers/rpc-fetch';
 import React, { useEffect, type ReactNode, createRef } from 'react';
 import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
 import { QueueProvider, useQueue } from '../../../src/react/contexts/QueueContext';
@@ -1546,6 +1547,18 @@ describe('ChatDetail', () => {
             setupStandardFetch();
             render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
             expect(screen.getByTestId('activity-chat-detail')).toBeTruthy();
+        });
+
+        it('asks for its workspace settings once, and not while its workspace is closed', async () => {
+            const listCalls = () => fetchMock.mock.calls.filter((c: any) => String(c[0]).includes('ExtensionService/ListExtensions')
+                && rpcRequestBody(c[1]).repoId === 'sandbox-1');
+            setupStandardFetch();
+            const view = render(<Wrap><ChatDetail taskId="task-1" workspaceId="sandbox-1" workspaceClosed /></Wrap>);
+            await screen.findByTestId('activity-chat-detail');
+            await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+            expect(listCalls()).toHaveLength(0);
+            view.rerender(<Wrap><ChatDetail taskId="task-1" workspaceId="sandbox-1" /></Wrap>);
+            await waitFor(() => expect(listCalls()).toHaveLength(1));
         });
 
         it('renders conversation area', async () => {

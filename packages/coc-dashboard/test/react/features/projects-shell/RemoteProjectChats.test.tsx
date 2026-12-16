@@ -36,11 +36,11 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
     const { useContext } = await import('react');
     const { WorkspaceOwnerContext } = await import('../../../../src/react/repos/workspaceOwnerContext');
     return {
-        ChatDetail: (props: { taskId: string; workspaceId: string; sourceBaseUrl?: string; sourceSelectionId?: string; onOpenProcess?: (id: string) => void }) => {
+        ChatDetail: (props: { taskId: string; workspaceId: string; sourceBaseUrl?: string; sourceSelectionId?: string; onOpenProcess?: (id: string) => void; workspaceClosed?: boolean }) => {
             // The owner context is what routes the chat's file previews and explorer reads.
             const owner = useContext(WorkspaceOwnerContext);
             return (
-                <div data-testid="chat-detail" data-task={props.taskId} data-ws={props.workspaceId} data-base={props.sourceBaseUrl} data-sel={props.sourceSelectionId}
+                <div data-testid="chat-detail" data-task={props.taskId} data-ws={props.workspaceId} data-closed={String(!!props.workspaceClosed)} data-base={props.sourceBaseUrl} data-sel={props.sourceSelectionId}
                     data-owner-ws={owner?.workspaceId} data-owner-base={owner?.baseUrl} data-owner-sel={owner?.selectionId}>
                     <button onClick={() => props.onOpenProcess?.('queue_restart')}>Open restarted chat</button>
                 </div>
@@ -432,6 +432,12 @@ describe('RemoteChatPane', () => {
         render(<RemoteChatPane project={project} linkId="rc1" />);
         fireEvent.click(await screen.findByTestId('projects-sandbox-restore'));
         await waitFor(() => expect(sandboxRpc.updateSandbox).toHaveBeenCalledWith({ sandbox: { id: 'sb1', state: SandboxState.READY }, updateMask: { paths: ['state'] } }, REMOTE));
+    });
+
+    it.each([[SandboxState.PARKED, 'true'], [SandboxState.READY, 'false']])('tells the chat whether its workspace is closed (sandbox state %s)', async (sandboxState, closed) => {
+        listed(chat({ sandboxState }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        expect((await screen.findByTestId('chat-detail')).getAttribute('data-closed')).toBe(closed);
     });
 
     it('hides sandbox actions until the chat runs', async () => {
