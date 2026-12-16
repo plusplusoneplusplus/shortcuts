@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 export function usePortalContainer(active: boolean): HTMLElement | null {
     const containerRef = useRef<HTMLElement | null>(null);
@@ -7,7 +7,8 @@ export function usePortalContainer(active: boolean): HTMLElement | null {
         containerRef.current = document.createElement('div');
     }
 
-    useEffect(() => {
+    // Before children's effects, so a child can focus itself on mount.
+    useLayoutEffect(() => {
         if (!active || typeof document === 'undefined') return;
         const container = containerRef.current;
         if (!container) return;
