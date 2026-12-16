@@ -770,7 +770,7 @@ describe('remote project chats', () => {
         let reporting: RemoteProjectChats;
         const ORCHESTRATOR = 'queue_orchestrator';
 
-        function createReporting() {
+        function createReporting(fetchImpl: typeof fetch = remoteFetch) {
             return new RemoteProjectChats({
                 dataDir: localData,
                 store: localStore,
@@ -779,7 +779,7 @@ describe('remote project chats', () => {
                 directory: { startRemoteChat },
                 serverIdentity: 'local-identity',
                 reportRun,
-                fetchImpl: remoteFetch,
+                fetchImpl,
             });
         }
 
@@ -872,6 +872,68 @@ describe('remote project chats', () => {
             expect([...endReportPass.mock.calls[0][0]]).toEqual([]);
             await reporting.report();
             expect(reportRun).toHaveBeenCalledTimes(1);
+        });
+
+        it('reports the initial empty result, then durably suppresses an empty follow-up with no new PR', async () => {
+            const { created, sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, '', '2026-12-14T01:00:00.000Z');
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ initial: true, outcome: 'completed', summary: '' });
+
+            await finishRun(sandbox.workspaceId, '', '2026-12-14T02:00:00.000Z');
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({
+                state: 'suppressed', reportedAt: expect.any(String),
+            });
+
+            reporting = createReporting();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+        });
+
+        it('reports an empty follow-up when it adds a new pull request', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'First result', '2026-12-14T01:00:00.000Z');
+            await reporting.report();
+
+            const list = host.list.bind(host);
+            vi.spyOn(host, 'list').mockImplementation(async origin => (await list(origin)).map(item => item.id === sandbox.id
+                ? { ...item, repos: item.repos.map((repo, index) => index === 0
+                    ? { ...repo, pullRequest: { url: 'https://github.com/acme/app/pull/12', state: 'open' } }
+                    : repo) }
+                : item));
+            await finishRun(sandbox.workspaceId, '', '2026-12-14T02:00:00.000Z');
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(2);
+            expect(reportRun.mock.calls[1][0]).toMatchObject({
+                initial: false, outcome: 'completed', summary: '',
+                link: { pullRequests: [{ url: 'https://github.com/acme/app/pull/12' }] },
+            });
+        });
+
+        it('treats a terminal read with no assistant response as incomplete, not an empty reply', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Initial result', '2026-12-14T01:00:00.000Z');
+            await reporting.report();
+
+            await finishRun(sandbox.workspaceId, '', '2026-12-14T02:00:00.000Z');
+            const process = hostStore.processes.get('queue_task-1')!;
+            hostStore.processes.set('queue_task-1', {
+                ...process,
+                conversationTurns: process.conversationTurns?.filter(turn => turn.role !== 'assistant'),
+            } as any);
+
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(2);
+            expect(reportRun.mock.calls[1][0]).toMatchObject({
+                initial: false, outcome: 'completed', summary: '',
+                reason: expect.stringContaining('Could not verify the final reply'),
+            });
         });
 
         it('names the reporting thread for follow-ups from its parent chat only', async () => {
@@ -999,6 +1061,32 @@ describe('remote project chats', () => {
             await reporting.report();
             expect(reportRun).toHaveBeenCalledTimes(1);
             expect(reportRun.mock.calls[0][0]).toMatchObject({ summary: 'Next run done', key: 'run:completed:2026-12-14T02:00:00.000Z' });
+        });
+
+        it('rejects a remote result if the listed run changes while messages are being read', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Old result', '2026-12-14T01:00:00.000Z');
+            let changed = false;
+            const racingFetch: typeof fetch = async (input, init) => {
+                const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+                const response = await remoteFetch(input, init);
+                if (!changed && url.pathname.endsWith('/rpc/coc.v1.ChatService/ListMessages')) {
+                    changed = true;
+                    await finishRun(sandbox.workspaceId, 'Next run result', '2026-12-14T02:00:00.000Z');
+                }
+                return response;
+            };
+            reporting = createReporting(racingFetch);
+
+            await reporting.report();
+            expect(changed).toBe(true);
+            expect(reportRun).not.toHaveBeenCalled();
+
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({
+                key: 'run:completed:2026-12-14T02:00:00.000Z', summary: 'Next run result',
+            });
         });
 
         it.each(['precision mismatch', 'read failure'])('falls back once after three reads across a restart: %s', async failure => {

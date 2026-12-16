@@ -450,6 +450,7 @@ enum SandboxThreadReportState {
   SANDBOX_THREAD_REPORT_STATE_REPORTED = 2;
   SANDBOX_THREAD_REPORT_STATE_FAILED = 3;
   SANDBOX_THREAD_REPORT_STATE_STOPPED = 4;
+  SANDBOX_THREAD_REPORT_STATE_SUPPRESSED = 5;
 }
 
 // A project thread running in a sandbox, here or on a remote server.

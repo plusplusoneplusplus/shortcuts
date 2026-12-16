@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
-import { RunLocationKind, SandboxChatSchema, SandboxSchema, SandboxState, SandboxThreadSchema, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
+import { RunLocationKind, SandboxChatSchema, SandboxSchema, SandboxState, SandboxThreadReportState, SandboxThreadSchema, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
 import { sandboxChatJson, sandboxChatMessage, sandboxJson, sandboxMessage, sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 
 describe('sandbox thread messages', () => {
@@ -15,6 +15,12 @@ describe('sandbox thread messages', () => {
     };
     const roundTrip = (json: Parameters<typeof sandboxThreadMessage>[0]) =>
         sandboxThreadJson(fromBinary(SandboxThreadSchema, toBinary(SandboxThreadSchema, sandboxThreadMessage(json))));
+
+    it('preserves a suppressed report state across connected servers', () => {
+        const reported = { ...thread, report: { state: 'suppressed' as const, reportedAt: '2026-12-14T00:00:00.000Z' } };
+        expect(sandboxThreadMessage(reported).report?.state).toBe(SandboxThreadReportState.SUPPRESSED);
+        expect(roundTrip(reported).report).toEqual(reported.report);
+    });
 
     it('keeps a deleted sandbox\'s status and resolve time, apart from a closed one and from no live status', () => {
         expect(sandboxThreadMessage({ ...thread, sandboxStatus: 'removed' }).sandboxState).toBe(SandboxState.REMOVED);

@@ -908,6 +908,12 @@ per failed run, using the existing durable notice receipt; the link's report key
 reposting after a restart. Notices use a full GMT date/time, not the host's local clock.
 They never start a parent turn or consume the real result after the retry, and the waiting
 thread still counts as running for batching. Connected hosts use the same listing/report path.
+Remote result reads verify the same terminal run after reading its messages; a missing assistant
+response stays retryable and differs from an empty final answer. A later completed result with no
+final text, new pull request or setup failure is durably marked `suppressed` without waking the
+parent. Initial results, failures, waits and pull-request deltas remain reportable. For delivered
+follow-ups, the parent uses its normal model turn to decide whether new information merits a
+visible reply.
 
 The executor's per-turn `sendToConversationRuntimeFor` resolves the origin through
 `AskUserQuestionRelayHub.locateOrigin`; the tool calls `track`. The ledger lives at

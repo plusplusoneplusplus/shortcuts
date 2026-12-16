@@ -493,12 +493,13 @@ export type RemoteProjectChatState = 'preparing' | 'started' | 'failed' | 'uncer
 /**
  * Reporting a thread's finished runs back to the chat that started it:
  * `watching` until its next run finishes, `reported` once that result reached
- * the chat, `failed` when it could not (with `reason`), `stopped` once the
- * thread is gone or resolved.
+ * the chat, `suppressed` when a routine empty follow-up had no user-facing
+ * update, `failed` when reporting could not complete (with `reason`), and
+ * `stopped` once the thread is gone or resolved.
  */
 export interface RemoteProjectChatReport {
-    state: 'watching' | 'reported' | 'failed' | 'stopped';
-    /** When the last result reached the chat. */
+    state: 'watching' | 'reported' | 'suppressed' | 'failed' | 'stopped';
+    /** When the last result was handled. */
     reportedAt?: string;
     reason?: string;
 }
