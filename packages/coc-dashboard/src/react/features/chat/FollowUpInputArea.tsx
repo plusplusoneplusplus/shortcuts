@@ -123,12 +123,6 @@ export interface FollowUpInputAreaProps {
     getAttachedContext?: () => AttachedContextItem[];
     onRemoveAttachedContext?: (id: string) => void;
     onAttachSessionContext?: (payload: SessionContextAttachmentDragPayload) => void;
-    /**
-     * PR context chips docked inside the composer card, above the textarea
-     * (design 01·B). Rendered only in the stacked layout. Pass a connected
-     * `<ChatComposerPrChips />`; it self-hides when no PR is associated.
-     */
-    prComposerChips?: React.ReactNode;
     workspaceId?: string;
     /** Concrete panel owner for editor attachments; payload validation uses workspaceId. */
     attachmentDestinationId?: string;
@@ -261,7 +255,6 @@ export function FollowUpInputArea({
     getAttachedContext,
     onRemoveAttachedContext,
     onAttachSessionContext,
-    prComposerChips,
     workspaceId,
     attachmentDestinationId,
     currentProcessId,
@@ -1022,7 +1015,6 @@ export function FollowUpInputArea({
                                 Drop to copy context
                             </div>
                         )}
-                        {prComposerChips}
                         {browserModeVisible && <div className="px-2 pt-1">
                             <BrowserModePill active onRemove={() => { void clearBrowserMode().catch(() => {}); }} />
                         </div>}
