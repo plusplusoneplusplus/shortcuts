@@ -880,6 +880,7 @@ describe('feature toggle settings-tab placement', () => {
         'features.chatProviderSwitching': 'chat',
         'features.chatPad': 'chat',
         'features.chatStyleSelector': 'chat',
+        'chat.orchestratorThreadAutoCompactTokens': 'chat',
         'chat.usageLimitAutoRetry': 'chat',
         'chat.restartAutoResume': 'chat',
         'chat.resolvedThreadArchive.enabled': 'chat',
