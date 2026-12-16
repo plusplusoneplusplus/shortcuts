@@ -155,7 +155,7 @@
   },
   "dependencies": {
     "@plusplusoneplusplus/coc-core": "^0.1.0",
-    "tldts": "^7.4.19"
+    "tldts": "^7.6.8"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
