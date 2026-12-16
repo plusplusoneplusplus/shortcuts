@@ -164,6 +164,18 @@ describe('remote project chats', () => {
         }
     });
 
+    it.each(['url', 'devtunnel'] as const)('carries uploaded images to the first message on a %s host', async kind => {
+        remoteKind = kind;
+        const attachments = [{ name: 'screen.png', mimeType: 'image/png', size: 3, dataUrl: 'data:image/png;base64,AQID' }];
+        const link = await chats.start(groupId, { content: 'Fix this screen', attachments });
+        await settle(link.sandboxId);
+        if (kind === 'url') {
+            expect(startRemoteChat.mock.calls[0][0].body.payload.attachments).toEqual(attachments);
+        } else {
+            expect(remoteStartChat).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ attachments }));
+        }
+    });
+
     it('stores runOn in group.json and clears it with null', async () => {
         expect(readRepoGroup(localData, groupId)?.runOn).toEqual({ serverId: 'devbox' });
         await updateRepoGroup(localData, localStore, groupId, { name: 'Shop 2' });

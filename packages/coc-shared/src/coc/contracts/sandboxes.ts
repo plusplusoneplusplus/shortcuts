@@ -573,6 +573,8 @@ export interface RemoteProjectChat {
 export interface StartRemoteProjectChatRequest {
     autoCompact?: AutoCompactSettingsRequest;
     content: string;
+    /** Uploaded files carried to the first message on its execution host. */
+    attachments?: { name: string; mimeType: string; size: number; dataUrl: string }[];
     mode?: 'ask' | 'autopilot';
     provider?: string;
     model?: string;

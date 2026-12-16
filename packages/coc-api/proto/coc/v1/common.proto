@@ -22,3 +22,16 @@ message TextRange {
   int32 start = 1;
   int32 length = 2;
 }
+
+// A file sent with a user message: images go to the model as images, text
+// files as text, others as files. At most 10 per message, 10 MB each.
+message Attachment {
+  string name = 1;
+  string mime_type = 2;
+  int64 size_bytes = 3;
+  // The bytes, on send. On read, set for images only, unless the read asked
+  // for omit_attachment_data.
+  bytes data = 4;
+  // On read: the attachment's id within its message, for GetAttachment.
+  string id = 5;
+}

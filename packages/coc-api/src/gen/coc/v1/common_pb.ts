@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/common.proto.
  */
 export const file_coc_v1_common: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvY29tbW9uLnByb3RvEgZjb2MudjEiYQoLTW9kZWxDaG9pY2USEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEgwKBGF1dG8YBCABKAgSEwoLZWZmb3J0X3RpZXIYBSABKAkiKgoJVGV4dFJhbmdlEg0KBXN0YXJ0GAEgASgFEg4KBmxlbmd0aBgCIAEoBWIGcHJvdG8z");
+  fileDesc("ChNjb2MvdjEvY29tbW9uLnByb3RvEgZjb2MudjEiYQoLTW9kZWxDaG9pY2USEAoIcHJvdmlkZXIYASABKAkSDQoFbW9kZWwYAiABKAkSDgoGZWZmb3J0GAMgASgJEgwKBGF1dG8YBCABKAgSEwoLZWZmb3J0X3RpZXIYBSABKAkiKgoJVGV4dFJhbmdlEg0KBXN0YXJ0GAEgASgFEg4KBmxlbmd0aBgCIAEoBSJbCgpBdHRhY2htZW50EgwKBG5hbWUYASABKAkSEQoJbWltZV90eXBlGAIgASgJEhIKCnNpemVfYnl0ZXMYAyABKAMSDAoEZGF0YRgEIAEoDBIKCgJpZBgFIAEoCWIGcHJvdG8z");
 
 /**
  * A provider, model and effort choice, as the composer's model picker makes it.
@@ -85,4 +85,49 @@ export type TextRange = Message<"coc.v1.TextRange"> & {
  */
 export const TextRangeSchema: GenMessage<TextRange> = /*@__PURE__*/
   messageDesc(file_coc_v1_common, 1);
+
+/**
+ * A file sent with a user message: images go to the model as images, text
+ * files as text, others as files. At most 10 per message, 10 MB each.
+ *
+ * @generated from message coc.v1.Attachment
+ */
+export type Attachment = Message<"coc.v1.Attachment"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string mime_type = 2;
+   */
+  mimeType: string;
+
+  /**
+   * @generated from field: int64 size_bytes = 3;
+   */
+  sizeBytes: bigint;
+
+  /**
+   * The bytes, on send. On read, set for images only, unless the read asked
+   * for omit_attachment_data.
+   *
+   * @generated from field: bytes data = 4;
+   */
+  data: Uint8Array;
+
+  /**
+   * On read: the attachment's id within its message, for GetAttachment.
+   *
+   * @generated from field: string id = 5;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.Attachment.
+ * Use `create(AttachmentSchema)` to create a new message.
+ */
+export const AttachmentSchema: GenMessage<Attachment> = /*@__PURE__*/
+  messageDesc(file_coc_v1_common, 2);
 
