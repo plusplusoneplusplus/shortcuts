@@ -272,5 +272,57 @@ describe('ArtifactsView', () => {
             expect(screen.getByTestId('canvas-panel-stub').textContent).toBe('sandbox-run/a-run');
             expect(screen.getByTestId('projects-artifacts-open-chat').getAttribute('href')).toBe('#repos/group-a/remote-chats/run');
         });
+
+        describe('pictures saved by one thread', () => {
+            const pic = (id: string, iso: string) => ({ id, title: `Dialog ${id}`, kind: 'image', updatedAt: at(iso) });
+            const load = (artifacts: unknown[], others: unknown[] = []) => {
+                sandboxThreads.mockImplementation(async id => id === 'group-a'
+                    ? [thread('run', { title: 'Restyle the dialog', artifacts }), thread('other', { title: 'Other', artifacts: others })] : []);
+                location.hash = '#artifacts';
+                return render(<ArtifactsView sources={sources()} />);
+            };
+
+            it('become one card: newest picture, thread title, count; a lone picture and a document keep their own', async () => {
+                load([pic('p1', '2026-01-03T00:00:00Z'), pic('p2', '2026-01-04T00:00:00Z'), pic('p3', '2026-01-05T00:00:00Z'), saved('doc', '2026-01-06T00:00:00Z')],
+                    [pic('solo', '2026-01-07T00:00:00Z')]);
+                // The project's own artifact, the group, the lone picture and the document.
+                await waitFor(() => expect(screen.getAllByTestId('projects-artifacts-card')).toHaveLength(4 + 1));
+                const cards = screen.getAllByTestId('projects-artifacts-card').map(c => c.textContent);
+                expect(cards.filter(c => c!.includes('3 images'))).toHaveLength(1);
+                expect(cards.find(c => c!.includes('3 images'))).toContain('Restyle the dialog');
+                expect(cards.some(c => c!.includes('Dialog solo'))).toBe(true);
+                expect(cards.some(c => c!.includes('Doc doc'))).toBe(true);
+                fireEvent.click(screen.getAllByTestId('projects-artifacts-card').find(c => c.textContent!.includes('3 images'))!);
+                expect(location.hash).toBe('#artifacts/sandbox-run/p3');
+            });
+
+            it('opens with next and previous over all of them, newest first', async () => {
+                const { rerender } = load([pic('p1', '2026-01-03T00:00:00Z'), pic('p2', '2026-01-04T00:00:00Z'), pic('p3', '2026-01-05T00:00:00Z')]);
+                await waitFor(() => expect(screen.getAllByTestId('projects-artifacts-card').length).toBeGreaterThan(0));
+                rerender(<ArtifactsView sources={sources()} open={{ selectionId: 'sandbox-run', artifactId: 'p3' }} />);
+                expect(screen.getByTestId('projects-artifacts-siblings').textContent).toContain('1 / 3');
+                expect((screen.getByTestId('projects-artifacts-prev') as HTMLButtonElement).disabled).toBe(true);
+                fireEvent.click(screen.getByTestId('projects-artifacts-next'));
+                expect(location.hash).toBe('#artifacts/sandbox-run/p2');
+            });
+
+            it('show only the matching pictures after a search, and a single match as a plain card', async () => {
+                load([pic('p1', '2026-01-03T00:00:00Z'), pic('p2', '2026-01-04T00:00:00Z'), pic('p3', '2026-01-05T00:00:00Z')]);
+                await waitFor(() => expect(screen.getAllByTestId('projects-artifacts-card').length).toBeGreaterThan(0));
+                fireEvent.change(screen.getByTestId('projects-artifacts-search'), { target: { value: 'dialog p' } });
+                expect(screen.getAllByTestId('projects-artifacts-card').map(c => c.textContent).join()).toContain('3 images');
+                fireEvent.change(screen.getByTestId('projects-artifacts-search'), { target: { value: 'dialog p1' } });
+                expect(screen.getAllByTestId('projects-artifacts-card')).toHaveLength(1);
+                expect(screen.getByTestId('projects-artifacts-card').textContent).not.toContain('images');
+            });
+
+            it('group in the Images filter too', async () => {
+                load([pic('p1', '2026-01-03T00:00:00Z'), pic('p2', '2026-01-04T00:00:00Z')], [saved('doc', '2026-01-06T00:00:00Z')]);
+                await waitFor(() => expect(screen.getAllByTestId('projects-artifacts-card').length).toBeGreaterThan(0));
+                fireEvent.click(screen.getByTestId('projects-artifacts-type-images'));
+                expect(screen.getAllByTestId('projects-artifacts-card')).toHaveLength(1);
+                expect(screen.getByTestId('projects-artifacts-card').textContent).toContain('2 images');
+            });
+        });
     });
 });

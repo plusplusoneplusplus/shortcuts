@@ -10,7 +10,7 @@
 
 import { ArtifactThumbnail } from './ArtifactThumbnail';
 import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import { ThreadStageDot } from './ThreadStateDot';
 import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type ThreadHostState } from './threadConnection';
@@ -564,22 +564,65 @@ function ThreadArtifactsCard({ artifacts, onOpen }: { artifacts: ThreadArtifact[
 }
 
 /**
- * An opened thread's outputs bar: one pill per artifact, or nothing. Its pull
- * requests stay on its row in the list; the opened header leaves them out.
+ * An opened thread's outputs bar: one pill per artifact on a single line, or
+ * nothing. What does not fit folds into a "+N" button that lists them all. Its
+ * pull requests stay on its row in the list; the opened header leaves them out.
  */
 export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (artifact: ThreadArtifact) => void }) {
     const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];
+    const barRef = useRef<HTMLDivElement>(null);
+    // null = measuring: every pill is drawn once so its width can be read.
+    const [fit, setFit] = useState<number | null>(null);
+    const measuredWidth = useRef(0);
+    const ids = artifacts.map(a => a.id + a.title).join('\n');
+    useLayoutEffect(() => { setFit(null); }, [ids]);
+    useLayoutEffect(() => {
+        const bar = barRef.current;
+        if (fit !== null || !bar) return;
+        const widths = Array.from(bar.children, c => (c as HTMLElement).offsetWidth);
+        const avail = bar.clientWidth;
+        measuredWidth.current = avail;
+        const total = widths.reduce((sum, w) => sum + w + OUTPUT_GAP, -OUTPUT_GAP);
+        let used = OUTPUT_MORE_WIDTH;
+        let count = 0;
+        if (avail > 0 && total > avail) {
+            while (count < widths.length && used + widths[count] + OUTPUT_GAP <= avail) used += widths[count++] + OUTPUT_GAP;
+        } else count = widths.length;
+        setFit(count);
+    }, [fit]);
+    useEffect(() => {
+        const bar = barRef.current;
+        if (!bar || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => { if (bar.clientWidth !== measuredWidth.current) setFit(null); });
+        observer.observe(bar);
+        return () => observer.disconnect();
+    });
     if (artifacts.length === 0) return null;
+    const shown = fit === null ? artifacts : artifacts.slice(0, fit);
+    const rest = artifacts.length - shown.length;
     return (
-        <div role="list" aria-label="Outputs" data-testid="projects-thread-outputs-bar" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-0.5">
-            {artifacts.map(a => (
-                <span role="listitem" key={a.id} className="min-w-0">
+        <div ref={barRef} role="list" aria-label="Outputs" data-testid="projects-thread-outputs-bar" className="flex min-w-0 flex-nowrap items-center gap-x-3 overflow-hidden py-0.5">
+            {shown.map(a => (
+                <span role="listitem" key={a.id} className="min-w-0 shrink-0">
                     <button type="button" onClick={() => onOpenArtifact!(a)} data-testid="projects-thread-outputs-artifact" title={a.title || 'Untitled'}
                         className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[11.5px] text-[#1e1e1e] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#e0e0e0] dark:hover:bg-[#2a2d2e]">
                         {artifactIcon(a.kind)}<span className="truncate">{a.title || 'Untitled'}</span>
                     </button>
                 </span>
             ))}
+            {rest > 0 && (
+                <HoverCard openOnClick testId="projects-thread-outputs-trigger" className="inline-flex shrink-0"
+                    card={close => <ThreadArtifactsCard artifacts={artifacts} onOpen={artifact => { close(); onOpenArtifact!(artifact); }} />}>
+                    <button type="button" aria-haspopup="true" aria-label={`${artifacts.length} artifacts`} data-testid="projects-thread-outputs-more"
+                        className="inline-flex items-center rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[11.5px] text-[#616161] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
+                        +{rest}
+                    </button>
+                </HoverCard>
+            )}
         </div>
     );
 }
+
+// gap-x-3, and room kept for the "+N" button.
+const OUTPUT_GAP = 12;
+const OUTPUT_MORE_WIDTH = 52;

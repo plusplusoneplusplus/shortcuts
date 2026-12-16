@@ -200,6 +200,16 @@ export const CONFIG_SPEC = {
     groupSingleLineMessages: bool({ default: true, runtime: 'live' }),
     /** Chat settings */
     chat: {
+        orchestratorThreadAutoCompactTokens: setting({
+            value: { kind: 'number', integer: true, min: 1, max: Number.MAX_SAFE_INTEGER },
+            default: 500_000, runtime: 'live',
+            ui: {
+                tab: 'chat', group: 'aiModes', order: 51,
+                label: 'Orchestrator thread auto-compaction threshold (tokens)',
+                hint: 'New threads started by an orchestrator enable auto-compaction at this token count. Providers may compact earlier to fit their context limits. Each thread can change or disable its own setting.',
+                control: { type: 'number', min: 1 }, testId: 'input-orchestrator-thread-auto-compact-tokens',
+            },
+        }),
         followUpSuggestions: {
             enabled: bool({ default: true, runtime: 'live' }),
             count: setting({

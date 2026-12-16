@@ -1787,13 +1787,17 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         return grouped;
     }, [assistantRender, toolCompactness, groupSingleLineMessages]);
     const visibleHtmlByToolId = useMemo(() => {
-        const byToolId = new Map<string, readonly string[]>();
+        const byToolId = new Map<string, { all: readonly string[]; closing: readonly string[] }>();
         const visibleHtml: string[] = [];
+        let closing: string[] = [];
         for (const chunk of displayChunks) {
-            if (chunk.kind === 'content' && !chunk.parentToolId && chunk.html) visibleHtml.push(chunk.html);
-            else if (chunk.kind === 'tool' && chunk.toolId
-                && assistantRender?.toolById.get(chunk.toolId)?.toolName === 'task_complete') {
-                byToolId.set(chunk.toolId, [...visibleHtml]);
+            if (chunk.kind === 'content' && !chunk.parentToolId && chunk.html) {
+                visibleHtml.push(chunk.html);
+                closing.push(chunk.html);
+            } else if (chunk.kind === 'tool' && chunk.toolId) {
+                const name = assistantRender?.toolById.get(chunk.toolId)?.toolName;
+                if (name === 'task_complete') byToolId.set(chunk.toolId, { all: [...visibleHtml], closing: [...closing] });
+                else if (name !== 'report_intent') closing = [];
             }
         }
         return byToolId;
@@ -1867,7 +1871,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         const taskCompleteSummary = getInlineTaskCompleteSummary(toolCall);
         if (taskCompleteSummary) {
             return <TaskCompleteMessage key={toolId} summary={taskCompleteSummary}
-                visibleHtml={depth === 0 ? visibleHtmlByToolId.get(toolId) : undefined} />;
+                visibleHtml={depth === 0 ? visibleHtmlByToolId.get(toolId)?.all : undefined}
+                closingHtml={depth === 0 ? visibleHtmlByToolId.get(toolId)?.closing : undefined} />;
         }
 
         const childChunks = assistantRender!.chunksByParent.get(toolId) ?? [];

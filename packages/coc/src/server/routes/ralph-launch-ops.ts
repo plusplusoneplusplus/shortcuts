@@ -25,6 +25,7 @@ export function createRalphLaunchOps(ctx: RalphLaunchRouteContext) {
             }
             const result = await launchRalphSession({
                 goalSpec: body.goalSpec,
+                autoCompact: body.autoCompact,
                 entryPoint: body.entryPoint,
                 requestId: body.requestId,
                 spawnedFromProcessId: body.requestId ? optionalString(body.spawnedFromProcessId) : undefined,

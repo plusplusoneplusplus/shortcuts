@@ -79,6 +79,13 @@ describe('AdoPullRequestsAdapter review writes', () => {
         expect(svc.setReviewerVote).not.toHaveBeenCalled();
     });
 
+    it('request-changes without a body only casts the wait-for-author vote', async () => {
+        const svc = makeService();
+        await adapter(svc).submitReview('repo', 42, { event: 'request-changes', body: '' });
+        expect(svc.setReviewerVote).toHaveBeenCalledWith('repo', 42, 'me', -5, 'proj');
+        expect(svc.createThread).not.toHaveBeenCalled();
+    });
+
     it('submitReview fails before posting when the voter is unknown', async () => {
         const svc = makeService();
         await expect(adapter(svc, async () => undefined).submitReview('repo', 42, { event: 'approve', comments: [{ filePath: 'a', endLine: 1, body: 'x' }] }))

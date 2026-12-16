@@ -35,6 +35,8 @@
  * before enqueueing. Auto defers compatibility until the target selects a provider.
  */
 
+import { DEFAULT_CONFIG } from '../../config';
+import type { AutoCompactSettingsRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { isOrchestratorProcess } from '../executors/orchestrator-profile';
 import { isOrchestratorMetadata, relayChatTitle, resolveRelaySender } from '../processes/relay-sender';
 import type { ProjectThreadsCapability } from './project-threads-tool';
@@ -185,6 +187,7 @@ export type ValidateSendToConversationProviderFn = (provider: ChatProvider) => P
 export type GetSendToConversationEffortTiersFn = (provider: ChatProvider) => StoredEffortTiersMap | undefined;
 
 export interface SendToConversationRuntimeOptions {
+    getOrchestratorThreadAutoCompactTokens?: () => number;
     getRemoteResultsEnabled?: () => boolean;
     /** Installation identity supplied by server composition, never a transport alias. */
     serverIdentity?: string;
@@ -676,17 +679,21 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             }
 
             // --- create mode: start a brand-new conversation ------------------
-            if (args.repos !== undefined || args.server !== undefined) {
-                return startSandboxThread(args, content, { callerWorkspaceId, parentProcessId, runtime, provider, model, effortTier, imageIds });
-            }
             const fromOrchestrator = !!callerWorkspaceId && !!parentProcessId
-                && args.mode !== 'ralph' && !!(runtime?.projectThreads || runtime?.projectThreadModel) && await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId);
+                && await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId);
+            const autoCompact = fromOrchestrator ? {
+                enabled: true,
+                thresholdTokens: runtime?.getOrchestratorThreadAutoCompactTokens?.() ?? DEFAULT_CONFIG.chat.orchestratorThreadAutoCompactTokens,
+            } : undefined;
+            if (args.repos !== undefined || args.server !== undefined) {
+                return startSandboxThread(args, content, { callerWorkspaceId, parentProcessId, runtime, provider, model, effortTier, imageIds, autoCompact });
+            }
             // A local repo the orchestrator names still follows the project's "Run chats on"
             // (projectThreads.start runs it in place when it is not a project repo);
             // a remote or unknown target runs in place.
             const mainWorkspaceId = fromOrchestrator && args.workspaceId
                 ? await resolveLocalWorkspaceId(store, directory, args.workspaceId) : undefined;
-            const orchestratorThread = fromOrchestrator && (!args.workspaceId || !!mainWorkspaceId);
+            const orchestratorThread = fromOrchestrator && args.mode !== 'ralph' && !!(runtime?.projectThreads || runtime?.projectThreadModel) && (!args.workspaceId || !!mainWorkspaceId);
             // A thread the orchestrator starts without naming a provider, model or
             // tier uses the project's default thread model (project settings).
             const projectModel = orchestratorThread && provider === undefined && !model && effortTier === undefined
@@ -703,6 +710,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                         projectId: callerWorkspaceId!,
                         parentProcessId: parentProcessId!,
                         content,
+                        ...(autoCompact ? { autoCompact } : {}),
                         mode: args.mode === 'ask' ? 'ask' : 'autopilot',
                         ...(typeof threadProvider === 'string' && threadProvider !== 'auto' ? { provider: threadProvider } : {}),
                         ...(threadModel ? { model: threadModel } : {}),
@@ -730,6 +738,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 launchRalph,
                 parentProcessId,
                 args,
+                autoCompact,
                 ...(args.entryPoint === 'grill' ? { requestId: grillingAdmissionId(parentProcessId ?? invocation.sessionId,
                     callerWorkspaceId, invocation.toolCallId) } : {}),
                 content,
@@ -861,6 +870,7 @@ async function createNewConversation(params: {
     launchRalph?: LaunchRalphFn;
     parentProcessId?: string;
     args: SendToConversationArgs;
+    autoCompact?: AutoCompactSettingsRequest;
     content: string;
     /** Images from the invoking chat, in wire (`dataUrl`) form. */
     attachments?: AttachmentPayload[];
@@ -929,7 +939,7 @@ async function createNewConversation(params: {
 
     if (target.kind === 'remote') {
         return createRemoteConversation({
-            directory, target, content, mode, title, priority, model, attachments: params.attachments,
+            directory, target, content, mode, title, priority, model, autoCompact: params.autoCompact, attachments: params.attachments,
             explicitProvider, effortTier, store, parentProcessId, entryPoint: args.entryPoint, requestId: params.requestId,
             // Tracked admission carries no files, so a chat started with images is sent untracked.
             resultOrigin: params.remoteResultsAvailable && parentProcessId && callerWorkspaceId && !params.attachments?.length ? {
@@ -1001,6 +1011,7 @@ async function createNewConversation(params: {
             launchRalph,
             entryPoint: args.entryPoint,
             requestId: params.requestId,
+            autoCompact: params.autoCompact,
             goalSpec: content,
             workspaceId: requestedWorkspaceId,
             title,
@@ -1037,6 +1048,7 @@ async function createNewConversation(params: {
         // spawned descendants under their root.
         spawnedFromProcessId: parentProcessId,
         messagingOrigin: origin,
+        autoCompact: params.autoCompact,
     });
 
     // Reuse the canonical enqueue validation/normalization (config shape, model
@@ -1080,6 +1092,7 @@ export function buildChatTaskSpec(params: {
     reasoningEffort?: string;
     effortTier?: SendToConversationEffortTier;
     spawnedFromProcessId?: string;
+    autoCompact?: AutoCompactSettingsRequest;
     messagingOrigin?: MessagingJobOrigin;
 }): Record<string, unknown> {
     const { workspaceId, mode, content, priority, title, provider, autoProviderRouting, model, reasoningEffort, effortTier, spawnedFromProcessId, messagingOrigin } = params;
@@ -1101,8 +1114,9 @@ export function buildChatTaskSpec(params: {
             ...(provider ? { provider } : {}),
             ...(title ? { customTitle: title } : {}),
             ...(model ? { model } : {}),
-            ...(spawnedFromProcessId || messagingOrigin || autoProviderRouting ? {
+            ...(spawnedFromProcessId || messagingOrigin || autoProviderRouting || params.autoCompact ? {
                 context: {
+                    ...(params.autoCompact ? { autoCompact: params.autoCompact } : {}),
                     ...(autoProviderRouting ? { autoProviderRouting: { requested: true } } : {}),
                     ...(spawnedFromProcessId ? { spawnedFromProcessId } : {}),
                     ...(messagingOrigin ? { messagingOrigin } : {}),
@@ -1207,6 +1221,7 @@ async function createRemoteConversation(params: {
     entryPoint?: 'grill' | 'execute';
     directory: WorkspaceDirectory;
     target: Extract<CreateTarget, { kind: 'remote' }>;
+    autoCompact?: AutoCompactSettingsRequest;
     content: string;
     mode: SendToConversationMode;
     title?: string;
@@ -1248,6 +1263,7 @@ async function createRemoteConversation(params: {
     const body = mode === 'ralph'
         ? {
             goalSpec: content.trim(),
+            ...(params.autoCompact ? { autoCompact: params.autoCompact } : {}),
             ...(params.entryPoint ? { entryPoint: params.entryPoint } : {}),
             ...(params.requestId ? { requestId: params.requestId } : {}),
             workspaceId: target.workspaceId,
@@ -1262,6 +1278,7 @@ async function createRemoteConversation(params: {
             workspaceId: target.workspaceId,
             mode,
             content,
+            autoCompact: params.autoCompact,
             priority,
             title,
             provider: provider === 'auto' ? undefined : provider,
@@ -1308,6 +1325,7 @@ async function launchRalphConversation(params: {
     entryPoint?: 'grill' | 'execute';
     launchRalph?: LaunchRalphFn;
     goalSpec: string;
+    autoCompact?: AutoCompactSettingsRequest;
     workspaceId: string;
     title?: string;
     parentProcessId?: string;
@@ -1328,6 +1346,7 @@ async function launchRalphConversation(params: {
     try {
         const result = await launchRalph({
             goalSpec: goalSpec.trim(),
+            ...(params.autoCompact ? { autoCompact: params.autoCompact } : {}),
             ...(params.entryPoint ? { entryPoint: params.entryPoint } : {}),
             ...(params.requestId ? { requestId: params.requestId } : {}),
             workspaceId,
@@ -1472,6 +1491,7 @@ async function startSandboxThread(
         model?: string;
         effortTier?: SendToConversationEffortTier;
         imageIds?: string[];
+        autoCompact?: AutoCompactSettingsRequest;
     },
 ): Promise<SendToConversationResult> {
     if (args.workspaceId !== undefined) return { error: 'Pass either repos/server (a fresh sandbox) or workspaceId (an existing folder), not both.' };
@@ -1491,6 +1511,7 @@ async function startSandboxThread(
             projectId: ctx.callerWorkspaceId,
             parentProcessId: ctx.parentProcessId,
             content,
+            ...(ctx.autoCompact ? { autoCompact: ctx.autoCompact } : {}),
             mode: args.mode === 'ask' ? 'ask' : 'autopilot',
             ...(typeof ctx.provider === 'string' && ctx.provider !== 'auto' ? { provider: ctx.provider } : {}),
             ...(ctx.model ? { model: ctx.model } : {}),

@@ -21,6 +21,17 @@ import { PullRequestChatBindingStore } from '../../../src/server/processes/pull-
 import type { CiChecksFetcher, CiPrChecksSnapshot } from '../../../src/server/triggers/ci-failure-evaluator';
 import type { Trigger } from '../../../src/server/triggers/trigger-types';
 
+// Chat reads run on the native thread pool, which fake timers can't flush:
+// give them a few real ticks after advancing the fake clock.
+const realSetTimeout = globalThis.setTimeout;
+async function settle(): Promise<void> {
+    await vi.advanceTimersByTimeAsync(1);
+    for (let i = 0; i < 10; i++) {
+        await new Promise(resolve => realSetTimeout(resolve, 5));
+        await vi.advanceTimersByTimeAsync(0);
+    }
+}
+
 const BASE = Date.parse('2026-01-01T00:00:00.000Z');
 
 function makeTrigger(overrides: Partial<Trigger> = {}): Trigger {
@@ -141,7 +152,7 @@ describe('createTriggerInfrastructure', () => {
         infra.triggerStore.insert(makeTrigger({ id: 'trigger_fire', nextTickAt: new Date(BASE).toISOString() }));
         infra.triggerManager.arm(infra.triggerStore.getById('trigger_fire')!);
 
-        await vi.advanceTimersByTimeAsync(1);
+        await settle();
 
         expect(fetcher.mock).toHaveBeenCalledWith({ workspaceId: 'ws_a', originId: 'origin_1', prId: '42' });
         expect(queueFacade.enqueue).toHaveBeenCalledTimes(1);
@@ -230,7 +241,7 @@ describe('createTriggerInfrastructure', () => {
                 action: { ...base.action, processId: OWNER }, ...overrides,
             }));
             infra.triggerManager.arm(infra.triggerStore.getById('repair')!);
-            await vi.advanceTimersByTimeAsync(1);
+            await settle();
             return { infra, queueFacade };
         }
 
@@ -256,7 +267,7 @@ describe('createTriggerInfrastructure', () => {
                 replay.nextTickAt = new Date(Date.now()).toISOString();
                 infra.triggerStore.update(replay);
                 infra.triggerManager.arm(replay);
-                await vi.advanceTimersByTimeAsync(1);
+                await settle();
 
                 expect(queueFacade.enqueue).toHaveBeenCalledTimes(1);
                 expect(receipt(infra)).toMatchObject({ id: admitted.id, state: 'admitted' });

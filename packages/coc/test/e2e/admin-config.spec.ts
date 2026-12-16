@@ -404,6 +404,20 @@ test.describe('Admin: Display settings', () => {
 
 test.describe('Admin: Chat settings', () => {
 
+    test('orchestrator compaction threshold has a default and saves a custom value', async ({ page, serverUrl }) => {
+        await routeServerConfig(page, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_CONFIG_RESPONSE) }));
+        await navigateToAdmin(page, serverUrl);
+        await gotoSettingsSubTab(page, 'chat');
+        const input = page.getByTestId('input-orchestrator-thread-auto-compact-tokens');
+        await expect(input).toHaveValue('500000');
+        await expect(page.getByText('Orchestrator thread auto-compaction threshold (tokens)', { exact: true })).toBeVisible();
+        await input.fill('350000');
+        const saving = page.waitForRequest(isServerConfigUpdate);
+        await page.getByTestId('settings-tab-features-chat-save').click();
+        const request = await saving;
+        expect(JSON.parse(request.postData() ?? '{}').values['chat.orchestratorThreadAutoCompactTokens']).toBe(350000);
+    });
+
     test('chat settings save sends PUT and shows toast', async ({ page, serverUrl }) => {
         await routeServerConfig(page, (route, req) => {
             if (req.method() === 'GET') {

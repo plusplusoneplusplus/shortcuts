@@ -888,6 +888,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     // Create PRs, Apply and Remove act through this server: only for its own projects.
     const owned = !project.baseUrl;
     const shownId = processId || chat.chatId;
+    const workspaceClosed = chat.sandboxState === SandboxState.PARKED;
     const canShow = chat.state === SandboxThreadState.STARTED && shownId && reachable;
     const showActions = owned && chat.state === SandboxThreadState.STARTED && chat.online && reachable && chat.sandboxState === SandboxState.READY;
     const where = (
@@ -921,8 +922,8 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
                 <div className="flex min-h-0 flex-1 flex-col">
                     {route.baseUrl
                         ? <RemoteSandboxChat key={`${route.baseUrl}|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId}
-                            baseUrl={route.baseUrl} selectionId={route.selectionId ?? chat.workspaceId} chatProps={chatProps} />
-                        : <ChatDetail key={`local|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId} {...chatProps} />}
+                            baseUrl={route.baseUrl} selectionId={route.selectionId ?? chat.workspaceId} chatProps={{ ...chatProps, workspaceClosed }} />
+                        : <ChatDetail key={`local|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId} {...chatProps} workspaceClosed={workspaceClosed} />}
                 </div>
             )}
         </div>

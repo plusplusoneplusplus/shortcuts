@@ -108,6 +108,19 @@ describe('llm-tools-config consumers share the per-workspace static-config cache
         expect(mocks.preferences.list).toHaveBeenCalledTimes(1);
     });
 
+    it('useConversationRetrievalCapability reads nothing while disabled, then once when enabled', async () => {
+        mocks.preferences.list.mockResolvedValue(availableConfig());
+
+        const hook = renderHook(({ enabled }) => useConversationRetrievalCapability('sandbox-ws', enabled), { initialProps: { enabled: false } });
+        await act(async () => {});
+        expect(hook.result.current).toBe(false);
+        expect(mocks.preferences.list).not.toHaveBeenCalled();
+
+        hook.rerender({ enabled: true });
+        await waitFor(() => expect(hook.result.current).toBe(true));
+        expect(mocks.preferences.list).toHaveBeenCalledTimes(1);
+    });
+
     it('LlmToolsPanel and useConversationRetrievalCapability share the per-workspace key', async () => {
         mocks.preferences.list.mockResolvedValue(availableConfig());
 

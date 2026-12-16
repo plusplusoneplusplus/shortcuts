@@ -149,6 +149,9 @@ export function installRequestPhases(): void {
                 add(phases.fsOps, name, ms);
             }
         };
+        // Keep the original's own properties, e.g. fs.realpathSync.native: code
+        // that calls it must not find it gone once the wrapper is installed.
+        Object.assign(timed, original);
         try { target[name] = timed; } catch { /* read-only in this runtime: leave it untimed */ }
     }
     // ESM `import { readFileSync } from 'fs'` sees the timed functions too.

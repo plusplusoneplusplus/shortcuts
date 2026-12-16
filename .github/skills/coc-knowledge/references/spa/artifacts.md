@@ -42,7 +42,7 @@ from the one project thread listing (`listSandboxThreads`, one call per project,
 project's own server): each thread and `sandboxChats` entry carries `artifacts` (id, title,
 kind, `updatedAt`) read from the sandbox's workspace files, so closed sandboxes still list.
 `threadArtifacts.ts` turns them into Files for both views, newest first; the card shows the
-thread title, search matches it, and the viewer's "Open chat" goes to that thread. An offline
+thread title, search matches it, pictures one thread saved share one "N images" card (the viewer adds previous/next; a search or the Images filter groups what matches), and the viewer's "Open chat" goes to that thread. An offline
 host adds the "Could not read ..." line and never delays the other sources (the thread read is
 its own timed job). Deleting a thread drops its link, so its cards disappear; files stay with
 the sandbox and go when the sandbox is purged.

@@ -50,4 +50,11 @@ describe('ProcessLifecycleRunner persisted metadata.restartedFrom', () => {
         const process = await run(makeChatTask('plain-1'));
         expect(process?.metadata?.restartedFrom).toBeUndefined();
     });
+    it.each([{ enabled: true, thresholdTokens: 500_000 }, { enabled: false, thresholdTokens: 123_456 }])('persists the exact per-thread compaction seed %j', async autoCompact => {
+        const task = makeChatTask('compaction');
+        (task.payload as any).context = { autoCompact };
+        const proc = await run(task);
+        expect(proc?.metadata?.autoCompact).toEqual(autoCompact);
+    });
+
 });
