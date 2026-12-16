@@ -95,6 +95,11 @@ describe('remote chat routes', () => {
 });
 
 describe('remoteChatNote / remoteChatLabel', () => {
+    it('adds the commits not pushed to the parked sandbox note', () => {
+        const parked = chat({ sandboxState: SandboxState.PARKED, branch: 'coc/x', keptBranches: [], unpushedCommits: 1 });
+        expect(remoteChatNote(parked)).toBe('The sandbox is closed; its work is kept on coc/x. 1 commit not pushed. Send a message to continue and it comes back.');
+    });
+
     it('shows the current run after an earlier admission failure', () => {
         const completed = chat({ state: SandboxThreadState.FAILED, error: 'old failure', chatStatus: 'completed' });
         expect(remoteChatNote(completed)).toBeNull();

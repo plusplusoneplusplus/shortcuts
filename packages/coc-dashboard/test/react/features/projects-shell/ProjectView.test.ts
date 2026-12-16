@@ -319,6 +319,30 @@ describe('sandboxThreadState', () => {
     });
 });
 
+describe('finished work not pushed', () => {
+    const idle = { id: 'rc1', chatId: 'p1', serverId: 'local', online: true, state: SandboxThreadState.STARTED, chatStatus: 'completed', unpushedCommits: 3 };
+    const line = (extra: Parameters<typeof thread>[0] = {}) => panelThreads([], { kind: 'project', project }, null, { sandbox: [thread({ ...idle, ...extra })] })[0].subtitle;
+
+    it('says so on the second line, in the singular and the plural', () => {
+        expect(line()).toBe('Finished, 3 commits not pushed');
+        expect(line({ unpushedCommits: 1 })).toBe('Finished, 1 commit not pushed');
+    });
+
+    it('replaces the parked text', () => {
+        expect(line({ sandboxState: SandboxState.PARKED, branch: 'coc/x' })).toBe('Finished, 3 commits not pushed');
+    });
+
+    it('stays out when a pull request is open or merged, the thread still runs, or the server sent no count', () => {
+        const pr = (state: SandboxPullRequestState) => [{ repo: 'a', url: 'https://x/pr/1', state }] as never;
+        expect(line({ pullRequests: pr(SandboxPullRequestState.OPEN) })).not.toMatch(/not pushed/);
+        expect(line({ pullRequests: pr(SandboxPullRequestState.MERGED) })).not.toMatch(/not pushed/);
+        expect(line({ pullRequests: pr(SandboxPullRequestState.CLOSED) })).toBe('Finished, 3 commits not pushed');
+        expect(line({ chatStatus: 'running' })).not.toMatch(/not pushed/);
+        expect(line({ unpushedCommits: 0, sandboxState: SandboxState.PARKED, branch: 'coc/x', keptBranches: [] }))
+            .toBe('The sandbox is closed; its work is kept on coc/x. Send a message to continue and it comes back.');
+    });
+});
+
 describe('sandbox thread resolution', () => {
     const link = thread({
         id: 'rc1', projectId: 'group-p', serverId: 'devbox', sandboxId: 'sb1', workspaceId: 'sandbox-sb1', title: 'Fix it',

@@ -131,7 +131,7 @@ import { createProjectNotifier } from '../workspaces/project-notifications';
 import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { threadReminderJob } from '../workspaces/thread-reminders';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
-import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SandboxService } from '../sandboxes/sandbox-service';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createServerActions } from '../servers/server-actions';
 import { createSandboxActions } from '../servers/sandbox-actions';
@@ -1398,6 +1398,21 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
         });
         sandboxRpc.host = sandboxService;
+        // A finished turn may leave commits on no remote branch: count them for the thread's row.
+        const countedRuns = new Map<string, string>();
+        const previousSandboxProcessChange = store.onProcessChange;
+        store.onProcessChange = event => {
+            previousSandboxProcessChange?.(event);
+            const proc = event.type === 'process-updated' ? event.process : undefined;
+            const workspaceId = proc?.metadata?.workspaceId;
+            if (!proc || typeof workspaceId !== 'string' || !isSandboxWorkspaceId(workspaceId) || !proc.endTime || !['completed', 'failed', 'cancelled'].includes(proc.status)) return;
+            const run = String(proc.endTime instanceof Date ? proc.endTime.getTime() : proc.endTime);
+            if (countedRuns.get(proc.id) === run) return;
+            countedRuns.delete(proc.id);
+            countedRuns.set(proc.id, run);
+            if (countedRuns.size > 1000) countedRuns.delete(countedRuns.keys().next().value!);
+            void sandboxService.refreshUnpushed(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length)).catch(() => undefined);
+        };
         chatWorkspacePreparer.prepare = workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId);
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };

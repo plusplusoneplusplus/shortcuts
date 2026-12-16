@@ -8,7 +8,7 @@ CoC's sandbox manager: turns repo URLs into a sandbox (one worktree per repo) fr
 - `src/location.ts`: `sandboxes.location` resolution. `src/refs.ts`: branch names and base-ref checks, shared with CoC's Work Item / Ralph worktrees.
 
 Rules:
-- No chat, queue, process store or pull request code here. CoC's `packages/coc/src/server/sandboxes/sandbox-service.ts` is the host layer: hidden workspace `sandbox-<id>`, chat lists, the hosting switch, PRs, Apply to my folders and the routes.
+- No chat, queue, process store or pull request code here. CoC's `packages/coc/src/server/sandboxes/sandbox-service.ts` is the host layer: hidden workspace `sandbox-<id>`, chat lists, the hosting switch, PRs, Apply to my folders and the routes. Its cached unpushed count uses `worktrees` to enumerate live heads and counts each commit once per repo; parked counts skip kept branches absent from that repo. Git failures preserve the saved count, apart from the close check's best-effort counts.
 - Workspace imports are limited to `forge` (Git helpers) and `coc-shared` (types).
 - Tests use real Git with local bare repos behind test URLs (the Git runner maps the URL to the path); no network.
 - CoC's vitest aliases this package to `src/`; CI builds and tests it in the forge-test job.

@@ -18,7 +18,7 @@ import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { LOCAL_SANDBOX_SERVER_ID, type RemoteServer } from '@plusplusoneplusplus/coc-shared/coc';
 import {
-    SandboxApplyOutcome, SandboxPullRequestOutcome, SandboxState, SandboxThreadState,
+    SandboxApplyOutcome, SandboxPullRequestOutcome, SandboxPullRequestState, SandboxState, SandboxThreadState,
     type RepoSandboxSetup, type SandboxApplyResult, type SandboxCloseCheck, type SandboxPullRequestResult, type SandboxThread,
 } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
@@ -204,6 +204,16 @@ function useRemoteServers(): RemoteServer[] | null {
     return servers;
 }
 
+/** Commits on the thread's sandbox branches that no remote branch has, while no open or merged pull request covers them; 0 when none. */
+export function unpushedCommitCount(chat: Pick<SandboxThread, 'unpushedCommits' | 'pullRequests' | 'sandboxState'>): number {
+    if (chat.sandboxState === SandboxState.REMOVED || chat.pullRequests.some(pr => pr.state !== SandboxPullRequestState.CLOSED)) return 0;
+    return chat.unpushedCommits;
+}
+
+export function commitCountText(count: number): string {
+    return `${count} commit${count === 1 ? '' : 's'} not pushed`;
+}
+
 /** One line on a remote chat's progress, or null once it is plainly running. */
 export function remoteChatNote(chat: SandboxThread): string | null {
     const where = chat.serverLabel || chat.serverId;
@@ -214,7 +224,10 @@ export function remoteChatNote(chat: SandboxThread): string | null {
     // Off this server, a started chat is read through its host's URL, which a listing gives only while the host answers.
     if (chat.state === SandboxThreadState.STARTED && !isLocalSandboxChat(chat) && !chat.baseUrl) return `${where} can't be reached right now. The thread shows here once it is back.`;
     if (chat.sandboxState === SandboxState.REMOVED) return 'The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.';
-    if (chat.sandboxState === SandboxState.PARKED) return `The sandbox is closed; its work is kept on ${chat.keptBranches.length ? chat.keptBranches.join(', ') : chat.branch || 'its branch'}. Send a message to continue and it comes back.`;
+    if (chat.sandboxState === SandboxState.PARKED) {
+        const unpushed = unpushedCommitCount(chat);
+        return `The sandbox is closed; its work is kept on ${chat.keptBranches.length ? chat.keptBranches.join(', ') : chat.branch || 'its branch'}.${unpushed ? ` ${commitCountText(unpushed)}.` : ''} Send a message to continue and it comes back.`;
+    }
     return null;
 }
 

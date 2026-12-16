@@ -33,7 +33,7 @@ import { SandboxPullRequestState, SandboxState, SandboxThreadState, type Project
 import { isoTime } from '../../utils/protoTime';
 import { getRepoGroup, projectThreadMark, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
 import { aiSelectionFromModelChoice, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
-import { NewThreadButton, RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, isLocalSandboxChat, remoteChatNote, runServerLabel, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
+import { NewThreadButton, RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, isLocalSandboxChat, commitCountText, remoteChatNote, runServerLabel, unpushedCommitCount, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
 import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
 import { cn, Dialog } from '../../ui';
 import { ChatHeaderAccessoryProvider, ChatHeaderExtraActionsProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
@@ -365,6 +365,12 @@ const PR_STATE_NAME: Partial<Record<SandboxPullRequestState, PullRequestStateNam
     [SandboxPullRequestState.MERGED]: 'merged', [SandboxPullRequestState.CLOSED]: 'closed',
 };
 
+/** Second line of a finished thread whose commits are on no remote branch and in no open or merged pull request; null otherwise. */
+export function notPushedLine(link: SandboxThread): string | null {
+    const unpushed = unpushedCommitCount(link);
+    return unpushed > 0 && sandboxThreadState(link) === 'done' ? `Finished, ${commitCountText(unpushed)}` : null;
+}
+
 /** A sandbox thread's pull requests as Threads row chips. */
 function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
     return link.pullRequests.map(pr => {
@@ -517,7 +523,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
                 title: link.title,
-                subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt), needsYouNote: link.needsYouNote }),
+                subtitle: notPushedLine(link) ?? remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt), needsYouNote: link.needsYouNote }),
                 ...accountsFixLink(host, link.needsYouNote),
                 state: sandboxThreadState(link),
                 activityAt: isoTime(link.activityAt) ?? isoTime(link.updatedAt),
