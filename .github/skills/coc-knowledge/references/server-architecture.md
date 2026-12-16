@@ -82,7 +82,11 @@ Connection-scoped timers (WebSocket/SSE heartbeats, terminals) stay local.
 Consumer tests inject batches.
 See the [native watch contract](../../../../packages/coc-native/AGENTS.md#filesystem-watch-batching).
 Startup migrations reconcile workspace registration,
-process history and workspace IDs. Model metadata warm-up runs before listening;
+process history and workspace IDs. Orphan recovery lists running/cancelling headers
+without conversations and rechecks metadata through `getProcessInfo`; only finalization
+reads the affected transcript. `node packages/coc/scripts/bench-startup-recovery.mjs`
+measures this path against disposable multi-workspace chats after a CoC build.
+Model metadata warm-up runs before listening;
 a failed catalog warm-up is logged without blocking the listener.
 Startup installs configured `skills.defaultSkills` into the global skills directory;
 `DEFAULT_BUNDLED_SKILLS` in `src/config.ts` includes `propose-diff` for read-only
