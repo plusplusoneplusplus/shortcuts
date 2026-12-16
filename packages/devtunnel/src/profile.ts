@@ -1,4 +1,5 @@
 import type { PairingOptions, Pairings } from '@plusplusoneplusplus/coc-native';
+import type { DevTunnelCliRunner } from './cli';
 
 export interface TunnelAccess {
     url: string;
@@ -12,6 +13,11 @@ export interface DevTunnelPairingContext {
     phonePort?: { ensure(): Promise<number> };
     env: NodeJS.ProcessEnv;
     profile: DevTunnelProfile;
+    /** Bound host CLI dependencies; no account or executable fallback outside this runtime. */
+    resolveCliPath?: () => string | undefined;
+    runner?: DevTunnelCliRunner;
+    /** Live host-reported URL, when the caller owns the managed tunnel process. */
+    getHostedTunnel?: () => { tunnelId: string; url: string; port: number } | undefined;
 }
 
 /** Executable adapters are supplied by the host, never imported from profile data. */

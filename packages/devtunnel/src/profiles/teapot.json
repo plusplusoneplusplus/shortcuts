@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "id": "teapot",
+  "preferenceFileName": "teapot-devtunnel.json",
+  "defaultTunnelSuffix": "teapot",
+  "cliFallbackDirectory": [".coc", "bin"],
+  "environment": {
+    "tunnelId": "SHORTCUTS_TEAPOT_TUNNEL_ID",
+    "tunnelUrl": "SHORTCUTS_TEAPOT_TUNNEL_URL",
+    "cliTimeout": "SHORTCUTS_TEAPOT_CLI_TIMEOUT_SEC",
+    "urlTimeout": "SHORTCUTS_TEAPOT_URL_TIMEOUT",
+    "restartInterval": "SHORTCUTS_TEAPOT_RESTART_INTERVAL_HOURS",
+    "livenessInterval": "SHORTCUTS_TEAPOT_LIVENESS_INTERVAL_SEC"
+  },
+  "pairing": { "capability": "teapot" }
+}

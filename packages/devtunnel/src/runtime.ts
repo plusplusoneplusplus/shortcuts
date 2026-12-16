@@ -16,6 +16,7 @@ import {
 import type { DevTunnelPairingAdapter, DevTunnelPairingContext, DevTunnelProfile, TunnelAccess } from './profile';
 import { COC_DEVTUNNEL_PROFILE } from './profiles/coc';
 import { COC_PAIRING_ADAPTER } from './capabilities/coc';
+import { TEAPOT_PAIRING_ADAPTER } from './capabilities/teapot';
 import { selectDevTunnelProfile } from './profile-loader';
 
 export interface DevTunnelRuntimeOptions {
@@ -31,6 +32,7 @@ export interface DevTunnelRuntimeOptions {
     platform?: NodeJS.Platform;
     cliPath?: string;
     runner?: DevTunnelCliRunner;
+    getHostedTunnel?: DevTunnelPairingContext['getHostedTunnel'];
 }
 
 export interface DevTunnelRuntime {
@@ -50,7 +52,7 @@ export interface DevTunnelRuntime {
 /** Compose the existing store, CLI and host core without loading the native addon. */
 export function createDevTunnelRuntime(options: DevTunnelRuntimeOptions): DevTunnelRuntime {
     const profile = selectDevTunnelProfile(options);
-    const adapters: Readonly<Record<string, DevTunnelPairingAdapter>> = options.pairingAdapters ?? { coc: COC_PAIRING_ADAPTER };
+    const adapters: Readonly<Record<string, DevTunnelPairingAdapter>> = options.pairingAdapters ?? { coc: COC_PAIRING_ADAPTER, teapot: TEAPOT_PAIRING_ADAPTER };
     const adapter = Object.hasOwn(adapters, profile.pairing.capability) ? adapters[profile.pairing.capability] : undefined;
     if (!adapter || typeof adapter.create !== 'function' || typeof adapter.mintAccess !== 'function') {
         throw new Error('Unsupported Dev Tunnel pairing capability');
@@ -124,6 +126,7 @@ export function createDevTunnelRuntime(options: DevTunnelRuntimeOptions): DevTun
         mintTunnelAccess(phonePort) {
             return adapter.mintAccess({
                 profile, dataDir: dataDir(), env: environment(), phonePort,
+                resolveCliPath, runner, getHostedTunnel: options.getHostedTunnel,
                 getPort: () => {
                     const port = options.getPort();
                     if (port === undefined) { throw new Error('The server port is not available'); }
