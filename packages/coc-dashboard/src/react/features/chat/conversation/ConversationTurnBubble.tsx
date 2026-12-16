@@ -2255,14 +2255,12 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         </div>
                     )}
                     {isUser && turn.steered && (
-                        <span
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono border bg-[#f3f4f6] dark:bg-[#2a2a2c] text-[#57606a] dark:text-[#a0a0a0] border-[#d0d7de] dark:border-[#444]"
-                            title="Sent into the running turn"
+                        <div
+                            className="text-[11px] leading-4 text-[#57606a] dark:text-[#a0a0a0]"
                             data-testid="steered-label"
                         >
-                            <span aria-hidden="true">⚡</span>
-                            <span>steered</span>
-                        </span>
+                            Follow-up sent during reply
+                        </div>
                     )}
                     {isUser && turn.turnSource && turn.turnSource.source !== 'chat' && (
                         <span
