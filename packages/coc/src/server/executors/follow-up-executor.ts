@@ -587,8 +587,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // ask carries an explicit transition note), a history rebuild, a
             // compaction, or drift in the repo's mode instructions. See
             // `shouldInjectChatModeDirective`.
-            const modeInstructions = await loadChatModeInstructions(workingDirectory, currentMode);
-            const modeDirective = shouldInjectChatModeDirective({
+            // Never reintroduce the generic Ask-mode policy on an orchestrator,
+            // including when a provider switch reconstructs the session.
+            const modeInstructions = chatCtx.orchestrator ? undefined : await loadChatModeInstructions(workingDirectory, currentMode);
+            const modeDirective = !chatCtx.orchestrator && shouldInjectChatModeDirective({
                 mode: currentMode,
                 previousMode,
                 modeInstructions,

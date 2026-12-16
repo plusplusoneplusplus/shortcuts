@@ -1096,7 +1096,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         // the plan-file exception those rules already carve out. Grilling turns
         // and artifact-bound chats resolve to `undefined` so the model never
         // holds two competing save targets.
-        const modeDirective = buildChatModeDirective({
+        // Orchestrators have their own read-only delegation policy, not Ask-mode prose.
+        const modeDirective = ctx.orchestrator ? undefined : buildChatModeDirective({
             mode,
             modeInstructions: await loadChatModeInstructions(workingDirectory, mode),
             planSaveContext: suppressesPlanSaveGuidance({ payload: task.payload })

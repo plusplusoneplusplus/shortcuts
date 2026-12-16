@@ -891,6 +891,24 @@ describe('ChatExecutor system message content', () => {
         expect(call.systemMessage?.content).not.toContain('<chosen-folder>');
     });
 
+    it('gives a new project orchestrator delegation guidance without the generic Ask directive', async () => {
+        const task = makeChatTask('ask', 'task-orchestrator');
+        await store.addProcess({
+            id: toQueueProcessId(task.id), type: 'chat', status: 'running',
+            startTime: new Date(), promptPreview: 'Fix it',
+            metadata: { type: 'chat', mode: 'ask', orchestrator: true },
+        });
+
+        await new ChatExecutor(store, makeOptions(store)).execute(task, 'Fix it');
+
+        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
+        expect(call.prompt).not.toContain('<coc-read-only-mode>');
+        expect(call.systemMessage?.content).toContain('must be delegated');
+        expect(call.systemMessage?.content).toContain('Never ask the user to switch this chat');
+        expect(call.excludedTools).toEqual(expect.arrayContaining(['bash', 'Write', 'Edit']));
+        expect(call.mode).toBe('interactive');
+    });
+
     it('injects note-file permission block when payload has noteChat.notePath', async () => {
         const executor = new ChatExecutor(store, makeOptions(store));
         const task: QueuedTask = {
