@@ -8,10 +8,12 @@ import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
     AccountBindingScope, AccountBindingSchema, AccountProvider, AccountRuleSchema, AccountSchema, AccountSignInSchema,
-    AccountSignInState, AccountSource, AzureCliAccountSchema, type Account, type AccountSignIn, type SettingService,
+    AccountAccessSchema, AccountSignInState, AccountSource, AzureCliAccountSchema, TokenPushState, TokenRepoAccessSchema, type Account, type AccountAccess, type AccountSignIn, type SettingService,
 } from '@plusplusoneplusplus/coc-api';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { GitHubAuthError, type ConnectedAccount } from '@plusplusoneplusplus/coc-git-providers';
-import { getAccountsService, type AccountsService, type SignInSession } from '../accounts/accounts-service';
+import { getAccountsService, LegacyTokenUnavailableError, type AccountsService, type SignInSession } from '../accounts/accounts-service';
+import { githubRepoOfRemote, type GitHubTokenAccess, type RepoPushState } from '../accounts/github-token-access';
 import { readProvidersConfig } from '../providers/providers-config';
 
 type AccountRpcs = Pick<ServiceImpl<typeof SettingService>,
@@ -53,6 +55,17 @@ function toState(list: Awaited<ReturnType<AccountsService['list']>>) {
     };
 }
 
+const PUSH: Record<RepoPushState, TokenPushState> = {
+    'can-push': TokenPushState.CAN_PUSH, 'read-only': TokenPushState.READ_ONLY, unknown: TokenPushState.UNKNOWN,
+};
+
+export function toAccess(a: GitHubTokenAccess): AccountAccess {
+    return create(AccountAccessSchema, {
+        tokenKind: a.tokenKind, scopes: a.scopes, perRepository: a.perRepository, warnings: a.warnings,
+        repos: a.repos.map(r => create(TokenRepoAccessSchema, { repo: r.repo, push: PUSH[r.push] })),
+    });
+}
+
 const trimmed = (s: string) => s.trim() || undefined;
 
 /** GitHub refusing a token is the caller's error; GitHub failing is Unavailable. */
@@ -66,15 +79,27 @@ async function call<T>(fn: () => Promise<T>): Promise<T> {
     }
 }
 
-export function createAccountRpcs(dataDir: string, accounts?: AccountsService): AccountRpcs {
+export function createAccountRpcs(
+    dataDir: string,
+    accounts?: AccountsService,
+    store?: Pick<ProcessStore, 'getWorkspaces'>,
+): AccountRpcs {
     const service = () => accounts ?? getAccountsService(dataDir);
+    const legacyToken = async () => (await readProvidersConfig(dataDir)).providers.github?.token;
+    /** Repos of this server (every registered workspace) that use `host`. */
+    const serverRepos = async (host: string): Promise<string[]> => {
+        const workspaces = await store?.getWorkspaces().catch(() => []) ?? [];
+        return workspaces.flatMap(ws => ws.remoteUrl ? [githubRepoOfRemote(ws.remoteUrl, host)] : []).filter((r): r is string => Boolean(r));
+    };
+    const accessOf = async (token: string, account: ConnectedAccount) =>
+        toAccess(await service().inspectGitHubToken(token, account, await serverRepos(account.host)));
     const list = async () => toState(await service().list());
 
     return {
         listAccounts: req => call(async () => {
-            await service().importLegacyGitHubToken(async () => (await readProvidersConfig(dataDir)).providers.github?.token);
             if (req.verify) {await service().verifyGitHubAccounts();}
-            const state = await list();
+            // Listing changes nothing: the old token is only offered, and imported on a click.
+            const state = { ...await list(), legacyGithubToken: await service().legacyGitHubTokenOffered(legacyToken) };
             if (!req.azureCli) {return state;}
             try {
                 const azure = await service().listAzureCliAccounts();
@@ -90,7 +115,17 @@ export function createAccountRpcs(dataDir: string, accounts?: AccountsService): 
                 case 'githubToken': {
                     const token = trimmed(source.value.token);
                     if (!token) {throw new ConnectError('token must be a non-empty string', Code.InvalidArgument);}
-                    return { account: toAccount(await service().addGitHubToken(token, trimmed(source.value.host)?.toLowerCase())) };
+                    const account = await service().addGitHubToken(token, trimmed(source.value.host)?.toLowerCase());
+                    return { account: toAccount(account), access: await accessOf(token, account) };
+                }
+                case 'githubLegacyImport': {
+                    try {
+                        const { account, token } = await service().importLegacyGitHubToken(legacyToken);
+                        return { account: toAccount(account), access: await accessOf(token, account) };
+                    } catch (error) {
+                        if (error instanceof LegacyTokenUnavailableError) {throw new ConnectError(error.message, Code.FailedPrecondition);}
+                        throw error;
+                    }
                 }
                 case 'azureCli': {
                     const upn = trimmed(source.value.upn);

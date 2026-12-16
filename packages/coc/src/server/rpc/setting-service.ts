@@ -100,7 +100,7 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
     };
 
     const service: ServiceImpl<typeof SettingService> = {
-        ...createAccountRpcs(deps.dataDir, deps.accounts),
+        ...createAccountRpcs(deps.dataDir, deps.accounts, deps.store),
 
         async getSettings(req) {
             const typedNames = req.keys.filter(k => typed.has(req.scope, k));

@@ -100,6 +100,25 @@ describe('SettingService accounts RPCs', () => {
         expect(JSON.stringify(res, (_k, v) => typeof v === 'bigint' ? String(v) : v)).not.toContain('gho_cli');
     });
 
+    it('lists without creating an account from the old providers.json token, and imports it on request', async () => {
+        fs.writeFileSync(path.join(dataDir, 'providers.json'), JSON.stringify({ providers: { github: { token: 'ghp_old' } } }));
+        expect(await client.listAccounts({})).toMatchObject({ accounts: [], legacyGithubToken: true });
+        expect(await client.listAccounts({ verify: true })).toMatchObject({ accounts: [], legacyGithubToken: true });
+        expect(fs.existsSync(path.join(dataDir, 'accounts.json'))).toBe(false);
+
+        const res = await client.createAccount({ source: { case: 'githubLegacyImport', value: {} } });
+        expect(res.account).toMatchObject({ login: 'me', source: AccountSource.PAT });
+        expect(res.access?.tokenKind).toBe('classic');
+        expect(JSON.stringify(res, (_k, v) => typeof v === 'bigint' ? String(v) : v)).not.toContain('ghp_old');
+        expect(await client.listAccounts({})).toMatchObject({ legacyGithubToken: false });
+        expect(await code(client.createAccount({ source: { case: 'githubLegacyImport', value: {} } }))).toBe(Code.FailedPrecondition);
+    });
+
+    it('does not offer the old token when none is stored', async () => {
+        expect(await client.listAccounts({})).toMatchObject({ legacyGithubToken: false });
+        expect(await code(client.createAccount({ source: { case: 'githubLegacyImport', value: {} } }))).toBe(Code.FailedPrecondition);
+    });
+
     it('requires a source', async () => {
         expect(await code(client.createAccount({}))).toBe(Code.InvalidArgument);
     });

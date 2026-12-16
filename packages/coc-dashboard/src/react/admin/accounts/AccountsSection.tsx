@@ -18,6 +18,7 @@ import {
     type AzureCliAccountView,
     type ConnectedAccountView,
     type SignInSession,
+    type TokenAccessView,
 } from './accountsApi';
 import { groupAccountsByHost, normalizeRulePatternDraft, ruleHost, secondsLeft, sourceLabel } from './accountsModel';
 
@@ -30,7 +31,7 @@ const POLL_MS = 2000;
 
 /** Tolerate partial responses (older servers, test doubles) so the cards never crash. */
 function normalizeState(s: Partial<AccountsState> | null | undefined): AccountsState {
-    return { accounts: s?.accounts ?? [], rules: s?.rules ?? [], bindings: s?.bindings ?? [], githubSignIn: s?.githubSignIn === true };
+    return { accounts: s?.accounts ?? [], rules: s?.rules ?? [], bindings: s?.bindings ?? [], githubSignIn: s?.githubSignIn === true, legacyGithubToken: s?.legacyGithubToken === true };
 }
 
 export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
@@ -86,7 +87,7 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
                         {accountRows(g.accounts)}
                     </div>
                 ))}
-                <GitHubAdd api={api} signInAvailable={state?.githubSignIn ?? false} onAdded={refresh} onError={onError} onSuccess={onSuccess} />
+                <GitHubAdd api={api} signInAvailable={state?.githubSignIn ?? false} legacyToken={state?.legacyGithubToken ?? false} onAdded={refresh} onError={onError} onSuccess={onSuccess} />
             </SettingsCard>
 
             <SettingsCard title="Azure DevOps accounts"
@@ -189,9 +190,10 @@ function DeviceCodePanel({ api, session, onDone, onCancel }: {
     );
 }
 
-function GitHubAdd({ api, signInAvailable, onAdded, onError, onSuccess }: {
+function GitHubAdd({ api, signInAvailable, legacyToken, onAdded, onError, onSuccess }: {
     api: ReturnType<typeof accountsApi>;
     signInAvailable: boolean;
+    legacyToken: boolean;
     onAdded: () => Promise<void>;
     onError: (msg: string) => void;
     onSuccess: (msg: string) => void;
@@ -201,6 +203,7 @@ function GitHubAdd({ api, signInAvailable, onAdded, onError, onSuccess }: {
     const [token, setToken] = useState('');
     const [host, setHost] = useState('');
     const [busy, setBusy] = useState(false);
+    const [access, setAccess] = useState<{ login: string; access: TokenAccessView } | null>(null);
 
     const signIn = async () => {
         setBusy(true);
@@ -215,12 +218,27 @@ function GitHubAdd({ api, signInAvailable, onAdded, onError, onSuccess }: {
     const addToken = async () => {
         setBusy(true);
         try {
-            const account = await api.addGitHubToken(token.trim(), host.trim() || undefined);
+            const { account, access: result } = await api.addGitHubTokenChecked(token.trim(), host.trim() || undefined);
             setToken(''); setHost(''); setTokenOpen(false);
+            setAccess(result ? { login: account.login, access: result } : null);
             await onAdded();
             onSuccess(`Added ${account.login}`);
         } catch (err) {
             onError(getSpaCocClientErrorMessage(err, 'GitHub did not accept this token'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const importLegacy = async () => {
+        setBusy(true);
+        try {
+            const { account, access: result } = await api.importLegacyGitHubToken();
+            setAccess(result ? { login: account.login, access: result } : null);
+            await onAdded();
+            onSuccess(`Imported the old GitHub token as ${account.login}`);
+        } catch (err) {
+            onError(getSpaCocClientErrorMessage(err, 'Could not import the old GitHub token'));
         } finally {
             setBusy(false);
         }
@@ -248,6 +266,18 @@ function GitHubAdd({ api, signInAvailable, onAdded, onError, onSuccess }: {
 
     return (
         <>
+            {legacyToken && (
+                <div className="ar-row" data-testid="github-legacy-token">
+                    <div className="ar-label-block">
+                        <div className="ar-name">An old GitHub token is saved on this server</div>
+                        <div className="ar-hint">It still works for code that reads it while no account is connected. Import it to use it as an account; once an account is connected, sandboxes use only connected accounts.</div>
+                    </div>
+                    <div className="ar-control">
+                        <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={busy} onClick={importLegacy} data-testid="github-import-legacy">Import the old token</button>
+                    </div>
+                </div>
+            )}
+            {access && <TokenAccessPanel login={access.login} access={access.access} onClose={() => setAccess(null)} />}
             {session && (
                 <DeviceCodePanel api={api} session={session} onCancel={() => setSession(null)}
                     onDone={async next => {
@@ -284,6 +314,32 @@ function GitHubAdd({ api, signInAvailable, onAdded, onError, onSuccess }: {
                 {!signInAvailable && <span className="ar-hint" data-testid="github-sign-in-unavailable">GitHub sign-in is not set up on this server yet. Import from the GitHub CLI or add a token instead.</span>}
             </div>
         </>
+    );
+}
+
+/** What the token just added can do. Warnings only: a read-only token is a valid choice. */
+function TokenAccessPanel({ login, access, onClose }: { login: string; access: TokenAccessView; onClose: () => void }) {
+    const pushLabel = { 'can-push': 'can push', 'read-only': 'read-only', unknown: 'GitHub did not say' } as const;
+    return (
+        <div className="ar-row" data-testid="github-token-access" role="status">
+            <div className="ar-label-block">
+                <div className="ar-name">What this token can do ({login})</div>
+                <div className="ar-hint" data-testid="github-token-access-kind">
+                    {access.perRepository
+                        ? 'Fine-grained token: GitHub checks its access per repository, not by scopes.'
+                        : access.scopes.length ? `${access.tokenKind === 'classic' ? 'Classic token' : 'Token'} scopes: ${access.scopes.join(', ')}` : 'GitHub reported no scopes for this token.'}
+                </div>
+                {access.repos.length > 0 && (
+                    <ul className="ar-hint" style={{ margin: '4px 0 0 16px' }} data-testid="github-token-access-repos">
+                        {access.repos.map(r => <li key={r.repo}>{r.repo}: {pushLabel[r.push]}</li>)}
+                    </ul>
+                )}
+                {access.warnings.map(w => <div key={w} className="ar-hint" style={{ color: 'var(--ar-warning, #b45309)' }} data-testid="github-token-access-warning">⚠ {w}</div>)}
+            </div>
+            <div className="ar-control">
+                <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={onClose}>Dismiss</button>
+            </div>
+        </div>
     );
 }
 

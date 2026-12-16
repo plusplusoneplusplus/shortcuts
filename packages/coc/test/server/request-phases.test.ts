@@ -51,4 +51,11 @@ describe('request phases', () => {
         const summary = phaseSummary({ ...phases, sqliteMs: 100 }, 1000);
         expect(summary).toMatchObject({ sqliteMs: 100, waitedOnStallsMs: 200, otherMs: 700 });
     });
+
+    it('keeps fs.realpathSync.native callable after timing realpathSync', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-phases-'));
+        expect(typeof fs.realpathSync.native).toBe('function');
+        expect(fs.realpathSync.native(dir)).toBe(fs.realpathSync(dir));
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
 });

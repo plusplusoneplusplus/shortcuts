@@ -9,6 +9,7 @@ export type AccountsFetch = (url: string, init?: {
     headers?: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
+    redirect?: 'follow' | 'manual' | 'error';
 }) => Promise<AccountsFetchResponse>;
 
 export interface AccountsFetchResponse {

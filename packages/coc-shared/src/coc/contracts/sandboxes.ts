@@ -241,6 +241,8 @@ export interface SandboxChat {
     pendingAskUserCount?: number;
     /** Open decision cards (request_decision) waiting on the user, whether or not a turn runs. */
     openDecisionCount?: number;
+    /** One line on why the chat needs the user besides a question or decision (GitHub refused its push). */
+    needsYouNote?: string;
     /** Start of the chat's latest reply. */
     lastReplyPreview?: string;
     /** What the running chat is doing now (its intent or current todo step). */
@@ -530,6 +532,8 @@ export interface RemoteProjectChat {
     pendingAskUserCount?: number;
     /** Open decision cards (request_decision) waiting on the user, whether or not a turn runs. */
     openDecisionCount?: number;
+    /** One line on why the chat needs the user besides a question or decision (GitHub refused its push). */
+    needsYouNote?: string;
     /** The linked chat's latest run stopped on a usage limit and CoC retries it at this time (ISO). */
     usageLimitRetryAt?: string;
     /** The linked chat's latest reply and live status, for its thread row. */

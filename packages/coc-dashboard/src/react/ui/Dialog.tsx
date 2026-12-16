@@ -48,6 +48,16 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
     const portalContainer = usePortalContainer(open);
     const panelRef = useRef<HTMLDivElement>(null);
 
+    // Read while rendering: by the time effects run, a child may have taken focus already.
+    const openerRef = useRef<Element | null>(null);
+    const wasOpenRef = useRef(false);
+    if (open && !wasOpenRef.current) {
+        wasOpenRef.current = true;
+        openerRef.current = document.activeElement;
+    } else if (!open) {
+        wasOpenRef.current = false;
+    }
+
     const isTopDialog = () => {
         const overlays = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="dialog-overlay"]'))
             .filter(element => element.getAttribute('aria-hidden') !== 'true');
@@ -58,7 +68,6 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
         if (!open || hidden || !trapFocus) return;
         const panel = panelRef.current;
         if (!panel) return;
-        const previous = returnFocusRef?.current ?? document.activeElement;
         const focusable = () => Array.from(panel.querySelectorAll<HTMLElement>(
             ':is(button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"])',
         )).filter(element => !element.closest('[hidden], [inert], details:not([open]) > :not(summary)'));
@@ -82,9 +91,29 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
         return () => {
             document.removeEventListener('focusin', contain);
             panel.removeEventListener('keydown', keydown);
-            if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
         };
-    }, [open, hidden, trapFocus, returnFocusRef]);
+    }, [open, hidden, trapFocus]);
+
+    // Hand focus back to the opener, but only while the user has not moved it elsewhere:
+    // focus still inside the dialog, or lost on <body>.
+    const restoreFocus = (panel: HTMLElement | null) => {
+        const active = document.activeElement;
+        const free = !active || active === document.body || !!panel?.contains(active);
+        const previous = returnFocusRef?.current ?? openerRef.current;
+        if (free && previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+
+    useEffect(() => {
+        if (!open) return;
+        const panel = panelRef.current;
+        return () => restoreFocus(panel);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, returnFocusRef]);
+
+    useEffect(() => {
+        if (open && hidden) restoreFocus(panelRef.current);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, hidden]);
 
     useEffect(() => {
         if (!open || hidden) return;
