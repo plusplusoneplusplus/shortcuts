@@ -97,6 +97,7 @@ import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
 import { SshConnector } from './servers/ssh-connector';
 import { RemoteServerStore } from './servers/remote-server-store';
+import { installRemoteProxy } from './servers/remote-proxy';
 import { SyncEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
@@ -1043,6 +1044,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Phones: tailnet peers pass auth-sdk's phone gate before any handler, also on a
     // wildcard bind; SSH one-time keys reach only the CreateDevice-only pairing port.
     const phoneGate = createPhoneGateCheck(dataDir);
+    installRemoteProxy(server, () => remoteServerRuntime.list());
     installTailnetGate(server, phoneGate);
     pairingPort = createPairingPort(server, phoneGate);
     server.on('close', () => { void pairingPort?.close(); });

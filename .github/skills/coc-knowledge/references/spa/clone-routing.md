@@ -10,10 +10,17 @@ shell UI that surfaces these workspaces is [remote-shell.md](remote-shell.md).
 workspace: `getCocClientForWorkspace(workspaceId)` outside React, `useCocClient(ref)`
 inside it. Never `getSpaCocClient()`, `fetchApi`, or a bare relative `/api/...` URL.**
 
-There is no server-side proxy for remote hosts. The browser talks straight to each
-remote CoC server at its SSH-forwarded origin (`http://127.0.0.1:<localPort>`), so the
-routing decision is made per call site and nothing downstream can repair a wrong one. A
-remote workspace id is a plain `ws-v2-...` id with no `remote:` marker on the wire, so a
+Loopback viewers talk directly to each remote's SSH-forwarded origin
+(`http://127.0.0.1:<localPort>`). Non-loopback viewers (LAN or Tailscale) use
+`dashboardRemoteBaseUrl` to reach the same endpoint through the page origin's
+`/remote/<encoded-endpoint>` relay. Owner URLs and clone keys remain unchanged;
+RPC, health reads and WebSockets retain the relay prefix. The relay accepts only
+current registered endpoints, checks same-origin requests, strips local credentials,
+and streams responses with cancellation. It runs inside phone authorization,
+which also checks the inner path and refuses remote pairing/device admin.
+CORS and SSH bind addresses stay unchanged.
+
+A remote workspace id is a plain `ws-v2-...` id with no `remote:` marker on the wire, so a
 mis-routed call looks perfectly valid to the local server and simply misses:
 
 - Routes that start with `resolveWorkspaceOrFail` 404, and the feature reports a generic

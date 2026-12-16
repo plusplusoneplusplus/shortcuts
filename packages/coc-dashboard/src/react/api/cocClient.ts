@@ -1,6 +1,7 @@
 import { buildApiUrl, CocApiError, CocClient, CocNetworkError, type CocRequestOptions, type QueryPrimitive } from './coc-client';
 import { ConnectError } from '@connectrpc/connect';
 import { getApiBase } from '../utils/config';
+import { dashboardRemoteBaseUrl } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * A repo switch issues ~30 reads at once while a browser sends at most six
@@ -84,14 +85,15 @@ function normalizeBaseUrlKey(baseUrl: string): string {
  *   aggregation in ReposContext keep using this — there is NO global mutable
  *   "active baseUrl"; remote routing is strictly per-call/opt-in.
  * - `baseUrl` present → a cached CocClient whose REST calls and `events`
- *   WebSocket target that origin (e.g. `http://127.0.0.1:4000`). Uses the
+ *   WebSocket target that endpoint, through the page server's relay for
+ *   off-machine viewers. Uses the
  *   default `/api` base + `/ws` path, matching the remote CoC server layout.
  */
 export function getCocClientFor(baseUrl?: string): CocClient {
     if (!baseUrl) {
         return getSpaCocClient();
     }
-    const key = normalizeBaseUrlKey(baseUrl);
+    const key = normalizeBaseUrlKey(dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin));
     const cached = remoteClientCache.get(key);
     if (cached && cached.fetchRef === fetch) {
         return cached.client;

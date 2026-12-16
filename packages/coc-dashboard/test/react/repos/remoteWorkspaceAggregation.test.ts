@@ -243,6 +243,27 @@ describe('isRemoteWorkspace', () => {
 // ── merge (online) ──────────────────────────────────────────────────────────
 
 describe('aggregateRemoteWorkspaces — online merge', () => {
+    it.each(['http://100.64.0.2:4000', 'http://192.168.1.2:4000'])('enumerates projects through the relay without replacing their owner: %s', async origin => {
+        const original = window.location;
+        Object.defineProperty(window, 'location', { value: new URL(origin), configurable: true, writable: true });
+        const endpoint = 'http://127.0.0.1:4001';
+        const relay = `${origin}/remote/${encodeURIComponent(endpoint)}`;
+        serversList.mockResolvedValue([onlineServer('srv-remote', 'Remote', endpoint)]);
+        remoteResponses.set(relay, { workspaces: [ws('group-remote'), ws('repo-remote')] });
+        try {
+            const result = await aggregateRemoteWorkspaces();
+            expect(result.failures).toEqual([]);
+            expect(constructedBaseUrls).toEqual([relay]);
+            expect(result.groupWorkspaces).toHaveLength(1);
+            expect(result.groupWorkspaces[0].remote).toMatchObject({
+                baseUrl: endpoint, serverId: 'srv-remote', cloneKey: buildRemoteCloneKey('srv-remote', 'group-remote'), offline: false,
+            });
+            expect(lookupCloneBaseUrl(buildRemoteCloneKey('srv-remote', 'repo-remote'))).toBe(endpoint);
+        } finally {
+            Object.defineProperty(window, 'location', { value: original, configurable: true, writable: true });
+        }
+    });
+
     it('fetches each online server at its effectiveUrl and merges tagged workspaces + git-info', async () => {
         serversList.mockResolvedValue([
             onlineServer('srv-1', 'Server One', 'http://127.0.0.1:4000'),
