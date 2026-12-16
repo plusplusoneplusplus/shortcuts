@@ -1,11 +1,12 @@
 import { clone, create } from '@bufbuild/protobuf';
+import { AttachmentSchema, type Attachment } from '../gen/coc/v1/common_pb';
 import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
 import { findAttachment, withAttachmentRefs } from '../attachments';
 import { timestampDate, timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
-    type Attachment, type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
+    AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
+    type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';

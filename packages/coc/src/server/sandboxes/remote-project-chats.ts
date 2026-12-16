@@ -77,6 +77,7 @@ const PREPARE_DEADLINE_MS = 60 * 60 * 1000;
 interface PendingStart {
     autoCompact?: StartRemoteProjectChatRequest['autoCompact'];
     content: string;
+    attachments?: StartRemoteProjectChatRequest['attachments'];
     mode: 'ask' | 'autopilot';
     provider?: string;
     model?: string;
@@ -386,7 +387,7 @@ export class RemoteProjectChats {
         const origin = { server: this.options.serverIdentity, project: projectId, ...(instructions ? { instructions } : {}) };
         const firstChat = (): CreateSandboxRequest['firstChat'] => {
             const forwarded = forwardPaths.length > 0 ? forwardLocalAttachments(content, forwardPaths) : { content, attachments: [] };
-            const attachments = [...forwarded.attachments, ...images.attachments];
+            const attachments = [...forwarded.attachments, ...images.attachments, ...(request.attachments ?? [])];
             return {
                 content: forwarded.content, mode,
                 ...(request.autoCompact ? { autoCompact: request.autoCompact } : {}),
@@ -430,6 +431,7 @@ export class RemoteProjectChats {
             ...(request.parentProcessId && this.options.reportRun ? { report: { state: 'watching' as const } } : {}),
             ...(host.startThread ? { firstChatOnHost: true } : { pending: {
                 content, mode,
+                ...(request.attachments?.length ? { attachments: request.attachments } : {}),
                 ...(request.autoCompact ? { autoCompact: request.autoCompact } : {}),
                 ...(request.provider ? { provider: request.provider } : {}),
                 ...(request.model ? { model: request.model } : {}),
@@ -864,7 +866,7 @@ export class RemoteProjectChats {
             : { content: pending.content, attachments: [] };
         const images = await resolveChatImages(this.options.store, link.parentProcessId, pending.imageIds ?? []);
         if ('error' in images) return this.finish(link, { state: 'failed', sandboxStatus: 'ready', error: images.error });
-        const attachments = [...forwarded.attachments, ...images.attachments];
+        const attachments = [...forwarded.attachments, ...images.attachments, ...(pending.attachments ?? [])];
         // A thread in a sandbox on this server shows its first message as "From orchestrator".
         const relayFrom = link.parentProcessId && link.serverId === LOCAL_SANDBOX_SERVER_ID
             ? await resolveRelaySender(this.options.store, link.parentProcessId)

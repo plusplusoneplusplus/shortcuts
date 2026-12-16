@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/common.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -573,6 +574,7 @@ message CreateSandboxThreadRequest {
   string reasoning_effort = 6;
   string effort_tier = 7;
   string title = 8;
+  repeated Attachment attachments = 9;
 }
 
 message CreateSandboxThreadResponse {
