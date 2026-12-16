@@ -2366,6 +2366,35 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 
+    it('starts an orchestrator thread in autopilot by default and keeps an explicit ask', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { tool } = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        await tool.handler({ content: 'Fix the bug' }, invocationStub);
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'autopilot' }));
+        await tool.handler({ content: 'Just look', mode: 'ask' }, invocationStub);
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'ask' }));
+    });
+
+    it('starts an orchestrator project-folder thread in autopilot by default, ordinary chats in ask', async () => {
+        const start = vi.fn().mockResolvedValue(undefined);
+        const orchestrator = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        asSuccess(await orchestrator.tool.handler({ content: 'Fix the bug' }, invocationStub));
+        expect(payloadOf(orchestrator.captured.input!).mode).toBe('autopilot');
+        asSuccess(await orchestrator.tool.handler({ content: 'Just look', mode: 'ask' }, invocationStub));
+        expect(payloadOf(orchestrator.captured.input!).mode).toBe('ask');
+        const plain = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'], runtime: { projectThreads: { start, list: vi.fn() } } });
+        asSuccess(await plain.tool.handler({ content: 'x' }, invocationStub));
+        expect(payloadOf(plain.captured.input!).mode).toBe('ask');
+    });
+
     it('falls back to a project-folder chat when the project does not use sandboxes', async () => {
         const start = vi.fn().mockResolvedValue(undefined);
         const { tool, enqueueChat } = makeTool({

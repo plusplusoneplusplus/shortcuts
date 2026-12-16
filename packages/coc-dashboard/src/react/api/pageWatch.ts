@@ -20,6 +20,13 @@ interface Slot {
 interface Attempt { abort: AbortController; slots: Slot[]; seamless: Set<Slot>; ready: Set<Slot> }
 const servers = new Set<PageWatch>();
 export const HIDDEN_WATCH_GRACE_MS = 30_000;
+/**
+ * How long a replaced stream stays open for its `changes` subscription. The
+ * server holds back a topic's signal for up to a second after sending one
+ * (CHANGES_MIN_INTERVAL_MS), so a change made just before the handoff may
+ * still be on its way through the old stream; the new stream never sends it.
+ */
+export const CHANGES_HANDOFF_DRAIN_MS = 1_500;
 let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
 let suspended = false;
 let listening = false;
@@ -45,6 +52,8 @@ class PageWatch {
     private retry?: ReturnType<typeof setTimeout>;
     private scheduled = false;
     private retryMs = 3_000;
+    /** Replaced streams kept open briefly so their `changes` signals still arrive. */
+    private readonly draining = new Set<Attempt>();
     constructor(readonly target: NonNullable<Target>, readonly lane: 'lists' | 'chat') {}
 
     suspend(): void {
@@ -75,6 +84,8 @@ class PageWatch {
             this.pending.abort.abort();
         }
         this.current?.abort.abort();
+        for (const attempt of this.draining) attempt.abort.abort();
+        this.draining.clear();
         this.current = this.pending = undefined;
         for (const slot of this.slots.values()) for (const reader of slot.readers) {
             reader.queue.length = 0;
@@ -133,10 +144,17 @@ class PageWatch {
                         current.source = attempt;
                     }
                     if (current.source !== attempt
-                        && !(current.target.case === 'notifications' && response.event.case === 'notification')) continue;
+                        && !(current.target.case === 'notifications' && response.event.case === 'notification')
+                        // A replaced stream's held-back change signals (see CHANGES_HANDOFF_DRAIN_MS).
+                        && !(current.target.case === 'changes' && response.event.case === 'changed')) continue;
                     const event = response.event;
                     // A handoff is not a disconnect/reconnect for retained readers.
                     if (event.case === 'synced') {
+                        if (attempt.seamless.has(current) && current.synced && current.target.case === 'changes') {
+                            // The old stream stays open long enough to deliver its held-back
+                            // signals, so nothing needs re-reading.
+                            continue;
+                        }
                         if (attempt.seamless.has(current) && current.synced) {
                             // The old server subscription may have buffered deltas
                             // that its replacement's initial version already includes.
@@ -155,7 +173,15 @@ class PageWatch {
                     const previous = this.current;
                     this.current = attempt;
                     this.pending = undefined;
-                    previous?.abort.abort();
+                    if (previous && previous.slots.some(slot => slot.target.case === 'changes' && attempt.seamless.has(slot))) {
+                        this.draining.add(previous);
+                        setTimeout(() => {
+                            this.draining.delete(previous);
+                            previous.abort.abort();
+                        }, CHANGES_HANDOFF_DRAIN_MS);
+                    } else {
+                        previous?.abort.abort();
+                    }
                 }
             }
             if (!abort.signal.aborted) throw new Error('Watch response ended');

@@ -77,11 +77,14 @@ export function invalidateRpcReads(): void {
 }
 
 /**
- * Unary calls that do not change server state. An explicit list: every other
- * call that is not a Get/List read ends the sharing (ResolveComments and
- * ResolveReviewThread change comments; ReportActiveRepo starts a git refresh).
+ * Unary calls that do not change what a read answers. An explicit list: every
+ * other call that is not a Get/List read ends the sharing (ResolveComments and
+ * ResolveReviewThread change comments). ReportActiveRepo only marks which repo
+ * is open: the git refresh it may start reaches readers through the server's
+ * change signals, and letting it end the sharing made the page-load chat and
+ * repo lists go out twice (it is sent between their first identical reads).
  */
-const NON_MUTATING = new Set(['Compare', 'Diff', 'SearchChats', 'SearchFiles', 'SearchMessages']);
+const NON_MUTATING = new Set(['Compare', 'Diff', 'ReportActiveRepo', 'SearchChats', 'SearchFiles', 'SearchMessages']);
 
 /** Entries held in the share maps (for tests). */
 export function sharedReadCount(): number {
@@ -130,8 +133,10 @@ function cloneFor(shared: Promise<Response>, signal: AbortSignal | null | undefi
 /**
  * Wraps `base` (default: the global fetch at call time) so identical
  * concurrent RPC reads share one request. Other calls pass straight through.
+ * Reads share by `ownerOf()` (default: `base`), so wrappers over one fetch
+ * share with each other.
  */
-export function dedupeRpcReads(base?: FetchFn): FetchFn {
+export function dedupeRpcReads(base?: FetchFn, ownerOf?: () => object): FetchFn {
     return (input, init) => {
         const fetchImpl: FetchFn = base ?? ((i, o) => globalThis.fetch(i, o));
         const url = String(input);
@@ -144,7 +149,7 @@ export function dedupeRpcReads(base?: FetchFn): FetchFn {
             }
             return fetchImpl(input, init);
         }
-        const owner: object = base ?? globalThis.fetch;
+        const owner: object = ownerOf?.() ?? base ?? globalThis.fetch;
         let shares = sharedByFetch.get(owner);
         if (!shares) {
             shares = new Map();
