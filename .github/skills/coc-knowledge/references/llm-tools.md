@@ -51,6 +51,7 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `resolve-comment-tool.ts` | `resolve_comment` | Marks inline comments resolved; tracks resolved IDs in a per-invocation Map. |
 | `search-conversations-tool.ts` | `search_conversations` | FTS5 transcript search, recent metadata browsing, and workspace-scoped displayed-title lookup — see below. |
 | `send-message-tool.ts`, `send-to-conversation-tool.ts` | `send_message`, `cancel_thread` | Start/continue threads (in place or in a sandbox) and local cancellation over one engine — see below. |
+| `project-messages.ts` | `list_projects`, `send_message` `project` | Explicit project discovery resolves the existing owner-checked bound chat, including failed chats, before normal follow-up admission. Stopped chats require explicit recovery in their own chat; strict-resume failures retain their recovery reason. Phone routing keeps its separate live-chat lookup. |
 | `list-workspaces-tool.ts` | `list_workspaces` | Read-only local + remote repo/group discovery for `send_message` targets — see below. |
 | `list-remote-servers-tool.ts` | `list_remote_servers` | Read-only list of this machine and the registered remotes with sandbox capacity — see below. |
 | `canvas-tools.ts` | `write_artifact`, `save_artifact_file`, `read_artifact`, `read_canvas` | Artifacts and canvas reads — see below. |
