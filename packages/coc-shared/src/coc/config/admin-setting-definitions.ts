@@ -95,13 +95,13 @@ export type AdminSettingBadge = 'restart' | 'experimental' | 'preview';
 
 /**
  * Admin page a registry toggle is rendered on. Every id except `'teamsMessages'`, `'teams'`,
- * `'browser'`, `'sandboxes'` and `'voice'` mirrors the matching SPA Configure → Settings
+ * `'browser'`, `'server'`, `'sandboxes'` and `'voice'` mirrors the matching SPA Configure → Settings
  * `SettingsSubTab`; `'teamsMessages'` is the Messages on/off card at the top of the Connectors → Teams page, `'teams'` the Teams features card below it, `'browser'` the Admin → Browser
- * page, `'sandboxes'` the Admin → Sandboxes page and `'voice'` the Admin → Voice page. Kept local so this module stays free of SPA imports.
+ * page, `'server'` the Admin → Server page, `'sandboxes'` the Admin → Sandboxes page and `'voice'` the Admin → Voice page. Kept local so this module stays free of SPA imports.
  */
-export type FeatureSettingTab = 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'teamsMessages' | 'teams' | 'browser' | 'sandboxes' | 'voice';
+export type FeatureSettingTab = 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'teamsMessages' | 'teams' | 'browser' | 'server' | 'sandboxes' | 'voice';
 
-export const FEATURE_SETTING_TABS: readonly FeatureSettingTab[] = ['ai', 'chat', 'appearance', 'features', 'integrations', 'teamsMessages', 'teams', 'browser', 'sandboxes', 'voice'];
+export const FEATURE_SETTING_TABS: readonly FeatureSettingTab[] = ['ai', 'chat', 'appearance', 'features', 'integrations', 'teamsMessages', 'teams', 'browser', 'server', 'sandboxes', 'voice'];
 
 export interface AdminSettingUiSpec {
     /** Settings tab the row renders on. Defaults to `'features'` when omitted. */

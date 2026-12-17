@@ -309,6 +309,15 @@ export const CONFIG_SPEC = {
         host: str({ default: '127.0.0.1' }),
         dataDir: str({ default: '~/.coc' }),
         theme: enumOf({ values: ['auto', 'light', 'dark'], default: 'auto' }),
+        /** Use the authenticated dedicated loopback port for Dev Tunnel phone pairing. */
+        devTunnelPhonePortEnabled: bool({
+            default: true, runtime: 'restartRequired',
+            ui: {
+                tab: 'server', group: 'infrastructure', order: 50, label: 'Dedicated Dev Tunnel phone port',
+                hint: 'Turn off to pair phones through the main tunnel port using tunnel-wide tokens (broader server access). Restart the server and re-pair affected phones.',
+                badge: 'restart', testId: 'toggle-devtunnel-phone-port-enabled',
+            },
+        }),
         /** Custom display name shown in the dashboard title bar (default: shortened os.hostname()) */
         serverName: setting({
             value: { kind: 'string', maxLength: 64, nullable: true, clearOnEmpty: true },

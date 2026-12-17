@@ -66,6 +66,7 @@ const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
     { tab: 'teamsMessages', label: 'Messages setting' },
     { tab: 'teams', label: 'Teams features' },
     { tab: 'browser', label: 'Browser features' },
+    { tab: 'server', label: 'Phone connection settings' },
     { tab: 'sandboxes', label: 'Sandbox settings' },
     { tab: 'voice', label: 'Voice settings' },
 ];
@@ -294,11 +295,11 @@ export function AdminPanel() {
     const dreamsTarget: AdminSaveShortcutTarget = { dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, onSave: dreams.handleSaveDreams };
     const saveShortcutTargets: AdminSaveShortcutTarget[] | null = searching
         // Search results span every section, so Ctrl/Cmd+S saves them all.
-        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teamsMessages'), featureTarget('teams'), dreamsTarget, { dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
+        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('server'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teamsMessages'), featureTarget('teams'), dreamsTarget, { dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
         : activeTab === 'settings' && !isToolEmbedded && settingsSubTab !== 'advanced'
             ? settingsSaveTargets[settingsSubTab]
             : activeTab === 'server' && !isToolEmbedded
-                ? [{ dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
+                ? [{ dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }, featureTarget('server')]
                 // Teams connection settings save through their own actions and
                 // desktop browser preferences save immediately; Ctrl/Cmd+S only
                 // saves those pages' registry feature toggles.
@@ -478,6 +479,8 @@ export function AdminPanel() {
             handleRestart={serverRuntime.handleRestart}
         />
     );
+
+    const renderPhoneConnectionSettings = () => renderTabFeatures('server', 'Phone connection', '');
 
     const renderSandboxSettings = () => renderTabFeatures(
         'sandboxes',
@@ -909,6 +912,7 @@ export function AdminPanel() {
                                     ))}
                                     <AdminSearchSection label={getAdminTabLabel('server')} data-testid="admin-settings-search-section-server">
                                         {renderServerRuntime()}
+                                        {renderPhoneConnectionSettings()}
                                     </AdminSearchSection>
                                     <AdminSearchSection label={getAdminTabLabel('browser')} data-testid="admin-settings-search-section-browser">
                                         <DesktopBrowserPreferences />
@@ -1049,6 +1053,7 @@ export function AdminPanel() {
                             )}
                             {/* Desktop installation setting: renders only with the desktop bridge. */}
                             {activeTab === 'server' && <DesktopExecutablePaths />}
+                            {activeTab === 'server' && !configLoading && !configError && renderPhoneConnectionSettings()}
                             {activeTab === 'server' && <PhonePairingCard />}
 
                             {/* ── Prompts tab ── */}

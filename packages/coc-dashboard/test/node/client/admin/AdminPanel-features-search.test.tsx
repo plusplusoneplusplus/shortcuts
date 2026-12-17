@@ -461,7 +461,7 @@ describe('AdminPanel — settings search', () => {
         render(<AdminPanel />);
         await search('port');
         const server = screen.getByTestId('admin-settings-search-section-server');
-        expect(Array.from(server.querySelectorAll('.ar-row .ar-name')).map(n => n.textContent)).toEqual(['Listening on']);
+        expect(Array.from(server.querySelectorAll('.ar-row .ar-name')).map(n => n.textContent)).toEqual(['Listening on', 'Dedicated Dev Tunnel phone port Restart']);
         const names = Array.from(screen.getByTestId('admin-settings-search-results').querySelectorAll('.ar-row .ar-name')).map(n => n.textContent ?? '');
         expect(names.some(n => /transport|support/i.test(n))).toBe(false);
 
