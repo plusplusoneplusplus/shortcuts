@@ -26,7 +26,7 @@ cannot replace current identity, and failures clear it with an unavailable state
 The server release comes from its loaded build metadata, independent of the SPA
 asset hash. Desktop `getAppVersion` reads Electron's running app identity through
 owner-checked IPC; UI labels it separately, including when attached to a different
-server. See [release provenance](../monorepo.md#npm-and-runtime-contracts).
+server. See [release provenance](../monorepo.md#runtime-release-identity).
 
 `getDashboardBuildId()` (`html-template.ts`) hashes the bundle CSS and JS content only, so
 it survives restarts and config revisions (unlike the SPA ETag, which mixes in a

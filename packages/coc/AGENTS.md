@@ -37,7 +37,7 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 
 ## Runtime
 
-- Product version/commit come from `core/build-metadata.ts`, not npm manifests; release and dev stamping follow [release provenance](../../.github/skills/coc-knowledge/references/monorepo.md#npm-and-runtime-contracts).
+- Product version/commit come from `core/build-metadata.ts`, not npm manifests; release and dev stamping follow [release provenance](../../.github/skills/coc-knowledge/references/monorepo.md#runtime-release-identity).
 - One `server-identity.json` UUID per data dir. Unreadable identity fails startup. Do not replace it with an alias or URL.
 - Production processes use native `SqliteProcessStore`. `store.backend: file` is a test fixture. Native failure fails startup. No JavaScript persistence fallback.
 - Project orchestrator reset requires idle admission and atomically clears transcript and provider binding while preserving chat identity and thread links.
