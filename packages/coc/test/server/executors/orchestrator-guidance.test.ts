@@ -1,6 +1,36 @@
 import { describe, it, expect } from 'vitest';
 import { ORCHESTRATOR_GUIDANCE } from '../../../src/server/executors/orchestrator-profile';
 
+describe('ORCHESTRATOR_GUIDANCE: original user instructions', () => {
+    it('forwards a clear request verbatim without an invented brief or copied standing rules', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('set `send_message.content` to the original user message verbatim');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('with no added brief, headings or report format');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Do not rewrite it into an expanded spec or invent requirements, acceptance criteria, constraints, speculative diagnoses or unrelated work.');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('The receiving thread applies its trusted system and project rules itself');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Preserve associated images using `attachments` with their image ids');
+    });
+
+    it('keeps same-task messages ordered and sends only new words for an existing thread', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('preserve each message verbatim and in order, separated by clear message boundaries');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('do not synthesize them into a new instruction');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('forward the new user message verbatim without replaying instructions it already has');
+    });
+
+    it('separates necessary factual context from the user request and asks only for goal ambiguity', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('needs context the receiving thread lacks');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('keep the user\'s words intact and add only essential factual context');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Orchestrator context (not user instructions)');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Do not attribute that context to the user or turn guesses into facts.');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Ask only when genuine ambiguity changes the goal.');
+    });
+
+    it('keeps machine routing separate from task wording without changing host policy', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Pass `server` only when the user asks for a different machine.');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Keep machine selection in routing arguments, separate from task wording');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('selecting a host does not authorize rewriting `content`');
+    });
+});
+
 describe('ORCHESTRATOR_GUIDANCE: current status', () => {
     it('requires current evidence or historical labels for status claims without forcing checks for non-status answers', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('Verify live state only when it affects a current-status or completion claim');
