@@ -35,6 +35,14 @@ function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime
 const thread = { id: 'rc1', projectId: 'group-p', serverId: 'devbox', sandboxId: 'sb', workspaceId: 'sandbox-sb', title: 'Fix it', state: 'preparing', createdAt: '', updatedAt: '' };
 
 describe('send_message', () => {
+    it('includes safe first-message attachment diagnostics in the sandbox start result', async () => {
+        const start = vi.fn().mockResolvedValue({ ...thread, attachmentWarning: 'Optional attachments omitted (missing: 1).' });
+        const { sendMessage } = makeTools({ workspaceId: 'group-p', orchestrator: true, runtime: { projectThreads: { start, list: vi.fn() } } });
+        expect(await sendMessage.handler!({ content: 'Fix it' }, invocation)).toMatchObject({
+            threadId: 'rc1', note: expect.stringContaining('Optional attachments omitted (missing: 1).'),
+        });
+    });
+
     it('starts a new thread in place and names it `thread`', async () => {
         const { sendMessage, enqueueChat } = makeTools();
         const result = await sendMessage.handler!({ content: 'Review the plan', title: 'Review' }, invocation) as any;
