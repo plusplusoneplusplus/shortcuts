@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { finalReplyText, latestNoteText } from '../../src/utils/final-reply';
 import { computeReplyPreview } from '../../src/utils/message-preview';
-import type { ConversationTurn, TimelineItem } from '../../src/ai/process-interfaces';
+import type { ConversationTurn, TimelineItem, ToolCall } from '../../src/ai/process-interfaces';
+import { restoreTimelineArgs } from '../../src/tool-output-dedupe';
 
 const at = new Date('2026-12-15T10:00:00Z');
 const content = (text: string): TimelineItem => ({ type: 'content', timestamp: at, content: text });
-const tool = (type: TimelineItem['type'], name: string): TimelineItem => ({ type, timestamp: at, toolCall: { id: name, name, status: 'completed', startTime: at, args: {} } as never });
+const tool = (type: TimelineItem['type'], name: string, extra: Partial<ToolCall> = {}): TimelineItem => ({
+    type, timestamp: at, toolCall: { id: name, name, status: 'completed', startTime: at, args: {}, ...extra },
+});
 const user = (text: string): ConversationTurn => ({ role: 'user', content: text, timestamp: at, turnIndex: 0, timeline: [] });
 const reply = (timeline: TimelineItem[], extra: Partial<ConversationTurn> = {}): ConversationTurn => ({
     role: 'assistant', content: timeline.map(i => i.content ?? '').join(''), timestamp: at, turnIndex: 1, timeline, ...extra,
@@ -44,6 +47,70 @@ describe('finalReplyText', () => {
         expect(finalReplyText([user('x'), { ...reply([]), content: ' Plain answer. ' }])).toBe('Plain answer.');
         expect(finalReplyText([user('x')])).toBeUndefined();
         expect(finalReplyText([])).toBeUndefined();
+    });
+
+    it('reads the persisted task_complete result when completion args are deduplicated', () => {
+        // Same stored shape as the recovered completed turns: start args, then result + argsFrom.
+        const timeline: TimelineItem[] = JSON.parse(`[
+            {"type":"content","timestamp":"2026-12-17T02:29:52.968Z","content":"Checking the change."},
+            {"type":"tool-start","timestamp":"2026-12-17T02:29:52.968Z","toolCall":{"id":"completion","name":"task_complete","status":"running","startTime":"2026-12-17T02:29:52.968Z","args":{"summary":"Fixed the defect. Focused checks passed."}}},
+            {"type":"tool-complete","timestamp":"2026-12-17T02:29:52.977Z","toolCall":{"id":"completion","name":"task_complete","status":"completed","startTime":"2026-12-17T02:29:52.977Z","endTime":"2026-12-17T02:29:52.977Z","result":"Fixed the defect. Focused checks passed.","argsFrom":"prev"}}
+        ]`);
+        restoreTimelineArgs(timeline);
+        const turns = [user('Fix the defect'), reply(timeline)];
+        expect(finalReplyText(turns)).toBe('Fixed the defect. Focused checks passed.');
+    });
+
+    it.each(['task_complete', 'mcp__coc_llm_tools__task_complete', 'coc_llm_tools-task_complete'])(
+        'uses the successful %s summary, not prior progress or other tool output', name => {
+            expect(finalReplyText([user('Fix it'), reply([
+                content('Investigating.'),
+                tool('tool-complete', 'Bash', { result: 'Raw tool output' }),
+                content('Checking the fix.'),
+                tool('tool-start', name, { status: 'running', args: { summary: 'Fixed.' } }),
+                tool('tool-complete', name, { result: ' Fixed. ', args: { summary: 'Unused argument.' } }),
+                tool('tool-complete', 'react'),
+                content(''),
+            ])])).toBe('Fixed.');
+        },
+    );
+
+    it('falls back to completion arguments, but prefers subsequent final prose', () => {
+        const done = tool('tool-complete', 'task_complete', { args: { summary: ' Summary. ' } });
+        expect(finalReplyText([user('x'), reply([content('Progress.'), done])])).toBe('Summary.');
+        expect(finalReplyText([user('x'), reply([done, content(' Final '), content('answer. ')])])).toBe('Final answer.');
+    });
+
+    it.each([
+        tool('tool-start', 'task_complete', { status: 'running', args: { summary: 'Not finished.' } }),
+        tool('tool-failed', 'task_complete', { status: 'failed', args: { summary: 'Not finished.' }, result: 'Tool failure' }),
+        tool('tool-complete', 'task_complete', { error: 'Rejected', args: { summary: 'Not finished.' }, result: 'Tool failure' }),
+        tool('tool-complete', 'task_complete', { parentToolCallId: 'child-agent', args: { summary: 'Child result.' }, result: 'Child result.' }),
+        tool('tool-complete', 'task_complete', { args: { summary: 42 } }),
+        tool('tool-complete', 'task_complete', { result: ' ', args: { summary: ' ' } }),
+    ])('leaves unusable completion calls empty without borrowing progress (%#)', last => {
+        expect(finalReplyText([user('x'), reply([content('Old progress.'), last])])).toBe('');
+    });
+
+    it.each([
+        [tool('tool-start', 'Bash', { status: 'running' })],
+        [tool('tool-complete', 'Bash', { result: 'Raw tool output' })],
+        [{ type: 'steering', timestamp: at } satisfies TimelineItem],
+        [tool('tool-start', 'task_complete', { status: 'running' }),
+            tool('tool-complete', 'task_complete', { args: { summary: '' } })],
+    ])('does not reuse a completion before a later real boundary (%#)', (...tail) => {
+        expect(finalReplyText([user('x'), reply([
+            tool('tool-complete', 'task_complete', { result: 'Earlier task result.' }), ...tail,
+        ])])).toBe('');
+    });
+
+    it('does not borrow a completion from an earlier request or assistant response', () => {
+        const done = reply([tool('tool-complete', 'task_complete', { result: 'Earlier task result.' })]);
+        expect(finalReplyText([user('old'), done, user('new')])).toBeUndefined();
+        expect(finalReplyText([user('old'), done, user('new'), reply([tool('tool-complete', 'Read')])])).toBe('');
+        expect(finalReplyText([user('x'), done, reply([tool('tool-complete', 'Read')])])).toBe('');
+        expect(finalReplyText([user('x'), { ...done, streaming: true }])).toBe('');
+        expect(finalReplyText([user('x'), { ...done, interrupted: true }])).toBe('');
     });
 });
 
