@@ -44,7 +44,7 @@ import type { ChatProvider } from '../tasks/task-types';
 import { SandboxError, repoKey, type SandboxCopySource, type SandboxService } from './sandbox-service';
 import { parseSandboxRepoUrl } from '@plusplusoneplusplus/coc-sandboxes';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
-import { findLocalAttachmentPaths, forwardLocalAttachments } from './forward-attachments';
+import { findLocalAttachmentPaths, prepareFirstMessageAttachments, attachmentOmissionWarning } from './forward-attachments';
 import { resolveChatImages } from '../processes/chat-image-ids';
 import { callRemoteMcpTool } from '../servers/remote-mcp-client';
 import { ConnectError } from '@connectrpc/connect';
@@ -390,17 +390,18 @@ export class RemoteProjectChats {
             group.instructions ?? '',
         ].filter(Boolean).join('\n\n');
         const origin = { server: this.options.serverIdentity, project: projectId, ...(instructions ? { instructions } : {}) };
+        let attachmentWarning: string | undefined;
         const firstChat = (): CreateSandboxRequest['firstChat'] => {
-            const forwarded = forwardPaths.length > 0 ? forwardLocalAttachments(content, forwardPaths) : { content, attachments: [] };
-            const attachments = [...forwarded.attachments, ...images.attachments, ...(request.attachments ?? [])];
+            const prepared = prepareFirstMessageAttachments(content, { paths: forwardPaths, images: images.attachments, attachments: request.attachments });
+            attachmentWarning = attachmentOmissionWarning(prepared.omissions);
             return {
-                content: forwarded.content, mode,
+                content: prepared.content, mode,
                 ...(request.autoCompact ? { autoCompact: request.autoCompact } : {}),
                 ...(request.provider ? { provider: request.provider } : {}),
                 ...(request.model ? { model: request.model } : {}),
                 ...(typeof request.reasoningEffort === 'string' && request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
                 ...(typeof request.effortTier === 'string' && request.effortTier ? { effortTier: request.effortTier } : {}),
-                ...(attachments.length > 0 ? { attachments } : {}),
+                ...(prepared.attachments.length > 0 ? { attachments: prepared.attachments } : {}),
             };
         };
         let sandbox: SandboxInfo | undefined;
@@ -429,6 +430,7 @@ export class RemoteProjectChats {
             sandboxStatus: sandbox.status,
             createdAt: stamp,
             updatedAt: stamp,
+            ...(attachmentWarning ? { attachmentWarning } : {}),
             // From the request to here: mostly the host making its sandbox record.
             recordMs: Math.max(0, Date.now() - requestedAt),
             ...(request.parentProcessId ? { parentProcessId: request.parentProcessId } : {}),
@@ -802,6 +804,7 @@ export class RemoteProjectChats {
                     ...(sandbox ? { branch: sandbox.branch, ...keptBranchesOf(sandbox), sandboxStatus: sandbox.status, ...pullRequestsOf(sandbox) } : {}),
                 },
                 ...run,
+                ...(link.attachmentWarning ? { reason: [link.attachmentWarning, run.reason].filter(Boolean).join('\n') } : {}),
             });
         } catch (error) {
             outcome = { state: 'retry', reason: error instanceof Error ? error.message : String(error) };
@@ -892,12 +895,13 @@ export class RemoteProjectChats {
         const pending = link.pending;
         if (!pending) return this.finish(link, { state: 'failed', error: 'The first message was lost' });
         // Uploads this server holds go along as attachments; the remote decodes them into its own temp dir.
-        const forwarded = pending.attachmentPaths?.length
-            ? forwardLocalAttachments(pending.content, pending.attachmentPaths)
-            : { content: pending.content, attachments: [] };
         const images = await resolveChatImages(this.options.store, link.parentProcessId, pending.imageIds ?? []);
         if ('error' in images) return this.finish(link, { state: 'failed', sandboxStatus: 'ready', error: images.error });
-        const attachments = [...forwarded.attachments, ...images.attachments, ...(pending.attachments ?? [])];
+        const prepared = prepareFirstMessageAttachments(pending.content, {
+            paths: pending.attachmentPaths, images: images.attachments, attachments: pending.attachments,
+        });
+        const warning = attachmentOmissionWarning(prepared.omissions);
+        const diagnostics = warning ? { attachmentWarning: warning } : {};
         // A thread in a sandbox on this server shows its first message as "From orchestrator".
         const relayFrom = link.parentProcessId && link.serverId === LOCAL_SANDBOX_SERVER_ID
             ? await resolveRelaySender(this.options.store, link.parentProcessId)
@@ -907,7 +911,7 @@ export class RemoteProjectChats {
                 workspaceId: sandbox.workspaceId,
                 mode: pending.mode,
                 autoCompact: pending.autoCompact,
-                content: forwarded.content,
+                content: prepared.content,
                 priority: 'normal',
                 title: link.title,
                 ...(pending.provider ? { provider: pending.provider as ChatProvider } : {}),
@@ -915,19 +919,20 @@ export class RemoteProjectChats {
                 ...(pending.reasoningEffort ? { reasoningEffort: pending.reasoningEffort } : {}),
                 ...(!pending.model && pending.effortTier ? { effortTier: pending.effortTier as SendToConversationEffortTier } : {}),
             });
-            if (attachments.length > 0) (taskSpec.payload as Record<string, unknown>).attachments = attachments;
+            if (prepared.attachments.length > 0) (taskSpec.payload as Record<string, unknown>).attachments = prepared.attachments;
             if (relayFrom) {
                 const payload = taskSpec.payload as Record<string, unknown>;
                 payload.context = { ...(payload.context as Record<string, unknown> | undefined), relayFrom };
             }
             const processId = await host.startChat(taskSpec);
-            await this.finish(link, { state: 'started', processId, sandboxStatus: 'ready', branch: sandbox.branch, chatQueuedAt: this.now().toISOString() });
+            await this.finish(link, { state: 'started', processId, sandboxStatus: 'ready', branch: sandbox.branch, chatQueuedAt: this.now().toISOString(), ...diagnostics });
         } catch (error) {
             const uncertain = error instanceof RemoteChatAdmissionError && error.dispatchState === 'uncertain';
             await this.finish(link, {
                 state: uncertain ? 'uncertain' : 'failed',
                 sandboxStatus: 'ready',
                 error: error instanceof Error ? error.message : String(error),
+                ...diagnostics,
             });
         }
     }

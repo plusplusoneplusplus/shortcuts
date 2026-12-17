@@ -519,6 +519,8 @@ export interface RemoteProjectChat {
     /** Remote process id once started. */
     processId?: string;
     error?: string;
+    /** Bounded first-message omission counts; never local file paths or read errors. */
+    attachmentWarning?: string;
     createdAt: string;
     updatedAt: string;
     /** Live fields from the remote when it answered the last listing. */
