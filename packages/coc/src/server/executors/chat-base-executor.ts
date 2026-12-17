@@ -72,7 +72,8 @@ import type { QueueRuntimeConfig } from '../queue/queue-runtime-config';
 import { resolveAutoFolderContext, suppressesAutoFolder, suppressesPlanSaveGuidance } from './auto-folder-utils';
 import { buildChatTurnContext } from './chat-turn-context-builder';
 import { isMessagingJobOrigin } from '../messaging/job-notices';
-import { sandboxExecutionPaths } from '../sandboxes/sandbox-execution-path';
+import { sandboxExecutionPaths, executionSandbox } from '../sandboxes/sandbox-execution-path';
+import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
@@ -1216,14 +1217,14 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * 9. Return { response, sessionId, toolCalls }
      * 10. In finally: retain images, cleanup other attachments/session, persist output
      */
-    async execute(task: QueuedTask, prompt: string): Promise<ChatModeExecutionResult> {
+    async execute(task: QueuedTask, prompt: string, preparedSandbox?: SandboxInfo): Promise<ChatModeExecutionResult> {
         const processId = toQueueProcessId(task.id);
         const provider = (task.payload as unknown as ChatPayload).provider ?? this.provider;
         const turnAbort = this.registerTurnAbortController(processId, provider);
         let inventoryCapture: Awaited<ReturnType<ChatBaseExecutor['beginToolInventoryCapture']>>;
         try {
             const payload = task.payload as unknown as ChatPayload;
-            const sandbox = await this.runtime.prepareChatWorkspace?.(payload.workspaceId ?? task.repoId);
+            const sandbox = await executionSandbox(payload.workspaceId ?? task.repoId, this.runtime.prepareChatWorkspace, preparedSandbox);
             if (sandbox) {
                 Object.assign(payload, sandboxExecutionPaths(sandbox, payload));
             }

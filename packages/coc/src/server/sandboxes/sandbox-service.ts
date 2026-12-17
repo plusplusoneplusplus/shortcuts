@@ -615,6 +615,7 @@ export class SandboxService {
             record = prepared;
         }
         record = await this.manager.ensureReady(record.id);
+        let pathsChanged = false;
         try {
             sandboxExecutionPath(record);
             const ready = record;
@@ -627,18 +628,19 @@ export class SandboxService {
             });
             if (repos.some((repo, index) => repo.path !== ready.repos[index].path)) {
                 record = { ...record, repos };
-                this.manager.save(record);
+                pathsChanged = true;
             }
         } catch (error) {
             throw new SandboxError(410, `This chat's sandbox checkout is missing or inaccessible: ${error instanceof Error ? error.message : String(error)}`);
         }
+        const processes = await this.options.store.getAllProcesses({ workspaceId, exclude: ['conversation', 'toolCalls'] });
+        const rebound = processes.map(proc => ({ proc, workingDirectory: sandboxExecutionPath(record, proc.workingDirectory) }));
         const registered = (await this.options.store.getWorkspaces()).find(ws => ws.id === workspaceId);
+        if (pathsChanged) {this.manager.save(record);}
         if (registered?.rootPath !== record.rootPath) {
             await this.options.store.registerWorkspace({ id: workspaceId, name: record.title, rootPath: record.rootPath, virtual: true });
         }
-        const processes = await this.options.store.getAllProcesses({ workspaceId, exclude: ['conversation', 'toolCalls'] });
-        for (const proc of processes) {
-            const workingDirectory = sandboxExecutionPath(record, proc.workingDirectory);
+        for (const { proc, workingDirectory } of rebound) {
             if (workingDirectory !== proc.workingDirectory) {
                 await this.options.store.updateProcess(proc.id, { workingDirectory });
             }

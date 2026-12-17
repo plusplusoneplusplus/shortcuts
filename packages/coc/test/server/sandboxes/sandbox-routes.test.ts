@@ -464,7 +464,7 @@ describe('repo sandbox host', () => {
             return { success: true, response: 'Restored', sessionId: continuation === 'restart' ? 'original-session' : 'continued-session' };
         });
         const runtime = {
-            prepareChatWorkspace: (workspaceId: string | undefined) => service.ensureReadyForWorkspace(workspaceId),
+            prepareChatWorkspace: vi.fn((workspaceId: string | undefined) => service.ensureReadyForWorkspace(workspaceId)),
             resolveAiServiceForProvider: () => sdk.service,
         };
         const executor = new FollowUpExecutor(store, {
@@ -496,6 +496,7 @@ describe('repo sandbox host', () => {
             expect(resolveSkillConfig).toHaveBeenCalledOnce();
         }
         expect(sdk.mockSendMessage).toHaveBeenCalledOnce();
+        expect(runtime.prepareChatWorkspace).toHaveBeenCalledExactlyOnceWith(sandbox.workspaceId);
         const current = await store.getProcess('moved-chat');
         expect(current?.error).toBeUndefined();
         expect(current).toMatchObject({ id: 'moved-chat', workingDirectory: expected, status: 'completed',
@@ -554,6 +555,55 @@ describe('repo sandbox host', () => {
             persistence.dispose();
             router.dispose();
         }
+    });
+
+    it('prepares once at admission and again at dispatch when the admitted checkout was parked', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        const sdk = createMockSDKService();
+        sdk.mockSendMessage.mockResolvedValue({ success: true, response: 'Restored', sessionId: 'session' });
+        const prepareChatWorkspace = vi.fn((workspaceId: string | undefined) => service.ensureReadyForWorkspace(workspaceId));
+        const runtime = { prepareChatWorkspace };
+        const registry = new RepoQueueRegistry();
+        const router = new MultiRepoQueueRouter(registry, store, { autoStart: false, aiService: sdk.service, runtime });
+        try {
+            router.registerRepoId(sandbox.workspaceId, sandbox.rootPath);
+            await router.enqueue({
+                type: 'chat', priority: 'normal', config: {}, repoId: sandbox.workspaceId,
+                payload: { kind: 'chat', mode: 'autopilot', prompt: 'Run', workspaceId: sandbox.workspaceId, workingDirectory: sandbox.repos[0].path },
+            });
+            const [task] = registry.getQueueForRepo(sandbox.rootPath).getQueued();
+            expect(prepareChatWorkspace).toHaveBeenCalledOnce();
+            await service.park(sandbox.id);
+            expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+            const queued = new CLITaskExecutor(store, { aiService: sdk.service, runtime });
+            const result = await queued.execute(task);
+            expect(result.success, result.error?.message).toBe(true);
+            expect(prepareChatWorkspace).toHaveBeenCalledTimes(2);
+            expect(sdk.mockSendMessage).toHaveBeenCalledOnce();
+            expect(sdk.mockSendMessage.mock.calls[0][0].workingDirectory).toBe(sandbox.repos[0].path);
+            expect(fs.existsSync(sandbox.repos[0].path)).toBe(true);
+        } finally {
+            router.dispose();
+        }
+    });
+
+    it('validates every saved process path before publishing any rebinding', async () => {
+        const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+        for (const [id, workingDirectory] of [['valid', sandbox.repos[0].path], ['foreign', tmp]]) {
+            await store.addProcess({ id, type: 'chat', status: 'completed', startTime: new Date(), promptPreview: '',
+                workingDirectory, metadata: { type: 'chat', workspaceId: sandbox.workspaceId } });
+        }
+        const records = new DocumentCollection<SandboxInfo>(store.getDatabase(), 'sandboxes');
+        const record = records.get('_server', sandbox.id)!;
+        const root = path.join(tmp, 'relocated', sandbox.id);
+        fs.mkdirSync(path.dirname(root), { recursive: true });
+        fs.renameSync(sandbox.rootPath, root);
+        records.put('_server', sandbox.id, { ...record, rootPath: root });
+        const updateProcess = vi.spyOn(store, 'updateProcess');
+        await expect(service.ensureReadyForWorkspace(sandbox.workspaceId)).rejects.toThrow('does not belong');
+        expect(updateProcess).not.toHaveBeenCalled();
+        expect((await store.getWorkspaces()).find(ws => ws.id === sandbox.workspaceId)?.rootPath).toBe(sandbox.rootPath);
+        expect(records.get('_server', sandbox.id)?.repos[0].path).toBe(sandbox.repos[0].path);
     });
 
     it.each(['direct', 'queued'])('rejects %s execution with missing checkouts or foreign saved paths without an empty-folder fallback', async execution => {
