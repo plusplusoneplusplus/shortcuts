@@ -17,7 +17,7 @@ export function describeProviderCompaction(compaction: ClientProviderCompaction,
         if (streaming) {
             return compaction.execution === 'background' ? 'Compacting context in the background…' : 'Compacting context…';
         }
-        return 'Context compaction started in the background';
+        return 'Context compaction result was not recorded';
     }
     const { tokensBefore, tokensAfter } = compaction;
     const counts = tokensBefore != null && tokensAfter != null

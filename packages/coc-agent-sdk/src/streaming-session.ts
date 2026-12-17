@@ -24,7 +24,7 @@
 
 import { createSessionLogger } from './logger';
 import type { ToolCall } from './tool-call';
-import type { Attachment, TokenUsage } from './types';
+import type { Attachment, ProviderCompactionEvent, TokenUsage } from './types';
 import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import { StreamingStateMachine, StreamingState } from './streaming-state-machine';
 import { SessionTimerManager } from './session-timer-manager';
@@ -212,8 +212,9 @@ export class StreamingSession {
     private lastChunk?: string;
     private messageEnded = false;
 
-    /** Attempt id of a started compaction whose completion has not arrived. */
-    private pendingCompactionId?: string;
+    private pendingCompaction?: ProviderCompactionEvent;
+    /** A reply boundary arrived, but disconnect would cancel native compaction. */
+    private compactionDeferred = false;
 
     // ── Steering ─────────────────────────────────────────────────────────────
     /** Steers sent into this run; each one adds a `user.message` event. */
@@ -265,7 +266,7 @@ export class StreamingSession {
         } catch (error) {
             this.steersAccepted--;
             this.sessionLog.debug({ err: error }, 'Steer send failed');
-            if (this.idleDeferred && !this.steerPending) { this.settleWithResult(); }
+            if ((this.idleDeferred || this.compactionDeferred) && !this.steerPending) { this.settleWithResult(); }
             return false;
         }
     }
@@ -304,20 +305,21 @@ export class StreamingSession {
                     this.session.disconnect().catch(() => {});
                     this.settleError(new Error(`Request timed out after ${this.options.timeoutMs}ms`));
                 },
-                // Suppress idle timeout while tool calls are in flight.
+                // Suppress idle timeout while tools or native compaction are in flight.
                 // A long-running tool (e.g. ask_user, which blocks on a
                 // user widget) emits no SDK events while waiting; the
                 // agent is provably not idle, just blocked on a tool.
                 // The wall-clock `timeoutMs` still applies as a hard cap.
-                isIdleSuppressed: () => this.telemetry.activeToolCalls.size > 0,
+                isIdleSuppressed: () => this.telemetry.activeToolCalls.size > 0 || !!this.pendingCompaction,
                 onIdleSuppressed: (elapsedMs: number) => {
                     this.sessionLog.debug(
                         {
                             elapsedMs,
                             activeToolCount: this.telemetry.activeToolCalls.size,
                             activeTools: this.telemetry.getActiveToolDescriptions(),
+                            compactionId: this.pendingCompaction?.id,
                         },
-                        'Idle timeout suppressed — tool call(s) in flight; rescheduling',
+                        'Idle timeout suppressed — tool call(s) or compaction in flight; rescheduling',
                     );
                 },
                 onIdleTimeout: () => {
@@ -382,11 +384,19 @@ export class StreamingSession {
 
     // ── State machine ────────────────────────────────────────────────────────
 
-    private cleanup(): void {
+    private cleanup(error = 'Session ended before context compaction completed'): void {
+        this.failPendingCompaction(error);
         if (this.unsubscribe) {
             this.unsubscribe();
         }
         this.timers.cleanup();
+    }
+
+    private failPendingCompaction(error: string): void {
+        if (this.pendingCompaction) {
+            this.emitCompaction({ ...this.pendingCompaction, phase: 'failed', error });
+            this.pendingCompaction = undefined;
+        }
     }
 
     private settle(value: StreamingResult): void {
@@ -398,12 +408,18 @@ export class StreamingSession {
 
     private settleError(error: Error): void {
         if (this.stateMachine.cancel()) {
-            this.cleanup();
+            this.cleanup(error.message);
             this.reject!(error);
         }
     }
 
     private settleWithResult(): void {
+        if (this.stateMachine.isStreaming && this.pendingCompaction) {
+            this.compactionDeferred = true;
+            this.timers.cancelTurnEndGrace();
+            this.sessionLog.debug({ compactionId: this.pendingCompaction.id }, 'Draining compaction before session disconnect');
+            return;
+        }
         if (this.stateMachine.isStreaming) {
             const recovered = this.answerFallback.takePending();
             if (recovered) {
@@ -447,7 +463,7 @@ export class StreamingSession {
             case 'session.idle':              this.handleSessionIdle();        break;
             case 'session.error':             this.handleSessionError(event);  break;
             case 'assistant.usage':           this.handleUsage(event);         break;
-            case 'session.usage_info':        this.handleUsageInfo(event);     break;
+            case 'session.usage_info':        this.handleUsageInfo(event.data); break;
             case 'tool.execution_start':      this.handleToolStart(event);     break;
             case 'tool.execution_complete':   this.handleToolComplete(event);  break;
             case 'tool.execution_progress':   this.handleToolProgress(event);  break;
@@ -464,6 +480,7 @@ export class StreamingSession {
                 break;
             case 'abort':
                 this.sessionLog.debug({ reason: event.data?.reason }, 'Session aborted — settling with partial result');
+                this.failPendingCompaction('Session ended before context compaction completed');
                 this.settleWithResult();
                 break;
         }
@@ -480,6 +497,7 @@ export class StreamingSession {
      * ignored, leaving the turn non-rewindable.
      */
     private handleUserMessage(event: ISessionEvent): void {
+        this.compactionDeferred = false;
         this.userMessagesSeen++;
         if (this.idleDeferred && !this.steerPending) {
             // The steered message is running now; its own idle settles the run.
@@ -554,6 +572,7 @@ export class StreamingSession {
     }
 
     private handleTurnStart(): void {
+        this.compactionDeferred = false;
         const elapsedMs = Date.now() - this.streamingStartTime;
         this.sessionLog.debug({ elapsedMs, activeToolCalls: this.telemetry.activeToolCalls.size }, 'Turn starting');
         if (this.timers.hasTurnEndGraceTimer) {
@@ -588,6 +607,7 @@ export class StreamingSession {
      * to session.idle which only fires once all background tasks drain.
      */
     private handleBackgroundTasksChanged(): void {
+        this.compactionDeferred = false;
         if (this.waitingForBackgroundTasks) { return; }
         this.waitingForBackgroundTasks = true;
         this.timers.cancelTurnEndGrace();
@@ -619,23 +639,32 @@ export class StreamingSession {
     private handleCompactionStart(event: ISessionEvent): void {
         const data = compactionData(event);
         if (event.agentId || data.trigger === 'manual') { return; }
+        this.timers.resetIdleTimer();
         const id = data.compactionAttemptId ?? event.id ?? `copilot-compaction-${Date.now()}`;
-        this.pendingCompactionId = id;
-        this.emitCompaction({
+        this.pendingCompaction = {
             id,
             phase: 'started',
             ...copilotCompactionTrigger(data.trigger),
             ...(typeof data.currentTokens === 'number' ? { tokensBefore: data.currentTokens } : {}),
-        });
+        };
+        this.emitCompaction(this.pendingCompaction);
     }
 
     private handleCompactionComplete(event: ISessionEvent): void {
         const data = compactionData(event);
         if (event.agentId || data.trigger === 'manual') { return; }
-        const id = data.compactionAttemptId ?? this.pendingCompactionId ?? event.id ?? `copilot-compaction-${Date.now()}`;
-        if (id === this.pendingCompactionId) { this.pendingCompactionId = undefined; }
+        this.timers.resetIdleTimer();
+        const id = data.compactionAttemptId ?? this.pendingCompaction?.id ?? event.id ?? `copilot-compaction-${Date.now()}`;
+        if (id === this.pendingCompaction?.id) { this.pendingCompaction = undefined; }
         const success = data.success === true;
         const error = typeof data.error === 'string' ? data.error : data.outcomeReason ?? data.outcome;
+        if (success && typeof data.postCompactionTokens === 'number') {
+            this.handleUsageInfo({
+                currentTokens: data.postCompactionTokens, tokenLimit: data.tokenLimit,
+                systemTokens: data.systemTokens, toolDefinitionsTokens: data.toolDefinitionsTokens,
+                conversationTokens: data.conversationTokens,
+            });
+        }
         this.emitCompaction({
             id,
             phase: success ? 'completed' : 'failed',
@@ -644,6 +673,10 @@ export class StreamingSession {
             ...(success && typeof data.postCompactionTokens === 'number' ? { tokensAfter: data.postCompactionTokens } : {}),
             ...(!success && error ? { error } : {}),
         });
+        if (!this.pendingCompaction && this.compactionDeferred && !this.steerPending && !this.waitingForBackgroundTasks) {
+            this.compactionDeferred = false;
+            this.settleWithResult();
+        }
     }
 
     private emitCompaction(event: import('./types').ProviderCompactionEvent): void {
@@ -677,13 +710,13 @@ export class StreamingSession {
         );
     }
 
-    private handleUsageInfo(event: ISessionEvent): void {
+    private handleUsageInfo(data: ISessionEvent['data']): void {
         this.telemetry.recordUsageInfo({
-            tokenLimit:            event.data?.tokenLimit,
-            currentTokens:         event.data?.currentTokens,
-            systemTokens:          event.data?.systemTokens,
-            toolDefinitionsTokens: event.data?.toolDefinitionsTokens,
-            conversationTokens:    event.data?.conversationTokens,
+            tokenLimit:            data?.tokenLimit,
+            currentTokens:         data?.currentTokens,
+            systemTokens:          data?.systemTokens,
+            toolDefinitionsTokens: data?.toolDefinitionsTokens,
+            conversationTokens:    data?.conversationTokens,
         });
         const usage = this.telemetry.buildTokenUsage();
         this.sessionLog.debug(
@@ -824,6 +857,10 @@ interface CopilotCompactionData {
     currentTokens?: number;
     preCompactionTokens?: number;
     postCompactionTokens?: number;
+    tokenLimit?: number;
+    systemTokens?: number;
+    toolDefinitionsTokens?: number;
+    conversationTokens?: number;
     success?: boolean;
     error?: unknown;
     outcome?: string;

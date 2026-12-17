@@ -93,6 +93,32 @@ describe('RequestRunner.send() — tool inventory startup', () => {
     });
 });
 
+describe('RequestRunner.send() — native compaction drain', () => {
+    it.each([undefined, 'existing-session'])('reports the terminal compaction before releasing session %s', async sessionId => {
+        const { runner, mockClient } = makeRunner();
+        const { session, dispatchEvent, handlers } = createStreamingMockSession(sessionId);
+        mockClient.createSession.mockResolvedValue(session);
+        mockClient.resumeSession.mockResolvedValue(session);
+        const onCompaction = vi.fn();
+        const run = runner.send({ prompt: 'test', sessionId, streaming: true, loadDefaultMcpConfig: false, onCompaction });
+        await vi.waitFor(() => expect(session.send).toHaveBeenCalledOnce());
+        dispatchEvent({ type: 'session.compaction_start', data: { compactionAttemptId: 'a1', trigger: 'threshold' } });
+        dispatchEvent({ type: 'assistant.message', data: { content: 'done' } });
+        dispatchEvent({ type: 'session.idle' });
+        await Promise.resolve();
+        expect(session.disconnect).not.toHaveBeenCalled();
+        expect(mockClient.stop).not.toHaveBeenCalled();
+        dispatchEvent({ type: 'session.compaction_complete', data: {
+            compactionAttemptId: 'a1', trigger: 'threshold', success: true, postCompactionTokens: 40_000,
+        } });
+        await expect(run).resolves.toMatchObject({ success: true, response: 'done', sessionId: session.sessionId });
+        expect(onCompaction.mock.calls.map(([event]) => event.phase)).toEqual(['started', 'completed']);
+        expect(session.disconnect).toHaveBeenCalledOnce();
+        expect(mockClient.stop).toHaveBeenCalledOnce();
+        expect(handlers).toHaveLength(0);
+    });
+});
+
 describe('RequestRunner.send() — availability', () => {
     it('returns failure when SDK is not available', async () => {
         const { runner } = makeRunner({

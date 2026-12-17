@@ -172,7 +172,8 @@ summarized" divider (`conversation/CompactionDivider.tsx`, the `WavyDivider` of 
 "New" dividers) with the counts in its hover title: `ConversationArea` renders the persisted
 display-only `/compact` result turn (`isCompactionResultTurn`) this way, with its stored summary
 behind Show summary, and `ProviderCompactionNotices` does the same for a completed provider-run
-compaction; running and failed provider compactions stay one-line notices.
+compaction; running and failed provider compactions stay one-line notices. A settled
+turn with only a compaction start reports a missing result, not live background work.
 
 Both chat context popovers share `AutoCompactPanel`. Its manual action calls
 `useSendMessage.compactNow`, sharing `/compact` execution, duplicate admission, loading
