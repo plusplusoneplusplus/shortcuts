@@ -13,6 +13,8 @@ Private React dashboard served by the CoC server.
 
 Remote owner URLs and clone keys stay server-provided. For a non-loopback page origin, `dashboardRemoteBaseUrl` maps the transport to the page server's registered-remote relay; RPC, health reads and WebSockets keep that path prefix. Do not send an off-machine viewer to the host's loopback SSH port or broaden CORS.
 
+Public `#chat-references` links verify the exact server/workspace/chat even when sandbox workspaces are hidden or released. Unlisted sandbox chats use the owner-pinned `WorkspaceChatView` read-only, without workspace selection or checkout restoration. Missing, denied, mismatched and purged records remain unavailable; topology changes revoke the viewer.
+
 Global search uses `layout/quick-switcher/QuickSwitcher` in both shells. Search controls dispatch `OPEN_QUICK_SWITCHER_EVENT`; `#search` deep links use the same dialog. Keep action destinations valid for the active shell. Chat summaries/full-text search use the local server; workspace navigation retains topology selection IDs for remote owners. A project's own chat is found only through the project's `projectChatId`, never by title or text; it opens the project page in the Projects look.
 
 The New thread dialog keeps text and image drafts per project. Starts consume only sent text and attachment ids, including replies received after closing; preserve newer edits.
