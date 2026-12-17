@@ -66,7 +66,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
             properties: {
                 project: { type: 'string', description: 'Another project to message (its project chat): id from list_projects, name, or name@server. Takes only content.' },
                 thread: { type: 'string', description: 'Thread to continue: exact chat id (queue_<taskId> included), or a returned sandbox threadId from its owning project (resolves its owner once started). Remote chat ids also need the remote workspaceId. Omit to start a new thread.' },
-                content: { type: 'string', description: 'The message, or the Ralph goal. Concise Markdown: Task, Context, Deliverable, Constraints. Ask for reports as Outcome, Findings, Evidence, Gaps.' },
+                content: { type: 'string', description: 'The message, or the Ralph goal. When forwarding a clear user request, copy the original message verbatim; do not add a spec, constraints or report format. Keep essential factual context separate and labeled as not user instructions.' },
                 repos: {
                     type: 'array',
                     description: 'New thread in a fresh sandbox: repos to check out, GitHub or Azure DevOps URLs (never local paths). Project chats only.',

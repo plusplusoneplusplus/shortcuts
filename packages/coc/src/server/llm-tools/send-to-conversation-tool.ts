@@ -386,8 +386,8 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 content: {
                     type: 'string',
                     description: 'Message or Ralph goal. Required for send; omit for cancel. ' +
-                        'Use concise Markdown: Task, Context, Deliverable, Constraints; omit unnecessary headings. ' +
-                        'Request reports as Outcome, Findings, Evidence, Gaps.',
+                        'When forwarding a clear user request, copy the original message verbatim; do not add a spec, constraints or report format. ' +
+                        'Keep essential factual context separate and labeled as not user instructions.',
                 },
                 processId: {
                     type: 'string',

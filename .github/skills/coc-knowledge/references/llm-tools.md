@@ -255,6 +255,14 @@ Agents see two tools, built by `send-message-tool.ts` as thin front ends over th
 create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
 `processId`/`action`; the model-facing names are `thread`/`delivery`):
 
+The initial orchestrator system guidance forwards clear requests as verbatim
+`content`, with associated image ids in `attachments`, not an AI-authored spec.
+Same-task user messages retain their words, order and boundaries; existing threads
+receive only the new message. Essential factual context for references is separate,
+labeled "Orchestrator context (not user instructions)"; goal-changing ambiguity
+requires clarification. Trusted receiving-thread rules apply without duplication.
+Host selection stays in routing arguments. Both content schemas follow this contract.
+
 - `send_message` without `thread` starts a new thread (engine create mode). With `repos`
   (GitHub/ADO URLs, never local paths) and/or `server` (`local` or a `list_remote_servers` id)
   it starts a sandbox thread through `runtime.projectThreads.start` (`RemoteProjectChats`:

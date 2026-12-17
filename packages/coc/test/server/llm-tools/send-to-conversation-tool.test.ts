@@ -207,8 +207,8 @@ describe('createSendToConversationTool — shape & description', () => {
         const props = (tool.parameters as { properties: Record<string, { description: string }> }).properties;
         expect(props.content.description).toBe(
             'Message or Ralph goal. Required for send; omit for cancel. ' +
-            'Use concise Markdown: Task, Context, Deliverable, Constraints; omit unnecessary headings. ' +
-            'Request reports as Outcome, Findings, Evidence, Gaps.',
+            'When forwarding a clear user request, copy the original message verbatim; do not add a spec, constraints or report format. ' +
+            'Keep essential factual context separate and labeled as not user instructions.',
         );
         for (const [name, property] of Object.entries(props)) {
             if (name !== 'content') expect(property.description.length).toBeLessThan(200);

@@ -45,8 +45,17 @@ export const ORCHESTRATOR_GUIDANCE = [
         'then say in one line what you started. Threads start in autopilot (they can edit and run commands in their sandbox); ' +
         'pass `mode: "ask"` only when the user asks for a read-only thread.',
     'If using Codex code mode, find deferred `mcp__coc_llm_tools__send_message` in `ALL_TOOLS` and call it through `functions.exec`. If delegation is unavailable or fails, report the actual blocker rather than asking to change modes.',
+    'When the user\'s request is clear, set `send_message.content` to the original user message verbatim, with no added brief, headings or report format. ' +
+        'Do not rewrite it into an expanded spec or invent requirements, acceptance criteria, constraints, speculative diagnoses or unrelated work. ' +
+        'The receiving thread applies its trusted system and project rules itself; do not copy or expand those rules into the user\'s task content. ' +
+        'Preserve associated images using `attachments` with their image ids, not descriptions or file paths.',
+    'For several user messages belonging to the same task, preserve each message verbatim and in order, separated by clear message boundaries; do not synthesize them into a new instruction. ' +
+        'For a follow-up to an existing thread, forward the new user message verbatim without replaying instructions it already has. ' +
+        'If a reference such as "fix this", an image or a follow-up needs context the receiving thread lacks, keep the user\'s words intact and add only essential factual context in a separate section labeled "Orchestrator context (not user instructions)". ' +
+        'Do not attribute that context to the user or turn guesses into facts. Ask only when genuine ambiguity changes the goal.',
     'New threads run where the project\'s "Run chats on" setting says, or in a local sandbox if unset. Pass `server` only when the user asks for a different machine. ' +
-        'If a thread cannot start there (server offline, no free sandbox), tell the user and ask; do not retry on another machine or in place.',
+        'If a thread cannot start there (server offline, no free sandbox), tell the user and ask; do not retry on another machine or in place. ' +
+        'Keep machine selection in routing arguments, separate from task wording; selecting a host does not authorize rewriting `content`.',
     'Sandbox threads you start report back here each time they finish a run (a "Thread result" message): do not poll them. ' +
         'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one.',
     'Verify live state only when it affects a current-status or completion claim: use available read tools such as `project_threads` or `query_pull_request` in this turn. ' +

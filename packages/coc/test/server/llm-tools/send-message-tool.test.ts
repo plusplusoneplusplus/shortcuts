@@ -7,7 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
-import type { SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
+import { createSendToConversationTool, type SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import { chatImageId } from '../../../src/server/processes/chat-image-ids';
 
 const invocation = { sessionId: 's', toolCallId: 'c', toolName: 'send_message', arguments: {} } as never;
@@ -35,6 +35,40 @@ function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime
 const thread = { id: 'rc1', projectId: 'group-p', serverId: 'devbox', sandboxId: 'sb', workspaceId: 'sandbox-sb', title: 'Fix it', state: 'preparing', createdAt: '', updatedAt: '' };
 
 describe('send_message', () => {
+    it('keeps both content schemas consistent with verbatim delegation', () => {
+        const { sendMessage, store } = makeTools();
+        const { tool: engine } = createSendToConversationTool({ store, enqueueChat: vi.fn() });
+        for (const tool of [sendMessage, engine]) {
+            const schema = tool.parameters as { properties: { content: { description: string } } };
+            expect(schema.properties.content.description).toContain('copy the original message verbatim');
+            expect(schema.properties.content.description).toContain('Keep essential factual context separate');
+            expect(schema.properties.content.description).not.toContain('Task, Context, Deliverable, Constraints');
+            expect(schema.properties.content.description).not.toContain('Outcome, Findings, Evidence, Gaps');
+        }
+    });
+
+    it.each([undefined, 'local', 'devbox'])('preserves task wording and images independently of host %s', async server => {
+        const content = '  Fix the save button.\nKeep the label "Save".\n';
+        const start = vi.fn().mockResolvedValue(thread);
+        const { sendMessage } = makeTools({ workspaceId: 'group-p', orchestrator: true, runtime: { projectThreads: { start, list: vi.fn() } } });
+        await sendMessage.handler!({ content, attachments: [PNG_ID], ...(server ? { server } : {}) }, invocation);
+        expect(start).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            content, imageIds: [PNG_ID], requireSandbox: true,
+            ...(server ? { serverId: server } : {}),
+        }));
+        if (!server) expect(start.mock.calls[0][0]).not.toHaveProperty('serverId');
+    });
+
+    it('preserves ordered user messages and separately labeled context in a follow-up', async () => {
+        const content = 'User message 1:\nFix this.\n\nUser message 2:\nOnly on narrow screens.\n\n'
+            + 'Orchestrator context (not user instructions):\nThe attached image is from the settings page.\n';
+        const { sendMessage, deliver } = makeTools();
+        await sendMessage.handler!({ thread: 'queue_target', content, attachments: [PNG_ID] }, invocation);
+        expect(deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            processId: 'queue_target', content, attachments: [expect.objectContaining({ dataUrl: PNG })],
+        }));
+    });
+
     it('includes safe first-message attachment diagnostics in the sandbox start result', async () => {
         const start = vi.fn().mockResolvedValue({ ...thread, attachmentWarning: 'Optional attachments omitted (missing: 1).' });
         const { sendMessage } = makeTools({ workspaceId: 'group-p', orchestrator: true, runtime: { projectThreads: { start, list: vi.fn() } } });
