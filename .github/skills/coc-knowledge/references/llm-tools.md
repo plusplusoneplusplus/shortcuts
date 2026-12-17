@@ -971,7 +971,10 @@ opt in based on `options.tools`; no executor changes are needed. See
 - **Pre-binding:** tools like `add_diff_comment` pre-bind workspace/commit context at creation.
 - **Blocking tools:** `ask_user` returns a Promise resolved externally by the SPA. A
   needs-context response is not a skip — the result tells the AI to explain the missing context
-  and re-ask if still needed.
+  and re-ask if still needed. `ask-user-answer-validation.ts` validates and normalizes a
+  whole answer batch before live settlement or durable resume-record construction.
+  Wire-shape errors stay in `turn-actions-ops.ts`; live guidance and durable prose
+  formatting stay in their adapters. Sensitive answers carry only redacted receipts.
 - **Mode-invariant registration:** `ask_user` is registered for both `ask` and `autopilot`
   chats, gated only on the global `chat.askUser.enabled` config. The tool block is serialized
   before `system` and `messages`, so a per-mode difference would invalidate the whole
