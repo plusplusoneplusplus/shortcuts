@@ -21,6 +21,7 @@ import { buildDashboardChatReference, getStoppedChatResumeUnavailableMessage } f
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { parseRemoteCloneKey, RemoteChatAdmissionError, type RemoteChatDispatchState, type WorkspaceDirectory } from '../servers/workspace-directory';
 import type { DelegatedJobRegistration } from '../delegation/delegated-job-store';
+import { resolveActiveSessionId } from '../processes/active-provider-session';
 
 export const LIST_PROJECTS_TOOL_NAME = 'list_projects';
 
@@ -180,7 +181,10 @@ export async function sendProjectMessage(params: {
     if (resumeUnavailable) {
         return { error: `Could not message project '${row.name}': ${resumeUnavailable} Nothing was sent.`, dispatchState: 'not-started' };
     }
-    if (process?.status === 'cancelled' || process?.status === 'cancelling') {
+    if (process.status === 'cancelled' && !resolveActiveSessionId(process)) {
+        return { error: `Project '${row.name}' has a stopped project chat with no saved SDK session. It cannot be resumed by a project message; explicit recovery by the user is required. Nothing was sent.`, dispatchState: 'not-started' };
+    }
+    if (process.status === 'cancelled' || process.status === 'cancelling') {
         return { error: `Project '${row.name}' has a stopped project chat. Resume it explicitly from its own chat before sending project messages. Nothing was sent.`, dispatchState: 'not-started' };
     }
     const tracked = !!(params.capability && callerWorkspaceId && parentProcessId);

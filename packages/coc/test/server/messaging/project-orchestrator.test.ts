@@ -144,12 +144,14 @@ describe('project orchestrator for phone chats', () => {
         expect(await lookup(groupId)).toBe('queue_stopped');
         const send = vi.fn();
         const register = vi.fn();
-        expect(await sendProjectMessage({
+        const result = await sendProjectMessage({
             row: { id: groupId, name: 'Team', server: 'local', online: true, repos: [], orchestrator: await lookup(groupId) },
             rows: [], content: 'new request', store, directory: {} as WorkspaceDirectory, send,
             callerWorkspaceId: 'group-sender', parentProcessId: 'sender',
             capability: { orchestrator: lookup, register, abandon: vi.fn() },
-        })).toMatchObject({ error: expect.stringContaining('stopped'), dispatchState: 'not-started' });
+        });
+        expect(result).toMatchObject({ error: expect.stringContaining('stopped'), dispatchState: 'not-started' });
+        if (!savedSession) expect(result).toHaveProperty('error', expect.stringContaining('no saved SDK session'));
         expect(send).not.toHaveBeenCalled();
         expect(register).not.toHaveBeenCalled();
         expect((await store.getProcess('queue_stopped', groupId))?.status).toBe(status);
