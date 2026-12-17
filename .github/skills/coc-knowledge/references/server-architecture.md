@@ -924,7 +924,9 @@ reposting after a restart. Notices use a full GMT date/time, not the host's loca
 They never start a parent turn or consume the real result after the retry, and the waiting
 thread still counts as running for batching. Connected hosts use the same listing/report path.
 Remote result reads verify the same terminal run after reading its messages; a missing assistant
-response stays retryable and differs from an empty final answer. A later completed result with no
+response stays retryable and differs from an empty final answer. Forge's `finalReplyText` takes
+the latest request's final text or successful top-level `task_complete` result/summary; later
+substantive tools and steering clear both candidates. A later completed result with no
 final text, new pull request or setup failure is durably marked `suppressed` without waking the
 parent. Initial results, failures, waits and pull-request deltas remain reportable. For delivered
 follow-ups, the parent uses its normal model turn to decide whether new information merits a
