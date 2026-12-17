@@ -122,6 +122,7 @@ describe('findRequestFailureText', () => {
     it.each([
         ['private exception with /secret/path and token=secret', RELAY_ANSWER_TEXT.failed],
         ['Usage limit reached; resets at 19:10 (GMT)', 'Provider usage limit reached. Resets at 19:10 (GMT). Send a follow-up after the reset to retry.'],
+        ["You've hit your weekly limit · resets 3am (UTC); token=secret", 'Provider usage limit reached. Resets at 3am (UTC). Send a follow-up after the reset to retry.'],
         ['Session limit reached; resets 99:99pm (UTC)', 'Provider session limit reached. Send a follow-up after the reset to retry.'],
         ['Session limit reached; resets <script>secret</script>', 'Provider session limit reached. Send a follow-up after the reset to retry.'],
         ['Session limit reached; resets 7pm (UTC); token=secret', 'Provider session limit reached. Resets at 7pm (UTC). Send a follow-up after the reset to retry.'],
