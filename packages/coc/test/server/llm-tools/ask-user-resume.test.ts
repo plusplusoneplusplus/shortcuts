@@ -6,7 +6,9 @@ import {
     buildPendingAskUserAnswerRecord,
 } from '../../../src/server/llm-tools/ask-user-resume';
 import { buildPromptPreview, visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import type { AskUserAnswerInput } from '../../../src/server/llm-tools/ask-user-tool';
+import {
+    createAskUserTool, type AskUserAnswerInput, type AskUserSSEPayload,
+} from '../../../src/server/llm-tools/ask-user-tool';
 
 function question(overrides: Partial<PendingAskUserQuestion> & { questionId: string }): PendingAskUserQuestion {
     return {
@@ -45,6 +47,97 @@ describe('buildPendingAskUserAnswerRecord', () => {
             { questionId: 'q2', question: 'Confirm?', answer: 'Yes', skipped: false, deferred: false },
             { questionId: 'q3', question: 'Tags?', answer: ['a', 'b'], skipped: false, deferred: false },
         ]);
+    });
+
+    describe('live and resumed batch answer contract', () => {
+        async function batch() {
+            let questions: AskUserSSEPayload[] = [];
+            const live = createAskUserTool({
+                emitQuestions: payload => { questions = payload; },
+                computeTurnIndex: () => 1,
+                isSensitiveInputEnabled: () => true,
+            });
+            const result = live.tool.handler({ questions: [
+                { question: 'Choose', type: 'multi-select', options: [{ value: 'a', label: 'Option A' }] },
+                { question: 'Draft', type: 'textarea', defaultValue: 'draft' },
+                { question: 'Cookies', type: 'sensitive-input', sink: 'browser.cookies', sinkArgs: { domain: 'example.com' } },
+            ] });
+            const answers: AskUserAnswerInput[] = [
+                { questionId: questions[0].questionId, answer: ['a'] },
+                { questionId: questions[1].questionId, answer: '  final\n' },
+                { questionId: questions[2].questionId, receipt: { ok: true, count: 2 } },
+            ];
+            return { live, result, questions, answers };
+        }
+
+        it.each([
+            'partial', 'duplicate', 'foreign', 'missing', 'skip-and-defer',
+            'ordinary-receipt', 'sensitive-value', 'sensitive-extra-receipt', 'empty-textarea',
+        ])('rejects %s without partially settling the live batch', async kind => {
+            const { live, result, questions, answers } = await batch();
+            switch (kind) {
+                case 'partial': answers.pop(); break;
+                case 'duplicate': answers[1] = answers[0]; break;
+                case 'foreign': answers[1] = { questionId: 'other', answer: 'x' }; break;
+                case 'missing': answers[1] = { questionId: questions[1].questionId }; break;
+                case 'skip-and-defer': answers[1] = { questionId: questions[1].questionId, skipped: true, reason: 'needs-context' }; break;
+                case 'ordinary-receipt': answers[0] = { questionId: questions[0].questionId, receipt: { ok: true, count: 0 } }; break;
+                case 'sensitive-value': answers[2] = { questionId: questions[2].questionId, answer: 'not-a-receipt' }; break;
+                case 'sensitive-extra-receipt': {
+                    const receipt = { ok: true as const, count: 2, extra: 'not-allowed' };
+                    answers[2] = { questionId: questions[2].questionId, receipt };
+                    break;
+                }
+                case 'empty-textarea': answers[1].answer = ''; break;
+            }
+            try {
+                expect(buildPendingAskUserAnswerRecord(questions, questions[0].batchId, answers, 'ts')).toBeNull();
+                expect(live.answerQuestions(answers)).toBe(false);
+                expect(live.hasPending()).toBe(true);
+                // A rejected submission must leave every resolver available for a valid retry.
+                expect(live.answerQuestions([
+                    { questionId: questions[0].questionId, answer: ['a'] },
+                    { questionId: questions[1].questionId, answer: '  final\n' },
+                    { questionId: questions[2].questionId, receipt: { ok: true, count: 2 } },
+                ])).toBe(true);
+                expect((await result).map(answer => answer.skipped)).toEqual([false, false, false]);
+            } finally {
+                live.cancelAll();
+                await result;
+            }
+        });
+
+        it.each(['answered', 'skipped', 'deferred', 'unavailable'])('preserves %s values in both formats', async kind => {
+            const { live, result, questions, answers } = await batch();
+            if (kind === 'skipped') answers[2] = { questionId: questions[2].questionId, skipped: true };
+            if (kind === 'deferred') answers[2] = { questionId: questions[2].questionId, deferred: true, reason: 'needs-context', note: ' more context ' };
+            if (kind === 'unavailable') answers[2] = { questionId: questions[2].questionId, skipped: true, reason: 'unavailable' };
+            try {
+                const durable = buildPendingAskUserAnswerRecord(questions, questions[0].batchId, answers, 'ts');
+                expect(durable).not.toBeNull();
+                expect(live.answerQuestions(answers)).toBe(true);
+                const resolved = await result;
+                expect(resolved[0].answer).toEqual(['a']);
+                expect(durable!.answers[0]).toMatchObject({ answer: ['a'], answerLabel: ['Option A'] });
+                expect(resolved[1]).toMatchObject({ answer: '  final\n', edited: true });
+                expect(durable!.answers[1]).toMatchObject({ answer: '  final\n', edited: true });
+                if (kind === 'answered') {
+                    expect(durable!.answers[2].answer).toBe(JSON.stringify(resolved[2].answer));
+                    expect(resolved[2].answer).toEqual({ ok: true, count: 2, sink: 'browser.cookies', domain: 'example.com' });
+                } else {
+                    expect(durable!.answers[2].answer).toBeNull();
+                    expect(resolved[2].answer).toBeNull();
+                    expect(durable!.answers[2].skipped).toBe(resolved[2].skipped);
+                    if (kind === 'deferred') {
+                        expect(durable!.answers[2]).toMatchObject({ deferred: true, note: 'more context' });
+                        expect(resolved[2]).toMatchObject({ deferred: true, note: 'more context' });
+                    }
+                }
+            } finally {
+                live.cancelAll();
+                await result;
+            }
+        });
     });
 
     it('preserves skipped and deferred (needs-context) semantics', () => {

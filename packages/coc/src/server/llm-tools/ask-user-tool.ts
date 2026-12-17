@@ -14,6 +14,14 @@
 import { randomUUID } from 'crypto';
 import { ASK_USER_TEXTAREA_MAX_BYTES, textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-shared/coc';
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import {
+    SENSITIVE_INPUT_SINKS, validateAskUserAnswers,
+    type SensitiveInputSink, type SensitiveInputReceipt, type SensitiveInputReceiptInput,
+} from './ask-user-answer-validation';
+export {
+    SENSITIVE_INPUT_SINKS, SENSITIVE_INPUT_FAILURE_REASONS, parseSensitiveInputReceipt, buildSensitiveInputReceipt,
+    type SensitiveInputSink, type SensitiveInputFailureReason, type SensitiveInputReceiptInput, type SensitiveInputReceipt,
+} from './ask-user-answer-validation';
 
 // ============================================================================
 // Types
@@ -21,73 +29,12 @@ import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 
 export type AskUserQuestionType = 'select' | 'multi-select' | 'yes-no' | 'confirm' | 'text' | 'textarea' | 'sensitive-input';
 
-/**
- * Where a `sensitive-input` value goes. The dashboard hands the pasted value
- * straight to the sink, and only a redacted receipt comes back, so the value
- * never reaches the model or the server. Add a sink here and in the SPA's sink
- * table to support another kind of secret.
- */
-export const SENSITIVE_INPUT_SINKS = ['browser.cookies'] as const;
-export type SensitiveInputSink = typeof SENSITIVE_INPUT_SINKS[number];
-
 /** Non-secret parameters for the sink, chosen by the model. */
 export interface SensitiveInputSinkArgs {
     /** Cookie domain, e.g. `example.com` (`browser.cookies`). */
     domain: string;
     /** Browser view to import into; the sink picks one when omitted. */
     viewId?: string;
-}
-
-/**
- * Why a sink did not take the value. A fixed code, never parser text, so a
- * fragment of the pasted secret cannot ride back to the model.
- */
-export const SENSITIVE_INPUT_FAILURE_REASONS = ['invalid-input', 'import-failed'] as const;
-export type SensitiveInputFailureReason = typeof SENSITIVE_INPUT_FAILURE_REASONS[number];
-
-/** What the dashboard reports after running the sink. Never carries the value. */
-export type SensitiveInputReceiptInput =
-    | { ok: true; count: number }
-    | { ok: false; reason: SensitiveInputFailureReason };
-
-/** The redacted receipt the model gets back as the question's answer. */
-export type SensitiveInputReceipt =
-    | { ok: true; sink: SensitiveInputSink; domain: string; count: number }
-    | { ok: false; sink: SensitiveInputSink; domain: string; reason: SensitiveInputFailureReason };
-
-/**
- * Accept only the exact receipt shape: `{ ok: true, count }` or
- * `{ ok: false, reason }`, with no other keys. Anything else is rejected so a
- * client cannot smuggle a value (or cookie names) through the receipt.
- */
-export function parseSensitiveInputReceipt(value: unknown): SensitiveInputReceiptInput | null {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-    const record = value as Record<string, unknown>;
-    const keys = Object.keys(record);
-    if (record.ok === true) {
-        if (keys.length !== 2 || !keys.includes('count')) return null;
-        const count = record.count;
-        if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) return null;
-        return { ok: true, count };
-    }
-    if (record.ok === false) {
-        if (keys.length !== 2 || !keys.includes('reason')) return null;
-        const reason = record.reason;
-        if (!(SENSITIVE_INPUT_FAILURE_REASONS as readonly unknown[]).includes(reason)) return null;
-        return { ok: false, reason: reason as SensitiveInputFailureReason };
-    }
-    return null;
-}
-
-/** Build the model-facing receipt from the question's non-secret sink args. */
-export function buildSensitiveInputReceipt(
-    sink: SensitiveInputSink,
-    domain: string,
-    input: SensitiveInputReceiptInput,
-): SensitiveInputReceipt {
-    return input.ok
-        ? { ok: true, sink, domain, count: input.count }
-        : { ok: false, sink, domain, reason: input.reason };
 }
 
 export interface AskUserOption {
@@ -262,10 +209,6 @@ export interface AskUserToolDeps {
 
 const NEEDS_CONTEXT_GUIDANCE =
     'The user marked this question as needing more context. Provide the missing context and ask a revised version of this question again if the answer is still needed. If the question is no longer needed after processing the other answers, explain why instead of ignoring it.';
-
-function isDeferredResponse(response: AskUserAnswerInput): boolean {
-    return response.deferred === true || response.reason === 'needs-context';
-}
 
 const UNAVAILABLE_GUIDANCE =
     'No user is available to answer in this run. Proceed using your best judgment, state the assumption you made explicitly in your output, and do not call ask_user again this turn.';
@@ -585,39 +528,17 @@ export function createAskUserTool(deps: AskUserToolDeps) {
     }
 
     function answerQuestions(responses: AskUserAnswerInput[]): boolean {
-        if (responses.length === 0) return false;
-        if (responses.length !== pending.size) return false;
-        const seenQuestionIds = new Set<string>();
-        for (const response of responses) {
-            if (seenQuestionIds.has(response.questionId)) return false;
-            seenQuestionIds.add(response.questionId);
-            if (!pending.has(response.questionId)) return false;
-            if (response.skipped === true && isDeferredResponse(response)) return false;
-            if (response.note !== undefined && typeof response.note !== 'string') return false;
-            const answered = response.skipped !== true && !isDeferredResponse(response);
-            if (response.reason === 'unavailable' && (response.skipped !== true || !pending.get(response.questionId)!.sensitive)) return false;
-            if (pending.get(response.questionId)!.sensitive) {
-                if (response.answer !== undefined) return false;
-                if (answered ? !parseSensitiveInputReceipt(response.receipt) : response.receipt !== undefined) return false;
-            } else {
-                if (response.receipt !== undefined) return false;
-                if (answered && response.answer === undefined) return false;
-                if (answered && pending.get(response.questionId)!.type === 'textarea' && textareaAnswerError(response.answer)) return false;
-            }
-        }
-        for (const response of responses) {
-            if (response.reason === 'unavailable') {
+        const validated = validateAskUserAnswers(pending, responses);
+        if (!validated.valid) return false;
+        for (const response of validated.answers) {
+            if (response.kind === 'unavailable') {
                 settle(response.questionId, unavailableResponse(response.questionId, 'sensitive-input'));
-            } else if (response.skipped === true) {
+            } else if (response.kind === 'skipped') {
                 settle(response.questionId, { questionId: response.questionId, answer: null, skipped: true, reason: 'user-skipped' });
-            } else if (isDeferredResponse(response)) {
+            } else if (response.kind === 'deferred') {
                 settle(response.questionId, deferredResponse(response.questionId, response.note));
-            } else if (pending.get(response.questionId)!.sensitive) {
-                const { sink, domain } = pending.get(response.questionId)!.sensitive!;
-                const receipt = buildSensitiveInputReceipt(sink, domain, parseSensitiveInputReceipt(response.receipt)!);
-                settle(response.questionId, { questionId: response.questionId, answer: receipt, skipped: false });
             } else {
-                settle(response.questionId, { questionId: response.questionId, answer: response.answer as AskUserAnswerValue, skipped: false });
+                settle(response.questionId, { questionId: response.questionId, answer: response.answer, skipped: false });
             }
         }
         return true;
