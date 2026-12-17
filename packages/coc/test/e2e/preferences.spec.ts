@@ -398,13 +398,12 @@ test.describe('Preferences (007)', () => {
             const wsSelect = page.locator('[data-testid="workspace-select"]');
             await wsSelect.selectOption('ws-prefs-2');
 
-            // Wait for skills to reload for new workspace
-            await page.waitForTimeout(1000);
             await expect(page.locator('[data-testid="skill-picker-trigger"]')).toBeVisible({ timeout: 10000 });
 
             // Open SkillPicker — should now show 'review' skill from second workspace
             await page.locator('[data-testid="skill-picker-trigger"]').click();
             await expect(page.locator('[data-testid="skill-picker-item-review"]')).toBeVisible({ timeout: 10000 });
+            await expect(page.locator('[data-testid="skill-picker-item-impl"]')).toHaveCount(0);
         } finally {
             safeRmSync(tmpDir);
         }

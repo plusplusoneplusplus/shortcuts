@@ -18,7 +18,7 @@ vi.mock('os', async (importOriginal) => {
 });
 
 import { registerSkillRoutes } from './helpers/skill-rpc-routes';
-import { sortSkillsByUsage, skillCache, SKILL_CACHE_TTL_MS, loadSkillsForWorkspace, readConfiguredGlobalExtraFolders } from '../../src/server/skills/skill-handler';
+import { sortSkillsByUsage, skillCache, workspaceSkillCacheKey, SKILL_CACHE_TTL_MS, loadSkillsForWorkspace, readConfiguredGlobalExtraFolders } from '../../src/server/skills/skill-handler';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { Route } from '../../src/server/types';
 import { getRepoDataPath, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
@@ -108,6 +108,7 @@ describe('registerSkillRoutes', () => {
     let store: ReturnType<typeof createMockProcessStore>;
     let workspaceDir: string;
     const workspaceId = 'ws-test-123';
+    const cacheKey = () => workspaceSkillCacheKey({ id: workspaceId, rootPath: workspaceDir }, path.join(workspaceDir, 'data'));
 
     beforeEach(() => {
         skillCache.clear();
@@ -129,7 +130,7 @@ describe('registerSkillRoutes', () => {
         } as WorkspaceInfo]);
         // Inject an empty global-extra-folder reader so these tests stay hermetic
         // and never pick up the host's ~/.coc/config.yaml.
-        registerSkillRoutes(routes, store, undefined, () => []);
+        registerSkillRoutes(routes, store, path.join(workspaceDir, 'data'), () => []);
     });
 
     describe('EnDev xDPU wrapper visibility', () => {
@@ -823,14 +824,14 @@ describe('registerSkillRoutes', () => {
 
     it('GET /api/workspaces/:id/skills returns cached data on cache hit (no filesystem re-read)', async () => {
         // Pre-populate cache with a skill that doesn't exist on disk
-        skillCache.set(workspaceId, { skills: [{ name: 'cached-skill', source: 'repo' }], refreshing: false, lastUpdated: Date.now() });
+        skillCache.set(cacheKey(), { skills: [{ name: 'cached-skill', source: 'repo' }], refreshing: false, lastUpdated: Date.now() });
 
         const { statusCode, body } = await dispatchRoute(routes, 'GET', `/api/workspaces/${workspaceId}/skills`);
         expect(statusCode).toBe(200);
         expect(body.skills).toHaveLength(1);
         expect(body.skills[0].name).toBe('cached-skill');
         // Cache entry still present
-        expect(skillCache.has(workspaceId)).toBe(true);
+        expect(skillCache.has(cacheKey())).toBe(true);
     });
 
     it('GET /api/workspaces/:id/skills populates cache on cache miss', async () => {
@@ -838,10 +839,10 @@ describe('registerSkillRoutes', () => {
         fs.mkdirSync(path.join(skillsDir, 'new-skill'), { recursive: true });
         fs.writeFileSync(path.join(skillsDir, 'new-skill', 'SKILL.md'), '# new-skill');
 
-        expect(skillCache.has(workspaceId)).toBe(false);
+        expect(skillCache.has(cacheKey())).toBe(false);
         await dispatchRoute(routes, 'GET', `/api/workspaces/${workspaceId}/skills`);
-        expect(skillCache.has(workspaceId)).toBe(true);
-        expect(skillCache.get(workspaceId)!.skills[0].name).toBe('new-skill');
+        expect(skillCache.has(cacheKey())).toBe(true);
+        expect(skillCache.get(cacheKey())!.skills[0].name).toBe('new-skill');
     });
 
     it('GET /api/workspaces/:id/skills background refresh updates stale cache', async () => {
@@ -862,7 +863,7 @@ describe('registerSkillRoutes', () => {
         fs.writeFileSync(path.join(skillV2Dir, 'SKILL.md'), '# skill-v2');
 
         // Make cache entry stale by backdating lastUpdated
-        const entry = skillCache.get(workspaceId)!;
+        const entry = skillCache.get(cacheKey())!;
         entry.lastUpdated = Date.now() - SKILL_CACHE_TTL_MS - 1;
 
         // Second GET: returns stale cache (skill-v1), triggers background refresh
@@ -910,7 +911,7 @@ describe('registerSkillRoutes', () => {
         await dispatchRoute(routes, 'GET', `/api/workspaces/${workspaceId}/skills`);
         const after = Date.now();
 
-        const entry = skillCache.get(workspaceId)!;
+        const entry = skillCache.get(cacheKey())!;
         expect(entry.lastUpdated).toBeGreaterThanOrEqual(before);
         expect(entry.lastUpdated).toBeLessThanOrEqual(after);
     });
@@ -921,18 +922,18 @@ describe('registerSkillRoutes', () => {
         fs.writeFileSync(path.join(skillsDir, 'del-skill', 'SKILL.md'), '# del-skill');
 
         // Populate cache
-        skillCache.set(workspaceId, { skills: [{ name: 'del-skill', source: 'repo' }], refreshing: false, lastUpdated: Date.now() });
+        skillCache.set(cacheKey(), { skills: [{ name: 'del-skill', source: 'repo' }], refreshing: false, lastUpdated: Date.now() });
 
         await dispatchRoute(routes, 'DELETE', `/api/workspaces/${workspaceId}/skills/del-skill`);
-        expect(skillCache.has(workspaceId)).toBe(false);
+        expect(skillCache.has(cacheKey())).toBe(false);
     });
 
     it('POST /api/workspaces/:id/skills/install clears the skill cache for that workspace', async () => {
         // Populate cache
-        skillCache.set(workspaceId, { skills: [{ name: 'stale-skill', source: 'repo' }], refreshing: false, lastUpdated: Date.now() });
+        skillCache.set(cacheKey(), { skills: [{ name: 'stale-skill', source: 'repo' }], refreshing: false, lastUpdated: Date.now() });
 
         await dispatchRoute(routes, 'POST', `/api/workspaces/${workspaceId}/skills/install`, { source: 'bundled', skills: [] });
-        expect(skillCache.has(workspaceId)).toBe(false);
+        expect(skillCache.has(cacheKey())).toBe(false);
     });
 
 });
