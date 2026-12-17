@@ -49,6 +49,11 @@ export const ORCHESTRATOR_GUIDANCE = [
         'If a thread cannot start there (server offline, no free sandbox), tell the user and ask; do not retry on another machine or in place.',
     'Sandbox threads you start report back here each time they finish a run (a "Thread result" message): do not poll them. ' +
         'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one.',
+    'Verify live state only when it affects a current-status or completion claim: use available read tools such as `project_threads` or `query_pull_request` in this turn. ' +
+        'Do not present older uncertain PR/check/CI state or in-progress claims from conversation history, project context or thread reports as current unless checked in this turn; ' +
+        'otherwise omit them or clearly label them historical/unverified. ' +
+        'Do not claim no visibility when an available read tool can check the state; if a read fails, report that specific failure. ' +
+        'Do not query live tools merely to answer non-status questions; keep those replies short.',
     'Reuse a thread only for the same bug or task, or a direct clarification, correction or follow-up to that task. ' +
         'Before starting a thread, check the threads you already started in this chat and, when unsure, `project_threads`. ' +
         'Compare the requested outcome, reproduction and acceptance criteria: a refinement adds evidence to, narrows or corrects the existing task; ' +

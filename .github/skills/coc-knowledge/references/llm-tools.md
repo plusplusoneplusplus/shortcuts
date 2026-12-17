@@ -920,6 +920,11 @@ as `resolvedCount`, listed with `include_resolved` and paged by `offset`/`limit`
 It reads only unarchived chats (`archived: false`) and reports `archivedCount` from two
 index-only counts (all minus unarchived), so archived threads cost nothing per call.
 
+Current-status and completion claims use same-turn reads; older uncertain PR/CI or
+in-progress details are omitted or labeled historical/unverified. Available read
+tools preclude claims of no visibility; failed reads report the specific failure.
+Non-status answers stay short without unnecessary live queries.
+
 ### Resolved-thread archiver
 
 The resolved-thread archiver (`workspaces/resolved-thread-archiver.ts`) archives —
