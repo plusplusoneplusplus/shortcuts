@@ -77,11 +77,15 @@ export function writeBuildInfo({
     run = execFileSync,
     env = process.env,
 } = {}) {
-    // The product version is the workspace root version — that is what the
-    // release bumps (in lockstep with coc-desktop). The coc package's own
-    // version is not published and drifts, so it must not be reported.
     const packageJsonPath = path.join(rootDir, 'package.json');
     const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
+    // Release jobs stamp the tag being packaged, not an independently versioned
+    // npm manifest. Ordinary checkout builds keep their base version and commit.
+    const tag = env.COC_RELEASE_TAG?.trim();
+    if (tag && !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/.test(tag)) {
+        throw new Error(`Invalid CoC release tag: ${tag}`);
+    }
+    const version = tag ? tag.slice(1) : `${packageJson.version}-dev`;
     const commit = resolveBuildCommit({ rootDir, run, env });
     const outputPath = path.join(cocPackageRoot, 'src', 'server', 'core', 'build-info.ts');
 
@@ -90,7 +94,7 @@ export function writeBuildInfo({
         outputPath,
         `// Auto-generated at build time. Do not edit manually.\n` +
             `export const BUILD_COMMIT = ${JSON.stringify(commit)};\n` +
-            `export const BUILD_VERSION = ${JSON.stringify(packageJson.version)};\n`,
+            `export const BUILD_VERSION = ${JSON.stringify(version)};\n`,
     );
 }
 

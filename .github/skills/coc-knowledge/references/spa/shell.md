@@ -19,6 +19,15 @@ budget, feature flags, and coc-client integration.
 
 ### Build identity and the update notice
 
+Admin and the Projects sidebar read the selected running server's version/commit
+through `hooks/useRunningVersion.ts`, refreshing on connection changes and visibility.
+The version read mask avoids completed-read reuse; superseded owner/read replies
+cannot replace current identity, and failures clear it with an unavailable state.
+The server release comes from its loaded build metadata, independent of the SPA
+asset hash. Desktop `getAppVersion` reads Electron's running app identity through
+owner-checked IPC; UI labels it separately, including when attached to a different
+server. See [release provenance](../monorepo.md#runtime-release-identity).
+
 `getDashboardBuildId()` (`html-template.ts`) hashes the bundle CSS and JS content only, so
 it survives restarts and config revisions (unlike the SPA ETag, which mixes in a
 per-process nonce and the config revision). The page embeds it as

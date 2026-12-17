@@ -146,6 +146,8 @@ Host-platform JavaScript builds and target-platform production installs are
 separate stages. New workspace manifests and install lifecycle scripts need
 matching `COPY` entries. Release CI supplies Linux native prebuilts; the image
 does not compile Rust. Docker contracts live in `packages/coc/test/docker/`.
+`BUILD_COMMIT` feeds `COC_BUILD_COMMIT` when `.git` is absent; release builds
+also pass `COC_RELEASE_TAG` for the server artifact's release identity.
 
 ## Versioning and Release
 
@@ -162,6 +164,20 @@ lockfile. Runtime discovery prefers the bundled SDK runtime, and child processes
 set `COPILOT_AUTO_UPDATE=false`. The development CLI pin also supplies native
 vault inspection for opt-in authentication tests. Provider mechanics belong in
 [SDK authentication](sdk-wrapper.md#copilot-cli-spawn-resolution).
+
+### Runtime release identity
+
+CoC prebuild stamps `COC_RELEASE_TAG` (validated `v<semver>`, including prereleases)
+and the checked-out Git commit into `core/build-info.ts`. Desktop release jobs use
+the same tag for the installer manifest; Docker passes it as a build argument.
+`COC_BUILD_COMMIT` overrides commit discovery for Git-free build contexts; manual
+release dispatch resolves the commit from the checked-out tag, not the workflow ref.
+
+Ordinary checkout builds use the root version with `-dev` and retain the commit.
+`core/build-metadata.ts` snapshots this generated identity when loaded; ServerService
+and CLI version output never read mutable npm manifests or runtime release variables.
+Source-only runs without generated metadata identify as `dev`. npm package versions
+remain independent of the product release.
 
 ### GitHub releases
 

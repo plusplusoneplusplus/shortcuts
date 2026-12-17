@@ -277,7 +277,7 @@ describe('prebuild script', () => {
         ).toBe(
             '// Auto-generated at build time. Do not edit manually.\n' +
                 'export const BUILD_COMMIT = "unknown";\n' +
-                'export const BUILD_VERSION = "9.8.7";\n',
+                'export const BUILD_VERSION = "9.8.7-dev";\n',
         );
     });
 
@@ -334,8 +334,25 @@ describe('prebuild script', () => {
             path.join(cocPackageRoot, 'src', 'server', 'core', 'build-info.ts'),
             'utf8',
         );
-        expect(written).toContain('export const BUILD_VERSION = "3.4.2";');
+        expect(written).toContain('export const BUILD_VERSION = "3.4.2-dev";');
         expect(written).toContain('export const BUILD_COMMIT = "abc123";');
         expect(written).not.toContain('1.2.0');
+    });
+
+    it.each(['v8.7.6', 'v8.7.6-beta.2'])('stamps %s even when checkout manifests disagree', (tag) => {
+        const rootDir = makeTempDir();
+        const cocPackageRoot = path.join(rootDir, 'packages', 'coc');
+        fs.writeFileSync(path.join(rootDir, 'package.json'), JSON.stringify({ version: '3.5.2' }));
+        script.writeBuildInfo({ rootDir, cocPackageRoot, run: () => 'tag-commit', env: { COC_RELEASE_TAG: tag } });
+        const written = fs.readFileSync(path.join(cocPackageRoot, 'src/server/core/build-info.ts'), 'utf8');
+        expect(written).toContain(`export const BUILD_VERSION = "${tag.slice(1)}";`);
+        expect(written).toContain('export const BUILD_COMMIT = "tag-commit";');
+        expect(written).not.toContain('3.5.2');
+    });
+
+    it.each(['main', 'v01.2.3', 'v1.2.3-01', 'v1.2', 'v1.2.3;exit'])('rejects invalid release provenance %s', (tag) => {
+        const rootDir = makeTempDir();
+        fs.writeFileSync(path.join(rootDir, 'package.json'), JSON.stringify({ version: '3.5.2' }));
+        expect(() => script.writeBuildInfo({ rootDir, env: { COC_RELEASE_TAG: tag } })).toThrow('Invalid CoC release tag');
     });
 });

@@ -5,7 +5,7 @@ import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { ConnectError } from '@connectrpc/connect';
 import { API_VERSION, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { readCocVersion, registerServerService } from '../../src/server/rpc/server-service';
+import { registerServerService } from '../../src/server/rpc/server-service';
 
 describe('Connect RPC: ServerService', () => {
     let server: http.Server | undefined;
@@ -96,6 +96,7 @@ describe('Connect RPC: ServerService', () => {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
         });
         expect(res.status).toBe(200);
+        expect(res.headers.get('cache-control')).toBe('no-store');
         const body = await res.json();
         expect(body.server).toMatchObject({ name: 'devbox', version: '9.9.9', identity: 'id-123' });
         expect(body.server.startedAt).toBe('2026-12-12T20:00:00Z');
@@ -145,7 +146,4 @@ describe('Connect RPC: ServerService', () => {
         expect(err).toBeInstanceOf(ConnectError);
     });
 
-    it('reads the CoC package version', () => {
-        expect(readCocVersion()).toMatch(/^\d+\.\d+\.\d+/);
-    });
 });

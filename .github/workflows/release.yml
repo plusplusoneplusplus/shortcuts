@@ -179,6 +179,8 @@ jobs:
     needs: [dependency-security, build-native]
     if: github.event_name != 'schedule'
     runs-on: macos-latest
+    env:
+      COC_RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -250,6 +252,8 @@ jobs:
     needs: [dependency-security, build-native]
     if: github.event_name != 'schedule'
     runs-on: windows-latest
+    env:
+      COC_RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -311,6 +315,8 @@ jobs:
     needs: [dependency-security, build-native]
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    env:
+      COC_RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -396,6 +402,10 @@ jobs:
           fi
           echo "name=ghcr.io/${OWNER}/coc" >> "$GITHUB_OUTPUT"
 
+      - name: Resolve packaged commit
+        id: revision
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       # Staged into the build context, not compiled in-image: the arm64 stage is
       # qemu-emulated and building Rust there would dominate the build time.
       - name: Download native addon binaries
@@ -450,7 +460,8 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            BUILD_COMMIT=${{ github.sha }}
+            BUILD_COMMIT=${{ steps.revision.outputs.commit }}
+            COC_RELEASE_TAG=${{ github.event.inputs.tag || github.ref_name }}
           cache-from: type=gha,scope=release
           cache-to: type=gha,mode=max,scope=release
           provenance: false
