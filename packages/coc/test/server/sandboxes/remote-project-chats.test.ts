@@ -271,6 +271,47 @@ describe('remote project chats', () => {
         }
     });
 
+    it.each(['url', 'devtunnel'] as const)('records bounded optional-file omissions on a %s start without failing delivery', async kind => {
+        remoteKind = kind;
+        const upload = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-attach-'));
+        try {
+            const file = path.join(upload, 'notes.txt');
+            const missing = path.join(upload, 'private-name.txt');
+            fs.writeFileSync(file, 'notes');
+            const created = await chats.start(groupId, { content: `Read ${file} and ${missing}` });
+            await settle(created.sandboxId);
+            const [link] = await chats.list(groupId);
+            expect(link).toMatchObject({ state: 'started', attachmentWarning: 'Optional attachments omitted (missing: 1).' });
+            expect(link.error).toBeUndefined();
+            if (kind === 'devtunnel') expect(created.attachmentWarning).toBe(link.attachmentWarning);
+            const payload = kind === 'url' ? startRemoteChat.mock.calls[0][0].body.payload : remoteStartChat.mock.calls[0][1];
+            expect(payload.attachments.map((a: { name: string }) => a.name)).toEqual(['notes.txt']);
+        } finally {
+            fs.rmSync(upload, { recursive: true, force: true });
+        }
+    });
+
+    it('reports files that disappear between sandbox admission and delayed first-message delivery', async () => {
+        const upload = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-attach-'));
+        const advance = vi.spyOn(chats, 'advance').mockResolvedValue(undefined);
+        try {
+            const file = path.join(upload, 'temporary.txt');
+            fs.writeFileSync(file, 'temporary');
+            const created = await chats.start(groupId, { content: `Read ${file}` });
+            fs.unlinkSync(file);
+            advance.mockRestore();
+            await settle(created.sandboxId);
+            expect((await chats.list(groupId))[0]).toMatchObject({
+                state: 'started', attachmentWarning: 'Optional attachments omitted (missing: 1).',
+            });
+            expect(startRemoteChat.mock.calls[0][0].body.payload.prompt).toBe(`Read ${file}`);
+            expect(startRemoteChat.mock.calls[0][0].body.payload.attachments).toBeUndefined();
+        } finally {
+            advance.mockRestore();
+            fs.rmSync(upload, { recursive: true, force: true });
+        }
+    });
+
     describe('images from the orchestrator chat', () => {
         const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
         const wire = () => ({ name: `${chatImageId(PNG)}.png`, mimeType: 'image/png', size: expect.any(Number), dataUrl: PNG });
@@ -625,6 +666,7 @@ describe('remote project chats', () => {
         expect(payload.attachments).toEqual([
             { name: 'plan.md', mimeType: 'text/plain', size: 6, dataUrl: `data:text/plain;base64,${Buffer.from('# Plan').toString('base64')}` },
         ]);
+        expect((await chats.list(groupId))[0].attachmentWarning).toBe('Optional attachments omitted (missing: 1).');
     });
 
     it('forgets a link without touching a live remote sandbox', async () => {
@@ -819,6 +861,22 @@ describe('remote project chats', () => {
             else await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', promptPreview: 'Fix the login bug', startTime: new Date(endTime),
                 workingDirectory: tmp, metadata: { workspaceId, type: 'chat' }, ...fields } as any);
         }
+
+        it('retains omission diagnostics across restart and includes them alongside the actual run error', async () => {
+            const root = projectFilesRoot(localData, groupId);
+            fs.mkdirSync(root, { recursive: true });
+            await updateRepoGroupPinnedFiles(localData, groupId, { pin: 'missing.txt', pinned: true });
+            const { sandbox } = await startThread();
+            reporting = createReporting();
+            await finishRun(sandbox.workspaceId, 'The run failed', '2026-12-14T01:00:00Z', 'failed', 'Provider failed');
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledOnce();
+            expect(reportRun.mock.calls[0][0]).toMatchObject({
+                outcome: 'failed',
+                summary: 'The run failed',
+                reason: 'Optional attachments omitted (missing: 1).\nProvider failed',
+            });
+        });
 
         it('offers one limit notice from a connected host per wait, survives a restart and still reports the final result', async () => {
             const { sandbox } = await startThread();

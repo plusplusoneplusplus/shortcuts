@@ -301,6 +301,14 @@ the first message goes out). Remote sandbox threads also still forward the
 `<tmpdir>/coc-attach-*/<file>` paths their first message names
 (`sandboxes/forward-attachments.ts`).
 
+`prepareFirstMessageAttachments` assembles immediate and delayed sandbox first
+messages from authorized optional file paths, resolved chat images and admitted
+wire attachments. Required image ids fail before admission and are re-resolved
+for delayed sends. Optional files keep best-effort delivery and the ten-file
+read cap. Omitted-file counts persist as `attachmentWarning` on the origin's
+thread link and appear in start-tool notes and parent run reports, without
+filenames, paths or filesystem error text.
+
 ### Runtime capability wiring
 
 `executors/executor-runtime-contracts.ts` is the single declaration home for
