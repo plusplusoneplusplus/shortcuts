@@ -964,12 +964,23 @@ export class SandboxService {
         const cached = this.finalPreviews.get(chat.processId);
         if (cached?.stamp === stamp) {return cached.preview;}
         const store = this.options.store;
-        const turns = await (store.getConversationTurns
-            ? store.getConversationTurns(chat.processId)
-            : store.getProcess(chat.processId, workspaceId).then(proc => proc?.conversationTurns ?? [])
-        ).catch(() => undefined);
-        if (!turns) {return undefined;}
-        const preview = computeReplyPreview(threadRunSummary({ conversationTurns: turns }));
+        const read = async () => {
+            let beforeTurnIndex: number | undefined;
+            for (;;) {
+                const history = await store.getProcessHistory(chat.processId, workspaceId, { limit: 4, light: true, beforeTurnIndex });
+                if (!history) {return undefined;}
+                const { page } = history;
+                const summary = threadRunSummary({ conversationTurns: page.turns });
+                if (summary !== undefined || page.turns.some(turn => turn.role === 'user') || !page.hasMore || page.oldestTurnIndex === null) {
+                    return { summary };
+                }
+                // Display-only and historical turns do not answer the latest request.
+                beforeTurnIndex = page.oldestTurnIndex;
+            }
+        };
+        const answer = await read().catch(() => undefined);
+        if (!answer) {return undefined;}
+        const preview = computeReplyPreview(answer.summary);
         this.finalPreviews.delete(chat.processId);
         this.finalPreviews.set(chat.processId, { stamp, preview });
         if (this.finalPreviews.size > FINAL_PREVIEW_CACHE_MAX) {

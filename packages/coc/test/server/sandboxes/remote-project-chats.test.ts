@@ -837,6 +837,16 @@ describe('remote project chats', () => {
             });
         }
 
+        function failingResultFetch(shouldFail: () => boolean): typeof fetch {
+            return async (input, init) => {
+                const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+                if (url.pathname.endsWith('/rpc/coc.v1.ChatService/GetChat') && shouldFail()) {
+                    throw new Error('Result unavailable');
+                }
+                return remoteFetch(input, init);
+            };
+        }
+
         beforeEach(() => {
             reportRun = vi.fn(async (_report: ThreadRunReport) => ({ state: 'reported' as const }));
             reporting = createReporting();
@@ -1164,15 +1174,16 @@ describe('remote project chats', () => {
             await finishRun(sandbox.workspaceId, 'Listed result', '2026-12-14T01:00:00.123Z');
             const getHistory = hostStore.getProcessHistory;
             const original = getHistory.getMockImplementation()!;
-            getHistory.mockImplementation(async (...args) => {
-                if (failure === 'read failure') throw new Error('Result unavailable');
+            const resultFetch = failure === 'read failure' ? failingResultFetch(() => true) : remoteFetch;
+            if (failure === 'read failure') {reporting = createReporting(resultFetch);}
+            else getHistory.mockImplementation(async (...args) => {
                 const history = await original(...args);
                 return { ...history!, process: { ...history!.process, endTime: new Date('2026-12-14T01:00:00.000Z') } };
             });
             await reporting.report();
             await reporting.report();
             expect(reportRun).not.toHaveBeenCalled();
-            reporting = createReporting();
+            reporting = createReporting(resultFetch);
             await reporting.report();
             expect(reportRun).toHaveBeenCalledTimes(1);
             expect(reportRun.mock.calls[0][0]).toMatchObject({
@@ -1205,7 +1216,12 @@ describe('remote project chats', () => {
         it('uses a successful result read without a preview fallback after transient read failures', async () => {
             const { sandbox } = await startThread();
             await finishRun(sandbox.workspaceId, 'Final reply', '2026-12-14T01:00:00.000Z');
-            hostStore.getProcessHistory.mockRejectedValueOnce(new Error('Result unavailable'));
+            let fail = true;
+            reporting = createReporting(failingResultFetch(() => {
+                const next = fail;
+                fail = false;
+                return next;
+            }));
             await reporting.report();
             expect(reportRun).not.toHaveBeenCalled();
             await reporting.report();

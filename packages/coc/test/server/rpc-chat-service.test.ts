@@ -202,10 +202,12 @@ describe('Connect RPC: ChatService', () => {
     const summaryIds: string[] = [];
     const store = {
         getWorkspaces: async () => [...new Set(entries.map(e => e.workspaceId))].map(id => ({ id })),
-        getProcessSummaries: async (filter?: { workspaceId?: string; ids?: string[] }) => {
+        getProcessSummaries: async (filter?: { workspaceId?: string; ids?: string[]; archived?: boolean }) => {
             summaryScopes.push(filter?.workspaceId ?? '*');
             if (filter?.ids) {summaryIds.push(...filter.ids);}
-            const list = entries.filter(e => (!filter?.workspaceId || e.workspaceId === filter.workspaceId) && (!filter?.ids || filter.ids.includes(e.id)));
+            const list = entries.filter(e => (!filter?.workspaceId || e.workspaceId === filter.workspaceId)
+                && (!filter?.ids || filter.ids.includes(e.id))
+                && (filter?.archived === undefined || !!e.archived === filter.archived));
             return { entries: list, total: list.length };
         },
         getProcess: async (id: string) => processes.get(id),
@@ -466,6 +468,37 @@ describe('Connect RPC: ChatService', () => {
         expect(sidebar.chats.map(c => c.id)).toEqual(['g1']);
         const everywhere = await chats().listChats({ allProjects: true, pinnedOnly: true, includeDone: true });
         expect(everywhere.chats.map(c => c.id).sort()).toEqual(['g1', 't-pinned']);
+    });
+
+    it.each([false, true])('reads completed pages once with the archive filter (includeArchived=%s)', async includeArchived => {
+        for (let i = 0; i < 1100; i++) {
+            addProcess({
+                id: `done-${i}`, workspaceId: PROJECT, parentProcessId: 'orch',
+                activityAt: '2026-12-01T00:00:00Z', archived: i % 5 === 0,
+                ...(i === 1 ? { pinnedAt: '2026-12-13T00:00:00Z' } : {}),
+            });
+        }
+        addProcess({ id: 'foreign', workspaceId: 'group-other', activityAt: '2026-12-01T00:00:00Z' });
+        const request = { projectId: PROJECT, includeDone: true, includeArchived, states: [ChatState.DONE], kinds: [ChatKind.THREAD], pageSize: 50 };
+        const first = await chats().listChats(request);
+        const second = await chats().listChats({ ...request, pageToken: first.nextPageToken });
+        const heads = vi.fn(() => { throw new Error('archive filtering must not enumerate heads'); });
+        (store as { listProcessHeads?: unknown }).listProcessHeads = heads;
+        const summaries = vi.spyOn(store, 'getProcessSummaries');
+        try {
+            expect(await chats().listChats(request)).toEqual(first);
+            expect(await chats().listChats({ ...request, pageToken: first.nextPageToken })).toEqual(second);
+            expect(first.chats).toHaveLength(50);
+            expect(first.chats[0].id).toBe('done-1');
+            expect(first.nextPageToken).toBe('50');
+            expect(new Set([...first.chats, ...second.chats].map(c => c.id)).size).toBe(100);
+            expect(summaries).toHaveBeenCalledTimes(2);
+            expect(summaries).toHaveBeenNthCalledWith(1, { workspaceId: PROJECT, ...(!includeArchived ? { archived: false } : {}) });
+            expect(heads).not.toHaveBeenCalled();
+        } finally {
+            summaries.mockRestore();
+            delete (store as { listProcessHeads?: unknown }).listProcessHeads;
+        }
     });
 
     it('names the checkouts a chat works in (work_repo_ids) on GetChat', async () => {

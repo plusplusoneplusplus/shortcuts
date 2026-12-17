@@ -509,6 +509,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
      * (4,000+ on a big project) to show the few that aren't done.
      */
     async function listedSummaries(workspaceId: string, filter: Filter): Promise<ProcessIndexEntry[]> {
+        if (filter.includeDone && !filter.pinnedOnly && store.getProcessSummaries) {
+            return (await store.getProcessSummaries({
+                workspaceId,
+                ...(!filter.includeArchived ? { archived: false } : {}),
+            })).entries;
+        }
         if (!store.listProcessHeads || !store.getProcessSummaries) {return summaries(workspaceId);}
         const heads = await store.listProcessHeads({ workspaceId });
         const group = groupOf(workspaceId);
