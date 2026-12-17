@@ -27,7 +27,7 @@ import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { resolveEffectiveSkillPaths, resolveRepoGroupMemberSkillRoots, type EffectiveSkillPathEntry } from '../executors/skill-config-resolver';
 import {
     filterVisibleSkillsForWorkspace, getCachedWorkspaceSkills, getSkillDetail, getSkillsInstallPath, readInstalledSkills,
-    loadSkillsForWorkspace, skillCache, sortSkillsByUsage, type SkillInfo,
+    loadSkillsForWorkspace, skillCache, workspaceSkillCacheKey, sortSkillsByUsage, type SkillInfo,
 } from './skill-handler';
 
 /** Injectable config-file access, so tests use a temp file instead of `~/.coc/config.yaml`. */
@@ -180,7 +180,7 @@ export function createSkillOps(deps: SkillOpsDeps) {
         return ws;
     };
     const installDir = (ws: WorkspaceInfo | undefined) => ws ? getSkillsInstallPath(ws.rootPath) : globalDir;
-    const invalidate = (ws: WorkspaceInfo | undefined) => { if (ws) {skillCache.delete(ws.id);} else {skillCache.clear();} };
+    const invalidate = (ws: WorkspaceInfo | undefined) => { if (ws) {skillCache.delete(workspaceSkillCacheKey(ws, dataDir));} else {skillCache.clear();} };
     const scope = async (repoId: string) => repoId ? await workspace(repoId) : undefined;
 
     /** The skills a repo's chats see, or the global folder's (most recently used first). */
