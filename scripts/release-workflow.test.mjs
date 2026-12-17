@@ -46,14 +46,13 @@ test("release workflow heredoc content stays inside the YAML run block", () => {
     assert.doesNotMatch(workflow, /^EOF$/m);
 });
 
-test("release workflow builds the native addon on the five supported targets", () => {
+test("release workflow builds the native addon on the four supported targets", () => {
     const job = jobBlock("build-native");
     const targets = [
         ["ubuntu-latest", "linux-x64-gnu"],
         ["ubuntu-24.04-arm", "linux-arm64-gnu"],
         ["macos-latest", "darwin-arm64"],
         ["windows-latest", "win32-x64-msvc"],
-        ["windows-11-arm", "win32-arm64-msvc"],
     ];
 
     for (const [runner, triple] of targets) {
@@ -64,6 +63,7 @@ test("release workflow builds the native addon on the five supported targets", (
         );
     }
     assert.doesNotMatch(job, /macos-15-intel|darwin-x64/, "Intel Mac is no longer a release target");
+    assert.doesNotMatch(job, /windows-11-arm|win32-arm64-msvc/, "Windows ARM is no longer a release target");
 });
 
 // Tag runs can only restore caches from their own ref or the default branch.

@@ -112,8 +112,6 @@ jobs:
             triple: darwin-arm64
           - runner: windows-latest
             triple: win32-x64-msvc
-          - runner: windows-11-arm
-            triple: win32-arm64-msvc
     steps:
       - name: Checkout code
         uses: actions/checkout@v5

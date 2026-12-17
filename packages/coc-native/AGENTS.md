@@ -27,7 +27,7 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 3. `prebuilt/<triple>/`.
 4. Addon and WebView helpers throw. `symbolsLspStatus()` reports `loaded: false` until `loadSymbolsLspBinary()`.
 
-Inside `app.asar`, candidates are rewritten to `app.asar.unpacked`. Resolution is cached. `resetNativeAddonCache()` clears it for tests. N-API binaries are ABI-stable across Node 24 and Electron. Release triples: `linux-x64-gnu`, `linux-arm64-gnu`, `darwin-arm64`, `win32-x64-msvc`, `win32-arm64-msvc`.
+Inside `app.asar`, candidates are rewritten to `app.asar.unpacked`. Resolution is cached. `resetNativeAddonCache()` clears it for tests. N-API binaries are ABI-stable across Node 24 and Electron. Release triples: `linux-x64-gnu`, `linux-arm64-gnu`, `darwin-arm64`, `win32-x64-msvc`.
 
 ### Desktop WebView2
 
