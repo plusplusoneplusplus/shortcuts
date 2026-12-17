@@ -343,6 +343,8 @@ describe('CLITaskExecutor executor dispatch', () => {
                 undefined,
                 // 12th arg = per-message turn options (no requested provider)
                 {},
+                // 13th arg = prepared sandbox (none for this task)
+                undefined,
             );
         });
 
@@ -405,6 +407,8 @@ describe('CLITaskExecutor executor dispatch', () => {
                 undefined,
                 // 12th arg = per-message turn options (no requested provider)
                 {},
+                // 13th arg = prepared sandbox (none for this task)
+                undefined,
             );
         });
     });
@@ -526,7 +530,7 @@ describe('CLITaskExecutor executor dispatch', () => {
 
             expect(result.success).toBe(true);
             expect(mockChatExecute).toHaveBeenCalledOnce();
-            expect(mockChatExecute).toHaveBeenCalledWith(task, expect.any(String));
+            expect(mockChatExecute).toHaveBeenCalledWith(task, expect.any(String), undefined);
             expect(mockAutopilotExecute).not.toHaveBeenCalled();
         });
 
@@ -540,7 +544,7 @@ describe('CLITaskExecutor executor dispatch', () => {
 
             expect(result.success).toBe(true);
             expect(mockChatExecute).toHaveBeenCalledOnce();
-            expect(mockChatExecute).toHaveBeenCalledWith(task, expect.any(String));
+            expect(mockChatExecute).toHaveBeenCalledWith(task, expect.any(String), undefined);
             expect(mockAutopilotExecute).not.toHaveBeenCalled();
         });
 
@@ -554,7 +558,7 @@ describe('CLITaskExecutor executor dispatch', () => {
 
             expect(result.success).toBe(true);
             expect(mockAutopilotExecute).toHaveBeenCalledOnce();
-            expect(mockAutopilotExecute).toHaveBeenCalledWith(task, expect.any(String));
+            expect(mockAutopilotExecute).toHaveBeenCalledWith(task, expect.any(String), undefined);
             expect(mockChatExecute).not.toHaveBeenCalled();
         });
 
