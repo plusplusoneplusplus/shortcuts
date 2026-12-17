@@ -655,6 +655,12 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     }
 
     private async executeAdmitted(task: QueuedTask): Promise<TaskExecutionResult> {
+        let preparedSandbox: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo | undefined;
+        const takePreparedSandbox = () => {
+            const sandbox = preparedSandbox;
+            preparedSandbox = undefined;
+            return sandbox;
+        };
         try {
             if (isChatPayload(task.payload) && !this.cancelledTasks.has(task.id)) {
                 const ownerId = task.payload.processId ?? task.processId;
@@ -668,6 +674,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                             workingDirectory: owner?.workingDirectory ?? task.payload.workingDirectory, folderPath: task.payload.folderPath,
                         }));
                         this.queueManager?.updateTask(task.id, { payload: task.payload });
+                        preparedSandbox = sandbox;
                     }
                 } catch (error) {
                     if (owner && !this.cancelledTasks.has(task.id)) {
@@ -753,9 +760,9 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             }
             const runTask = () => this.executors.runner.run(task, {
                 cancelledTasks: this.cancelledTasks,
-                executeFollowUpFn: (pid, msg, att, mode, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options) => this.executeFollowUp(pid, msg, att, mode as ChatMode | undefined, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options),
-                resumePendingAskUserFn: (pid) => this.resumePendingAskUser(pid),
-                executeByTypeFn: (t, p) => this.executors.dispatch(t, p),
+                executeFollowUpFn: (pid, msg, att, mode, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options) => this.executeFollowUp(pid, msg, att, mode as ChatMode | undefined, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options, takePreparedSandbox()),
+                resumePendingAskUserFn: (pid) => this.resumePendingAskUser(pid, takePreparedSandbox()),
+                executeByTypeFn: (t, p) => this.executors.dispatch(t, p, takePreparedSandbox()),
                 getWorkingDirectoryFn: (t) => this.executors.getWorkingDirectory(t),
                 resolveDefaultProvider: this.resolveDefaultProvider,
                 getEffortTiersForProvider: this.getEffortTiersForProvider,
@@ -1075,7 +1082,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      * durable answer is consumed regardless of outcome so a further restart
      * can't re-enqueue an endless resume loop (AC-04/AC-05).
      */
-    async resumePendingAskUser(processId: string): Promise<void> {
+    async resumePendingAskUser(processId: string, preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo): Promise<void> {
         const proc = await getProcessInfo(this.store, processId);
         const pending = proc?.pendingAskUserAnswer;
         if (!proc || !pending) {
@@ -1104,7 +1111,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             // executeFollowUp resumes via the persisted sdkSessionId and, on a
             // non-strict failure, marks the process failed without throwing.
             // Keep the chat's own mode (an orchestrator runs in its own mode).
-            await this.executeFollowUp(processId, synthesized, undefined, normalizeChatMode(proc.metadata?.mode) ?? 'ask');
+            await this.executeFollowUp(processId, synthesized, undefined, normalizeChatMode(proc.metadata?.mode) ?? 'ask',
+                undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, preparedSandbox);
         } finally {
             const after = await getProcessInfo(this.store, processId);
             // Consume the durable answer in all cases. On failure, replace the
@@ -1116,8 +1124,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         }
     }
 
-    async executeFollowUp(processId: string, message: string, attachments?: Attachment[], mode?: ChatMode, deliveryMode?: string, images?: string[], selectedSkillNames?: string[], model?: string, turnSource?: TurnSource, reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh', strictResumeSessionId?: string, options?: FollowUpTurnOptions): Promise<void> {
-        return this.executors.followUpExecutor.executeFollowUp(processId, message, attachments, mode, deliveryMode, images, selectedSkillNames, model, turnSource, reasoningEffort, strictResumeSessionId, options);
+    async executeFollowUp(processId: string, message: string, attachments?: Attachment[], mode?: ChatMode, deliveryMode?: string, images?: string[], selectedSkillNames?: string[], model?: string, turnSource?: TurnSource, reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh', strictResumeSessionId?: string, options?: FollowUpTurnOptions, preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo): Promise<void> {
+        return this.executors.followUpExecutor.executeFollowUp(processId, message, attachments, mode, deliveryMode, images, selectedSkillNames, model, turnSource, reasoningEffort, strictResumeSessionId, options, preparedSandbox);
     }
 
     /** Recover buffered work only when the recorded parent is idle and can continue. */
