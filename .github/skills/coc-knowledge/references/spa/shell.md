@@ -90,6 +90,11 @@ keep those pages and their Alt+N / Alt+C shortcuts.
 per-segment encode/decode helpers in `layout/routePath.ts`, re-exported from
 `layout/Router`.
 
+On refresh, `ReposContext` validates removal and restores remembered selections
+only when the selection still matches the one at the start of its workspace read.
+A snapshot cannot clear or rewrite navigation made while that refresh was pending.
+The first load validates the initial route and restores remembered selections.
+
 `layout/quick-switcher/QuickSwitcher` (mounted in `App`) opens the shared Search CoC palette on Ctrl+K /
 Cmd+K or `OPEN_QUICK_SWITCHER_EVENT`. Search controls in the Projects sidebar
 open it without changing routes; `#search` deep links render the same dialog.

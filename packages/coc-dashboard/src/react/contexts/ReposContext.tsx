@@ -352,6 +352,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     }, [refreshUnseenCounts, refreshRalphAttention]);
 
     const fetchRepos = useCallback(async (trigger: GitInfoBatchTrigger = 'manual-refresh') => {
+        const hadLoaded = loadedOnceRef.current;
+        const selectionAtStart = selectedRepoIdRef.current;
         try {
             // Fetch local workspaces, process summaries, and remote-server
             // workspaces in parallel.
@@ -448,7 +450,9 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             // workspaces like My Work / My Life don't get deselected on refresh.
             // Remote workspaces are included so a selected remote clone survives a refresh.
             let selectedId = selectedRepoIdRef.current;
-            const legacyResolvedId = resolveLegacyPathOnlySelectionId(combined, selectedId);
+            // This snapshot cannot validate a selection made after its read began.
+            const selectionChanged = hadLoaded && selectedId !== selectionAtStart;
+            const legacyResolvedId = selectionChanged ? null : resolveLegacyPathOnlySelectionId(combined, selectedId);
             if (legacyResolvedId && selectedId) {
                 const rewrittenHash = rewriteRepoHashSelectionId(location.hash, selectedId, legacyResolvedId);
                 selectedId = legacyResolvedId;
@@ -465,7 +469,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                     : workspaces.some((ws: any) => ws.id === selectedId)
                         || Boolean(findRepoBySelectionId(remoteRepos, selectedId))
                 : true;
-            if (!selectionStillPresent) {
+            if (!selectionStillPresent && !selectionChanged) {
                 dispatch({ type: 'SET_SELECTED_REPO', id: null });
             }
 
@@ -483,7 +487,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 loadPersistedRemoteSelection(),
                 remoteRepos.map(r => r.workspace),
             );
-            if (resolvedRemoteId) {
+            if (resolvedRemoteId && !selectionChanged) {
                 const current = selectionStillPresent ? selectedId : null;
                 if (current === null || current === resolvedRemoteId) {
                     if (selectedId !== resolvedRemoteId) {
