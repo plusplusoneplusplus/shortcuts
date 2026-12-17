@@ -108,6 +108,7 @@ A hardcoded disallow list. `matched: false` is not a safety claim. Commands spli
 
 Reads use `gix` (`=0.87.0`). Mutations, `git status`, unified diffs, and network operations (`push`, `pull`, `fetch`, `clone`) shell out to `git` from Rust. Credential helpers and SSH keep working. No Node `git` spawn remains on request paths. WSL routing stays in Forge. Rust executes host Git only.
 
+- Host summary and working-tree status use at most four Tokio blocking tasks, not libuv workers. Waiting for a status slot is asynchronous. Other Git exports retain their existing executor and mutation guards.
 - Failures cross the boundary as `git <args> failed: <stderr>`. Default timeout is 30s. Each stream caps at 50 MiB. Exactly one trailing newline is stripped.
 - Network operations and unbounded work pass `timeout: 0`. Merge, rebase, `am`, `format-patch`, push, pull, and fetch use 600s.
 - `GitCommandOptions::env` layers on the inherited environment. Never replace it. `GIT_TERMINAL_PROMPT=0` on network commands.

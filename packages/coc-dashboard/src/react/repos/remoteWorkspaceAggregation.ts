@@ -381,6 +381,7 @@ interface SourceResult { source?: RemoteWorkspaceSource; warning?: string; failu
 async function loadOnlineSource(
     server: RemoteServer & { effectiveUrl: string },
     cache: ReturnType<typeof loadRemoteWorkspaceCache>,
+    includeGit: boolean,
 ): Promise<SourceResult> {
     const serverLabel = server.label || server.id;
     const baseUrl = server.effectiveUrl;
@@ -392,7 +393,7 @@ async function loadOnlineSource(
         // no queue row, but they DO get tagged + cached
         // so the picker can list and route them. (AC-02)
         const { repos: visible, groups: groupRows } = splitRemoteWorkspaces(rawWorkspaces);
-        const gitInfo: RemoteGitInfoMap = visible.length > 0
+        const gitInfo: RemoteGitInfoMap = includeGit && visible.length > 0
             ? (await listRepoGit(remoteClient, visible.map(ws => ws.id), { trigger: 'remote-topology-load' }))
             : {};
 
@@ -454,7 +455,7 @@ export function probeRemoteServer(baseUrl: string): Promise<boolean> {
  * Online servers are fetched live (and cached); offline/unreachable servers
  * yield their last-known cached entries flagged `offline`.
  */
-export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorkspaces> {
+export async function aggregateRemoteWorkspaces(options: { includeGit?: boolean } = {}): Promise<AggregatedRemoteWorkspaces> {
     let servers: RemoteServer[];
     try {
         servers = await fetchRemoteServers();
@@ -470,7 +471,7 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
 
     const results = await Promise.all(servers.map(async (server): Promise<SourceResult> => {
         if (isServerOnline(server)) {
-            return loadOnlineSource(server, cache);
+            return loadOnlineSource(server, cache, options.includeGit !== false);
         }
         const offline = offlineSourceFromCache(server, cache);
         return offline ? { source: offline } : {};

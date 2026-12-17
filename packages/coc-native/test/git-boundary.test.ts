@@ -4,13 +4,15 @@
  * all against the real compiled addon and a real temporary repository.
  */
 
-import { execFileSync } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { promisify } from 'util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { diffTempDirs, gitAddon, leakedDiffTempDirs, removeDir } from './helpers';
+import { nativeGitStatus } from '../src/git';
 
 let repo: string;
 
@@ -181,6 +183,80 @@ describe('execGit environment overrides', () => {
 });
 
 describe('execGit concurrency', () => {
+    it('keeps libuv, fast status, and the event loop responsive while status scans are stalled', async () => {
+        const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-status-workers-'));
+        const stalled = path.join(fixture, 'repo');
+        const hook = path.join(fixture, 'monitor.sh').replace(/\\/g, '/');
+        const started = path.join(fixture, 'started');
+        const release = path.join(fixture, 'release');
+        const shellPath = (value: string) => value.replace(/\\/g, '/').replace(/'/g, "'\\''");
+        fs.mkdirSync(stalled);
+        execFileSync('git', ['clone', '--quiet', '--no-hardlinks', repo, stalled]);
+        fs.writeFileSync(hook, `#!/bin/sh
+echo ready >> '${shellPath(started)}'
+while ! test -f '${shellPath(release)}'; do sleep 0.05; done
+printf 'token\\000/\\000'
+`, { mode: 0o755 });
+        execFileSync('git', ['-C', stalled, 'config', 'core.fsmonitor', hook]);
+        // A separate process fixes the libuv pool at one worker, independent of
+        // Vitest's environment. The gate is released even when an assertion fails.
+        const script = `
+            const assert = require('node:assert/strict');
+            const fs = require('node:fs');
+            const addon = require(${JSON.stringify(nativeGitStatus().binaryPath)});
+            const stalled = ${JSON.stringify(stalled)};
+            const fast = ${JSON.stringify(repo)};
+            const started = ${JSON.stringify(started)};
+            const release = ${JSON.stringify(release)};
+            let turns = 0;
+            const timer = setInterval(() => turns++, 1);
+            const slow = [addon.gitRepositoryStatus(stalled), addon.gitStatusEntries(stalled)];
+            async function main() {
+                try {
+                    const deadline = Date.now() + 5000;
+                    while (!fs.existsSync(started) || fs.readFileSync(started, 'utf8').trim().split('\\n').length < 2) {
+                        assert.ok(Date.now() < deadline, 'status reads must start without using the libuv pool');
+                        await new Promise(resolve => setTimeout(resolve, 10));
+                    }
+                    let watchdog;
+                    try {
+                        const results = await Promise.race([
+                            Promise.all([
+                                fs.promises.stat(fast),
+                                addon.execGit(['rev-parse', 'HEAD'], fast),
+                                addon.gitRepositoryStatus(fast),
+                                addon.gitStatusEntries(fast),
+                            ]),
+                            new Promise((_, reject) => {
+                                watchdog = setTimeout(() => reject(new Error('unrelated work stalled behind status')), 5000);
+                            }),
+                        ]);
+                        assert.match(results[1], /^[0-9a-f]{40}$/);
+                        assert.equal(results[2].branch, 'main');
+                        assert.deepEqual(results[3], []);
+                        assert.ok(turns > 0, 'event loop must stay responsive');
+                    } finally {
+                        clearTimeout(watchdog);
+                    }
+                } finally {
+                    clearInterval(timer);
+                    fs.writeFileSync(release, '');
+                    await Promise.all(slow);
+                }
+            }
+            main().catch(error => { console.error(error); process.exitCode = 1; });
+        `;
+        try {
+            await promisify(execFile)(process.execPath, ['-e', script], {
+                env: { ...process.env, UV_THREADPOOL_SIZE: '1', GIT_CONFIG_COUNT: '0' },
+                timeout: 20_000,
+            });
+        } finally {
+            fs.writeFileSync(release, '');
+            removeDir(fixture);
+        }
+    });
+
     it('runs many calls against one repo without interleaving their output', async () => {
         const heads = await Promise.all(
             Array.from({ length: 16 }, () => gitAddon.execGit(['rev-parse', 'HEAD'], repo)),

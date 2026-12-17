@@ -5,6 +5,17 @@ thread PR banners, and the Pull Requests tab.
 
 ## Git tab
 
+### Repository status scheduling
+
+The repo grid loads local and remote topology without waiting for Git. It reads
+each owner's status through `listRepoGit` with `onResult`, publishing each repo
+as it finishes with at most four RPCs per owner/read. The all-results batch API
+remains available to callers that need a complete snapshot. Background summary
+reads use the server's priority limiter; batch RPCs use rolling workers rather
+than fixed groups. Native summary and working-tree scans use four bounded Tokio
+blocking tasks, leaving libuv workers free for other commands and filesystem
+work. Mutation guards, invalidation reruns and strict refresh errors still apply.
+
 ### Branch switching
 
 `BranchPickerModal` shares local-branch search and paging across the Git header

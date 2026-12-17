@@ -17,14 +17,40 @@ export interface RepoGitReadOptions {
     /** Why the read happened (server-side logging), e.g. `manual-refresh`. */
     trigger?: string;
     signal?: AbortSignal;
+    /** Publish each repo independently instead of waiting for an all-results RPC. */
+    onResult?: (id: string, git: RepoGit | null) => void;
 }
 
 type Target = Pick<CocClient, 'options'>;
 
-/** Several repos' summaries in one call; unknown repos and failed reads are null. */
+/** Batch summaries, or bounded individual reads with onResult; failures are null. */
 export async function listRepoGit(client: Target, ids: string[], options: RepoGitReadOptions = {}): Promise<Record<string, RepoGit | null>> {
     const results: Record<string, RepoGit | null> = Object.fromEntries(ids.map(id => [id, null]));
     if (!ids.length) {return results;}
+    const onResult = options.onResult;
+    if (onResult) {
+        const remaining = [...new Set(ids)];
+        let next = 0;
+        await Promise.all(Array.from({ length: Math.min(4, remaining.length) }, async () => {
+            while (next < remaining.length) {
+                options.signal?.throwIfAborted();
+                const id = remaining[next++];
+                let git: RepoGit | null;
+                try {
+                    const read = await listRepoGit(client, [id], { ...options, onResult: undefined });
+                    git = read[id];
+                } catch (error) {
+                    options.signal?.throwIfAborted();
+                    if (!(error instanceof ConnectError)) {throw error;}
+                    git = null;
+                }
+                options.signal?.throwIfAborted();
+                results[id] = git;
+                onResult(id, git);
+            }
+        }));
+        return results;
+    }
     const rpc = createRpcClient(ProjectService, rpcTargetOf(client));
     const { repos } = await rpc.listRepos(
         { ids, git: true, refresh: options.refresh === true, trigger: options.trigger ?? '' },
