@@ -95,13 +95,17 @@ let serverHandle: ServerHandle | null = null;
 let serverPathsStatus: DesktopServerPathsStatus = { ownership: 'starting', appliedPaths: null };
 
 /**
- * Installation-wide executable search paths. Only the exact registered SPA
- * main document may read or change them. A save applies the next time this
+ * Desktop identity and installation-wide executable search paths. Only the
+ * exact registered SPA main document may access them. A save applies the next time this
  * app starts its own server; it never changes an attached or remote server.
  */
-function registerExecutablePathsIpc(): void {
+function registerDesktopSettingsIpc(): void {
     const trustedSender = (event: Electron.IpcMainInvokeEvent) =>
         event.senderFrame === event.sender.mainFrame && isBrowserEmbedder(event.sender);
+    ipcMain.handle('coc-desktop:app-version', event => {
+        if (!trustedSender(event)) { throw new Error('App version requires the CoC desktop window.'); }
+        return app.isPackaged ? app.getVersion() : `${app.getVersion()}-dev`;
+    });
     ipcMain.handle(EXECUTABLE_PATHS_GET_CHANNEL, (event) => {
         if (!trustedSender(event)) { throw new Error('Executable search paths require the CoC desktop window.'); }
         return getExecutablePathsState(defaultDataDir(), serverPathsStatus);
@@ -1101,7 +1105,7 @@ async function bootstrap(): Promise<void> {
 
     // Browser and HTML tabs share owner-validated hosting and guest authorization.
     registerBrowserViewIpc();
-    registerExecutablePathsIpc();
+    registerDesktopSettingsIpc();
     registerExtensionCanvasIpc(() => serverHandle?.url);
 
     // AC-01: bind the global screenshot-capture accelerator on app ready, so the

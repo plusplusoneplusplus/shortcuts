@@ -13,6 +13,9 @@ export interface ServerRuntimePanelProps {
     config: any;
     resolved: any;
     versionInfo: { version: string; commit: string } | null;
+    versionError?: string | null;
+    desktopVersion?: string | null;
+    desktopVersionError?: string | null;
     isDesktop: boolean;
     sources: Record<string, string>;
     isDefaultValue: (key: string) => boolean | undefined;
@@ -30,6 +33,9 @@ export function ServerRuntimePanel({
     config,
     resolved,
     versionInfo,
+    versionError,
+    desktopVersion,
+    desktopVersionError,
     isDesktop,
     sources,
     isDefaultValue,
@@ -69,7 +75,7 @@ export function ServerRuntimePanel({
                         </AdminRow>
                     )}
                     {versionInfo && (
-                        <AdminRow name="Version">
+                        <AdminRow name="Server version">
                             <code className="ar-code">{versionInfo.version}</code>
                             {versionInfo.commit && (
                                 <>
@@ -79,6 +85,9 @@ export function ServerRuntimePanel({
                             )}
                         </AdminRow>
                     )}
+                    {versionError && <AdminRow name="Server version"><span className="ar-muted" title={versionError}>Unavailable</span></AdminRow>}
+                    {desktopVersion && <AdminRow name="Desktop app version"><code className="ar-code">{desktopVersion}</code></AdminRow>}
+                    {desktopVersionError && <AdminRow name="Desktop app version"><span className="ar-muted" title={desktopVersionError}>Unavailable</span></AdminRow>}
                 </div>
             </section>
 

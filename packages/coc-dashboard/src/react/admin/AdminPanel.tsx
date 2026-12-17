@@ -85,6 +85,7 @@ import { ServerRuntimePanel } from './ServerRuntimePanel';
 import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { getServerConfig, getUserPreferences } from '../api/settings';
+import { useRunningVersion } from '../hooks/useRunningVersion';
 
 // Re-exported so existing consumers (e.g. AdminPanel.nav.test) keep importing
 // the navigation constants from the admin shell. Pure policy now lives in
@@ -327,7 +328,7 @@ export function AdminPanel() {
     const isDesktop = isDesktopShell();
 
     // Version info
-    const [versionInfo, setVersionInfo] = useState<{ version: string; commit: string } | null>(null);
+    const { versionInfo, versionError, desktopVersion, desktopVersionError } = useRunningVersion(adminServer.client, state.wsStatus);
 
     // Relaunch welcome
     const [relaunchingWelcome, setRelaunchingWelcome] = useState(false);
@@ -387,9 +388,6 @@ export function AdminPanel() {
         loadStats();
         loadConfig();
         loadPreferences();
-        createRpcClient(ServerService, rpcTargetOf(adminServer.client)).getServer({})
-            .then(({ server }) => { if (server?.version) setVersionInfo({ version: server.version, commit: server.commit }); })
-            .catch(() => { });
     }, [adminServer, loadStats, loadConfig, loadPreferences]);
 
     // Hydrate the server display-name field whenever the config (re)loads.
@@ -466,6 +464,9 @@ export function AdminPanel() {
             config={config}
             resolved={resolved}
             versionInfo={versionInfo}
+            versionError={versionError}
+            desktopVersion={desktopVersion}
+            desktopVersionError={desktopVersionError}
             isDesktop={isDesktop}
             sources={sources}
             isDefaultValue={isDefaultValue}
@@ -785,7 +786,7 @@ export function AdminPanel() {
                             <div className="ar-brand-logo" aria-hidden="true" />
                             <div className="ar-brand-text">
                                 <span className="ar-brand-name">CoC Admin</span>
-                                <span className="ar-brand-sub">{adminServer.isRemote ? `${adminServer.label}${versionInfo?.version ? ` · v${versionInfo.version}` : ''}` : versionInfo?.version ? `v${versionInfo.version}` : 'Local server'}</span>
+                                <span className="ar-brand-sub" title={versionError ?? undefined}>{adminServer.isRemote ? `${adminServer.label}${versionInfo?.version ? ` · Server v${versionInfo.version}` : ''}` : versionInfo?.version ? `Server v${versionInfo.version}` : versionError ? 'Server version unavailable' : 'Local server'}</span>
                             </div>
                         </div>
                     </div>
