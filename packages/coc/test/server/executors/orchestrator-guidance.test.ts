@@ -1,6 +1,18 @@
 import { describe, it, expect } from 'vitest';
 import { ORCHESTRATOR_GUIDANCE } from '../../../src/server/executors/orchestrator-profile';
 
+describe('ORCHESTRATOR_GUIDANCE: current status', () => {
+    it('requires current evidence or historical labels for status claims without forcing checks for non-status answers', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Verify live state only when it affects a current-status or completion claim');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('use available read tools such as `project_threads` or `query_pull_request` in this turn');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Do not present older uncertain PR/check/CI state or in-progress claims from conversation history, project context or thread reports as current unless checked in this turn');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('otherwise omit them or clearly label them historical/unverified');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Do not claim no visibility when an available read tool can check the state');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('if a read fails, report that specific failure');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Do not query live tools merely to answer non-status questions; keep those replies short.');
+    });
+});
+
 describe('ORCHESTRATOR_GUIDANCE: project instructions vs task queues', () => {
     it('keeps project instructions for lasting rules every thread needs', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('Project instructions are only for lasting rules every thread needs');
