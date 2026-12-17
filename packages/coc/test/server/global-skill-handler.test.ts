@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import { registerGlobalSkillRoutes } from './helpers/skill-rpc-routes';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
-import { skillCache } from '../../src/server/skills/skill-handler';
+import { skillCache, workspaceSkillCacheKey } from '../../src/server/skills/skill-handler';
 import { loadConfigFile, writeConfigFile } from '../../src/config';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { Route } from '../../src/server/types';
@@ -97,6 +97,7 @@ describe('registerGlobalSkillRoutes', () => {
     let configPath: string;
     const workspaceId = 'ws-test-global';
     let workspaceDir: string;
+    const cacheKey = () => workspaceSkillCacheKey({ id: workspaceId, rootPath: workspaceDir }, dataDir);
 
     beforeEach(() => {
         skillCache.clear();
@@ -343,7 +344,7 @@ describe('registerGlobalSkillRoutes', () => {
         });
 
         it('invalidates cached workspace skill lists when folder sources change', async () => {
-            skillCache.set(workspaceId, {
+            skillCache.set(cacheKey(), {
                 skills: [{ name: 'stale-skill', source: 'repo' }],
                 refreshing: false,
                 lastUpdated: Date.now(),
@@ -354,7 +355,7 @@ describe('registerGlobalSkillRoutes', () => {
                 autoDetectDefaultFolders: false,
             });
 
-            expect(skillCache.has(workspaceId)).toBe(false);
+            expect(skillCache.has(cacheKey())).toBe(false);
         });
 
         it('preserves unrelated config fields when updating folder sources', async () => {
@@ -684,7 +685,7 @@ describe('registerGlobalSkillRoutes', () => {
 
             const cold = await dispatchRoute(routes, 'GET', url);
             expect(cold.body.merged.map((s: any) => s.name)).toEqual(['first-skill']);
-            expect(skillCache.has(workspaceId)).toBe(true);
+            expect(skillCache.has(cacheKey())).toBe(true);
 
             // A new skill on disk is not rescanned while the cache is fresh.
             const second = path.join(globalSkillsDir, 'second-skill');
