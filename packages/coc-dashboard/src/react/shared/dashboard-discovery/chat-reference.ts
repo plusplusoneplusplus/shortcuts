@@ -7,6 +7,9 @@ import { getDashboardTopology } from './topology';
 import { chatReads } from '../../api/chatReads';
 import { FileView, PreviewKind, ServerService } from '@plusplusoneplusplus/coc-api';
 import { fetchFilePreview } from '../file-viewer/fetchFilePreview';
+import { isSandboxWorkspaceId } from '../../repos/virtualWorkspaceIds';
+import { canvasReferenceRoute } from '../reportedCanvasOwners';
+import type { WorkspaceOwner } from '../../repos/workspaceOwnerContext';
 
 export { parseDashboardChatReference };
 export type { DashboardChatReference };
@@ -20,7 +23,7 @@ const unavailable = () => new Error('Referenced chat unavailable. Reconnect its 
 
 /**
  * Resolve and verify one exact chat without changing selection or ledger state.
- * The caller owns the read deadline and must navigate synchronously after awaiting.
+ * The caller owns the read deadline and must navigate or display the pinned owner after awaiting.
  */
 export async function resolveDashboardChatReference(reference: DashboardChatReference, signal: AbortSignal): Promise<{
     selectionId: string;
@@ -28,6 +31,8 @@ export async function resolveDashboardChatReference(reference: DashboardChatRefe
     processId: string;
     href: string;
     artifactPath?: string;
+    /** Hidden sandbox records open in a pinned, read-only viewer, not workspace navigation. */
+    unlistedOwner?: WorkspaceOwner;
 }> {
     signal.throwIfAborted();
     if (!valid(reference)) throw unavailable();
@@ -35,12 +40,15 @@ export async function resolveDashboardChatReference(reference: DashboardChatRefe
     const snapshot = getDashboardTopology();
     const route = snapshot.routes.find(({ row }) => row.online
         && row.serverIdentity === serverIdentity && row.workspaceId === workspaceId);
-    if (!route || (route.row.serverKind !== 'local' && !route.baseUrl)) throw unavailable();
+    const unlistedOwner = !route && artifactPath === undefined && isSandboxWorkspaceId(workspaceId)
+        ? canvasReferenceRoute({ serverIdentity, workspaceId, processId }) : null;
+    const owner = route ? { selectionId: route.selectionId, workspaceId, baseUrl: route.baseUrl } : unlistedOwner;
+    if (!owner || (route && route.row.serverKind !== 'local' && !route.baseUrl)) throw unavailable();
     const current = () => {
         signal.throwIfAborted();
         if (getDashboardTopology() !== snapshot) throw unavailable();
     };
-    const client = getCocClientFor(route.baseUrl);
+    const client = getCocClientFor(owner.baseUrl);
     const verify = async () => {
         current();
         const { server } = await createRpcClient(ServerService, rpcTargetOf(client)).getServer({}, { signal });
@@ -64,9 +72,10 @@ export async function resolveDashboardChatReference(reference: DashboardChatRefe
         }
         // Detect endpoint replacement during the process read, including cached offline attachments.
         await verify();
-        return { selectionId: route.selectionId, workspaceId, processId,
+        return { selectionId: owner.selectionId, workspaceId, processId,
             ...(artifactPath === undefined ? {} : { artifactPath }),
-            href: `${repoHashBase(route.selectionId)}/chats/${encodeSegment(processId)}` };
+            ...(unlistedOwner ? { unlistedOwner } : {}),
+            href: `${repoHashBase(owner.selectionId)}/chats/${encodeSegment(processId)}` };
     } catch {
         signal.throwIfAborted();
         throw unavailable();
