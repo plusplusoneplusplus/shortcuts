@@ -56,6 +56,8 @@ COPY . .
 # .git is not in the build context; pass the commit in so /api/health reports it.
 ARG BUILD_COMMIT=unknown
 ENV COC_BUILD_COMMIT=${BUILD_COMMIT}
+ARG COC_RELEASE_TAG
+ENV COC_RELEASE_TAG=${COC_RELEASE_TAG}
 # prebuild builds the required sibling workspaces; no desktop.
 RUN npm run build -w packages/coc
 # node_modules come from the target-arch `deps` stage, not from here.

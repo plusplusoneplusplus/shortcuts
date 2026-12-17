@@ -34,6 +34,12 @@ test("release workflow accepts stable and prerelease version tags", () => {
     assert.match(workflow, /'v\[0-9\]\+\.\[0-9\]\+\.\[0-9\]\+-\*'/);
 });
 
+test("every desktop build stamps the packaged release tag into server metadata", () => {
+    for (const name of ["build-mac", "build-win", "build-linux"]) {
+        assert.match(jobBlock(name), /env:\n\s+COC_RELEASE_TAG: \$\{\{ github\.event\.inputs\.tag \|\| github\.ref_name \}\}/);
+    }
+});
+
 test("release workflow publishes prereleases and keeps stable releases draft", () => {
     assert.match(workflow, /IS_PRERELEASE=true[\s\S]*PRERELEASE_FLAG="--prerelease"[\s\S]*DRAFT_FLAGS=\(\)/);
     assert.match(workflow, /IS_PRERELEASE=false[\s\S]*PRERELEASE_FLAG=""[\s\S]*DRAFT_FLAGS=\(--draft\)/);

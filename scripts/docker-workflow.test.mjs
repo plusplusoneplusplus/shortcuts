@@ -22,7 +22,9 @@ test("release image is multi-arch, tagged by semver, and `latest` only for stabl
     assert.match(release, /type=semver,pattern=\{\{version\}\},value=\$\{\{ github\.event\.inputs\.tag \|\| github\.ref_name \}\}/);
     assert.match(release, /type=semver,pattern=\{\{major\}\}\.\{\{minor\}\},value=\$\{\{ github\.event\.inputs\.tag \|\| github\.ref_name \}\}/);
     assert.match(release, /type=raw,value=latest,enable=\$\{\{ !contains\(github\.event\.inputs\.tag \|\| github\.ref_name, '-'\) \}\}/);
-    assert.match(release, /BUILD_COMMIT=\$\{\{ github\.sha \}\}/);
+    assert.match(release, /commit=\$\(git rev-parse HEAD\)/);
+    assert.match(release, /BUILD_COMMIT=\$\{\{ steps\.revision\.outputs\.commit \}\}/);
+    assert.match(release, /COC_RELEASE_TAG=\$\{\{ github\.event\.inputs\.tag \|\| github\.ref_name \}\}/);
 });
 
 test("a docker failure does not block the desktop release and vice versa", () => {
