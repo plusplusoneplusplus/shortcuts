@@ -309,6 +309,43 @@ describe('repo sandbox host', () => {
             expect(chat.lastReplyPreview).toBe('Done: PR #42 merged. The fix is in thread-final-reply.ts.');
         });
 
+        it('reads only a bounded owner-scoped page for a long finished chat', async () => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            const older = Array.from({ length: 1000 }, (_, i) => i % 2 ? reply(i, [text('Old answer.')]) : user('Old request', i));
+            await store.addProcess({
+                id: 'long-history', status: 'completed', metadata: { workspaceId: sandbox.workspaceId },
+                conversationTurns: [...older, user('Latest request', 1000), reply(1001, finished)],
+            } as never);
+            vi.mocked(store.getProcessHistory).mockClear();
+            store.getConversationTurns = vi.fn(async () => { throw new Error('preview must not load full history'); });
+            expect((await chatsOf(sandbox.id))[0].lastReplyPreview).toContain('PR #42 merged');
+            expect(store.getProcessHistory).toHaveBeenCalledExactlyOnceWith('long-history', sandbox.workspaceId, {
+                limit: 4, light: true, beforeTurnIndex: undefined,
+            });
+            expect(store.getConversationTurns).not.toHaveBeenCalled();
+            await chatsOf(sandbox.id);
+            expect(store.getProcessHistory).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([false, true])('pages past non-response turns without crossing a new request (newRequest=%s)', async newRequest => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            const skipped = Array.from({ length: 10 }, (_, i) => reply(i + 4, [text('Not a final reply.')],
+                i % 2 ? { historical: true } : { displayOnly: true }));
+            await store.addProcess({
+                id: 'skipped-tail', status: 'completed', metadata: { workspaceId: sandbox.workspaceId },
+                conversationTurns: [...latestRun(finished), ...(newRequest ? [user('Not answered yet', 4)] : []),
+                    ...skipped.map((turn, i) => ({ ...turn, turnIndex: i + (newRequest ? 5 : 4) }))],
+            } as never);
+            vi.mocked(store.getProcessHistory).mockClear();
+            const [chat] = await chatsOf(sandbox.id);
+            if (newRequest) {expect(chat.lastReplyPreview).toBeUndefined();}
+            else {expect(chat.lastReplyPreview).toContain('PR #42 merged');}
+            expect(store.getProcessHistory).toHaveBeenCalledTimes(3);
+            for (const [id, owner, options] of vi.mocked(store.getProcessHistory).mock.calls) {
+                expect([id, owner, options?.limit, options?.light]).toEqual(['skipped-tail', sandbox.workspaceId, 4, true]);
+            }
+        });
+
         it('keeps a running chat\'s current reply and live status', async () => {
             const sandbox = await createReady({ repos: [{ url: URL_APP }] });
             await store.addProcess({
