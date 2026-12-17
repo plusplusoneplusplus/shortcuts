@@ -57,7 +57,7 @@ export function relayFailureText(
         ?? (!closed ? processError : undefined);
     const imageFailure = Object.values(CHAT_IMAGE_FAILURE_TEXT).find(message => message === error);
     if (imageFailure) return imageFailure;
-    if (!error || !/\b(?:session|usage) limit\b/i.test(error)) return RELAY_ANSWER_TEXT.failed;
+    if (!error || !/\b(?:session|usage|weekly) limit\b/i.test(error)) return RELAY_ANSWER_TEXT.failed;
     // Only project a clock time and known timezone, never arbitrary exception text.
     const reset = /\bresets?\s+(?:at\s+)?((?:1[0-2]|[1-9])(?::[0-5]\d)?\s*[ap]m|(?:[01]?\d|2[0-3]):[0-5]\d)\s*\((UTC|GMT)\)/i.exec(error);
     return `Provider ${/\bsession limit\b/i.test(error) ? 'session' : 'usage'} limit reached.`

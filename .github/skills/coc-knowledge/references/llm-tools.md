@@ -474,9 +474,10 @@ record their terminal result with delivery already `failed`, preventing restart 
 The snapshot registry clears these machine-local receipts on wipe and excludes them
 from export/import to prevent portable backups from replaying delivery.
 
-No new local delegated jobs are registered: the Sentinel enqueue wrapper and tracked
-`send_message` posts were removed with Sentinel, so the ledger only settles rows that
-already exist. Remote result reviews are rejected and queued legacy ones never run.
+Cross-project `send_message` registers a `project-message` job before delivery and
+carries its request ID through admission, pending messages, queue tasks and user turns.
+Its receipt identifies that request, not the target chat's lifetime. Remote result reviews
+are accepted only for project messages.
 
 `server/delegation/delegated-job-results.ts` subscribes through `onTaskTerminal` and
 records ordinary outcomes in the parent ledger. Startup recovery examines only registered
@@ -487,6 +488,12 @@ context is unavailable. Event IDs derive from child workspace/process identity. 
 use response text or the last request's finished assistant turn, with canonical installation/workspace/process
 links and validated result-file paths. Cancellation stores a fixed notice summary without partial output.
 Missing children settle with failed delivery. Remote rows and Ralph step events are excluded.
+Request results use only turns between the correlated user turn and the next user turn.
+Persisted failure evidence wins over a completed queue status; process status/error applies
+only to the still-open matching request. Failure summaries project safe provider-limit/reset
+details without partial output or raw exceptions. Missing answers fail explicitly. Queued,
+running and buffered requests remain pending. The lifecycle snapshots persisted follow-up
+failure before draining another request and returns it as queue failure.
 Whole-session Ralph events match registered workspace/session identity and store a stable terminal
 receipt, outcome, final process summary, canonical final-process link and journal path. Recovery uses terminal
 reasons and final-check records; complete iteration loops with unresolved checks remain pending.
