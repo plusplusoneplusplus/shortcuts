@@ -1078,6 +1078,40 @@ describe('ReposContext', () => {
         expect(screen.getByTestId('repo-local-1')).toBeTruthy();
     });
 
+    it.each(['new-local', buildRemoteCloneKey('box-b', 'new-remote')])(
+        'preserves selection %s made while an older workspace read is pending',
+        async selectedId => {
+            repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('original')]);
+            aggregateRemoteWorkspacesMock.mockResolvedValue({ ...emptyAggregate(), groupWorkspaces: [] });
+            let refresh!: () => Promise<void>;
+            let select!: (id: string) => void;
+            function SelectionDuringRefresh() {
+                refresh = useRepos().fetchRepos;
+                const { dispatch } = useApp();
+                select = id => dispatch({ type: 'SET_SELECTED_REPO', id });
+                return <SelectedRepoConsumer />;
+            }
+            render(<Wrapper><ReposProvider><SelectionDuringRefresh /></ReposProvider></Wrapper>);
+            await waitFor(() => expect(screen.getByTestId('repo-loading').textContent).toBe('false'));
+            act(() => select('original'));
+
+            let release!: (workspaces: ReturnType<typeof makeWorkspace>[]) => void;
+            repositoryServiceMocks.listWorkspaces.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+            let pending!: Promise<void>;
+            act(() => { pending = refresh(); });
+            act(() => select(selectedId));
+            await act(async () => {
+                release([makeWorkspace('original')]);
+                await pending;
+            });
+            expect(screen.getByTestId('selected-repo').textContent).toBe(selectedId);
+
+            // A read begun after the selection can still confirm a removal.
+            await act(async () => { await refresh(); });
+            expect(screen.getByTestId('selected-repo').textContent).toBe('none');
+        },
+    );
+
     it('does not deselect a virtual workspace (e.g. my_work) on refresh', async () => {
         // Regression: fetchRepos() used to check the filtered `enriched` list
         // (which excludes virtual workspaces) to decide whether to clear selection.
@@ -1152,6 +1186,11 @@ describe('ReposContext', () => {
             const bKey = buildRemoteCloneKey('box-b', 'same');
             const aKey = buildRemoteCloneKey('box-a', 'same');
             const git = { isGitRepo: true, branch: 'main', dirty: false, remoteUrl: 'https://github.com/acme/b.git' };
+            vi.mocked(listRepoGit).mockImplementation(async (client, ids, options) => {
+                const info = client.options.baseUrl === 'https://box-b.example' ? create(RepoGitSchema, git) : null;
+                for (const id of ids) options?.onResult?.(id, info);
+                return Object.fromEntries(ids.map(id => [id, info]));
+            });
             aggregateRemoteWorkspacesMock.mockResolvedValueOnce({
                 ...a, workspaces: [...a.workspaces, ...b.workspaces],
                 gitInfo: { same: git, [bKey]: git, ...(unavailableGit === null ? { [aKey]: null } : {}) },
@@ -1161,10 +1200,11 @@ describe('ReposContext', () => {
                 return <>
                     <div data-testid="owner-groups">{groupReposByRemote(repos, {}).map(group =>
                         `${groupKey(group)}=${group.repos.map(repo => getWorkspaceSelectionId(repo.workspace)).join(',')}`).join('|')}</div>
+                    <div data-testid="git-loaded">{String(repos.length === 2 && repos.every(repo => !repo.gitInfoLoading))}</div>
                 </>;
             }
             render(<Wrapper><ReposProvider><GroupProbe /></ReposProvider></Wrapper>);
-            await waitFor(() => expect(screen.getByTestId('owner-groups')).toHaveTextContent(aKey));
+            await waitFor(() => expect(screen.getByTestId('git-loaded')).toHaveTextContent('true'));
             expect(screen.getByTestId('owner-groups').textContent).toBe(`github.com/acme/b=${bKey}|workspace:${aKey}=${aKey}`);
         });
     });
