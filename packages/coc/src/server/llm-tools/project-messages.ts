@@ -17,7 +17,7 @@
 import { randomUUID } from 'node:crypto';
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { AIProcess, ChatRelaySource, ProcessStore } from '@plusplusoneplusplus/forge';
-import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
+import { buildDashboardChatReference, getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { parseRemoteCloneKey, RemoteChatAdmissionError, type RemoteChatDispatchState, type WorkspaceDirectory } from '../servers/workspace-directory';
 import type { DelegatedJobRegistration } from '../delegation/delegated-job-store';
@@ -26,7 +26,7 @@ export const LIST_PROJECTS_TOOL_NAME = 'list_projects';
 
 /** Server capabilities behind cross-project messages. */
 export interface ProjectMessagesCapability {
-    /** The live orchestrator chat of a local project, if any. */
+    /** The existing bound chat of a local project, independent of delivery admission. */
     orchestrator(projectId: string): Promise<string | undefined>;
     /** Record a tracked message before it is delivered, so its answer returns to the sender. */
     register(job: DelegatedJobRegistration): void;
@@ -172,6 +172,17 @@ export async function sendProjectMessage(params: {
     }
 
     if (!params.send) return { error: 'Posting to another project is not available here. Nothing was sent.', dispatchState: 'not-started' };
+    const process = await params.store.getProcess(row.orchestrator, row.id);
+    if (!process || process.metadata?.workspaceId !== row.id) {
+        return { error: `Project '${row.name}' has a bound project chat that is unavailable in its owning workspace. Nothing was sent.`, dispatchState: 'not-started' };
+    }
+    const resumeUnavailable = getStoppedChatResumeUnavailableMessage(process);
+    if (resumeUnavailable) {
+        return { error: `Could not message project '${row.name}': ${resumeUnavailable} Nothing was sent.`, dispatchState: 'not-started' };
+    }
+    if (process?.status === 'cancelled' || process?.status === 'cancelling') {
+        return { error: `Project '${row.name}' has a stopped project chat. Resume it explicitly from its own chat before sending project messages. Nothing was sent.`, dispatchState: 'not-started' };
+    }
     const tracked = !!(params.capability && callerWorkspaceId && parentProcessId);
     const requestId = `project-message-${randomUUID()}`;
     if (tracked) {

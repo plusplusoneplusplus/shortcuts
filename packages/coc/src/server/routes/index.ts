@@ -741,7 +741,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
         projectMessages: {
-            orchestrator: createProjectOrchestratorLookup(dataDir, store, queueFacade),
+            orchestrator: createProjectOrchestratorLookup(dataDir, store, queueFacade, 'project-message'),
             register: job => { delegatedJobs.register(job); },
             abandon: (workspaceId, jobId, reason) => {
                 delegatedJobs.recordResult(workspaceId, jobId, {

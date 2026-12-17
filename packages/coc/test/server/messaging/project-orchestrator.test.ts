@@ -1,10 +1,14 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { claimRepoGroupOrchestrator, createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import { createProjectOrchestratorLookup, projectOrchestratorContext } from '../../../src/server/messaging/project-orchestrator';
+import { createListProjectsTool, sendProjectMessage } from '../../../src/server/llm-tools/project-messages';
+import { createSendMessageCapability } from '../../../src/server/processes/send-message-capability';
+import type { QueueExecutorBridge } from '../../../src/server/queue/queue-executor-bridge';
+import type { WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 
 describe('project orchestrator for phone chats', () => {
     let dir: string;
@@ -20,13 +24,16 @@ describe('project orchestrator for phone chats', () => {
 
     beforeEach(async () => {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-phone-orch-'));
-        store = new SqliteProcessStore({ dbPath: ':memory:' });
+        store = new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });
         const rootPath = path.join(dir, 'checkout');
         fs.mkdirSync(rootPath);
         await store.registerWorkspace({ id: 'ws-v2-aaa', name: 'Repo A', rootPath });
         groupId = (await createRepoGroup(dir, store, { name: 'Team', members: ['ws-v2-aaa'] })).id;
     });
-    afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+    afterEach(() => {
+        store.close();
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
 
     it('finds the live orchestrator of a project', async () => {
         await addProcess('orch-1', groupId);
@@ -53,6 +60,99 @@ describe('project orchestrator for phone chats', () => {
         expect(await lookup(groupId)).toBe('queue_t1');
         tasks.t1 = { id: 't1', repoId: groupId, status: 'cancelled' };
         expect(await lookup(groupId)).toBeUndefined();
+    });
+
+    it('discovers and admits the persisted failed bound chat after reopening the store', async () => {
+        const id = 'queue_saved-orchestrator';
+        const binding = {
+            provider: 'claude', sessionId: 'saved-session', segmentId: 'saved-segment',
+            firstTurnIndex: 0, boundAt: new Date().toISOString(),
+        };
+        await store.addProcess({
+            id, type: 'chat', promptPreview: 'original request', fullPrompt: 'original request',
+            status: 'failed', startTime: new Date(), endTime: new Date(),
+            error: "You've hit your weekly limit",
+            sdkSessionId: binding.sessionId, activeProviderSession: binding,
+            workingDirectory: dir,
+            metadata: { type: 'chat', workspaceId: groupId, queueTaskId: 'saved-orchestrator',
+                mode: 'ask', orchestrator: true, provider: 'claude' },
+        });
+        await store.appendConversationTurn(id, () => ({
+            role: 'user', content: 'original request', timestamp: new Date(), turnIndex: 0,
+        }));
+        await claimRepoGroupOrchestrator(dir, store, groupId, id);
+        store.close();
+        store = new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });
+        const lookup = createProjectOrchestratorLookup(dir, store, undefined, 'project-message');
+        const directory: WorkspaceDirectory = {
+            list: vi.fn().mockResolvedValue({ entries: [
+                { id: groupId, name: 'Team', type: 'group', server: 'local', serverKind: 'local', online: true },
+            ], servers: [] }),
+            listRemoteChats: vi.fn(), startRemoteChat: vi.fn(),
+        };
+        const tool = createListProjectsTool({ directory, projects: { orchestrator: lookup } });
+        const result = await tool.handler!({}, {} as never) as { projects: { orchestrator: string }[] };
+        expect(result.projects[0].orchestrator).toBe(id);
+        expect(await createProjectOrchestratorLookup(dir, store)(groupId)).toBeUndefined();
+        const enqueue = vi.fn().mockResolvedValue('follow-up');
+        const send = createSendMessageCapability(store, { enqueue } as Partial<QueueExecutorBridge> as QueueExecutorBridge);
+        const admitted = await sendProjectMessage({
+            row: { id: groupId, name: 'Team', server: 'local', online: true, repos: [], orchestrator: await lookup(groupId) },
+            rows: [], content: 'A new explicit request', store, directory, send, serverIdentity: 'test-server',
+        });
+        expect(admitted).toMatchObject({ processId: id, delivery: 'queued', turnIndex: 1 });
+        expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({
+            processId: id, payload: expect.objectContaining({ processId: id, workspaceId: groupId, mode: 'ask' }),
+        }));
+        const saved = await store.getProcess(id, groupId);
+        expect(saved?.activeProviderSession).toEqual(binding);
+        expect(saved?.metadata?.provider).toBe('claude');
+        expect(saved?.conversationTurns?.[0].content).toBe('original request');
+        expect(await lookup(groupId)).toBe(id);
+    });
+
+    it('keeps genuinely absent bindings and chats missing for explicit discovery', async () => {
+        const lookup = createProjectOrchestratorLookup(dir, store, undefined, 'project-message');
+        expect(await lookup(groupId)).toBeUndefined();
+        await claimRepoGroupOrchestrator(dir, store, groupId, 'queue_missing');
+        expect(await lookup(groupId)).toBeUndefined();
+        await addProcess('queue_missing', 'ws-v2-aaa', 'failed');
+        expect(await lookup(groupId)).toBeUndefined();
+        const send = vi.fn();
+        expect(await sendProjectMessage({
+            row: { id: groupId, name: 'Team', server: 'local', online: true, repos: [], orchestrator: 'queue_missing' },
+            rows: [], content: 'new request', store, directory: {} as WorkspaceDirectory, send,
+        })).toMatchObject({ error: expect.stringContaining('owning workspace'), dispatchState: 'not-started' });
+        expect(send).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { status: 'cancelled', savedSession: false },
+        { status: 'cancelled', savedSession: true },
+        { status: 'cancelling', savedSession: true },
+        { status: 'failed', savedSession: true, stopped: true },
+    ] as const)('discovers but refuses a stopped bound chat: %j', async ({ status, savedSession, ...options }) => {
+        await addProcess('queue_stopped', groupId, status);
+        await store.updateProcess('queue_stopped', {
+            ...(savedSession ? { sdkSessionId: 'saved-session' } : {}),
+            ...('stopped' in options ? { metadata: { type: 'chat', workspaceId: groupId,
+                stoppedChatResume: { resumable: false, reason: 'strict-resume-failed' },
+            } } : {}),
+        });
+        await claimRepoGroupOrchestrator(dir, store, groupId, 'queue_stopped');
+        const lookup = createProjectOrchestratorLookup(dir, store, undefined, 'project-message');
+        expect(await lookup(groupId)).toBe('queue_stopped');
+        const send = vi.fn();
+        const register = vi.fn();
+        expect(await sendProjectMessage({
+            row: { id: groupId, name: 'Team', server: 'local', online: true, repos: [], orchestrator: await lookup(groupId) },
+            rows: [], content: 'new request', store, directory: {} as WorkspaceDirectory, send,
+            callerWorkspaceId: 'group-sender', parentProcessId: 'sender',
+            capability: { orchestrator: lookup, register, abandon: vi.fn() },
+        })).toMatchObject({ error: expect.stringContaining('stopped'), dispatchState: 'not-started' });
+        expect(send).not.toHaveBeenCalled();
+        expect(register).not.toHaveBeenCalled();
+        expect((await store.getProcess('queue_stopped', groupId))?.status).toBe(status);
     });
 
     it('asks new project chats without a mode prefix to become the orchestrator', () => {
