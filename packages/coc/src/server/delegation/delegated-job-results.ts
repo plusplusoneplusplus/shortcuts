@@ -419,7 +419,8 @@ export class DelegatedJobResults {
             const reason = 'The delegated request ended without a stored answer.';
             await this.saveResult(job, 'failed', reason, reason);
         } else {
-            await this.saveResult(job, outcome, summary);
+            await this.saveResult(job, outcome, summary, undefined,
+                !task && !closed && outcome === 'completed' ? process?.resultFilePath : undefined);
         }
     }
 
