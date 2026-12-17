@@ -15,6 +15,7 @@ import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
 import type { ITaskExecutor } from './executor-types';
+import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ============================================================================
 // Types
@@ -55,7 +56,7 @@ export class WrappedTaskExecutor {
         private readonly executeSkill?: SkillExecuteFn,
     ) {}
 
-    async execute(task: QueuedTask, prompt: string): Promise<unknown> {
+    async execute(task: QueuedTask, prompt: string, preparedSandbox?: SandboxInfo): Promise<unknown> {
         const payload = task.payload as unknown as ChatPayload;
         const processId = toQueueProcessId(task.id);
 
@@ -76,7 +77,7 @@ export class WrappedTaskExecutor {
         let aiError: unknown;
         let aiResult: unknown;
         try {
-            aiResult = await this.innerExecutor.execute(task, prompt);
+            aiResult = await this.innerExecutor.execute(task, prompt, preparedSandbox);
         } catch (err) {
             aiError = err;
         }

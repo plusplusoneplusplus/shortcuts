@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { EventEmitter } from 'events';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
+import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { WrappedTaskExecutor } from '../../../src/server/executors/wrapped-task-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 
@@ -128,10 +129,14 @@ describe('WrappedTaskExecutor', () => {
         simulateScriptSuccess('setup done');
         simulateScriptSuccess('cleanup done');
 
-        const result = await executor.execute(task, 'test');
+        const prepared: SandboxInfo = {
+            id: 'sbtest', title: 'Prepared', status: 'ready', workspaceId: 'sandbox-sbtest',
+            rootPath: process.cwd(), branch: 'coc/test', repos: [], createdAt: '', updatedAt: '',
+        };
+        const result = await executor.execute(task, 'test', prepared);
 
         expect(result).toEqual({ status: 'completed' });
-        expect(inner.execute).toHaveBeenCalledWith(task, 'test');
+        expect(inner.execute).toHaveBeenCalledWith(task, 'test', prepared);
 
         // Verify hook-step events: before-running, before-done, after-running, after-done
         const events = (store.emitProcessEvent as any).mock.calls;

@@ -67,6 +67,7 @@ import {
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-executor';
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';
 import { ChatBaseExecutor } from './chat-base-executor';
+import { executionSandbox, sandboxExecutionPath } from '../sandboxes/sandbox-execution-path';
 import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
 import { buildChatTurnContext } from './chat-turn-context-builder';
 import type { ChatTurnContext } from './chat-turn-context-builder';
@@ -270,6 +271,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
          * positional list.
          */
         options?: FollowUpTurnOptions,
+        preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo,
     ): Promise<void> {
         const logger = getLogger();
         const startTime = Date.now();
@@ -281,7 +283,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             throw new Error(`Process not found: ${processId}`);
         }
         try {
-            await this.runtime.prepareChatWorkspace?.(process.metadata?.workspaceId as string | undefined);
+            const sandbox = await executionSandbox(
+                process.metadata?.workspaceId as string | undefined, this.runtime.prepareChatWorkspace, preparedSandbox,
+            );
+            if (sandbox) {sandboxExecutionPath(sandbox, process.workingDirectory);}
         } catch (error) {
             await this.store.updateProcess(processId, {
                 status: 'failed', endTime: new Date(),
