@@ -574,6 +574,7 @@ export function attachWebSocketUpgradeHandler(
     processWs: ProcessWebSocketServer,
     terminalWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     languageServerWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
+    rpcWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
 ): void {
     server.on('upgrade', (req, socket: Duplex, head: Buffer) => {
         if (!isWebSocketOriginAllowed(req.headers['origin'])) {
@@ -590,6 +591,8 @@ export function attachWebSocketUpgradeHandler(
             terminalWs.handleUpgrade(req, socket, head);
         } else if (url.pathname === '/ws/language-server' && languageServerWs) {
             languageServerWs.handleUpgrade(req, socket, head);
+        } else if (url.pathname === '/ws/rpc' && rpcWs) {
+            rpcWs.handleUpgrade(req, socket, head);
         } else {
             socket.destroy();
         }
