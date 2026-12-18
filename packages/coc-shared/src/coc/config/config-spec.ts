@@ -476,6 +476,15 @@ export const CONFIG_SPEC = {
                 control: { type: 'number', min: 0 }, testId: 'input-sandboxes-min-free',
             },
         }),
+        /** Keep one set-up spare checkout per recently used repo, so new sandboxes start from it. Default: on. */
+        prewarm: bool({
+            default: true, runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 38, label: 'Prewarm a sandbox per used repo',
+                hint: 'Keeps one spare, set-up checkout of the default branch for each repo a sandbox used in the last 30 days. A new sandbox takes it and resets it hard onto the latest origin commit; setup reruns only if that commit changed. Costs one checkout of disk per repo; skipped near the free-space limit.',
+                testId: 'toggle-sandboxes-prewarm',
+            },
+        }),
     },
     /** Language-server process limits. Each live session is a real OS process. */
     languageServers: {

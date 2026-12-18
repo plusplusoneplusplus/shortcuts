@@ -1384,6 +1384,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             maxPerRepo: () => sandboxesConfig()?.maxPerRepo ?? DEFAULT_CONFIG.sandboxes.maxPerRepo,
             repoLimits: () => sandboxesConfig()?.repoLimits,
             minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
+            prewarm: () => sandboxesConfig()?.prewarm ?? DEFAULT_CONFIG.sandboxes.prewarm,
             credentials: createSandboxGitCredentials({ dataDir }),
             pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
             branchMerged: createSandboxBranchMergedReader({ dataDir }),
@@ -1423,6 +1424,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         // tracked on sandboxes, so their sandboxes close once those PRs merge.
         void sandboxService.recover().catch(() => undefined)
             .then(() => backfillSandboxPullRequests(sandboxService, store))
+            .catch(() => undefined)
+            // Spare checkouts for repos sandboxes used, so the next sandbox starts warm.
+            .then(() => sandboxService.prewarm())
             .catch(() => undefined);
         const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;
         opts.backgroundScheduler?.register({
@@ -1431,7 +1435,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             // Local sandboxes (this server's own projects) are swept even with hosting off.
             // Always on: resolved threads and expired parked sandboxes are handled even with idle cleanup off.
             enabled: () => true,
-            run: async () => { await sandboxService.sweepIdle(idleDays()); },
+            run: async () => {
+                await sandboxService.sweepIdle(idleDays());
+                await sandboxService.prewarm();
+            },
         });
         // Sandbox PRs merged or closed outside CoC (e.g. on GitHub) leave
         // "Ready for review" within a minute; dashboards re-list every 5s.

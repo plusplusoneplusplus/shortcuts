@@ -100,7 +100,7 @@ const artifactMessage = (a: SandboxArtifactJson): SandboxArtifactMessage => crea
 const artifactsJson = (list: readonly SandboxArtifactMessage[]): { artifacts?: SandboxArtifactJson[] } =>
     (list.length ? { artifacts: list.map(a => ({ id: a.id, title: a.title, kind: a.kind, ...opt('updatedAt', iso(a.updatedAt)) })) } : {});
 
-const STARTUP_STEPS: readonly SandboxStartupStepName[] = ['slot', 'clone', 'fetch', 'base', 'worktree', 'copy', 'setup', 'finish'];
+const STARTUP_STEPS: readonly SandboxStartupStepName[] = ['slot', 'clone', 'fetch', 'base', 'worktree', 'copy', 'setup', 'finish', 'warm'];
 
 /** Preparation timings; undefined when the sandbox has none. */
 export function startupMessage(s: SandboxStartup | undefined): SandboxStartupMessage | undefined {

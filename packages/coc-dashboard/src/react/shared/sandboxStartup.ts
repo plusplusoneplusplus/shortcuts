@@ -28,6 +28,7 @@ const STEP_LABELS: Record<string, string> = {
     fetch: 'Fetch',
     base: 'Find base commit',
     worktree: 'Create worktree',
+    warm: 'Reset prewarmed checkout',
     copy: 'Copy ignored files',
     setup: 'Setup command',
     finish: 'Finish (sign-in, hooks)',
