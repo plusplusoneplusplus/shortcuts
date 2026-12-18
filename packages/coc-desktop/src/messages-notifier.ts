@@ -1,7 +1,7 @@
 /**
  * Teams message notifications for CoC Desktop.
  *
- * Main subscribes to the local server's `MessagingService.WatchMessages`
+ * Main subscribes to the local server's `EventService.Watch` messages target
  * stream and turns its `notify` / `retract` / `cleared` events into OS
  * notifications (one per chat, replaced by the next), and its unread total
  * into the dock/taskbar badge. Only the server's one-line preview is shown.
@@ -10,8 +10,9 @@
  */
 
 import {
-    MessagingService, createCocClient, createCocTransport, type WatchMessagesResponse,
+    EventService, WatchRequestSchema, createCocClient, createCocTransport, type WatchMessagesResponse, type WatchResponse,
 } from '@plusplusoneplusplus/coc-api';
+import { create } from '@bufbuild/protobuf';
 
 export interface ShownNotification {
     close(): void;
@@ -26,8 +27,8 @@ export interface MessagesNotifierDeps {
     isFocused(): boolean;
     openChat(conversationId: string): void;
     log?(line: string): void;
-    /** Tests inject the stream. */
-    watch?: (signal: AbortSignal) => AsyncIterable<WatchMessagesResponse>;
+    /** Tests inject the EventService stream. */
+    watch?: (signal: AbortSignal) => AsyncIterable<WatchResponse>;
     retryDelaysMs?: readonly number[];
 }
 
@@ -45,8 +46,11 @@ export function startMessagesNotifier(deps: MessagesNotifierDeps): { stop(): voi
     const shown = new Map<string, { messageId: string; notification: ShownNotification }>();
     const delays = deps.retryDelaysMs ?? RETRY_MS;
     let badge = -1;
-    const watch = deps.watch ?? (signal => createCocClient(MessagingService, createCocTransport({ baseUrl: deps.baseUrl }))
-        .watchMessages({}, { signal }));
+    const request = create(WatchRequestSchema, {
+        subscriptions: [{ id: 'messages', target: { case: 'messages', value: {} } }],
+    });
+    const watch = deps.watch ?? (signal => createCocClient(EventService, createCocTransport({ baseUrl: deps.baseUrl }))
+        .watch(request, { signal }));
 
     const setBadge = (count: number) => {
         if (count === badge) return;
@@ -94,13 +98,20 @@ export function startMessagesNotifier(deps: MessagesNotifierDeps): { stop(): voi
             try {
                 for await (const response of watch(abort.signal)) {
                     attempt = 0;
-                    apply(response);
+                    if (response.event.case === 'ended') {
+                        if (response.event.value.code === 'not_found' || response.event.value.code === 'unimplemented') {
+                            deps.log?.('[coc-desktop] messages: EventService messages subscription unavailable; notifications off');
+                            return;
+                        }
+                        throw new Error(`Messages subscription ended: ${response.event.value.code || 'unknown'}`);
+                    }
+                    if (response.event.case === 'messaging') {apply(response.event.value);}
                 }
             } catch (error) {
                 if (abort.signal.aborted) break;
-                // A server without MessagingService (older build): nothing to watch.
+                // A server without EventService (older build): nothing to watch.
                 if (NO_SERVICE.has((error as { code?: number } | undefined)?.code ?? -1)) {
-                    deps.log?.('[coc-desktop] messages: server has no MessagingService; notifications off');
+                    deps.log?.('[coc-desktop] messages: server has no EventService; notifications off');
                     break;
                 }
             }

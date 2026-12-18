@@ -23,7 +23,7 @@ import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { EventService } from '../gen/coc/v1/event_pb';
 import { createEventService, type ChatWatches, type ProjectWatches } from '../events';
 import { notifyOnWrites, ServerChangeFeed, watchChanges } from '../change-feed';
-import { createMockMessagingService, MockMessaging } from './mock-messaging';
+import { createMockMessagingService, createMockMessagingWatch, MockMessaging } from './mock-messaging';
 import { taskChatRequest, taskQueue } from './mock-queue';
 import { defaultMockData, MOCK_MACHINE, type MockData } from './fixtures';
 import { DocumentInfoSchema, DocumentKind, FileSchema, FileService, RootKind, type File, type Root } from '../gen/coc/v1/file_pb';
@@ -1146,7 +1146,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         watchChanges: (req, context) => watchChanges(changes, req, context.signal),
         watchChat: chat.watchChat,
         watchChats: chat.watchChats,
-        watchMessages: messaging.watchMessages,
+        watchMessages: createMockMessagingWatch(messagingState),
         watchProjects: project.watchProjects,
         // No file watching: a files subscription is live at once and never changes.
         watchFiles: async function* (_req, context) {
