@@ -23,6 +23,7 @@ import { ExcalidrawPreview } from './ExcalidrawPreview';
 import { MarkdownView } from './MarkdownView';
 import { chatMarkdownToHtml } from '../features/chat/conversation/markdownHtml';
 import { useKustoEmbedGroup } from './KustoEmbedGroup';
+import { isSvgCodeCanvas } from '../features/canvas/canvas-panel-model';
 import { readCachedCanvas, rememberCanvas } from '../features/canvas/canvasRecordCache';
 import { canvasLanguageOf, canvasTypeOf, getCanvas, recordErrorMessage, type CanvasDoc } from '../features/canvas/canvasRecords';
 
@@ -43,6 +44,18 @@ function kustoSummary(canvas: CanvasDoc): string {
         return `${rowCount.toLocaleString()} row${rowCount === 1 ? '' : 's'}`;
     }
     return 'Not run yet';
+}
+
+function SvgCanvasPreview({ canvas }: { canvas: CanvasDoc }) {
+    return (
+        <section data-testid="canvas-embed-document" className="flex justify-center bg-white p-2">
+            <img
+                alt={canvas.name}
+                className="block max-h-[320px] max-w-full object-contain"
+                src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(canvas.content)}`}
+            />
+        </section>
+    );
 }
 
 function CanvasDocumentPreview({ canvas }: { canvas: CanvasDoc }) {
@@ -310,6 +323,8 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwne
                             connectionSlot={connectionSlotEl}
                         />
                     </div>
+                ) : isSvgCodeCanvas(canvas) ? (
+                    <SvgCanvasPreview canvas={canvas} />
                 ) : (
                     <CanvasDocumentPreview canvas={canvas} />
                 )}

@@ -175,6 +175,39 @@ describe('inline canvas:// embed', () => {
         expect(screen.queryByTestId('mock-excalidraw')).toBeNull();
     });
 
+    it('draws an SVG code canvas as an image, not source', async () => {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script></svg>';
+        mocks.get.mockResolvedValue({
+            id: 'svg-canvas', workspaceId: 'ws-1', title: 'Sunrise', type: 'code', language: 'svg', content: svg, revision: 1,
+        });
+        render(<CanvasEmbed workspaceId="ws-1" canvasId="svg-canvas" />);
+        const preview = await screen.findByTestId('canvas-embed-document');
+        const img = preview.querySelector('img');
+        expect(img?.getAttribute('src')?.startsWith('data:image/svg+xml')).toBe(true);
+        expect(preview.querySelector('pre')).toBeNull();
+        expect(preview.textContent).not.toContain('<svg');
+    });
+
+    it('switches the same embed from an SVG canvas to markdown without throwing', async () => {
+        const base = { id: 'swap', workspaceId: 'ws-1', title: 'Swap', revision: 1 };
+        rememberCanvas('ws-1', recordDoc({ ...base, type: 'code', language: 'svg', content: '<svg xmlns="http://www.w3.org/2000/svg" />' }));
+        mocks.get.mockResolvedValue({ ...base, revision: 2, type: 'markdown', content: 'Now markdown' });
+        render(<CanvasEmbed workspaceId="ws-1" canvasId="swap" />);
+        expect(screen.getByTestId('canvas-embed-document').querySelector('img')).toBeTruthy();
+        expect(await screen.findByText('Now markdown')).toBeTruthy();
+        expect(screen.getByTestId('canvas-embed-document').querySelector('img')).toBeNull();
+    });
+
+    it('keeps the source <pre> for a TypeScript code canvas', async () => {
+        mocks.get.mockResolvedValue({
+            id: 'ts-canvas', workspaceId: 'ws-1', title: 'Code', type: 'code', language: 'typescript', content: 'const x = 1;', revision: 1,
+        });
+        render(<CanvasEmbed workspaceId="ws-1" canvasId="ts-canvas" />);
+        const preview = await screen.findByTestId('canvas-embed-document');
+        expect(preview.querySelector('pre')?.textContent).toBe('const x = 1;');
+        expect(preview.querySelector('img')).toBeNull();
+    });
+
     it('renders a markdown canvas as markdown, not source', async () => {
         mocks.get.mockResolvedValue({
             id: 'md-canvas', workspaceId: 'ws-1', title: 'Report', type: 'markdown', content: '# Title\n\nBody',
