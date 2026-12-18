@@ -4,9 +4,11 @@ import * as os from 'os';
 import * as path from 'path';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { create } from '@bufbuild/protobuf';
 import { Code } from '@connectrpc/connect';
 import {
-    ConversationKind, GroupAlerts, MessagingService, MessagingState, createCocClient, createCocTransport,
+    ConversationKind, EventService, GroupAlerts, MessagingService, MessagingState, WatchRequestSchema, createCocClient, createCocTransport,
+    createEventService,
 } from '@plusplusoneplusplus/coc-api';
 import { TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
 import type {
@@ -14,7 +16,7 @@ import type {
     TeamsIc3NotifyPolicy,
 } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerMessagingService } from '../../src/server/rpc/messaging-service';
+import { createMessagingWatchHandler, registerMessagingService } from '../../src/server/rpc/messaging-service';
 import {
     chatIdFromStore, storeConversationId, TeamsChatsRuntime, type TeamsChatClient, type TeamsChatsStore,
 } from '../../src/server/messaging/teams-chats-runtime';
@@ -134,7 +136,10 @@ describe('Connect RPC: MessagingService', () => {
             teams: { getIc3Region: () => region, onIc3RegionChange: l => { regionListeners.push(l); return () => {}; } },
             createClient: () => { const c = new FakeClient(); clients.push(c); return c as unknown as TeamsChatClient; },
         });
-        const handleRpc = createRpcHandler(router => registerMessagingService(router, runtime));
+        const handleRpc = createRpcHandler(router => {
+            registerMessagingService(router, runtime);
+            router.service(EventService, createEventService({ watchMessages: createMessagingWatchHandler(runtime) }));
+        });
         server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -156,6 +161,10 @@ describe('Connect RPC: MessagingService', () => {
     });
 
     const client = () => createCocClient(MessagingService, createCocTransport({ baseUrl }));
+    const events = () => createCocClient(EventService, createCocTransport({ baseUrl }));
+    const messagesWatch = create(WatchRequestSchema, {
+        subscriptions: [{ id: 'messages', target: { case: 'messages', value: {} } }],
+    });
 
     it('reports not configured without an IC3 region and fails reads cleanly', async () => {
         region = null;
@@ -194,7 +203,7 @@ describe('Connect RPC: MessagingService', () => {
         await client().deleteChatMessage({ conversationId: 'c', messageId: '1' });
         await client().setReaction({ conversationId: 'c', messageId: '1', reaction: 'like' });
         await client().sendTyping({ conversationId: 'c' });
-        await client().markRead({ conversationId: 'c', messageId: '2' });
+        await client().updateConversation({ conversationId: 'c', readMessageId: '2', updateMask: { paths: ['read_message_id'] } });
         expect(clients[0].calls).toEqual(['edit', 'delete', 'react', 'typing', 'markRead c 2']);
         await expect(client().sendChatMessage({ conversationId: 'c', text: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
@@ -216,8 +225,10 @@ describe('Connect RPC: MessagingService', () => {
         const controller = new AbortController();
         const received: { case?: string; totalUnread: number }[] = [];
         const stream = (async () => {
-            for await (const res of client().watchMessages({}, { signal: controller.signal })) {
-                received.push({ case: res.event.case, totalUnread: res.totalUnread });
+            for await (const res of events().watch(messagesWatch, { signal: controller.signal })) {
+                if (res.event.case === 'messaging') {
+                    received.push({ case: res.event.value.event.case, totalUnread: res.event.value.totalUnread });
+                }
             }
         })().catch(() => undefined);
         await vi.waitFor(() => expect(clients[0].listener).toBeDefined());
@@ -241,19 +252,27 @@ describe('Connect RPC: MessagingService', () => {
     it('persists mute and notify policy and applies them to the running watch', async () => {
         await start();
         const controller = new AbortController();
-        const stream = (async () => { for await (const _ of client().watchMessages({}, { signal: controller.signal })) { /* drain */ } })().catch(() => undefined);
+        const stream = (async () => { for await (const _ of events().watch(messagesWatch, { signal: controller.signal })) { /* drain */ } })().catch(() => undefined);
         await vi.waitFor(() => expect(clients[0].isWatching).toBe(true));
-        await client().setConversationMuted({ conversationId: '19:g@thread.v2', muted: true });
-        const updated = await client().updateNotifyPolicy({ notifyPolicy: { groups: GroupAlerts.OFF, doNotDisturb: true } });
+        const chatId = '19:a@unq.gbl.spaces';
+        await client().updateConversation({ conversationId: chatId, muted: true, updateMask: { paths: ['muted'] } });
+        expect((await client().listConversations({})).conversations[0].muted).toBe(true);
+        const mutedSaved = JSON.parse(fs.readFileSync(path.join(tmpDir, 'messaging', 'teams-chats.json'), 'utf8'));
+        expect(mutedSaved.muted).toEqual([chatId]);
+        const updated = await client().updateConversation({
+            notifyPolicy: { groups: GroupAlerts.OFF, doNotDisturb: true }, updateMask: { paths: ['notify_policy'] },
+        });
         expect(updated.notifyPolicy).toMatchObject({ groups: GroupAlerts.OFF, doNotDisturb: true });
-        await client().viewConversation({ conversationId: 'c' });
-        expect(clients[0].muted).toEqual(['19:g@thread.v2']);
+        await client().updateConversation({
+            conversationId: 'c', readMessageId: '2', viewed: true, updateMask: { paths: ['read_message_id', 'viewed'] },
+        });
+        await client().updateConversation({ conversationId: chatId, muted: false, updateMask: { paths: ['muted'] } });
+        expect((await client().listConversations({})).conversations[0].muted).toBe(false);
+        expect(clients[0].muted).toEqual([chatId]);
         expect(clients[0].policy).toEqual({ groups: 'off', doNotDisturb: true });
-        expect(clients[0].calls).toContain('viewed c');
+        expect(clients[0].calls).toEqual(['markRead c 2', 'viewed c']);
         const saved = JSON.parse(fs.readFileSync(path.join(tmpDir, 'messaging', 'teams-chats.json'), 'utf8'));
-        expect(saved).toEqual({ groups: 'off', doNotDisturb: true, muted: ['19:g@thread.v2'] });
-        const list = await client().listConversations({ pageToken: '' });
-        expect(list.conversations[0].muted).toBe(false);
+        expect(saved).toEqual({ groups: 'off', doNotDisturb: true, muted: [] });
         controller.abort();
         await stream;
     });
@@ -284,8 +303,10 @@ describe('Connect RPC: MessagingService', () => {
         const controller = new AbortController();
         const states: string[] = [];
         const stream = (async () => {
-            for await (const res of client().watchMessages({}, { signal: controller.signal })) {
-                if (res.event.case === 'statusChanged') {states.push(MessagingState[res.event.value.state]);}
+            for await (const res of events().watch(messagesWatch, { signal: controller.signal })) {
+                if (res.event.case === 'messaging' && res.event.value.event.case === 'statusChanged') {
+                    states.push(MessagingState[res.event.value.event.value.state]);
+                }
             }
         })().catch(() => undefined);
         await vi.waitFor(() => expect(states).toEqual(['NOT_CONFIGURED']));
@@ -311,8 +332,10 @@ describe('Connect RPC: MessagingService', () => {
             const controller = new AbortController();
             const reasons: string[] = [];
             const stream = (async () => {
-                for await (const res of client().watchMessages({}, { signal: controller.signal })) {
-                    if (res.event.case === 'reconcile') {reasons.push(res.event.value.reason);}
+                for await (const res of events().watch(messagesWatch, { signal: controller.signal })) {
+                    if (res.event.case === 'messaging' && res.event.value.event.case === 'reconcile') {
+                        reasons.push(res.event.value.event.value.reason);
+                    }
                 }
             })().catch(() => undefined);
             await vi.waitFor(() => expect(reasons).toContain('synced'));
@@ -407,6 +430,25 @@ describe('Connect RPC: MessagingService', () => {
             clients[0].failWith = new Error('offline');
             const list = await client().listConversations({});
             expect(list.conversations.map(c => [c.id, c.title])).toEqual([[CHAT, 'Team']]);
+        });
+
+        it('validates update masks and required update values before applying any changes', async () => {
+            await start();
+            await expect(client().updateConversation({ conversationId: 'c' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await expect(client().updateConversation({
+                conversationId: 'c', muted: true, updateMask: { paths: ['muted', 'unknown'] },
+            })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await expect(client().updateConversation({
+                conversationId: 'c', viewed: false, updateMask: { paths: ['viewed'] },
+            })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await expect(client().updateConversation({
+                conversationId: 'c', updateMask: { paths: ['read_message_id'] },
+            })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            await expect(client().updateConversation({
+                updateMask: { paths: ['notify_policy'] },
+            })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            expect(clients[0].muted).toEqual([]);
+            expect(clients[0].calls).toEqual([]);
         });
     });
 });

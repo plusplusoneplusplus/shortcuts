@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
-import { WatchMessagesResponseSchema, type WatchMessagesResponse } from '@plusplusoneplusplus/coc-api';
+import {
+    WatchMessagesResponseSchema, WatchResponseSchema, type WatchMessagesResponse, type WatchResponse,
+} from '@plusplusoneplusplus/coc-api';
 import { messagesChatHash, startMessagesNotifier } from '../src/messages-notifier';
 
 const DM = '19:alex@unq.gbl.spaces';
 
 function stream() {
-    const queue: WatchMessagesResponse[] = [];
+    const queue: WatchResponse[] = [];
     let wake: (() => void) | undefined;
     let fail: Error | undefined;
     const iterable = async function* (signal: AbortSignal) {
@@ -19,7 +21,19 @@ function stream() {
     };
     return {
         watch: vi.fn(iterable),
-        emit(event: WatchMessagesResponse['event'], totalUnread = 0) { queue.push(create(WatchMessagesResponseSchema, { event, totalUnread })); wake?.(); },
+        emit(event: WatchMessagesResponse['event'], totalUnread = 0) {
+            queue.push(create(WatchResponseSchema, {
+                subscriptionId: 'messages',
+                event: { case: 'messaging', value: create(WatchMessagesResponseSchema, { event, totalUnread }) },
+            }));
+            wake?.();
+        },
+        end(code: string) {
+            queue.push(create(WatchResponseSchema, {
+                subscriptionId: 'messages', event: { case: 'ended', value: { code, message: '' } },
+            }));
+            wake?.();
+        },
         fail(error: Error) { fail = error; wake?.(); },
     };
 }
@@ -39,6 +53,7 @@ function harness(focused = false) {
         setBadge: vi.fn(),
         isFocused: vi.fn(() => focused),
         openChat: vi.fn(),
+        log: vi.fn(),
     };
     return { s, shown, deps, notifier: startMessagesNotifier(deps) };
 }
@@ -81,13 +96,15 @@ describe('messages notifier', () => {
         notifier.stop();
     });
 
-    it('reconnects after a stream error but stops for a server without the service', async () => {
+    it('reconnects after a stream error but stops when the messages subscription is unavailable', async () => {
         const { s, deps, notifier } = harness();
         await vi.waitFor(() => expect(s.watch).toHaveBeenCalledTimes(1));
         s.fail(new Error('reset'));
         await vi.waitFor(() => expect(s.watch).toHaveBeenCalledTimes(2));
-        s.fail(Object.assign(new Error('unimplemented'), { code: 12 }));
-        await new Promise(resolve => setTimeout(resolve, 20));
+        s.end('unimplemented');
+        await vi.waitFor(() => expect(deps.log).toHaveBeenCalledWith(
+            '[coc-desktop] messages: EventService messages subscription unavailable; notifications off',
+        ));
         expect(s.watch).toHaveBeenCalledTimes(2);
         expect(deps.show).not.toHaveBeenCalled();
         notifier.stop();

@@ -44,14 +44,13 @@ function fakeClient(state = MessagingState.READY, channelsState = MessagingState
         deleteChatMessage: vi.fn(async () => ({})),
         setReaction: vi.fn(async () => ({})),
         sendTyping: vi.fn(async () => ({})),
-        markRead: vi.fn(async () => ({})),
+        updateConversation: vi.fn(async (req: { notifyPolicy?: unknown }) => ({ notifyPolicy: req.notifyPolicy })),
         searchMessages: vi.fn(async (req: { query: string }) => ({
             hits: req.query === 'nothing' ? [] : [create(MessageSearchHitSchema, {
                 conversationId: DM, messageId: '1', sentAt: at(1), snippet: 'hi there friend',
                 highlights: [create(TextRangeSchema, { start: 3, length: 5 })],
             })],
         })),
-        viewConversation: vi.fn(async () => ({})),
         listTeams: vi.fn(async () => ({
             state: channelsState,
             teams: channelsState === MessagingState.READY ? [create(TeamSchema, { id: TEAM, name: 'Engineering', channels: [
@@ -74,8 +73,6 @@ function fakeClient(state = MessagingState.READY, channelsState = MessagingState
         }),
         listPostReplies: vi.fn(async () => ({ replies: ['r1', 'r2', 'r3', 'r4'].map((id, i) => post(id, `reply ${id}`, 11 + i, { threadRootId: 'p1' })) })),
         sendChannelMessage: vi.fn(async () => ({ messageId: 'new' })),
-        setConversationMuted: vi.fn(async () => ({})),
-        updateNotifyPolicy: vi.fn(async (req: { notifyPolicy: unknown }) => ({ notifyPolicy: req.notifyPolicy })),
         watchMessages: vi.fn(async function* (_req: unknown, options: { signal: AbortSignal }) {
             while (!options.signal.aborted) {
                 const next = pending.shift() ?? await new Promise<WatchMessagesResponse | undefined>(resolve => {
@@ -136,8 +133,9 @@ describe('MessagesView', () => {
         await waitFor(() => expect(screen.getAllByTestId('messages-message').map(m => m.textContent)).toEqual([
             expect.stringContaining('hi there'), expect.stringContaining('see you'),
         ]));
-        await waitFor(() => expect(client.markRead).toHaveBeenCalledWith({ conversationId: DM, messageId: '2' }));
-        expect(client.viewConversation).toHaveBeenCalledWith({ conversationId: DM });
+        await waitFor(() => expect(client.updateConversation).toHaveBeenCalledWith({
+            conversationId: DM, readMessageId: '2', viewed: true, updateMask: { paths: ['read_message_id', 'viewed'] },
+        }));
         expect(screen.queryByTestId('messages-unread-dot')).toBeNull();
         expect(screen.getByTestId('messages-chat-title')).toHaveTextContent('Alex Kim');
     });
@@ -187,8 +185,14 @@ describe('MessagesView', () => {
         fireEvent.click(screen.getByTestId('messages-delete'));
         await waitFor(() => expect(client.deleteChatMessage).toHaveBeenCalledWith({ conversationId: DM, messageId: '1' }));
         fireEvent.click(screen.getByTestId('messages-mute'));
-        await waitFor(() => expect(client.setConversationMuted).toHaveBeenCalledWith({ conversationId: DM, muted: true }));
+        await waitFor(() => expect(client.updateConversation).toHaveBeenCalledWith({
+            conversationId: DM, muted: true, updateMask: { paths: ['muted'] },
+        }));
         expect(await screen.findByTestId('messages-mute')).toHaveTextContent('Unmute');
+        fireEvent.click(screen.getByTestId('messages-mute'));
+        await waitFor(() => expect(client.updateConversation).toHaveBeenLastCalledWith({
+            conversationId: DM, muted: false, updateMask: { paths: ['muted'] },
+        }));
     });
 
     it('changes desktop notification settings', async () => {
@@ -196,9 +200,13 @@ describe('MessagesView', () => {
         render(<MessagesView chatId={null} store={store} />);
         fireEvent.click(await screen.findByTestId('messages-notify-settings'));
         fireEvent.change(screen.getByTestId('messages-group-alerts'), { target: { value: String(GroupAlerts.ALL) } });
-        await waitFor(() => expect(client.updateNotifyPolicy).toHaveBeenCalledWith({ notifyPolicy: { groups: GroupAlerts.ALL, doNotDisturb: false } }));
+        await waitFor(() => expect(client.updateConversation).toHaveBeenCalledWith({
+            notifyPolicy: { groups: GroupAlerts.ALL, doNotDisturb: false }, updateMask: { paths: ['notify_policy'] },
+        }));
         fireEvent.click(screen.getByTestId('messages-dnd'));
-        await waitFor(() => expect(client.updateNotifyPolicy).toHaveBeenLastCalledWith({ notifyPolicy: { groups: GroupAlerts.ALL, doNotDisturb: true } }));
+        await waitFor(() => expect(client.updateConversation).toHaveBeenLastCalledWith({
+            notifyPolicy: { groups: GroupAlerts.ALL, doNotDisturb: true }, updateMask: { paths: ['notify_policy'] },
+        }));
         expect(screen.getByTestId('messages-notify-settings')).toHaveTextContent('🔕');
     });
 
