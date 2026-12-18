@@ -240,7 +240,9 @@ export function createMarkdown(flavor: MarkdownFlavor): Marked {
                     const parsed = parseExcalidrawLink(url);
                     if (parsed) return `<div class="md-excalidraw-embed" data-ws-id="${escapeAttr(parsed.workspaceId)}" data-diagram-path="${escapeAttr(parsed.diagramPath)}"></div>`;
                 }
-                if (flavor.canvasEmbeds && /^(canvas|artifact):\/\//i.test(url)) {
+                // A labeled link stays inline; only an unlabeled one becomes a block embed.
+                const labeled = text.trim() !== '' && text.trim() !== url;
+                if (flavor.canvasEmbeds && !labeled && /^(canvas|artifact):\/\//i.test(url)) {
                     const parsed = parseCanvasLink(url);
                     if (parsed) return `<div class="md-canvas-embed" data-canvas-id="${escapeAttr(parsed.canvasId)}"${parsed.owner ? ` data-canvas-reference="${escapeAttr(url)}"` : ''}></div>`;
                 }
