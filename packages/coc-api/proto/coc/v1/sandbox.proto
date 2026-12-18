@@ -525,6 +525,10 @@ message SandboxThread {
   google.protobuf.Timestamp last_output_at = 40;
   // When the user pinned it in the project (Project.pinned_threads); unset = not pinned.
   google.protobuf.Timestamp pinned_at = 41;
+  // Its server answers that the chat does not exist (lost, e.g. in a restart); chat_status is "failed" and error says why.
+  bool chat_lost = 42;
+  // Its first message, for "Start again"; set only while chat_lost.
+  string brief = 43;
 }
 
 // Where a chat runs, as the desktop's run-location icon shows it.

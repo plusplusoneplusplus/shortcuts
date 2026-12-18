@@ -107,6 +107,20 @@ describe('openChatStream over EventService.Watch', () => {
         stream.close();
         expect(String(error)).toContain('chat p4 not found');
     });
+    it('stops retrying after repeated not-found answers', async () => {
+        vi.useFakeTimers();
+        const fetchMock = vi.fn().mockImplementation(() =>
+            Promise.resolve(streamResponse([{ subscriptionId: 'chat', ended: { code: 'not_found', message: 'gone' } }])));
+        const stream = openChatStream(clientAt('', fetchMock), 'missing');
+        const errors = vi.fn();
+        stream.onerror = errors;
+        await vi.advanceTimersByTimeAsync(CHAT_STREAM_RETRY_MS * 10);
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+        expect(errors).toHaveBeenCalledTimes(3);
+        expect(stream.gaveUp).toBe(true);
+        stream.close();
+    });
+
     it.each(['ended', 'error', 'eof'])('aborts the old request before retry after %s', async kind => {
         vi.useFakeTimers();
         const signals: AbortSignal[] = [];

@@ -258,7 +258,8 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
         const chatStatus = link.chatStatus ?? (closed ? 'completed' : link.state);
         const linkPaused = isPaused(link.processId, chatStatus);
         const status = linkPaused ? 'paused (continues when the project resumes)'
-            : waitsOnUser(chatStatus, link.pendingAskUserCount) ? 'waiting for the user' : chatStatus;
+            : link.chatLost ? 'failed (its chat was lost; start the thread again)'
+                : waitsOnUser(chatStatus, link.pendingAskUserCount) ? 'waiting for the user' : chatStatus;
         // The thread's own mark (its chat's, or its sandbox's removal) and the project's: the later one wins.
         const mark = latestMark(link.resolvedAt ? { resolved: true, at: link.resolvedAt } : undefined, marks.threadMarks?.[`sandbox:${link.id}`]);
         rows.push({
@@ -271,7 +272,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             status,
             resolved: !linkPaused && isResolvedThread({ status: chatStatus, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
             ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
-            ...(link.error && !link.chatStatus ? { error: link.error } : {}),
+            ...(link.error && (!link.chatStatus || link.chatLost) ? { error: link.error } : {}),
             ...(link.report ? { report: link.report } : {}),
         });
         // Chats the thread started inside its sandbox.

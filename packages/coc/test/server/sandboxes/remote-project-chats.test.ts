@@ -34,7 +34,7 @@ import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 const remoteFetch = chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch;
 import { DocumentCollection } from '../../../src/server/storage/document-collection';
 import { createSandboxService } from '../../../src/server/rpc/sandbox-service';
-import { sandboxThreadJson } from '../../../src/server/sandboxes/sandbox-messages';
+import { sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -459,6 +459,34 @@ describe('remote project chats', () => {
         const [chat] = await chats.list(groupId);
         expect(chat).toMatchObject({ id: created.id, state: 'started', online: false });
         expect((await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Again' })).status).toBe(409);
+    });
+
+    it('reports a started thread whose chat the reachable host does not have as failed and lost, not working', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Replace the adapters' })).json().chat;
+        await settle(created.sandboxId);
+        const later = new RemoteProjectChats({
+            dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', fetchImpl: remoteFetch,
+            now: () => new Date(Date.now() + 10 * 60_000),
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
+        });
+
+        // Just started: the host may not list the chat yet.
+        expect((await chats.list(groupId))[0]).toMatchObject({ state: 'started' });
+        expect((await chats.list(groupId))[0].chatLost).toBeUndefined();
+
+        const [chat] = await later.list(groupId);
+        expect(chat).toMatchObject({ id: created.id, state: 'started', chatStatus: 'failed', chatLost: true, brief: 'Replace the adapters' });
+        expect(chat.error).toContain('queue_task-1');
+        expect(sandboxThreadJson(sandboxThreadMessage(chat))).toMatchObject({ chatStatus: 'failed', chatLost: true, brief: 'Replace the adapters' });
+
+        // The chat listing again clears it.
+        const workspaceId = (await host.get(created.sandboxId))!.workspaceId;
+        hostStore.processes.set('queue_task-1', { id: 'queue_task-1', type: 'chat', status: 'running', title: 'Go',
+            startTime: new Date(), lastEventAt: new Date(), metadata: { workspaceId } } as any);
+        const [back] = await later.list(groupId);
+        expect(back).toMatchObject({ chatStatus: 'running' });
+        expect(back.chatLost).toBeUndefined();
+        expect(back.brief).toBeUndefined();
     });
 
     it('keeps each thread\'s last listed chat state while its host is offline, across restarts', async () => {
