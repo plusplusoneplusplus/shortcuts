@@ -24,6 +24,7 @@ import { getServerLogger } from './logging/server-logger';
 import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watchdog';
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
+import { createRpcWebSocketServer } from './rpc/rpc-websocket';
 import { getOrCreateServerIdentity } from './servers/server-identity';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
@@ -144,6 +145,7 @@ interface CloseHandlerDeps {
     queuePersistence: { dispose(): void };
     wsServer: ProcessWebSocketServer;
     terminalWsServer?: { closeAll(): void };
+    rpcWsServer?: { close(): void };
     terminalSessionManager?: { destroyAll(): void };
     languageServerInfra?: { dispose(): Promise<void> };
     remoteServerConnector: { dispose(): void };
@@ -239,6 +241,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
 
         deps.terminalSessionManager?.destroyAll();
         deps.terminalWsServer?.closeAll();
+        deps.rpcWsServer?.close();
         await deps.languageServerInfra?.dispose();
         deps.remoteServerConnector.dispose();
         deps.remoteServerSshConnector.dispose();
@@ -1071,6 +1074,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         maxSessionsPerWorkspace: () => runtimeConfigService.config.languageServers.maxSessionsPerWorkspace,
     });
 
+    // Page streams (EventService.Watch) over WebSockets, outside the browser's 6 HTTP connections.
+    const rpcWsServer = createRpcWebSocketServer(() => handleRpc.router());
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     wsServer = createWebSocketInfrastructure(
@@ -1091,6 +1096,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             canvasMutations.onProcessChange(event);
             releaseOrchestratorWarmClients(event, sdkServiceRegistry);
         },
+        rpcWsServer,
     );
     wsServer.onProcessEvent((message, workspaceId) => {
         signalServerMessage(changeFeed, message);
@@ -1231,6 +1237,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             notesSearchPreferencesDispose,
             scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, wsServer,
             terminalWsServer: terminalInfra?.terminalWsServer,
+            rpcWsServer,
             terminalSessionManager: terminalInfra?.terminalSessionManager,
             languageServerInfra,
             remoteServerConnector,

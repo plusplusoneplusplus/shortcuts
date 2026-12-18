@@ -43,11 +43,12 @@ const CONNECT_HEADERS = ['Connect-Protocol-Version', 'Connect-Timeout-Ms', 'Conn
 export function createRpcHandler(
     routes: RpcRoutes,
     corsPolicy: CorsPolicy = getDefaultCorsPolicy(),
-): (req: http.IncomingMessage, res: http.ServerResponse) => boolean {
-    const adapter = connectNodeAdapter({ routes, requestPathPrefix: RPC_PATH_PREFIX });
+): RpcHandler {
+    let registered: ConnectRouter | undefined;
+    const adapter = connectNodeAdapter({ routes: router => { registered = router; routes(router); }, requestPathPrefix: RPC_PATH_PREFIX });
     const prefix = `${RPC_PATH_PREFIX}/`;
     const policy: CorsPolicy = { ...corsPolicy, headers: [...new Set([...corsPolicy.headers, ...CONNECT_HEADERS])] };
-    return (req, res) => {
+    const handle = (req: http.IncomingMessage, res: http.ServerResponse): boolean => {
         if (!(req.url ?? '').startsWith(prefix)) {
             return false;
         }
@@ -67,4 +68,8 @@ export function createRpcHandler(
         });
         return true;
     };
+    return Object.assign(handle, { router: () => registered });
 }
+
+/** Serves `/rpc/*` (see {@link createRpcHandler}); `router()` is the router its services are on. */
+export type RpcHandler = ((req: http.IncomingMessage, res: http.ServerResponse) => boolean) & { router(): ConnectRouter | undefined };

@@ -198,6 +198,8 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
         // around those routes inside one BatchReads request. rpc-read-batching.spec.ts
         // turns batching back on to cover it.
         await page.addInitScript(() => { (globalThis as { __COC_RPC_BATCH__?: boolean }).__COC_RPC_BATCH__ = false; });
+        // Specs fake Watch with request routes, which don't see WebSockets.
+        await page.addInitScript(() => { (globalThis as { __COC_RPC_WS__?: boolean }).__COC_RPC_WS__ = false; });
         await patchApiResponses(page);
         await use(page);
     },

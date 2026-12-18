@@ -1,6 +1,7 @@
 import { create, toJsonString, type MessageInitShape } from '@bufbuild/protobuf';
-import { EventService, SubscriptionSchema, type Subscription, type WatchResponse } from '@plusplusoneplusplus/coc-api';
+import { SubscriptionSchema, type Subscription, type WatchResponse } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from './rpc';
+import { watchEvents } from './watchSocket';
 
 type Target = Parameters<typeof createRpcClient>[1];
 type Event = WatchResponse['event'];
@@ -122,10 +123,9 @@ class PageWatch {
         const { abort } = attempt;
         const ids = new Map(slots.map(slot => [slot.id, slot]));
         try {
-            const rpc = createRpcClient(EventService, this.target);
-            for await (const response of rpc.watch({
+            for await (const response of watchEvents(this.target, {
                 subscriptions: slots.map(slot => ({ id: slot.id, target: slot.target })),
-            }, { signal: abort.signal })) {
+            }, abort.signal)) {
                 if (abort.signal.aborted) return;
                 this.retryMs = 3_000;
                 const slot = ids.get(response.subscriptionId);
