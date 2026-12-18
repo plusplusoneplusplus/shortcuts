@@ -64,9 +64,11 @@ describe('useInbox with server change signals', () => {
         expect(screen.getByText('Nothing needs you right now.')).toBeTruthy();
     });
 
-    it('shows the rest with one quiet line when a server cannot be read', () => {
-        render(<InboxView items={[]} projects={[]} read={{ status: 'ready', retry: () => {} }} unreachable={['ubuntu-arm']} />);
-        expect(screen.getByTestId('projects-inbox-unreachable').textContent).toBe("Can't reach ubuntu-arm, so its threads are not shown.");
+    it('names an offline server with the Servers link and an unreadable one as could not read', () => {
+        render(<InboxView items={[]} projects={[]} read={{ status: 'ready', retry: () => {} }} unreachable={['yt-dt']} unreadable={['ubuntu-arm']} />);
+        expect(screen.getByTestId('projects-offline-servers').textContent).toBe('yt-dt is offline. Showing the rest. Servers');
+        expect(screen.getByTestId('projects-offline-servers-link').getAttribute('href')).toBe('#servers');
+        expect(screen.getByTestId('projects-unreadable-servers').textContent).toBe('Could not read ubuntu-arm. Showing the rest.');
         expect(screen.queryByTestId('projects-inbox-error')).toBeNull();
     });
 });
