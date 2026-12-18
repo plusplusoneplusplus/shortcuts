@@ -238,7 +238,7 @@ message ChatListDetail {
   google.protobuf.Timestamp ended_at = 3;
   string error = 4;
   int32 turn_count = 5;
-  string work_item_id = 6;
+  reserved 6;
   string plan_file_path = 7;
   google.protobuf.Timestamp pinned_at = 8;
   // When the user last saw the chat's finished turn; unset when never.

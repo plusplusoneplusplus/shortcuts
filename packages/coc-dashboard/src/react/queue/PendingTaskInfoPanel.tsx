@@ -99,7 +99,7 @@ export function PendingTaskInfoPanel({ task: sourceTask, workspaceId, sourceSele
 
             {/* Resolved Prompt (async-loaded) */}
             {resolvedPrompt && (resolvedPrompt.resolvedPrompt || resolvedPrompt.planFileContent || resolvedPrompt.promptFileContent) && (
-                <details className="mt-4">
+                <details className="mt-4" data-testid="pending-task-resolved-prompt">
                     <summary className="cursor-pointer text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Full Prompt (Resolved)</summary>
                     {resolvedPrompt.planFileContent && (
                         <div className="mt-2">

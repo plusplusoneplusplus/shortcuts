@@ -128,7 +128,7 @@ describe('Connect RPC: My Work items on WorkItemService', () => {
         await expect(update({ id: 'deadbeef0000', status: WorkItemStatus.DONE }, ['status'])).rejects.toMatchObject({ code: Code.NotFound });
         await expect(update({ id: 'x', description: 'd' }, ['description'])).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(client().getWorkItem({ repoId, id: 'deadbeef0000' })).rejects.toMatchObject({ code: Code.NotFound });
-        await expect(client().deleteWorkItem({ repoId, id: 'x' })).rejects.toMatchObject({ code: Code.Unimplemented });
+        await expect(client().listWorkItems({ repoId: 'repo-1' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
     it('quick-adds an action item and a follow-up under a person', async () => {

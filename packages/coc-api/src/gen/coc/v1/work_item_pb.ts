@@ -4,71 +4,26 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { ModelChoice } from "./common_pb";
-import { file_coc_v1_common } from "./common_pb";
 import type { FieldMask, Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { JsonObject, Message } from "@bufbuild/protobuf";
+import { file_google_protobuf_field_mask, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coc/v1/work_item.proto.
  */
 export const file_coc_v1_work_item: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb2MvdjEvd29ya19pdGVtLnByb3RvEgZjb2MudjEioQEKC1dvcmtJdGVtUnVuEh8KBXN0YXRlGAEgASgOMhAuY29jLnYxLlJ1blN0YXRlEg8KB2NoYXRfaWQYAiABKAkSLgoKc3RhcnRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMY29tcGxldGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLQBAoIV29ya0l0ZW0SCgoCaWQYASABKAkSDgoGbnVtYmVyGAIgASgFEg8KB3JlcG9faWQYAyABKAkSDQoFdGl0bGUYBCABKAkSEwoLZGVzY3JpcHRpb24YBSABKAkSIgoEdHlwZRgGIAEoDjIULmNvYy52MS5Xb3JrSXRlbVR5cGUSJgoGc3RhdHVzGAcgASgOMhYuY29jLnYxLldvcmtJdGVtU3RhdHVzEioKCHByaW9yaXR5GAggASgOMhguY29jLnYxLldvcmtJdGVtUHJpb3JpdHkSDAoEdGFncxgJIAMoCRIRCglwYXJlbnRfaWQYCiABKAkSDAoEcGxhbhgLIAEoCRIYChBzdWNjZXNzX2NyaXRlcmlhGAwgASgJEg4KBnBpbm5lZBgNIAEoCBIQCghhcmNoaXZlZBgOIAEoCBIuCgpjcmVhdGVkX2F0GA8gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIwCgxjb21wbGV0ZWRfYXQYESABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiEKBHJ1bnMYEiADKAsyEy5jb2MudjEuV29ya0l0ZW1SdW4SFAoMZXh0ZXJuYWxfdXJsGBMgASgJEgsKA2R1ZRgUIAEoCRIOCgZwZXJzb24YFSABKAkSKAoHZGV0YWlscxgWIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiZgoNV29ya0l0ZW1Hcm91cBIOCgZzdGF0dXMYASABKAkSJAoKd29ya19pdGVtcxgCIAMoCzIQLmNvYy52MS5Xb3JrSXRlbRINCgV0b3RhbBgDIAEoBRIQCghoYXNfbW9yZRgEIAEoCCKZAwoUTGlzdFdvcmtJdGVtc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIoCghzdGF0dXNlcxgCIAMoDjIWLmNvYy52MS5Xb3JrSXRlbVN0YXR1cxIiCgR0eXBlGAMgASgOMhQuY29jLnYxLldvcmtJdGVtVHlwZRINCgVxdWVyeRgEIAEoCRIRCglwYWdlX3NpemUYBSABKAUSEgoKcGFnZV90b2tlbhgGIAEoCRIRCglvcmlnaW5faWQYByABKAkSJgoEdmlldxgIIAEoDjIYLmNvYy52MS5Xb3JrSXRlbUxpc3RWaWV3Eg4KBnNvdXJjZRgJIAEoCRIqCghwcmlvcml0eRgKIAEoDjIYLmNvYy52MS5Xb3JrSXRlbVByaW9yaXR5EgwKBHRhZ3MYCyADKAkSDwoHdHJhY2tlchgMIAEoCRIYChBpbmNsdWRlX2FyY2hpdmVkGA0gASgIEhQKDGluY2x1ZGVfZG9uZRgOIAEoCBIPCgdyZWZyZXNoGA8gASgIEhUKDXN5bmNfcHJvdmlkZXIYECABKAki4QEKFUxpc3RXb3JrSXRlbXNSZXNwb25zZRIkCgp3b3JrX2l0ZW1zGAEgAygLMhAuY29jLnYxLldvcmtJdGVtEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRINCgV0b3RhbBgDIAEoBRIlCgZncm91cHMYBCADKAsyFS5jb2MudjEuV29ya0l0ZW1Hcm91cBIlCgR0cmVlGAUgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIsCgtzeW5jX3N0YXR1cxgGIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QitQEKEkdldFdvcmtJdGVtUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEgoKAmlkGAIgASgJEhEKCW9yaWdpbl9pZBgDIAEoCRIUCgxwbGFuX3ZlcnNpb24YBCABKAUSHAoUY29tcGFyZV9wbGFuX3ZlcnNpb24YBSABKAUSHQoVaW5jbHVkZV9wbGFuX3ZlcnNpb25zGAYgASgIEhwKFGluY2x1ZGVfY2hhdF9iaW5kaW5nGAcgASgIIvoBChNHZXRXb3JrSXRlbVJlc3BvbnNlEiMKCXdvcmtfaXRlbRgBIAEoCzIQLmNvYy52MS5Xb3JrSXRlbRItCgxwbGFuX3ZlcnNpb24YAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0Ei4KDXBsYW5fdmVyc2lvbnMYAyADKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EjAKD3BsYW5fY29tcGFyaXNvbhgEIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLQoMY2hhdF9iaW5kaW5nGAUgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCK4AgoVQ3JlYXRlV29ya0l0ZW1SZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSDQoFdGl0bGUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSIgoEdHlwZRgEIAEoDjIULmNvYy52MS5Xb3JrSXRlbVR5cGUSKgoIcHJpb3JpdHkYBSABKA4yGC5jb2MudjEuV29ya0l0ZW1Qcmlvcml0eRIMCgR0YWdzGAYgAygJEhEKCXBhcmVudF9pZBgHIAEoCRIOCgZwZXJzb24YCCABKAkSEQoJb3JpZ2luX2lkGAkgASgJEiwKBnNvdXJjZRgKIAEoDjIcLmNvYy52MS5DcmVhdGVXb3JrSXRlbVNvdXJjZRIoCgdkZXRhaWxzGAsgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCI9ChZDcmVhdGVXb3JrSXRlbVJlc3BvbnNlEiMKCXdvcmtfaXRlbRgBIAEoCzIQLmNvYy52MS5Xb3JrSXRlbSKRAQoVVXBkYXRlV29ya0l0ZW1SZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSIwoJd29ya19pdGVtGAIgASgLMhAuY29jLnYxLldvcmtJdGVtEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxIRCglvcmlnaW5faWQYBCABKAkiVQoWVXBkYXRlV29ya0l0ZW1SZXNwb25zZRIjCgl3b3JrX2l0ZW0YASABKAsyEC5jb2MudjEuV29ya0l0ZW0SFgoOYXJjaGl2ZWRfY291bnQYAiABKAUiRwoVRGVsZXRlV29ya0l0ZW1SZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSCgoCaWQYAiABKAkSEQoJb3JpZ2luX2lkGAMgASgJIhgKFkRlbGV0ZVdvcmtJdGVtUmVzcG9uc2UiuAEKElJ1bldvcmtJdGVtUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEgoKAmlkGAIgASgJEiIKBW1vZGVsGAMgASgLMhMuY29jLnYxLk1vZGVsQ2hvaWNlEhEKCW9yaWdpbl9pZBgEIAEoCRImCgZhY3Rpb24YBSABKA4yFi5jb2MudjEuV29ya0l0ZW1BY3Rpb24SJgoFaW5wdXQYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0ImMKE1J1bldvcmtJdGVtUmVzcG9uc2USIwoJd29ya19pdGVtGAEgASgLMhAuY29jLnYxLldvcmtJdGVtEicKBnJlc3VsdBgCIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QqxQEKDFdvcmtJdGVtVHlwZRIeChpXT1JLX0lURU1fVFlQRV9VTlNQRUNJRklFRBAAEhcKE1dPUktfSVRFTV9UWVBFX1RBU0sQARIWChJXT1JLX0lURU1fVFlQRV9CVUcQAhIXChNXT1JLX0lURU1fVFlQRV9HT0FMEAMSFwoTV09SS19JVEVNX1RZUEVfRVBJQxAEEhoKFldPUktfSVRFTV9UWVBFX0ZFQVRVUkUQBRIWChJXT1JLX0lURU1fVFlQRV9QQkkQBiq+AgoOV29ya0l0ZW1TdGF0dXMSIAocV09SS19JVEVNX1NUQVRVU19VTlNQRUNJRklFRBAAEhwKGFdPUktfSVRFTV9TVEFUVVNfQ1JFQVRFRBABEh0KGVdPUktfSVRFTV9TVEFUVVNfRFJBRlRJTkcQAhIdChlXT1JLX0lURU1fU1RBVFVTX1BMQU5OSU5HEAMSGgoWV09SS19JVEVNX1NUQVRVU19SRUFEWRAEEhwKGFdPUktfSVRFTV9TVEFUVVNfUlVOTklORxAFEhwKGFdPUktfSVRFTV9TVEFUVVNfQUlfRE9ORRAGEh4KGldPUktfSVRFTV9TVEFUVVNfQUlfRkFJTEVEEAcSGQoVV09SS19JVEVNX1NUQVRVU19ET05FEAgSGwoXV09SS19JVEVNX1NUQVRVU19GQUlMRUQQCSqOAQoQV29ya0l0ZW1Qcmlvcml0eRIiCh5XT1JLX0lURU1fUFJJT1JJVFlfVU5TUEVDSUZJRUQQABIaChZXT1JLX0lURU1fUFJJT1JJVFlfTE9XEAESHQoZV09SS19JVEVNX1BSSU9SSVRZX05PUk1BTBACEhsKF1dPUktfSVRFTV9QUklPUklUWV9ISUdIEAMqhAEKCFJ1blN0YXRlEhkKFVJVTl9TVEFURV9VTlNQRUNJRklFRBAAEhUKEVJVTl9TVEFURV9SVU5OSU5HEAESFwoTUlVOX1NUQVRFX0NPTVBMRVRFRBACEhQKEFJVTl9TVEFURV9GQUlMRUQQAxIXChNSVU5fU1RBVEVfQ0FOQ0VMTEVEEAQqmwEKEFdvcmtJdGVtTGlzdFZpZXcSIwofV09SS19JVEVNX0xJU1RfVklFV19VTlNQRUNJRklFRBAAEh8KG1dPUktfSVRFTV9MSVNUX1ZJRVdfR1JPVVBFRBABEhwKGFdPUktfSVRFTV9MSVNUX1ZJRVdfVFJFRRACEiMKH1dPUktfSVRFTV9MSVNUX1ZJRVdfU1lOQ19TVEFUVVMQAyq1AQoUQ3JlYXRlV29ya0l0ZW1Tb3VyY2USJwojQ1JFQVRFX1dPUktfSVRFTV9TT1VSQ0VfVU5TUEVDSUZJRUQQABIgChxDUkVBVEVfV09SS19JVEVNX1NPVVJDRV9DSEFUEAESKAokQ1JFQVRFX1dPUktfSVRFTV9TT1VSQ0VfR0lUSFVCX0lTU1VFEAISKAokQ1JFQVRFX1dPUktfSVRFTV9TT1VSQ0VfQVpVUkVfQk9BUkRTEAMq+wQKDldvcmtJdGVtQWN0aW9uEiAKHFdPUktfSVRFTV9BQ1RJT05fVU5TUEVDSUZJRUQQABIoCiRXT1JLX0lURU1fQUNUSU9OX1NVQk1JVF9QVUxMX1JFUVVFU1QQARIeChpXT1JLX0lURU1fQUNUSU9OX0FJX1JFVklFVxACEiUKIVdPUktfSVRFTV9BQ1RJT05fUkVTT0xWRV9DT01NRU5UUxADEiQKIFdPUktfSVRFTV9BQ1RJT05fUkVRVUVTVF9DSEFOR0VTEAQSIAocV09SS19JVEVNX0FDVElPTl9SRUZJTkVfUExBThAFEikKJVdPUktfSVRFTV9BQ1RJT05fUkVTVE9SRV9QTEFOX1ZFUlNJT04QBhIdChlXT1JLX0lURU1fQUNUSU9OX0FJX0RSQUZUEAcSHwobV09SS19JVEVNX0FDVElPTl9BSV9JTVBST1ZFEAgSIwofV09SS19JVEVNX0FDVElPTl9BUFBMWV9BSV9EUkFGVBAJEh4KGldPUktfSVRFTV9BQ1RJT05fQklORF9DSEFUEAoSIAocV09SS19JVEVNX0FDVElPTl9VTkJJTkRfQ0hBVBALEiUKIVdPUktfSVRFTV9BQ1RJT05fU1RBUlRfRlJFU0hfQ0hBVBAMEiYKIldPUktfSVRFTV9BQ1RJT05fQ09OVkVSVF9UT19HSVRIVUIQDRIlCiFXT1JLX0lURU1fQUNUSU9OX0NPTlZFUlRfVE9fTE9DQUwQDhIiCh5XT1JLX0lURU1fQUNUSU9OX0NSRUFURV9DSEFOR0UQDxIiCh5XT1JLX0lURU1fQUNUSU9OX1VQREFURV9DSEFOR0UQEDLiAwoPV29ya0l0ZW1TZXJ2aWNlEkwKDUxpc3RXb3JrSXRlbXMSHC5jb2MudjEuTGlzdFdvcmtJdGVtc1JlcXVlc3QaHS5jb2MudjEuTGlzdFdvcmtJdGVtc1Jlc3BvbnNlEkYKC0dldFdvcmtJdGVtEhouY29jLnYxLkdldFdvcmtJdGVtUmVxdWVzdBobLmNvYy52MS5HZXRXb3JrSXRlbVJlc3BvbnNlEk8KDkNyZWF0ZVdvcmtJdGVtEh0uY29jLnYxLkNyZWF0ZVdvcmtJdGVtUmVxdWVzdBoeLmNvYy52MS5DcmVhdGVXb3JrSXRlbVJlc3BvbnNlEk8KDlVwZGF0ZVdvcmtJdGVtEh0uY29jLnYxLlVwZGF0ZVdvcmtJdGVtUmVxdWVzdBoeLmNvYy52MS5VcGRhdGVXb3JrSXRlbVJlc3BvbnNlEk8KDkRlbGV0ZVdvcmtJdGVtEh0uY29jLnYxLkRlbGV0ZVdvcmtJdGVtUmVxdWVzdBoeLmNvYy52MS5EZWxldGVXb3JrSXRlbVJlc3BvbnNlEkYKC1J1bldvcmtJdGVtEhouY29jLnYxLlJ1bldvcmtJdGVtUmVxdWVzdBobLmNvYy52MS5SdW5Xb3JrSXRlbVJlc3BvbnNlYgZwcm90bzM", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp]);
-
-/**
- * One AI run of a work item.
- *
- * @generated from message coc.v1.WorkItemRun
- */
-export type WorkItemRun = Message<"coc.v1.WorkItemRun"> & {
-  /**
-   * @generated from field: coc.v1.RunState state = 1;
-   */
-  state: RunState;
-
-  /**
-   * The chat doing the work; ChatService.GetChat opens it.
-   *
-   * @generated from field: string chat_id = 2;
-   */
-  chatId: string;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp started_at = 3;
-   */
-  startedAt?: Timestamp | undefined;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp completed_at = 4;
-   */
-  completedAt?: Timestamp | undefined;
-};
-
-/**
- * Describes the message coc.v1.WorkItemRun.
- * Use `create(WorkItemRunSchema)` to create a new message.
- */
-export const WorkItemRunSchema: GenMessage<WorkItemRun> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 0);
+  fileDesc("ChZjb2MvdjEvd29ya19pdGVtLnByb3RvEgZjb2MudjEiqQIKCFdvcmtJdGVtEgoKAmlkGAEgASgJEg8KB3JlcG9faWQYAyABKAkSDQoFdGl0bGUYBCABKAkSIgoEdHlwZRgGIAEoDjIULmNvYy52MS5Xb3JrSXRlbVR5cGUSJgoGc3RhdHVzGAcgASgOMhYuY29jLnYxLldvcmtJdGVtU3RhdHVzEgwKBHRhZ3MYCSADKAkSLgoKY3JlYXRlZF9hdBgPIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMZXh0ZXJuYWxfdXJsGBMgASgJEgsKA2R1ZRgUIAEoCRIOCgZwZXJzb24YFSABKAkSEAoIYXJjaGl2ZWQYDiABKAhKBAgCEANKBAgFEAZKBAgIEAlKBAgKEA5KBAgQEBNKBAgWEBcikwEKFExpc3RXb3JrSXRlbXNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSKAoIc3RhdHVzZXMYAiADKA4yFi5jb2MudjEuV29ya0l0ZW1TdGF0dXMSDQoFcXVlcnkYBCABKAkSEQoJcGFnZV9zaXplGAUgASgFEhIKCnBhZ2VfdG9rZW4YBiABKAlKBAgDEARKBAgHEBEiawoVTGlzdFdvcmtJdGVtc1Jlc3BvbnNlEiQKCndvcmtfaXRlbXMYASADKAsyEC5jb2MudjEuV29ya0l0ZW0SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEg0KBXRvdGFsGAMgASgFSgQIBBAHIjcKEkdldFdvcmtJdGVtUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEgoKAmlkGAIgASgJSgQIAxAIIkAKE0dldFdvcmtJdGVtUmVzcG9uc2USIwoJd29ya19pdGVtGAEgASgLMhAuY29jLnYxLldvcmtJdGVtSgQIAhAGIlMKFUNyZWF0ZVdvcmtJdGVtUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEg0KBXRpdGxlGAIgASgJEg4KBnBlcnNvbhgIIAEoCUoECAMQCEoECAkQDCI9ChZDcmVhdGVXb3JrSXRlbVJlc3BvbnNlEiMKCXdvcmtfaXRlbRgBIAEoCzIQLmNvYy52MS5Xb3JrSXRlbSKEAQoVVXBkYXRlV29ya0l0ZW1SZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkSIwoJd29ya19pdGVtGAIgASgLMhAuY29jLnYxLldvcmtJdGVtEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFza0oECAQQBSJVChZVcGRhdGVXb3JrSXRlbVJlc3BvbnNlEiMKCXdvcmtfaXRlbRgBIAEoCzIQLmNvYy52MS5Xb3JrSXRlbRIWCg5hcmNoaXZlZF9jb3VudBgCIAEoBSpNCgxXb3JrSXRlbVR5cGUSHgoaV09SS19JVEVNX1RZUEVfVU5TUEVDSUZJRUQQABIXChNXT1JLX0lURU1fVFlQRV9UQVNLEAEiBAgCEAYqdwoOV29ya0l0ZW1TdGF0dXMSIAocV09SS19JVEVNX1NUQVRVU19VTlNQRUNJRklFRBAAEhwKGFdPUktfSVRFTV9TVEFUVVNfQ1JFQVRFRBABEhkKFVdPUktfSVRFTV9TVEFUVVNfRE9ORRAIIgQIAhAHIgQICRAJMskCCg9Xb3JrSXRlbVNlcnZpY2USTAoNTGlzdFdvcmtJdGVtcxIcLmNvYy52MS5MaXN0V29ya0l0ZW1zUmVxdWVzdBodLmNvYy52MS5MaXN0V29ya0l0ZW1zUmVzcG9uc2USRgoLR2V0V29ya0l0ZW0SGi5jb2MudjEuR2V0V29ya0l0ZW1SZXF1ZXN0GhsuY29jLnYxLkdldFdvcmtJdGVtUmVzcG9uc2USTwoOQ3JlYXRlV29ya0l0ZW0SHS5jb2MudjEuQ3JlYXRlV29ya0l0ZW1SZXF1ZXN0Gh4uY29jLnYxLkNyZWF0ZVdvcmtJdGVtUmVzcG9uc2USTwoOVXBkYXRlV29ya0l0ZW0SHS5jb2MudjEuVXBkYXRlV29ya0l0ZW1SZXF1ZXN0Gh4uY29jLnYxLlVwZGF0ZVdvcmtJdGVtUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.WorkItem
  */
 export type WorkItem = Message<"coc.v1.WorkItem"> & {
   /**
-   * Opaque; unique within the repo.
+   * A token for the line as it is now.
    *
    * @generated from field: string id = 1;
    */
   id: string;
-
-  /**
-   * Shown as WI-<number>; 0 when it has none.
-   *
-   * @generated from field: int32 number = 2;
-   */
-  number: number;
 
   /**
    * @generated from field: string repo_id = 3;
@@ -81,13 +36,6 @@ export type WorkItem = Message<"coc.v1.WorkItem"> & {
   title: string;
 
   /**
-   * Markdown.
-   *
-   * @generated from field: string description = 5;
-   */
-  description: string;
-
-  /**
    * @generated from field: coc.v1.WorkItemType type = 6;
    */
   type: WorkItemType;
@@ -98,45 +46,9 @@ export type WorkItem = Message<"coc.v1.WorkItem"> & {
   status: WorkItemStatus;
 
   /**
-   * @generated from field: coc.v1.WorkItemPriority priority = 8;
-   */
-  priority: WorkItemPriority;
-
-  /**
    * @generated from field: repeated string tags = 9;
    */
   tags: string[];
-
-  /**
-   * The containing epic, feature or PBI; empty at the top.
-   *
-   * @generated from field: string parent_id = 10;
-   */
-  parentId: string;
-
-  /**
-   * The current plan, Markdown; empty until one is written.
-   *
-   * @generated from field: string plan = 11;
-   */
-  plan: string;
-
-  /**
-   * For goals: what "done" means, Markdown.
-   *
-   * @generated from field: string success_criteria = 12;
-   */
-  successCriteria: string;
-
-  /**
-   * @generated from field: bool pinned = 13;
-   */
-  pinned: boolean;
-
-  /**
-   * @generated from field: bool archived = 14;
-   */
-  archived: boolean;
 
   /**
    * @generated from field: google.protobuf.Timestamp created_at = 15;
@@ -144,51 +56,32 @@ export type WorkItem = Message<"coc.v1.WorkItem"> & {
   createdAt?: Timestamp | undefined;
 
   /**
-   * @generated from field: google.protobuf.Timestamp updated_at = 16;
-   */
-  updatedAt?: Timestamp | undefined;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp completed_at = 17;
-   */
-  completedAt?: Timestamp | undefined;
-
-  /**
-   * Runs, newest first.
-   *
-   * @generated from field: repeated coc.v1.WorkItemRun runs = 18;
-   */
-  runs: WorkItemRun[];
-
-  /**
-   * The GitHub issue or Azure Boards item it mirrors, when it does (My Work:
-   * the link back to the item's source).
+   * The link back to the item's source, when it has one.
    *
    * @generated from field: string external_url = 19;
    */
   externalUrl: string;
 
   /**
-   * Due date, YYYY-MM-DD; empty = none. My Work items only.
+   * Due date, YYYY-MM-DD; empty = none.
    *
    * @generated from field: string due = 20;
    */
   due: string;
 
   /**
-   * My Work follow-ups: the person the item waits on. Empty for action items.
+   * Follow-ups: the person the item waits on. Empty for action items.
    *
    * @generated from field: string person = 21;
    */
   person: string;
 
   /**
-   * The whole stored record as JSON (plan metadata, tracker mirrors, runs,
-   * review state, comments...), for clients that show more than the fields above.
+   * Only in an UpdateWorkItem archive request.
    *
-   * @generated from field: google.protobuf.Struct details = 22;
+   * @generated from field: bool archived = 14;
    */
-  details?: JsonObject | undefined;
+  archived: boolean;
 };
 
 /**
@@ -196,41 +89,7 @@ export type WorkItem = Message<"coc.v1.WorkItem"> & {
  * Use `create(WorkItemSchema)` to create a new message.
  */
 export const WorkItemSchema: GenMessage<WorkItem> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 1);
-
-/**
- * @generated from message coc.v1.WorkItemGroup
- */
-export type WorkItemGroup = Message<"coc.v1.WorkItemGroup"> & {
-  /**
-   * The stored status name (created, readyToExecute, aiDone...).
-   *
-   * @generated from field: string status = 1;
-   */
-  status: string;
-
-  /**
-   * @generated from field: repeated coc.v1.WorkItem work_items = 2;
-   */
-  workItems: WorkItem[];
-
-  /**
-   * @generated from field: int32 total = 3;
-   */
-  total: number;
-
-  /**
-   * @generated from field: bool has_more = 4;
-   */
-  hasMore: boolean;
-};
-
-/**
- * Describes the message coc.v1.WorkItemGroup.
- * Use `create(WorkItemGroupSchema)` to create a new message.
- */
-export const WorkItemGroupSchema: GenMessage<WorkItemGroup> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 2);
+  messageDesc(file_coc_v1_work_item, 0);
 
 /**
  * @generated from message coc.v1.ListWorkItemsRequest
@@ -249,21 +108,14 @@ export type ListWorkItemsRequest = Message<"coc.v1.ListWorkItemsRequest"> & {
   statuses: WorkItemStatus[];
 
   /**
-   * UNSPECIFIED = every type.
-   *
-   * @generated from field: coc.v1.WorkItemType type = 3;
-   */
-  type: WorkItemType;
-
-  /**
-   * Matches titles and descriptions.
+   * Matches titles.
    *
    * @generated from field: string query = 4;
    */
   query: string;
 
   /**
-   * Default 50, at most 200.
+   * Default 200, at most 200.
    *
    * @generated from field: int32 page_size = 5;
    */
@@ -273,68 +125,6 @@ export type ListWorkItemsRequest = Message<"coc.v1.ListWorkItemsRequest"> & {
    * @generated from field: string page_token = 6;
    */
   pageToken: string;
-
-  /**
-   * @generated from field: string origin_id = 7;
-   */
-  originId: string;
-
-  /**
-   * @generated from field: coc.v1.WorkItemListView view = 8;
-   */
-  view: WorkItemListView;
-
-  /**
-   * manual, chat or schedule; empty = any.
-   *
-   * @generated from field: string source = 9;
-   */
-  source: string;
-
-  /**
-   * @generated from field: coc.v1.WorkItemPriority priority = 10;
-   */
-  priority: WorkItemPriority;
-
-  /**
-   * Items carrying every tag.
-   *
-   * @generated from field: repeated string tags = 11;
-   */
-  tags: string[];
-
-  /**
-   * local, github or azure-boards; empty = any.
-   *
-   * @generated from field: string tracker = 12;
-   */
-  tracker: string;
-
-  /**
-   * TREE: include archived and done items.
-   *
-   * @generated from field: bool include_archived = 13;
-   */
-  includeArchived: boolean;
-
-  /**
-   * @generated from field: bool include_done = 14;
-   */
-  includeDone: boolean;
-
-  /**
-   * Skip the server's response cache.
-   *
-   * @generated from field: bool refresh = 15;
-   */
-  refresh: boolean;
-
-  /**
-   * SYNC_STATUS: github or azure-boards; empty = the repo's configured one.
-   *
-   * @generated from field: string sync_provider = 16;
-   */
-  syncProvider: string;
 };
 
 /**
@@ -342,7 +132,7 @@ export type ListWorkItemsRequest = Message<"coc.v1.ListWorkItemsRequest"> & {
  * Use `create(ListWorkItemsRequestSchema)` to create a new message.
  */
 export const ListWorkItemsRequestSchema: GenMessage<ListWorkItemsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 3);
+  messageDesc(file_coc_v1_work_item, 1);
 
 /**
  * @generated from message coc.v1.ListWorkItemsResponse
@@ -364,27 +154,6 @@ export type ListWorkItemsResponse = Message<"coc.v1.ListWorkItemsResponse"> & {
    * @generated from field: int32 total = 3;
    */
   total: number;
-
-  /**
-   * GROUPED view.
-   *
-   * @generated from field: repeated coc.v1.WorkItemGroup groups = 4;
-   */
-  groups: WorkItemGroup[];
-
-  /**
-   * TREE view: { roots: [...], ... } as JSON.
-   *
-   * @generated from field: google.protobuf.Struct tree = 5;
-   */
-  tree?: JsonObject | undefined;
-
-  /**
-   * SYNC_STATUS view.
-   *
-   * @generated from field: google.protobuf.Struct sync_status = 6;
-   */
-  syncStatus?: JsonObject | undefined;
 };
 
 /**
@@ -392,7 +161,7 @@ export type ListWorkItemsResponse = Message<"coc.v1.ListWorkItemsResponse"> & {
  * Use `create(ListWorkItemsResponseSchema)` to create a new message.
  */
 export const ListWorkItemsResponseSchema: GenMessage<ListWorkItemsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 4);
+  messageDesc(file_coc_v1_work_item, 2);
 
 /**
  * @generated from message coc.v1.GetWorkItemRequest
@@ -407,39 +176,6 @@ export type GetWorkItemRequest = Message<"coc.v1.GetWorkItemRequest"> & {
    * @generated from field: string id = 2;
    */
   id: string;
-
-  /**
-   * @generated from field: string origin_id = 3;
-   */
-  originId: string;
-
-  /**
-   * > 0: also return that plan version in plan_version.
-   *
-   * @generated from field: int32 plan_version = 4;
-   */
-  planVersion: number;
-
-  /**
-   * With plan_version: also compare it against this version in plan_comparison.
-   *
-   * @generated from field: int32 compare_plan_version = 5;
-   */
-  comparePlanVersion: number;
-
-  /**
-   * Also list the plan's versions (metadata only) in plan_versions.
-   *
-   * @generated from field: bool include_plan_versions = 6;
-   */
-  includePlanVersions: boolean;
-
-  /**
-   * Also return the chat bound to the item's discussion in chat_binding.
-   *
-   * @generated from field: bool include_chat_binding = 7;
-   */
-  includeChatBinding: boolean;
 };
 
 /**
@@ -447,7 +183,7 @@ export type GetWorkItemRequest = Message<"coc.v1.GetWorkItemRequest"> & {
  * Use `create(GetWorkItemRequestSchema)` to create a new message.
  */
 export const GetWorkItemRequestSchema: GenMessage<GetWorkItemRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 5);
+  messageDesc(file_coc_v1_work_item, 3);
 
 /**
  * @generated from message coc.v1.GetWorkItemResponse
@@ -457,28 +193,6 @@ export type GetWorkItemResponse = Message<"coc.v1.GetWorkItemResponse"> & {
    * @generated from field: coc.v1.WorkItem work_item = 1;
    */
   workItem?: WorkItem | undefined;
-
-  /**
-   * @generated from field: google.protobuf.Struct plan_version = 2;
-   */
-  planVersion?: JsonObject | undefined;
-
-  /**
-   * @generated from field: repeated google.protobuf.Struct plan_versions = 3;
-   */
-  planVersions: JsonObject[];
-
-  /**
-   * @generated from field: google.protobuf.Struct plan_comparison = 4;
-   */
-  planComparison?: JsonObject | undefined;
-
-  /**
-   * Unset when no chat is bound.
-   *
-   * @generated from field: google.protobuf.Struct chat_binding = 5;
-   */
-  chatBinding?: JsonObject | undefined;
 };
 
 /**
@@ -486,7 +200,7 @@ export type GetWorkItemResponse = Message<"coc.v1.GetWorkItemResponse"> & {
  * Use `create(GetWorkItemResponseSchema)` to create a new message.
  */
 export const GetWorkItemResponseSchema: GenMessage<GetWorkItemResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 6);
+  messageDesc(file_coc_v1_work_item, 4);
 
 /**
  * @generated from message coc.v1.CreateWorkItemRequest
@@ -503,57 +217,11 @@ export type CreateWorkItemRequest = Message<"coc.v1.CreateWorkItemRequest"> & {
   title: string;
 
   /**
-   * @generated from field: string description = 3;
-   */
-  description: string;
-
-  /**
-   * UNSPECIFIED = task.
-   *
-   * @generated from field: coc.v1.WorkItemType type = 4;
-   */
-  type: WorkItemType;
-
-  /**
-   * @generated from field: coc.v1.WorkItemPriority priority = 5;
-   */
-  priority: WorkItemPriority;
-
-  /**
-   * @generated from field: repeated string tags = 6;
-   */
-  tags: string[];
-
-  /**
-   * @generated from field: string parent_id = 7;
-   */
-  parentId: string;
-
-  /**
-   * My Work: a follow-up under this person's heading; empty = an action item.
+   * A follow-up under this person's heading; empty = an action item.
    *
    * @generated from field: string person = 8;
    */
   person: string;
-
-  /**
-   * @generated from field: string origin_id = 9;
-   */
-  originId: string;
-
-  /**
-   * @generated from field: coc.v1.CreateWorkItemSource source = 10;
-   */
-  source: CreateWorkItemSource;
-
-  /**
-   * More create fields in the stored record's JSON names (status, plan,
-   * successCriteria, tracker, autoExecute...); for GITHUB_ISSUE and
-   * AZURE_BOARDS the import request; for CHAT { processId, ... }.
-   *
-   * @generated from field: google.protobuf.Struct details = 11;
-   */
-  details?: JsonObject | undefined;
 };
 
 /**
@@ -561,7 +229,7 @@ export type CreateWorkItemRequest = Message<"coc.v1.CreateWorkItemRequest"> & {
  * Use `create(CreateWorkItemRequestSchema)` to create a new message.
  */
 export const CreateWorkItemRequestSchema: GenMessage<CreateWorkItemRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 7);
+  messageDesc(file_coc_v1_work_item, 5);
 
 /**
  * @generated from message coc.v1.CreateWorkItemResponse
@@ -578,7 +246,7 @@ export type CreateWorkItemResponse = Message<"coc.v1.CreateWorkItemResponse"> & 
  * Use `create(CreateWorkItemResponseSchema)` to create a new message.
  */
 export const CreateWorkItemResponseSchema: GenMessage<CreateWorkItemResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 8);
+  messageDesc(file_coc_v1_work_item, 6);
 
 /**
  * @generated from message coc.v1.UpdateWorkItemRequest
@@ -597,20 +265,12 @@ export type UpdateWorkItemRequest = Message<"coc.v1.UpdateWorkItemRequest"> & {
   workItem?: WorkItem | undefined;
 
   /**
-   * title, description, status, priority, tags, parent_id, plan,
-   * success_criteria, pinned, archived or details (work_item.details holds
-   * any other stored fields to write, in their JSON names: autoExecute,
-   * completedAt, tracker...). My Work: title, status, due, and archived
-   * with an empty id.
+   * title, status, due; or archived (with an empty id and archived=true
+   * alone) to move every checked action item under "## Archive".
    *
    * @generated from field: google.protobuf.FieldMask update_mask = 3;
    */
   updateMask?: FieldMask | undefined;
-
-  /**
-   * @generated from field: string origin_id = 4;
-   */
-  originId: string;
 };
 
 /**
@@ -618,21 +278,21 @@ export type UpdateWorkItemRequest = Message<"coc.v1.UpdateWorkItemRequest"> & {
  * Use `create(UpdateWorkItemRequestSchema)` to create a new message.
  */
 export const UpdateWorkItemRequestSchema: GenMessage<UpdateWorkItemRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 9);
+  messageDesc(file_coc_v1_work_item, 7);
 
 /**
  * @generated from message coc.v1.UpdateWorkItemResponse
  */
 export type UpdateWorkItemResponse = Message<"coc.v1.UpdateWorkItemResponse"> & {
   /**
-   * Empty after a My Work archive.
+   * Empty after a write (the line's id changes) and after an archive.
    *
    * @generated from field: coc.v1.WorkItem work_item = 1;
    */
   workItem?: WorkItem | undefined;
 
   /**
-   * My Work archive: how many items moved.
+   * Archive: how many items moved.
    *
    * @generated from field: int32 archived_count = 2;
    */
@@ -644,119 +304,7 @@ export type UpdateWorkItemResponse = Message<"coc.v1.UpdateWorkItemResponse"> & 
  * Use `create(UpdateWorkItemResponseSchema)` to create a new message.
  */
 export const UpdateWorkItemResponseSchema: GenMessage<UpdateWorkItemResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 10);
-
-/**
- * @generated from message coc.v1.DeleteWorkItemRequest
- */
-export type DeleteWorkItemRequest = Message<"coc.v1.DeleteWorkItemRequest"> & {
-  /**
-   * @generated from field: string repo_id = 1;
-   */
-  repoId: string;
-
-  /**
-   * @generated from field: string id = 2;
-   */
-  id: string;
-
-  /**
-   * @generated from field: string origin_id = 3;
-   */
-  originId: string;
-};
-
-/**
- * Describes the message coc.v1.DeleteWorkItemRequest.
- * Use `create(DeleteWorkItemRequestSchema)` to create a new message.
- */
-export const DeleteWorkItemRequestSchema: GenMessage<DeleteWorkItemRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 11);
-
-/**
- * @generated from message coc.v1.DeleteWorkItemResponse
- */
-export type DeleteWorkItemResponse = Message<"coc.v1.DeleteWorkItemResponse"> & {
-};
-
-/**
- * Describes the message coc.v1.DeleteWorkItemResponse.
- * Use `create(DeleteWorkItemResponseSchema)` to create a new message.
- */
-export const DeleteWorkItemResponseSchema: GenMessage<DeleteWorkItemResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 12);
-
-/**
- * @generated from message coc.v1.RunWorkItemRequest
- */
-export type RunWorkItemRequest = Message<"coc.v1.RunWorkItemRequest"> & {
-  /**
-   * @generated from field: string repo_id = 1;
-   */
-  repoId: string;
-
-  /**
-   * @generated from field: string id = 2;
-   */
-  id: string;
-
-  /**
-   * Empty = the repo's default model.
-   *
-   * @generated from field: coc.v1.ModelChoice model = 3;
-   */
-  model?: ModelChoice | undefined;
-
-  /**
-   * @generated from field: string origin_id = 4;
-   */
-  originId: string;
-
-  /**
-   * @generated from field: coc.v1.WorkItemAction action = 5;
-   */
-  action: WorkItemAction;
-
-  /**
-   * The action's options, in JSON names (see WorkItemAction).
-   *
-   * @generated from field: google.protobuf.Struct input = 6;
-   */
-  input?: JsonObject | undefined;
-};
-
-/**
- * Describes the message coc.v1.RunWorkItemRequest.
- * Use `create(RunWorkItemRequestSchema)` to create a new message.
- */
-export const RunWorkItemRequestSchema: GenMessage<RunWorkItemRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 13);
-
-/**
- * @generated from message coc.v1.RunWorkItemResponse
- */
-export type RunWorkItemResponse = Message<"coc.v1.RunWorkItemResponse"> & {
-  /**
-   * With the new run first in runs; unset for AI_DRAFT of a new item.
-   *
-   * @generated from field: coc.v1.WorkItem work_item = 1;
-   */
-  workItem?: WorkItem | undefined;
-
-  /**
-   * The action's own answer in JSON names (the draft, the PR, the new chat...).
-   *
-   * @generated from field: google.protobuf.Struct result = 2;
-   */
-  result?: JsonObject | undefined;
-};
-
-/**
- * Describes the message coc.v1.RunWorkItemResponse.
- * Use `create(RunWorkItemResponseSchema)` to create a new message.
- */
-export const RunWorkItemResponseSchema: GenMessage<RunWorkItemResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_work_item, 14);
+  messageDesc(file_coc_v1_work_item, 8);
 
 /**
  * @generated from enum coc.v1.WorkItemType
@@ -771,33 +319,6 @@ export enum WorkItemType {
    * @generated from enum value: WORK_ITEM_TYPE_TASK = 1;
    */
   TASK = 1,
-
-  /**
-   * @generated from enum value: WORK_ITEM_TYPE_BUG = 2;
-   */
-  BUG = 2,
-
-  /**
-   * @generated from enum value: WORK_ITEM_TYPE_GOAL = 3;
-   */
-  GOAL = 3,
-
-  /**
-   * Planning containers: they hold other items and don't run.
-   *
-   * @generated from enum value: WORK_ITEM_TYPE_EPIC = 4;
-   */
-  EPIC = 4,
-
-  /**
-   * @generated from enum value: WORK_ITEM_TYPE_FEATURE = 5;
-   */
-  FEATURE = 5,
-
-  /**
-   * @generated from enum value: WORK_ITEM_TYPE_PBI = 6;
-   */
-  PBI = 6,
 }
 
 /**
@@ -821,46 +342,9 @@ export enum WorkItemStatus {
   CREATED = 1,
 
   /**
-   * @generated from enum value: WORK_ITEM_STATUS_DRAFTING = 2;
-   */
-  DRAFTING = 2,
-
-  /**
-   * @generated from enum value: WORK_ITEM_STATUS_PLANNING = 3;
-   */
-  PLANNING = 3,
-
-  /**
-   * @generated from enum value: WORK_ITEM_STATUS_READY = 4;
-   */
-  READY = 4,
-
-  /**
-   * @generated from enum value: WORK_ITEM_STATUS_RUNNING = 5;
-   */
-  RUNNING = 5,
-
-  /**
-   * The AI finished; waiting for the user to review.
-   *
-   * @generated from enum value: WORK_ITEM_STATUS_AI_DONE = 6;
-   */
-  AI_DONE = 6,
-
-  /**
-   * @generated from enum value: WORK_ITEM_STATUS_AI_FAILED = 7;
-   */
-  AI_FAILED = 7,
-
-  /**
    * @generated from enum value: WORK_ITEM_STATUS_DONE = 8;
    */
   DONE = 8,
-
-  /**
-   * @generated from enum value: WORK_ITEM_STATUS_FAILED = 9;
-   */
-  FAILED = 9,
 }
 
 /**
@@ -870,305 +354,20 @@ export const WorkItemStatusSchema: GenEnum<WorkItemStatus> = /*@__PURE__*/
   enumDesc(file_coc_v1_work_item, 1);
 
 /**
- * @generated from enum coc.v1.WorkItemPriority
- */
-export enum WorkItemPriority {
-  /**
-   * @generated from enum value: WORK_ITEM_PRIORITY_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * @generated from enum value: WORK_ITEM_PRIORITY_LOW = 1;
-   */
-  LOW = 1,
-
-  /**
-   * @generated from enum value: WORK_ITEM_PRIORITY_NORMAL = 2;
-   */
-  NORMAL = 2,
-
-  /**
-   * @generated from enum value: WORK_ITEM_PRIORITY_HIGH = 3;
-   */
-  HIGH = 3,
-}
-
-/**
- * Describes the enum coc.v1.WorkItemPriority.
- */
-export const WorkItemPrioritySchema: GenEnum<WorkItemPriority> = /*@__PURE__*/
-  enumDesc(file_coc_v1_work_item, 2);
-
-/**
- * @generated from enum coc.v1.RunState
- */
-export enum RunState {
-  /**
-   * @generated from enum value: RUN_STATE_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * @generated from enum value: RUN_STATE_RUNNING = 1;
-   */
-  RUNNING = 1,
-
-  /**
-   * @generated from enum value: RUN_STATE_COMPLETED = 2;
-   */
-  COMPLETED = 2,
-
-  /**
-   * @generated from enum value: RUN_STATE_FAILED = 3;
-   */
-  FAILED = 3,
-
-  /**
-   * @generated from enum value: RUN_STATE_CANCELLED = 4;
-   */
-  CANCELLED = 4,
-}
-
-/**
- * Describes the enum coc.v1.RunState.
- */
-export const RunStateSchema: GenEnum<RunState> = /*@__PURE__*/
-  enumDesc(file_coc_v1_work_item, 3);
-
-/**
- * What ListWorkItems returns.
- *
- * @generated from enum coc.v1.WorkItemListView
- */
-export enum WorkItemListView {
-  /**
-   * work_items, paged.
-   *
-   * @generated from enum value: WORK_ITEM_LIST_VIEW_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * groups: one page of items per status.
-   *
-   * @generated from enum value: WORK_ITEM_LIST_VIEW_GROUPED = 1;
-   */
-  GROUPED = 1,
-
-  /**
-   * tree: the parent/child hierarchy with rollup counts.
-   *
-   * @generated from enum value: WORK_ITEM_LIST_VIEW_TREE = 2;
-   */
-  TREE = 2,
-
-  /**
-   * sync_status: the GitHub / Azure Boards sync state of the repo.
-   *
-   * @generated from enum value: WORK_ITEM_LIST_VIEW_SYNC_STATUS = 3;
-   */
-  SYNC_STATUS = 3,
-}
-
-/**
- * Describes the enum coc.v1.WorkItemListView.
- */
-export const WorkItemListViewSchema: GenEnum<WorkItemListView> = /*@__PURE__*/
-  enumDesc(file_coc_v1_work_item, 4);
-
-/**
- * @generated from enum coc.v1.CreateWorkItemSource
- */
-export enum CreateWorkItemSource {
-  /**
-   * A new item from the fields above.
-   *
-   * @generated from enum value: CREATE_WORK_ITEM_SOURCE_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * Summarize a chat into a new item (details.processId).
-   *
-   * @generated from enum value: CREATE_WORK_ITEM_SOURCE_CHAT = 1;
-   */
-  CHAT = 1,
-
-  /**
-   * Import a GitHub issue (details.issueNumber or details.issueUrl).
-   *
-   * @generated from enum value: CREATE_WORK_ITEM_SOURCE_GITHUB_ISSUE = 2;
-   */
-  GITHUB_ISSUE = 2,
-
-  /**
-   * Import an Azure Boards item (details.workItemId or details.url).
-   *
-   * @generated from enum value: CREATE_WORK_ITEM_SOURCE_AZURE_BOARDS = 3;
-   */
-  AZURE_BOARDS = 3,
-}
-
-/**
- * Describes the enum coc.v1.CreateWorkItemSource.
- */
-export const CreateWorkItemSourceSchema: GenEnum<CreateWorkItemSource> = /*@__PURE__*/
-  enumDesc(file_coc_v1_work_item, 5);
-
-/**
- * @generated from enum coc.v1.WorkItemAction
- */
-export enum WorkItemAction {
-  /**
-   * Run the plan (or description) in a new chat. input: run settings.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_UNSPECIFIED = 0;
-   */
-  UNSPECIFIED = 0,
-
-  /**
-   * Push the run's commits and open a pull request. input: { title, body, ... }.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_SUBMIT_PULL_REQUEST = 1;
-   */
-  SUBMIT_PULL_REQUEST = 1,
-
-  /**
-   * Start an AI review chat of the run's changes.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_AI_REVIEW = 2;
-   */
-  AI_REVIEW = 2,
-
-  /**
-   * Address open plan or diff comments in a new run. input: { type, ... }.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_RESOLVE_COMMENTS = 3;
-   */
-  RESOLVE_COMMENTS = 3,
-
-  /**
-   * Send review comments back for another run. input: { comments, source }.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_REQUEST_CHANGES = 4;
-   */
-  REQUEST_CHANGES = 4,
-
-  /**
-   * Rewrite the plan with AI. input: { instructions, ... }.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_REFINE_PLAN = 5;
-   */
-  REFINE_PLAN = 5,
-
-  /**
-   * Make an older plan version current. input: { version, resolvedBy, summary }.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_RESTORE_PLAN_VERSION = 6;
-   */
-  RESTORE_PLAN_VERSION = 6,
-
-  /**
-   * Draft a new item with AI (id empty) from input.prompt.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_AI_DRAFT = 7;
-   */
-  AI_DRAFT = 7,
-
-  /**
-   * Draft improvements to this item with AI. input: { instructions, ... }.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_AI_IMPROVE = 8;
-   */
-  AI_IMPROVE = 8,
-
-  /**
-   * Write an AI draft (and its children) to this item. input: the draft.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_APPLY_AI_DRAFT = 9;
-   */
-  APPLY_AI_DRAFT = 9,
-
-  /**
-   * Bind a chat to the item's discussion. input: { taskId }.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_BIND_CHAT = 10;
-   */
-  BIND_CHAT = 10,
-
-  /**
-   * Remove the item's chat binding.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_UNBIND_CHAT = 11;
-   */
-  UNBIND_CHAT = 11,
-
-  /**
-   * Start a new discussion chat for the item and bind it.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_START_FRESH_CHAT = 12;
-   */
-  START_FRESH_CHAT = 12,
-
-  /**
-   * Move a local epic to a GitHub issue.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_CONVERT_TO_GITHUB = 13;
-   */
-  CONVERT_TO_GITHUB = 13,
-
-  /**
-   * Move a GitHub-backed epic back to local.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_CONVERT_TO_LOCAL = 14;
-   */
-  CONVERT_TO_LOCAL = 14,
-
-  /**
-   * Record a change (one run's commits). input: { planVersion, ... }.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_CREATE_CHANGE = 15;
-   */
-  CREATE_CHANGE = 15,
-
-  /**
-   * Update a recorded change. input: { changeId, status, commits, ... }.
-   *
-   * @generated from enum value: WORK_ITEM_ACTION_UPDATE_CHANGE = 16;
-   */
-  UPDATE_CHANGE = 16,
-}
-
-/**
- * Describes the enum coc.v1.WorkItemAction.
- */
-export const WorkItemActionSchema: GenEnum<WorkItemAction> = /*@__PURE__*/
-  enumDesc(file_coc_v1_work_item, 6);
-
-/**
- * WorkItemService covers a repo's work items: the tasks, bugs, goals and
- * planning containers (epics, features, PBIs) CoC tracks, plans and runs.
- * Every call names the repo by the id ProjectService.ListRepos returns.
- * Clones of one remote share their items: a call may name the shared origin
- * with origin_id instead (repo_id then picks the checkout for writes that
- * need one).
- *
- * repo_id "my_work" names the My Work lists instead: the checkbox lines of
- * the My Work notes "Action Items.md" and "Follow Ups.md". There an item is
- * one line: status DONE when checked (anything else when not), `person` set
- * for follow-ups, created_at the date of the "## Synced" heading it sits
- * under. Its id is a token for the line as it is now, so it changes when the
- * line does: list again after a write. Only title, status and due update;
+ * WorkItemService serves the My Work lists (repo_id "my_work"): the checkbox
+ * lines of the My Work notes "Action Items.md" and "Follow Ups.md". An item
+ * is one line: status DONE when checked (CREATED when not), `person` set for
+ * follow-ups, created_at the date of the "## Synced" heading it sits under.
+ * Its id is a token for the line as it is now, so it changes when the line
+ * does: list again after a write. Only title, status and due update;
  * "archived" with an empty id moves every checked action item under
- * "## Archive". Delete and Run are not supported there.
+ * "## Archive". Any other repo_id answers NOT_FOUND (repo work items were
+ * removed).
  *
  * @generated from service coc.v1.WorkItemService
  */
 export const WorkItemService: GenService<{
   /**
-   * ListWorkItems is pinned first, then newest first.
-   *
    * @generated from rpc coc.v1.WorkItemService.ListWorkItems
    */
   listWorkItems: {
@@ -1201,25 +400,6 @@ export const WorkItemService: GenService<{
     methodKind: "unary";
     input: typeof UpdateWorkItemRequestSchema;
     output: typeof UpdateWorkItemResponseSchema;
-  },
-  /**
-   * @generated from rpc coc.v1.WorkItemService.DeleteWorkItem
-   */
-  deleteWorkItem: {
-    methodKind: "unary";
-    input: typeof DeleteWorkItemRequestSchema;
-    output: typeof DeleteWorkItemResponseSchema;
-  },
-  /**
-   * RunWorkItem starts an AI run of the item's plan (or description) in a new
-   * chat, or another action on the item (see WorkItemAction).
-   *
-   * @generated from rpc coc.v1.WorkItemService.RunWorkItem
-   */
-  runWorkItem: {
-    methodKind: "unary";
-    input: typeof RunWorkItemRequestSchema;
-    output: typeof RunWorkItemResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_work_item, 0);

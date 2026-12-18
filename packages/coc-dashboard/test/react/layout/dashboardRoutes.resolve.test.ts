@@ -239,14 +239,6 @@ describe('resolveDashboardRoute — repo sub-routes', () => {
         );
     });
 
-    it('work-item session deep-link populates the work-item deep link', () => {
-        const r = resolveDashboardRoute('#repos/ws1/panel/work-items/ws1/it1/session/t1', makeCtx());
-        expect(appActions({ effects: r.effects })).toEqual(
-            expect.arrayContaining([
-                { type: 'SET_REPO_SUB_TAB', tab: 'activity' },
-            ]),
-        );
-    });
 });
 
 // ── Legacy redirects (canonicalization) ───────────────────────────────────────

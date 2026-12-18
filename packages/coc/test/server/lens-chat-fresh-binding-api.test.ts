@@ -4,9 +4,6 @@ import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
-import { createWorkItemChatBindingOps } from '../../src/server/work-items/work-item-chat-binding-ops';
-import type { WorkItemOps } from '../../src/server/work-items/work-item-ops';
-import { callWorkItemOp } from './helpers/work-item-ops-request';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
@@ -32,20 +29,10 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     };
 });
 
-/** Work item chat bindings are served only by WorkItemService; their URLs call its ops. */
-let workItemOps: Partial<WorkItemOps> | undefined;
-
 async function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string; json: () => any }> {
-    if (new URL(url).pathname.includes('/work-item-chat-bindings')) {
-        const parsed = new URL(url);
-        const answer = await callWorkItemOp(workItemOps!, options.method || 'GET', parsed.pathname + parsed.search,
-            options.body ? JSON.parse(options.body) : undefined);
-        const bodyStr = answer.status === 204 ? '' : JSON.stringify(answer.body);
-        return { status: answer.status, body: bodyStr, json: () => JSON.parse(bodyStr) };
-    }
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -98,7 +85,6 @@ describe('Lens chat fresh binding API endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, undefined, undefined, db);
-        workItemOps = createWorkItemChatBindingOps({ store, db });
         // Commit chat bindings are served only by GitService; the helper answers the old URLs over it.
         registerGitRestRoutes(routes, { store, db });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
@@ -158,15 +144,6 @@ describe('Lens chat fresh binding API endpoints', () => {
             archivedResponse: { commitHash: 'abcd1234', archivedTaskId: 'task-commit-old' },
             taskId: 'task-commit-old',
         },
-        {
-            name: 'Work Item',
-            originScoped: false,
-            createPath: 'work-item-chat-bindings',
-            targetPath: 'work-item-chat-bindings/WI%2F42',
-            createBody: { workItemId: 'WI/42', taskId: 'task-work-item-old' },
-            archivedResponse: { workItemId: 'WI/42', archivedTaskId: 'task-work-item-old' },
-            taskId: 'task-work-item-old',
-        },
     ])('archives and clears the current $name binding without creating a copied conversation', async (lens) => {
         await seedProcess(WORKSPACE_A, lens.taskId);
         await request(bindingApi(WORKSPACE_A, lens, lens.createPath), {
@@ -194,14 +171,6 @@ describe('Lens chat fresh binding API endpoints', () => {
             targetPath: 'commit-chat-bindings/deadbeef',
             bodyA: { commitHash: 'deadbeef', taskId: 'task-a' },
             bodyB: { commitHash: 'deadbeef', taskId: 'task-b' },
-        },
-        {
-            name: 'Work Item',
-            originScoped: false,
-            createPath: 'work-item-chat-bindings',
-            targetPath: 'work-item-chat-bindings/WI-777',
-            bodyA: { workItemId: 'WI-777', taskId: 'task-a' },
-            bodyB: { workItemId: 'WI-777', taskId: 'task-b' },
         },
     ])('keeps same-target $name bindings isolated by workspace or origin', async (lens) => {
         await seedProcess(WORKSPACE_A, 'task-a');
@@ -238,16 +207,6 @@ describe('Lens chat fresh binding API endpoints', () => {
             freshResponse: { commitHash: 'badf00d', archivedTaskId: null },
             replacementTaskId: 'replacement-commit-task',
             replacementBody: { commitHash: 'badf00d', taskId: 'replacement-commit-task' },
-        },
-        {
-            name: 'Work Item',
-            originScoped: false,
-            createPath: 'work-item-chat-bindings',
-            targetPath: 'work-item-chat-bindings/WI%2Fstale',
-            staleBody: { workItemId: 'WI/stale', taskId: 'missing-work-item-task' },
-            freshResponse: { workItemId: 'WI/stale', archivedTaskId: null },
-            replacementTaskId: 'replacement-work-item-task',
-            replacementBody: { workItemId: 'WI/stale', taskId: 'replacement-work-item-task' },
         },
     ])('clears a stale $name binding whose process is already missing', async (lens) => {
         await request(bindingApi(WORKSPACE_A, lens, lens.createPath), {

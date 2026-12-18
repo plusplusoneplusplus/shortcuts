@@ -49,7 +49,6 @@ export function historyRowOf(chat: Chat, workspaceId: string): HistoryRow {
         model: opt(chat.model?.model),
         workspaceId,
         planFilePath: opt(d?.planFilePath),
-        workItemId: opt(d?.workItemId),
         turnCount: d?.turnCount ?? 0,
         lastActivityAt: ms(chat.updatedAt),
         parentProcessId: opt(d?.parentProcessId),
@@ -84,7 +83,6 @@ export function pinnedRowOf(chat: Chat, workspaceId: string): PinnedRow {
         archived: chat.archived || undefined,
         mode: opt(d?.mode),
         ...(d?.type === 'chat' ? { executionMode: d.executionMode || null } : {}),
-        workItemId: opt(d?.workItemId),
         sessionCategory: opt(d?.sessionCategory),
         botControl: botControlOf(d),
     }) as unknown as PinnedRow;

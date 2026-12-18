@@ -1,14 +1,12 @@
 import { expect, test } from './fixtures/server-fixture';
 import { createMultiCommitRepo, gotoGitCommit, toggleCommitChat } from './fixtures/git-fixtures';
-import { request, seedProcess, seedWorkspace, updateServerSettings } from './fixtures/seed';
+import { seedProcess, seedWorkspace, updateServerSettings } from './fixtures/seed';
 import { execFileSync } from 'child_process';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { commitChatId } from './fixtures/git-rpc';
 
 const WORKSPACE_ID = 'ws-commit-chat-lens';
-const WORK_ITEM_ID = 'wi-commit-chat-lens';
 const CHANGED_FILE = 'src/index.ts';
 
 function latestCommit(repoDir: string): { hash: string; shortHash: string; subject: string } {
@@ -19,54 +17,6 @@ function latestCommit(repoDir: string): { hash: string; shortHash: string; subje
 
 function placementStorageKey(workspaceId: string, commitHash: string): string {
     return `coc.reviewChat.placement.commit.${encodeURIComponent(workspaceId)}.${encodeURIComponent(commitHash)}`;
-}
-
-async function seedWorkItemCommit(serverUrl: string, workspaceId: string, repoDir: string, commit: { hash: string; subject: string }): Promise<void> {
-    const remoteUrl = execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: repoDir, encoding: 'utf8' }).trim();
-    const originId = resolveCanonicalOriginId({ workspaceId, remoteUrl });
-    // Work items are served only by WorkItemService (Connect JSON over POST).
-    const rpc = async (method: string, body: unknown) => {
-        const res = await request(`${serverUrl}/rpc/coc.v1.WorkItemService/${method}`, { method: 'POST', body: JSON.stringify(body) });
-        expect(res.status, res.body).toBe(200);
-        return JSON.parse(res.body);
-    };
-    await rpc('CreateWorkItem', {
-        originId,
-        repoId: workspaceId,
-        details: {
-            id: WORK_ITEM_ID,
-            title: 'Verify commit chat lens',
-            description: 'Browser fixture work item with a linked commit.',
-            priority: 'normal',
-            source: 'manual',
-            plan: { content: 'Review the linked commit in the embedded work item pane.' },
-        },
-    });
-
-    const created = await rpc('RunWorkItem', {
-        originId, repoId: workspaceId, id: WORK_ITEM_ID, action: 'WORK_ITEM_ACTION_CREATE_CHANGE', input: { planVersion: 1 },
-    });
-    const change = created.result;
-
-    await rpc('RunWorkItem', {
-        originId,
-        repoId: workspaceId,
-        id: WORK_ITEM_ID,
-        action: 'WORK_ITEM_ACTION_UPDATE_CHANGE',
-        input: {
-            changeId: change.id,
-            status: 'closed',
-            completedAt: new Date('2026-03-07T12:00:00Z').toISOString(),
-            commits: [
-                {
-                    sha: commit.hash,
-                    message: commit.subject,
-                    author: 'Test Author',
-                    date: new Date('2026-03-07T12:00:00Z').toISOString(),
-                },
-            ],
-        },
-    });
 }
 
 async function enableCommitChatLensFeature(serverUrl: string, dormantMode?: 'ghost' | 'pill'): Promise<void> {
@@ -341,7 +291,7 @@ test.describe('feature-flagged commit chat lens', () => {
 
 });
 
-for (const surface of ['commit', 'file', 'work-item'] as const) {
+for (const surface of ['commit', 'file'] as const) {
     test(`opens as a bottom-right lens in ${surface} review and persists pinning by workspace and commit`, async ({ page, serverUrl, dataDir }) => {
         const runtimeErrors: string[] = [];
         page.on('console', message => {
@@ -357,25 +307,10 @@ for (const surface of ['commit', 'file', 'work-item'] as const) {
         const storageKey = placementStorageKey(workspaceId, commit.hash);
 
         await seedWorkspace(serverUrl, workspaceId, 'Commit Chat Lens', repoDir);
-        if (surface === 'work-item') {
-            await seedWorkItemCommit(serverUrl, workspaceId, repoDir, commit);
-        }
         await enableCommitChatLensFeature(serverUrl);
 
-        const workspaceRoute = `repos/${encodeURIComponent(workspaceId)}`;
-        const route = `${workspaceRoute}/panel/work-items/${encodeURIComponent(workspaceId)}/${encodeURIComponent(WORK_ITEM_ID)}/commit/${encodeURIComponent(commit.hash)}/${CHANGED_FILE.split('/').map(encodeURIComponent).join('/')}`;
-        if (surface === 'work-item') {
-            await page.goto(`${serverUrl}/?workspace=${encodeURIComponent(workspaceId)}#${route}`);
-        } else {
-            await gotoGitCommit(page, serverUrl, workspaceId, commit.hash, undefined, `?workspace=${encodeURIComponent(workspaceId)}`);
-        }
-        if (surface === 'work-item') {
-            await expect(page).toHaveURL(`${serverUrl}/?workspace=${encodeURIComponent(workspaceId)}#${route}`);
-            await expect(page.getByTestId('unified-right-panel')).toHaveAttribute('data-open', 'true');
-            await expect(page.getByTestId('work-item-commit-review')).toBeVisible();
-        } else {
-            await expect(page.getByTestId(`commit-row-${commit.shortHash}`)).toBeVisible();
-        }
+        await gotoGitCommit(page, serverUrl, workspaceId, commit.hash, undefined, `?workspace=${encodeURIComponent(workspaceId)}`);
+        await expect(page.getByTestId(`commit-row-${commit.shortHash}`)).toBeVisible();
         await expect(page.getByTestId('file-diff-section')).toBeVisible();
         if (surface === 'file') {
             await page.getByTestId(`commit-file-${CHANGED_FILE}`).click();
@@ -387,19 +322,6 @@ for (const surface of ['commit', 'file', 'work-item'] as const) {
         await expectBottomRightLens(page);
         await expectCompactInitialComposer(page);
         await verifyPinCloseUnpinCycle(page, storageKey);
-        if (surface === 'work-item') {
-            await page.getByTestId('commit-chat-pin-btn').click();
-            await expect(page.getByTestId('commit-chat-side-panel')).toBeVisible();
-            await expect.poll(() => page.evaluate(key => localStorage.getItem(key), storageKey)).toBe('side-panel');
-
-            await page.getByTestId('commit-review-back-btn').click();
-            await expect(page.getByTestId('file-diff-section')).toBeVisible();
-            await expect(page.getByTestId('commit-chat-side-panel')).toBeVisible();
-
-            await page.getByTestId('commit-chat-unpin-btn').click();
-            await expectBottomRightLens(page);
-            await expect.poll(() => page.evaluate(key => localStorage.getItem(key), storageKey)).toBeNull();
-        }
 
         await page.getByTestId('commit-chat-frame-close-btn').click();
         await expect(page.getByTestId('commit-chat-lens')).toHaveCount(0);

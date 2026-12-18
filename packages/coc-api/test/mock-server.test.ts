@@ -11,7 +11,7 @@ import type { MessageInitShape } from '@bufbuild/protobuf';
 import { ChecksState, DocumentKind, FileService, RootKind, recordDocumentId, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
 import { ChangeStage, FileStatus, GitService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService, ReviewEvent, ReviewThreadKind, ReviewVote } from '../src';
-import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
+import { WorkItemService, WorkItemStatus, WorkItemType } from '../src';
 import { CommandKind, ExtensionKind, ExtensionService, ExtensionSetting } from '../src';
 import { InstallAction, SkillOrigin } from '../src';
 import { ChatMode, CompactionPhase, CompactionSource, DeliveryMode, Role, RunLocationKind } from '../src';
@@ -746,28 +746,18 @@ describe('mock CoC server', () => {
         const image = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'docs/images/schedules.png', sides: true })).sides;
         expect(image).toMatchObject({ binary: true, base: { content: '' }, head: { content: '' } });
     });
-    it('lists, creates, updates, runs and deletes work items', async () => {
+    it('serves only the My Work lists on WorkItemService', async () => {
         const items = client(WorkItemService);
-        const all = await items.listWorkItems({ repoId: 'repo-shortcuts' });
-        expect(all.workItems.map(w => w.number)).toEqual([4, 3, 2, 1]);
-        expect(all.total).toBe(4);
-        expect((await items.listWorkItems({ repoId: 'repo-shortcuts', statuses: [WorkItemStatus.DONE] })).workItems.map(w => w.number)).toEqual([2]);
-        expect((await items.listWorkItems({ repoId: 'repo-shortcuts', type: WorkItemType.BUG })).workItems.map(w => w.number)).toEqual([3]);
-        expect((await items.listWorkItems({ repoId: 'repo-shortcuts', pageSize: 3 })).nextPageToken).toBe('3');
-        const made = (await items.createWorkItem({ repoId: 'repo-shortcuts', title: 'Add WorkItemService', tags: ['api'] })).workItem!;
-        expect(made).toMatchObject({ number: 5, type: WorkItemType.TASK, status: WorkItemStatus.CREATED });
-        const updated = await items.updateWorkItem({ repoId: 'repo-shortcuts', workItem: { id: made.id, plan: 'Do it', title: 'ignored' }, updateMask: { paths: ['plan'] } });
-        expect(updated.workItem).toMatchObject({ plan: 'Do it', title: 'Add WorkItemService' });
-        await expect(items.updateWorkItem({ repoId: 'repo-shortcuts', workItem: { id: made.id }, updateMask: { paths: ['number'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        const ran = await items.runWorkItem({ repoId: 'repo-shortcuts', id: made.id });
-        expect(ran.workItem?.runs[0]).toMatchObject({ state: RunState.RUNNING });
-        // The run's chat is a real chat in the repo.
-        const runChat = (await client(ChatService).getChat({ id: ran.workItem!.runs[0].chatId })).chat;
-        expect(runChat).toMatchObject({ kind: ChatKind.CHAT, repoId: 'repo-shortcuts', title: made.title });
-        expect(ran.workItem?.status).toBe(WorkItemStatus.RUNNING);
-        await expect(items.runWorkItem({ repoId: 'repo-shortcuts', id: 'wi-1' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        await items.deleteWorkItem({ repoId: 'repo-shortcuts', id: made.id });
-        await expect(items.getWorkItem({ repoId: 'repo-shortcuts', id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(items.listWorkItems({ repoId: 'repo-shortcuts' })).rejects.toMatchObject({ code: Code.NotFound });
+        const all = await items.listWorkItems({ repoId: 'my_work' });
+        expect(all.workItems.map(w => w.title)).toEqual(['Review the iOS release notes', 'Reply about the API freeze', 'Update the status page']);
+        expect((await items.listWorkItems({ repoId: 'my_work', statuses: [WorkItemStatus.DONE] })).workItems.map(w => w.id)).toEqual(['mw-3']);
+        const made = (await items.createWorkItem({ repoId: 'my_work', title: 'Call the bank', person: '' })).workItem!;
+        expect(made).toMatchObject({ type: WorkItemType.TASK, status: WorkItemStatus.CREATED, title: 'Call the bank' });
+        await items.updateWorkItem({ repoId: 'my_work', workItem: { id: made.id, status: WorkItemStatus.DONE }, updateMask: { paths: ['status'] } });
+        expect((await items.getWorkItem({ repoId: 'my_work', id: made.id })).workItem?.status).toBe(WorkItemStatus.DONE);
+        await expect(items.updateWorkItem({ repoId: 'my_work', workItem: { id: made.id }, updateMask: { paths: ['tags'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        expect((await items.updateWorkItem({ repoId: 'my_work', workItem: { archived: true }, updateMask: { paths: ['archived'] } })).archivedCount).toBe(2);
     });
     it('lists global and repo skills as extensions, reads one, toggles, installs and deletes', async () => {
         const ext = client(ExtensionService);

@@ -186,7 +186,6 @@ export function UnifiedTabView({
         [onOpenBlameCommit, tab],
     );
     switch (tab.kind) {
-        case 'work-items':
         case 'pull-requests':
             return <UnifiedWorkResourceTab tab={tab} scopeId={panelHost?.routingRef ?? scopeWorkspaceId} />;
         case 'paste':

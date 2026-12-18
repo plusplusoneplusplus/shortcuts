@@ -260,8 +260,6 @@ describe('registerAllRoutes', () => {
             composition.whatsappMessagingManager.dispose();
             composition.teamsMessagingManager.dispose();
             composition.autoPullManager.dispose();
-            composition.workItemGitHubPullPoller.dispose();
-            composition.workItemAzureBoardsPullPoller.dispose();
             composition.activeWorkspaceBackgroundRefresher.dispose();
             composition.dreamIdleScheduler.dispose();
             composition.repoTreeService.dispose();
@@ -323,8 +321,6 @@ describe('registerAllRoutes', () => {
             composition.whatsappMessagingManager.dispose();
             composition.teamsMessagingManager.dispose();
             composition.autoPullManager.dispose();
-            composition.workItemGitHubPullPoller.dispose();
-            composition.workItemAzureBoardsPullPoller.dispose();
             composition.activeWorkspaceBackgroundRefresher.dispose();
             composition.dreamIdleScheduler.dispose();
             composition.repoTreeService.dispose();
@@ -700,33 +696,6 @@ describe('registerAllRoutes', () => {
         expect(result).not.toHaveProperty('wikiManager');
         const patterns = routes.map(r => (typeof r.pattern === 'string' ? r.pattern : r.pattern.toString()));
         expect(patterns.some(p => p.includes('/api/wikis'))).toBe(false);
-    });
-
-    it('returns GitHub and Azure Boards work-item pollers', () => {
-        const routes: Route[] = [];
-        const result = registerAllRoutes(routes, makeOpts({ dataDir: tmpDir }));
-
-        expect(result.workItemGitHubPullPoller).toBeDefined();
-        expect(result.workItemAzureBoardsPullPoller).toBeDefined();
-    });
-
-    it('reconfigures both work-item provider pollers when work-item preferences change', async () => {
-        const routes: Route[] = [];
-        const result = registerAllRoutes(routes, makeOpts({ dataDir: tmpDir }));
-        const githubConfigure = vi.spyOn(result.workItemGitHubPullPoller, 'configureWorkspace').mockResolvedValue(undefined);
-        const azureConfigure = vi.spyOn(result.workItemAzureBoardsPullPoller, 'configureWorkspace').mockResolvedValue(undefined);
-        await result.rpc.preferences.onRepoPreferencesChanged!('workspace-1', {
-            workItems: {
-                sync: {
-                    github: { pollingEnabled: false },
-                    azureBoards: { pollingEnabled: false },
-                },
-            },
-        });
-
-        expect(result.rpc.preferences.dataDir).toBe(tmpDir);
-        expect(githubConfigure).toHaveBeenCalledWith('workspace-1');
-        expect(azureConfigure).toHaveBeenCalledWith('workspace-1');
     });
 
     it('includes at minimum one route for each core area', () => {

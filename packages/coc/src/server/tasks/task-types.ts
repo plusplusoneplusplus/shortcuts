@@ -157,21 +157,6 @@ export interface ChatContext {
     commitChat?: CommitChatContext;
     /** Pull-request-chat preset (side-by-side chat anchored to a specific PR). */
     pullRequestChat?: PullRequestChatContext;
-    /** Work Item chat preset (side-by-side chat anchored to a local Work Item/Goal). */
-    workItemChat?: {
-        workspaceId: string;
-        workItemId: string;
-        workItemNumber?: number;
-        status?: string;
-        type?: string;
-    };
-    /** Local Goal grilling chat; final spec is intended for the Work Item store, not Notes. */
-    workItemGoalGrilling?: {
-        workspaceId: string;
-        workItemId: string;
-        title?: string;
-        contentVersion?: number | null;
-    };
     /** Note-chat preset (side-by-side chat anchored to a specific note). */
     noteChat?: {
         notePath: string;

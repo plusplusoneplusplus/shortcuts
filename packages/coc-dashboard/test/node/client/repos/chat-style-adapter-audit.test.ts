@@ -37,12 +37,11 @@ function findAdapters(): Array<{ path: string; source: string }> {
 describe('chat style — InitialChatComposerSubmission adapter audit', () => {
     const adapters = findAdapters();
 
-    it('finds the known adapter surfaces (Notes, commit, PR, Work Item)', () => {
+    it('finds the known adapter surfaces (Notes, commit, PR)', () => {
         const names = adapters.map(a => a.path.replace(REACT_ROOT, '')).sort();
-        expect(names.length).toBeGreaterThanOrEqual(4);
+        expect(names.length).toBeGreaterThanOrEqual(3);
         expect(names.some(n => n.includes('NoteChatPanel'))).toBe(true);
         expect(names.some(n => n.includes('CommitChatPanel'))).toBe(true);
-        expect(names.some(n => n.includes('WorkItemChatPanel'))).toBe(true);
         expect(names.some(n => n.includes('ChatPanel') && n.includes('pull-requests'))).toBe(true);
     });
 

@@ -257,12 +257,6 @@ describe('plan save guidance eligibility', () => {
         })).toBe(true);
     });
 
-    it('detects a Work Item Goal grilling payload', () => {
-        expect(isRalphGrillingContext({
-            payload: { kind: 'chat', context: { workItemGoalGrilling: { workItemId: 'wi-1' } } },
-        })).toBe(true);
-    });
-
     it('detects grilling from the denormalized follow-up metadata projection', () => {
         expect(isRalphGrillingContext({ metadata: { ralph: { phase: 'grilling' } } })).toBe(true);
     });

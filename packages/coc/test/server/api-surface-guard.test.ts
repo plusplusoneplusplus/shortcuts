@@ -43,8 +43,6 @@ const SKIP_DIRS = new Set(['node_modules', 'gen', 'mock', 'dist', 'out']);
  * entry commented with why it is here.
  */
 const ALLOWLIST = new Map<string, string>([
-    // Not CoC: the GitHub Enterprise REST base (`https://<host>/api/v3`).
-    ['packages/coc/src/server/work-items/work-item-sync-github-provider.ts /api/v3', 'external GitHub Enterprise API'],
 ]);
 
 // ---------------------------------------------------------------------------

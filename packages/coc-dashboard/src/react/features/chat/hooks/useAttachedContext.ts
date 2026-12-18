@@ -764,10 +764,6 @@ export function useAttachedContext() {
         addPointerContext(source);
     }, [addDiffSelection, addFileSelection, addRalphSession, addSession, addPointerContext]);
 
-    const addWorkItem = useCallback((source: WorkItemContextDragPayload) => {
-        addPointerContext(source);
-    }, [addPointerContext]);
-
     const addGitCommit = useCallback((source: GitCommitContextDragPayload) => {
         addPointerContext(source);
     }, [addPointerContext]);
@@ -803,7 +799,6 @@ export function useAttachedContext() {
         addSession,
         addRalphSession,
         addPointerContext,
-        addWorkItem,
         addGitCommit,
         addGitRange,
         addPullRequest,

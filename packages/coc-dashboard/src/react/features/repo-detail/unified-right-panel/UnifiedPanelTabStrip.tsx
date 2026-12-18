@@ -178,7 +178,6 @@ const COC_PAGE_ICONS: Readonly<Record<CocAddress['kind'], JSX.Element>> = {
 };
 
 const KIND_ICONS: Readonly<Record<UnifiedTabKind, JSX.Element>> = {
-    'work-items': TODO_ICON,
     'pull-requests': PULL_REQUESTS_ICON,
     external: <span aria-hidden="true">↗</span>,
     note: (

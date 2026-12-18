@@ -395,14 +395,14 @@ describe('handleHash repo sub-tab restore (URL precedence + reducer)', () => {
     });
 
     it('explicit deep repo hashes record the full route suffix', () => {
-        const dispatches = repoHashDispatches('#repos/repo-a/panel/work-items/repo-a/item-1/session/task-1');
+        const dispatches = repoHashDispatches('#repos/repo-a/panel/pull-requests/repo-a/12');
         expect(dispatches).toContainEqual({
             type: 'RECORD_REPO_ROUTE_SUFFIX',
             repoId: 'repo-a',
-            suffix: '/panel/work-items/repo-a/item-1/session/task-1',
+            suffix: '/panel/pull-requests/repo-a/12',
         });
-        const next = navigate(makeReducerState(), '#repos/repo-a/panel/work-items/repo-a/item-1/session/task-1');
-        expect(next.repoRouteState['repo-a']).toBe('/panel/work-items/repo-a/item-1/session/task-1');
+        const next = navigate(makeReducerState(), '#repos/repo-a/panel/pull-requests/repo-a/12');
+        expect(next.repoRouteState['repo-a']).toBe('/panel/pull-requests/repo-a/12');
         expect(next.repoTabState['repo-a']).toBe('activity');
     });
 
@@ -967,8 +967,9 @@ describe('Router source-level: Alt+<letter> keyboard shortcuts', () => {
         expect(ROUTER_SOURCE).not.toContain("e.key === 'w' || e.key === 'W'");
     });
 
-    it('Alt+I and Alt+R open panel routes without page taxonomy', () => {
-        expect(ROUTER_SOURCE).toContain("letter === 'i' || letter === 'r'");
+    it('Alt+R opens the pull requests panel route without page taxonomy', () => {
+        expect(ROUTER_SOURCE).toContain("letter === 'r'");
+        expect(ROUTER_SOURCE).not.toContain("letter === 'i'");
         expect(ROUTER_SOURCE).toContain('buildWorkResourceHash(state.selectedRepoId');
         expect(REPO_TAB_SHORTCUTS['i']).toBeUndefined();
         expect(REPO_TAB_SHORTCUTS['r']).toBeUndefined();

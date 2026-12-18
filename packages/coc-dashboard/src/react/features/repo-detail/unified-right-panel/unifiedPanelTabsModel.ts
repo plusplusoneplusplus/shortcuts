@@ -68,14 +68,14 @@ export interface PersistedNotesView {
  * owning host issued — never a path — so it has no entry in the "+" menu and is
  * never persisted: the capability dies with the language-server connection.
  */
-export type UnifiedTabKind = 'work-items' | 'pull-requests' | 'file' | 'note' | 'diff' | 'external' | 'html-page' | 'browser' | 'paste';
+export type UnifiedTabKind = 'pull-requests' | 'file' | 'note' | 'diff' | 'external' | 'html-page' | 'browser' | 'paste';
 
 /** Which set a tab belongs to: the workspace's, or one chat's. */
 export type UnifiedTabScope = 'workspace' | 'chat';
 
 /** Kinds recognized by the descriptor codec; the "+" menu has its own action list. */
 export const ALL_UNIFIED_TAB_KINDS: readonly UnifiedTabKind[] = [
-    'work-items', 'pull-requests', 'file', 'note', 'diff', 'html-page', 'browser', 'paste',
+    'pull-requests', 'file', 'note', 'diff', 'html-page', 'browser', 'paste',
 ];
 
 /**
@@ -94,7 +94,7 @@ function isPersistedTab(tab: Pick<UnifiedPanelTab, 'kind' | 'browserUrl'>): bool
 }
 
 /** Kinds that belong to the workspace and survive a chat switch. */
-const WORKSPACE_KINDS: ReadonlySet<UnifiedTabKind> = new Set<UnifiedTabKind>(['work-items', 'pull-requests', 'note', 'html-page', 'browser']);
+const WORKSPACE_KINDS: ReadonlySet<UnifiedTabKind> = new Set<UnifiedTabKind>(['pull-requests', 'note', 'html-page', 'browser']);
 
 /**
  * The scope key used for the workspace's own selection — the active tab when no
