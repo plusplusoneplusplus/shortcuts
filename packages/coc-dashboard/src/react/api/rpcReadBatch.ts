@@ -13,7 +13,9 @@
  * Only servers known to serve BatchReads get batches: a GetServer answer
  * whose `methods` lists it turns batching on for that server (remembered in
  * localStorage, so the next page load batches from its first request), and
- * one that doesn't, or a batch the server refuses, turns it off. Writes,
+ * one that doesn't, or a batch the server refuses, turns it off. The first
+ * read to a server the page knows nothing about asks its GetServer once, so
+ * servers the page only reads from (remote repos in the sidebar) batch too. Writes,
  * streams and every other request pass straight through.
  *
  * `globalThis.__COC_RPC_BATCH__ = false` turns batching off for the page:
@@ -55,6 +57,8 @@ function setCrossOriginGzipAllowed(rpcBase: string, on: boolean): void {
 
 /** Servers (by RPC base) known to serve BatchReads, this page. */
 const supported = new Map<string, boolean>();
+/** Servers this page already asked GetServer about, so it asks each once. */
+const probed = new Set<string>();
 
 function storage(): Storage | undefined {
     try { return globalThis.localStorage; } catch { return undefined; }
@@ -81,6 +85,7 @@ export function setBatchReadsSupported(rpcBase: string, on: boolean): void {
 /** Forgets every server's support (for tests). */
 export function resetBatchReadsSupport(): void {
     supported.clear();
+    probed.clear();
     gzipOk.clear();
     const store = storage();
     if (!store) {return;}
@@ -217,6 +222,18 @@ export function batchRpcReads(base?: FetchFn): FetchFn {
     const fetchImpl: FetchFn = base ?? ((i, o) => globalThis.fetch(i, o));
     const pending = new Map<string, Pending>();
 
+    /** Asks an unknown server's GetServer once, to learn whether it takes batches. */
+    const probe = (rpcBase: string): void => {
+        if (probed.has(rpcBase) || supported.get(rpcBase) === true) {return;}
+        if ((globalThis as { __COC_RPC_BATCH__?: boolean }).__COC_RPC_BATCH__ === false) {return;}
+        probed.add(rpcBase);
+        fetchImpl(`${rpcBase}/rpc/coc.v1.ServerService/GetServer`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'connect-protocol-version': '1' },
+            body: '{}',
+        }).then(res => learnFromGetServer(rpcBase, res), () => undefined);
+    };
+
     const sendAlone = (read: Waiting): void => {
         fetchImpl(read.url, read.init).then(read.resolve, read.reject);
     };
@@ -288,11 +305,15 @@ export function batchRpcReads(base?: FetchFn): FetchFn {
         if (!match || !isUnaryJsonPost) {return fetchImpl(input, init);}
         const [, rpcBase, method] = match;
         if (method === 'coc.v1.ServerService/GetServer') {
+            probed.add(rpcBase);
             const answer = fetchImpl(input, init);
             answer.then(res => learnFromGetServer(rpcBase, res), () => undefined);
             return answer;
         }
-        if (!batchReadsSupported(rpcBase)) {return fetchImpl(input, init);}
+        if (!batchReadsSupported(rpcBase)) {
+            probe(rpcBase);
+            return fetchImpl(input, init);
+        }
         const signal = init?.signal;
         if (signal?.aborted) {return Promise.reject(abortError(signal));}
         return new Promise<Response>((resolve, reject) => {
