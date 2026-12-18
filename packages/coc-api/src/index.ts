@@ -48,7 +48,6 @@ export * from './pull-request-reviews';
 export * from './queue-compat';
 export * from './run-location';
 export * from './search';
-export * from './skills-compat';
 export * from './task-generation';
 export * from './tool-output';
 export * from './turns';

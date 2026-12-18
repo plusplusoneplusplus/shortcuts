@@ -13,17 +13,14 @@ import { SkillsConfigPanel } from '../../../../src/react/features/skills/SkillsC
 const mockFetchApi = vi.hoisted(() => vi.fn());
 const mockGetEffectivePaths = vi.hoisted(() => vi.fn());
 
-vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({
-        skills: {
-            getGlobalConfig: () => mockFetchApi('/skills/config'),
-            updateGlobalConfig: (body: unknown) => mockFetchApi('/skills/config', {
-                method: 'PUT',
-                body: JSON.stringify(body),
-            }),
-            getEffectivePaths: (workspaceId?: string) => mockGetEffectivePaths(workspaceId),
-        },
+// The global skill settings and search paths, as the panel reads them.
+vi.mock('../../../../src/react/features/skills/skillExtensions', () => ({
+    getGlobalSkillSettings: () => mockFetchApi('/skills/config'),
+    setGlobalSkillSettings: (_client: unknown, body: unknown) => mockFetchApi('/skills/config', {
+        method: 'PUT',
+        body: JSON.stringify(body),
     }),
+    listSkillPaths: async (_client: unknown, workspaceId?: string) => (await mockGetEffectivePaths(workspaceId))?.paths ?? [],
 }));
 
 beforeEach(() => {

@@ -8,7 +8,7 @@ import { Button } from '../../ui';
 import { SkillListItem } from '../../shared';
 import type { SkillInfo } from '../../shared';
 import { useAdminServer } from '../../admin/adminTarget';
-import { skillsApi } from '../../api/skills';
+import { deleteSkill, getGlobalSkillSettings, getSkill, listSkills, setGlobalSkillSettings } from './skillExtensions';
 
 
 export function SkillsInstalledPanel() {
@@ -23,14 +23,14 @@ export function SkillsInstalledPanel() {
 
     const loadSkills = useCallback(() => {
         setLoading(true);
-        skillsApi(adminServer.client).listGlobal()
+        listSkills(adminServer.client, '')
             .then(setSkills)
             .catch(() => {})
             .finally(() => setLoading(false));
     }, [adminServer]);
 
     const loadConfig = useCallback(() => {
-        skillsApi(adminServer.client).getGlobalConfig()
+        getGlobalSkillSettings(adminServer.client)
             .then(data => setDisabledSkills(Array.isArray(data.globalDisabledSkills) ? data.globalDisabledSkills : []))
             .catch(() => {});
     }, [adminServer]);
@@ -48,8 +48,8 @@ export function SkillsInstalledPanel() {
         }
         setExpandedSkill(name);
         setDetailLoading(true);
-        skillsApi(adminServer.client).detailGlobal(name)
-            .then(data => setSkillDetail(data.skill ?? null))
+        getSkill(adminServer.client, '', name)
+            .then(setSkillDetail)
             .catch(() => setSkillDetail(null))
             .finally(() => setDetailLoading(false));
     }, [adminServer, expandedSkill]);
@@ -59,11 +59,11 @@ export function SkillsInstalledPanel() {
             ? disabledSkills.filter(s => s !== name)
             : [...disabledSkills, name];
         setDisabledSkills(updated);
-        skillsApi(adminServer.client).updateGlobalConfig({ globalDisabledSkills: updated }).catch(() => {});
+        setGlobalSkillSettings(adminServer.client, { globalDisabledSkills: updated }).catch(() => {});
     }, [adminServer, disabledSkills]);
 
     const handleDeleteSkill = useCallback((name: string) => {
-        skillsApi(adminServer.client).deleteGlobal(name)
+        deleteSkill(adminServer.client, '', name)
             .then(() => {
                 setSkills(prev => prev.filter(s => s.name !== name));
                 setDeleteConfirmName(null);

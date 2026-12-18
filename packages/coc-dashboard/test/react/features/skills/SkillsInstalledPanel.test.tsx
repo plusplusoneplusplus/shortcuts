@@ -4,22 +4,19 @@ import { SkillsInstalledPanel } from '../../../../src/react/features/skills/Skil
 
 const mockFetchApi = vi.hoisted(() => vi.fn());
 
-vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({
-        skills: {
-            listGlobal: async () => {
-                const data = await mockFetchApi('/skills');
-                return data?.skills ?? [];
-            },
-            getGlobalConfig: () => mockFetchApi('/skills/config'),
-            updateGlobalConfig: (body: unknown) => mockFetchApi('/skills/config', {
-                method: 'PUT',
-                body: JSON.stringify(body),
-            }),
-            detailGlobal: async (name: string) => mockFetchApi(`/skills/${encodeURIComponent(name)}`),
-            deleteGlobal: (name: string) => mockFetchApi(`/skills/${encodeURIComponent(name)}`, { method: 'DELETE' }),
-        },
+// The global skill calls the panel makes (repo id '').
+vi.mock('../../../../src/react/features/skills/skillExtensions', () => ({
+    listSkills: async () => {
+        const data = await mockFetchApi('/skills');
+        return data?.skills ?? [];
+    },
+    getGlobalSkillSettings: () => mockFetchApi('/skills/config'),
+    setGlobalSkillSettings: (_client: unknown, body: unknown) => mockFetchApi('/skills/config', {
+        method: 'PUT',
+        body: JSON.stringify(body),
     }),
+    getSkill: async (_client: unknown, _repoId: string, name: string) => (await mockFetchApi(`/skills/${encodeURIComponent(name)}`))?.skill ?? null,
+    deleteSkill: (_client: unknown, _repoId: string, name: string) => mockFetchApi(`/skills/${encodeURIComponent(name)}`, { method: 'DELETE' }),
 }));
 
 afterEach(() => {

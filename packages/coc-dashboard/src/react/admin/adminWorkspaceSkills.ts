@@ -1,7 +1,7 @@
 import type { CocClient } from '../api/coc-client';
 import type { SkillInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
-import { skillsApi } from '../api/skills';
+import { getGlobalSkillSettings, getSkillSettings, listSkills } from '../features/skills/skillExtensions';
 import { repoClient } from '../repos/projectRepos';
 
 export async function loadEnabledAdminWorkspaceSkills(client: CocClient, workspaceId: string): Promise<SkillInfo[]> {
@@ -11,9 +11,9 @@ export async function loadEnabledAdminWorkspaceSkills(client: CocClient, workspa
         throw new Error('Select a registered local execution workspace or project on the configured machine.');
     }
     const [skills, workspaceConfig, globalConfig] = await Promise.all([
-        skillsApi(client).listWorkspace(workspaceId),
-        skillsApi(client).getWorkspaceConfig(workspaceId),
-        skillsApi(client).getGlobalConfig(),
+        listSkills(client, workspaceId),
+        getSkillSettings(client, workspaceId),
+        getGlobalSkillSettings(client),
     ]);
     const disabled = new Set([...workspaceConfig.disabledSkills, ...globalConfig.globalDisabledSkills]);
     return skills.filter(skill => !disabled.has(skill.name)).sort((a, b) => a.name.localeCompare(b.name));

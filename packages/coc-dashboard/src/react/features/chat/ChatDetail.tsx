@@ -151,7 +151,7 @@ import { RestartResumeBanner } from './RestartResumeBanner';
 import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled';
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 import { useStickToBottom } from './hooks/useStickToBottom';
-import { skillsApi } from '../../api/skills';
+import { listSkills } from '../skills/skillExtensions';
 import { readQueueTask, retryQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { plainNetworkMessage } from '../remote-shell/networkError';
@@ -2089,14 +2089,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     useEffect(() => {
         setSkills([]);
         if (!workspaceId) return;
-        skillsApi(client).listAllWorkspace(workspaceId)
-            .then((data: any) => {
-                if (data?.merged && Array.isArray(data.merged)) {
-                    setSkills(data.merged);
-                } else if (data?.skills && Array.isArray(data.skills)) {
-                    setSkills(data.skills);
-                }
-            })
+        listSkills(client, workspaceId)
+            .then(setSkills)
             .catch(() => { /* ignore */ });
     }, [client, workspaceId]);
 
