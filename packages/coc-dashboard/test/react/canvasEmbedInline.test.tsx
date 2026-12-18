@@ -188,6 +188,16 @@ describe('inline canvas:// embed', () => {
         expect(preview.textContent).not.toContain('<svg');
     });
 
+    it('switches the same embed from an SVG canvas to markdown without throwing', async () => {
+        const base = { id: 'swap', workspaceId: 'ws-1', title: 'Swap', revision: 1 };
+        rememberCanvas('ws-1', recordDoc({ ...base, type: 'code', language: 'svg', content: '<svg xmlns="http://www.w3.org/2000/svg" />' }));
+        mocks.get.mockResolvedValue({ ...base, revision: 2, type: 'markdown', content: 'Now markdown' });
+        render(<CanvasEmbed workspaceId="ws-1" canvasId="swap" />);
+        expect(screen.getByTestId('canvas-embed-document').querySelector('img')).toBeTruthy();
+        expect(await screen.findByText('Now markdown')).toBeTruthy();
+        expect(screen.getByTestId('canvas-embed-document').querySelector('img')).toBeNull();
+    });
+
     it('keeps the source <pre> for a TypeScript code canvas', async () => {
         mocks.get.mockResolvedValue({
             id: 'ts-canvas', workspaceId: 'ws-1', title: 'Code', type: 'code', language: 'typescript', content: 'const x = 1;', revision: 1,
