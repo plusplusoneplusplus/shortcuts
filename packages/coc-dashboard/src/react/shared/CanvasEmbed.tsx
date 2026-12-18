@@ -23,6 +23,7 @@ import { ExcalidrawPreview } from './ExcalidrawPreview';
 import { MarkdownView } from './MarkdownView';
 import { chatMarkdownToHtml } from '../features/chat/conversation/markdownHtml';
 import { useKustoEmbedGroup } from './KustoEmbedGroup';
+import { isSvgCodeCanvas } from '../features/canvas/canvas-panel-model';
 import { readCachedCanvas, rememberCanvas } from '../features/canvas/canvasRecordCache';
 import { canvasLanguageOf, canvasTypeOf, getCanvas, recordErrorMessage, type CanvasDoc } from '../features/canvas/canvasRecords';
 
@@ -46,6 +47,17 @@ function kustoSummary(canvas: CanvasDoc): string {
 }
 
 function CanvasDocumentPreview({ canvas }: { canvas: CanvasDoc }) {
+    if (isSvgCodeCanvas(canvas)) {
+        return (
+            <section data-testid="canvas-embed-document" className="flex justify-center bg-white p-2">
+                <img
+                    alt={canvas.name}
+                    className="block max-h-[320px] max-w-full object-contain"
+                    src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(canvas.content)}`}
+                />
+            </section>
+        );
+    }
     const isCode = canvasTypeOf(canvas) === 'code';
     const label = isCode ? canvasLanguageOf(canvas) || 'code' : 'markdown';
     const html = useMemo(() => (isCode ? '' : chatMarkdownToHtml(canvas.content)), [isCode, canvas.content]);
