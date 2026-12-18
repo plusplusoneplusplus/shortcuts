@@ -31,6 +31,7 @@ import {
     listSandboxThreads,
     sandboxRpc,
     startSandboxThread,
+    restartSandboxThread,
     updateProjectThreads,
     updateProject,
 } from '../../repos/repoGroupService';
@@ -929,8 +930,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     const startAgain = async () => {
         setForgetError(null);
         try {
-            await startSandboxThread(project.workspaceId, { content: chat.brief });
-            await forgetSandboxThread(project.workspaceId, chat.id);
+            await restartSandboxThread(project.workspaceId, chat.id);
             notifyRemoteProjectChatsChanged(project.workspaceId);
             if (onRemoved) onRemoved();
             else window.location.hash = projectHash(project.selectionId);

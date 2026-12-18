@@ -489,6 +489,27 @@ describe('remote project chats', () => {
         expect(back.brief).toBeUndefined();
     });
 
+    it('starts a lost thread again with the provider, model, mode and parent it first had, and forgets the old link', async () => {
+        const created = await chats.start(groupId, {
+            content: 'Replace the adapters', provider: 'gemini', model: 'gemini-neon', reasoningEffort: 'high', mode: 'ask', parentProcessId: 'queue_parent',
+        });
+        await settle(created.sandboxId);
+        expect(startRemoteChat).toHaveBeenCalledTimes(1);
+
+        const again = await chats.restart(groupId, created.id);
+        await settle(again.sandboxId);
+
+        expect(again.id).not.toBe(created.id);
+        expect(again.parentProcessId).toBe('queue_parent');
+        expect(startRemoteChat).toHaveBeenCalledTimes(2);
+        expect(startRemoteChat.mock.calls[1][0].body).toMatchObject({
+            payload: { provider: 'gemini', model: 'gemini-neon', prompt: 'Replace the adapters', mode: 'ask' },
+            config: { model: 'gemini-neon', reasoningEffort: 'high' },
+        });
+        expect((await chats.list(groupId)).map(c => c.id)).toEqual([again.id]);
+        await expect(chats.restart(groupId, created.id)).rejects.toMatchObject({ status: 404 });
+    });
+
     it('keeps each thread\'s last listed chat state while its host is offline, across restarts', async () => {
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
         await settle(created.sandboxId);

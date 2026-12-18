@@ -35,6 +35,8 @@ service SandboxService {
   // CreateSandboxThread starts a project thread in a fresh sandbox where the
   // project runs its chats.
   rpc CreateSandboxThread(CreateSandboxThreadRequest) returns (CreateSandboxThreadResponse);
+  // RestartSandboxThread starts a lost thread again with the provider, model, mode and parent chat it first started with, then forgets the lost link.
+  rpc RestartSandboxThread(RestartSandboxThreadRequest) returns (RestartSandboxThreadResponse);
   // ApplySandboxThread merges a local sandbox's branch into the project's folders.
   rpc ApplySandboxThread(ApplySandboxThreadRequest) returns (ApplySandboxThreadResponse);
   // DeleteSandboxThread forgets the link; a deleted sandbox's chats are purged on its host.
@@ -590,6 +592,15 @@ message CreateSandboxThreadRequest {
   string effort_tier = 7;
   string title = 8;
   repeated Attachment attachments = 9;
+}
+
+message RestartSandboxThreadRequest {
+  string project_id = 1;
+  string id = 2;
+}
+
+message RestartSandboxThreadResponse {
+  SandboxThread thread = 1;
 }
 
 message CreateSandboxThreadResponse {
