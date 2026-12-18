@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import './mcp-servers-redesign.css';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
-import type { McpServerDetail as ClientMcpServerDetail, McpConfigScope, McpServerToolsResult, McpServerCreateRequest, McpServerUpdateRequest, McpDiscoveredTool } from '@plusplusoneplusplus/coc-shared/coc';
+import type { Extension } from '@plusplusoneplusplus/coc-api';
+import type { McpConfigScope, McpServerToolsResult, McpServerCreateRequest, McpServerUpdateRequest, McpDiscoveredTool, McpToolScope } from '@plusplusoneplusplus/coc-shared/coc';
 import { isMcpToolEnabled } from './mcpToolsAllowList';
 import {
     buildMcpServerListModel,
@@ -187,7 +188,7 @@ function SourcePathsCard({ sources, groupMode }: { sources?: McpServerSources; g
     );
 }
 
-function InspectorOverviewPane({ server, detail, groupMode }: { server: McpServerEntry; detail: ClientMcpServerDetail | null | 'loading'; groupMode?: boolean }) {
+function InspectorOverviewPane({ server, detail, groupMode }: { server: McpServerEntry; detail: Extension | null | 'loading'; groupMode?: boolean }) {
     const command = server.command || server.url || `npx -y @modelcontextprotocol/server-${server.name}`;
     const description = (detail && detail !== 'loading') ? detail.description : (server.description ?? '—');
     return (
@@ -406,9 +407,12 @@ function InspectorToolsPane({
     );
 }
 
+/** A server's tool scope from its GetExtension answer (unset means all tools). */
+const toolScopeOf = (x: Extension): McpToolScope => (x.mcp?.toolScope || 'all') as McpToolScope;
+
 function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrateServer, deleteServer }: {
     server: McpServerEntry;
-    detail: ClientMcpServerDetail | null | 'loading';
+    detail: Extension | null | 'loading';
     workspaceId: string;
     updateServer: (serverName: string, request: McpServerUpdateRequest) => Promise<void>;
     migrateServer: (serverName: string, targetScope: McpConfigScope) => Promise<void>;
@@ -442,9 +446,9 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
     // Initialize from detail when loaded
     useEffect(() => {
         if (loaded) {
-            setArgsText(loaded.args.join('\n'));
-            setToolScope(loaded.toolScope);
-            setConfigScope(loaded.source as McpServerSource);
+            setArgsText((loaded.mcp?.args ?? []).join('\n'));
+            setToolScope(toolScopeOf(loaded));
+            setConfigScope((loaded.mcp?.source || 'workspace') as McpServerSource);
         }
     }, [loaded]);
 
@@ -470,7 +474,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
             await updateServer(server.name, { toolScope: scope });
         } catch {
             // revert
-            if (loaded) setToolScope(loaded.toolScope);
+            if (loaded) setToolScope(toolScopeOf(loaded));
         } finally {
             setScopeSaving(false);
         }
@@ -531,7 +535,7 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
                         <table className="mcp-env-table">
                             <thead><tr><th style={{ width: '40%' }}>Key</th><th>Value</th></tr></thead>
                             <tbody>
-                                {(loaded?.envKeys ?? []).map(key => (
+                                {(loaded?.mcp?.envKeys ?? []).map(key => (
                                     <tr key={key}>
                                         <td><span className="mcp-env-key">{key}</span></td>
                                         <td><div className="mcp-env-val"><span className="mcp-secret">••••••••</span></div></td>
@@ -701,12 +705,12 @@ function InspectorConfigPane({ server, detail, workspaceId, updateServer, migrat
     );
 }
 
-function InspectorSourcePane({ server, detail }: { server: McpServerEntry; detail: ClientMcpServerDetail | null | 'loading' }) {
+function InspectorSourcePane({ server, detail }: { server: McpServerEntry; detail: Extension | null | 'loading' }) {
     if (detail === 'loading') {
         return <div className="mcp-small" style={{ marginTop: 8 }}>Loading…</div>;
     }
     const json = detail
-        ? JSON.stringify({ [server.name]: detail.rawJson }, null, 2)
+        ? JSON.stringify({ [server.name]: detail.mcp?.rawJson ?? {} }, null, 2)
         : JSON.stringify({
             [server.name]: {
                 command: server.command || 'npx',
@@ -734,7 +738,7 @@ function ServerInspector({ server, activeTab, onTabChange, detail, workspaceId, 
     server: McpServerEntry;
     activeTab: InspectorTab;
     onTabChange: (tab: InspectorTab) => void;
-    detail: ClientMcpServerDetail | null | 'loading';
+    detail: Extension | null | 'loading';
     workspaceId: string;
     updateServer: (serverName: string, request: McpServerUpdateRequest) => Promise<void>;
     migrateServer: (serverName: string, targetScope: McpConfigScope) => Promise<void>;

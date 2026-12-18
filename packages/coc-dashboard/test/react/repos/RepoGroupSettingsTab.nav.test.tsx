@@ -32,10 +32,6 @@ const mockClient = vi.hoisted(() => ({
         getWorkspacePath: vi.fn(async () => ({ path: null })),
     },
     preferences: { getRepo: vi.fn(async () => ({})), patchRepo: vi.fn(async () => ({})) },
-    workspaces: {
-        getMcpConfig: vi.fn(async () => ({ availableServers: [], enabledMcpServers: null })),
-        updateMcpConfig: vi.fn(async () => ({})),
-    },
 }));
 
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
