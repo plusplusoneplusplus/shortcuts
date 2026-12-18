@@ -258,6 +258,26 @@ describe('CanvasStore', () => {
     });
 });
 
+describe('listArtifactsAsync', () => {
+    let dataDir: string;
+    let store: CanvasStore;
+    beforeEach(() => {
+        dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-async-list-'));
+        store = new CanvasStore(dataDir);
+    });
+    afterEach(() => { fs.rmSync(dataDir, { recursive: true, force: true }); });
+
+    it('lists the same artifacts as listArtifacts', async () => {
+        store.createCanvas({ workspaceId: 'ws', title: 'Plan', content: '# Plan', processId: 'p1' });
+        store.createCanvas({ workspaceId: 'ws', title: 'Mock', content: '<p>hi</p>', type: 'html', processId: 'p2' });
+        store.createCanvas({ workspaceId: 'other', title: 'Elsewhere', content: 'x', processId: 'p1' });
+        expect(await store.listArtifactsAsync('ws')).toEqual(store.listArtifacts('ws'));
+        expect(await store.listArtifactsAsync('ws', { processId: 'p2' })).toEqual(store.listArtifacts('ws', { processId: 'p2' }));
+        expect((await store.listArtifactsAsync('ws')).map(d => d.title).sort()).toEqual(['Mock', 'Plan']);
+        expect(await store.listArtifactsAsync('missing')).toEqual([]);
+    });
+});
+
 describe('version snapshots', () => {
     let dataDir: string;
     let store: CanvasStore;

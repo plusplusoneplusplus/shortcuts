@@ -1,6 +1,6 @@
 import { toQueueProcessId, toTaskId, type AIProcess, type ProcessStore, type QueuedTask, type TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { onTaskTerminal } from '../messaging/chat-target';
-import { findRequestAnswer, findRequestFailureEvidence, findRequestTurn, isTerminalStatus } from '../messaging/relay-answer';
+import { findRequestAnswer, findRequestFailureEvidence, findRequestTurn, isTerminalStatus, relayFailureText } from '../messaging/relay-answer';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import type { RalphSessionCompleteEvent } from '../queue/queue-executor-bridge';
 import type { RalphSessionRecord } from '../ralph/types';
@@ -380,13 +380,10 @@ export class DelegatedJobResults {
             }, { state: 'failed', reason: 'Follow-up request unavailable during startup recovery.' });
             return;
         }
-        const { answer, closed } = findRequestAnswer(turns, start);
+        const { closed } = findRequestAnswer(turns, start);
         // Only an unclosed request is still described by the process status.
         if (!closed && !isTerminalStatus(process.status)) return;
-        const failure = findRequestFailureEvidence(turns, start);
-        const outcome = failure ? 'failed' : answer ? 'completed'
-            : !closed && isTerminalStatus(process.status) ? process.status : 'failed';
-        await this.saveResult(job, outcome, answer?.content, failure?.interruptionReason, process.resultFilePath);
+        await this.saveRequestResult(job, process);
     }
 
     private async recordRequest(job: DelegatedJob, task: QueuedTask): Promise<void> {
@@ -395,13 +392,36 @@ export class DelegatedJobResults {
             await this.deps.onResult?.(job);
             return;
         }
+        const terminal = { status: task.status, result: responseText(task.result), error: task.error };
         const process = await this.childProcess(job);
         if (this.disposed) return;
+        await this.saveRequestResult(job, process, terminal);
+    }
+
+    private async saveRequestResult(
+        job: DelegatedJob, process?: AIProcess,
+        task?: { status: 'completed' | 'failed' | 'cancelled'; result?: string; error?: string },
+    ): Promise<void> {
         const turns = process?.conversationTurns ?? [];
         const start = findRequestTurn(turns, job.child.requestId!);
-        const answer = start >= 0 ? findRequestAnswer(turns, start).answer?.content : undefined;
-        // Later turns may already exist, so never read the process's last response.
-        await this.saveResult(job, task.status, responseText(task.result) ?? answer, task.error);
+        const { answer, closed } = start >= 0 ? findRequestAnswer(turns, start) : { answer: undefined, closed: true };
+        const failure = findRequestFailureEvidence(turns, start);
+        // Process state describes this request only until the next user turn.
+        const status = !closed ? process?.status : undefined;
+        const outcome = task?.status === 'cancelled' || status === 'cancelled' ? 'cancelled'
+            : failure || task?.status === 'failed' || status === 'failed' ? 'failed' : 'completed';
+        const summary = task?.result || answer?.content;
+        if (outcome === 'failed') {
+            const error = task?.error ?? (!closed ? process?.error : undefined) ?? answer?.content;
+            const reason = relayFailureText(failure, false, error);
+            await this.saveResult(job, outcome, reason, reason);
+        } else if (outcome === 'completed' && !summary) {
+            const reason = 'The delegated request ended without a stored answer.';
+            await this.saveResult(job, 'failed', reason, reason);
+        } else {
+            await this.saveResult(job, outcome, summary, undefined,
+                !task && !closed && outcome === 'completed' ? process?.resultFilePath : undefined);
+        }
     }
 
     private async recordTerminal(task: QueuedTask): Promise<void> {

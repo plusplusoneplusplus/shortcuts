@@ -93,6 +93,15 @@ Copilot authenticates from `COPILOT_GITHUB_TOKEN`/`GH_TOKEN` or an existing logi
 
 Configuration lives in `~/.coc/config.yaml`; CLI flags override it. See [packages/coc](packages/coc/README.md) for commands.
 
+## Desktop downloads
+
+[GitHub Releases](https://github.com/plusplusoneplusplus/shortcuts/releases) provides
+macOS (Apple Silicon) DMG, Windows x64 installer, and Linux x64 AppImage downloads,
+each with a `.sha256` checksum. Linux requires glibc 2.36 or newer and a desktop
+session. Make the AppImage executable (`chmod +x CoC-<version>-x64.AppImage`),
+then launch it. Install FUSE 2 (`libfuse2` on Debian; `libfuse2t64` on Ubuntu 24.04),
+or launch with `--appimage-extract-and-run` when FUSE is unavailable.
+
 ## Run with Docker
 
 The server ships as `ghcr.io/plusplusoneplusplus/coc` (Linux amd64/arm64):

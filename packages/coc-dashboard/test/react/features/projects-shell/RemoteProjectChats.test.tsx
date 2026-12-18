@@ -213,6 +213,43 @@ describe('RemoteComposer', () => {
         fireEvent.click(screen.getByTestId('projects-remote-send'));
         expect(await screen.findByRole('alert')).toHaveTextContent('These repos have no URL: notes');
     });
+
+    it('sends a picked image as bytes with the first message', async () => {
+        sandboxRpc.createSandboxThread.mockResolvedValue({ thread: chat() });
+        render(<RemoteComposer project={project} serverLabel="Build box" />);
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [new File(['png'], 'screen.png', { type: 'image/png' })] } });
+        expect(await screen.findByAltText('screen.png')).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'fix this' } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        await waitFor(() => expect(sandboxRpc.createSandboxThread).toHaveBeenCalledWith({
+            projectId: 'group-a', content: 'fix this', mode: 'autopilot',
+            attachments: [{ name: 'screen.png', mimeType: 'image/png', sizeBytes: 3n, data: new Uint8Array([112, 110, 103]) }],
+        }, undefined));
+        await waitFor(() => expect(screen.queryByAltText('screen.png')).toBeNull());
+    });
+
+    it('pastes an image, keeps it after a refusal, and lets it be removed', async () => {
+        sandboxRpc.createSandboxThread.mockRejectedValue(new Error('No capacity'));
+        render(<RemoteComposer project={project} serverLabel="Build box" />);
+        const file = new File(['png'], 'paste.png', { type: 'image/png' });
+        fireEvent.paste(screen.getByLabelText('Message'), { clipboardData: { items: [{ kind: 'file', getAsFile: () => file }] } });
+        expect(await screen.findByAltText('paste.png')).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'fix this' } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        expect(await screen.findByRole('alert')).toHaveTextContent('No capacity');
+        expect(screen.getByAltText('paste.png')).toBeInTheDocument();
+        fireEvent.click(screen.getByTitle('Remove paste.png'));
+        expect(screen.queryByAltText('paste.png')).toBeNull();
+    });
+
+    it('shows attachment validation errors without adding the image', async () => {
+        render(<RemoteComposer project={project} serverLabel="Build box" />);
+        const file = new File(['png'], 'large.png', { type: 'image/png' });
+        Object.defineProperty(file, 'size', { value: 11 * 1024 * 1024 });
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [file] } });
+        expect(await screen.findByRole('alert')).toHaveTextContent('10 MB limit');
+        expect(screen.queryByAltText('large.png')).toBeNull();
+    });
 });
 
 describe('RemoteComposer keys', () => {
@@ -299,6 +336,21 @@ describe('NewThreadButton', () => {
         expect(screen.getByTestId('projects-remote-input')).toHaveValue('half a thought');
     });
 
+    it('keeps images when closed and scopes the draft to its project', async () => {
+        const imageProject = { ...project, workspaceId: 'group-images', selectionId: 'group-images' };
+        const { rerender } = render(<NewThreadButton project={imageProject} serverLabel="Build box" />);
+        open();
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [new File(['png'], 'draft.png', { type: 'image/png' })] } });
+        await screen.findByAltText('draft.png');
+        fireEvent.keyDown(document, { key: 'Escape' });
+        open();
+        expect(await screen.findByAltText('draft.png')).toBeInTheDocument();
+        rerender(<NewThreadButton project={project} serverLabel="Build box" />);
+        expect(screen.queryByAltText('draft.png')).toBeNull();
+        rerender(<NewThreadButton project={imageProject} serverLabel="Build box" />);
+        expect(await screen.findByAltText('draft.png')).toBeInTheDocument();
+    });
+
     function deferred<T>() {
         let resolve!: (v: T) => void; let reject!: (e: unknown) => void;
         const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
@@ -311,6 +363,46 @@ describe('NewThreadButton', () => {
         fireEvent.keyDown(document, { key: 'Escape' });
         expect(screen.queryByTestId('projects-remote-input')).toBeNull();
     };
+
+    it('clears only sent images when a closed start succeeds', async () => {
+        const d = deferred<{ thread: ReturnType<typeof chat> }>();
+        sandboxRpc.createSandboxThread.mockReturnValue(d.promise);
+        render(<NewThreadButton project={{ ...project, workspaceId: 'group-late-images' }} serverLabel="Build box" />);
+        open();
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [new File(['one'], 'sent.png', { type: 'image/png' })] } });
+        await screen.findByAltText('sent.png');
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'first' } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        fireEvent.keyDown(document, { key: 'Escape' });
+        open();
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [new File(['two'], 'next.png', { type: 'image/png' })] } });
+        await screen.findByAltText('next.png');
+        await act(async () => { d.resolve({ thread: chat() }); });
+        expect(screen.queryByAltText('sent.png')).toBeNull();
+        expect(await screen.findByAltText('next.png')).toBeInTheDocument();
+        expect(screen.getByLabelText('Message')).toHaveValue('');
+        expect(window.location.hash).toBe('');
+    });
+
+    it('keeps edits and new images made while the open dialog starts a thread', async () => {
+        const d = deferred<{ thread: ReturnType<typeof chat> }>();
+        sandboxRpc.createSandboxThread.mockReturnValue(d.promise);
+        render(<NewThreadButton project={{ ...project, workspaceId: 'group-live-images' }} serverLabel="Build box" />);
+        open();
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [new File(['one'], 'sent.png', { type: 'image/png' })] } });
+        await screen.findByAltText('sent.png');
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'first' } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'next task' } });
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [new File(['two'], 'next.png', { type: 'image/png' })] } });
+        await screen.findByAltText('next.png');
+        await act(async () => { d.resolve({ thread: chat() }); });
+        expect(screen.queryByLabelText('Message')).toBeNull();
+        open();
+        expect(screen.getByLabelText('Message')).toHaveValue('next task');
+        expect(screen.queryByAltText('sent.png')).toBeNull();
+        expect(await screen.findByAltText('next.png')).toBeInTheDocument();
+    });
 
     it('does not open the new thread when the dialog was closed while it started, and keeps newer text', async () => {
         const d = deferred<{ thread: ReturnType<typeof chat> }>();

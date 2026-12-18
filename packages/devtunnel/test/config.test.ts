@@ -25,6 +25,9 @@ import {
     writeDevTunnelConfig,
 } from '../src/config';
 
+import { createDevTunnelRuntime } from '../src/runtime';
+import { COC_DEVTUNNEL_PROFILE } from '../src/profiles/coc';
+
 const DATA_DIR = '/home/user/.coc';
 const CONFIG_PATH = path.join(DATA_DIR, DESKTOP_DEVTUNNEL_FILENAME);
 
@@ -66,6 +69,52 @@ function memStore(seed: Record<string, string> = {}): {
     };
     return { store, files, dirs, ops };
 }
+
+describe('CoC profile parity', () => {
+    it('matches existing defaults and exact persisted bytes with omitted or explicit profile', () => {
+        const original = memStore();
+        const implicit = memStore();
+        const explicit = memStore();
+        const runtime = createDevTunnelRuntime({ dataDir: DATA_DIR, getPort: () => 4000, store: implicit.store });
+        const selected = createDevTunnelRuntime({ profile: COC_DEVTUNNEL_PROFILE, dataDir: DATA_DIR, getPort: () => 4000, store: explicit.store });
+        expect(runtime.readConfig()).toEqual(readDevTunnelConfig(DATA_DIR, original.store));
+        expect(selected.readConfig()).toEqual(runtime.readConfig());
+        setDevTunnelId(DATA_DIR, 'box-coc', original.store);
+        runtime.setTunnelId('box-coc'); selected.setTunnelId('box-coc');
+        setDevTunnelEnabled(DATA_DIR, true, original.store);
+        runtime.setEnabled(true); selected.setEnabled(true);
+        setDevTunnelPublicUrl(DATA_DIR, 'https://code-4000.usw2.devtunnels.ms', original.store);
+        runtime.setPublicUrl('https://code-4000.usw2.devtunnels.ms'); selected.setPublicUrl('https://code-4000.usw2.devtunnels.ms');
+        expect(implicit.files).toEqual(original.files);
+        expect(explicit.files).toEqual(original.files);
+        expect(implicit.ops).toEqual(original.ops);
+        expect(explicit.ops).toEqual(original.ops);
+    });
+});
+
+describe('profile preference paths', () => {
+    it('uses the configured basename for reads, atomic writes and setters', () => {
+        const { store, files, ops } = memStore();
+        store.fileName = 'application-tunnel.json';
+        store.defaultSuffix = 'application';
+        expect(readDevTunnelConfig(DATA_DIR, store).tunnelId).toMatch(/-application$/);
+        setDevTunnelId(DATA_DIR, 'box-application', store);
+        setDevTunnelEnabled(DATA_DIR, true, store);
+        setDevTunnelPublicUrl(DATA_DIR, 'https://code-4000.usw2.devtunnels.ms', store);
+        const selected = path.join(DATA_DIR, 'application-tunnel.json');
+        expect(readDevTunnelConfig(DATA_DIR, store)).toEqual({ tunnelId: 'box-application', enabled: true, version: 1, publicUrl: 'https://code-4000.usw2.devtunnels.ms' });
+        expect(files.has(CONFIG_PATH)).toBe(false);
+        expect(ops).toContain(`write ${selected}.tmp`);
+        expect(ops).toContain(`rename ${selected}.tmp -> ${selected}`);
+    });
+
+    it.each(['', '.', '..', '../other.json', 'dir/other.json', 'dir\\other.json'])('rejects a non-basename preference path: %s', fileName => {
+        const { store, files } = memStore();
+        store.fileName = fileName;
+        expect(() => writeDevTunnelConfig(DATA_DIR, { tunnelId: 'box-coc', enabled: false, version: 1 }, store)).toThrow(DevTunnelConfigError);
+        expect(files.size).toBe(0);
+    });
+});
 
 describe('defaultTunnelId', () => {
     it('appends -coc to a lowercased computer name', () => {

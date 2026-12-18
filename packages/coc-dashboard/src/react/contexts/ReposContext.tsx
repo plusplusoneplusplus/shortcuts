@@ -25,7 +25,6 @@ import { fetchBadgeCounts } from '../api/badgeCounts';
 import { afterOpenChat } from '../api/backgroundReads';
 import {
     getWorkspaceGitInfo,
-    getWorkspaceGitInfoBatch,
     listProcessSummaries,
     listQueueRepos,
     listWorkspacesWithPlanCounts,
@@ -129,9 +128,6 @@ function buildRemoteRepoData(aggregate: AggregatedRemoteWorkspaces): RepoData[] 
 }
 
 // ── Provider ──────────────────────────────────────────────────────────
-
-/** Repos per ListRepos `git` request on a refresh of many. */
-const GIT_GROUP_SIZE = 5;
 
 export function ReposProvider({ children }: { children: ReactNode }) {
     const { state: appState, dispatch } = useApp();
@@ -356,13 +352,15 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     }, [refreshUnseenCounts, refreshRalphAttention]);
 
     const fetchRepos = useCallback(async (trigger: GitInfoBatchTrigger = 'manual-refresh') => {
+        const hadLoaded = loadedOnceRef.current;
+        const selectionAtStart = selectedRepoIdRef.current;
         try {
             // Fetch local workspaces, process summaries, and remote-server
             // workspaces in parallel.
             const [workspaceRows, processRes, remoteAggregate] = await Promise.all([
                 listWorkspacesWithPlanCounts(),
                 listProcessSummaries().catch(() => null),
-                aggregateRemoteWorkspaces().catch((error: unknown): AggregatedRemoteWorkspaces => ({
+                aggregateRemoteWorkspaces({ includeGit: false }).catch((error: unknown): AggregatedRemoteWorkspaces => ({
                     sources: [],
                     workspaces: [],
                     groupWorkspaces: [],
@@ -409,7 +407,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             // Per-workspace: Plans count came with the list; derive process stats from global data
             // A refresh keeps the git info it already has while the new one loads,
             // so the Git tab and branch chip do not vanish and come back.
-            const previousGit = new Map(reposRef.current.map(repo => [repo.workspace.id, repo.gitInfo]));
+            const previousGit = new Map(reposRef.current.map(repo => [getWorkspaceSelectionId(repo.workspace), repo.gitInfo]));
             const enriched: RepoData[] = visibleWorkspaces.map((ws: any) => {
                 // Derive process stats by filtering global summaries
                 const wsProcesses = allSummaries.filter((p: any) => p.workspaceId === ws.id);
@@ -429,13 +427,15 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 };
             });
 
-            // Merge in remote-server workspaces. Remote rows already carry git-info
-            // from the per-server batch, so they render fully resolved alongside
-            // the local cards.
-            const remoteRepos = remoteAggregate ? buildRemoteRepoData(remoteAggregate) : [];
+            // Topology never waits for Git; online clones load status independently.
+            const remoteRepos = buildRemoteRepoData(remoteAggregate).map(repo => ({
+                ...repo,
+                gitInfo: previousGit.get(getWorkspaceSelectionId(repo.workspace)) ?? repo.gitInfo,
+                gitInfoLoading: isRemoteWorkspace(repo.workspace) && !repo.workspace.remote.offline,
+            }));
             const combined = remoteRepos.length > 0 ? [...enriched, ...remoteRepos] : enriched;
 
-            // Render cards immediately (local git-info still loading; remote resolved)
+            // Render cards before reading Git status.
             reposRef.current = combined;
             setRepos(combined);
             setLoading(false);
@@ -450,7 +450,9 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             // workspaces like My Work / My Life don't get deselected on refresh.
             // Remote workspaces are included so a selected remote clone survives a refresh.
             let selectedId = selectedRepoIdRef.current;
-            const legacyResolvedId = resolveLegacyPathOnlySelectionId(combined, selectedId);
+            // This snapshot cannot validate a selection made after its read began.
+            const selectionChanged = hadLoaded && selectedId !== selectionAtStart;
+            const legacyResolvedId = selectionChanged ? null : resolveLegacyPathOnlySelectionId(combined, selectedId);
             if (legacyResolvedId && selectedId) {
                 const rewrittenHash = rewriteRepoHashSelectionId(location.hash, selectedId, legacyResolvedId);
                 selectedId = legacyResolvedId;
@@ -467,7 +469,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                     : workspaces.some((ws: any) => ws.id === selectedId)
                         || Boolean(findRepoBySelectionId(remoteRepos, selectedId))
                 : true;
-            if (!selectionStillPresent) {
+            if (!selectionStillPresent && !selectionChanged) {
                 dispatch({ type: 'SET_SELECTED_REPO', id: null });
             }
 
@@ -485,7 +487,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 loadPersistedRemoteSelection(),
                 remoteRepos.map(r => r.workspace),
             );
-            if (resolvedRemoteId) {
+            if (resolvedRemoteId && !selectionChanged) {
                 const current = selectionStillPresent ? selectedId : null;
                 if (current === null || current === resolvedRemoteId) {
                     if (selectedId !== resolvedRemoteId) {
@@ -509,28 +511,36 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 dispatch({ type: 'SEED_LAST_WORKSPACE_REPO', id: rememberedWorkspaceId });
             }
 
-            // Phase 2: Fetch git-info for all workspaces in a single batch request
+            // Phase 2: Publish each owner's Git status as individual repos finish.
             gitInfoAbortRef.current?.abort();
             const abortController = new AbortController();
             gitInfoAbortRef.current = abortController;
 
-            const wsIds = enriched.map(r => r.workspace.id);
-
-            afterOpenChat(() => getWorkspaceGitInfoBatch(wsIds, abortController.signal, trigger)).then((data: any) => {
-                if (abortController.signal.aborted) return;
-                const results = data || {};
-                setRepos(prev => prev.map(r => (
-                    // Remote rows are resolved by the per-server batch; leave them untouched.
-                    isRemoteWorkspace(r.workspace) ? r : {
-                        ...r,
-                        gitInfo: results[r.workspace.id] || undefined,
-                        gitInfoLoading: false,
-                    }
-                )));
-            }).catch((err: unknown) => {
-                if (err instanceof Error && err.name === 'AbortError') return;
-                setRepos(prev => prev.map(r => ({ ...r, gitInfoLoading: false })));
-            });
+            const byOwner = new Map<string, string[]>();
+            for (const repo of combined) {
+                if (isRemoteWorkspace(repo.workspace) && repo.workspace.remote.offline) continue;
+                const baseUrl = isRemoteWorkspace(repo.workspace) ? repo.workspace.baseUrl : '';
+                byOwner.set(baseUrl, [...(byOwner.get(baseUrl) ?? []), repo.workspace.id]);
+            }
+            void afterOpenChat(() => Promise.all([...byOwner].map(async ([baseUrl, ids]) => {
+                try {
+                    await listRepoGit(baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient(), ids, {
+                        signal: abortController.signal,
+                        trigger,
+                        onResult: (id, gitInfo) => {
+                            setRepos(prev => prev.map(r => r.workspace.id === id
+                                && (isRemoteWorkspace(r.workspace) ? r.workspace.baseUrl : '') === baseUrl
+                                ? { ...r, gitInfo: gitInfo || undefined, gitInfoLoading: false }
+                                : r));
+                        },
+                    });
+                } catch {
+                    if (abortController.signal.aborted) return;
+                    setRepos(prev => prev.map(r => ids.includes(r.workspace.id)
+                        && (isRemoteWorkspace(r.workspace) ? r.workspace.baseUrl : '') === baseUrl
+                        ? { ...r, gitInfo: undefined, gitInfoLoading: false } : r));
+                }
+            })));
         } catch {
             // Keep the last good list; a failed refresh only sets the error flag.
             setLoadError(true);
@@ -576,24 +586,22 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             });
     }, []);
 
-    // Git info of many repos (a signal naming none): a few small requests per
-    // server, so one slow repo holds back only its own group.
+    // Each repo publishes independently on its owning server.
     const refreshGitInfoForRepos = useCallback((targets: RepoData[]) => afterOpenChat(async () => {
         const byServer = new Map<string, string[]>();
         for (const repo of targets) {
             const key = isRemoteWorkspace(repo.workspace) ? repo.workspace.baseUrl : '';
             byServer.set(key, [...(byServer.get(key) ?? []), repo.workspace.id]);
         }
-        await Promise.all([...byServer].flatMap(([baseUrl, ids]) => {
+        await Promise.all([...byServer].map(async ([baseUrl, ids]) => {
             const client = baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient();
-            return Array.from({ length: Math.ceil(ids.length / GIT_GROUP_SIZE) }, (_, i) => ids.slice(i * GIT_GROUP_SIZE, (i + 1) * GIT_GROUP_SIZE)).map(async group => {
-                try {
-                    const results = await listRepoGit(client, group);
-                    setRepos(prev => prev.map(r => group.includes(r.workspace.id) && (isRemoteWorkspace(r.workspace) ? r.workspace.baseUrl : '') === baseUrl
-                        ? { ...r, gitInfo: results[r.workspace.id] || undefined, gitInfoLoading: false }
-                        : r));
-                } catch { /* keep the git info on screen */ }
-            });
+            try {
+                await listRepoGit(client, ids, {
+                    onResult: (id, gitInfo) => setRepos(prev => prev.map(r => r.workspace.id === id
+                        && (isRemoteWorkspace(r.workspace) ? r.workspace.baseUrl : '') === baseUrl
+                        ? { ...r, gitInfo: gitInfo || undefined, gitInfoLoading: false } : r)),
+                });
+            } catch { /* keep the git info on screen */ }
         }));
     }), []);
 

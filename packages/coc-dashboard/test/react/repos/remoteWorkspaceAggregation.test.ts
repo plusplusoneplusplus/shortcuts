@@ -243,6 +243,42 @@ describe('isRemoteWorkspace', () => {
 // ── merge (online) ──────────────────────────────────────────────────────────
 
 describe('aggregateRemoteWorkspaces — online merge', () => {
+    it('can load topology without waiting for any Git status reads', async () => {
+        serversList.mockResolvedValue([onlineServer('srv-1', 'Server', 'http://127.0.0.1:4000')]);
+        remoteResponses.set('http://127.0.0.1:4000', {
+            workspaces: [ws('repo')],
+            gitInfo: { repo: { branch: 'main', dirty: true, isGitRepo: true } },
+        });
+
+        const topology = await aggregateRemoteWorkspaces({ includeGit: false });
+        expect(topology.workspaces.map(repo => repo.id)).toEqual(['repo']);
+        expect(topology.gitInfo).toEqual({});
+        expect(topology.failures).toEqual([]);
+        const withGit = await aggregateRemoteWorkspaces();
+        expect(withGit.gitInfo[buildRemoteCloneKey('srv-1', 'repo')]).toMatchObject({ branch: 'main', dirty: true });
+    });
+
+    it.each(['http://100.64.0.2:4000', 'http://192.168.1.2:4000'])('enumerates projects through the relay without replacing their owner: %s', async origin => {
+        const original = window.location;
+        Object.defineProperty(window, 'location', { value: new URL(origin), configurable: true, writable: true });
+        const endpoint = 'http://127.0.0.1:4001';
+        const relay = `${origin}/remote/${encodeURIComponent(endpoint)}`;
+        serversList.mockResolvedValue([onlineServer('srv-remote', 'Remote', endpoint)]);
+        remoteResponses.set(relay, { workspaces: [ws('group-remote'), ws('repo-remote')] });
+        try {
+            const result = await aggregateRemoteWorkspaces();
+            expect(result.failures).toEqual([]);
+            expect(constructedBaseUrls).toEqual([relay]);
+            expect(result.groupWorkspaces).toHaveLength(1);
+            expect(result.groupWorkspaces[0].remote).toMatchObject({
+                baseUrl: endpoint, serverId: 'srv-remote', cloneKey: buildRemoteCloneKey('srv-remote', 'group-remote'), offline: false,
+            });
+            expect(lookupCloneBaseUrl(buildRemoteCloneKey('srv-remote', 'repo-remote'))).toBe(endpoint);
+        } finally {
+            Object.defineProperty(window, 'location', { value: original, configurable: true, writable: true });
+        }
+    });
+
     it('fetches each online server at its effectiveUrl and merges tagged workspaces + git-info', async () => {
         serversList.mockResolvedValue([
             onlineServer('srv-1', 'Server One', 'http://127.0.0.1:4000'),

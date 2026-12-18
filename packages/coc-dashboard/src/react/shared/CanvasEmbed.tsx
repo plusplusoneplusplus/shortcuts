@@ -1,8 +1,17 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
+import { parseDocumentId, ServerService } from '@plusplusoneplusplus/coc-api';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { parseCanvasReference, type CanvasReferenceOwner } from '@plusplusoneplusplus/coc-shared/coc';
 import { KustoView, parseKustoContent } from '../features/canvas/KustoView';
 import { withArtifactCsp } from '../features/canvas/HtmlArtifactView';
 import { ImageArtifactView } from '../features/canvas/ImageArtifactView';
 import { useCocClient } from '../repos/cloneRouting';
+import { getWorkspaceIdFromSelectionId } from '../repos/cloneIdentity';
+import { useWorkspaceOwner, WorkspaceOwnerContext, type WorkspaceOwner } from '../repos/workspaceOwnerContext';
+import { getCocClientFor } from '../api/cocClient';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
+import { getDashboardTopology, subscribeDashboardTopology } from './dashboard-discovery/topology';
+import { canvasReferenceRoute, ReportedCanvasOwnersContext } from './reportedCanvasOwners';
 import { useChatRenderContext } from '../features/chat/conversation/ChatRenderContext';
 import { useCanvasTabHostForChat } from '../features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { canvasEmbedTabInput } from '../features/repo-detail/unified-right-panel/unifiedCanvasEmbeds';
@@ -18,6 +27,7 @@ import { canvasLanguageOf, canvasTypeOf, getCanvas, recordErrorMessage, type Can
 export interface CanvasEmbedProps {
     workspaceId: string;
     canvasId: string;
+    reference?: string;
     /** Transcript-owned choice survives HTML portal remounts, per occurrence. */
     disclosureState?: { expanded?: boolean; onChange: (expanded: boolean) => void };
 }
@@ -64,6 +74,7 @@ function CanvasEmbedOpenAction({
     type: string;
 }) {
     const { chatId } = useChatRenderContext();
+    const owner = useWorkspaceOwner(workspaceId);
     const host = useCanvasTabHostForChat(chatId);
     const workspaces = useWorkspacesWithRemoteOptional();
     // A thread in a project's Threads panel has no panel host; its viewer opens artifacts.
@@ -79,12 +90,13 @@ function CanvasEmbedOpenAction({
                     type,
                     // The clone the embed itself reads from; the host's id is
                     // only the panel's scope (a group id inside a repo group).
-                    ownerWorkspaceId: workspaceId,
+                    ownerWorkspaceId: owner?.workspaceId ?? workspaceId,
+                    ...(owner ? { ownerRoutingRef: owner.selectionId === owner.workspaceId ? null : owner.selectionId } : {}),
                     scopeWorkspaceId: host.workspaceId,
                     chatId: host.chatId,
                     workspaces,
                 }),
-        [host, workspaceId, canvasId, title, type, workspaces],
+        [host, workspaceId, canvasId, title, type, workspaces, owner],
     );
 
     const openInThread = host === null && thread !== null && isArtifactCanvasType(type);
@@ -103,16 +115,61 @@ function CanvasEmbedOpenAction({
     );
 }
 
-export function CanvasEmbed({ workspaceId, canvasId, disclosureState }: CanvasEmbedProps) {
+export function CanvasEmbed({ workspaceId, canvasId, reference, disclosureState }: CanvasEmbedProps) {
     const { chatId, conversationOwnerKey } = useChatRenderContext();
+    const reported = useContext(ReportedCanvasOwnersContext);
+    const explicit = reference ? parseCanvasReference(reference) : null;
+    const owner = explicit?.owner ?? reported.get(canvasId);
+    if (reference && (!explicit?.owner || explicit.canvasId !== canvasId)) return <CanvasReferenceError message="Invalid artifact source reference." />;
+    if (owner === null) return <CanvasReferenceError message="This link has multiple possible owners. Open the artifact from its source thread." />;
+    if (owner) return <OwnedCanvasEmbed key={JSON.stringify([owner, canvasId])} owner={owner} canvasId={canvasId} disclosureState={disclosureState} />;
     return <CanvasEmbedContent key={JSON.stringify([conversationOwnerKey, workspaceId, chatId, canvasId])} workspaceId={workspaceId} canvasId={canvasId} disclosureState={disclosureState} />;
 }
 
-function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEmbedProps) {
+function CanvasReferenceError({ message }: { message: string }) {
+    return <div role="alert" className="my-3 rounded-md border p-3 text-xs text-red-500" data-testid="canvas-embed-error">{message}</div>;
+}
+
+function OwnedCanvasEmbed({ owner, ...props }: Omit<CanvasEmbedProps, 'workspaceId'> & { owner: CanvasReferenceOwner }) {
+    const topology = useSyncExternalStore(subscribeDashboardTopology, getDashboardTopology, getDashboardTopology);
+    const [verified, setVerified] = useState<{ topology: typeof topology; value: WorkspaceOwner } | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    useEffect(() => {
+        const controller = new AbortController();
+        const route = canvasReferenceRoute(owner);
+        setVerified(null);
+        setError(null);
+        if (!route) {
+            setError('Artifact source server unavailable. Reconnect it and try again.');
+            return;
+        }
+        const client = getCocClientFor(route.baseUrl);
+        void createRpcClient(ServerService, rpcTargetOf(client)).getServer({}, { signal: controller.signal, timeoutMs: 10_000 })
+            .then(({ server }) => {
+                if (controller.signal.aborted || getDashboardTopology() !== topology) return;
+                if (server?.identity !== owner.serverIdentity) {
+                    setError('Artifact source server identity changed. Reconnect the original server.');
+                    return;
+                }
+                setVerified({ topology, value: { ...route, client } });
+            }, err => {
+                if (!controller.signal.aborted) setError(`Could not verify artifact source: ${recordErrorMessage(err, 'Server unavailable')}`);
+            });
+        return () => controller.abort();
+    }, [topology, owner.serverIdentity, owner.workspaceId, owner.processId]);
+    if (error) return <CanvasReferenceError message={error} />;
+    if (!verified || verified.topology !== topology) return <div role="status" data-testid="canvas-embed-loading">Checking artifact source...</div>;
+    return <WorkspaceOwnerContext.Provider value={verified.value}>
+        <CanvasEmbedContent {...props} workspaceId={verified.value.selectionId} sourceOwner={owner} />
+    </WorkspaceOwnerContext.Provider>;
+}
+
+function CanvasEmbedContent({ workspaceId, canvasId, disclosureState, sourceOwner }: CanvasEmbedProps & { sourceOwner?: CanvasReferenceOwner }) {
     const { conversationMode } = useChatRenderContext();
     const client = useCocClient(workspaceId);
+    const cacheScope = sourceOwner ? JSON.stringify([sourceOwner.serverIdentity, sourceOwner.workspaceId, sourceOwner.processId]) : workspaceId;
     // A copy this page already loaded shows at once while the fetch below refreshes it.
-    const [canvas, setCanvas] = useState<CanvasDoc | null>(() => readCachedCanvas(workspaceId, canvasId));
+    const [canvas, setCanvas] = useState<CanvasDoc | null>(() => readCachedCanvas(cacheScope, canvasId));
     const [error, setError] = useState<string | null>(null);
     const bodyId = useId();
     const group = useKustoEmbedGroup();
@@ -135,23 +192,37 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
 
     useEffect(() => {
         let cancelled = false;
-        setCanvas(readCachedCanvas(workspaceId, canvasId));
+        setCanvas(readCachedCanvas(cacheScope, canvasId));
         setError(null);
 
-        getCanvas(client, workspaceId, canvasId)
-            .then(loaded => {
+        getCanvas(client, getWorkspaceIdFromSelectionId(workspaceId), canvasId)
+            .then(async loaded => {
                 if (cancelled) return;
-                rememberCanvas(workspaceId, loaded);
+                if (sourceOwner) {
+                    const ref = parseDocumentId(loaded.path);
+                    if (ref?.workspaceId !== sourceOwner.workspaceId || ref.artifactId !== canvasId || loaded.document?.chatId !== sourceOwner.processId) {
+                        throw new Error('The artifact does not belong to the reported source thread.');
+                    }
+                    const { server } = await createRpcClient(ServerService, rpcTargetOf(client)).getServer({}, { timeoutMs: 10_000 });
+                    if (cancelled) return;
+                    if (server?.identity !== sourceOwner.serverIdentity) {
+                        throw new Error('Artifact source server identity changed. Reconnect the original server.');
+                    }
+                }
+                rememberCanvas(cacheScope, loaded);
                 setCanvas(loaded);
             })
             .catch(err => {
                 if (!cancelled) {
-                    setError(recordErrorMessage(err, 'Failed to load canvas'));
+                    setCanvas(null);
+                    setError(sourceOwner && err instanceof ConnectError && err.code === Code.NotFound
+                        ? 'Artifact unavailable in its source workspace. It may have been deleted or its thread purged.'
+                        : recordErrorMessage(err, 'Failed to load canvas'));
                 }
             });
 
         return () => { cancelled = true; };
-    }, [client, workspaceId, canvasId]);
+    }, [client, workspaceId, canvasId, cacheScope, sourceOwner?.serverIdentity, sourceOwner?.workspaceId, sourceOwner?.processId]);
 
     return (
         <div

@@ -121,7 +121,10 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         });
         destinationRoutes.splice(0);
         destinationRoutes.push({ method: 'GET', pattern: '/api/health',
-            handler: (_req, res) => sendJson(res, { serverIdentity: admissions.serverIdentity }) });
+            handler: (_req, res) => sendJson(res, {
+                serverIdentity: admissions.serverIdentity,
+                followUpModeBoundary: true,
+            }) });
         destinationRoutes.push({ method: 'GET', pattern: `/api/processes/${parentId}`,
             handler: async (_req, res) => sendJson(res, { process: await destination.getProcess(parentId, workspaceId) }) });
         // The destination has no remote registry: it cannot contact the origin.

@@ -253,7 +253,7 @@ jobs:
         exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
         include:
           - os: ubuntu-latest
-            container: node:24-bookworm
+            container: public.ecr.aws/docker/library/node:24-bookworm
     steps:
       - uses: actions/checkout@v5
         with:
@@ -457,7 +457,7 @@ jobs:
         exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
         include:
           - os: ubuntu-latest
-            container: node:24-bookworm
+            container: public.ecr.aws/docker/library/node:24-bookworm
     steps:
       - uses: actions/checkout@v5
         with:

@@ -11,6 +11,8 @@
 import type { UnifiedPanelHost } from './unifiedPanelHost';
 import { canvasEmbedTabInput, type CanvasEmbedWorkspace } from './unifiedCanvasEmbeds';
 import { openUnifiedPanelTab } from './unifiedPanelOpen';
+import type { CanvasReferenceOwner } from '@plusplusoneplusplus/coc-shared/coc';
+import { canvasReferenceRoute } from '../../../shared/reportedCanvasOwners';
 
 export const CANVAS_LINK_NO_CHAT_MESSAGE = 'Open a chat in this repo to view the canvas.';
 
@@ -18,6 +20,7 @@ export interface OpenCanvasLinkArgs {
     canvasId: string;
     /** Written as `artifact://`: open the Artifact page. */
     artifact?: boolean;
+    owner?: CanvasReferenceOwner;
     /** The clone that owns the markdown resource (a member clone, never a group id). */
     ownerWorkspaceId: string;
     host: UnifiedPanelHost | null;
@@ -26,10 +29,13 @@ export interface OpenCanvasLinkArgs {
 
 export function openCanvasLink(args: OpenCanvasLinkArgs): { ok: true } | { ok: false; reason: string } {
     const { host } = args;
+    const source = args.owner ? canvasReferenceRoute(args.owner) : undefined;
+    if (args.owner && !source) return { ok: false, reason: 'Artifact source server unavailable. Reconnect it and try again.' };
     const input = host === null ? null : canvasEmbedTabInput({
         canvasId: args.canvasId,
         ...(args.artifact ? { artifact: true } : {}),
-        ownerWorkspaceId: args.ownerWorkspaceId,
+        ownerWorkspaceId: source?.workspaceId ?? args.ownerWorkspaceId,
+        ...(source ? { ownerRoutingRef: source.selectionId === source.workspaceId ? null : source.selectionId } : {}),
         scopeWorkspaceId: host.workspaceId,
         chatId: host.chatId,
         workspaces: args.workspaces,

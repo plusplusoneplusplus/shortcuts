@@ -1058,6 +1058,7 @@ timeout: 300
                 '  dataDir: /tmp/coc',
                 '  theme: light',
                 '  serverName: MBP',
+                '  devTunnelPhonePortEnabled: false',
                 'terminal:',
                 '  enabled: true',
                 'myWork:',
@@ -1261,6 +1262,7 @@ timeout: 300
             // CONFIG_SOURCE_KEYS without a matching line in the YAML above.
             const notFromFile = CONFIG_SOURCE_KEYS.filter((key) => result.sources[key] !== 'file');
             expect(notFromFile).toEqual([]);
+            expect(result.resolved.serve.devTunnelPhonePortEnabled).toBe(false);
             expect(result.resolved.features.diffContentSearch).toBe(true);
             expect(result.resolved.features.chatPad).toBe(true);
             expect(result.resolved.canvasExtensions).toEqual({ enabled: true, singletonPerSession: false });
@@ -1711,6 +1713,7 @@ timeout: 300
                   },
                   "serve": {
                     "dataDir": "\${HOME}/.coc-test",
+                    "devTunnelPhonePortEnabled": true,
                     "host": "127.0.0.1",
                     "port": 8081,
                     "serverName": "local-dev",
@@ -1900,6 +1903,7 @@ timeout: 300
                   "sandboxes.minFreeGb": "default",
                   "sandboxes.repoLimits": "default",
                   "serve.dataDir": "file",
+                  "serve.devTunnelPhonePortEnabled": "default",
                   "serve.host": "file",
                   "serve.port": "file",
                   "serve.serverName": "file",

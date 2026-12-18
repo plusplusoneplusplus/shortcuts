@@ -1,5 +1,5 @@
 import type { DashboardVisibleWorkspace, WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { getWorkspaceSelectionId } from '../../repos/cloneIdentity';
+import { getWorkspaceSelectionId, parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { isRemoteWorkspace, type RemoteWorkspaceInfo, type RemoteWorkspaceSource } from '../../repos/remoteWorkspaceAggregation';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
 
@@ -10,6 +10,7 @@ interface VisibleRoute {
 }
 export interface DashboardTargetServer {
     serverIdentity: string;
+    serverId?: string;
     serverLabel: string;
     serverKind: string;
     baseUrl?: string;
@@ -68,12 +69,14 @@ export function publishDashboardTopology(
         if (!source.serverIdentity) continue;
         const existing = serverMap.get(source.serverIdentity);
         if (existing?.online) continue;
-        serverMap.set(source.serverIdentity, { serverIdentity: source.serverIdentity, serverLabel: source.serverLabel,
+        serverMap.set(source.serverIdentity, { serverIdentity: source.serverIdentity, serverId: source.serverId, serverLabel: source.serverLabel,
             serverKind: 'url', baseUrl: source.baseUrl, online: source.online });
     }
-    for (const { row, baseUrl } of routes) {
+    for (const { row, baseUrl, selectionId } of routes) {
         if (!row.serverIdentity || serverMap.get(row.serverIdentity)?.online) continue;
-        serverMap.set(row.serverIdentity, { serverIdentity: row.serverIdentity, serverLabel: row.serverLabel, serverKind: row.serverKind, baseUrl, online: row.online });
+        serverMap.set(row.serverIdentity, { serverIdentity: row.serverIdentity,
+            serverId: parseRemoteCloneKey(selectionId)?.serverId,
+            serverLabel: row.serverLabel, serverKind: row.serverKind, baseUrl, online: row.online });
     }
     const servers = [...serverMap.values()].sort((a, b) => a.serverIdentity.localeCompare(b.serverIdentity));
     const next = JSON.stringify([selectedRef, localWorkspaceIds, routes, servers]);

@@ -267,6 +267,7 @@ describe('Connect RPC: ProjectService and ExtensionService providers', () => {
                 await setRepoGroupPaused(tmpDir, id, null);
             }),
             restartProjectChat: vi.fn(async () => undefined),
+            resetProjectChat: vi.fn(async () => undefined),
             reapply: vi.fn(async () => undefined),
         };
         deps.pause = pause;
@@ -280,6 +281,11 @@ describe('Connect RPC: ProjectService and ExtensionService providers', () => {
         await projects.restartProjectChat({ projectId: a.id });
         expect(pause.restartProjectChat).toHaveBeenCalledWith(a.id);
         await expect(projects.restartProjectChat({ projectId: 'group-none' })).rejects.toMatchObject({ code: Code.NotFound });
+        await projects.resetProjectChat({ projectId: a.id });
+        expect(pause.resetProjectChat).toHaveBeenCalledWith(a.id);
+        await expect(projects.resetProjectChat({ projectId: 'group-none' })).rejects.toMatchObject({ code: Code.NotFound });
+        pause.resetProjectChat.mockRejectedValueOnce(new Error('must be idle'));
+        await expect(projects.resetProjectChat({ projectId: a.id })).rejects.toMatchObject({ code: Code.FailedPrecondition });
     });
 
     it('answers NotFound for unknown and deleted projects', async () => {

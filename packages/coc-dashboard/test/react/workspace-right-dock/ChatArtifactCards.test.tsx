@@ -190,6 +190,27 @@ describe('links to a chat\'s artifacts', () => {
 const planTurn = writeTurn({ artifactId: 'plan-1', title: 'Rollout plan', kind: 'markdown', revision: 1 });
 
 describe('ChatArtifactsMenu', () => {
+    it('previews an image in the header menu using the chat workspace', async () => {
+        const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+            file: { name: 'Screenshot', document: { format: 'image', mimeType: 'image/png' } },
+            content: 'aW1hZ2U=',
+        }), { headers: { 'Content-Type': 'application/json' } }));
+        try {
+            withHost(null, <ChatArtifactsMenu turns={[writeTurn(shot)]} workspaceId="ws-1" chatId="task-A" />);
+            expect(fetchMock).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByTestId('chat-artifacts-button'));
+            fireEvent.focus(screen.getByTestId('artifact-card'));
+            const image = await screen.findByAltText('Screenshot');
+            expect(image).toHaveAttribute('src', 'data:image/png;base64,aW1hZ2U=');
+            expect(screen.getByTestId('image-artifact-preview')).toContainElement(image);
+            fireEvent.click(screen.getByTestId('artifact-card'));
+            expect(screen.queryByTestId('image-artifact-preview')).toBeNull();
+            expect(screen.getByTestId('canvas-panel-mock')).toHaveAttribute('data-ws', 'ws-1');
+        } finally {
+            fetchMock.mockRestore();
+        }
+    });
+
     it('hides itself for chats without artifacts or references', () => {
         withHost(null, <ChatArtifactsMenu turns={[{ role: 'user', content: 'hi', timeline: [] }]} workspaceId="ws-1" chatId="task-A" />);
         expect(screen.queryByTestId('chat-artifacts-button')).toBeNull();

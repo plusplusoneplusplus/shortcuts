@@ -44,7 +44,7 @@ describe('provider compaction notices', () => {
         expect(describeProviderCompaction({ id: 'x', phase: 'completed', trigger: 'other' }, false)).toBe('Context compacted automatically');
         expect(describeProviderCompaction({ ...done, phase: 'started' }, true)).toBe('Compacting context in the background…');
         expect(describeProviderCompaction({ ...done, phase: 'started', execution: 'blocking' }, true)).toBe('Compacting context…');
-        expect(describeProviderCompaction({ ...done, phase: 'started' }, false)).toBe('Context compaction started in the background');
+        expect(describeProviderCompaction({ ...done, phase: 'started' }, false)).toBe('Context compaction result was not recorded');
         expect(describeProviderCompaction({ ...done, phase: 'failed', error: 'timed out' }, false)).toBe('Automatic context compaction failed: timed out');
     });
 
@@ -83,6 +83,15 @@ describe('provider compaction notices', () => {
         const notice = getByTestId('provider-compaction-notice');
         expect(notice.textContent).toContain('Compacting context in the background…');
         expect(notice.querySelector('[aria-label="Loading"]')).toBeTruthy();
+    });
+
+    it('does not describe an unfinished historical record as running', () => {
+        const { getByTestId } = render(
+            <ConversationTurnBubble turn={reply([{ type: 'compaction', timestamp: '2026-12-12T00:00:01Z', compaction: { ...done, phase: 'started' } }])} />,
+        );
+        const notice = getByTestId('provider-compaction-notice');
+        expect(notice.textContent).toContain('Context compaction result was not recorded');
+        expect(notice.querySelector('[aria-label="Loading"]')).toBeNull();
     });
 
     it('renders nothing for a reply without compactions', () => {

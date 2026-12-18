@@ -3,7 +3,7 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import type { AddressInfo } from 'net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
 import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
@@ -75,6 +75,17 @@ describe('turnToMessage', () => {
         const message = turnToMessage('p1', turn(0, 'user', 'Fix the bug'));
         expect(message.parts.map(p => p.kind.value)).toEqual(['Fix the bug']);
         expect(message.role).toBe(Role.USER);
+    });
+
+    it('never projects sensitive input as an ordinary question form', () => {
+        const message = turnToMessage('p1', turn(1, 'assistant', ''), [{
+            batchId: 'b', questionId: 'secret', question: 'Import cookies', type: 'sensitive-input',
+            sink: 'browser.cookies', sinkArgs: { domain: 'example.com' }, turnIndex: 1, index: 0, batchSize: 1,
+        }]);
+        expect(message.parts[0].kind.value).toMatchObject({
+            id: 'secret', text: 'Import cookies\n\nOpen this question in the desktop app.', options: [], allowText: false,
+        });
+        expect(message.parts[0].kind.value).not.toHaveProperty('sinkArgs');
     });
 
     it('drops the server-injected style, mode and skills blocks from a user turn', () => {
@@ -191,10 +202,12 @@ describe('Connect RPC: ChatService', () => {
     const summaryIds: string[] = [];
     const store = {
         getWorkspaces: async () => [...new Set(entries.map(e => e.workspaceId))].map(id => ({ id })),
-        getProcessSummaries: async (filter?: { workspaceId?: string; ids?: string[] }) => {
+        getProcessSummaries: async (filter?: { workspaceId?: string; ids?: string[]; archived?: boolean }) => {
             summaryScopes.push(filter?.workspaceId ?? '*');
             if (filter?.ids) {summaryIds.push(...filter.ids);}
-            const list = entries.filter(e => (!filter?.workspaceId || e.workspaceId === filter.workspaceId) && (!filter?.ids || filter.ids.includes(e.id)));
+            const list = entries.filter(e => (!filter?.workspaceId || e.workspaceId === filter.workspaceId)
+                && (!filter?.ids || filter.ids.includes(e.id))
+                && (filter?.archived === undefined || !!e.archived === filter.archived));
             return { entries: list, total: list.length };
         },
         getProcess: async (id: string) => processes.get(id),
@@ -203,7 +216,7 @@ describe('Connect RPC: ChatService', () => {
             const process = processes.get(id);
             if (!process) {return undefined;}
             const all = (turns.get(id) ?? []).filter(t => options.beforeTurnIndex === undefined || t.turnIndex < options.beforeTurnIndex);
-            const page = options.limit ? all.slice(-options.limit) : all;
+            const page = all.slice(-(options.limit ?? 30));
             return { process, page: { turns: page, oldestTurnIndex: page[0]?.turnIndex ?? null, hasMore: page.length < all.length, totalTurns: all.length, historyRevision: 1 } };
         },
         getAllProcesses: async () => [...processes.values()],
@@ -455,6 +468,37 @@ describe('Connect RPC: ChatService', () => {
         expect(sidebar.chats.map(c => c.id)).toEqual(['g1']);
         const everywhere = await chats().listChats({ allProjects: true, pinnedOnly: true, includeDone: true });
         expect(everywhere.chats.map(c => c.id).sort()).toEqual(['g1', 't-pinned']);
+    });
+
+    it.each([false, true])('reads completed pages once with the archive filter (includeArchived=%s)', async includeArchived => {
+        for (let i = 0; i < 1100; i++) {
+            addProcess({
+                id: `done-${i}`, workspaceId: PROJECT, parentProcessId: 'orch',
+                activityAt: '2026-12-01T00:00:00Z', archived: i % 5 === 0,
+                ...(i === 1 ? { pinnedAt: '2026-12-13T00:00:00Z' } : {}),
+            });
+        }
+        addProcess({ id: 'foreign', workspaceId: 'group-other', activityAt: '2026-12-01T00:00:00Z' });
+        const request = { projectId: PROJECT, includeDone: true, includeArchived, states: [ChatState.DONE], kinds: [ChatKind.THREAD], pageSize: 50 };
+        const first = await chats().listChats(request);
+        const second = await chats().listChats({ ...request, pageToken: first.nextPageToken });
+        const heads = vi.fn(() => { throw new Error('archive filtering must not enumerate heads'); });
+        (store as { listProcessHeads?: unknown }).listProcessHeads = heads;
+        const summaries = vi.spyOn(store, 'getProcessSummaries');
+        try {
+            expect(await chats().listChats(request)).toEqual(first);
+            expect(await chats().listChats({ ...request, pageToken: first.nextPageToken })).toEqual(second);
+            expect(first.chats).toHaveLength(50);
+            expect(first.chats[0].id).toBe('done-1');
+            expect(first.nextPageToken).toBe('50');
+            expect(new Set([...first.chats, ...second.chats].map(c => c.id)).size).toBe(100);
+            expect(summaries).toHaveBeenCalledTimes(2);
+            expect(summaries).toHaveBeenNthCalledWith(1, { workspaceId: PROJECT, ...(!includeArchived ? { archived: false } : {}) });
+            expect(heads).not.toHaveBeenCalled();
+        } finally {
+            summaries.mockRestore();
+            delete (store as { listProcessHeads?: unknown }).listProcessHeads;
+        }
     });
 
     it('names the checkouts a chat works in (work_repo_ids) on GetChat', async () => {
@@ -921,6 +965,27 @@ describe('Connect RPC: ChatService', () => {
             expect(turns.get('g1')).toEqual([]);
         });
 
+        it('pins, archives and edits a message older than the latest history page', async () => {
+            turns.set('g1', Array.from({ length: 100 }, (_, index) =>
+                turn(index * 2, index % 2 ? 'assistant' : 'user', `Message ${index}`)));
+            turns.get('g1')![0].images = ['data:image/png;base64,AA'];
+
+            const pinned = await chats().updateMessage({ message: { id: 't0', chatId: 'g1', pinned: true }, updateMask: { paths: ['pinned'] } });
+            expect(pinned.message).toMatchObject({ id: 't0', pinned: true });
+            const archived = await chats().updateMessage({ message: { id: 't0', chatId: 'g1', archived: true }, updateMask: { paths: ['archived'] } });
+            expect(archived.message).toMatchObject({ id: 't0', archived: true });
+            await expect(chats().updateMessage({ message: { id: 't1', chatId: 'g1', pinned: true }, updateMask: { paths: ['pinned'] } }))
+                .rejects.toMatchObject({ code: Code.NotFound });
+
+            restReplies['POST /api/processes/g1/message'] = () => {
+                turns.get('g1')!.push(turn(0, 'user', 'Edited'));
+                return { body: { turnIndex: 0 } };
+            };
+            await chats().updateMessage({ message: { id: 't0', chatId: 'g1', parts: [{ kind: { case: 'text', value: 'Edited' } }] }, updateMask: { paths: ['text'] } });
+            expect(turnCalls).toEqual([['pin', 'g1', 0, true], ['archive', 'g1', 0, true], ['rewind', 'g1', 0]]);
+            expect(rest.at(-1)?.body).toMatchObject({ content: 'Edited', images: ['data:image/png;base64,AA'] });
+        });
+
         it('passes a batch_id answer set through as given', async () => {
             await chats().answerQuestion({ chatId: 't1', batchId: 'b1', answers: [
                 { questionId: 'q1', skipped: true, reason: 'unavailable' },
@@ -940,6 +1005,31 @@ describe('Connect RPC: ChatService', () => {
             expect((await chats().forkChat({ chatId: 'g1' })).chat?.id).toBe('g1-fork');
             expect((await chats().forkChat({ chatId: 'g1', messageId: 't1' })).chat?.id).toBe('g1-fork');
             await expect(chats().forkChat({ chatId: 'g1', messageId: 't0' })).rejects.toMatchObject({ code: Code.Unimplemented });
+        });
+
+        it('finds the last visible fork point before multiple pages of display-only turns', async () => {
+            turns.set('g1', [
+                turn(0, 'user', 'Question'), turn(1, 'assistant', 'Answer'),
+                ...Array.from({ length: 70 }, (_, index) => turn(index + 2, 'assistant', 'Display only', { displayOnly: true })),
+            ]);
+            const read = vi.spyOn(store, 'getProcessHistory');
+            try {
+                expect((await chats().forkChat({ chatId: 'g1', messageId: 't1' })).chat?.id).toBe('g1-fork');
+                const sourceReads = read.mock.calls.filter(([id]) => id === 'g1');
+                expect(sourceReads.map(([, , options]) => options?.beforeTurnIndex)).toEqual([undefined, undefined, 52, 32, 12]);
+                expect(sourceReads.every(([, , options]) => options?.limit === 20 && options.light === true)).toBe(true);
+                await expect(chats().forkChat({ chatId: 'g1', messageId: 't0' })).rejects.toMatchObject({ code: Code.Unimplemented });
+                expect(updates).toEqual([['fork', 'g1']]);
+            } finally {
+                read.mockRestore();
+            }
+        });
+
+        it.each(['t0', 'invalid'])('does not fork at %s when no visible message exists', async messageId => {
+            turns.set('g1', Array.from({ length: 45 }, (_, index) =>
+                turn(index * 2, 'assistant', 'Display only', { displayOnly: true })));
+            await expect(chats().forkChat({ chatId: 'g1', messageId })).rejects.toMatchObject({ code: Code.Unimplemented });
+            expect(updates).toEqual([]);
         });
 
         it('retries a usage limit now, and says when nothing is waiting', async () => {
@@ -1105,6 +1195,45 @@ describe('Connect RPC: ChatService', () => {
         entries.splice(entries.findIndex(e => e.id === 'g2'), 1);
         await reading;
         expect(events).toEqual(['heartbeat:', 'chat:g1:Trip plan', 'chat:g2:Failing', 'synced:', 'chat:g2:Renamed', 'removedChatId:g2']);
+    });
+
+    it('replays pending questions without a saved assistant message and clears them after a native answer', async () => {
+        const process = processes.get('t1')!;
+        process.pendingAskUser = [{
+            batchId: 'native', questionId: 'pick', question: 'Choose one', type: 'select',
+            options: [{ label: 'Option A', value: 'a' }], turnIndex: 21, index: 0, batchSize: 2,
+        }, {
+            batchId: 'native', questionId: 'many', question: 'Choose several', type: 'multi-select',
+            options: [{ label: 'X', value: 'x' }, { label: 'Y', value: 'y' }], turnIndex: 21, index: 1, batchSize: 2,
+        }];
+        turns.set('t1', [turn(20, 'user', 'Ask me')]);
+        const pending: string[][] = [];
+        for await (const response of watchOne(baseUrl, { case: 'chat', value: { chatId: 't1' } })) {
+            if (response.event.case !== 'chat') {continue;}
+            pending.push(response.event.value.pendingQuestions.map(q => q.id));
+            if (pending.length === 1) {
+                // Reopen while a normal follow-up is waiting, before the assistant is persisted.
+                turns.get('t1')!.push(turn(22, 'user', 'One more detail'));
+                for await (const reopened of watchOne(baseUrl, { case: 'chat', value: { chatId: 't1' } })) {
+                    if (reopened.event.case !== 'chat') {continue;}
+                    expect(reopened.event.value.pendingQuestions.map(q => q.id)).toEqual(['pick', 'many']);
+                    break;
+                }
+                await chats().answerQuestion({ chatId: 't1', answers: [
+                    { questionId: 'pick', options: ['Option A'] }, { questionId: 'many', options: ['X', 'Y'] },
+                ] });
+                expect(turnCalls).toEqual([['answer', 't1', 'native', [
+                    { questionId: 'pick', answer: 'a' }, { questionId: 'many', answer: ['x', 'y'] },
+                ]]]);
+                process.pendingAskUser = undefined;
+            } else {
+                expect(response.event.value.pendingQuestions).toEqual([]);
+                break;
+            }
+        }
+        expect(pending).toEqual([['pick', 'many'], []]);
+        await expect(chats().answerQuestion({ chatId: 't1', questionId: 'pick', answer: 'Option A' }))
+            .rejects.toMatchObject({ code: Code.FailedPrecondition });
     });
 
     it('a chat subscription sends the chat, then new messages whole and streamed text as part updates', async () => {

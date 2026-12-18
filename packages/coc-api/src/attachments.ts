@@ -1,5 +1,6 @@
 import { clone } from '@bufbuild/protobuf';
-import { MessageSchema, type Attachment, type Message } from './gen/coc/v1/chat_pb';
+import { MessageSchema, type Message } from './gen/coc/v1/chat_pb';
+import type { Attachment } from './gen/coc/v1/common_pb';
 
 /** The id a read gives a message's `index`-th attachment. */
 export const attachmentIdOf = (index: number) => `a${index + 1}`;

@@ -67,6 +67,7 @@ import {
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-executor';
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';
 import { ChatBaseExecutor } from './chat-base-executor';
+import { executionSandbox, sandboxExecutionPath } from '../sandboxes/sandbox-execution-path';
 import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
 import { buildChatTurnContext } from './chat-turn-context-builder';
 import type { ChatTurnContext } from './chat-turn-context-builder';
@@ -270,16 +271,31 @@ export class FollowUpExecutor extends ChatBaseExecutor {
          * positional list.
          */
         options?: FollowUpTurnOptions,
+        preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo,
     ): Promise<void> {
         const logger = getLogger();
         const startTime = Date.now();
 
         logger.debug(LogCategory.AI, `[FollowUp] Starting follow-up for process ${processId}`);
 
-        const process = await this.store.getProcess(processId);
+        let process = await this.store.getProcess(processId);
         if (!process) {
             throw new Error(`Process not found: ${processId}`);
         }
+        try {
+            const sandbox = await executionSandbox(
+                process.metadata?.workspaceId as string | undefined, this.runtime.prepareChatWorkspace, preparedSandbox,
+            );
+            if (sandbox) {sandboxExecutionPath(sandbox, process.workingDirectory);}
+        } catch (error) {
+            await this.store.updateProcess(processId, {
+                status: 'failed', endTime: new Date(),
+                error: `Could not restore this chat's sandbox: ${error instanceof Error ? error.message : String(error)}`,
+            });
+            throw error;
+        }
+        process = await this.store.getProcess(processId);
+        if (!process) {throw new Error(`Process not found: ${processId}`);}
 
         // The provider and the native session id must come from the same
         // authoritative binding — reading one from `metadata.provider` and the
@@ -528,7 +544,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 onNestedToolEvent: this.buildNestedToolEventHandler(processId),
                 workingDirectory,
                 askUser: this.buildAskUserWiring(processId, {
-                    computeTurnIndex: () => process.conversationTurns?.length ?? 0,
+                    computeTurnIndex: () => runningAssistantTurnIndex,
                     isInteractive: () => turnSource === undefined || isMessagingJobOrigin(process.metadata?.messagingOrigin),
                     questionRelayRequestId: () => interactiveTurn ? options?.relayRequestId : undefined,
                 }),
@@ -552,6 +568,8 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 globalSystemPrompt: this.resolveGlobalSystemPrompt(),
                 toolGuidance: chatCtx.toolGuidance,
                 askUserAvailable: this.askUserSurvivedFiltering(filteredTools),
+                decisionToolsAvailable: filteredTools.some(tool => tool.name === 'request_decision')
+                    && filteredTools.some(tool => tool.name === 'close_decision'),
                 notePath,
             });
 
@@ -587,8 +605,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // ask carries an explicit transition note), a history rebuild, a
             // compaction, or drift in the repo's mode instructions. See
             // `shouldInjectChatModeDirective`.
-            const modeInstructions = await loadChatModeInstructions(workingDirectory, currentMode);
-            const modeDirective = shouldInjectChatModeDirective({
+            // Never reintroduce the generic Ask-mode policy on an orchestrator,
+            // including when a provider switch reconstructs the session.
+            const modeInstructions = chatCtx.orchestrator ? undefined : await loadChatModeInstructions(workingDirectory, currentMode);
+            const modeDirective = !chatCtx.orchestrator && shouldInjectChatModeDirective({
                 mode: currentMode,
                 previousMode,
                 modeInstructions,

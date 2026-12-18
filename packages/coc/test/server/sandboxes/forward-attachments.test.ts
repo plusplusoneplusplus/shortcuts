@@ -7,7 +7,10 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { attachmentTempRoots, findLocalAttachmentPaths, forwardLocalAttachments } from '../../../src/server/sandboxes/forward-attachments';
+import {
+    attachmentTempRoots, findLocalAttachmentPaths, forwardLocalAttachments,
+    prepareFirstMessageAttachments, attachmentOmissionWarning,
+} from '../../../src/server/sandboxes/forward-attachments';
 import { MAX_ATTACHMENT_SIZE } from '../../../src/server/core/attachment-utils';
 
 describe('forward-attachments', () => {
@@ -58,6 +61,7 @@ describe('forward-attachments', () => {
             { name: 'image.png', mimeType: 'image/png', size: bytes.length, dataUrl: `data:image/png;base64,${bytes.toString('base64')}` },
             { name: 'notes.md', mimeType: 'text/plain', size: 5, dataUrl: `data:text/plain;base64,${Buffer.from('# hi\n').toString('base64')}` },
         ]);
+        expect(result.omissions).toEqual({});
     });
 
     it('skips missing and oversized files and leaves their paths as written', () => {
@@ -65,6 +69,34 @@ describe('forward-attachments', () => {
         const big = path.join(upload, 'big.png');
         fs.writeFileSync(big, Buffer.alloc(MAX_ATTACHMENT_SIZE + 1));
         const content = `See ${gone} and ${big}`;
-        expect(forwardLocalAttachments(content, [gone, big])).toEqual({ content, attachments: [] });
+        const result = forwardLocalAttachments(content, [gone, big]);
+        expect(result).toEqual({ content, attachments: [], omissions: { missing: 1, 'too-large': 1 } });
+        expect(attachmentOmissionWarning(result.omissions)).toBe('Optional attachments omitted (missing: 1, too-large: 1).');
+    });
+
+    it('counts paths beyond the ten-file cap without reading them', () => {
+        const paths = Array.from({ length: 12 }, (_, i) => path.join(upload, `file-${i}.txt`));
+        for (const file of paths.slice(0, 10)) fs.writeFileSync(file, 'ok');
+        const found = findLocalAttachmentPaths(paths.join(' '), [tmp]);
+        expect(found).toHaveLength(12);
+        const result = forwardLocalAttachments(paths.join(' '), found);
+        expect(result.attachments).toHaveLength(10);
+        expect(result.omissions).toEqual({ limit: 2 });
+        expect(result.content).toContain(paths[10]);
+    });
+
+    it('merges optional files, resolved images and admitted wire attachments in the same order', () => {
+        const file = path.join(upload, 'notes.txt');
+        const missing = path.join(upload, 'private-name.txt');
+        fs.writeFileSync(file, 'notes');
+        const image = { name: 'image.png', mimeType: 'image/png', size: 1, dataUrl: 'data:image/png;base64,AA==' };
+        const wire = { ...image, name: 'supplied.png' };
+        const result = prepareFirstMessageAttachments(`Read ${file} and ${missing}`, {
+            paths: [file, missing, upload], images: [image], attachments: [wire],
+        });
+        expect(result.attachments.map(a => a.name)).toEqual(['notes.txt', 'image.png', 'supplied.png']);
+        expect(result.content).toBe(`Read notes.txt (attached to this message) and ${missing}`);
+        expect(result.omissions).toEqual({ missing: 1, 'not-file': 1 });
+        expect(attachmentOmissionWarning(result.omissions)).toBe('Optional attachments omitted (missing: 1, not-file: 1).');
     });
 });

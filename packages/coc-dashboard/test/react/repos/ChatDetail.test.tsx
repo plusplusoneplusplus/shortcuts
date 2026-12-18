@@ -4007,6 +4007,63 @@ describe('ChatDetail', () => {
     });
 });
 
+describe('ChatDetail — thread PR banner', () => {
+    function associatedPr() {
+        mockState.prItems = [{
+            key: 'pr-42', repoId: 'ws-1', number: 42, state: 'ready',
+            url: 'https://github.com/owner/repo/pull/42',
+            pr: { number: 42, title: 'Thread pull request', status: 'open', sourceBranch: 'feature', targetBranch: 'main' },
+        }];
+    }
+
+    it.each([
+        { name: 'classic', props: {} },
+        { name: 'Projects embedded', props: { hideHeader: true, hidePlanBanners: true } },
+        { name: 'popout', props: { isPopOut: true } },
+        { name: 'read-only', props: { readOnly: true } },
+    ])('shows one banner above the conversation in $name', async ({ props }) => {
+        associatedPr();
+        setupStandardFetch();
+        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" {...props} /></Wrap>);
+        await screen.findByTestId('activity-chat-conversation');
+        const banner = screen.getByRole('region', { name: 'Pull requests' });
+        const conversation = screen.getByTestId('activity-chat-conversation');
+        expect(screen.getAllByTestId('composer-pr-chips')).toHaveLength(1);
+        expect(within(banner).getByText('Thread pull request')).toBeTruthy();
+        expect(banner.compareDocumentPosition(conversation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const composer = screen.queryByTestId('chat-input-bar');
+        if (composer) expect(within(composer).queryByTestId('composer-pr-chips')).toBeNull();
+        expect(within(banner).getByRole('link', { name: 'View pull request' })).toHaveAttribute('href', 'https://github.com/owner/repo/pull/42');
+        fireEvent.click(within(banner).getByRole('button', { name: 'Dismiss pull request' }));
+        expect(screen.queryByRole('region', { name: 'Pull requests' })).toBeNull();
+    });
+
+    it('keeps PR status available without a resumable session', async () => {
+        associatedPr();
+        setupStandardFetch(makeTask(), makeProcess({ metadata: { mode: 'autopilot' } }));
+        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+        await screen.findByText('Follow-up chat is not available for this process type.');
+        expect(screen.getByRole('region', { name: 'Pull requests' })).toBeTruthy();
+        expect(screen.queryByTestId('chat-input-bar')).toBeNull();
+    });
+
+    it('has no banner or empty region without associated PRs', async () => {
+        setupStandardFetch();
+        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+        await screen.findByTestId('activity-chat-conversation');
+        expect(screen.queryByRole('region', { name: 'Pull requests' })).toBeNull();
+    });
+
+    it('shows PR status for retired Sentinel chats normalized to Ask', async () => {
+        associatedPr();
+        setupStandardFetch(makeTask(), makeProcess({ metadata: { mode: 'sentinel', sessionId: 'session' } }));
+        render(<Wrap><ChatDetail taskId="queue_banner-sentinel" workspaceId="ws-1" /></Wrap>);
+        await screen.findByText('Hi there');
+        expect(screen.getByTestId('turn-assistant')).toHaveAttribute('data-conversation-mode', 'ask');
+        expect(screen.getByRole('region', { name: 'Pull requests' })).toBeTruthy();
+    });
+});
+
 // ── Header metadata publishing (hideHeader hosts) ───────────────────────────
 //
 // Hosts that hide the built-in header (Notes Chat) render the shared "i" button

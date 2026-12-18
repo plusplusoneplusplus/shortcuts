@@ -2,13 +2,8 @@ import { useUnifiedPanelHost } from '../../repo-detail/unified-right-panel/unifi
 import { getWorkspaceIdFromSelectionId } from '../../../repos/cloneIdentity';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 /**
- * ComposerPrChip — the compact, in-composer pull-request chip (design 01·B,
- * "Quiet rail — inside the input").
- *
- * Replaces the top-of-thread {@link PrStatusCard}: once a chat opens a PR, the PR
- * "rides along" as a context chip docked inside the composer — like an attachment
- * on the conversation. A single chip renders one {@link PrStatusCardItem} (the
- * connected {@link ChatComposerPrChips} stacks one chip per associated PR).
+ * ComposerPrChip — a compact pull-request status row in the thread banner.
+ * The connected ChatComposerPrChips stacks one row per associated PR.
  *
  * Per-item UX states (driven by {@link PrStatusCardItem.state}):
  *   - loading: detail fetch in flight → skeleton row

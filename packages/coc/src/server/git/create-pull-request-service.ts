@@ -194,7 +194,7 @@ export function isAuthRefusal(err: unknown): boolean {
 
 /**
  * The `not-authorized` message: what the remote said, which account CoC used,
- * the permissions it needs, and that the agent must report it, not route around it.
+ * the permissions it needs, and that the agent must report it and preserve authorization.
  */
 export function notAuthorizedMessage(provider: PullRequestProvider, detail: string): string {
     const needs = provider === 'ado'
@@ -202,7 +202,7 @@ export function notAuthorizedMessage(provider: PullRequestProvider, detail: stri
         : 'The GitHub account connected in CoC (Settings > Accounts) needs write access to the repository; '
             + 'a fine-grained token needs Contents and Pull requests set to Read and write.';
     return `The remote refused CoC's credentials: ${detail.trim()}\n${needs} `
-        + 'Tell the user what to fix. Do not hand the pull request to another chat or open it another way.';
+        + 'Tell the user what to fix. Do not hand the pull request to another chat to bypass access controls. An authorized CLI or API method in the same repository is allowed after checking for an existing PR; do not silently switch accounts.';
 }
 
 /** `pr/<short-sha>-<slug>` from the first commit's subject. */

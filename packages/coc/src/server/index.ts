@@ -40,6 +40,7 @@ import {
     nativeNotesIndexStatus,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-core/platform';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
@@ -87,7 +88,7 @@ import { shortenHostname } from './core/hostname-utils';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
-import { readCocVersion } from './rpc/server-service';
+import { readCocVersion } from './core/build-metadata';
 import { registerRpcServices } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { RemoteChangeRelay } from './sandboxes/remote-change-relay';
@@ -97,6 +98,7 @@ import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
 import { SshConnector } from './servers/ssh-connector';
 import { RemoteServerStore } from './servers/remote-server-store';
+import { installRemoteProxy } from './servers/remote-proxy';
 import { SyncEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
@@ -269,6 +271,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const port = options.port ?? 4000;
     const host = options.host ?? '127.0.0.1';
     const dataDir = options.dataDir ?? path.join(os.homedir(), '.coc');
+    const devTunnelProfile = selectDevTunnelProfile({ profile: options.devTunnelProfile });
+    // Reject invalid capabilities before opening stores, migrating state or listening.
+    createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
@@ -987,6 +992,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let tailnet: TailnetListener | undefined;
     let pairingPort: PairingPort | undefined;
     let tunnelPhonePort: TunnelPhonePort | undefined;
+    const useDedicatedPhonePort = resolvedConfig.serve.devTunnelPhonePortEnabled !== false;
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
@@ -1008,6 +1014,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             bindAddress: host,
         },
         devices: {
+            profile: devTunnelProfile,
             getPort: () => Number(new URL(localBaseUrl).port) || port,
             getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
             scheduler: backgroundScheduler,
@@ -1016,9 +1023,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
                 close: () => pairingPort?.close() ?? Promise.resolve(),
             },
-            tunnelPhonePort: {
+            tunnelPhonePort: useDedicatedPhonePort ? {
                 ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
-            },
+            } : undefined,
         },
         canvases: canvasMutations,
         canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
@@ -1043,12 +1050,15 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Phones: tailnet peers pass auth-sdk's phone gate before any handler, also on a
     // wildcard bind; SSH one-time keys reach only the CreateDevice-only pairing port.
     const phoneGate = createPhoneGateCheck(dataDir);
+    installRemoteProxy(server, () => remoteServerRuntime.list());
     installTailnetGate(server, phoneGate);
     pairingPort = createPairingPort(server, phoneGate);
     server.on('close', () => { void pairingPort?.close(); });
     // Dev Tunnel phones reach this loopback port through a tunnel port of its own.
-    tunnelPhonePort = createTunnelPhonePort(server, phoneGate, dataDir, () => (server.address() as AddressInfo).port);
-    server.on('close', () => { void tunnelPhonePort?.close(); });
+    if (useDedicatedPhonePort) {
+        tunnelPhonePort = createTunnelPhonePort(server, phoneGate, dataDir, () => (server.address() as AddressInfo).port);
+        server.on('close', () => { void tunnelPhonePort?.close(); });
+    }
     server.once('close', stopWatchdog);
 
     // Terminal infrastructure (optional — gated by config + native PTY availability)
@@ -1110,7 +1120,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
-    if (hasTunnelPhones(dataDir)) {
+    if (tunnelPhonePort && hasTunnelPhones(dataDir)) {
         tunnelPhonePort.ensure().catch(err => process.stderr.write(`[devices] Dev Tunnel phone port: ${err instanceof Error ? err.message : String(err)}\n`));
     }
     tailnet = createTailnetListener({ main: server, dataDir, host, gate: phoneGate, getPort: () => (server.address() as AddressInfo).port, scheduler: backgroundScheduler });

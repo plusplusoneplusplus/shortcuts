@@ -6,6 +6,7 @@ import type * as http from 'http';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
+import type { DevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
 export type { Route } from './shared/router';
 
 /** Options for the `coc serve` CLI command. */
@@ -51,6 +52,8 @@ export interface ExecutionServerOptions {
     host?: string;
     /** Directory for server state / execution artefacts (default `~/.coc/`). */
     dataDir?: string;
+    /** Startup-selected data profile. Otherwise SHORTCUTS_PROFILE, then built-in CoC. */
+    devTunnelProfile?: DevTunnelProfile;
     /** Open the default browser on start. */
     openBrowser?: boolean;
     /** SPA colour theme. */

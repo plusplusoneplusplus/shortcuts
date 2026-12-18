@@ -115,14 +115,17 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
             + 'multiple members require an explicit selection. Names and paths are not selectors. In a sandbox chat, pass '
             + '`repository` as the sandbox repo\'s folder name instead (required when the sandbox has more than one writable repo). '
             + 'Use this ONLY when the user explicitly asks to create, open, or submit a '
-            + 'PR — never on your own initiative. Do not open PRs any other way (CLI or API); this tool '
+            + 'PR — never on your own initiative. Prefer this tool; it '
             + 'is what links the PR to the chat (and, in a sandbox chat, lets CoC close the sandbox once the PR merges). Two modes: pass `commits` (a SHA, a list of SHAs, or `A..B`) to '
             + 'cherry-pick those commits onto a fresh branch off origin/<base> without touching your checkout (your checkout '
             + 'is untouched; any conflict aborts the whole run and reports the conflicting SHA — do NOT try to resolve '
             + 'it); or omit `commits` to open a PR from the current branch (pushed if needed). If the branch already '
             + 'has an open PR, that PR is returned. Uses the account connected in CoC for the remote. If it fails (for '
-            + 'example `not-authorized` or `unknown-remote`), report the error to the user and stop: never hand the PR to '
-            + 'another chat or open it another way.',
+            + 'example `not-authorized` or `unknown-remote`), report the error. You may use an authorized CLI (gh pr create, az repos pr create), '
+            + 'provider API, or another available PR creation method in the same writable repository if the tool is unavailable or fails. '
+            + 'Check the remote branch and existing PRs first; never create a duplicate after an uncertain result. Preserve the requested base, '
+            + 'commits and PR options; do not bypass permissions, silently switch accounts, or retry a commit-mode conflict. '
+            + 'Report the actual PR URL and any unavailable chat binding or automation.',
         parameters: {
             type: 'object',
             properties: {

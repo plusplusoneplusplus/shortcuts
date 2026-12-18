@@ -3014,6 +3014,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             <div ref={whisperSkillBoundaryRef} className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
             <WhisperSkillDetailDialogProvider boundaryRef={whisperSkillBoundaryRef} scopeKey={`${workspaceId ?? ''}:${taskId}`}>
             <ChatCommitOpenerContext.Provider value={openCommitInPanel}>
+            {!isPending && effectiveNav.kind === 'thread' && (
+                <ChatComposerPrChips
+                    key={`${effectiveWorkspaceId ?? ''}:${taskId}`}
+                    mode={effectiveConversationMode}
+                    turns={turns}
+                    workspaceId={effectiveWorkspaceId}
+                    remoteUrl={workspaceRemoteUrl}
+                    taskId={bareTaskId}
+                    processId={processId ?? taskId}
+                />
+            )}
             <div className="relative flex-1 min-h-0 flex flex-col overflow-x-hidden min-w-0">
                 <div className="relative flex flex-col min-w-0 overflow-hidden" style={{ flex: '1 1 auto', minHeight: 0 }}>
                     {/* Inner row: ConversationArea + MiniMap, or the Agents canvas */}
@@ -3298,16 +3309,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     attachedContext={attachedContext.items}
                     onRemoveAttachedContext={attachedContext.remove}
                     onAttachSessionContext={attachedContext.addSessionContext}
-                    prComposerChips={
-                        <ChatComposerPrChips
-                            mode={effectiveConversationMode}
-                            turns={turns}
-                            workspaceId={effectiveWorkspaceId}
-                            remoteUrl={workspaceRemoteUrl}
-                            taskId={bareTaskId}
-                            processId={processId ?? taskId}
-                        />
-                    }
                     workspaceId={workspaceId}
                     currentProcessId={processId ?? taskId}
                     canRetrieveConversations={canRetrieveConversations}

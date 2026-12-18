@@ -40,6 +40,8 @@ import {
     type RalphSessionCompleteEvent,
 } from './queue-executor-bridge';
 import { normalizeChatMode } from '../tasks/task-types';
+import type { ExecutorRuntimeCapabilities } from '../executors/executor-runtime-contracts';
+import { sandboxExecutionPaths } from '../sandboxes/sandbox-execution-path';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import type { DreamRunExecutor } from '../dreams/dream-runner';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
@@ -82,6 +84,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
     /** normalized rootPath → repoId (workspace ID) */
     private readonly pathToRepoId: Map<string, string> = new Map();
     private readonly prMergeWatcher?: ImplementPlanPrMergeWatcher;
+    private workspacePreparer?: ExecutorRuntimeCapabilities['prepareChatWorkspace'];
 
     constructor(
         registry: RepoQueueRegistry,
@@ -91,7 +94,14 @@ export class MultiRepoQueueRouter extends EventEmitter {
         super();
         this.registry = registry;
         this.store = store;
-        this.defaultOptions = defaultOptions;
+        this.workspacePreparer = defaultOptions.runtime?.prepareChatWorkspace;
+        this.defaultOptions = {
+            ...defaultOptions,
+            runtime: {
+                ...defaultOptions.runtime,
+                prepareChatWorkspace: workspaceId => this.prepareChatWorkspace(workspaceId),
+            },
+        };
         const fetchStatus = defaultOptions.prMergeStatusFetcher
             ?? (defaultOptions.dataDir
                 ? createImplementPlanPrMergeStatusFetcher(defaultOptions.dataDir, store)
@@ -182,6 +192,16 @@ export class MultiRepoQueueRouter extends EventEmitter {
         }
     }
 
+    setChatWorkspacePreparer(prepare: NonNullable<ExecutorRuntimeCapabilities['prepareChatWorkspace']>): void {
+        this.workspacePreparer = prepare;
+    }
+
+    private async prepareChatWorkspace(workspaceId: string | undefined) {
+        const sandbox = await this.workspacePreparer?.(workspaceId);
+        if (sandbox) {this.registerRepoId(sandbox.workspaceId, sandbox.rootPath);}
+        return sandbox;
+    }
+
     /**
      * Get an existing bridge or create one for `rootPath`.
      * Calls registry.getQueueForRepo(rootPath) then createQueueExecutorBridge().
@@ -255,8 +275,20 @@ export class MultiRepoQueueRouter extends EventEmitter {
      */
     registerRepoId(repoId: string, rootPath: string): void {
         const resolved = path.resolve(rootPath);
+        const previous = this.repoIdToPath.get(repoId);
+        if (previous && previous !== resolved) {
+            this.registry.relocateRepo(previous, resolved);
+            const bridge = this.bridges.get(previous);
+            if (bridge) {
+                bridge.bridge.rebindWorkingDirectory?.(resolved);
+                this.bridges.delete(previous);
+                this.bridges.set(resolved, bridge);
+            }
+            this.pathToRepoId.delete(previous);
+        }
         this.repoIdToPath.set(repoId, resolved);
         this.pathToRepoId.set(resolved, repoId);
+        if (previous && previous !== resolved) {this.emit('repoPathChanged', repoId, resolved);}
     }
 
     /**
@@ -583,7 +615,19 @@ export class MultiRepoQueueRouter extends EventEmitter {
 
     async enqueueAdmitted(input: CreateTaskInput,
         validateAdmission?: (process: import('@plusplusoneplusplus/forge').AIProcess | undefined) => void): Promise<string> {
-        let rootPath = (input.payload as any)?.workingDirectory as string | undefined;
+        const processIdForWorkspace = input.processId ?? input.payload.processId;
+        const owner = typeof processIdForWorkspace === 'string'
+            ? await getProcessInfo(this.store, processIdForWorkspace) : undefined;
+        const workspaceId = owner?.metadata?.workspaceId ?? input.payload.workspaceId ?? input.repoId;
+        const sandbox = await this.prepareChatWorkspace(typeof workspaceId === 'string' ? workspaceId : undefined);
+        if (sandbox) {
+            Object.assign(input.payload, sandboxExecutionPaths(sandbox, {
+                workingDirectory: owner?.workingDirectory ?? (typeof input.payload.workingDirectory === 'string' ? input.payload.workingDirectory : undefined),
+                folderPath: typeof input.payload.folderPath === 'string' ? input.payload.folderPath : undefined,
+            }));
+            input.repoId = sandbox.workspaceId;
+        }
+        let rootPath = sandbox?.rootPath ?? (input.payload as any)?.workingDirectory as string | undefined;
 
         if (!rootPath) {
             const workspaceId = (input.payload as any)?.workspaceId as string | undefined;

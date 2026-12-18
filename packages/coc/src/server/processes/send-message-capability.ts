@@ -36,6 +36,9 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
         const previousMode = normalizeChatModeOrDefault(proc.metadata?.mode);
         // An omitted mode keeps the conversation's current mode.
         const followUpMode = await resolveFollowUpMode(store, proc.id, mode);
+        if (mode !== undefined && followUpMode !== mode) {
+            throw new Error(`Cannot change this conversation to mode '${mode}'.`);
+        }
         // Forwarded images become this turn's uploads, exactly as the composer's would.
         const uploads = attachments?.length
             ? processMessageAttachments({ attachments }, fs.mkdtempSync(path.join(os.tmpdir(), 'coc-attach-')))
@@ -59,6 +62,7 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
             // Always populated — FollowUpExecutor treats a missing mode as an
             // enqueue-site bug.
             mode: followUpMode,
+            ...(mode !== undefined ? { modeBoundary: true } : {}),
             ...(model ? { model } : {}),
             ...(effort ? { effort } : {}),
             ...(relayFrom ? { relayFrom } : {}),

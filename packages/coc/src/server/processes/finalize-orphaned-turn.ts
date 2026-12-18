@@ -18,6 +18,7 @@
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { getProcessInfo } from '@plusplusoneplusplus/forge';
 import { isChatFollowUp } from '../tasks/task-types';
 
 /**
@@ -135,12 +136,11 @@ export async function sweepOrphanedRunningProcesses(
 
     let candidates: Array<{ id: string; status: string }> = [];
     try {
-        const running = await store.getAllProcesses({ status: 'running' });
-        const cancelling = await store.getAllProcesses({ status: 'cancelling' as any });
-        candidates = [
-            ...running.map(p => ({ id: p.id, status: 'running' })),
-            ...cancelling.map(p => ({ id: p.id, status: 'cancelling' })),
-        ];
+        const processes = await store.getAllProcesses({
+            status: ['running', 'cancelling'],
+            exclude: ['conversation'],
+        });
+        candidates = processes.map(p => ({ id: p.id, status: p.status }));
     } catch {
         return { finalized: 0, revived: 0, failedIds: [] };
     }
@@ -149,7 +149,7 @@ export async function sweepOrphanedRunningProcesses(
     let revived = 0;
     const failedIds: string[] = [];
     for (const { id, status } of candidates) {
-        const proc = await store.getProcess(id);
+        const proc = await getProcessInfo(store, id);
         if (proc?.metadata?.compaction?.state === 'running') {
             const compaction = proc.metadata.compaction;
             await store.updateProcess(id, { status: ['completed', 'failed', 'cancelled'].includes(compaction.priorStatus)

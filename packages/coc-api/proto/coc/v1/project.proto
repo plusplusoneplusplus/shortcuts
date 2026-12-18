@@ -82,6 +82,8 @@ service ProjectService {
   // Stop the project chat's turn and close its warm provider process: its
   // next turn starts a new process on the same session.
   rpc RestartProjectChat(RestartProjectChatRequest) returns (RestartProjectChatResponse);
+  // ResetProjectChat clears the idle orchestrator conversation without deleting its threads.
+  rpc ResetProjectChat(ResetProjectChatRequest) returns (ResetProjectChatResponse);
   // GetProjectUsage sums a project's token usage (whole-chat totals of the
   // chats active in the period), its PRs and its files. Threads on other
   // servers are asked with chat_ids on their own server.
@@ -787,6 +789,12 @@ message RestartProjectChatRequest {
 }
 
 message RestartProjectChatResponse {}
+
+message ResetProjectChatRequest {
+  string project_id = 1;
+}
+
+message ResetProjectChatResponse {}
 
 message GetProjectUsageRequest {
   // The project; empty with chat_ids to count only those chats on this

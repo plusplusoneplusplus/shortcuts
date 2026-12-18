@@ -4,11 +4,13 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import type { AddressInfo } from 'net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { createDeviceMethods } from '../../src/server/rpc/device-service';
+import { PairingError, type Pairings } from '@plusplusoneplusplus/coc-native';
+import { COC_DEVTUNNEL_PROFILE, type DevTunnelPairingAdapter, type DevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
+import { cliTunnelAccess, createDeviceMethods } from '../../src/server/rpc/device-service';
 
 function hostKeyLine(): string {
     const jwk = crypto.generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }) as { x: string };
@@ -24,7 +26,7 @@ function phoneKey(): string {
     return `ecdsa-sha2-nistp256 ${Buffer.concat([str(Buffer.from('ecdsa-sha2-nistp256')), str(Buffer.from('nistp256')), str(q)]).toString('base64')} phone`;
 }
 
-describe('Connect RPC: ServerService devices', () => {
+describe.each([undefined, COC_DEVTUNNEL_PROFILE])('Connect RPC: ServerService devices (profile %j)', profile => {
     let tmp: string;
     let server: http.Server;
     let baseUrl: string;
@@ -41,7 +43,7 @@ describe('Connect RPC: ServerService devices', () => {
         fs.writeFileSync(path.join(hostKeys, 'ssh_host_ed25519_key.pub'), `${hostKeyLine()} root@host\n`);
         minted = 0;
         const created = createDeviceMethods({
-            dataDir: path.join(tmp, 'data'), getPort: () => 4000, getServer: () => ({ name: 'box', identity: 'id-1' }),
+            profile, dataDir: path.join(tmp, 'data'), getPort: () => 4000, getServer: () => ({ name: 'box', identity: 'id-1' }),
             authorizedKeysPath: authorizedKeys, hostKeyDir: hostKeys, pairingWindowMs: windowMs,
             mintTunnelAccess: async () => ({ url: 'https://abc-4000.usw2.devtunnels.ms', token: `tok-${++minted}`, expiresAt: new Date('2026-12-14T03:00:00Z') }),
         });
@@ -99,7 +101,7 @@ describe('Connect RPC: ServerService devices', () => {
     it('refuses a window once it has run out', async () => {
         disposeDevices();
         const short = createDeviceMethods({
-            dataDir: path.join(tmp, 'data'), getPort: () => 4000, getServer: () => ({ name: 'box', identity: 'id-1' }),
+            profile, dataDir: path.join(tmp, 'data'), getPort: () => 4000, getServer: () => ({ name: 'box', identity: 'id-1' }),
             authorizedKeysPath: authorizedKeys, hostKeyDir: path.join(tmp, 'etc-ssh'), pairingWindowMs: 50,
         });
         try {
@@ -133,5 +135,120 @@ describe('Connect RPC: ServerService devices', () => {
         const start = await devices().createPairing({ mode: PairingMode.SSH, sshHost: 'box' });
         await devices().deletePairing({ pairingId: start.pairingId });
         expect(keyLines()).toEqual([]);
+    });
+});
+
+describe('device service profile wiring', () => {
+    it('selects JSON configuration from the startup environment and rejects invalid selection before pairing', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'device-profile-file-'));
+        const previous = process.env.SHORTCUTS_PROFILE;
+        const create = vi.fn(() => ({ closeAll: vi.fn() }) as unknown as Pairings);
+        try {
+            const file = path.join(dir, 'profile.json');
+            fs.writeFileSync(file, JSON.stringify({ ...COC_DEVTUNNEL_PROFILE, id: 'configured', pairing: { capability: 'configured' } }));
+            process.env.SHORTCUTS_PROFILE = file;
+            const service = createDeviceMethods({
+                dataDir: dir, getPort: () => 4000, getServer: () => ({ name: 'box', identity: 'id' }),
+                pairingAdapters: { configured: { create, mintAccess: vi.fn() } },
+            });
+            service.dispose();
+            expect(create).toHaveBeenCalledTimes(1);
+            fs.writeFileSync(file, '{invalid');
+            expect(() => createDeviceMethods({ dataDir: dir, getPort: () => 4000, getServer: () => ({ name: 'box', identity: 'id' }) })).toThrow('Unable to load');
+            expect(create).toHaveBeenCalledTimes(1);
+        } finally {
+            if (previous === undefined) { delete process.env.SHORTCUTS_PROFILE; } else { process.env.SHORTCUTS_PROFILE = previous; }
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('uses the custom backend and mint adapter with overrides and the current server port', async () => {
+        const dataDir = path.join(os.tmpdir(), 'device-profile-data');
+        const authorizedKeysPath = path.join(dataDir, 'keys');
+        const hostKeyDir = path.join(dataDir, 'host-keys');
+        const expiresAt = new Date(Date.now() + 60_000);
+        const device = { id: 'custom-device', name: 'phone', mode: 'tunnel' as const, pairedAt: expiresAt.toISOString(), lastSeenAt: expiresAt.toISOString() };
+        const backend = {
+            open: vi.fn(() => ({ id: 'custom-window', secret: 'pair-secret', expiresAtMs: expiresAt.getTime() })),
+            peek: vi.fn(() => 'tunnel'),
+            claim: vi.fn(() => ({ device, deviceSecret: 'device-secret' })),
+            authenticate: vi.fn(() => device),
+            list: vi.fn(() => [device]),
+            remove: vi.fn(), close: vi.fn(), closeAll: vi.fn(), sweep: vi.fn(), hasOpenWindows: vi.fn(() => false),
+        };
+        const create = vi.fn(() => backend as unknown as Pairings);
+        const phonePort = { ensure: vi.fn(async () => 6000) };
+        const observed: Array<{ dataDir: string; port: number; phonePort: number | undefined }> = [];
+        const mintAccess = vi.fn<DevTunnelPairingAdapter['mintAccess']>(async ctx => {
+            observed.push({ dataDir: ctx.dataDir, port: ctx.getPort(), phonePort: await ctx.phonePort?.ensure() });
+            return { url: 'https://custom.example.com', token: `custom-${observed.length}`, expiresAt };
+        });
+        const profile: DevTunnelProfile = { ...COC_DEVTUNNEL_PROFILE, id: 'custom', pairing: { capability: 'custom' } };
+        let port = 4100;
+        const scheduler = { register: vi.fn() };
+        const service = createDeviceMethods({
+            profile, pairingAdapters: { custom: { create, mintAccess } }, dataDir, getPort: () => port, getServer: () => ({ name: 'custom-box', identity: 'server-id' }),
+            authorizedKeysPath, hostKeyDir, pairingWindowMs: 42_000, tunnelPhonePort: phonePort, scheduler,
+        });
+        try {
+            expect(create).toHaveBeenCalledExactlyOnceWith({ dataDir, authorizedKeysPath, hostKeyDir, windowMs: 42_000 });
+            port = 4200;
+            const started = await service.methods.createPairing({ mode: PairingMode.DEV_TUNNEL } as never, {} as never);
+            expect(decodePairingQr(started.qrText)).toMatchObject({
+                serverName: 'custom-box', serverIdentity: 'server-id', pairingSecret: 'pair-secret',
+                connection: { case: 'tunnel', value: { url: 'https://custom.example.com', token: 'custom-1' } },
+            });
+            expect(backend.open).toHaveBeenCalledWith('tunnel', 4200);
+            port = 4300;
+            const registered = await service.methods.createDevice({ pairingSecret: 'pair-secret', name: 'phone' } as never, {} as never);
+            expect(registered).toMatchObject({ device: { id: 'custom-device' }, deviceSecret: 'device-secret', tunnelToken: 'custom-2' });
+            expect(backend.claim).toHaveBeenCalledWith('pair-secret', 'phone', undefined, 4300);
+            port = 4400;
+            expect(await service.methods.renewTunnelAccess({ deviceId: device.id, deviceSecret: 'device-secret' } as never, {} as never))
+                .toMatchObject({ token: 'custom-3', url: 'https://custom.example.com' });
+            expect(backend.authenticate).toHaveBeenCalledWith(device.id, 'device-secret', 'tunnel');
+            expect(observed).toEqual([4200, 4300, 4400].map(port => ({ dataDir, port, phonePort: 6000 })));
+            expect(mintAccess.mock.calls[0][0].phonePort).toBe(phonePort);
+            expect(mintAccess.mock.calls[0][0].env).toBe(process.env);
+            expect((await service.methods.listDevices({} as never, {} as never)).devices).toMatchObject([{ id: device.id }]);
+            await service.methods.deleteDevice({ id: device.id } as never, {} as never);
+            expect(backend.remove).toHaveBeenCalledWith(device.id);
+            await service.methods.deletePairing({ pairingId: 'custom-window' } as never, {} as never);
+            expect(backend.close).toHaveBeenCalledWith('custom-window');
+            expect(create).toHaveBeenCalledTimes(1);
+            expect(scheduler.register).toHaveBeenCalledWith(expect.objectContaining({ id: 'devices:pairing-sweep', when: { every: 60_000 } }));
+        } finally {
+            service.dispose();
+        }
+        expect(backend.closeAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps cliTunnelAccess native errors mapped to Connect errors for a custom profile', async () => {
+        const failure = new PairingError('Unavailable', 'custom mint unavailable');
+        const mintAccess = vi.fn<DevTunnelPairingAdapter['mintAccess']>(async () => { throw failure; });
+        const profile: DevTunnelProfile = { ...COC_DEVTUNNEL_PROFILE, pairing: { capability: 'custom' } };
+        const mint = cliTunnelAccess(path.join(os.tmpdir(), 'device-profile-data'), () => 4500, undefined, profile, { custom: { create: vi.fn(), mintAccess } });
+        await expect(mint()).rejects.toMatchObject({ code: Code.Unavailable, rawMessage: failure.message });
+        expect(mintAccess).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the explicit mint override ahead of the profile adapter', async () => {
+        const create = vi.fn(() => ({ closeAll: vi.fn() }) as unknown as Pairings);
+        const mintAccess = vi.fn();
+        const mintTunnelAccess = vi.fn(async () => { throw new PairingError('FailedPrecondition', 'override failure'); });
+        const service = createDeviceMethods({
+            profile: { ...COC_DEVTUNNEL_PROFILE, pairing: { capability: 'custom' } },
+            pairingAdapters: { custom: { create, mintAccess } },
+            dataDir: path.join(os.tmpdir(), 'device-profile-data'), getPort: () => 4000,
+            getServer: () => ({ name: 'box', identity: 'id' }), mintTunnelAccess,
+        });
+        try {
+            await expect(service.methods.createPairing({ mode: PairingMode.DEV_TUNNEL } as never, {} as never))
+                .rejects.toMatchObject({ code: Code.FailedPrecondition, rawMessage: 'override failure' });
+            expect(mintTunnelAccess).toHaveBeenCalledTimes(1);
+            expect(mintAccess).not.toHaveBeenCalled();
+        } finally {
+            service.dispose();
+        }
     });
 });

@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/common.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -449,6 +450,7 @@ enum SandboxThreadReportState {
   SANDBOX_THREAD_REPORT_STATE_REPORTED = 2;
   SANDBOX_THREAD_REPORT_STATE_FAILED = 3;
   SANDBOX_THREAD_REPORT_STATE_STOPPED = 4;
+  SANDBOX_THREAD_REPORT_STATE_SUPPRESSED = 5;
 }
 
 // A project thread running in a sandbox, here or on a remote server.
@@ -573,6 +575,7 @@ message CreateSandboxThreadRequest {
   string reasoning_effort = 6;
   string effort_tier = 7;
   string title = 8;
+  repeated Attachment attachments = 9;
 }
 
 message CreateSandboxThreadResponse {

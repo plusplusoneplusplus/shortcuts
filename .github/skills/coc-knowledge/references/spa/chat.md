@@ -146,6 +146,11 @@ row under the same deadline, cancel on scope change, and show the same alert + t
 
 ### ChatListPane
 
+ChatService project lists that include done chats and do not restrict pins read
+summaries once with the requested archive scope. Open-only and pinned lists use
+slim process heads to select summary IDs. State/kind filtering, pin order and
+pagination apply to the resulting chat projection.
+
 Grouped expansion state is local to the mounted view; Ralph sessions and plan-file/history groups start collapsed on mount and on workspace switch.
 
 Chat row titles resolve `customTitle`, AI `title`, `lastMessagePreview`, then prompt fallback.

@@ -1,11 +1,12 @@
 import { clone, create } from '@bufbuild/protobuf';
+import { AttachmentSchema, type Attachment } from '../gen/coc/v1/common_pb';
 import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
 import { findAttachment, withAttachmentRefs } from '../attachments';
 import { timestampDate, timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
-    type Attachment, type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
+    AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
+    type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
@@ -409,6 +410,17 @@ export function createMockServices(options: MockServiceOptions = {}) {
         ...createMockEnvironments(defaultMockEnvironments()),
         getProject: (req) => ({ project: store.project(req.id) }),
         restartProjectChat: (req) => { store.project(req.projectId); return {}; },
+        resetProjectChat: (req) => {
+            const project = store.project(req.projectId);
+            if (!project.projectChatId) {throw new ConnectError('the project chat has not started yet', Code.FailedPrecondition);}
+            const chat = store.chat(project.projectChatId);
+            if (chat.state === ChatState.WORKING || project.pausedAt) {throw new ConnectError('the orchestrator must be idle and the project resumed', Code.FailedPrecondition);}
+            const removed = store.data.messages.filter(m => m.chatId === chat.id);
+            store.data.messages = store.data.messages.filter(m => m.chatId !== chat.id);
+            for (const message of removed) store.emit({ removedMessage: message });
+            store.touch(chat, { preview: '' });
+            return {};
+        },
         getProjectUsage: (req) => { if (req.projectId) {store.project(req.projectId);} return { models: [], threads: [], uncountedServers: [] }; },
         createProject: (req) => {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}

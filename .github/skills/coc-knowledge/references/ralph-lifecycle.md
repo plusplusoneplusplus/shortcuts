@@ -62,6 +62,8 @@ and `/resume` for in-flight Ralph task scans, `additionalIterations` validation/
 resume hard caps, and best-effort recovery of `workingDirectory`/`folderPath` from the latest
 iteration process. Final-check gap-fix loops use the same additional-iteration resolver so
 per-repo `maxRalphIterations` fallback stays consistent.
+Sandbox-backed tasks also pass the shared execution-time workspace preparation gate;
+saved iteration paths are rebound before dispatch (see [server execution](server-architecture.md#dispatch-and-shared-turn-flow)).
 
 ### Shared AI controls
 
@@ -168,8 +170,8 @@ unverified-upper-bound caution when only the baseline exists; else a startedAt/c
 time window cross-checked against `progress.md`. `deriveSubmitCommitRange`
 (`enqueue-submit.ts`) derives `endSha` from the last completed iteration's `headSha` and
 `excludeShas` from the union of `submits[*].commitShas`. Whole-session scope including
-gap-fix loops; call the
-`create_pull_request` tool with a nonempty explicit SHA array, oldest first; PR title/body from
+gap-fix loops; prefer the
+`create_pull_request` tool with a nonempty explicit SHA array, oldest first; authorized CLI/API fallback uses the same selected commits in an isolated worktree after checking for existing PRs; PR title/body from
 the goal plus a journal summary, auto-merge on, not draft; never resolve cherry-pick
 conflicts (the tool aborts); end with a `RALPH_SUBMIT_RESULT` JSON block
 `{ status: 'submitted'|'failed', prUrl?, prNumber?, commitShas?, error? }`.

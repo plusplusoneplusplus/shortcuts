@@ -120,6 +120,39 @@ export class CanvasRecordRepository {
     }
 
     /**
+     * {@link listDescriptors} without blocking the event loop: for hot list
+     * paths (sandbox thread rows) where a busy disk made the sync reads
+     * freeze the whole server for seconds.
+     */
+    async listDescriptorsAsync(workspaceId: string, filter?: { processId?: string }): Promise<CanvasDescriptor[]> {
+        const root = this.layout.workspaceRoot(workspaceId);
+        let entries: string[];
+        try {
+            entries = await fs.promises.readdir(root);
+        } catch (error) {
+            if (!isAbsentError(error)) {
+                reportCanvasCorruption({ workspaceId, role: 'listing', error });
+            }
+            return [];
+        }
+        const descriptors = await Promise.all(entries.filter(isValidCanvasId).map(async entry => {
+            try {
+                const raw = await fs.promises.readFile(this.layout.descriptorPath(workspaceId, entry), 'utf-8');
+                const descriptor = JSON.parse(raw) as CanvasDescriptor;
+                if (!CANVAS_TYPES.includes(descriptor.type)) throw new Error('Unsupported canvas descriptor type');
+                return descriptor;
+            } catch (error) {
+                reportCanvasCorruption({ workspaceId, canvasId: entry, role: 'descriptor', file: DESCRIPTOR_FILE, error });
+                return null;
+            }
+        }));
+        return descriptors
+            .filter((descriptor): descriptor is CanvasDescriptor => descriptor !== null
+                && (!filter?.processId || descriptor.processId === filter.processId))
+            .sort(compareNewestFirst);
+    }
+
+    /**
      * Prepare a revision without publishing it. The caller commits — that is
      * callers coordinate a revision through one staging phase and one rename phase.
      */

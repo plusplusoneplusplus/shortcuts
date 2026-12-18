@@ -105,6 +105,7 @@ describe('mode directive disclosure on the first turn', () => {
     });
 
     it.each([
+        ['project orchestrator', { context: { orchestrator: true } }],
         ['note chat', { context: { noteChat: { notePath: 'Notes/a.md' } } }],
         ['task generation', { context: { taskGeneration: { workspaceId: 'ws-mode' } } }],
         ['multi-file resolve comments', { context: { resolveDiffCommentsMulti: true } }],

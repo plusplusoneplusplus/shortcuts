@@ -452,14 +452,46 @@ async function fillPullRequestDiffStats(
 }
 
 // ============================================================================
-// PR detail cache (in-memory, 10-min TTL)
+// PR detail cache (in-memory; 45 s for open/draft, 10 min for merged/closed)
 // ============================================================================
 
 const PR_DETAIL_TTL_MS = 10 * 60 * 1000;
+/**
+ * Lifetime of what is still moving on an open or draft pull request. It stays
+ * under the dashboard row's 60 s timer: an entry stored just after the timer
+ * fired must be expired by the next one.
+ */
+const PR_OPEN_TTL_MS = 45 * 1000;
+/** Finished checks with a failure: a rerun starts without a new commit. */
+const PR_FAILED_CHECKS_TTL_MS = 3 * 60 * 1000;
+
+/** Detail of an open or draft PR is re-read every poll; a settled one keeps its long lifetime. */
+function prDetailLifetime(pr: { status?: string } | undefined): { ttlMs: number; serveStale?: boolean } {
+    return prSettled(pr) ? { ttlMs: PR_DETAIL_TTL_MS } : { ttlMs: PR_OPEN_TTL_MS, serveStale: false };
+}
+
+/**
+ * How long checks of an open or draft PR stay current: a minute-ish while any
+ * is unfinished (or none are listed), 3 minutes with a failure, else as long as
+ * the head commit stays the same.
+ */
+function openChecksLifetime(checks: ReadonlyArray<{ status?: string }>): { ttlMs: number; serveStale?: boolean } {
+    if (checks.length === 0 || checks.some(c => c.status === 'pending' || c.status === 'running' || c.status === 'unknown')) {
+        return { ttlMs: PR_OPEN_TTL_MS, serveStale: false };
+    }
+    return { ttlMs: checks.some(c => c.status === 'failure') ? PR_FAILED_CHECKS_TTL_MS : PR_CHECKS_TTL_MS };
+}
+
+/** Merged and closed pull requests rarely change; any other state is still moving. */
+function prSettled(pr: { status?: string } | undefined): boolean {
+    return pr?.status === 'merged' || pr?.status === 'closed';
+}
 
 interface PrDetailCacheEntry {
     data: any;
     expiresAt: number;
+    ttlMs?: number;
+    serveStale?: false;
 }
 
 const prDetailCache = new Map<string, PrDetailCacheEntry>();
@@ -480,6 +512,7 @@ async function getCachedPullRequestDetail(
         key: makePrDetailCacheKey(cacheScopeId, prId),
         label: 'pr-detail-cache',
         ttlMs: PR_DETAIL_TTL_MS,
+        lifetime: prDetailLifetime,
         force,
         load: () => getPullRequest(repoId, prId),
     });
@@ -825,9 +858,12 @@ async function resolvePullRequestDetailForFullContext(
         signal.throwIfAborted();
         const pr = await getPullRequest(repoId, prId);
         signal.throwIfAborted();
+        const life = prDetailLifetime(pr);
         prDetailCache.set(makePrDetailCacheKey(cacheScopeId, prId), {
             data: pr,
-            expiresAt: Date.now() + PR_DETAIL_TTL_MS,
+            expiresAt: Date.now() + life.ttlMs,
+            ...(life.ttlMs !== PR_DETAIL_TTL_MS ? { ttlMs: life.ttlMs } : {}),
+            ...(life.serveStale === false ? { serveStale: false as const } : {}),
         });
         return pr;
     } catch (err) {
@@ -854,7 +890,7 @@ export interface PullRequestActions {
     setAutoMerge(repoId: string, prId: string, enabled: boolean, mergeMethod?: string): Promise<void>;
     /** One page of the repo's pull requests, newest created first, from a 60-minute cache. */
     list(repoId: string, options?: PullRequestListOptions): Promise<{ pullRequests: any[]; total: number; fetchedAt: number }>;
-    /** One pull request with its detail fields, from a 10-minute cache. */
+    /** One pull request with its detail fields, from a cache (45 seconds while open or draft, 10 minutes once merged or closed). */
     get(repoId: string, prId: string, force?: boolean): Promise<ProviderPullRequest>;
     /** The whole pull request's unified diff. */
     diff(repoId: string, prId: string, signal?: AbortSignal): Promise<string>;
@@ -1088,11 +1124,23 @@ export function createPullRequestActions(
             prChecksCache.delete(cacheKey);
             console.debug(`[pr-checks-cache] bypass key=${cacheKey}`);
         }
+        // The pull request decides the lifetime and which head commit the
+        // checks belong to; it is read through its own cache, so this adds no
+        // provider call when the row has just read it.
+        const detail = await getCachedPullRequestDetail(
+            options.cacheScopeId,
+            options.repoId,
+            options.prId,
+            async (repoId, prId) => (await serviceForRepo(options.repo)).getPullRequest(repoId, prId),
+        ).catch(() => undefined);
+        const settled = prSettled(detail);
         return await readThroughPrCache({
             cache: prChecksCache,
             key: cacheKey,
             label: 'pr-checks-cache',
             ttlMs: PR_CHECKS_TTL_MS,
+            lifetime: result => (settled ? { ttlMs: PR_CHECKS_TTL_MS } : openChecksLifetime((result as { checks: Array<{ status?: string }> }).checks)),
+            ...(!settled && detail?.headSha ? { tag: detail.headSha } : {}),
             force: options.force,
             load: async () => {
                 const prSvc = await serviceForRepo(options.repo);

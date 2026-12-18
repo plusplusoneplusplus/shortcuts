@@ -18,6 +18,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { MarkdownView } from '../../../shared/MarkdownView';
+import { ImageGallery } from '../../../ui/ImageGallery';
 import { chatMarkdownToHtml } from './markdownHtml';
 import { useRelayThreadHost } from './relayThreadContext';
 import {
@@ -86,7 +87,7 @@ function TargetName({ target, pr }: { target: RelayTarget; pr?: boolean }) {
     const host = useRelayThreadHost();
     if (target.orchestrator) return <span>orchestrator</span>;
     const text = relayTargetText(target, target.title ? undefined : host?.titleFor(target));
-    const openable = !pr && (!!target.href || (!!host && !!target.chatId));
+    const openable = !pr && (!!target.href || (!!host && !!(target.chatId || target.threadId)));
     const open = (event: { preventDefault(): void; stopPropagation(): void }) => {
         event.preventDefault();
         event.stopPropagation();
@@ -167,9 +168,10 @@ function RelayBody({ item, wsId }: { item: RelayItem; wsId?: string }) {
     );
 }
 
-/** A lone thread result is the payload the user waits for, so it opens by default; everything else starts folded. */
+/** Results and received images open by default so the payload is visible. */
 function opensByDefault(items: RelayItem[]): boolean {
-    return items.length === 1 && items[0].kind === 'result' && !!items[0].content;
+    return items.length === 1 && ((items[0].kind === 'result' && !!items[0].content)
+        || (items[0].kind === 'from' && !!items[0].images?.length));
 }
 
 export function RelayRow({ items, wsId, defaultOpen, hideSummary }: {
@@ -263,6 +265,7 @@ function RelayItems({ items, lone, wsId }: { items: RelayItem[]; lone: boolean; 
                         </div>
                     )}
                     {item.content && <RelayBody item={item} wsId={wsId} />}
+                    {!!item.images?.length && <ImageGallery images={item.images} />}
                     {item.target.href && item.kind !== 'autofix' && (
                         <a href={item.target.href} className="mt-1 inline-block text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
                             data-testid="relay-view-link">

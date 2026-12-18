@@ -720,6 +720,9 @@ export interface ProcessStore {
         fromTurnIndex: number,
     ): Promise<{ removed: ConversationTurn[]; allTurns: ConversationTurn[] } | undefined>;
 
+    /** Reset one idle conversation in place, retaining its identity and child links. */
+    resetConversation?(processId: string): Promise<boolean>;
+
     /**
      * Full-text search across conversation turns using FTS5 MATCH with BM25 ranking.
      * Optional — only SQLite-backed stores support this.

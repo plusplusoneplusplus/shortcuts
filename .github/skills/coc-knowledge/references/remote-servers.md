@@ -93,6 +93,13 @@ connection by tunnel ID.
 
 ## Runtime state
 
+### Sandbox thread previews
+
+`SandboxService` lists retained sandbox chats with owner-scoped, light history
+pages for finished-run previews. It reads the newest four turns, paging backward
+only across display-only or historical tails until it finds the latest response
+or request boundary. Preview-cache misses do not hydrate entire transcripts.
+
 ### Server identity
 
 Server composition provisions a UUID in `<dataDir>/server-identity.json` through

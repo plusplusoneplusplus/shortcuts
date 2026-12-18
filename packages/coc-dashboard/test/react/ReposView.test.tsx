@@ -1009,19 +1009,21 @@ describe('ReposContext — async git-info', () => {
         expect(phase1Body).not.toContain('/git-info');
     });
 
-    it('fetches git-info via batch endpoint in phase 2', () => {
+    it('publishes each repo independently in phase 2', () => {
         const phase2Idx = source.indexOf('Phase 2');
         expect(phase2Idx).toBeGreaterThan(-1);
         // Window wide enough that the git-info batch `trigger` argument doesn't
         // push the batch call out of range.
         const phase2Body = source.substring(phase2Idx, phase2Idx + 3000);
-        expect(phase2Body).toContain('getWorkspaceGitInfoBatch');
+        expect(phase2Body).toContain('listRepoGit');
+        expect(phase2Body).toContain('onResult:');
     });
 
     it('uses AbortController for batch git-info requests', () => {
         expect(source).toContain('gitInfoAbortRef');
         expect(source).toContain('new AbortController()');
-        expect(source).toContain('getWorkspaceGitInfoBatch(wsIds, abortController.signal, trigger)');
+        expect(source).toContain('signal: abortController.signal');
+        expect(source).toContain('aggregateRemoteWorkspaces({ includeGit: false })');
     });
 
     it('refreshes git info on git change signals', () => {

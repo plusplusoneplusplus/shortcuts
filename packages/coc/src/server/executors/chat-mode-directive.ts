@@ -471,10 +471,11 @@ export function buildFollowUpChatModeDisplayBlock(input: {
     previousMode?: ChatMode;
     process: {
         conversationTurns?: ConversationTurn[];
-        metadata?: { compaction?: ProcessCompactionState };
+        metadata?: { compaction?: ProcessCompactionState; orchestrator?: unknown };
         sdkSessionId?: string;
     } | undefined;
 }): string | undefined {
+    if (input.process?.metadata?.orchestrator === true) return undefined;
     if (!shouldInjectChatModeDirective({
         mode: input.mode,
         previousMode: input.previousMode,
@@ -511,6 +512,7 @@ export function resolveFirstTurnDirectiveMode(
     if (!payload) return undefined;
     if (task?.type !== TaskDefs.chat.kind) return undefined;
     if (!isChatPayload(payload)) return undefined;
+    if (payload.context?.orchestrator === true && normalizeChatMode(payload.mode) === 'ask') return undefined;
 
     if (hasTaskGenerationContext(payload)) return undefined;
     if (

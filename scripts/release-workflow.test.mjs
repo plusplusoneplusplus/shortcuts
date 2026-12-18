@@ -34,6 +34,12 @@ test("release workflow accepts stable and prerelease version tags", () => {
     assert.match(workflow, /'v\[0-9\]\+\.\[0-9\]\+\.\[0-9\]\+-\*'/);
 });
 
+test("every desktop build stamps the packaged release tag into server metadata", () => {
+    for (const name of ["build-mac", "build-win", "build-linux"]) {
+        assert.match(jobBlock(name), /env:\n\s+COC_RELEASE_TAG: \$\{\{ github\.event\.inputs\.tag \|\| github\.ref_name \}\}/);
+    }
+});
+
 test("release workflow publishes prereleases and keeps stable releases draft", () => {
     assert.match(workflow, /IS_PRERELEASE=true[\s\S]*PRERELEASE_FLAG="--prerelease"[\s\S]*DRAFT_FLAGS=\(\)/);
     assert.match(workflow, /IS_PRERELEASE=false[\s\S]*PRERELEASE_FLAG=""[\s\S]*DRAFT_FLAGS=\(--draft\)/);
@@ -46,14 +52,13 @@ test("release workflow heredoc content stays inside the YAML run block", () => {
     assert.doesNotMatch(workflow, /^EOF$/m);
 });
 
-test("release workflow builds the native addon on the five supported targets", () => {
+test("release workflow builds the native addon on the four supported targets", () => {
     const job = jobBlock("build-native");
     const targets = [
         ["ubuntu-latest", "linux-x64-gnu"],
         ["ubuntu-24.04-arm", "linux-arm64-gnu"],
         ["macos-latest", "darwin-arm64"],
         ["windows-latest", "win32-x64-msvc"],
-        ["windows-11-arm", "win32-arm64-msvc"],
     ];
 
     for (const [runner, triple] of targets) {
@@ -64,6 +69,7 @@ test("release workflow builds the native addon on the five supported targets", (
         );
     }
     assert.doesNotMatch(job, /macos-15-intel|darwin-x64/, "Intel Mac is no longer a release target");
+    assert.doesNotMatch(job, /windows-11-arm|win32-arm64-msvc/, "Windows ARM is no longer a release target");
 });
 
 // Tag runs can only restore caches from their own ref or the default branch.
@@ -72,10 +78,10 @@ test("a nightly main run warms the release Rust cache and publishes nothing", ()
     assert.match(workflow, /\n  schedule:\n\s+- cron: '[^']+'/);
     assert.match(jobBlock("build-native"), /uses: Swatinem\/rust-cache@v2[\s\S]*key: \$\{\{ matrix\.triple \}\}/);
     assert.doesNotMatch(jobBlock("build-native"), /^    if:/m);
-    for (const name of ["build-mac", "build-win", "build-docker"]) {
+    for (const name of ["build-mac", "build-win", "build-linux", "build-docker"]) {
         assert.match(jobBlock(name), /^    if: github\.event_name != 'schedule'$/m, `${name} must not run on the schedule`);
     }
-    assert.match(jobBlock("create-release"), /^    needs: \[build-mac, build-win\]$/m);
+    assert.match(jobBlock("create-release"), /^    needs: \[build-mac, build-win, build-linux\]$/m);
 });
 
 // The auth and messaging SDKs and the skiff browser helper are tested in their
@@ -106,6 +112,7 @@ test("release workflow ships the symbols language server with the addon", () => 
     for (const [name, triple] of [
         ["build-mac", "darwin-arm64"],
         ["build-win", "win32-x64-msvc"],
+        ["build-linux", "linux-x64-gnu"],
         ["build-docker", "linux-x64-gnu"],
     ]) {
         const suffix = triple.startsWith("win32") ? "\\.exe" : "";
@@ -122,11 +129,13 @@ test("desktop builds download only the native addon for their architecture", () 
     assert.doesNotMatch(jobBlock("build-mac"), /pattern: coc-native-darwin-\*/);
     assert.match(jobBlock("build-win"), /name: coc-native-win32-x64-msvc/);
     assert.doesNotMatch(jobBlock("build-win"), /pattern: coc-native-win32-\*/);
+    assert.match(jobBlock("build-linux"), /name: coc-native-linux-x64-gnu/);
+    assert.doesNotMatch(jobBlock("build-linux"), /pattern: coc-native-linux-\*/);
 });
 
 test("release artifacts cannot bypass the required native addon", () => {
     assert.doesNotMatch(workflow, /allow_native_fallback/);
-    for (const name of ["build-mac", "build-win", "build-docker"]) {
+    for (const name of ["build-mac", "build-win", "build-linux", "build-docker"]) {
         const job = jobBlock(name);
         assert.match(job, /^    needs: \[dependency-security, build-native\]$/m);
         assert.doesNotMatch(job, /needs\.build-native\.result|if: >-/);
@@ -146,15 +155,48 @@ test("release image smoke requires both native indexes", () => {
 // raw N-API binaries the build jobs feed to electron-builder (already packed
 // inside each installer).
 test("release attaches only the CoC installers and their checksums", () => {
-    assert.match(workflow, /pattern: coc-\{mac,win\}/);
-    assert.match(workflow, /find artifacts -type f \\\( -name '\*\.dmg' -o -name '\*\.exe' \\\)/);
+    assert.match(workflow, /pattern: coc-\{mac,win,linux\}/);
+    assert.match(workflow, /find artifacts -type f \\\( -name '\*\.dmg' -o -name '\*\.exe' -o -name '\*-x64\.AppImage' \\\)/);
     assert.match(workflow, /! -name '\*\.node'/);
     assert.doesNotMatch(workflow, /CoCContainer/);
 });
 
+test("Linux desktop packaging builds an x64 AppImage with its matching native and agent runtimes", () => {
+    const desktop = JSON.parse(readFileSync(new URL("../packages/coc-desktop/package.json", import.meta.url), "utf8"));
+    assert.equal(desktop.scripts["dist:linux"], "electron-builder --linux AppImage --x64 -c.npmRebuild=false");
+    assert.deepEqual(desktop.build.linux.target, [{ target: "AppImage", arch: ["x64"] }]);
+    assert.equal(desktop.build.linux.artifactName, "CoC-${version}-x64.${ext}");
+    assert.equal(desktop.build.linux.executableName, "coc");
+    const job = jobBlock("build-linux");
+    assert.match(job, /runs-on: ubuntu-latest/);
+    assert.match(job, /ref: \$\{\{ github\.event\.inputs\.tag \|\| github\.ref \}\}/);
+    assert.match(job, /TAG: \$\{\{ github\.event\.inputs\.tag \|\| github\.ref_name \}\}/);
+    assert.match(job, /VERSION="\$\{TAG#v\}"/);
+    assert.match(job, /j\.version=process\.env\.VERSION/);
+    assert.match(job, /run: npm run build/);
+    assert.match(job, /prebuilt\/linux-x64-gnu\/coc-native\.linux-x64-gnu\.node/);
+    assert.match(job, /prebuilt\/linux-x64-gnu\/coc-native-sdks\.linux-x64-gnu\.node/);
+    assert.match(job, /run: npm run dist:linux\n\s+working-directory: packages\/coc-desktop/);
+    assert.match(job, /name: coc-linux\n\s+path: packages\/coc-desktop\/release\/\*-x64\.AppImage\n\s+if-no-files-found: error/);
+    assert.ok(job.indexOf("Stage native addon binaries") < job.indexOf("run: npm run dist:linux"));
+
+    // Platform filters must not remove the Linux agent from its own installer.
+    for (const [platform, runtime] of [["linux", "linux-x64"], ["mac", "darwin-arm64"], ["win", "win32-x64"]]) {
+        const files = [...desktop.build.files, ...desktop.build[platform].files];
+        const agent = `node_modules/@github/copilot/${runtime}/copilot`;
+        assert.equal(files.some(pattern => pattern.startsWith("!") && path.matchesGlob(agent, pattern.slice(1))), false,
+            `${platform} must retain its Copilot runtime`);
+        for (const other of ["linux-x64", "darwin-arm64", "win32-x64"].filter(value => value !== runtime)) {
+            const foreign = `node_modules/@github/copilot/${other}/copilot`;
+            assert.ok(files.some(pattern => pattern.startsWith("!") && path.matchesGlob(foreign, pattern.slice(1))),
+                `${platform} must exclude the ${other} Copilot runtime`);
+        }
+    }
+});
+
 // Execute the actual release shell with fixture artifacts and a local gh stub.
 // This job runs on Ubuntu, so its GNU shell/tooling checks are Linux-only.
-function runRelease(t, artifacts, failHash = false) {
+function runRelease(t, artifacts, failHash = false, tag = "v3.5.2") {
     const dir = mkdtempSync(path.join(tmpdir(), "coc-release-"));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     mkdirSync(path.join(dir, "artifacts"));
@@ -177,7 +219,7 @@ function runRelease(t, artifacts, failHash = false) {
         cwd: dir,
         encoding: "utf8",
         env: { ...process.env, PATH: `${path.join(dir, "bin")}:${process.env.PATH}`,
-            TAG: "v3.5.2", OWNER: "fixture", TMPDIR: dir, RELEASE_ARGS: path.join(dir, "args") },
+            TAG: tag, OWNER: "fixture", TMPDIR: dir, RELEASE_ARGS: path.join(dir, "args") },
     });
     return { dir, result };
 }
@@ -186,9 +228,11 @@ test("release uploads matching SHA-256 sidecars for every installer and excludes
     skip: process.platform !== "linux",
 }, t => {
     // electron-builder names the Windows installer with spaces; GitHub would upload it with dots.
-    const installers = { "CoC-3.5.2-arm64.dmg": "mac installer", "CoC.Setup.3.5.2.exe": "windows installer" };
+    const installers = { "CoC-3.5.2-arm64.dmg": "mac installer", "CoC.Setup.3.5.2.exe": "windows installer",
+        "CoC-3.5.2-x64.AppImage": "linux app" };
     const { dir, result } = runRelease(t, {
         "CoC-3.5.2-arm64.dmg": "mac installer", "CoC Setup 3.5.2.exe": "windows installer",
+        "CoC-3.5.2-x64.AppImage": "linux app", "CoC-3.5.2-arm64.AppImage": "unsupported",
         "coc.node": "native", "latest.yml": "metadata", "CoC Setup 3.5.2.exe.sha256": "stale",
     });
     assert.equal(result.status, 0, result.stderr);
@@ -201,6 +245,22 @@ test("release uploads matching SHA-256 sidecars for every installer and excludes
     }
     assert.ok(args.includes("--draft"));
     assert.equal(existsSync(path.join(dir, "artifacts", "coc.node.sha256")), false);
+    assert.equal(existsSync(path.join(dir, "artifacts", "CoC-3.5.2-arm64.AppImage.sha256")), false);
+});
+
+test("Linux prerelease assets keep their version and published prerelease semantics", {
+    skip: process.platform !== "linux",
+}, t => {
+    const name = "CoC-3.5.2-rc.1-x64.AppImage";
+    const { dir, result } = runRelease(t, { [name]: "linux prerelease" }, false, "v3.5.2-rc.1");
+    assert.equal(result.status, 0, result.stderr);
+    const args = readFileSync(path.join(dir, "args"), "utf8").split("\0").filter(Boolean);
+    assert.ok(args.includes("--prerelease"));
+    assert.equal(args.includes("--draft"), false);
+    assert.deepEqual(args.filter(arg => arg.startsWith("artifacts/")),
+        [`artifacts/${name}`, `artifacts/${name}.sha256`]);
+    const notes = readFileSync(args[args.indexOf("--notes-file") + 1], "utf8");
+    assert.match(notes, /CoC-3\.5\.2-rc\.1-x64\.AppImage/);
 });
 
 test("release refuses to publish without eligible installers", { skip: process.platform !== "linux" }, t => {

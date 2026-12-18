@@ -207,6 +207,21 @@ export class CanvasStore {
         ].sort(compareNewestFirst);
     }
 
+    /**
+     * Artifact descriptors without blocking the event loop. Unlike
+     * {@link listArtifacts} it does not run the legacy-layout repairs, which
+     * the regular canvas listings still do.
+     */
+    async listArtifactsAsync(workspaceId: string, filter?: { processId?: string }): Promise<CanvasDescriptor[]> {
+        const [runtime, artifacts] = await Promise.all([
+            this.runtime.records.listDescriptorsAsync(workspaceId, filter),
+            this.artifacts.records.listDescriptorsAsync(workspaceId, filter),
+        ]);
+        return [...runtime, ...artifacts]
+            .filter(descriptor => isArtifactCanvasType(descriptor.type))
+            .sort(compareNewestFirst);
+    }
+
     /** List artifact descriptors only (static types), newest first. */
     listArtifacts(workspaceId: string, filter?: { processId?: string }): CanvasDescriptor[] {
         return this.listCanvases(workspaceId, filter).filter(descriptor => isArtifactCanvasType(descriptor.type));

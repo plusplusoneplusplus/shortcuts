@@ -8,6 +8,7 @@ import {
 import { SandboxError, type SandboxService as SandboxHost } from '../sandboxes/sandbox-service';
 import type { RemoteProjectChats } from '../sandboxes/remote-project-chats';
 import { serverMachineName } from '../sandboxes/machine-name';
+import { attachmentsPayload } from './chat-service';
 
 /**
  * The sandbox host and the project-thread links, once the server made them
@@ -143,6 +144,7 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
         createSandboxThread: req => run(async () => {
             const body: StartRemoteProjectChatRequest = {
                 content: req.content,
+                ...(req.attachments.length > 0 ? { attachments: attachmentsPayload(req.attachments) } : {}),
                 ...(req.mode === 'ask' || req.mode === 'autopilot' ? { mode: req.mode } : {}),
                 ...(req.provider ? { provider: req.provider } : {}), ...(req.model ? { model: req.model } : {}),
                 ...(req.reasoningEffort ? { reasoningEffort: req.reasoningEffort } : {}),

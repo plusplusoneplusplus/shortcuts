@@ -29,7 +29,7 @@
 import { createHash } from 'node:crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import {
-    buildDashboardChatReference, isThreadResultReceipt, readUsageLimitRetryState, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX,
+    buildCanvasReference, buildDashboardChatReference, isThreadResultReceipt, readUsageLimitRetryState, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX,
     THREAD_RESULT_RECEIPT_PREFIX, THREAD_RESULTS_INSTRUCTIONS, usageLimitWaitAt, type ThreadResultBatch, type ThreadResultReport,
 } from '@plusplusoneplusplus/coc-shared/coc';
 import {
@@ -67,10 +67,24 @@ export function buildThreadResult(report: ThreadRunReport): ThreadResultReport {
     const { link } = report;
     const chatLink = threadLink(report);
     const prs = link.pullRequests ?? [];
+    const recordLinks: string[] = [];
+    const summary = report.summary.slice(0, MAX_SUMMARY).replace(
+        /\b(canvas|artifact):\/\/([a-z0-9][a-z0-9-]{0,127})(?=$|[\s<>"'`*\[\](),.!;:])/gi,
+        (marker, scheme: string, canvasId: string) => {
+            if (!report.serverIdentity || !link.processId) return marker;
+            const href = buildCanvasReference({
+                canvasId, artifact: scheme.toLowerCase() === 'artifact',
+                owner: { serverIdentity: report.serverIdentity, workspaceId: link.workspaceId, processId: link.processId },
+            });
+            recordLinks.push(href);
+            return href;
+        },
+    );
     return {
         title: link.title,
+        initial: report.initial ?? true,
         outcome: report.outcome,
-        summary: report.summary.slice(0, MAX_SUMMARY),
+        summary,
         ...(report.reason ? { reason: report.reason.slice(0, 2_000) } : {}),
         thread: {
             ...(report.serverIdentity ? { serverIdentity: report.serverIdentity } : {}),
@@ -81,7 +95,7 @@ export function buildThreadResult(report: ThreadRunReport): ThreadResultReport {
         },
         ...(link.branch ? { branch: link.branch } : {}),
         ...(prs.length ? { pullRequests: prs.map(pr => ({ name: pr.name, url: pr.url, ...(pr.state ? { state: pr.state } : {}) })) } : {}),
-        links: [...(chatLink ? [chatLink] : []), ...prs.map(pr => pr.url)].slice(0, 20),
+        links: [...(chatLink ? [chatLink] : []), ...prs.map(pr => pr.url), ...new Set(recordLinks)].slice(0, 20),
     };
 }
 

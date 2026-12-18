@@ -638,9 +638,13 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 // completed response is eligible for the post-response hook.
                 // Header only: reconcileRalphGoal reads the turns itself, and only for Ralph grilling chats.
                 const followUpProcess = await getProcessInfo(this.store, followUpPayload.processId!);
+                // Snapshot before hooks/draining can advance this chat to another request.
+                const followUpFailure = followUpProcess?.status === 'failed' || followUpProcess?.status === 'cancelled'
+                    ? new Error(followUpProcess.error ?? `Follow-up request ${followUpProcess.status}`)
+                    : undefined;
                 if (followUpProcess && this.dataDir) await reconcileRalphGoal(followUpProcess, { dataDir: this.dataDir, store: this.store });
                 const responded = !!opts.onResponseCompleted && !opts.cancelledTasks.has(task.id)
-                    && (await getProcessInfo(this.store, followUpPayload.processId!))?.status === 'completed';
+                    && followUpProcess?.status === 'completed';
                 if (responded) await opts.onResponseCompleted!(followUpPayload.processId!);
                 // Drain pending messages after the response boundary
                 if (opts.onDrainPendingMessages) {
@@ -650,6 +654,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         logger.warn(LogCategory.AI, `[QueueExecutor] Failed to drain pending messages for ${followUpPayload.processId} — messages may be stranded: ${err instanceof Error ? err.message : String(err)}`);
                     }
                 }
+                if (followUpFailure) throw followUpFailure;
                 // A Ralph final-check format-repair turn runs as a follow-up on
                 // the checker's own conversation so its findings stay in context.
                 // Ralph routing normally fires only on the new-process path, so

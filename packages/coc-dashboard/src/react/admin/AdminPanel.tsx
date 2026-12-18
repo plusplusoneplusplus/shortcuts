@@ -66,6 +66,7 @@ const GUARDED_FEATURE_TABS: { tab: FeatureSettingTab; label: string }[] = [
     { tab: 'teamsMessages', label: 'Messages setting' },
     { tab: 'teams', label: 'Teams features' },
     { tab: 'browser', label: 'Browser features' },
+    { tab: 'server', label: 'Phone connection settings' },
     { tab: 'sandboxes', label: 'Sandbox settings' },
     { tab: 'voice', label: 'Voice settings' },
 ];
@@ -84,6 +85,7 @@ import { ServerRuntimePanel } from './ServerRuntimePanel';
 import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { getServerConfig, getUserPreferences } from '../api/settings';
+import { useRunningVersion } from '../hooks/useRunningVersion';
 
 // Re-exported so existing consumers (e.g. AdminPanel.nav.test) keep importing
 // the navigation constants from the admin shell. Pure policy now lives in
@@ -294,11 +296,11 @@ export function AdminPanel() {
     const dreamsTarget: AdminSaveShortcutTarget = { dirty: dreams.dreamsDirty, saving: dreams.dreamsSaving, onSave: dreams.handleSaveDreams };
     const saveShortcutTargets: AdminSaveShortcutTarget[] | null = searching
         // Search results span every section, so Ctrl/Cmd+S saves them all.
-        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teamsMessages'), featureTarget('teams'), dreamsTarget, { dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
+        ? [...Object.values(settingsSaveTargets).flat(), featureTarget('browser'), featureTarget('server'), featureTarget('sandboxes'), featureTarget('voice'), featureTarget('teamsMessages'), featureTarget('teams'), dreamsTarget, { dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
         : activeTab === 'settings' && !isToolEmbedded && settingsSubTab !== 'advanced'
             ? settingsSaveTargets[settingsSubTab]
             : activeTab === 'server' && !isToolEmbedded
-                ? [{ dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }]
+                ? [{ dirty: serverRuntime.serverNameDirty, saving: serverRuntime.serverNameSaving, onSave: serverRuntime.handleSaveServerName }, featureTarget('server')]
                 // Teams connection settings save through their own actions and
                 // desktop browser preferences save immediately; Ctrl/Cmd+S only
                 // saves those pages' registry feature toggles.
@@ -326,7 +328,7 @@ export function AdminPanel() {
     const isDesktop = isDesktopShell();
 
     // Version info
-    const [versionInfo, setVersionInfo] = useState<{ version: string; commit: string } | null>(null);
+    const { versionInfo, versionError, desktopVersion, desktopVersionError } = useRunningVersion(adminServer.client, state.wsStatus);
 
     // Relaunch welcome
     const [relaunchingWelcome, setRelaunchingWelcome] = useState(false);
@@ -386,9 +388,6 @@ export function AdminPanel() {
         loadStats();
         loadConfig();
         loadPreferences();
-        createRpcClient(ServerService, rpcTargetOf(adminServer.client)).getServer({})
-            .then(({ server }) => { if (server?.version) setVersionInfo({ version: server.version, commit: server.commit }); })
-            .catch(() => { });
     }, [adminServer, loadStats, loadConfig, loadPreferences]);
 
     // Hydrate the server display-name field whenever the config (re)loads.
@@ -465,6 +464,9 @@ export function AdminPanel() {
             config={config}
             resolved={resolved}
             versionInfo={versionInfo}
+            versionError={versionError}
+            desktopVersion={desktopVersion}
+            desktopVersionError={desktopVersionError}
             isDesktop={isDesktop}
             sources={sources}
             isDefaultValue={isDefaultValue}
@@ -478,6 +480,8 @@ export function AdminPanel() {
             handleRestart={serverRuntime.handleRestart}
         />
     );
+
+    const renderPhoneConnectionSettings = () => renderTabFeatures('server', 'Phone connection', '');
 
     const renderSandboxSettings = () => renderTabFeatures(
         'sandboxes',
@@ -782,7 +786,7 @@ export function AdminPanel() {
                             <div className="ar-brand-logo" aria-hidden="true" />
                             <div className="ar-brand-text">
                                 <span className="ar-brand-name">CoC Admin</span>
-                                <span className="ar-brand-sub">{adminServer.isRemote ? `${adminServer.label}${versionInfo?.version ? ` · v${versionInfo.version}` : ''}` : versionInfo?.version ? `v${versionInfo.version}` : 'Local server'}</span>
+                                <span className="ar-brand-sub" title={versionError ?? undefined}>{adminServer.isRemote ? `${adminServer.label}${versionInfo?.version ? ` · Server v${versionInfo.version}` : ''}` : versionInfo?.version ? `Server v${versionInfo.version}` : versionError ? 'Server version unavailable' : 'Local server'}</span>
                             </div>
                         </div>
                     </div>
@@ -909,6 +913,7 @@ export function AdminPanel() {
                                     ))}
                                     <AdminSearchSection label={getAdminTabLabel('server')} data-testid="admin-settings-search-section-server">
                                         {renderServerRuntime()}
+                                        {renderPhoneConnectionSettings()}
                                     </AdminSearchSection>
                                     <AdminSearchSection label={getAdminTabLabel('browser')} data-testid="admin-settings-search-section-browser">
                                         <DesktopBrowserPreferences />
@@ -1049,6 +1054,7 @@ export function AdminPanel() {
                             )}
                             {/* Desktop installation setting: renders only with the desktop bridge. */}
                             {activeTab === 'server' && <DesktopExecutablePaths />}
+                            {activeTab === 'server' && !configLoading && !configError && renderPhoneConnectionSettings()}
                             {activeTab === 'server' && <PhonePairingCard />}
 
                             {/* ── Prompts tab ── */}

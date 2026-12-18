@@ -38,8 +38,10 @@ export async function readRepoGitSummaries(
     let cacheHits = 0;
     let gitProcessCount = 0;
     let gitDurationMs = 0;
-    for (let i = 0; i < ids.length; i += CONCURRENCY) {
-        await Promise.all(ids.slice(i, i + CONCURRENCY).map(async id => {
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ids.length) }, async () => {
+        while (next < ids.length) {
+            const id = ids[next++];
             try {
                 const read = await cache.getOrFetchWithOutcome(id, options.refresh === true);
                 out.set(id, toRepoGit(read.data));
@@ -51,8 +53,8 @@ export async function readRepoGitSummaries(
             } catch {
                 out.set(id, create(RepoGitSchema, { error: true }));
             }
-        }));
-    }
+        }
+    }));
     if (ids.length > 1 && (liveFetches > 0 || (outcomes['error-retry'] ?? 0) > 0 || Math.random() < 0.1)) {
         getServerLogger().debug({
             requestedWorkspaces: ids.length,

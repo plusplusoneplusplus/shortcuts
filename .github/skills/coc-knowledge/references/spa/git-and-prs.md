@@ -1,9 +1,20 @@
 # Dashboard SPA — Git & Pull Requests
 
 Git tab controllers, branch range, cherry-pick, worktree execution controls,
-composer PR chips, and the Pull Requests tab.
+thread PR banners, and the Pull Requests tab.
 
 ## Git tab
+
+### Repository status scheduling
+
+The repo grid loads local and remote topology without waiting for Git. It reads
+each owner's status through `listRepoGit` with `onResult`, publishing each repo
+as it finishes with at most four RPCs per owner/read. The all-results batch API
+remains available to callers that need a complete snapshot. Background summary
+reads use the server's priority limiter; batch RPCs use rolling workers rather
+than fixed groups. Native summary and working-tree scans use four bounded Tokio
+blocking tasks, leaving libuv workers free for other commands and filesystem
+work. Mutation guards, invalidation reruns and strict refresh errors still apply.
 
 ### Branch switching
 
@@ -670,16 +681,19 @@ owner/workspace-name logic as commit list rows, so a member or remote clone keep
 concrete `sourceRoutingRef` and an unresolved remote owner leaves rows click-only.
 Click still selects and closes the menu; a drag does neither.
 
-## Composer PR chips
+## Thread PR banner
 
-`features/chat/conversation/ChatComposerPrChips.tsx` owns composer PR presentation
-through `FollowUpInputArea`'s `prComposerChips` slot. Both `ChatDetail` layouts pass
-the actual conversation's normalized live/persisted mode, independent of pinned
-Sentinel origin context. Sentinel mode suppresses presentation and sets
-`usePrChatStatusItems.pollingEnabled=false`; detection, bindings and loaded state
-remain active. Other modes present associated PRs created by the chat or shipping
-its authored commits. Server automation and PR surfaces outside the composer retain
-their own lifecycles.
+`features/chat/conversation/ChatComposerPrChips.tsx` renders once above the
+conversation in `ChatDetail`, below the shell's thread header and links. Classic,
+Projects embedded and popout views share the banner; it also remains available
+without a composer. The named Pull requests region self-hides without associated
+PRs. Its height is bounded so an expanded fold leaves room for the conversation.
+`FollowUpInputArea` owns only the composer.
+
+`ChatDetail` passes the actual conversation's normalized live/persisted mode,
+independent of pinned origin context. Retired Sentinel chats normalize to Ask.
+Associated PRs include those created by the chat and those shipping its authored
+commits. Server automation and other PR surfaces retain their own lifecycles.
 
 ### Detection and binding
 
@@ -770,7 +784,7 @@ an optional id. `ChatDetail` resolves it once through
 `resolveChatWorkspaceId(prop, processDetails, task)` (`react/utils/resolveChatWorkspaceId.ts`),
 falling back to the process's own `metadata.workspaceId`, and feeds that
 `effectiveWorkspaceId` to the workspace-list lookups (root path, name, `remoteUrl`) and to
-both `ChatComposerPrChips` mounts. Without it a pop-out has no canonical origin at all and
+the `ChatComposerPrChips` banner. Without it a pop-out has no canonical origin at all and
 every origin-scoped piece of chat chrome renders nothing, with zero requests to show for
 it. Other `getCocClientForWorkspace(workspaceId)` call sites in `ChatDetail` deliberately
 keep using the prop — they route requests to a specific CoC server.
@@ -837,7 +851,7 @@ return on reload.
 
 ### Folding
 
-Settled PRs fold so the stack cannot outgrow the textarea. The pure
+Settled PRs fold to keep the thread banner compact. The pure
 `conversation/composerPrChipFold.ts` owns the split:
 `partitionComposerPrChips(items, { activeCap = 3 })` sorts newest-first
 (`sortNewestFirst`) and returns `{ head, folded }`:
@@ -861,7 +875,7 @@ fold.
 
 ### PR auto-fix
 
-`usePrAutoFixTrigger` connects composer controls to the
+`usePrAutoFixTrigger` connects banner controls to the
 PR-bound owner conversation. New opt-ins explicitly select `ci-and-conflicts`;
 missing/`ci` scope stays CI-only and has a deliberate in-place upgrade. The compact
 popover exposes persisted repair status/blockers and refreshes monitor state with

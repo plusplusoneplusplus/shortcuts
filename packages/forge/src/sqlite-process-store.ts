@@ -1764,6 +1764,39 @@ export class SqliteProcessStore implements ProcessStore {
         return result;
     }
 
+    /** Clear the canonical transcript and native-session binding in one transaction. */
+    async resetConversation(processId: string): Promise<boolean> {
+        const reset = this.db.transaction(() => {
+            const row = this.native.getProcessRow(processId) as ProcessRow | undefined;
+            if (!row) return false;
+            const metadata = jsonParse<MetadataEnvelope>(row.metadata) ?? {};
+            const autoCompact = metadata.autoCompact as { enabled?: boolean; thresholdTokens?: number } | undefined;
+            for (const key of ['compaction', 'autoCompact', 'rewind', 'rewindHistory', 'stoppedChatResume',
+                '__pendingMessages', '__pendingAskUser', '__pendingAskUserAnswer', '__decisions']) {
+                delete metadata[key];
+            }
+            if (typeof autoCompact?.enabled === 'boolean' && typeof autoCompact.thresholdTokens === 'number') {
+                metadata.autoCompact = { enabled: autoCompact.enabled, thresholdTokens: autoCompact.thresholdTokens };
+            }
+            // Preserve the selected provider even for a conversation that has switched providers.
+            const binding = jsonParse<ActiveProviderSession>(row.active_provider_session);
+            if (binding) metadata.provider = binding.provider;
+            this.native.truncateTurns(processId, 0);
+            this.native.updateProcess(processId, {
+                metadata: JSON.stringify(metadata), sdk_session_id: null, active_provider_session: null,
+                prompt_preview: '', full_prompt: '', result: null, error: null, title: null,
+                result_file_path: null, raw_stdout_file_path: null, structured_result: null,
+                token_limit: null, current_tokens: null, system_tokens: null,
+                tool_definitions_tokens: null, conversation_tokens: null, cumulative_token_usage: null,
+                status: 'completed', stale: 0,
+            });
+            this.native.setLastActivity(processId, null, null);
+            return true;
+        })();
+        if (reset) this.emitProcessUpdated(processId);
+        return reset;
+    }
+
     // ========================================================================
     // Workspace CRUD
     // ========================================================================

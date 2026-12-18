@@ -3,8 +3,9 @@
  *
  * Folds workspaces from SSH/devtunnel-connected remote CoC servers into the
  * local repo data flow. For each ONLINE remote server we fetch its
- * `/api/workspaces` + git-info batch DIRECTLY at the server's `effectiveUrl`
- * (the already-forwarded `http://127.0.0.1:{localPort}`), tag every workspace
+ * `/api/workspaces` + git-info batch at the server's `effectiveUrl`
+ * (the already-forwarded `http://127.0.0.1:{localPort}`, reached through the page
+ * server's relay for off-machine viewers), tag every workspace
  * with `{ baseUrl, serverId, serverLabel }` plus a remote marker, and merge the
  * result with the local list. Offline / unreachable servers contribute their
  * LAST-KNOWN list from a persisted cache, each entry flagged `offline`.
@@ -23,7 +24,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { fetchRemoteServers } from '../utils/serverRegistry';
 import { CocClient } from '../api/coc-client';
-import { type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import { dashboardRemoteBaseUrl, type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../api/cocClient';
 import { registerCloneBaseUrls } from './cloneRegistry';
 import { NETWORK_ERROR_TEXT } from '../features/remote-shell/networkError';
@@ -380,18 +381,19 @@ interface SourceResult { source?: RemoteWorkspaceSource; warning?: string; failu
 async function loadOnlineSource(
     server: RemoteServer & { effectiveUrl: string },
     cache: ReturnType<typeof loadRemoteWorkspaceCache>,
+    includeGit: boolean,
 ): Promise<SourceResult> {
     const serverLabel = server.label || server.id;
     const baseUrl = server.effectiveUrl;
     try {
-        const remoteClient = new CocClient({ baseUrl, fetch, timeoutMs: 15_000 });
+        const remoteClient = new CocClient({ baseUrl: dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin), fetch, timeoutMs: 15_000 });
         const rawWorkspaces = await listWorkspaceRows(remoteClient);
         markRemoteAnswered(server.id);
         // Repo-group virtual workspaces are kept aside: they get no git-info,
         // no queue row, but they DO get tagged + cached
         // so the picker can list and route them. (AC-02)
         const { repos: visible, groups: groupRows } = splitRemoteWorkspaces(rawWorkspaces);
-        const gitInfo: RemoteGitInfoMap = visible.length > 0
+        const gitInfo: RemoteGitInfoMap = includeGit && visible.length > 0
             ? (await listRepoGit(remoteClient, visible.map(ws => ws.id), { trigger: 'remote-topology-load' }))
             : {};
 
@@ -444,7 +446,7 @@ async function loadOnlineSource(
 
 /** One small request to a server that did not answer; true once it does. Used to decide when to reload everything. */
 export function probeRemoteServer(baseUrl: string): Promise<boolean> {
-    return probeHealth(`${baseUrl.replace(/\/+$/, '')}/api/health`);
+    return probeHealth(`${dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin)}/api/health`);
 }
 
 /**
@@ -453,7 +455,7 @@ export function probeRemoteServer(baseUrl: string): Promise<boolean> {
  * Online servers are fetched live (and cached); offline/unreachable servers
  * yield their last-known cached entries flagged `offline`.
  */
-export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorkspaces> {
+export async function aggregateRemoteWorkspaces(options: { includeGit?: boolean } = {}): Promise<AggregatedRemoteWorkspaces> {
     let servers: RemoteServer[];
     try {
         servers = await fetchRemoteServers();
@@ -469,7 +471,7 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
 
     const results = await Promise.all(servers.map(async (server): Promise<SourceResult> => {
         if (isServerOnline(server)) {
-            return loadOnlineSource(server, cache);
+            return loadOnlineSource(server, cache, options.includeGit !== false);
         }
         const offline = offlineSourceFromCache(server, cache);
         return offline ? { source: offline } : {};

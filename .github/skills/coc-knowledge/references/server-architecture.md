@@ -82,7 +82,11 @@ Connection-scoped timers (WebSocket/SSE heartbeats, terminals) stay local.
 Consumer tests inject batches.
 See the [native watch contract](../../../../packages/coc-native/AGENTS.md#filesystem-watch-batching).
 Startup migrations reconcile workspace registration,
-process history and workspace IDs. Model metadata warm-up runs before listening;
+process history and workspace IDs. Orphan recovery lists running/cancelling headers
+without conversations and rechecks metadata through `getProcessInfo`; only finalization
+reads the affected transcript. `node packages/coc/scripts/bench-startup-recovery.mjs`
+measures this path against disposable multi-workspace chats after a CoC build.
+Model metadata warm-up runs before listening;
 a failed catalog warm-up is logged without blocking the listener.
 Startup installs configured `skills.defaultSkills` into the global skills directory;
 `DEFAULT_BUNDLED_SKILLS` in `src/config.ts` includes `propose-diff` for read-only
@@ -102,6 +106,8 @@ A timing delay is not a readiness boundary.
 dashboard view. Pauses, task delays and implement-plan chain gates remain repo-scoped;
 one repo's gate does not block another repo. Gate and queue-control changes persist
 through queue events. `queue/queue-executor-bridge.ts` wires references before starting its executor.
+Forge's queue executor clears task and drain deadlines when the corresponding operation settles,
+so completed work does not retain referenced timeout handles.
 `skill-config-resolver.ts` supplies host-filesystem skill directories to the native
 provider runtime and selected-skill file references. WSL repository roots use
 host-readable UNC paths on Windows; global/configured skill paths retain their
@@ -113,6 +119,19 @@ host namespace, independently of the repository's execution context.
 
 `executors/executor-registry.ts` dispatches task types to chat, shell and
 specialized executors. `process-lifecycle-runner.ts` owns lifecycle and pending-message draining.
+Sandbox admission and each queued dispatch await the late-bound `prepareChatWorkspace`.
+The bridge passes the prepared sandbox through internal executor arguments for that
+dispatch only; it is never stored in task payloads or reused by later turns.
+Direct executor entries prepare themselves. Leaf executors still validate path
+containment before tools or SDK creation. `SandboxService` restores the owned checkout,
+validates all candidate process paths before publishing rebinding, and updates saved
+directories.
+
+The router moves the existing queue, executor and persisted root together, retaining pending work and
+pause state. Sandbox paths must resolve inside that checkout; missing records,
+repositories or retained branches block SDK dispatch. Copilot receives the resolved
+directory explicitly on create and resume.
+
 Delegated review admission also invokes `MultiRepoQueueRouter.recoverPendingMessages` on the
 recorded parent workspace. The owning bridge serializes recovery with follow-up admission,
 reconciles terminal head receipts and admits one live head task. Completed/failed parents can
@@ -281,6 +300,14 @@ files) and sandbox threads (`imageIds` on `projectThreads.start`, resolved again
 the first message goes out). Remote sandbox threads also still forward the
 `<tmpdir>/coc-attach-*/<file>` paths their first message names
 (`sandboxes/forward-attachments.ts`).
+
+`prepareFirstMessageAttachments` assembles immediate and delayed sandbox first
+messages from authorized optional file paths, resolved chat images and admitted
+wire attachments. Required image ids fail before admission and are re-resolved
+for delayed sends. Optional files keep best-effort delivery and the ten-file
+read cap. Omitted-file counts persist as `attachmentWarning` on the origin's
+thread link and appear in start-tool notes and parent run reports, without
+filenames, paths or filesystem error text.
 
 ### Runtime capability wiring
 
@@ -896,6 +923,14 @@ per failed run, using the existing durable notice receipt; the link's report key
 reposting after a restart. Notices use a full GMT date/time, not the host's local clock.
 They never start a parent turn or consume the real result after the retry, and the waiting
 thread still counts as running for batching. Connected hosts use the same listing/report path.
+Remote result reads verify the same terminal run after reading its messages; a missing assistant
+response stays retryable and differs from an empty final answer. Forge's `finalReplyText` takes
+the latest request's final text or successful top-level `task_complete` result/summary; later
+substantive tools and steering clear both candidates. A later completed result with no
+final text, new pull request or setup failure is durably marked `suppressed` without waking the
+parent. Initial results, failures, waits and pull-request deltas remain reportable. For delivered
+follow-ups, the parent uses its normal model turn to decide whether new information merits a
+visible reply.
 
 The executor's per-turn `sendToConversationRuntimeFor` resolves the origin through
 `AskUserQuestionRelayHub.locateOrigin`; the tool calls `track`. The ledger lives at
