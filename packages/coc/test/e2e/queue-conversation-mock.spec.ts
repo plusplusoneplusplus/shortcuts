@@ -4,7 +4,7 @@
  * 2. Tool call rendering (single card, nested explore sub-tasks)
  * 3. Streaming content (indicator visibility, progressive content)
  * 4. Complete multi-turn conversation (follow-up flow)
- * 5. ask_user interactive flow (widget appears, answer unblocks task)
+ * 5. ask_user interactive flow (widget appears, the answer wakes the chat)
  */
 
 import * as fs from 'fs';
@@ -575,7 +575,7 @@ test.describe('Mock AI: Complete Multi-Turn Conversation', () => {
 // code. The task stays "running" until the user submits an answer.
 
 test.describe('Mock AI: ask_user Interactive Flow', () => {
-    test('ask_user: widget appears, answer unblocks task, final reply contains answer', async ({
+    test('ask_user: widget appears, the answer wakes the chat, final reply contains answer', async ({
         serverUrl,
         mockAI,
         page,
@@ -585,27 +585,23 @@ test.describe('Mock AI: ask_user Interactive Flow', () => {
             const QUESTION_TEXT = 'What is your preferred language?';
             const USER_ANSWER = 'TypeScript';
 
-            mockAI.mockSendMessage.mockImplementation(async (opts: { tools?: Tool<unknown>[] }) => {
+            mockAI.mockSendMessage.mockImplementation(async (opts: { prompt?: string; tools?: Tool<unknown>[] }) => {
+                // The answer arrives as a new turn of the same chat.
+                if (opts.prompt?.includes('<coc-ask-user-resume>')) {
+                    const answer = opts.prompt.includes(USER_ANSWER) ? USER_ANSWER : '(no answer)';
+                    return { success: true, response: `You answered: ${answer}`, sessionId: 'sess-ask' };
+                }
                 const askUserTool = opts.tools?.find(t => t.name === 'ask_user');
-
                 if (!askUserTool?.handler) {
                     // ask_user not available — should not happen for mode='ask'
                     return { success: false, error: 'ask_user tool not found', sessionId: 'sess-ask' };
                 }
-
-                // This emits the SSE ask_user event and awaits the UI response.
-                const responses = await askUserTool.handler(
+                // Posts the card and returns at once; the turn then ends.
+                const posted = await askUserTool.handler(
                     { questions: [{ question: QUESTION_TEXT, type: 'text' }] },
                     { sessionId: 'sess-ask', toolCallId: 'tc-ask-1', toolName: 'ask_user', arguments: {} },
-                ) as Array<{ answer: unknown; skipped: boolean }>;
-
-                const answer = responses[0]?.answer ?? '(no answer)';
-
-                return {
-                    success: true,
-                    response: `You answered: ${answer}`,
-                    sessionId: 'sess-ask',
-                };
+                ) as { status?: string };
+                return { success: true, response: `Asked (${posted?.status}).`, sessionId: 'sess-ask' };
             });
 
             const task = await seedQueueTask(serverUrl, {
@@ -634,6 +630,15 @@ test.describe('Mock AI: ask_user Interactive Flow', () => {
             const completed = await waitForTaskStatus(serverUrl, taskId, ['completed', 'failed'], 15_000);
             expect(completed.status).toBe('completed');
 
+            // The answer starts a new turn in the same chat; wait until its reply is saved.
+            const processId = `queue_${taskId}`;
+            await expect.poll(async () => {
+                const res = await request(`${serverUrl}/api/processes/${processId}`);
+                const turns = (JSON.parse(res.body).process?.conversationTurns ?? []) as Array<{ role: string; content: unknown }>;
+                const replies = turns.filter(t => t.role === 'assistant');
+                return JSON.stringify(replies[replies.length - 1]?.content ?? '');
+            }, { timeout: 15_000 }).toContain(USER_ANSWER);
+
             await page.goto(`${serverUrl}/`);
             await page.waitForLoadState('domcontentloaded');
             await gotoConversation(page, serverUrl, wsId, taskId);
@@ -646,7 +651,6 @@ test.describe('Mock AI: ask_user Interactive Flow', () => {
             );
 
             // Process record must no longer carry pendingAskUser
-            const processId = `queue_${taskId}`;
             const procRes = await request(`${serverUrl}/api/processes/${processId}`);
             expect(procRes.status).toBe(200);
             const proc = JSON.parse(procRes.body).process as {
