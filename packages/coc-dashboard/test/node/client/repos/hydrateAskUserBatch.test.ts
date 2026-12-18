@@ -76,3 +76,13 @@ it('preserves a multi-line textarea default when hydrating a pending batch', () 
     const question = q({ type: 'textarea', defaultValue: 'Hi Alex,\n\nDraft  ', options: undefined });
     expect(hydrateAskUserBatch([question], null)?.questions[0]).toEqual(question);
 });
+
+describe('hydrateAskUserBatch with several open batches', () => {
+    it('shows only the oldest batch', () => {
+        const persisted = [
+            q({ batchId: 'batch-1', questionId: 'a' }),
+            q({ batchId: 'batch-2', questionId: 'b' }),
+        ];
+        expect(hydrateAskUserBatch(persisted, null)).toEqual({ batchId: 'batch-1', questions: [persisted[0]] });
+    });
+});

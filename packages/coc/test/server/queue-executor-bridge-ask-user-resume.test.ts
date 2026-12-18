@@ -219,6 +219,66 @@ describe('answerAskUserQuestions — post-restart resume branch', () => {
     });
 });
 
+describe('answerAskUserQuestions — several posted batches', () => {
+    let store: ReturnType<typeof createMockProcessStore>;
+    let qm: TaskQueueManager;
+    let executor: CLITaskExecutor;
+
+    beforeEach(() => {
+        store = createMockProcessStore();
+        qm = new TaskQueueManager();
+        executor = new CLITaskExecutor(store, { aiService: sdkMocks.service, followUpSuggestions: { enabled: false, count: 3 } });
+        executor.setQueueManager(qm);
+        (executor as any).executors = { getAskUserHandles: vi.fn(() => undefined) };
+        seedProcess(store, {
+            id: 'proc-multi',
+            status: 'completed',
+            sdkSessionId: 'sess-1',
+            pendingAskUser: [
+                pendingQuestion({ batchId: 'batch-1', questionId: 'q1', question: 'Which DB?', detached: true }),
+                pendingQuestion({ batchId: 'batch-2', questionId: 'q2', question: 'Which port?', detached: true }),
+            ],
+        });
+    });
+
+    it('answers one batch, keeps the other open and shows it next', async () => {
+        const emit = vi.spyOn(store, 'emitProcessEvent');
+
+        expect(await executor.answerAskUserQuestions('proc-multi', 'batch-2', [{ questionId: 'q2', answer: '8080' }])).toBe(true);
+
+        const proc = store.processes.get('proc-multi')!;
+        expect(proc.pendingAskUser?.map(q => q.questionId)).toEqual(['q1']);
+        expect(proc.pendingAskUserAnswer?.answers.map(a => a.answer)).toEqual(['8080']);
+        expect(emit).toHaveBeenCalledWith('proc-multi', { type: 'ask-user', askUser: expect.objectContaining({ questionId: 'q1' }) });
+        expect(qm.getQueued()).toHaveLength(1);
+    });
+
+    it('merges answers that land before the resume runs into one wake', async () => {
+        const emit = vi.spyOn(store, 'emitProcessEvent');
+
+        await executor.answerAskUserQuestions('proc-multi', 'batch-1', [{ questionId: 'q1', answer: 'postgres' }]);
+        await executor.answerAskUserQuestions('proc-multi', 'batch-2', [{ questionId: 'q2', answer: '8080' }]);
+
+        const proc = store.processes.get('proc-multi')!;
+        expect(proc.pendingAskUser).toBeUndefined();
+        expect(proc.pendingAskUserAnswer?.answers.map(a => [a.question, a.answer])).toEqual([
+            ['Which DB?', 'postgres'],
+            ['Which port?', '8080'],
+        ]);
+        expect(qm.getQueued()).toHaveLength(1);
+        expect(emit).toHaveBeenLastCalledWith('proc-multi', { type: 'ask-user-cleared' });
+    });
+
+    it('skipping one batch leaves the other open with no wake', async () => {
+        expect(await executor.answerAskUserQuestions('proc-multi', 'batch-1', [{ questionId: 'q1', skipped: true }])).toBe(true);
+
+        const proc = store.processes.get('proc-multi')!;
+        expect(proc.pendingAskUser?.map(q => q.batchId)).toEqual(['batch-2']);
+        expect(proc.pendingAskUserAnswer).toBeUndefined();
+        expect(qm.getQueued()).toHaveLength(0);
+    });
+});
+
 // ===========================================================================
 // AC-03 / AC-05 — resume executor
 // ===========================================================================

@@ -113,6 +113,18 @@ function parseAnswers(result: unknown): AskUserHistoryAnswer[] {
     return [];
 }
 
+/**
+ * `ask_user` posts its card and returns `{ status: 'posted' }` without the
+ * answers; they arrive later as a new user message.
+ */
+function isPostedResult(result: unknown): boolean {
+    let parsed = result;
+    if (typeof result === 'string') {
+        try { parsed = JSON.parse(result); } catch { return false; }
+    }
+    return isRecord(parsed) && parsed.status === 'posted';
+}
+
 export function hasAskUserHistory(toolCall: AskUserHistoryToolCall): boolean {
     const name = toolCall.toolName ?? toolCall.name;
     if (name !== 'ask_user') return false;
@@ -167,11 +179,14 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
     const questions = getAskUserHistoryQuestions(toolCall);
     if (questions.length === 0) return null;
 
+    const posted = isPostedResult(toolCall.result);
     const answers = parseAnswers(toolCall.result);
     const deferredCount = answers.filter(answer => answer.deferred === true || answer.reason === 'needs-context').length;
     const answeredCount = answers.filter(answer => !answer.skipped && answer.answer !== undefined && !(answer.deferred === true || answer.reason === 'needs-context')).length;
     const skippedCount = answers.filter(answer => answer.skipped).length;
-    const statusLabel = deferredCount === questions.length
+    const statusLabel = posted
+        ? 'Sent'
+        : deferredCount === questions.length
         ? 'Need context'
         : skippedCount === questions.length
         ? 'Skipped'
@@ -238,7 +253,7 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
                                 </div>
                             )}
 
-                            <div
+                            {!posted && <div
                                 className="mt-1 flex items-start gap-2 rounded-md bg-[#f3f4f6] dark:bg-[#252526] px-2 py-1 text-[13px]"
                                 data-testid="ask-user-history-answer"
                                 data-skipped={skipped ? 'true' : 'false'}
@@ -260,7 +275,7 @@ export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolC
                                         </p>
                                     )}
                                 </div>
-                            </div>
+                            </div>}
                         </div>
                     );
                 })}

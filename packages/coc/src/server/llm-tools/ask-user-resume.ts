@@ -1,9 +1,9 @@
 /**
- * Pure functions that support resuming a pending `ask_user` question across a
- * server restart. When an answer is submitted after the in-memory ask_user
- * resolver was torn down by a restart, the answer is converted into a durable
- * {@link PendingAskUserAnswer} record (persisted on the process) and later
- * replayed to the resumed SDK session as a synthesized user message.
+ * Pure functions that deliver `ask_user` answers as a wake. `ask_user` posts its
+ * card and returns, so an answer (or one submitted after a restart tore down a
+ * blocking resolver) is converted into a durable {@link PendingAskUserAnswer}
+ * record (persisted on the process) and replayed to the resumed SDK session as
+ * a synthesized user message.
  *
  * Keeping the record-builder and message-builder here (free of any store or
  * queue dependency) lets both the submit path and the startup re-enqueue path
@@ -115,6 +115,17 @@ export function hasLiveAskUser(pending: readonly PendingAskUserQuestion[] | unde
 }
 
 /**
+ * How many questions still wait on the user. A running turn's questions all
+ * count; once it ends only posted (detached) questions are still open, and
+ * any others are stale leftovers. Matches the native summary count.
+ */
+export function openAskUserCount(process: { status?: string; pendingAskUser?: readonly PendingAskUserQuestion[] }): number {
+    const pending = Array.isArray(process.pendingAskUser) ? process.pendingAskUser : [];
+    if (process.status === 'running' || process.status === 'cancelling') return pending.length;
+    return pending.filter(question => question.detached).length;
+}
+
+/**
  * The questions to keep when a turn ends while they are still open: every
  * ask_user question, marked detached. Approval prompts gate a tool call of
  * the ended turn, so they are dropped.
@@ -150,9 +161,8 @@ function formatEntry(entry: PendingAskUserAnswerEntry, index: number): string {
  */
 function buildResumeInstructions(record: PendingAskUserAnswer): string {
     const lines = [
-        'Your earlier turn ended (or the server restarted) before the user answered the questions ' +
-        'you asked via the ask_user tool. Their answers follow this block. Continue your turn as if these answers had ' +
-        'been returned to ask_user normally — do not call ask_user again for these same questions.',
+        'The user answered questions you asked earlier with the ask_user tool. Their answers follow this block. ' +
+        'Continue the work with these answers — do not call ask_user again for these same questions.',
     ];
     if (record.answers.some(entry => entry.deferred)) {
         lines.push(`For a question marked "not answered yet, needs more context": ${NEEDS_CONTEXT_GUIDANCE}`);

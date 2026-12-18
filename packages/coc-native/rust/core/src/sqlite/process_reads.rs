@@ -409,7 +409,8 @@ fn with_summary_page<T>(
         let sql = format!(
             "SELECT id, workspace_id, status, type, start_time, end_time, prompt_preview, error, \
              parent_process_id, title, custom_title, last_message_preview, last_event_at, pinned_at, archived, \
-             COALESCE(json_array_length(json_extract(metadata, '$.__pendingAskUser')), 0) AS pending_ask_user_count, \
+             (SELECT COUNT(*) FROM json_each(metadata, '$.__pendingAskUser') q \
+              WHERE status IN ('running', 'cancelling') OR json_extract(q.value, '$.detached') = 1) AS pending_ask_user_count, \
              (SELECT COUNT(*) FROM json_each(metadata, '$.__decisions') d \
               WHERE json_extract(d.value, '$.state') = 'open') AS open_decision_count, \
              json_extract(metadata, '$.compaction') AS compaction_json, \

@@ -100,11 +100,11 @@ describe('ORCHESTRATOR_GUIDANCE: thread scope', () => {
 });
 
 describe('ORCHESTRATOR_GUIDANCE: interactive choices and approvals', () => {
-    it('uses non-blocking decision cards separately from blocking ask_user questions', () => {
+    it('uses non-blocking decision cards and posted ask_user questions', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('Use `request_decision` once for a non-blocking choice');
         expect(ORCHESTRATOR_GUIDANCE).toContain('continue on the recommended option only while that work is reversible');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Use `ask_user` for a blocking clarification or explicit approval');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('use `confirm` for yes/no approval or `select` for a blocking choice, and wait for the answer');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Use `ask_user` for a clarification or explicit approval');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('use `confirm` for yes/no approval or `select` for a choice. It posts the card and returns at once');
     });
 
     it('requires explicit recovery approval without expanding authority or over-confirming routine work', () => {

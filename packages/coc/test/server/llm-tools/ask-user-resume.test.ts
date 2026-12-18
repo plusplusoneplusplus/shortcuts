@@ -207,9 +207,8 @@ describe('buildAskUserResumeMessage', () => {
         const message = buildAskUserResumeMessage(record);
         expect(message).toBe([
             '<coc-ask-user-resume>',
-            'Your earlier turn ended (or the server restarted) before the user answered the questions you asked via the ask_user tool. ' +
-            'Their answers follow this block. Continue your turn as if these answers had been returned to ask_user normally — ' +
-            'do not call ask_user again for these same questions.',
+            'The user answered questions you asked earlier with the ask_user tool. Their answers follow this block. ' +
+            'Continue the work with these answers — do not call ask_user again for these same questions.',
             'For a question marked "not answered yet, needs more context": the user needs more context before they can answer; ' +
             'provide the missing context and ask a revised version of that question again if the answer is still needed.',
             '</coc-ask-user-resume>',

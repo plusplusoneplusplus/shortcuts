@@ -1,14 +1,18 @@
 /**
- * Factory that creates an `ask_user` custom tool for the Copilot SDK.
- * The model calls this tool to pose a structured question to the user and
- * await their response. The tool handler blocks (returns a Promise) until
- * the user submits an answer via the SPA, at which point the answer is
- * returned to the AI so it can continue reasoning.
+ * Factory that creates CoC's `ask_user` tool, served to every provider over
+ * the `coc_llm_tools` MCP bridge.
  *
- * Architecture:
- *   AI calls ask_user → tool handler emits SSE event → returns Promise
- *   → SPA renders question UI → user answers → POST /api/processes/:id/ask-user-response
- *   → server resolves Promise → tool handler returns answer to AI
+ * `ask_user` does not block. The handler persists and emits the question
+ * card, marked detached, and returns a "posted" result right away, so the turn
+ * can keep working or end. When the user answers (dashboard, WhatsApp/Teams),
+ * the answer goes through the process-level answer path, which writes a
+ * durable `pendingAskUserAnswer` and wakes the chat with a resume turn that
+ * carries the answers (see `ask-user-resume.ts`).
+ *
+ * Two prompts still block on the turn's in-memory `pending` map, because a
+ * tool call is held until they settle:
+ *   - approval prompts (`askApproval`: dangerous command, gated LLM tool);
+ *   - `sensitive-input` questions, whose receipt the model needs to go on.
  */
 
 import { randomUUID } from 'crypto';
@@ -60,6 +64,14 @@ export interface AskUserQuestion {
 
 export type AskUserAnswerValue = string | string[] | boolean;
 export type AskUserResponseReason = 'user-skipped' | 'cancelled' | 'needs-context' | 'unavailable';
+
+/** What a non-blocking `ask_user` call returns to the model. */
+export interface AskUserPostedResult {
+    status: 'posted';
+    batchId: string;
+    questionIds: string[];
+    guidance: string;
+}
 
 export interface AskUserResponse {
     questionId: string;
@@ -184,7 +196,12 @@ export interface AskUserEmitControl {
 }
 
 export interface AskUserToolDeps {
-    emitQuestions: (payloads: AskUserSSEPayload[], control: AskUserEmitControl) => void | Promise<void>;
+    /**
+     * Persist and show a batch. `control` is set only for a blocking batch
+     * (approval or `sensitive-input`); a posted `ask_user` batch has none and
+     * is persisted detached, so its answer takes the process-level path.
+     */
+    emitQuestions: (payloads: AskUserSSEPayload[], control?: AskUserEmitControl) => void | Promise<void>;
     computeTurnIndex: () => number;
     /**
      * Whether a human can answer this turn. Evaluated at call time, not at
@@ -209,6 +226,10 @@ export interface AskUserToolDeps {
 
 const NEEDS_CONTEXT_GUIDANCE =
     'The user marked this question as needing more context. Provide the missing context and ask a revised version of this question again if the answer is still needed. If the question is no longer needed after processing the other answers, explain why instead of ignoring it.';
+
+export const ASK_USER_POSTED_GUIDANCE =
+    'The question card is posted and the user has not answered yet. Do not wait, poll, or ask the same question again. ' +
+    'Continue with work that does not depend on the answer, or end your turn. The answers will arrive later as a new user message.';
 
 const UNAVAILABLE_GUIDANCE =
     'No user is available to answer in this run. Proceed using your best judgment, state the assumption you made explicitly in your output, and do not call ask_user again this turn.';
@@ -319,15 +340,16 @@ export function createAskUserTool(deps: AskUserToolDeps) {
     const tool = defineTool<AskUserArgs>('ask_user', {
         overridesBuiltInTool: true,
         description:
-            'Ask the user one or more questions and wait for their answers. Use when you need ' +
-            'clarification, confirmation, or choices before proceeding. ' +
+            'Post one or more questions to the user as a card. The call returns at once without the answers; ' +
+            'when the user answers, their answers arrive later as a new user message. Use when you need ' +
+            'clarification, confirmation, or choices. After asking, continue with work that does not depend on the answer, or end your turn. ' +
             'Use textarea for multi-line drafts the user may edit; use the returned answer as the final text, not the original draft. Drafts and answers are limited to 32 KiB UTF-8. ' +
             'Do NOT use it for a simple yes/no that can be inferred from context. ' +
-            'If a response has deferred=true and reason="needs-context", the user needs more context; explain and re-ask the question if still needed instead of treating it as skipped. ' +
+            'If an answer is marked as needing more context, explain and re-ask the question if still needed instead of treating it as skipped. ' +
             'Only use when a human is present to answer; never in unattended or automated runs (cron ticks, headless queue runs, background loops).' +
             (sensitiveInputInSchema
                 ? ' For a secret the user must provide (sink "browser.cookies": browser login cookies for sinkArgs.domain), use type "sensitive-input" — never ask for secrets with a text question. ' +
-                  'The user pastes the value in the CoC desktop dashboard and it goes straight to the sink; you only get a receipt: { ok: true, sink, domain, count } or { ok: false, sink, domain, reason }.'
+                  'A sensitive-input call waits for the user. They paste the value in the CoC desktop dashboard and it goes straight to the sink; you only get a receipt: { ok: true, sink, domain, count } or { ok: false, sink, domain, reason }.'
                 : ''),
         parameters: {
             type: 'object' as const,
@@ -388,7 +410,7 @@ export function createAskUserTool(deps: AskUserToolDeps) {
             },
             required: ['questions'],
         },
-        handler: async (args: AskUserArgs): Promise<AskUserResponse[]> => {
+        handler: async (args: AskUserArgs): Promise<AskUserResponse[] | AskUserPostedResult> => {
             if (!Array.isArray(args.questions) || args.questions.length === 0) {
                 throw new Error('ask_user requires at least one question');
             }
@@ -435,6 +457,18 @@ export function createAskUserTool(deps: AskUserToolDeps) {
                 index,
                 batchSize: args.questions.length,
             }));
+            // A plain question batch is posted, not awaited: the answer wakes
+            // the chat later. Only a secret's receipt is waited for.
+            if (!payloads.some(payload => payload.type === 'sensitive-input')) {
+                await deps.emitQuestions(payloads);
+                return {
+                    status: 'posted',
+                    batchId,
+                    questionIds: payloads.map(payload => payload.questionId),
+                    guidance: ASK_USER_POSTED_GUIDANCE,
+                };
+            }
+
             const responsePromises = payloads.map(payload => new Promise<AskUserResponse>((resolve) => {
                 pending.set(payload.questionId, {
                     resolve,

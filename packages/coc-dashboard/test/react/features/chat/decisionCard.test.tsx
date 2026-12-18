@@ -72,6 +72,7 @@ describe('open decisions make a thread wait on the user', () => {
         expect(threadState({ id: 'a', status: 'completed', openDecisionCount: 1 })).toBe('needs-you');
         expect(threadState({ id: 'a', status: 'cancelled', openDecisionCount: 1 })).toBe('cancelled');
         expect(sandboxChatState('completed', undefined, 1)).toBe('needs-you');
-        expect(sandboxChatState('completed', 1)).toBe('done');
+        expect(sandboxChatState('completed', 1)).toBe('needs-you');
+        expect(sandboxChatState('cancelled', 1)).toBe('cancelled');
     });
 });

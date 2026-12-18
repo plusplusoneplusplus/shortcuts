@@ -9,6 +9,11 @@ describe('sandbox chat lifecycle status', () => {
         expect(chat.pendingAskUserCount).toBeUndefined();
     });
 
+    it.each(['completed', 'failed'] as const)('keeps a posted question open after %s', status => {
+        const chat = toSandboxChat({ id: 'chat', status, pendingAskUser: [{ id: 'old' }, { id: 'posted', detached: true }], startTime: new Date() } as unknown as AIProcess);
+        expect(chat.pendingAskUserCount).toBe(1);
+    });
+
     it('keeps a current running question', () => {
         const chat = toSandboxChat({ id: 'chat', status: 'running', pendingAskUser: [{ id: 'current' }], startTime: new Date() } as AIProcess);
         expect(chat.pendingAskUserCount).toBe(1);
