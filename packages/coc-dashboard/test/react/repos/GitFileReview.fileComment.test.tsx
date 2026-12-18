@@ -3,6 +3,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { GitFileReview } from '../../../src/react/features/git/diff/GitFileReview';
 import type { DiffSource } from '../../../src/react/features/git/diff/diffSource';
 
+// Comments: the CommentsApi fake on the client each call was made through.
+vi.mock('../../../src/react/api/comments', () => ({ commentsApi: (client: { comments: unknown }) => client.comments }));
+
 const h = vi.hoisted(() => ({ create: vi.fn(), clientFor: vi.fn() }));
 vi.mock('../../../src/react/features/git/diff/diffSource', async importOriginal => ({
     ...await importOriginal<object>(),

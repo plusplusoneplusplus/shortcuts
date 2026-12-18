@@ -78,6 +78,9 @@ import { clearUnifiedChatCanvasActions, publishUnifiedChatCanvasActions } from '
 import { formatDiffCommentPrompt } from '../../../../../src/react/utils/diffCommentPrompt';
 import { __resetDiffWordWrapForTesting } from '../../../../../src/react/features/git/hooks/useDiffWordWrap';
 
+// Comments: the CommentsApi fake on the client each call was made through.
+vi.mock('../../../../../src/react/api/comments', () => ({ commentsApi: (client: { comments: unknown }) => client.comments }));
+
 const ORIGINAL = 'a\nb\nc\n';
 const MODIFIED = 'a\nB\nc\nd\n';
 const PATCH = 'diff --git a/src/a.ts b/src/a.ts\nindex 0000000..1111111 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,3 +1,4 @@\n a\n-b\n+B\n c\n+d';

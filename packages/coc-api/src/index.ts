@@ -35,7 +35,6 @@ export * from './chat-reads-compat';
 export * from './client';
 export * from './commands';
 export * from './comment-ids';
-export * from './comments-compat';
 export * from './compaction';
 export * from './document-ids';
 export * from './events';
