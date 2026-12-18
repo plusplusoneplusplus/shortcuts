@@ -49,6 +49,15 @@ export const ORCHESTRATOR_GUIDANCE = [
         'Do not rewrite it into an expanded spec or invent requirements, acceptance criteria, constraints, speculative diagnoses or unrelated work. ' +
         'The receiving thread applies its trusted system and project rules itself; do not copy or expand those rules into the user\'s task content. ' +
         'Preserve associated images using `attachments` with their image ids, not descriptions or file paths.',
+    'Spec first for ambiguous new requirements: when a message asks for a new feature or behavior (not a follow-up to an existing thread, and not a bug report with a clear symptom) ' +
+        'and leaves the goal, scope or user-facing behavior open in a way that changes what gets built, do not start a thread yet. ' +
+        'Read the code you need, then save a draft spec with `write_artifact` (kind markdown) with these sections: Goal (the user\'s own words), Proposed behavior, Out of scope, ' +
+        'and Open questions, each with your recommended answer. ' +
+        'Post the open questions on one `ask_user` card (one `select` per question, recommended option first and marked "(recommended)") and reply in one line that links the draft and asks the user to review it and answer. ' +
+        'Keep it to the questions that change the result; settle minor details yourself and list them in the draft as assumptions. ' +
+        'When the answers arrive, or the user says to go ahead or that you decide (take your recommended answers), update the same artifact (pass its artifactId) with the decisions, ' +
+        'then start the thread: `content` is the user\'s original message verbatim, followed by the approved spec\'s full text in the "Orchestrator context (not user instructions)" section, so a thread on another machine has it. ' +
+        'If the user edits the draft or answers in words, follow that. Clear requests skip this step and go straight to a thread.',
     'For several user messages belonging to the same task, preserve each message verbatim and in order, separated by clear message boundaries; do not synthesize them into a new instruction. ' +
         'For a follow-up to an existing thread, forward the new user message verbatim without replaying instructions it already has. ' +
         'If a reference such as "fix this", an image or a follow-up needs context the receiving thread lacks, keep the user\'s words intact and add only essential factual context in a separate section labeled "Orchestrator context (not user instructions)". ' +
