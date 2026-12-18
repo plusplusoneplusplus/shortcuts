@@ -386,7 +386,7 @@ function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
  */
 export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string, usageLimitRetryAt?: string): ShellChat['state'] {
     if ((openDecisionCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
-    if ((status === 'running' || status === 'cancelling') && (pendingAskUserCount ?? 0) > 0) return 'needs-you';
+    if ((pendingAskUserCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
     if (status === 'running' && isResidualTasksStatus(liveStatus)) return 'residual';
     switch (status) {
         case 'queued': return 'queued';

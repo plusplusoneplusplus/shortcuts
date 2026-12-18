@@ -100,7 +100,7 @@ describe('archiveResolvedThreads', () => {
     });
 
     it('keeps chats waiting on the user and bot-controlled chats, and never deletes', async () => {
-        await chat('asking', 'cancelled', OLD, { metadata: { __pendingAskUser: [{ id: 'q1' }] } as never });
+        await chat('asking', 'cancelled', OLD, { metadata: { __pendingAskUser: [{ id: 'q1', detached: true }] } as never });
         await chat('deciding', 'cancelled', OLD, { metadata: { __decisions: [{ state: 'open' }] } as never });
         await chat('bot', 'cancelled', OLD, { metadata: { botControl: { enabled: true } } as never });
         await chat('plain', 'cancelled', OLD);

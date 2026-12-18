@@ -1462,8 +1462,9 @@ describe('FollowUpExecutor', () => {
         };
         await askUser.deps.emitQuestions([questionPayload]);
 
+        // A posted batch (no turn control) is persisted detached.
         expect(store.updateProcess).toHaveBeenCalledWith('proc-ask-user-event', {
-            pendingAskUser: [questionPayload],
+            pendingAskUser: [{ ...questionPayload, detached: true }],
         });
         expect(store.emitProcessEvent).toHaveBeenCalledWith('proc-ask-user-event', {
             type: 'ask-user',

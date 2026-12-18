@@ -24,6 +24,7 @@ import { BrowserControlRelay } from './browser-control-relay';
 import { DashboardDiscoveryRelay } from './dashboard-discovery-relay';
 import type { DashboardDiscoveryServerEvent, DashboardDiscoveryClientEvent } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserCommandRequest, BrowserCommandReply, BrowserNavigationPrompt } from '@plusplusoneplusplus/coc-shared/coc';
+import { openAskUserCount } from '../llm-tools/ask-user-resume';
 
 // ============================================================================
 // Types
@@ -506,7 +507,7 @@ export class ProcessWebSocketServer {
  * Strips large fields (fullPrompt, result, structuredResult) to keep messages small.
  */
 export function toProcessSummary(process: AIProcess, botManagedConversationsEnabled = false): ProcessSummary {
-    const askUserCount = Array.isArray(process.pendingAskUser) ? process.pendingAskUser.length : 0;
+    const askUserCount = openAskUserCount(process);
     const botControl = projectBotControl(process.metadata?.botControl, botManagedConversationsEnabled);
     return {
         id: process.id,

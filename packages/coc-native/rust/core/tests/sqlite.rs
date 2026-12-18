@@ -442,7 +442,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
         INSERT INTO processes VALUES
           ('one', 'ws-a', NULL, 'completed', 'chat', '2026-01-01', '2026-01-02',
             NULL, 'first', NULL, NULL, NULL, NULL, NULL, 0,
-            '{\"__pendingAskUser\":[{\"id\":1}],\"compaction\":{\"count\":2}}'),
+            '{\"__pendingAskUser\":[{\"id\":1,\"detached\":true},{\"id\":2}],\"compaction\":{\"count\":2}}'),
           ('two', 'ws-b', 'one', 'running', 'chat', '2026-02-01', '2026-02-02',
             NULL, 'second', NULL, NULL, NULL, NULL, NULL, 0, NULL);
         INSERT INTO conversation_turns VALUES (1, 'one', 2, 'assistant', 'second'), (2, 'one', 0, 'user', 'first');

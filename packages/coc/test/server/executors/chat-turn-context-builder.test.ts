@@ -90,7 +90,7 @@ describe('buildChatTurnContext', () => {
         expect(ctx.tools.map(t => t.name)).toEqual(expect.arrayContaining(['ask_user', 'request_decision', 'close_decision']));
         expect(ctx.toolGuidance).toContain('project\'s orchestrator');
         expect(ctx.toolGuidance).toContain('add_project_repo');
-        expect(ctx.toolGuidance).toContain('Use `ask_user` for a blocking clarification or explicit approval');
+        expect(ctx.toolGuidance).toContain('Use `ask_user` for a clarification or explicit approval');
         expect(ctx.orchestrator).toBe(true);
     });
 

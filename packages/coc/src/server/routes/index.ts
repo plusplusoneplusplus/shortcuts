@@ -1117,7 +1117,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const getMessagingQuota = async () => agentProvidersQuotaCache?.get({ refreshIfStale: true });
 
     const isOwnDesktopMessagingPost = (message: ConnectorEcho) => jobNotices.isOwnDesktopResultMessage(message);
-    const questionRelay = new AskUserQuestionRelayHub({ store });
+    const questionRelay = new AskUserQuestionRelayHub({
+        store,
+        submitAnswers: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
+    });
     opts.setAskUserQuestionRelay?.(questionRelay);
     // Teams/WhatsApp connection ops MessagingService calls (rpc/messaging-connections.ts).
     const { manager: teamsMessagingManager, ops: teamsMessagingOps } = createTeamsMessaging({

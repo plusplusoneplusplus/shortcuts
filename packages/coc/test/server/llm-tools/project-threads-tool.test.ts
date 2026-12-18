@@ -14,7 +14,7 @@ function summaryStore(entries: object[]): ProcessStore {
 }
 
 describe('project_threads', () => {
-    it('reports a later completion over stale questions and sandbox admission failure', async () => {
+    it('reports a finished thread with an open posted question as waiting, over a sandbox admission failure', async () => {
         const rows = await listProjectThreads({
             projectId: 'group-p', orchestratorProcessId: 'orch',
             store: summaryStore([{ id: 'completed', status: 'completed', pendingAskUserCount: 1 }]),
@@ -23,7 +23,7 @@ describe('project_threads', () => {
                 sandboxChats: [{ processId: 'child', status: 'completed', pendingAskUserCount: 1 }],
             }]) },
         });
-        expect(rows.map(row => row.status)).toEqual(['completed', 'completed', 'completed']);
+        expect(rows.map(row => row.status)).toEqual(['waiting for the user', 'waiting for the user', 'waiting for the user']);
         expect(rows[1].error).toBeUndefined();
     });
     const store = summaryStore([
