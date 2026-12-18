@@ -28,6 +28,9 @@ function injectCanvasEmbedWorkspace(html: string, wsId: string): string {
     return html.replace(
         /<div class="md-canvas-embed" data-canvas-id="([^"]*)"([^>]*)><\/div>/g,
         (_match, canvasId, reference) => `<div class="md-canvas-embed" data-canvas-id="${canvasId}"${reference} data-ws-id="${escapeAttr(wsId)}"></div>`,
+    ).replace(
+        /<a href="([^"]*)"([^>]*) class="md-canvas-link"/g,
+        (_match, href, rest) => `<a href="${href}"${rest} class="md-canvas-link" data-ws-id="${escapeAttr(wsId)}"`,
     );
 }
 
