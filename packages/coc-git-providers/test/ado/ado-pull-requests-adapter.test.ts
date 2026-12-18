@@ -557,24 +557,75 @@ describe('AdoPullRequestsAdapter', () => {
             expect(diff).toContain('@@');
         });
 
-        it('returns empty string when no iterations', async () => {
+        it('fails when the PR has no iterations', async () => {
             const svc = makeMockService({
                 getPullRequestIterations: vi.fn().mockResolvedValue([]),
             });
             const a = new AdoPullRequestsAdapter(svc, 'my-project');
-            const diff = await a.getDiff('repo-id', 42);
-            expect(diff).toBe('');
+            await expect(a.getDiff('repo-id', 42)).rejects.toThrow(/PR #42.*no iterations/);
             expect(svc.getPullRequestIterationChanges).not.toHaveBeenCalled();
             expect(svc.getFileContent).not.toHaveBeenCalled();
         });
 
-        it('returns empty string when iteration is missing SHAs', async () => {
+        it('fails when the iteration is missing its commits', async () => {
             const svc = makeMockService({
-                getPullRequestIterations: vi.fn().mockResolvedValue([{ id: 1 }]),
+                getPullRequestIterations: vi.fn().mockResolvedValue([{ id: 1, sourceRefCommit: { commitId: 'h' } }]),
             });
             const a = new AdoPullRequestsAdapter(svc, 'my-project');
-            const diff = await a.getDiff('repo-id', 42);
-            expect(diff).toBe('');
+            await expect(a.getDiff('repo-id', 42)).rejects.toThrow(/no base commit/);
+        });
+
+        it('pages through every iteration change', async () => {
+            const entry = (i: number) => ({ item: { path: `/f${i}.ts` }, changeType: VersionControlChangeType.Add });
+            const changes = vi.fn()
+                .mockResolvedValueOnce({ changeEntries: Array.from({ length: 100 }, (_, i) => entry(i)), nextSkip: 100 })
+                .mockResolvedValueOnce({ changeEntries: Array.from({ length: 50 }, (_, i) => entry(100 + i)), nextSkip: 0 });
+            const svc = makeMockService({
+                getPullRequestIterations: vi.fn().mockResolvedValue([validIteration]),
+                getPullRequestIterationChanges: changes,
+                getFileContent: vi.fn().mockResolvedValue('x\n'),
+            });
+            const diff = await new AdoPullRequestsAdapter(svc, 'my-project').getDiff('repo-id', 42);
+            expect(changes.mock.calls.map(c => c.slice(4))).toEqual([[1000, 0], [1000, 100]]);
+            expect(svc.getFileContent).toHaveBeenCalledTimes(150);
+            expect(diff).toContain('b/f149.ts');
+        });
+
+        it('lists a rename once, not also as a delete of the old path', async () => {
+            const svc = makeMockService({
+                getPullRequestIterations: vi.fn().mockResolvedValue([validIteration]),
+                getPullRequestIterationChanges: vi.fn().mockResolvedValue({ changeEntries: [
+                    { item: { path: '/src/new.ts' }, originalPath: '/src/old.ts', changeType: VersionControlChangeType.Rename | VersionControlChangeType.Edit },
+                    { item: { path: '/src/old.ts' }, changeType: VersionControlChangeType.Delete | VersionControlChangeType.SourceRename },
+                ] }),
+                getFileContent: vi.fn().mockImplementation((_r: string, _p: string, sha: string) => Promise.resolve(sha === 'base-sha-xyz' ? 'a\n' : 'b\n')),
+            });
+            const diff = await new AdoPullRequestsAdapter(svc, 'my-project').getDiff('repo-id', 42);
+            expect(diff.match(/^diff --git /gm)).toHaveLength(1);
+            expect(diff).toContain('a/src/old.ts');
+            expect(diff).toContain('b/src/new.ts');
+        });
+
+        it('retries a dropped read and fails when it keeps failing', async () => {
+            const flaky = vi.fn()
+                .mockRejectedValueOnce(new Error('socket hang up'))
+                .mockResolvedValue('content\n');
+            const svc = makeMockService({
+                getPullRequestIterations: vi.fn().mockResolvedValue([validIteration]),
+                getPullRequestIterationChanges: vi.fn().mockResolvedValue({ changeEntries: [{ item: { path: '/a.ts' }, changeType: VersionControlChangeType.Add }] }),
+                getFileContent: flaky,
+            });
+            const a = new AdoPullRequestsAdapter(svc, 'my-project');
+            expect(await a.getDiff('repo-id', 42)).toContain('b/a.ts');
+            expect(flaky).toHaveBeenCalledTimes(2);
+
+            flaky.mockReset().mockRejectedValue(new Error('socket hang up'));
+            await expect(a.getDiff('repo-id', 42)).rejects.toThrow(/PR #42: socket hang up/);
+            expect(flaky).toHaveBeenCalledTimes(3);
+
+            flaky.mockReset().mockRejectedValue(Object.assign(new Error('HTTP 404'), { statusCode: 404 }));
+            await expect(a.getDiff('repo-id', 42)).rejects.toThrow(/HTTP 404/);
+            expect(flaky).toHaveBeenCalledTimes(1);
         });
 
         it('returns empty string when no change entries', async () => {
@@ -635,13 +686,12 @@ describe('AdoPullRequestsAdapter', () => {
             expect(diff).toContain('b/src/renamed.ts');
         });
 
-        it('returns empty string on service error (outer catch)', async () => {
+        it('reports a service error instead of an empty diff', async () => {
             const svc = makeMockService({
                 getPullRequestIterations: vi.fn().mockRejectedValue(new Error('network timeout')),
             });
             const a = new AdoPullRequestsAdapter(svc, 'my-project');
-            const diff = await a.getDiff('repo-id', 42);
-            expect(diff).toBe('');
+            await expect(a.getDiff('repo-id', 42)).rejects.toThrow(/network timeout/);
             const warnCalls = (mockLogger.warn as ReturnType<typeof vi.fn>).mock.calls.map((c: unknown[]) => c[1] as string);
             expect(warnCalls.some(m => m.includes('getDiff failed') && m.includes('network timeout'))).toBe(true);
         });
@@ -1056,8 +1106,8 @@ describe('AdoPullRequestsAdapter', () => {
             await adapterWithRepo.getDiff('ws-48cyxk', 99);
 
             // All three service calls must use 'my-repo', not the workspace id 'ws-48cyxk'
-            expect(svc.getPullRequestIterations).toHaveBeenCalledWith('my-repo', 99, 'my-project');
-            expect(svc.getPullRequestIterationChanges).toHaveBeenCalledWith('my-repo', 99, 1, 'my-project');
+            expect(svc.getPullRequestIterations).toHaveBeenCalledWith('my-repo', 99, 'my-project', true);
+            expect(svc.getPullRequestIterationChanges).toHaveBeenCalledWith('my-repo', 99, 1, 'my-project', 1000, 0);
             expect(svc.getFileContent).toHaveBeenCalledWith('my-repo', expect.any(String), expect.any(String), 'my-project', true);
         });
 
@@ -1078,8 +1128,8 @@ describe('AdoPullRequestsAdapter', () => {
 
             await adapterNoRepo.getDiff('fallback-repo', 99);
 
-            expect(svc.getPullRequestIterations).toHaveBeenCalledWith('fallback-repo', 99, 'my-project');
-            expect(svc.getPullRequestIterationChanges).toHaveBeenCalledWith('fallback-repo', 99, 1, 'my-project');
+            expect(svc.getPullRequestIterations).toHaveBeenCalledWith('fallback-repo', 99, 'my-project', true);
+            expect(svc.getPullRequestIterationChanges).toHaveBeenCalledWith('fallback-repo', 99, 1, 'my-project', 1000, 0);
             expect(svc.getFileContent).toHaveBeenCalledWith('fallback-repo', expect.any(String), expect.any(String), 'my-project', true);
         });
     });

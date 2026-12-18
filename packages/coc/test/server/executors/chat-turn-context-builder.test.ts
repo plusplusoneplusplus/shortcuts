@@ -68,6 +68,7 @@ describe('buildChatTurnContext', () => {
     });
 
     it('takes write tools away from a project orchestrator and adds project_threads', async () => {
+        mockBuildChatToolBundle.mockReturnValueOnce(makeBundleResult({ tools: [{ name: 'ask_user' }] }));
         const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 'orch', metadata: { orchestrator: true } }) };
         const list = vi.fn().mockResolvedValue([]);
         const ctx = await buildChatTurnContext({
@@ -86,8 +87,10 @@ describe('buildChatTurnContext', () => {
         expect(ctx.tools.map(t => t.name)).toContain('project_threads');
         expect(ctx.tools.map(t => t.name)).toContain('update_project_instructions');
         expect(ctx.tools.map(t => t.name)).toContain('add_project_repo');
+        expect(ctx.tools.map(t => t.name)).toEqual(expect.arrayContaining(['ask_user', 'request_decision', 'close_decision']));
         expect(ctx.toolGuidance).toContain('project\'s orchestrator');
         expect(ctx.toolGuidance).toContain('add_project_repo');
+        expect(ctx.toolGuidance).toContain('Use `ask_user` for a blocking clarification or explicit approval');
         expect(ctx.orchestrator).toBe(true);
     });
 

@@ -44,6 +44,18 @@ describe('Ralph sessions as automations', () => {
         expect(waiting.map(a => [a.ralph?.id, a.ralph?.originalGoal, a.ralph?.maxIterations, a.name, a.repoId])).toEqual([['b', 'goal b', 5, 'goal b', 'ws1']]);
     });
 
+    it('lists the waiting sessions of many repos in one call, each tagged with its repo', async () => {
+        const store = new RalphSessionStore({ dataDir });
+        await store.initSession('ws1', 'a', { originalGoal: 'a', maxIterations: 3, phase: 'awaiting-input' });
+        await store.initSession('ws2', 'b', { originalGoal: 'b', maxIterations: 3 });
+        await store.initSession('ws3', 'c', { originalGoal: 'c', maxIterations: 3, phase: 'awaiting-input' });
+        await store.initSession('ws3', 'd', { originalGoal: 'd', maxIterations: 3, phase: 'awaiting-input' });
+        const rpc = createRalphRpc({ ops: fakeOps(), dataDir });
+        const waiting = await rpc.list('', true, ['ws1', 'ws2', 'ws3', 'none', 'ws3']);
+        expect(waiting.map(a => [a.repoId, a.ralph?.id]).sort()).toEqual([['ws1', 'a'], ['ws3', 'c'], ['ws3', 'd']]);
+        expect(await codeOf(rpc.list('', true, ['ws1', '']))).toBe(Code.InvalidArgument);
+    });
+
     it('requires repo_id and session_id', async () => {
         const rpc = createRalphRpc({ ops: fakeOps(), dataDir });
         expect(await codeOf(rpc.list('', false))).toBe(Code.InvalidArgument);

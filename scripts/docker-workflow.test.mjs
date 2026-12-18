@@ -22,18 +22,20 @@ test("release image is multi-arch, tagged by semver, and `latest` only for stabl
     assert.match(release, /type=semver,pattern=\{\{version\}\},value=\$\{\{ github\.event\.inputs\.tag \|\| github\.ref_name \}\}/);
     assert.match(release, /type=semver,pattern=\{\{major\}\}\.\{\{minor\}\},value=\$\{\{ github\.event\.inputs\.tag \|\| github\.ref_name \}\}/);
     assert.match(release, /type=raw,value=latest,enable=\$\{\{ !contains\(github\.event\.inputs\.tag \|\| github\.ref_name, '-'\) \}\}/);
-    assert.match(release, /BUILD_COMMIT=\$\{\{ github\.sha \}\}/);
+    assert.match(release, /commit=\$\(git rev-parse HEAD\)/);
+    assert.match(release, /BUILD_COMMIT=\$\{\{ steps\.revision\.outputs\.commit \}\}/);
+    assert.match(release, /COC_RELEASE_TAG=\$\{\{ github\.event\.inputs\.tag \|\| github\.ref_name \}\}/);
 });
 
 test("a docker failure does not block the desktop release and vice versa", () => {
-    assert.match(release, /^  create-release:\n    needs: \[build-mac, build-win\]$/m);
+    assert.match(release, /^  create-release:\n    needs: \[build-mac, build-win, build-linux\]$/m);
     assert.doesNotMatch(release, /needs: \[[^\]]*build-docker[^\]]*\]/);
     // The other direction. build-docker may share an upstream with the
     // installers — build-native produces the binaries both of them stage — but
     // it must never queue behind the installers themselves.
     const dockerNeeds = /^  build-docker:\n    needs: (.+)$/m.exec(release);
     assert.ok(dockerNeeds, "build-docker has no needs: line");
-    assert.doesNotMatch(dockerNeeds[1], /build-mac|build-win/);
+    assert.doesNotMatch(dockerNeeds[1], /build-mac|build-win|build-linux/);
 });
 
 test("release notes tell users to run the image with host networking, not -p", () => {

@@ -10,7 +10,9 @@ import * as os from 'os';
 import {
     readInstalledSkills,
     getCachedWorkspaceSkills,
+    loadSkillsForWorkspace,
     skillCache,
+    workspaceSkillCacheKey,
     SKILL_CACHE_TTL_MS,
 } from '../../src/server/skills/skill-handler';
 import { readSkillFolder } from '@plusplusoneplusplus/coc-native';
@@ -87,7 +89,30 @@ describe('getCachedWorkspaceSkills', () => {
     });
 
     const dataDir = () => path.join(tmpDir, 'data');
+    const cacheKey = () => workspaceSkillCacheKey(ws, dataDir());
     const options = { autoDetectDefaultFolders: false };
+
+    it('isolates cached workspace ids when their repository roots differ', async () => {
+        const other = { ...ws, rootPath: path.join(tmpDir, 'other-repo') };
+        writeSkill(path.join(other.rootPath, '.github', 'skills'), 'other', '# Other\nOther');
+        const first = await getCachedWorkspaceSkills(ws, dataDir(), store, options);
+        const second = await getCachedWorkspaceSkills(other, dataDir(), store, options);
+        expect(first.map(skill => skill.name)).toEqual(['one']);
+        expect(second.map(skill => skill.name)).toEqual(['other']);
+        expect(await getCachedWorkspaceSkills(ws, dataDir(), store, options)).toBe(first);
+    });
+
+    it('isolates concurrent loads of equal workspace ids across server data directories', async () => {
+        const otherDataDir = path.join(tmpDir, 'other-data');
+        writeSkill(path.join(dataDir(), 'skills'), 'first-global', '# First\nFirst');
+        writeSkill(path.join(otherDataDir, 'skills'), 'second-global', '# Second\nSecond');
+        const [first, second] = await Promise.all([
+            getCachedWorkspaceSkills(ws, dataDir(), store, options),
+            getCachedWorkspaceSkills(ws, otherDataDir, store, options),
+        ]);
+        expect(first.map(skill => skill.name).sort()).toEqual(['first-global', 'one']);
+        expect(second.map(skill => skill.name).sort()).toEqual(['one', 'second-global']);
+    });
 
     it('shares one scan between concurrent cold requests and caches it', async () => {
         const scan = vi.mocked(readSkillFolder);
@@ -100,7 +125,7 @@ describe('getCachedWorkspaceSkills', () => {
         expect(scans).toBeGreaterThan(0);
         expect(a).toBe(b);
         expect(a.map(s => s.name)).toEqual(['one']);
-        expect(skillCache.get(ws.id)?.skills).toBe(a);
+        expect(skillCache.get(cacheKey())?.skills).toBe(a);
 
         // A single cold load scans each folder once; a second load would double the count.
         scan.mockClear();
@@ -112,11 +137,50 @@ describe('getCachedWorkspaceSkills', () => {
     it('serves a stale entry at once and refreshes it in the background', async () => {
         await getCachedWorkspaceSkills(ws, dataDir(), store, options);
         writeSkill(path.join(ws.rootPath, '.github', 'skills'), 'two', '# Two\nTwo');
-        skillCache.get(ws.id)!.lastUpdated = Date.now() - SKILL_CACHE_TTL_MS - 1;
+        skillCache.get(cacheKey())!.lastUpdated = Date.now() - SKILL_CACHE_TTL_MS - 1;
 
         const stale = await getCachedWorkspaceSkills(ws, dataDir(), store, options);
         expect(stale.map(s => s.name)).toEqual(['one']);
 
-        await vi.waitFor(() => expect(skillCache.get(ws.id)?.skills.map(s => s.name).sort()).toEqual(['one', 'two']));
+        await vi.waitFor(() => expect(skillCache.get(cacheKey())?.skills.map(s => s.name).sort()).toEqual(['one', 'two']));
+    });
+
+    it('reads every skill folder at once and shares folders between workspaces', async () => {
+        writeSkill(path.join(dataDir(), 'skills'), 'global-one', '# Global\nGlobal');
+        const extra = path.join(tmpDir, 'extra');
+        writeSkill(extra, 'extra-one', '# Extra\nExtra');
+        const other = { id: 'ws-other', name: 'Other', rootPath: path.join(tmpDir, 'other') } as WorkspaceInfo;
+        fs.mkdirSync(other.rootPath, { recursive: true });
+        const scan = vi.mocked(readSkillFolder);
+        const actual = scan.getMockImplementation()!;
+        let inFlight = 0;
+        let peak = 0;
+        scan.mockClear();
+        scan.mockImplementation(async (folder: string) => {
+            inFlight++; peak = Math.max(peak, inFlight);
+            await new Promise(resolve => setTimeout(resolve, 20));
+            try { return await actual(folder); } finally { inFlight--; }
+        });
+        try {
+            const opts = { ...options, globalExtraFolders: [extra] };
+            // One workspace alone: its repo, global and extra folders are read together.
+            await loadSkillsForWorkspace(ws, dataDir(), store, opts);
+            expect(peak).toBeGreaterThanOrEqual(3);
+            scan.mockClear();
+            const [mine, theirs] = await Promise.all([
+                loadSkillsForWorkspace(ws, dataDir(), store, opts),
+                loadSkillsForWorkspace(other, dataDir(), store, opts),
+            ]);
+            expect(mine.map(s => s.name).sort()).toEqual(['extra-one', 'global-one', 'one']);
+            expect(theirs.map(s => s.name).sort()).toEqual(['extra-one', 'global-one']);
+            expect(mine.find(s => s.name === 'one')?.source).toBe('repo');
+            expect(mine.find(s => s.name === 'global-one')?.source).toBe('global');
+            // Each caller tags its own copies.
+            expect(mine.find(s => s.name === 'global-one')).not.toBe(theirs.find(s => s.name === 'global-one'));
+            const globalReads = scan.mock.calls.filter(([folder]) => folder === path.join(dataDir(), 'skills')).length;
+            expect(globalReads).toBe(1);
+        } finally {
+            scan.mockImplementation(actual);
+        }
     });
 });

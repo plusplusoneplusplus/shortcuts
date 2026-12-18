@@ -74,7 +74,7 @@ export function summarizeSandboxStatus(status: SandboxManagerStatus): ServerSand
     };
 }
 
-function toConnection(status: string | undefined): ServerConnection {
+export function toConnection(status: string | undefined): ServerConnection {
     if (status === 'online' || status === 'connecting') {return status;}
     if (status === 'idle' || status === undefined) {return 'not-connected';}
     return 'offline';
@@ -134,4 +134,5 @@ export const LIST_REMOTE_SERVERS_DESCRIPTION =
     + '`sandboxes`: `state` (`ok`, or why a new sandbox would be refused: `full`, `low-disk`, `hosting-off`), `slots` (max, active, preparing, parked), '
     + '`perRepo` limits and usage, `disk` in GB, `cachedRepos` (repos already cloned there start faster) and `signIns` per Git host '
     + '(a server that is not signed in to a repo\'s host cannot clone it). `error` says why `sandboxes` is missing. '
-    + 'From a project chat, `projectDefault: true` marks the server the project\'s threads run on by default. Read-only.';
+    + 'From a project chat, `projectDefault: true` marks the server the project\'s threads run on by default. '
+    + 'A remote that is `offline` or `not-connected` can be reconnected with update_remote_server. Read-only.';

@@ -146,6 +146,18 @@ describe('sender-only destination follow-up HTTP admission', () => {
         expect(queues()).toHaveLength(0);
     });
 
+    it('never steers an explicit remote mode into an active read-only turn', async () => {
+        await store.updateProcess(processId, { status: 'running' });
+        vi.spyOn(bridge, 'findTaskByProcessId').mockReturnValue({ status: 'running' } as never);
+        const steer = vi.spyOn(bridge, 'steerProcess').mockResolvedValue(true as never);
+        const execution = { ...intent, body: { content: 'Implement it', mode: 'autopilot' } };
+        const claim = reserve(execution);
+
+        expect((await admit(claim, execution)).body.admission.state).toBe('accepted');
+        expect(steer).not.toHaveBeenCalled();
+        expect((await proc())!.pendingMessages).toMatchObject([{ content: 'Implement it', mode: 'autopilot' }]);
+    });
+
     it.each(['pending', 'turn', 'queue'] as const)('repairs acceptance after %s persistence without executing again', async evidence => {
         const claim = reserve();
         if (evidence === 'pending') await store.updateProcess(processId, { status: 'running' });

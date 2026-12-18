@@ -9,6 +9,7 @@ const listThreads = sandboxRpc.listSandboxThreads;
 import {
     SANDBOX_THREADS_REUSE_MS,
     forgetSandboxThread,
+    forgetSandboxThreadRead,
     listSandboxThreads,
     resetSandboxThreadReads,
 } from '../../../src/react/repos/repoGroupService';
@@ -45,6 +46,15 @@ describe('listSandboxThreads', () => {
         await expect(listSandboxThreads('g1')).rejects.toThrow('down');
         await listSandboxThreads('g1');
         expect(listThreads).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads fresh for one project after its server signalled a change', async () => {
+        const first = await listSandboxThreads('g1');
+        await listSandboxThreads('g2');
+        forgetSandboxThreadRead('g1');
+        expect(await listSandboxThreads('g1')).not.toBe(first);
+        await listSandboxThreads('g2');
+        expect(listThreads).toHaveBeenCalledTimes(3);
     });
 
     it('reads fresh after a thread write', async () => {

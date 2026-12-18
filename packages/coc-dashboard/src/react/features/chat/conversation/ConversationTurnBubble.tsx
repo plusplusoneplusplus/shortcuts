@@ -3,7 +3,7 @@ import { isReactToolName } from './reactions';
 import { isProjectInstructionsUpdate, ProjectInstructionsLine, projectInstructionsCleared } from './tool-calls/ProjectInstructionsLine';
 import { DecisionCard, decisionFromToolCall, closedDecisionFromToolCall } from './tool-calls/DecisionCard';
 import { isChecklistToolName } from './checklist';
-import { PROMPT_NOT_DELIVERED_REASON, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import { isUsageLimitError, plainChatFailure, PROMPT_NOT_DELIVERED_REASON, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
 import { CONTEXT_TRIGGER_CLASS, formatTokenCount } from '../../../ui/ContextUsagePopover';
 import type { ClientConversationTurn, ClientTokenUsage, ToolCallApprovalOutcome } from '../../../types/dashboard';
@@ -45,7 +45,7 @@ import { ThreadBatchRow } from './ThreadBatchRow';
 import { dispatchOpenWhisperDiff } from '../whisper-diff/whisperDiffEvent';
 import { detectCommitsByToolCallId, type DetectedCommit } from './commitDetection';
 import { CommitStrip } from './CommitStrip';
-import { TurnArtifactCards } from '../../../shared/ArtifactCard';
+import { TurnArtifactCards, useChatArtifactLinkClick } from '../../../shared/ArtifactCard';
 import { scanTurnForArtifacts } from '../../../utils/conversationScan';
 import { ScriptTerminalBlock } from './ScriptTerminalBlock';
 import { CompactionSummaryDisclosure } from './CompactionSummaryDisclosure';
@@ -85,6 +85,7 @@ export {
 } from './markdownHtml';
 import { readQueueImages } from '../../../queue/queueRpc';
 
+const NO_TEXT_RESPONSE = '(No text response)';
 const MAX_LARGE_PASTE_PROMPT_PREFIX_LENGTH = 500;
 
 function escapeAttr(value: string): string {
@@ -109,6 +110,8 @@ interface ConversationTurnBubbleProps {
     onContinueInterrupted?: () => void;
     /** Extra action (e.g. "Restart with…") shown in the interrupted-turn banner. */
     interruptedAction?: React.ReactNode;
+    /** The chat waits out a usage limit: a limit error turn is hidden and a partial one loses its notice (the retry banner says it). */
+    waitingOnUsageLimit?: boolean;
     /** Process type (e.g. 'run-script') — used to label non-AI responses differently. */
     processType?: string;
     /** Workspace ID — stamped as data-ws-id so file-path click handlers can route to the right workspace. */
@@ -1126,8 +1129,11 @@ function buildAssistantRender(
         }
     }
 
-    if (!hasContent) {
-        const fallbackHtml = toContentHtml(turn.content || '', wsId, options);
+    // Older replies stored "(No text response)" even when the answer came in a task_complete summary.
+    const answeredByTaskComplete = turn.content === NO_TEXT_RESPONSE
+        && [...callsById.values()].some(call => !call.parentToolCallId && !!getInlineTaskCompleteSummary(call));
+    if (!hasContent && !answeredByTaskComplete) {
+        const fallbackHtml = toContentHtml(plainChatFailure(turn.content) || '', wsId, options);
         if (fallbackHtml) {
             chunks.unshift({ kind: 'content', key: 'content-fallback', html: fallbackHtml });
         }
@@ -1360,15 +1366,15 @@ const INTERRUPTION_TEXT: Record<InterruptionKind, { title: string; body: string 
     },
     restart: {
         title: 'Server restarted',
-        body: 'The CoC server restarted while this turn was running, so it stopped partway. Anything it wrote is kept below; send a follow-up to continue.',
+        body: 'The CoC server restarted while this turn was running, so it stopped partway. Anything it wrote is kept above; send a follow-up to continue.',
     },
     timeout: {
         title: 'Timed out',
-        body: 'This turn timed out before completion. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.',
+        body: 'This turn timed out before completion. The transcript and tool history above are preserved for display and audit; send a new follow-up to continue or retry.',
     },
     other: {
         title: 'Partial response preserved',
-        body: 'This turn ended before it finished. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.',
+        body: 'This turn ended before it finished. The transcript and tool history above are preserved for display and audit; send a new follow-up to continue or retry.',
     },
 };
 
@@ -1444,6 +1450,13 @@ export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
         return <ThreadBatchRow items={relays} chipItems={[...relays, ...steered]} wsId={props.wsId} />;
     }
     if (relays.length === 1) return <RelayRow items={relays} wsId={props.wsId} />;
+    if (props.waitingOnUsageLimit && props.turn.role === 'assistant' && !props.turn.streaming) {
+        const { turn } = props;
+        if (!turn.interrupted && turn.content.startsWith('Error: ') && isUsageLimitError(turn.content)) return null;
+        if (turn.interrupted && isUsageLimitError(turn.interruptionReason)) {
+            return <TurnBubble {...props} turn={{ ...turn, interrupted: false, interruptionReason: undefined }} />;
+        }
+    }
     return <TurnBubble {...props} />;
 }
 
@@ -1456,6 +1469,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     const turnArtifacts = useMemo(() => (isUser ? [] : scanTurnForArtifacts(turn)), [isUser, turn]);
     const isScript = !isUser && processType === TaskDefs.runScript.kind;
     const { showReportIntent, toolCompactness, groupSingleLineMessages } = useDisplaySettings();
+    const onArtifactLinkClick = useChatArtifactLinkClick(wsId, taskId);
     const htmlEmbedEnabled = useHtmlEmbedPreference(wsId) && !turn.streaming;
     // Excalidraw diagrams are now canvases, so enable inline embeds whenever the
     // canvas feature is on (the legacy excalidraw flag still enables it too).
@@ -1774,13 +1788,17 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         return grouped;
     }, [assistantRender, toolCompactness, groupSingleLineMessages]);
     const visibleHtmlByToolId = useMemo(() => {
-        const byToolId = new Map<string, readonly string[]>();
+        const byToolId = new Map<string, { all: readonly string[]; closing: readonly string[] }>();
         const visibleHtml: string[] = [];
+        let closing: string[] = [];
         for (const chunk of displayChunks) {
-            if (chunk.kind === 'content' && !chunk.parentToolId && chunk.html) visibleHtml.push(chunk.html);
-            else if (chunk.kind === 'tool' && chunk.toolId
-                && assistantRender?.toolById.get(chunk.toolId)?.toolName === 'task_complete') {
-                byToolId.set(chunk.toolId, [...visibleHtml]);
+            if (chunk.kind === 'content' && !chunk.parentToolId && chunk.html) {
+                visibleHtml.push(chunk.html);
+                closing.push(chunk.html);
+            } else if (chunk.kind === 'tool' && chunk.toolId) {
+                const name = assistantRender?.toolById.get(chunk.toolId)?.toolName;
+                if (name === 'task_complete') byToolId.set(chunk.toolId, { all: [...visibleHtml], closing: [...closing] });
+                else if (name !== 'report_intent') closing = [];
             }
         }
         return byToolId;
@@ -1854,7 +1872,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         const taskCompleteSummary = getInlineTaskCompleteSummary(toolCall);
         if (taskCompleteSummary) {
             return <TaskCompleteMessage key={toolId} summary={taskCompleteSummary}
-                visibleHtml={depth === 0 ? visibleHtmlByToolId.get(toolId) : undefined} />;
+                visibleHtml={depth === 0 ? visibleHtmlByToolId.get(toolId)?.all : undefined}
+                closingHtml={depth === 0 ? visibleHtmlByToolId.get(toolId)?.closing : undefined} />;
         }
 
         const childChunks = assistantRender!.chunksByParent.get(toolId) ?? [];
@@ -1919,6 +1938,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             {...(taskId ? { 'data-chat-id': taskId } : {})}
             {...(turnIndex != null ? { 'data-turn-index': turnIndex } : {})}
             onContextMenu={handleContextMenu}
+            onClick={onArtifactLinkClick}
         >
             {contextMenu && (
                 <ContextMenu
@@ -2228,13 +2248,6 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             </div>
                         </aside>
                     )}
-                    {!isUser && turn.interrupted && !turn.streaming && (
-                        <InterruptedTurnBanner
-                            reason={turn.interruptionReason}
-                            onContinue={onContinueInterrupted}
-                            action={interruptedAction}
-                        />
-                    )}
                     {isUser && turn.skillNames && turn.skillNames.length > 0 && (
                         <div className="flex flex-wrap gap-1 skill-badges">
                             {turn.skillNames.map(skill => (
@@ -2249,14 +2262,12 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         </div>
                     )}
                     {isUser && turn.steered && (
-                        <span
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono border bg-[#f3f4f6] dark:bg-[#2a2a2c] text-[#57606a] dark:text-[#a0a0a0] border-[#d0d7de] dark:border-[#444]"
-                            title="Sent into the running turn"
+                        <div
+                            className="text-[11px] leading-4 text-[#57606a] dark:text-[#a0a0a0]"
                             data-testid="steered-label"
                         >
-                            <span aria-hidden="true">⚡</span>
-                            <span>steered</span>
-                        </span>
+                            Follow-up sent during reply
+                        </div>
                     )}
                     {isUser && turn.turnSource && turn.turnSource.source !== 'chat' && (
                         <span
@@ -2491,6 +2502,13 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     )}
                     {turnArtifacts.length > 0 && (
                         <TurnArtifactCards artifacts={turnArtifacts} content={turn.content ?? ''} workspaceId={wsId} chatId={taskId} />
+                    )}
+                    {!isUser && turn.interrupted && !turn.streaming && (
+                        <InterruptedTurnBanner
+                            reason={turn.interruptionReason}
+                            onContinue={onContinueInterrupted}
+                            action={interruptedAction}
+                        />
                     )}
                     {!isUser && turnIndex != null && (
                         <QuickAskTurnLayer

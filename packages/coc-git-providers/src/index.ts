@@ -22,6 +22,7 @@ export {
     type Identity as ProviderIdentity,
     type Comment as ProviderComment,
     type CommentThread as ProviderCommentThread,
+    type CommentThreadStatus,
     type PullRequestStatus as ProviderPullRequestStatus,
     type ReviewVote,
     type Reviewer,

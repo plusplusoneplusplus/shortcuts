@@ -535,6 +535,36 @@ describe('CiFailureEvaluator', () => {
         });
     });
 
+    describe('waking the thread again after a repair turn ends', () => {
+        it('ignores a failing run of an old commit, then fires again for a failure on a newer commit', async () => {
+            const onHead = (head: string, checksHead: string): CiPrChecksSnapshot =>
+                ({ ...failingAtSha(head), checksHeadSha: checksHead });
+            const evaluator = new CiFailureEvaluator(queuedFetcher([
+                onHead('sha1', 'sha1'),
+                onHead('sha2', 'sha1'),
+                onHead('sha2', 'sha2'),
+            ]));
+
+            const first = await evaluator.evaluate(makeTrigger({ build: 'success' }));
+            expect(first.fire).toBe(true);
+            expect(first.actionPrompt).toContain('Never run `gh run rerun`');
+            const afterFirst = first.event as ConditionMonitorEvent;
+            expect(afterFirst).toMatchObject({ attemptSha: 'sha1', attemptCount: 1 });
+
+            // The turn pushed sha2; the provider still shows the old commit's failed run.
+            const stale = await evaluator.evaluate(makeTrigger(afterFirst.lastSeenChecks, {}, afterFirst));
+            expect(stale.fire).toBe(false);
+            expect((stale.event as ConditionMonitorEvent).repairStatus).toBe('Waiting for fresh current-head CI');
+
+            // The run of sha2 fails: a new failure on a newer commit wakes the thread, with a fresh count.
+            const second = await evaluator.evaluate(makeTrigger(
+                (stale.event as ConditionMonitorEvent).lastSeenChecks, {}, stale.event as ConditionMonitorEvent));
+            expect(second.fire).toBe(true);
+            expect(second.repairKind).toBe('ci');
+            expect(second.event).toMatchObject({ attemptSha: 'sha2', attemptCount: 1 });
+        });
+    });
+
     // ========================================================================
     // Log excerpt injection (AC-02) — an optional injected log fetcher pre-fills
     // a truncated excerpt into the fired prompt, best-effort.

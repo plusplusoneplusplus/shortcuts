@@ -8,10 +8,11 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { EventService, type ChangeTopic } from '@plusplusoneplusplus/coc-api';
+import { CHANGE_TOPICS, type ChangeTopic } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import { rpcTargetOf as targetOf } from './rpc';
-import { createRpcClient } from './rpc';
+import { watchPageEvents } from './pageWatch';
+import { invalidateRpcReads } from './rpcReadDedupe';
 
 export type { ChangeTopic };
 
@@ -32,8 +33,10 @@ const UNSUPPORTED = new Set(['unimplemented', 'invalid_argument']);
 
 interface Feed {
     listeners: Set<Listener>;
-    connectListeners: Set<() => void>;
+    connectListeners: Set<(reconnect: boolean) => void>;
     live: boolean;
+    /** The stream has been listening before: a later `synced` is a reconnect. */
+    everSynced?: boolean;
     unsupported: boolean;
     stop?: () => void;
 }
@@ -41,7 +44,6 @@ interface Feed {
 const feeds = new Map<string, Feed>();
 
 function run(key: string, client: CocClient, feed: Feed): void {
-    const rpc = createRpcClient(EventService, targetOf(client));
     let retryMs = CHANGES_RETRY_MS;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let abort: AbortController | undefined;
@@ -60,30 +62,51 @@ function run(key: string, client: CocClient, feed: Feed): void {
     };
     const connect = () => {
         if (stopped) return;
+        clearTimeout(timer);
+        abort?.abort();
         abort = new AbortController();
-        const signal = abort.signal;
+        const attempt = abort;
+        const signal = attempt.signal;
         void (async () => {
             try {
-                const stream = rpc.watch({ subscriptions: [{ id: 'changes', target: { case: 'changes', value: { topics: [] } } }] }, { signal });
+                const stream = watchPageEvents(targetOf(client), { case: 'changes', value: { topics: [] } }, signal,
+                    () => { feed.live = false; },
+                    () => {
+                        feed.live = true;
+                        retryMs = CHANGES_RETRY_MS;
+                        invalidateRpcReads();
+                        for (const listener of [...feed.connectListeners]) listener(true);
+                        for (const topic of CHANGE_TOPICS) {
+                            for (const listener of [...feed.listeners]) listener(topic, { workspaceIds: [], ids: [] });
+                        }
+                    });
                 for await (const res of stream) {
                     if (stopped || signal.aborted) return;
                     const event = res.event;
                     if (event.case === 'synced') {
                         feed.live = true;
                         retryMs = CHANGES_RETRY_MS;
-                        for (const listener of [...feed.connectListeners]) listener();
+                        // The first connect follows reads made seconds ago; a reconnect follows unsignalled changes.
+                        const reconnect = feed.everSynced === true;
+                        if (reconnect) invalidateRpcReads();
+                        feed.everSynced = true;
+                        for (const listener of [...feed.connectListeners]) listener(reconnect);
                     } else if (event.case === 'changed') {
                         const topic = event.value.topic as ChangeTopic;
                         const change = { workspaceIds: event.value.workspaceIds, ids: event.value.ids };
+                        invalidateRpcReads();
                         for (const listener of [...feed.listeners]) listener(topic, change);
                     } else if (event.case === 'ended') {
                         if (UNSUPPORTED.has(event.value.code)) feed.unsupported = true;
+                        attempt.abort();
                         break;
                     }
                 }
             } catch (error) {
-                if (stopped || signal.aborted) return;
+                if (stopped) return;
                 if (error instanceof ConnectError && error.code === Code.Unimplemented) feed.unsupported = true;
+            } finally {
+                attempt.abort();
             }
             if (!stopped && feeds.get(key) === feed) retry();
         })();
@@ -103,10 +126,14 @@ function join(client: CocClient, add: (feed: Feed) => () => void): () => void {
     const remove = add(current);
     return () => {
         remove();
-        if (current.listeners.size === 0 && current.connectListeners.size === 0 && feeds.get(key) === current) {
-            feeds.delete(key);
-            current.stop?.();
-        }
+        // A view that swaps its subscriptions (unsubscribe, then subscribe in the same
+        // commit) keeps the stream instead of closing and reopening it.
+        queueMicrotask(() => {
+            if (current.listeners.size === 0 && current.connectListeners.size === 0 && feeds.get(key) === current) {
+                feeds.delete(key);
+                current.stop?.();
+            }
+        });
     };
 }
 
@@ -126,9 +153,10 @@ export function subscribeServerChanges(client: CocClient, topic: ChangeTopic, li
 /**
  * Call `listener` each time the client's server stream (re)connects and is
  * listening: changes made while it was down were never signalled, so views
- * re-read then. Keeps the stream open like a topic listener.
+ * re-read then. `reconnect` is false for the stream's first connect, which
+ * follows reads made just before. Keeps the stream open like a topic listener.
  */
-export function subscribeServerConnected(client: CocClient, listener: () => void): () => void {
+export function subscribeServerConnected(client: CocClient, listener: (reconnect: boolean) => void): () => void {
     return join(client, feed => {
         feed.connectListeners.add(listener);
         return () => { feed.connectListeners.delete(listener); };

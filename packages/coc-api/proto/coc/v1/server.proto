@@ -102,6 +102,39 @@ service ServerService {
   // keeping its scrollback, as a new session. FAILED_PRECONDITION while it
   // still runs.
   rpc RestartTerminal(RestartTerminalRequest) returns (RestartTerminalResponse);
+
+  // BatchReads runs several unary reads (any service's Get* or List* RPC) in
+  // one request, so a page that needs many answers at once sends one HTTP
+  // request instead of one per read. The server starts them all together and
+  // streams each answer back as soon as it is ready, tagged with its index,
+  // so a slow read never holds a fast one. Each read behaves exactly as if it
+  // had been called alone. Writes and streams are refused per read
+  // (invalid_argument); at most 64 reads per batch.
+  rpc BatchReads(BatchReadsRequest) returns (stream BatchReadsResponse);
+}
+
+message BatchReadsRequest {
+  repeated BatchRead reads = 1;
+}
+
+// One read in a batch.
+message BatchRead {
+  // Service and method, as in the /rpc path: "coc.v1.ChatService/ListChats".
+  string method = 1;
+  // The request message in protobuf JSON ("{}" or empty for none).
+  string request_json = 2;
+}
+
+// One finished read. Exactly one arrives for every read in the request.
+message BatchReadsResponse {
+  // The read's position in BatchReadsRequest.reads.
+  uint32 index = 1;
+  // The response message in protobuf JSON; empty when the read failed.
+  string response_json = 2;
+  // Connect error code name ("not_found", "invalid_argument"...) when the
+  // read failed, empty on success.
+  string error_code = 3;
+  string error_message = 4;
 }
 
 // Remote delegation this server takes (Server.delegation).
@@ -315,6 +348,9 @@ message Server {
   DelegationCapabilities delegation = 17;
   // Voice dictation state and model catalog; only when read_mask names "voice".
   Voice voice = 18;
+  // IANA name of the zone this server's clock uses, e.g. "UTC". Cron
+  // schedules run on this clock. Empty on servers older than this field.
+  string time_zone = 19;
 }
 
 // The server's runtime data and the storage it lives in.

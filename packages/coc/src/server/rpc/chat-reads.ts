@@ -10,7 +10,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
-    ChatSchema, ChatSearchResultSchema, ChatView, MessageView,
+    ChatKind, ChatSchema, ChatSearchResultSchema, ChatView, MessageView,
     chatDetailToProto, chatMetadataToProto, limitToolOutputs, snippetFromMarked, turnToProto,
     type Chat, type GetChatRequest, type ListChatsRequest, type ListMessagesRequest, type Message, type SearchChatsRequest,
 } from '@plusplusoneplusplus/coc-api';
@@ -24,6 +24,12 @@ export interface ChatReadRpcDeps {
     reads: ChatReadOps;
     /** A Chat for an index entry, as ChatService lists it. */
     toChat: (entry: ProcessIndexEntry, process?: AIProcess) => Chat;
+    /**
+     * Chats for a page of index entries, reading each workspace's read state and
+     * group once for the whole page (toChat reads them per chat). Folder ids are
+     * left to the caller. Falls back to toChat per entry when omitted.
+     */
+    toChats?: (entries: ProcessIndexEntry[]) => Chat[];
     /** The index entry a process would have. */
     entryOf: (process: AIProcess) => ProcessIndexEntry;
     /** A turn as a light message (parts), as ChatService sends it. */
@@ -47,6 +53,11 @@ const statusFilter = (values: string[]): AIProcessStatus[] | undefined => {
     return valid.length ? valid : undefined;
 };
 
+/** A project's own chat reads as "<project> project chat" unless the user renamed it (toChat sets the title). */
+function nameProjectChat(chat: Chat): void {
+    if (chat.kind === ChatKind.PROJECT_CHAT && chat.detail && !chat.detail.customTitle) {chat.detail.generatedTitle = chat.title;}
+}
+
 export function createChatReadRpc(deps: ChatReadRpcDeps) {
     const { reads } = deps;
 
@@ -55,6 +66,7 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
         const record = process as unknown as Record<string, unknown>;
         const chat = deps.toChat(deps.entryOf(process), process);
         chat.detail = chatDetailToProto(record, { full });
+        nameProjectChat(chat);
         chat.metadata = full ? chatMetadataToProto(record) : undefined;
         return chat;
     }
@@ -89,9 +101,10 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
         const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
         if (req.pageToken && !Number.isFinite(before)) {throw new ConnectError('bad page_token', Code.InvalidArgument);}
         const limit = req.pageSize > 0 ? Math.min(req.pageSize, 200) : 200;
-        const detail = await connect(() => reads.get(req.chatId, { exclude: ['conversation'] }));
+        const workspaceId = req.workspaceId || undefined;
+        const detail = await connect(() => reads.get(req.chatId, { workspaceId, exclude: ['conversation'] }));
         if (!detail) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
-        const page = await reads.turns(req.chatId, undefined, { limit, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
+        const page = await reads.turns(req.chatId, workspaceId, { limit, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
         const turns = page?.turns ?? [];
         const messages = turns.map(turn => {
             const message = deps.toMessage(detail.process.id, turn, detail.process);
@@ -138,9 +151,12 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
             limit, offset,
         };
         const page = await connect(() => reads.summaries(filter));
-        const chats = page.summaries.map(entry => {
-            const chat = deps.toChat(entry as ProcessIndexEntry);
+        const entries = page.summaries as ProcessIndexEntry[];
+        const base = deps.toChats ? deps.toChats(entries) : entries.map(entry => deps.toChat(entry));
+        const chats = entries.map((entry, i) => {
+            const chat = base[i];
             chat.detail = chatDetailToProto(entry as unknown as Record<string, unknown>);
+            nameProjectChat(chat);
             chat.folderId = typeof entry.folderId === 'string' ? entry.folderId : '';
             return chat;
         });

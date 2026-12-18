@@ -52,7 +52,7 @@ export class ResolveCommentsExecutor extends ChatBaseExecutor {
      * 4. Persist comment status and broadcast WS events (best-effort)
      * 5. Return { revisedContent, commentIds }
      */
-    async executeTask(task: QueuedTask): Promise<ChatModeExecutionResult & { revisedContent?: string; commentIds: string[] }> {
+    async executeTask(task: QueuedTask, preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo): Promise<ChatModeExecutionResult & { revisedContent?: string; commentIds: string[] }> {
         const payload = task.payload as unknown as ChatPayload;
         const rc = payload.context?.resolveComments;
         const aiPrompt = payload.prompt;
@@ -74,7 +74,7 @@ export class ResolveCommentsExecutor extends ChatBaseExecutor {
         }
 
         try {
-            const chatResult = await this.execute(task, aiPrompt);
+            const chatResult = await this.execute(task, aiPrompt, preparedSandbox);
 
             const getResolvedIds = this.resolvedIdGetters.get(processId);
             const resolvedIds = getResolvedIds ? getResolvedIds() : [];

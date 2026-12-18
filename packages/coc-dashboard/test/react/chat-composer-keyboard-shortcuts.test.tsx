@@ -148,6 +148,10 @@ vi.mock('../../src/react/api/cocClient', () => ({
     getSpaCocClientErrorMessage: (_error: unknown, fallback: string) => fallback,
 }));
 
+vi.mock('../../src/react/admin/plugins/pluginsApi', () => ({
+    pluginsApi: () => ({ list: vi.fn().mockResolvedValue(null) }),
+}));
+
 vi.mock('../../src/react/contexts/QueueContext', () => ({
     useQueue: () => ({ state: {}, dispatch: mockQueueDispatch }),
 }));

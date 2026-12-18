@@ -25,6 +25,7 @@ export interface UseFileAttachmentsResult {
     clearAttachments: () => void;
     /** Bulk-replace attachments (e.g. restoring a persisted draft) without re-reading files */
     restoreAttachments: (attachments: ChatAttachment[]) => void;
+    appendRestoredAttachments: (attachments: ChatAttachment[]) => void;
     /** Current validation error (file too large, too many, etc.) */
     error: string | null;
     /** Clear the current error */
@@ -184,6 +185,14 @@ export function useFileAttachments(maxAttachments: number = MAX_ATTACHMENTS): Us
         setError(null);
     }, [maxAttachments]);
 
+    const appendRestoredAttachments = useCallback((restored: ChatAttachment[]) => {
+        setAttachments(current => {
+            const next = [...current, ...restored.filter(item => !current.some(other => other.id === item.id))];
+            countRef.current = next.length;
+            return next;
+        });
+    }, []);
+
     // Backward-compatible: extract image data URLs
     const images = attachments
         .filter(a => a.category === 'image')
@@ -207,6 +216,7 @@ export function useFileAttachments(maxAttachments: number = MAX_ATTACHMENTS): Us
         removeAttachment,
         clearAttachments,
         restoreAttachments,
+        appendRestoredAttachments,
         error,
         clearError,
         toPayload,

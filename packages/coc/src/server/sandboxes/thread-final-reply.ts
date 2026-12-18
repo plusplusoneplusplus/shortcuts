@@ -7,7 +7,7 @@
 
 import { finalReplyText, type AIProcess } from '@plusplusoneplusplus/forge';
 
-/** Final text of the latest request; aggregated turn content can include progress. */
-export function threadRunSummary(process: Pick<AIProcess, 'conversationTurns'>): string {
-    return finalReplyText(process.conversationTurns ?? []) ?? '';
+/** Final text of the latest request; undefined means no assistant response is present yet. */
+export function threadRunSummary(process: Pick<AIProcess, 'conversationTurns'>): string | undefined {
+    return finalReplyText(process.conversationTurns ?? []);
 }

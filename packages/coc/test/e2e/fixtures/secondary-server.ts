@@ -18,7 +18,7 @@ import { expect } from '@playwright/test';
 import { safeRmSync } from '../../helpers/safe-rm';
 import { createE2EMockSDKService } from './mock-ai';
 import { E2E_SERVER_CONFIG_YAML } from './e2e-server-config';
-import { request } from './seed';
+import { registerSeedStore, request } from './seed';
 
 // Same dist import style as the server fixture — Playwright doesn't transpile src TS.
 const { createExecutionServer } = require('../../../dist/server/index');
@@ -48,19 +48,22 @@ export async function startSecondaryServer(): Promise<SecondaryServer> {
     const configPath = path.join(dataDir, 'config.yaml');
     fs.writeFileSync(configPath, E2E_SERVER_CONFIG_YAML);
 
+    const store = new SqliteProcessStore({ dbPath: ':memory:' });
     const server = await createExecutionServer({
-        store: new SqliteProcessStore({ dbPath: ':memory:' }),
+        store,
         port: 0,
         host: '127.0.0.1',
         dataDir,
         aiService: createE2EMockSDKService().service,
         configPath,
     });
+    const unregisterSeedStore = registerSeedStore(server.url, store);
 
     let stopped = false;
     const stop = async () => {
         if (stopped) return;
         stopped = true;
+        unregisterSeedStore();
         await server.close();
     };
     return {

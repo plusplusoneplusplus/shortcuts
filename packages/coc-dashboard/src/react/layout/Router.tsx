@@ -18,6 +18,7 @@ import { queueJobHash } from '../queue/queueJobRoute';
 import { isEditableTarget } from '../hooks/useScopedFindShortcut';
 import { useEffect, useLayoutEffect, useCallback, useRef, useState } from 'react';
 import { DashboardChatReferenceRoute } from './DashboardChatReferenceRoute';
+import { ProcessLinkRoute } from './ProcessLinkRoute';
 import { useApp } from '../contexts/AppContext';
 import { useVisibleDashboardTab } from './useVisibleDashboardTab';
 import { useQueue } from '../contexts/QueueContext';
@@ -67,6 +68,7 @@ export const VIRTUAL_WORKSPACE_TAB_SHORTCUTS: Record<string, RepoSubTab> = {
 export function Router() {
     const [referenceHash, setReferenceHash] = useState<string | null>(() =>
         location.hash === '#chat-references' || location.hash.startsWith('#chat-references/') ? location.hash : null);
+    const [processLinkHash, setProcessLinkHash] = useState<string | null>(() => null);
     const { state, dispatch } = useApp();
     const { state: queueState, dispatch: queueDispatch, chatArchiveSnapshots } = useQueue();
     const client = useCocClient(state.selectedRepoId ?? undefined);
@@ -130,6 +132,7 @@ export function Router() {
             };
             const resolution = resolveDashboardRoute(location.hash, ctx);
             setReferenceHash(resolution.chatReference !== undefined ? location.hash : null);
+            setProcessLinkHash(resolution.processLink ?? null);
             applyRouteEffects(resolution.effects, { dispatch, queueDispatch });
         };
         handleHash();
@@ -247,6 +250,7 @@ export function Router() {
     ]);
 
     if (referenceHash !== null) return <DashboardChatReferenceRoute key={referenceHash} hash={referenceHash} />;
+    if (processLinkHash !== null) return <ProcessLinkRoute key={processLinkHash} hash={processLinkHash} />;
 
     // `renderedTab` (above) is the last non-admin view, so it stays mounted —
     // and keeps its scroll position — behind the admin dialog, and is simply

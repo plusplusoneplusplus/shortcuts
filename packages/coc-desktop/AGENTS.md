@@ -10,6 +10,7 @@ Follow [root guidance](../../AGENTS.md). Load [coc-knowledge](../../.github/skil
 - **Input:** serialize complete sequences per view with cancellation and bounded execution; finish dispatched releases. Background work must not steal focus or selection. Screen-required actions wait for the user with deadlines paused. Frame refs expire with document changes; unsupported runtimes fail without weakening security.
 - **Consent:** clipboard replacement requires consent. Site approval gates agent main-frame navigation and redirects; the server owns temporary and persistent decisions. Approval waits pause deadlines; cancellation denies pending loads. Human takeover pauses one turn in memory; return validates fresh context. Never replay unknown input outcomes or persist handoff sessions.
 - **Upgrades:** manual downloads stay independent of auto-update, match release/platform/architecture, and open through validated system-browser URLs. Windows installer helpers must survive shutdown and have real-process regression coverage.
+- **Version:** `cocDesktop.getAppVersion()` reads `app.getVersion()` through exact-owner main-frame IPC (`-dev` for unpackaged runs). It identifies the desktop app only; an attached/remote server retains its own build identity.
 
 ## Browser
 
@@ -48,13 +49,18 @@ Follow [root guidance](../../AGENTS.md). Load [coc-knowledge](../../.github/skil
 
 ## Dev Tunnel
 
-The CLI reconciler, host lifecycle, preference store, and launch gate live in `packages/devtunnel` (Electron-free). This package keeps only the Electron wiring (`devtunnel-glue.ts`, used by `main.ts`, which also nudges the host manager on `powerMonitor` resume/unlock) and the Configure dialog (`devtunnel-modal.ts`). Behavior changes belong in `packages/devtunnel` with its tests.
+The CLI reconciler, host lifecycle, preference store, launch gate and profile runtime live in `packages/devtunnel` (Electron-free). `main.ts` loads the JSON file selected by `SHORTCUTS_PROFILE` or the built-in CoC JSON once at startup; `devtunnel-glue.ts` uses its runtime for persistence, pre-attach port lookup and hosting. The resolved filename is forwarded only to an owned fork; an attached external server must be launched separately with the matching selector. Invalid JSON/capabilities fail before attach or server startup. This package keeps Electron wiring, resume/unlock nudges and the Configure dialog (`devtunnel-modal.ts`). Existing CoC state and client contracts are retained. Shared behavior changes belong in `packages/devtunnel` with its tests.
 
 ## Updates
 
 One `UpdateCoordinator` serves manual updates and opt-in Auto Update: When Idle. Invalid `desktop-update.json` modes default to Off. Install needs ten minutes of OS idle and an empty unfiltered owned-server queue. External servers use OS idle only and are never stopped. Recheck idle and cancellation after async queue reads. Off cancels pending automatic installs. Quit disposes the scheduler before the coordinator. Manual browser downloads stay independent. The Windows helper keeps real-process coverage.
 
 ## Validation
+
+Release packaging uses `dist:mac`, `dist:win`, and `dist:linux` (x64 AppImage).
+Stage the matching native prebuilts first; keep Copilot runtime exclusions
+platform-specific so Linux retains its agent. Release policy tests live in
+`scripts/release-workflow.test.mjs` at the repository root.
 
 `npm run build`. Targeted tests: `npm run test:run -- test/<file>`. Lint: `npx eslint src/<file> --quiet`.
 

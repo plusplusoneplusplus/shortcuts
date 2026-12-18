@@ -88,6 +88,13 @@ describe('isAuthRefusal', () => {
         expect(isAuthRefusal(Object.assign(new Error('x'), { status: 401 }))).toBe(true);
         expect(isAuthRefusal(Object.assign(new Error('x'), { status: 422 }))).toBe(false);
     });
+    it('leaves rate limits out, so they stay ordinary failures', () => {
+        expect(isAuthRefusal(Object.assign(new Error('API rate limit exceeded for user'), { status: 403 }))).toBe(false);
+        expect(isAuthRefusal(Object.assign(new Error('You have exceeded a secondary rate limit'), { status: 403 }))).toBe(false);
+        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, response: { headers: { 'x-ratelimit-remaining': '0' } } }))).toBe(false);
+        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, headers: { 'retry-after': '30' } }))).toBe(false);
+        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, response: { headers: { 'x-ratelimit-remaining': '42' } } }))).toBe(true);
+    });
     it.each([
         'git push -u origin pr/403-fix failed: denied',
         '422 Validation Failed',
@@ -130,6 +137,7 @@ describe('createPullRequest (typed git operations)', () => {
             rebase: vi.fn().mockResolvedValue(''), abortRebase: vi.fn().mockResolvedValue(''),
             pushBranch: vi.fn().mockResolvedValue(''), currentBranch: vi.fn().mockResolvedValue('feature/x'),
             headSha: vi.fn().mockResolvedValue('aaa111'), remoteBranchSha: vi.fn().mockResolvedValue(''),
+            pickCommitsInMemory: vi.fn().mockResolvedValue({ kind: 'unsupported' }), createBranch: vi.fn().mockResolvedValue(''),
         };
         api = fakeApi();
         apiFor = vi.fn(async () => api as unknown as IPullRequestsService);
@@ -148,6 +156,26 @@ describe('createPullRequest (typed git operations)', () => {
             title: 'My PR', description: 'Body', sourceBranch: 'feature/x', targetBranch: 'main', isDraft: false,
         });
         expect(api.setAutoMerge).not.toHaveBeenCalled();
+    });
+    it('opens a commits-mode PR without a worktree when Git can pick in memory', async () => {
+        git.pickCommitsInMemory.mockResolvedValue({ kind: 'picked', tip: 'feed123' });
+        expect(await submit({ commits: 'abcdef0' })).toMatchObject({ branch: 'pr/abcdef0-add-thing', existing: false });
+        expect(git.createBranch).toHaveBeenCalledWith('/repo', 'pr/abcdef0-add-thing', 'feed123');
+        expect(git.pushBranch).toHaveBeenCalledWith('/repo', 'pr/abcdef0-add-thing');
+        expect(git.addWorktree).not.toHaveBeenCalled();
+        expect(git.deleteBranch).not.toHaveBeenCalled();
+    });
+    it('reports an in-memory pick conflict without creating a branch', async () => {
+        git.pickCommitsInMemory.mockResolvedValue({ kind: 'conflict', sha: 'abcdef0' });
+        await expect(submit({ commits: 'abcdef0' })).rejects.toMatchObject({ code: 'conflict', commit: 'abcdef0' });
+        expect(git.createBranch).not.toHaveBeenCalled();
+        expect(git.addWorktree).not.toHaveBeenCalled();
+    });
+    it('deletes the in-memory branch when the push fails', async () => {
+        git.pickCommitsInMemory.mockResolvedValue({ kind: 'picked', tip: 'feed123' });
+        git.pushBranch.mockRejectedValue(new Error('network down'));
+        await expect(submit({ commits: 'abcdef0' })).rejects.toMatchObject({ code: 'command-failed' });
+        expect(git.deleteBranch).toHaveBeenCalledWith('/repo', 'pr/abcdef0-add-thing');
     });
     it('opens a draft when asked', async () => {
         await submit({ draft: true });
@@ -293,7 +321,7 @@ describe('createPullRequest (typed git operations)', () => {
         git.pushBranch.mockRejectedValue(new Error('git push -u origin feature/x failed: denied'));
         await expect(submit()).rejects.toMatchObject({ code: 'command-failed', message: 'git push -u origin feature/x failed: denied' });
     });
-    it('reports a refused push as not-authorized with the permissions to fix and a no-handoff instruction', async () => {
+    it('reports a refused push as not-authorized with the permissions to fix and authorized fallback guidance', async () => {
         const refused = "git push -u origin feature/x failed: remote: Permission to example/repo.git denied to me.\n"
             + "fatal: unable to access 'https://github.com/example/repo.git/': The requested URL returned error: 403";
         git.pushBranch.mockRejectedValue(new Error(refused));
@@ -301,7 +329,9 @@ describe('createPullRequest (typed git operations)', () => {
         expect(err.code).toBe('not-authorized');
         expect(err.message).toContain(refused);
         expect(err.message).toContain('Contents and Pull requests set to Read and write');
-        expect(err.message).toContain('Do not hand the pull request to another chat');
+        expect(err.message).toContain('Do not hand the pull request to another chat to bypass access controls');
+        expect(err.message).toContain('An authorized CLI or API method in the same repository is allowed');
+        expect(err.message).toContain('do not silently switch accounts');
         expect(api.createPullRequest).not.toHaveBeenCalled();
     });
     it('reports a refused commits-mode push as not-authorized and cleans up the branch', async () => {
@@ -456,6 +486,36 @@ describe('createPullRequest commits mode (real git)', () => {
         expect(fs.existsSync(path.join(repo, 'dirty.txt'))).toBe(true);
     });
 
+    it('replays onto moved base in memory, skipping commits already on base', async () => {
+        fs.writeFileSync(path.join(repo, 'a.txt'), 'a\n');
+        git(repo, 'add', 'a.txt');
+        git(repo, 'commit', '-m', 'Add a', '-m', 'Second paragraph.');
+        const first = git(repo, 'rev-parse', 'HEAD');
+        fs.writeFileSync(path.join(repo, 'b.txt'), 'b\n');
+        git(repo, 'add', 'b.txt');
+        git(repo, 'commit', '-m', 'Add b');
+        const second = git(repo, 'rev-parse', 'HEAD');
+        // Base moves on the remote and already contains b.txt.
+        git(repo, 'switch', '-c', 'upstream-work', 'origin/main');
+        fs.writeFileSync(path.join(repo, 'b.txt'), 'b\n');
+        fs.writeFileSync(path.join(repo, 'c.txt'), 'c\n');
+        git(repo, 'add', '.');
+        git(repo, 'commit', '-m', 'upstream');
+        git(repo, 'push', 'origin', 'upstream-work:main');
+        git(repo, 'switch', 'main');
+        const tempDir = path.join(root, 'tmp');
+        fs.mkdirSync(tempDir);
+
+        const result = await createPullRequest({ repoRoot: repo, title: 'T', commits: [first, second] }, { pullRequestsApi, tempDir });
+
+        const branch = `refs/heads/${result.branch}`;
+        expect(git(remote, 'ls-tree', '--name-only', branch).split('\n').sort()).toEqual(['a.txt', 'b.txt', 'c.txt', 'file.txt']);
+        expect(git(remote, 'rev-list', '--count', `main..${branch}`)).toBe('1');
+        expect(git(remote, 'log', '-1', '--format=%B', branch)).toBe('Add a\n\nSecond paragraph.');
+        expect(git(repo, 'rev-parse', 'HEAD')).toBe(second);
+        expect(fs.readdirSync(tempDir)).toEqual([]);
+    });
+
     it('cherry-picks onto a fresh branch, pushes it, and cleans up the worktree', async () => {
         fs.writeFileSync(path.join(repo, 'new.txt'), 'new\n');
         git(repo, 'add', 'new.txt');
@@ -470,6 +530,7 @@ describe('createPullRequest commits mode (real git)', () => {
         expect(result).toMatchObject({ provider: 'github', id: 1, base: 'main', existing: false });
         expect(result.branch).toMatch(/^pr\/[0-9a-f]+-add-new-file$/);
         expect(git(remote, 'rev-parse', `refs/heads/${result.branch}^{tree}`)).toBe(git(repo, 'rev-parse', `${sha}^{tree}`));
+        expect(git(remote, 'log', '-1', '--format=%an <%ae>|%s', `refs/heads/${result.branch}`)).toBe(git(repo, 'log', '-1', '--format=%an <%ae>|%s', sha));
         expect(git(repo, 'rev-parse', 'HEAD')).toBe(sha);
         expect(git(repo, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1);
         expect(fs.readdirSync(tempDir)).toEqual([]);

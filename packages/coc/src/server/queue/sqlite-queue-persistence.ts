@@ -65,6 +65,10 @@ export class SqliteQueuePersistence {
     private readonly repoIdToPath = new Map<string, string>();
 
     private readonly bridgeChangeListener: (event: BridgeQueueChangeEvent) => void;
+    private readonly repoPathChangeListener = (repoId: string, rootPath: string): void => {
+        this.trackRepoPath(repoId, rootPath);
+        this.repoIdToPath.set(repoId, rootPath);
+    };
 
     constructor(
         bridge: MultiRepoQueueRouter,
@@ -88,6 +92,7 @@ export class SqliteQueuePersistence {
             this.repoIdToPath.set(repoId, repoPath);
         };
         this.bridge.on('queueChange', this.bridgeChangeListener);
+        this.bridge.on('repoPathChanged', this.repoPathChangeListener);
     }
 
     // ========================================================================
@@ -273,6 +278,7 @@ export class SqliteQueuePersistence {
      */
     dispose(): void {
         this.bridge.removeListener('queueChange', this.bridgeChangeListener);
+        this.bridge.removeListener('repoPathChanged', this.repoPathChangeListener);
     }
 
     // ========================================================================

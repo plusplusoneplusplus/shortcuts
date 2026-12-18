@@ -1,4 +1,5 @@
 import type { QueryPrimitive } from './types';
+import { REMOTE_PROXY_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 
 export function normalizeBaseUrl(baseUrl = ''): string {
   if (!baseUrl) return '';
@@ -68,7 +69,8 @@ export function buildWebSocketUrl(
   }
   const url = new URL(baseUrl);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  url.pathname = path;
+  const prefix = url.pathname.startsWith(REMOTE_PROXY_PREFIX) ? url.pathname.replace(/\/+$/, '') : '';
+  url.pathname = `${prefix}${path}`;
   url.search = queryString;
   return url.toString();
 }

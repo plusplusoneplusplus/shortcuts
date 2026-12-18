@@ -49,6 +49,8 @@ service PullRequestService {
   rpc ReplyToReviewThread(ReplyToReviewThreadRequest) returns (ReplyToReviewThreadResponse);
   // ResolveReviewThread resolves a thread, or reopens it.
   rpc ResolveReviewThread(ResolveReviewThreadRequest) returns (ResolveReviewThreadResponse);
+  // Makes a reviewer required or optional (Azure DevOps; FailedPrecondition on GitHub).
+  rpc UpdateReviewer(UpdateReviewerRequest) returns (UpdateReviewerResponse);
   // GetCheckLog is the end of one check's log (a GitHub Actions job, an Azure
   // Pipelines build's failed task). FailedPrecondition when the check has no
   // log the server can read, such as a commit status from another service.
@@ -111,6 +113,9 @@ message Reviewer {
   Person person = 1;
   ReviewVote vote = 2;
   bool required = 3;
+  // The account the server uses for this repo, so the app can show its own
+  // vote. False when the server can't tell.
+  bool is_viewer = 4;
 }
 
 enum Mergeability {
@@ -312,7 +317,8 @@ message ReviewThread {
   int32 start_line = 5;
   int32 end_line = 6;
   bool on_old_side = 7;
-  // The provider's own state: active, resolved, closed or unknown.
+  // The provider's own state: active, resolved, closed or unknown; Azure
+  // DevOps threads can also be wont-fix, by-design or pending.
   string status = 8;
   google.protobuf.Timestamp created_at = 9;
   ReviewThreadKind kind = 10;
@@ -492,6 +498,12 @@ enum ReviewEvent {
   REVIEW_EVENT_REQUEST_CHANGES = 2;
   // Comments only, no verdict.
   REVIEW_EVENT_COMMENT = 3;
+  // Azure DevOps votes past approve (10) and wait for author (-5, which
+  // REQUEST_CHANGES casts): approve with suggestions (5), reject (-10) and
+  // reset to no vote (0). FailedPrecondition on GitHub.
+  REVIEW_EVENT_APPROVE_WITH_SUGGESTIONS = 4;
+  REVIEW_EVENT_REJECT = 5;
+  REVIEW_EVENT_RESET_VOTE = 6;
 }
 
 // Where a new comment goes: lines of one file, on one side of the diff.
@@ -514,7 +526,8 @@ message SubmitReviewRequest {
   string repo_id = 1;
   int32 number = 2;
   ReviewEvent event = 3;
-  // Markdown. Required for REQUEST_CHANGES, and for COMMENT without comments.
+  // Markdown. Required for COMMENT without comments, and for REQUEST_CHANGES on
+  // GitHub (FailedPrecondition there); optional on Azure DevOps (vote -5 alone).
   string body = 4;
   repeated PendingReviewComment comments = 5;
 }
@@ -557,9 +570,25 @@ message ResolveReviewThreadRequest {
   string thread_id = 3;
   // True resolves; false reopens.
   bool resolved = 4;
+  // When set, the state to give the thread instead of `resolved`: active,
+  // resolved, wont-fix, closed, by-design or pending. Azure DevOps takes all
+  // of them; GitHub only active and resolved (FailedPrecondition otherwise).
+  string status = 5;
 }
 
 message ResolveReviewThreadResponse {}
+
+message UpdateReviewerRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  // The reviewer's Person.id.
+  string reviewer_id = 3;
+  bool required = 4;
+}
+
+message UpdateReviewerResponse {
+  Reviewer reviewer = 1;
+}
 
 message GetCheckLogRequest {
   string repo_id = 1;

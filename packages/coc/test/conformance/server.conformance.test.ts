@@ -14,7 +14,8 @@ describe.each(conformanceTargets())('ServerService ($name)', (factory) => {
         const { server } = await t.client(ServerService).getServer({});
         expect(server).toBeDefined();
         expect(server!.name).not.toBe('');
-        expect(server!.version).toMatch(/^\d+\.\d+\.\d+/);
+        // Source-only fixtures identify as dev without generated release metadata.
+        expect(server!.version).toMatch(/^(?:dev$|\d+\.\d+\.\d+)/);
         expect(server!.identity).toMatch(/^[0-9a-f-]{36}$/);
         expect(server!.apiVersion).toBe(API_VERSION);
         const startedAt = timestampDate(server!.startedAt!);

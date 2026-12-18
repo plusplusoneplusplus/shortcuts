@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/common.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -79,6 +80,16 @@ message SandboxChat {
   repeated SandboxArtifact artifacts = 14;
   // Open decision cards (request_decision) waiting on the user.
   int32 open_decisions = 15;
+  // Its latest run stopped on a usage limit and CoC retries it then.
+  google.protobuf.Timestamp usage_limit_retry_at = 16;
+  // Provider whose limit stopped this run.
+  string usage_limit_provider = 17;
+  // When the chat's first run started (its record is made then).
+  google.protobuf.Timestamp started_at = 18;
+  // Why it needs the user besides a question or decision, e.g. GitHub refused its push.
+  string needs_you_note = 19;
+  // Last stream output of the running chat (now while a tool call is open).
+  google.protobuf.Timestamp last_output_at = 20;
 }
 
 // An artifact a sandbox chat saved.
@@ -87,6 +98,8 @@ message SandboxArtifact {
   string title = 2;
   // markdown, code, svg, excalidraw, html or image.
   string kind = 3;
+  // When the artifact last changed.
+  google.protobuf.Timestamp updated_at = 4;
 }
 
 enum SandboxPullRequestState {
@@ -166,6 +179,14 @@ message SandboxFirstChat {
   string effort_tier = 6;
   // Task attachments the content names, as JSON.
   string attachments_json = 7;
+  // Initial per-thread auto-compaction settings.
+  SandboxAutoCompactSettings auto_compact = 8;
+}
+
+// Initial auto-compaction settings for a sandbox chat.
+message SandboxAutoCompactSettings {
+  bool enabled = 1;
+  int64 threshold_tokens = 2;
 }
 
 enum SandboxFirstChatState {
@@ -179,6 +200,29 @@ message SandboxFirstChatStatus {
   SandboxFirstChatState state = 1;
   string chat_id = 2;
   string error = 3;
+  // When the host queued it (state STARTED).
+  google.protobuf.Timestamp queued_at = 4;
+}
+
+// One timed step of preparing a sandbox, measured on its host.
+message SandboxStartupStep {
+  // "slot" (waiting for a free prepare slot), "clone" (first clone of the
+  // shared bare repo), "fetch" (updating it), "base" (resolving the base
+  // commit and checkout size), "worktree" (git worktree add), "copy" (ignored
+  // files from the project folder), "setup" (the repo's setup command),
+  // "finish" (the host's own last step, such as Git credentials).
+  string step = 1;
+  // The repo folder name; empty for sandbox-wide steps.
+  string repo = 2;
+  int64 duration_ms = 3;
+  bool failed = 4;
+}
+
+// How long a sandbox took to get ready, step by step.
+message SandboxStartup {
+  repeated SandboxStartupStep steps = 1;
+  // From the create request to READY or FAILED; 0 while preparing.
+  int64 total_ms = 2;
 }
 
 message Sandbox {
@@ -218,6 +262,10 @@ message Sandbox {
   string request_id = 25;
   SandboxFirstChatStatus first_chat = 26;
   string environment_id = 27;
+  // Preparation timings; absent on sandboxes made before they were kept.
+  SandboxStartup startup = 28;
+  // Commits on its branches that no remote branch has, as last counted (0: none, or its pull request merged).
+  int32 unpushed_commits = 29;
 }
 
 message ListSandboxesRequest {
@@ -404,6 +452,7 @@ enum SandboxThreadReportState {
   SANDBOX_THREAD_REPORT_STATE_REPORTED = 2;
   SANDBOX_THREAD_REPORT_STATE_FAILED = 3;
   SANDBOX_THREAD_REPORT_STATE_STOPPED = 4;
+  SANDBOX_THREAD_REPORT_STATE_SUPPRESSED = 5;
 }
 
 // A project thread running in a sandbox, here or on a remote server.
@@ -450,6 +499,26 @@ message SandboxThread {
   repeated SandboxArtifact artifacts = 30;
   // Open decision cards its chat posted, waiting on the user.
   int32 open_decisions = 31;
+  // The linked chat's latest run stopped on a usage limit and CoC retries it then.
+  google.protobuf.Timestamp usage_limit_retry_at = 32;
+  // Branches that hold the work of a closed (PARKED) sandbox. Empty when the
+  // sandbox branch alone does.
+  repeated string kept_branches = 33;
+  // Its sandbox's preparation timings, from the host.
+  SandboxStartup startup = 34;
+  // How long recording it took (making the sandbox record on its host), from
+  // the request to created_at.
+  int64 record_ms = 35;
+  // When its first message was queued in the ready sandbox.
+  google.protobuf.Timestamp chat_queued_at = 36;
+  // When its chat's first run started.
+  google.protobuf.Timestamp chat_started_at = 37;
+  // Why its chat needs the user besides a question or decision.
+  string needs_you_note = 38;
+  // Commits on its sandbox branches that no remote branch has (0 when none, or when its pull request merged).
+  int32 unpushed_commits = 39;
+  // Last stream output of the running chat (now while a tool call is open).
+  google.protobuf.Timestamp last_output_at = 40;
 }
 
 // Where a chat runs, as the desktop's run-location icon shows it.
@@ -510,6 +579,7 @@ message CreateSandboxThreadRequest {
   string reasoning_effort = 6;
   string effort_tier = 7;
   string title = 8;
+  repeated Attachment attachments = 9;
 }
 
 message CreateSandboxThreadResponse {

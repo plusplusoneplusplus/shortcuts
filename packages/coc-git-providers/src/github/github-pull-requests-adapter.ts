@@ -387,7 +387,7 @@ interface GraphqlThreadsPage {
     } } };
 }
 
-const REVIEW_EVENT: Record<SubmitReviewInput['event'], string> = {
+const REVIEW_EVENT: Partial<Record<SubmitReviewInput['event'], string>> = {
     'approve': 'APPROVE', 'request-changes': 'REQUEST_CHANGES', 'comment': 'COMMENT',
 };
 
@@ -722,50 +722,60 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
         const headSha = expectedHeadSha ?? prData?.head.sha;
         if (!headSha) return [];
 
-        const checks: PullRequestCheck[] = [];
-
-        // Modern check-runs (GitHub Apps). Best-effort: failures here should
-        // not also break the legacy status fetch.
-        try {
-            for (let page = 1; ; page++) {
-                signal?.throwIfAborted();
-                const { data } = await this.octokit.checks.listForRef({
-                    owner: this.owner,
-                    repo: this.repo,
-                    ref: headSha,
-                    per_page: 100,
-                    page,
-                });
-                const runs = (data as unknown as { check_runs: GitHubCheckRun[] }).check_runs;
-                for (const run of runs) checks.push(mapCheckRun(run));
-                if (runs.length < 100) break;
-            }
-        } catch (error) {
-            signal?.throwIfAborted();
-            if (expectedHeadSha) throw error;
-            // Token may lack `checks:read` — fall through to combined status.
-        }
-
-        // Legacy combined commit-status (per-context). Best-effort.
-        try {
-            for (let page = 1; ; page++) {
-                signal?.throwIfAborted();
-                const { data } = await this.octokit.repos.getCombinedStatusForRef({
-                    owner: this.owner,
-                    repo: this.repo,
-                    ref: headSha,
-                    per_page: 100,
-                    page,
-                });
-                const items = (data as unknown as GitHubCombinedStatusResponse).statuses;
-                for (const item of items) checks.push(mapCombinedStatusItem(item));
-                if (items.length < 100) break;
-            }
-        } catch (error) {
-            signal?.throwIfAborted();
-            if (expectedHeadSha) throw error;
-            // Some repos may have neither checks nor statuses configured.
-        }
+        // Check runs and legacy statuses are independent reads of the same
+        // commit: ask for both at once instead of one after the other.
+        const [runs, statuses] = await Promise.all([
+            // Modern check-runs (GitHub Apps). Best-effort: failures here should
+            // not also break the legacy status fetch.
+            (async (): Promise<PullRequestCheck[]> => {
+                const out: PullRequestCheck[] = [];
+                try {
+                    for (let page = 1; ; page++) {
+                        signal?.throwIfAborted();
+                        const { data } = await this.octokit.checks.listForRef({
+                            owner: this.owner,
+                            repo: this.repo,
+                            ref: headSha,
+                            per_page: 100,
+                            page,
+                        });
+                        const pageRuns = (data as unknown as { check_runs: GitHubCheckRun[] }).check_runs;
+                        for (const run of pageRuns) out.push(mapCheckRun(run));
+                        if (pageRuns.length < 100) break;
+                    }
+                } catch (error) {
+                    signal?.throwIfAborted();
+                    if (expectedHeadSha) throw error;
+                    // Token may lack `checks:read` — fall through to combined status.
+                }
+                return out;
+            })(),
+            // Legacy combined commit-status (per-context). Best-effort.
+            (async (): Promise<PullRequestCheck[]> => {
+                const out: PullRequestCheck[] = [];
+                try {
+                    for (let page = 1; ; page++) {
+                        signal?.throwIfAborted();
+                        const { data } = await this.octokit.repos.getCombinedStatusForRef({
+                            owner: this.owner,
+                            repo: this.repo,
+                            ref: headSha,
+                            per_page: 100,
+                            page,
+                        });
+                        const items = (data as unknown as GitHubCombinedStatusResponse).statuses;
+                        for (const item of items) out.push(mapCombinedStatusItem(item));
+                        if (items.length < 100) break;
+                    }
+                } catch (error) {
+                    signal?.throwIfAborted();
+                    if (expectedHeadSha) throw error;
+                    // Some repos may have neither checks nor statuses configured.
+                }
+                return out;
+            })(),
+        ]);
+        const checks = [...runs, ...statuses];
 
         signal?.throwIfAborted();
         return checks;
@@ -823,13 +833,21 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
     }
 
     async submitReview(_repositoryId: string, pullRequestId: number | string, input: SubmitReviewInput): Promise<SubmittedReview> {
+        const event = REVIEW_EVENT[input.event];
+        if (!event) {
+            throw new PullRequestPreconditionError(`GitHub has no "${input.event}" review; use approve, request changes or comment`);
+        }
+        if (event === 'REQUEST_CHANGES' && !input.body?.trim()) {
+            // Keep the words "body" and "request changes": the iOS app matches them to ask for a comment.
+            throw new PullRequestPreconditionError('GitHub needs a review body to request changes');
+        }
         const { data } = await this.octokit.request<{ id: number; html_url?: string }>(
             'POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews',
             {
                 owner: this.owner,
                 repo: this.repo,
                 pull_number: Number(pullRequestId),
-                event: REVIEW_EVENT[input.event],
+                event,
                 ...(input.body ? { body: input.body } : {}),
                 ...(input.comments?.length
                     ? { comments: input.comments.map(c => ({ ...githubPosition(c), body: c.body })) }

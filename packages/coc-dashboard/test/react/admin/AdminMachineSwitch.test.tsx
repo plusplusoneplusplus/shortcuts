@@ -432,7 +432,7 @@ describe('Admin shell integration', () => {
         const localReads = calls.filter(c => c.url.startsWith('/api/admin/')).length;
         await selectMachine('server:a');
         await waitFor(() => expect(calls.some(c => c.url === `${A}/api/admin/config`)).toBe(true));
-        await waitFor(() => expect(document.querySelector('.ar-brand-sub')?.textContent).toBe('build-box · v9.9.9'));
+        await waitFor(() => expect(document.querySelector('.ar-brand-sub')?.textContent).toBe('build-box · Server v9.9.9'));
         expect(calls.some(c => c.url === `${A}/api/admin/data/stats` || c.url.startsWith(`${A}/api/admin/`))).toBe(true);
         expect(calls.filter(c => c.url.startsWith('/api/admin/')).length).toBe(localReads);
     });

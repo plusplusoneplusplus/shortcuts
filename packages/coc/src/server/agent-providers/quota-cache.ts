@@ -56,55 +56,53 @@ export async function fetchAgentProvidersQuota(ctx: AgentProvidersQuotaContext):
     const codexEnabled = config.codex?.enabled ?? false;
     const claudeEnabled = config.claude?.enabled ?? false;
 
-    const providers: AgentProvidersQuotaResponse['providers'] = [];
+    type ProviderQuota = AgentProvidersQuotaResponse['providers'][number];
 
-    try {
-        const sdkService = ctx.getCopilotSdkService?.();
-        if (!sdkService) {
-            providers.push({ id: 'copilot', quotaTypes: [], error: 'Copilot SDK service not available' });
-        } else {
-            const result = await sdkService.getAccountQuota();
-            providers.push({ id: 'copilot', quotaTypes: quotaResultToProviderQuotaTypes(result) });
-        }
-    } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
-        providers.push({ id: 'copilot', quotaTypes: [], error: msg });
-    }
-
-    if (codexEnabled) {
+    // Each provider's lookup can start a CLI or make a network call; ask them
+    // all at once instead of one after another. The list keeps its order.
+    const copilot = (async (): Promise<ProviderQuota> => {
         try {
-            const codexService = ctx.getCodexSdkService?.();
-            if (!codexService) {
-                providers.push({ id: 'codex', quotaTypes: [] });
-            } else {
-                const result = await codexService.getAccountQuota();
-                providers.push({ id: 'codex', quotaTypes: quotaResultToProviderQuotaTypes(result) });
-            }
+            const sdkService = ctx.getCopilotSdkService?.();
+            if (!sdkService) return { id: 'copilot', quotaTypes: [], error: 'Copilot SDK service not available' };
+            const result = await sdkService.getAccountQuota();
+            return { id: 'copilot', quotaTypes: quotaResultToProviderQuotaTypes(result) };
         } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : String(err);
-            providers.push({ id: 'codex', quotaTypes: [], error: msg });
+            return { id: 'copilot', quotaTypes: [], error: msg };
         }
-    }
+    })();
 
-    if (claudeEnabled) {
+    const codex = codexEnabled ? (async (): Promise<ProviderQuota> => {
+        try {
+            const codexService = ctx.getCodexSdkService?.();
+            if (!codexService) return { id: 'codex', quotaTypes: [] };
+            const result = await codexService.getAccountQuota();
+            return { id: 'codex', quotaTypes: quotaResultToProviderQuotaTypes(result) };
+        } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : String(err);
+            return { id: 'codex', quotaTypes: [], error: msg };
+        }
+    })() : undefined;
+
+    const claude = claudeEnabled ? (async (): Promise<ProviderQuota> => {
         try {
             const claudeService = ctx.getClaudeSdkService?.();
-            if (!claudeService) {
-                providers.push({ id: 'claude', quotaTypes: [] });
-            } else {
-                const result = await claudeService.getAccountQuota();
-                const quotaTypes = quotaResultToProviderQuotaTypes(result);
-                providers.push({ id: 'claude', quotaTypes });
-                if (quotaTypes.length === 0) {
-                    getLogger().debug(LogCategory.AI, '[ClaudeQuota] No quota snapshots to report — emitting claude entry with empty quotaTypes');
-                }
+            if (!claudeService) return { id: 'claude', quotaTypes: [] };
+            const result = await claudeService.getAccountQuota();
+            const quotaTypes = quotaResultToProviderQuotaTypes(result);
+            if (quotaTypes.length === 0) {
+                getLogger().debug(LogCategory.AI, '[ClaudeQuota] No quota snapshots to report — emitting claude entry with empty quotaTypes');
             }
+            return { id: 'claude', quotaTypes };
         } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : String(err);
             getLogger().warn(LogCategory.AI, `[ClaudeQuota] quota lookup failed: ${msg}`);
-            providers.push({ id: 'claude', quotaTypes: [], error: msg });
+            return { id: 'claude', quotaTypes: [], error: msg };
         }
-    }
+    })() : undefined;
+
+    const providers: AgentProvidersQuotaResponse['providers'] = (await Promise.all([copilot, codex, claude]))
+        .filter((entry): entry is ProviderQuota => entry !== undefined);
 
     const opencodeEnabled = config.opencode?.enabled ?? false;
     if (opencodeEnabled) {

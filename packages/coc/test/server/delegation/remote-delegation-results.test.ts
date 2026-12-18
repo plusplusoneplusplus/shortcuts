@@ -153,7 +153,8 @@ describe('durable destination remote results', () => {
     it('recovers two exact requested turns after restart without borrowing a later answer', async () => {
         const first = accept(claim('follow-up')); const second = accept(claim('follow-up'));
         await store.addProcess(createProcessFixture({ id: first.targetProcessId!, status: 'completed',
-            metadata: { workspaceId }, result: 'Unrelated latest result', conversationTurns: [
+            metadata: { workspaceId }, result: 'Unrelated latest result',
+            resultFilePath: path.join(dataDir, 'outputs', 'later-result.md'), conversationTurns: [
                 turn('user', 'first', first.executionId), turn('assistant', 'First answer'),
                 turn('user', 'second', second.executionId),
                 { ...turn('assistant', 'Error: Second failed'), interrupted: true, interruptionReason: 'Second failure' },
@@ -161,7 +162,10 @@ describe('durable destination remote results', () => {
             ] }));
         await service().restore();
         expect(saved(first).terminal?.result).toMatchObject({ outcome: 'completed', summary: 'First answer' });
-        expect(saved(second).terminal?.result).toMatchObject({ outcome: 'failed', reason: 'Second failure' });
+        expect(saved(second).terminal?.result).toMatchObject({ outcome: 'failed', reason: 'This request could not be completed.' });
+        expect(saved(first).terminal?.result.links).toEqual([
+            `#chat-references/${admissions.serverIdentity}/${workspaceId}/${first.targetProcessId}`,
+        ]);
         expect(saved(first).terminal?.result.terminalEventId).not.toBe(saved(second).terminal?.result.terminalEventId);
         expect(saved(second).terminal?.result.summary).not.toContain('Wrong latest');
     });

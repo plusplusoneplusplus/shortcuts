@@ -1,7 +1,7 @@
 /**
- * Sentinel post-mode result return: each tracked `send_to_conversation` post into an
- * existing chat reserves its own delegated job, and that request's terminal result
- * (not the chat's first or latest turn) is recorded for the parent's review.
+ * Per-request result return through normal cross-project delivery and recovery of
+ * retained registrations. Results belong to the requested turn, not the chat's
+ * first or latest turn.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,11 +9,16 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskQueueManager, type AIProcess, type CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { createMockProcessStore, createProcessFixture } from '../../helpers/mock-process-store';
-import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
+import { DelegatedJobStore, type DelegatedJob } from '../../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
 import { createSendToConversationTool } from '../../../src/server/llm-tools/send-to-conversation-tool';
+import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
+import { DelegatedJobReviews } from '../../../src/server/delegation/delegated-job-reviews';
+import { parseThreadResultPayload } from '@plusplusoneplusplus/coc-shared/coc';
+import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
 import { createSendMessageCapability } from '../../../src/server/processes/send-message-capability';
 import { pendingMessageTask } from '../../../src/server/processes/queued-pending-message';
+import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 const parentWorkspace = 'ws-parent';
@@ -22,12 +27,12 @@ const parentId = 'queue_sentinel';
 const childId = 'chat-child';
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
-describe('Sentinel post-mode per-request results', () => {
+describe('delegated per-request results', () => {
     let dataDir: string;
     let jobs: DelegatedJobStore;
     let queue: TaskQueueManager;
     let store: ReturnType<typeof createMockProcessStore>;
-    let services: DelegatedJobResults[];
+    let services: { dispose(): void }[];
     let enabled: boolean;
     let running: { id: string; type: string; status: string } | undefined;
     let enqueue: ReturnType<typeof vi.fn>;
@@ -61,8 +66,8 @@ describe('Sentinel post-mode per-request results', () => {
         }));
     }
 
-    function results() {
-        const service = new DelegatedJobResults({ jobs, store, queue });
+    function results(onResult?: (job: DelegatedJob) => Promise<void>) {
+        const service = new DelegatedJobResults({ jobs, store, queue, onResult });
         services.push(service);
         return service;
     }
@@ -83,6 +88,126 @@ describe('Sentinel post-mode per-request results', () => {
     function rows() {
         return new DelegatedJobStore(sharedTestDatabase(dataDir), dataDir).list(parentWorkspace);
     }
+
+    describe('normal cross-project message results', () => {
+        const limit = "You've hit your weekly limit · resets 3am (UTC)";
+        const notice = 'Provider usage limit reached. Resets at 3am (UTC). Send a follow-up after the reset to retry.';
+
+        beforeEach(async () => {
+            await store.updateProcess(parentId, { metadata: { workspaceId: parentWorkspace, mode: 'ask' } });
+        });
+
+        async function send() {
+            const bridge = {
+                enqueue, steerProcess, findTaskByProcessId: vi.fn(() => running),
+                getTask: (id: string) => queue.getTask(id),
+            };
+            const tools = createSendMessageTools({
+                store, workspaceId: parentWorkspace, parentProcessId: parentId, enqueueChat: vi.fn(),
+                sendMessage: createSendMessageCapability(store, bridge as never),
+                runtime: {
+                    serverIdentity: jobs.serverIdentity,
+                    workspaceDirectory: {
+                        list: vi.fn().mockResolvedValue({ entries: [
+                            { id: parentWorkspace, name: 'Alpha', type: 'group', server: 'local', online: true },
+                            { id: childWorkspace, name: 'Beta', type: 'group', server: 'local', online: true },
+                        ], servers: [] }),
+                        listRemoteChats: vi.fn(), startRemoteChat: vi.fn(),
+                    },
+                    projectMessages: {
+                        orchestrator: async () => childId,
+                        register: job => { jobs.register(job); },
+                        abandon: vi.fn(),
+                    },
+                },
+            });
+            const reply = await tools.sendMessage.handler!({ project: childWorkspace, content: 'Read-only handoff' },
+                { sessionId: 's', toolCallId: 'c', toolName: 'send_message', arguments: {} } as never);
+            expect(reply).not.toHaveProperty('error');
+            const job = rows()[0];
+            const task = queue.getQueued()[0];
+            expect(task.payload.relayRequestId).toBe(job.id);
+            expect(job.child).toEqual({ workspaceId: childWorkspace, processId: childId, requestId: job.id });
+            return { job, task, reply };
+        }
+
+        it('returns the persisted quota failure through send, execution, queue and product receipt JSON', async () => {
+            await child({ conversationTurns: Array.from({ length: 12 }, (_, turnIndex) => ({
+                role: turnIndex % 2 ? 'assistant' as const : 'user' as const,
+                content: 'Unrelated earlier history', turnIndex, timestamp: new Date(),
+            })) });
+            const delivery = new ProcessMessageDeliveryService({ store, bridge: {
+                enqueue, getTask: (id: string) => queue.getTask(id), findTaskByProcessId: () => undefined,
+            } as never });
+            const reviews = new DelegatedJobReviews({ jobs, store, queue, delivery });
+            services.push(reviews);
+            const service = results(job => reviews.schedule(job));
+            const { job, task, reply } = await send();
+            expect(reply).toMatchObject({ turnIndex: 12, delivery: 'queued', thread: childId,
+                resultDelivery: { status: 'tracked', jobId: job.id } });
+            const runner = new ProcessLifecycleRunner(store, undefined, vi.fn());
+            queue.markStarted(task.id);
+            const execution = await runner.run(task, {
+                cancelledTasks: new Set(), getWorkingDirectoryFn: () => undefined, executeByTypeFn: vi.fn(),
+                executeFollowUpFn: async () => {
+                    await store.appendConversationTurn(childId, turnIndex => ({
+                        role: 'assistant', content: limit, interrupted: true, interruptionReason: limit,
+                        timestamp: new Date(), turnIndex,
+                    }));
+                    await store.updateProcess(childId, { status: 'failed', error: limit });
+                },
+            });
+            expect(execution.success).toBe(false);
+            queue.markFailed(task.id, execution.error!);
+            await vi.waitFor(() => expect(rows()[0].terminal?.delivery.state).toBe('queued'));
+            const process = await store.getProcess(childId);
+            expect(process?.status).toBe('failed');
+            expect(process?.conversationTurns).toHaveLength(14);
+            expect(process?.conversationTurns?.[12].relayRequestId).toBe(job.id);
+            const receiptId = rows()[0].terminal?.delivery.receiptId;
+            const parent = await store.getProcess(parentId);
+            const receipt = parent?.conversationTurns?.find(turn => turn.role === 'user' && turn.relayRequestId === receiptId);
+            expect(receipt).toBeDefined();
+            const report = parseThreadResultPayload(receipt!.content);
+            expect(report).toMatchObject({
+                outcome: 'failed', summary: notice, reason: notice,
+                thread: { serverIdentity: jobs.serverIdentity, workspaceId: childWorkspace,
+                    processId: childId, threadId: job.id },
+            });
+            expect(JSON.stringify(report)).not.toContain('Unrelated earlier history');
+            const original = rows()[0];
+            await service.restore();
+            expect(rows()[0]).toEqual(original);
+        });
+
+        it.each([false, true])('recovers false completed history using bounded persisted failure (closed=%s)', async closed => {
+            const { job, task } = await send();
+            queue.markStarted(task.id);
+            queue.markCompleted(task.id);
+            await child({ status: closed ? 'completed' : 'failed', error: closed ? undefined : limit,
+                result: 'Unrelated result', conversationTurns: [
+                    { role: 'user', content: 'Read-only handoff', relayRequestId: job.id, turnIndex: 12, timestamp: new Date() },
+                    { role: 'assistant', content: 'private partial output', interrupted: true,
+                        interruptionReason: `${limit}; token=secret`, turnIndex: 13, timestamp: new Date() },
+                    ...(closed ? [
+                        { role: 'user' as const, content: 'Later request', turnIndex: 14, timestamp: new Date() },
+                        { role: 'assistant' as const, content: 'Later answer', turnIndex: 15, timestamp: new Date() },
+                    ] : []),
+                ],
+            });
+            await results().restore();
+            expect(rows()[0].terminal?.result).toMatchObject({ outcome: 'failed', summary: notice, reason: notice });
+            expect(JSON.stringify(rows()[0].terminal)).not.toMatch(/secret|private|Later|Unrelated/);
+        });
+
+        it('waits for the matching queued request despite a stale process failure', async () => {
+            const { job } = await send();
+            await child({ status: 'failed', error: limit });
+            await results().restore();
+            expect(rows()[0].child.requestId).toBe(job.id);
+            expect(rows()[0].terminal).toBeUndefined();
+        });
+    });
 
     it.each([
         ['the flag is off', async () => { enabled = false; }, parentId],
@@ -162,7 +287,58 @@ describe('Sentinel post-mode per-request results', () => {
             queue.markStarted(id);
             queue.markFailed(id, new Error('provider down'));
             await results().restore();
-            expect(rows()[0].terminal?.result).toMatchObject({ outcome: 'failed', reason: 'provider down' });
+            expect(rows()[0].terminal?.result).toMatchObject({ outcome: 'failed', reason: 'This request could not be completed.' });
+        });
+
+        it.each([undefined, "You've hit your weekly limit · resets 3am (UTC)"])('recovers a failed quota notice without interruption markers (error=%s)', async error => {
+            register();
+            const limit = "You've hit your weekly limit · resets 3am (UTC)";
+            await child({ status: 'failed', error, conversationTurns: turns(
+                { role: 'assistant', content: limit, turnIndex: 3, timeline: [] },
+            ) as any });
+            await results().restore();
+            expect(rows()[0].terminal?.result).toMatchObject({
+                outcome: 'failed',
+                summary: 'Provider usage limit reached. Resets at 3am (UTC). Send a follow-up after the reset to retry.',
+            });
+        });
+
+        it('does not apply a later process failure to a completed request', async () => {
+            register();
+            await child({ status: 'failed', error: 'Later private error', conversationTurns: turns(
+                { role: 'assistant', content: 'Requested answer', turnIndex: 3, timeline: [] },
+                { role: 'user', content: 'Later request', turnIndex: 4, timeline: [] },
+                { role: 'assistant', content: 'Error: later private error', turnIndex: 5, timeline: [] },
+            ) as any });
+            await results().restore();
+            expect(rows()[0].terminal?.result).toMatchObject({ outcome: 'completed', summary: 'Requested answer' });
+            expect(rows()[0].terminal?.result.reason).toBeUndefined();
+        });
+
+        it('does not borrow earlier output or claim success for an unanswered closed request', async () => {
+            register();
+            await child({ status: 'completed', result: 'Later result', conversationTurns: turns(
+                { role: 'user', content: 'Later request', turnIndex: 3, timeline: [] },
+                { role: 'assistant', content: 'Later answer', turnIndex: 4, timeline: [] },
+            ) as any });
+            await results().restore();
+            expect(rows()[0].terminal?.result).toMatchObject({
+                outcome: 'failed', summary: 'The delegated request ended without a stored answer.',
+            });
+        });
+
+        it('ignores a colliding request task and process owned by another workspace', async () => {
+            register();
+            const id = queue.enqueue({ id: 'foreign', processId: childId, type: 'chat', priority: 'normal', repoId: 'foreign',
+                payload: { kind: 'chat', processId: childId, workspaceId: 'foreign', relayRequestId: 'req-1' } });
+            queue.markStarted(id);
+            queue.markCompleted(id, 'Foreign answer');
+            await child({ metadata: { workspaceId: 'foreign' }, result: 'Foreign result', conversationTurns: turns(
+                { role: 'assistant', content: 'Foreign answer', turnIndex: 3, timeline: [] },
+            ) as any });
+            await results().restore();
+            expect(rows()[0].terminal).toMatchObject({ result: { outcome: 'failed' }, delivery: { state: 'failed' } });
+            expect(JSON.stringify(rows()[0].terminal)).not.toContain('Foreign');
         });
     });
 });

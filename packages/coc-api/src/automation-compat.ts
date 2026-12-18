@@ -52,6 +52,8 @@ export interface ScheduleJson {
     targetType: 'prompt' | 'script';
     cron: string | null;
     cronDescription: string | null;
+    /** IANA zone the server reads `cron` in. */
+    cronTimeZone?: string;
     api: { createdAt: string } | null;
     events: ScheduleEventJson[];
     params: Record<string, string>;
@@ -121,6 +123,7 @@ export function automationToScheduleJson(a: Automation): ScheduleJson {
         targetType: action?.kind === AutomationActionKind.SCRIPT ? 'script' : 'prompt',
         cron: cron?.kind.case === 'cron' ? cron.kind.value.expression : null,
         cronDescription: cron?.kind.case === 'cron' ? cron.kind.value.text || null : null,
+        ...(cron?.kind.case === 'cron' && cron.kind.value.timeZone ? { cronTimeZone: cron.kind.value.timeZone } : {}),
         api: api?.kind.case === 'api' ? { createdAt: iso(api.kind.value.createdAt) ?? '' } : null,
         events: a.triggers.flatMap(t => t.kind.case === 'repoEvent' ? [{
             event: t.kind.value.event,

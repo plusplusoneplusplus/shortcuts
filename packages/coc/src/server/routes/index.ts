@@ -11,6 +11,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { createProjectChatReconciler, PROJECT_CHATS_RECONCILE_MS } from '../workspaces/project-chat-ownership';
+import {
+    archiveResolvedThreads,
+    pullRequestTaskIdsFromDatabase,
+    RESOLVED_THREAD_ARCHIVE_EVERY_MS,
+    type ResolvedThreadArchiverDeps,
+} from '../workspaces/resolved-thread-archiver';
 import { CanvasStore } from '../canvas/canvas-store';
 import { getServerLogger } from '../logging/server-logger';
 import type { Route } from '../types';
@@ -62,6 +68,7 @@ import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-servi
 import { createSkillOps } from '../skills/skill-ops';
 import { createMcpConfigOps } from './mcp-config-ops';
 import { createMcpExtensions } from '../rpc/mcp-extensions';
+import type { ChangeFeed } from '../rpc/change-feed';
 import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
 import { createLlmToolsConfigOps } from '../llm-tools/llm-tools-config-ops';
 import type { FileServiceDeps } from '../rpc/file-service';
@@ -124,11 +131,14 @@ import { createProjectNotifier } from '../workspaces/project-notifications';
 import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { threadReminderJob } from '../workspaces/thread-reminders';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
-import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SandboxService } from '../sandboxes/sandbox-service';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
+import { createServerActions } from '../servers/server-actions';
+import { createSandboxActions } from '../servers/sandbox-actions';
+import { createLocalSandboxClient } from '../rpc/sandbox-service';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
-import { createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
+import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
 import type { CronStore } from '../cron/cron-store';
@@ -191,6 +201,8 @@ export interface RegisterRoutesOptions {
     store: ProcessStore;
     /** Server-wide owner for background timers (Sentinel schedules, idle dreams, ...). */
     backgroundScheduler: BackgroundScheduler;
+    /** Change signals for dashboards' `changes` streams (absent in some tests). */
+    changeFeed?: ChangeFeed;
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
     scheduleManager: ScheduleManager;
@@ -580,9 +592,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getGitWorktreeExecutionEnabled,
     }));
 
+    // Bound once the sandbox service exists (below): a parked sandbox is restored before a turn.
+    const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<unknown> } = {};
+    const prepareChatWorkspace = async (workspaceId: string | undefined) => { await chatWorkspacePreparer.prepare?.(workspaceId); };
     // Publish the bound follow-up delivery capability so executors can offer the
     // post mode of `send_message` (posting into an existing conversation).
-    opts.setSendMessage?.(createSendMessageCapability(store, bridge));
+    opts.setSendMessage?.(createSendMessageCapability(store, bridge, prepareChatWorkspace));
 
     // excalidrawEnabled uses a live getter via runtimeConfigService so admin
     // changes take effect without restart. cronEnabled stays startup-captured
@@ -652,9 +667,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const mcpTokenStore = resolvedAiService instanceof ClaudeSDKService ? createClaudeMcpOAuthStore()
         : resolvedAiService instanceof CodexSDKService ? createCodexMcpOAuthStore()
         : undefined;
-    // Bound once the sandbox service exists (below): a parked sandbox is restored before a turn.
-    const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<void> } = {};
-    const prepareChatWorkspace = async (workspaceId: string | undefined) => { await chatWorkspacePreparer.prepare?.(workspaceId); };
     registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, prepareChatWorkspace);
     // The follow-up message and note retarget ops ChatService calls.
     const chatMessages = createChatMessageOps({ store, bridge, dataDir, getLiveFeatureFlags, prepareChatWorkspace });
@@ -729,7 +741,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
         projectMessages: {
-            orchestrator: createProjectOrchestratorLookup(dataDir, store, queueFacade),
+            orchestrator: createProjectOrchestratorLookup(dataDir, store, queueFacade, 'project-message'),
             register: job => { delegatedJobs.register(job); },
             abandon: (workspaceId, jobId, reason) => {
                 delegatedJobs.recordResult(workspaceId, jobId, {
@@ -738,6 +750,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 }, { state: 'failed', reason: 'Never delivered; nothing to return.' });
             },
         },
+        getOrchestratorThreadAutoCompactTokens: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.chat?.orchestratorThreadAutoCompactTokens ?? DEFAULT_CONFIG.chat.orchestratorThreadAutoCompactTokens,
         projectThreadModel: projectId => readRepoGroup(dataDir, projectId)?.models?.threads,
         projectRunOn: projectId => readRepoGroup(dataDir, projectId)?.runOn?.serverId,
         projectInstructions: {
@@ -1044,6 +1057,31 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         enabled: () => true,
         run: async () => { await reconcileChats(); },
     });
+    // Archive project threads resolved longer than chat.resolvedThreadArchive.days:
+    // shortly after start, then daily.
+    const threadArchive = () => opts.runtimeConfigService?.config.chat?.resolvedThreadArchive ?? opts.resolvedConfig?.chat?.resolvedThreadArchive;
+    const archiveThreads = (signal: AbortSignal) => archiveResolvedThreads({
+        dataDir,
+        store: store as unknown as ResolvedThreadArchiverDeps['store'],
+        settings: () => ({
+            enabled: threadArchive()?.enabled ?? DEFAULT_CONFIG.chat.resolvedThreadArchive.enabled,
+            days: threadArchive()?.days ?? DEFAULT_CONFIG.chat.resolvedThreadArchive.days,
+        }),
+        readActiveIds: async workspaceId => {
+            const snapshot = await readRepoQueueSnapshot({ bridge, store }, workspaceId);
+            return new Set([...snapshot.running, ...snapshot.queued].flatMap(task =>
+                typeof task.processId === 'string' ? [task.processId] : typeof task.id === 'string' ? [toQueueProcessId(task.id)] : []));
+        },
+        pullRequestTaskIds: taskIds => pullRequestTaskIdsFromDatabase(store.getDatabase?.(), taskIds),
+        log: message => projectChatsLog.info(message),
+    }, signal);
+    for (const when of [{ after: 60 * 1000 }, { every: RESOLVED_THREAD_ARCHIVE_EVERY_MS }]) {
+        opts.backgroundScheduler?.register({
+            id: `project-threads:archive-resolved:${'after' in when ? 'start' : 'daily'}`,
+            when,
+            run: async signal => { await archiveThreads(signal); },
+        });
+    }
     sendToConversationRuntime.projectMembership = registerRepoGroupRoutes(routes, store, dataDir, {
         onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
@@ -1335,6 +1373,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                     workspaceId: sandbox.workspaceId,
                     mode: request.mode === 'ask' ? 'ask' : 'autopilot',
                     content: request.content,
+                    autoCompact: request.autoCompact,
                     priority: 'normal',
                     title: sandbox.title,
                     ...(request.provider ? { provider: request.provider as ChatProvider } : {}),
@@ -1353,14 +1392,34 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
             credentials: createSandboxGitCredentials({ dataDir }),
             pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
+            branchMerged: createSandboxBranchMergedReader({ dataDir }),
             copySource: (sandbox, url) => projectCopySource(store, dataDir, sandbox.origin?.project, url),
             projectName: projectId => readRepoGroup(dataDir, projectId)?.name,
             serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
         });
         sandboxRpc.host = sandboxService;
+        // A finished turn may leave commits on no remote branch: count them for the thread's row.
+        const countedRuns = new Map<string, string>();
+        const previousSandboxProcessChange = store.onProcessChange;
+        store.onProcessChange = event => {
+            previousSandboxProcessChange?.(event);
+            const proc = event.type === 'process-updated' ? event.process : undefined;
+            const workspaceId = proc?.metadata?.workspaceId;
+            if (!proc || typeof workspaceId !== 'string' || !isSandboxWorkspaceId(workspaceId) || !proc.endTime || !['completed', 'failed', 'cancelled'].includes(proc.status)) return;
+            const run = String(proc.endTime instanceof Date ? proc.endTime.getTime() : proc.endTime);
+            if (countedRuns.get(proc.id) === run) return;
+            countedRuns.delete(proc.id);
+            countedRuns.set(proc.id, run);
+            if (countedRuns.size > 1000) countedRuns.delete(countedRuns.keys().next().value!);
+            void sandboxService.refreshUnpushed(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length)).catch(() => undefined);
+        };
         chatWorkspacePreparer.prepare = workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId);
+        bridge.setChatWorkspacePreparer(workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId));
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
+        sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
+        const localSandboxClient = createLocalSandboxClient(sandboxRpc);
+        sendToConversationRuntime.manageSandbox = createSandboxActions({ remoteServers: remoteServerRuntime, localClient: () => localSandboxClient });
         sendToConversationRuntime.listServers = createServerList({
             remoteServers: remoteServerRuntime,
             localStatus: () => sandboxService.status({ forThisServer: true }),
@@ -1429,20 +1488,23 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 projectId: link.projectId, linkId: link.id, chatId: chat.processId, linkChat: true,
                 title: chat.title || chat.promptPreview || '',
                 // A restart-cut run that its host resumes is not a failure yet.
-                status: chat.status === 'failed' && chat.restartResumeAt ? 'running' : chat.status, endTime: chat.endTime,
+                status: chat.status === 'failed' && (chat.restartResumeAt || chat.usageLimitRetryAt) ? 'running' : chat.status, endTime: chat.endTime,
                 asks: chat.pendingAskUserCount ?? 0, openDecisions: chat.openDecisionCount ?? 0, lastReplyPreview: chat.lastReplyPreview,
             }),
             // Each finished run of a thread a chat started goes back to that chat,
             // several close together as one message (one reply).
             reportRun: threadRunReporter,
             endReportPass: running => threadRunReporter.endPass(running),
+            // A new thread lists at once (preparing), not only when its chat starts.
+            onLinksChanged: projectId => opts.changeFeed?.notifyIn(projectId, 'sandboxes'),
         });
         sandboxRpc.threads = remoteProjectChats;
         // A project orchestrator's new threads start in the project's sandboxes.
         sendToConversationRuntime.projectThreads = {
-            start: ({ projectId, ...request }) => remoteProjectChats.startThread(projectId, request),
+            start: ({ projectId, requireSandbox, ...request }) => remoteProjectChats.startThread(projectId, request, requireSandbox),
             list: projectId => remoteProjectChats.list(projectId),
             reportingThread: (projectId, target) => remoteProjectChats.reportingThread(projectId, target),
+            remoteThread: (projectId, target) => remoteProjectChats.remoteThread(projectId, target),
         };
     }
 
@@ -1455,6 +1517,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         pauseQueue: workspaceId => queueOps.pause({ repoId: workspaceId }),
         resumeQueue: workspaceId => queueOps.resume({ repoId: workspaceId }),
         cancelChat: processId => chatSettings.cancel(processId),
+        hasActiveTask: processId => ['queued', 'running'].includes(bridge.findTaskByProcessId(processId)?.status ?? ''),
         sendMessage: (processId, content) => sendProjectMessage({ processId, content, deliveryMode: 'enqueue' }),
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
             .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)

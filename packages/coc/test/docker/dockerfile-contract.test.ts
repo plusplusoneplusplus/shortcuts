@@ -37,6 +37,11 @@ function instruction(name: string): string[] {
 }
 
 describe('Dockerfile contract', () => {
+    it('carries the packaged release tag into the server build', () => {
+        expect(dockerfile).toMatch(/^ARG COC_RELEASE_TAG$/m);
+        expect(dockerfile).toMatch(/^ENV COC_RELEASE_TAG=\$\{COC_RELEASE_TAG\}$/m);
+        expect(dockerfile.indexOf('ENV COC_RELEASE_TAG=')).toBeLessThan(dockerfile.indexOf('RUN npm run build -w packages/coc'));
+    });
     it('binds loopback in CMD and never mentions 0.0.0.0', () => {
         const [cmd, ...rest] = instruction('CMD');
         expect(rest).toEqual([]);

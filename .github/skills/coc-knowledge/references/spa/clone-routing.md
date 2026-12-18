@@ -10,10 +10,23 @@ shell UI that surfaces these workspaces is [remote-shell.md](remote-shell.md).
 workspace: `getCocClientForWorkspace(workspaceId)` outside React, `useCocClient(ref)`
 inside it. Never `getSpaCocClient()`, `fetchApi`, or a bare relative `/api/...` URL.**
 
-There is no server-side proxy for remote hosts. The browser talks straight to each
-remote CoC server at its SSH-forwarded origin (`http://127.0.0.1:<localPort>`), so the
-routing decision is made per call site and nothing downstream can repair a wrong one. A
-remote workspace id is a plain `ws-v2-...` id with no `remote:` marker on the wire, so a
+Loopback viewers talk directly to each remote's SSH-forwarded origin
+(`http://127.0.0.1:<localPort>`). Non-loopback viewers (LAN or Tailscale) use
+`dashboardRemoteBaseUrl` to reach the same endpoint through the page origin's
+`/remote/<encoded-endpoint>` relay. Owner URLs and clone keys remain unchanged;
+RPC, health reads and WebSockets retain the relay prefix.
+Capability probes (paging, Style and provider switching) and model catalogs use
+the same transport mapping without changing their owner-keyed caches.
+The relay accepts only current registered endpoints, checks same-origin requests, strips local credentials,
+and streams responses with cancellation. It runs inside phone authorization,
+which also checks the inner path and refuses remote pairing/device admin.
+CORS and SSH bind addresses stay unchanged.
+
+`ChatService.ListMessages` applies its optional raw `workspace_id` to compact and
+full history pages; an explicit mismatch is not found. Omitted scope keeps the
+chat-id lookup for clients that do not have a workspace.
+
+A remote workspace id is a plain `ws-v2-...` id with no `remote:` marker on the wire, so a
 mis-routed call looks perfectly valid to the local server and simply misses:
 
 - Routes that start with `resolveWorkspaceOrFail` 404, and the feature reports a generic
@@ -40,7 +53,7 @@ repos-list/git-info aggregation stay on the page origin.
 | `getCocClientFor(baseUrl?)` (`api/cocClient.ts`) | Default singleton when omitted, else a per-`baseUrl`-cached `CocClient` whose REST (`/api` base) and `events` WebSocket target that origin |
 | `resolveCloneBaseUrl(ref, repos)` (`repos/cloneRouting.ts`) | Maps a workspace object, workspace id, or clone key to its remote `baseUrl` (`undefined` when local) |
 | `resolveCloneRoute(ref)` (`repos/cloneRegistry.ts`) | Classifies a registry target as local, resolved remote, or unresolved remote so strict consumers do not treat a missing remote endpoint as local |
-| `resolveDashboardChatReference(reference, signal)` (`shared/dashboard-discovery/chat-reference.ts`) | Resolves durable server/workspace/process identity against current visible topology, preferring an online alias, then brackets an exact-chat metadata read with health identity checks. Detail ownership requires `process.metadata.workspaceId`, exact process ID and chat type. Returns the current clone-qualified chat href without changing selection. Offline/unknown/replaced targets and stale or cancelled reads reject without fallback; callers own deadlines and immediate navigation. `parseDashboardChatReference` decodes the durable `#chat-references/` path. |
+| `resolveDashboardChatReference(reference, signal)` (`shared/dashboard-discovery/chat-reference.ts`) | Resolves durable server/workspace/process identity against current topology, preferring an online alias, then brackets an exact-chat metadata read with health identity checks. Detail ownership requires `process.metadata.workspaceId`, exact process ID and chat type. Listed workspaces return a clone-qualified chat href. Hidden or released sandbox workspaces return an explicit owner for `DashboardChatReferenceRoute` to display through `WorkspaceChatView` read-only, without selecting or restoring a checkout. Topology changes revoke that view. Missing, denied, purged, offline/unknown/replaced targets and stale or cancelled reads reject without another-owner fallback. Callers own deadlines. `parseDashboardChatReference` decodes the public `#chat-references/` path. |
 | `cloneWsUrl(path, baseUrl?)` (`api/wsUrl.ts`) | With a `baseUrl`, derives `ws(s)://{host:port}{path}` (http→ws, https→wss) keeping path and query verbatim; without one, reproduces `window.location` behavior |
 
 The shared `/ws` process-event stream (`useWebSocket` → `getSpaCocClient().events`) is
@@ -186,6 +199,11 @@ read-only preview tab on the owner's clone key, or a source canvas with
 `routingRef`; hover previews use the same rule. Offline owners fail closed.
 
 ## Per-feature wiring
+
+Report artifact markers resolve durable server identities through topology's server
+observations, including hosts whose closed sandbox workspace is not listed. They
+use a source-owned client rather than the parent chat's clone; see
+[artifact ownership](artifacts.md#project-threads-artifacts).
 
 Wiring sits at the per-feature hook or service seam where a `workspaceId` is already the
 input.

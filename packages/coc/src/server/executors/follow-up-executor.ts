@@ -44,6 +44,7 @@ import { getModelContextWindow, resolveModelForProvider } from '@plusplusoneplus
 import { resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
 import { mergeConsecutiveContentItems, USER_STOP_INTERRUPTION_REASON, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
+import { isOrchestratorMetadata } from '../processes/relay-sender';
 import { resolveContinuationMode } from './continuation-mode';
 import { suppressesPlanSaveGuidance } from './auto-folder-utils';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
@@ -66,10 +67,12 @@ import {
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-executor';
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';
 import { ChatBaseExecutor } from './chat-base-executor';
+import { assertSandboxFolderExists, executionSandbox, sandboxExecutionPath, sandboxPrepareFailure } from '../sandboxes/sandbox-execution-path';
 import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
 import { buildChatTurnContext } from './chat-turn-context-builder';
 import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
+import { resolveReplyText } from './reply-text';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 import { nativeCompactionOptions, readNativeCompactionSettings } from '../processes/auto-compact';
@@ -268,16 +271,32 @@ export class FollowUpExecutor extends ChatBaseExecutor {
          * positional list.
          */
         options?: FollowUpTurnOptions,
+        preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo,
     ): Promise<void> {
         const logger = getLogger();
         const startTime = Date.now();
 
         logger.debug(LogCategory.AI, `[FollowUp] Starting follow-up for process ${processId}`);
 
-        const process = await this.store.getProcess(processId);
+        let process = await this.store.getProcess(processId);
         if (!process) {
             throw new Error(`Process not found: ${processId}`);
         }
+        try {
+            const sandbox = await executionSandbox(
+                process.metadata?.workspaceId as string | undefined, this.runtime.prepareChatWorkspace, preparedSandbox,
+            );
+            if (sandbox) {sandboxExecutionPath(sandbox, process.workingDirectory);}
+            else {assertSandboxFolderExists(process.metadata?.workspaceId as string | undefined, process.workingDirectory);}
+        } catch (error) {
+            await this.store.updateProcess(processId, {
+                status: 'failed', endTime: new Date(),
+                error: sandboxPrepareFailure("Could not restore this chat's sandbox: ", error),
+            });
+            throw error;
+        }
+        process = await this.store.getProcess(processId);
+        if (!process) {throw new Error(`Process not found: ${processId}`);}
 
         // The provider and the native session id must come from the same
         // authoritative binding — reading one from `metadata.provider` and the
@@ -319,6 +338,15 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 throw error;
             }
         })();
+
+        // An orchestrator pins its warm client (no idle TTL), so the provider it
+        // just left would otherwise keep a live client forever. Best-effort.
+        if (continuation.providerChanged && isOrchestratorMetadata(process)) {
+            try {
+                void this.getAiServiceForProvider(activeBinding.provider as ChatProvider)
+                    .evictWarm?.({ warmKey: processId })?.catch(() => undefined);
+            } catch { /* source provider disabled: nothing warm to release */ }
+        }
 
         const workingDirectory = process.workingDirectory || this.defaultWorkingDirectory;
 
@@ -412,6 +440,9 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 cutoffTurnIndex: options?.historyCutoffTurnIndex,
                 targetProvider: continuation.provider,
                 contextWindow: providerModel.model ? getModelContextWindow(providerModel.model) : undefined,
+                // Orchestrators carry the project's running record, so a
+                // provider switch hands over everything since the last summary.
+                extendedBudget: isOrchestratorMetadata(process),
             });
 
         // No `enqueuedAt`: a follow-up is dispatched directly, so there is no
@@ -514,7 +545,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 onNestedToolEvent: this.buildNestedToolEventHandler(processId),
                 workingDirectory,
                 askUser: this.buildAskUserWiring(processId, {
-                    computeTurnIndex: () => process.conversationTurns?.length ?? 0,
+                    computeTurnIndex: () => runningAssistantTurnIndex,
                     isInteractive: () => turnSource === undefined || isMessagingJobOrigin(process.metadata?.messagingOrigin),
                     questionRelayRequestId: () => interactiveTurn ? options?.relayRequestId : undefined,
                 }),
@@ -538,6 +569,8 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 globalSystemPrompt: this.resolveGlobalSystemPrompt(),
                 toolGuidance: chatCtx.toolGuidance,
                 askUserAvailable: this.askUserSurvivedFiltering(filteredTools),
+                decisionToolsAvailable: filteredTools.some(tool => tool.name === 'request_decision')
+                    && filteredTools.some(tool => tool.name === 'close_decision'),
                 notePath,
             });
 
@@ -573,8 +606,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // ask carries an explicit transition note), a history rebuild, a
             // compaction, or drift in the repo's mode instructions. See
             // `shouldInjectChatModeDirective`.
-            const modeInstructions = await loadChatModeInstructions(workingDirectory, currentMode);
-            const modeDirective = shouldInjectChatModeDirective({
+            // Never reintroduce the generic Ask-mode policy on an orchestrator,
+            // including when a provider switch reconstructs the session.
+            const modeInstructions = chatCtx.orchestrator ? undefined : await loadChatModeInstructions(workingDirectory, currentMode);
+            const modeDirective = !chatCtx.orchestrator && shouldInjectChatModeDirective({
                 mode: currentMode,
                 previousMode,
                 modeInstructions,
@@ -838,6 +873,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             }
 
             const pendingSuggestions = this.getPendingSuggestions(processId);
+            const replyText = turnAbort.signal.aborted ? result.response : resolveReplyText(result.response, result.toolCalls);
             let assistantTurn: ConversationTurn;
             let allTurns: ConversationTurn[];
 
@@ -846,7 +882,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 (turnIndex) => {
                     return {
                         role: 'assistant' as const,
-                        content: result.response || (turnAbort.signal.aborted ? '' : '(No text response)'),
+                        content: replyText || (turnAbort.signal.aborted ? '' : '(No text response)'),
                         timestamp: new Date(),
                         turnIndex,
                         toolCalls: result.toolCalls || undefined,
@@ -879,7 +915,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                             status: cancelled ? 'cancelled' as const : 'completed' as const,
                             endTime: new Date(),
                             ...(cancelled ? {} : clearStaleRestartError(current.error)),
-                            result: result.response || undefined,
+                            result: replyText || undefined,
                             metadata,
                             ...sessionTokenUpdates,
                             ...(cumulativeTokenUsage ? { cumulativeTokenUsage } : {}),

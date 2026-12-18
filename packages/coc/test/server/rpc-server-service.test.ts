@@ -5,7 +5,7 @@ import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { ConnectError } from '@connectrpc/connect';
 import { API_VERSION, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { readCocVersion, registerServerService } from '../../src/server/rpc/server-service';
+import { registerServerService } from '../../src/server/rpc/server-service';
 
 describe('Connect RPC: ServerService', () => {
     let server: http.Server | undefined;
@@ -43,6 +43,22 @@ describe('Connect RPC: ServerService', () => {
         expect(info?.usageLimitAutoRetry).toBe(true);
     });
 
+    it('runs batched reads through the real handlers and refuses writes', async () => {
+        const { baseUrl } = await start('batchbox');
+        const client = createCocClient(ServerService, createCocTransport({ baseUrl }));
+        const results = [];
+        for await (const res of client.batchReads({ reads: [
+            { method: 'coc.v1.ServerService/GetServer', requestJson: '{}' },
+            { method: 'coc.v1.ServerService/RestartServer', requestJson: '{}' },
+        ] })) {results.push(res);}
+        results.sort((a, b) => a.index - b.index);
+        expect(JSON.parse(results[0].responseJson).server.name).toBe('batchbox');
+        expect(results[0].errorCode).toBe('');
+        expect(results[1]).toMatchObject({ errorCode: 'invalid_argument', responseJson: '' });
+        const { server: info } = await client.getServer({});
+        expect(info?.methods).toContain('coc.v1.ServerService/BatchReads');
+    });
+
     it('answers the dashboard feature flags, config revision and bind address', async () => {
         const handleRpc = createRpcHandler(router => registerServerService(router, {
             getName: () => 'devbox', version: '9.9.9', identity: 'id-123', startedAt: new Date(),
@@ -53,15 +69,16 @@ describe('Connect RPC: ServerService', () => {
         await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
         const client = createCocClient(ServerService, createCocTransport({ baseUrl: `http://127.0.0.1:${(server!.address() as AddressInfo).port}` }));
         const { server: info } = await client.getServer({});
-        expect(info?.features).toEqual({ serversEnabled: true, prewarmDebounceMs: 300 });
+        expect(info?.features).toEqual({ serversEnabled: true, prewarmDebounceMs: 300, batchReadsGzip: true });
         expect(info?.configRevision).toBe(7n);
         expect(info?.bindAddress).toBe('0.0.0.0');
     });
 
-    it('leaves features unset without a runtime config', async () => {
+    it('lists only server capabilities as features without a runtime config', async () => {
         const { baseUrl } = await start();
         const { server: info } = await createCocClient(ServerService, createCocTransport({ baseUrl })).getServer({});
-        expect(info?.features).toBeUndefined();
+        // batchReadsGzip: CORS allows Connect-Accept-Encoding, so other origins may ask for gzip.
+        expect(info?.features).toEqual({ batchReadsGzip: true });
         expect(info?.bindAddress).toBe('');
     });
 
@@ -79,6 +96,7 @@ describe('Connect RPC: ServerService', () => {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
         });
         expect(res.status).toBe(200);
+        expect(res.headers.get('cache-control')).toBe('no-store');
         const body = await res.json();
         expect(body.server).toMatchObject({ name: 'devbox', version: '9.9.9', identity: 'id-123' });
         expect(body.server.startedAt).toBe('2026-12-12T20:00:00Z');
@@ -102,6 +120,8 @@ describe('Connect RPC: ServerService', () => {
         expect(res.status).toBe(204);
         expect(res.headers.get('access-control-allow-origin')).toBe('http://127.0.0.1:5173');
         expect(res.headers.get('access-control-allow-headers')).toContain('Connect-Protocol-Version');
+        // A batched read asks for gzipped answers; a page on another server must be allowed to.
+        expect(res.headers.get('access-control-allow-headers')).toContain('Connect-Accept-Encoding');
     });
 
     it('does not reflect non-loopback origins', async () => {
@@ -126,7 +146,4 @@ describe('Connect RPC: ServerService', () => {
         expect(err).toBeInstanceOf(ConnectError);
     });
 
-    it('reads the CoC package version', () => {
-        expect(readCocVersion()).toMatch(/^\d+\.\d+\.\d+/);
-    });
 });

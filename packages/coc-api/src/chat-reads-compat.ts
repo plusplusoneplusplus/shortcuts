@@ -12,6 +12,7 @@ import {
     ChatCompactionSchema, ChatDecisionSchema, ChatListDetailSchema,
     type Chat, type ChatCompaction, type ChatDecision, type ChatListDetail,
 } from './gen/coc/v1/chat_pb';
+import { usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
 import { tokenUsageFromProto, tokenUsageToProto } from './turns';
 
 type Rec = Record<string, unknown>;
@@ -54,7 +55,7 @@ const TYPED_PROCESS_KEYS = new Set([
     'lastMessagePreview', 'conversationTurns', 'tokenLimit', 'currentTokens', 'systemTokens', 'toolDefinitionsTokens',
     'conversationTokens', 'cumulativeTokenUsage', 'lastEventAt', 'pinnedAt', 'archived', 'botControl', 'jobPreview',
     'workspaceId', 'duration', 'activityAt', 'resolution', 'lastReplyPreview', 'liveStatus', 'mode', 'workItemId',
-    'sessionCategory', 'folderId', 'pendingAskUserCount', 'compaction', 'openDecisionCount', 'decisions',
+    'sessionCategory', 'folderId', 'pendingAskUserCount', 'compaction', 'openDecisionCount', 'decisions', 'usageLimitRetry', 'lastOutputAt',
 ]);
 
 export interface ChatDetailOptions {
@@ -107,12 +108,14 @@ export function chatDetailToProto(record: Rec, options: ChatDetailOptions = {}):
         activityAt: ts(record.activityAt),
         lastReplyPreview: str(record.lastReplyPreview),
         liveStatus: str(record.liveStatus) || str(meta.liveStatus),
+        lastOutputAt: ts(record.lastOutputAt),
         compaction: chatCompactionToProto(compaction),
         resolution: resolution ? { resolved: resolution.resolved === true, at: ts(resolution.at) } : undefined,
         pendingQuestionCount: pendingAsk ?? 0,
         openDecisionCount: openDecisions ?? 0,
         workspaceId: str(record.workspaceId) || str(meta.workspaceId),
         durationMs: num(record.duration),
+        usageLimitRetryAt: ts(usageLimitWaitAt(str(record.status), obj(record.usageLimitRetry) ?? obj(meta.usageLimitRetry))),
     });
     if (!options.full) {return detail;}
     detail.fullPrompt = str(record.fullPrompt);
@@ -247,12 +250,14 @@ export function summaryFromChat(chat: Chat): Rec {
         resolution: d?.resolution ? { resolved: d.resolution.resolved, at: iso(d.resolution.at) ?? '' } : undefined,
         lastReplyPreview: d?.lastReplyPreview,
         liveStatus: d?.liveStatus,
+        lastOutputAt: iso(d?.lastOutputAt),
         mode: d?.mode,
         workItemId: d?.workItemId,
         sessionCategory: d?.sessionCategory,
         folderId: chat.folderId || undefined,
         pendingAskUserCount: d?.pendingQuestionCount || undefined,
         openDecisionCount: d?.openDecisionCount || undefined,
+        usageLimitRetryAt: iso(d?.usageLimitRetryAt),
         compaction: d?.compaction ? compact({
             state: d.compaction.state, taskId: d.compaction.taskId || undefined, priorStatus: d.compaction.priorStatus,
             startedAt: iso(d.compaction.startedAt) ?? '', completedAt: iso(d.compaction.completedAt),

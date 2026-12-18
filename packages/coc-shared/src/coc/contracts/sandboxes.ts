@@ -1,3 +1,5 @@
+import type { AutoCompactSettingsRequest } from './processes';
+
 /**
  * Repo sandboxes: a CoC server hosting throwaway worktree sets for repo URLs
  * on behalf of another CoC server's project.
@@ -62,6 +64,7 @@ export interface CreateSandboxRequest {
 
 /** The first chat a sandbox thread queues once its sandbox is ready. */
 export interface SandboxFirstChatRequest {
+    autoCompact?: AutoCompactSettingsRequest;
     content: string;
     /** Default `autopilot`. */
     mode?: 'ask' | 'autopilot';
@@ -78,6 +81,32 @@ export interface SandboxFirstChat {
     state: 'pending' | 'started' | 'failed';
     processId?: string;
     error?: string;
+    /** When the host queued it (state `started`). */
+    queuedAt?: string;
+}
+
+/**
+ * A step of preparing a sandbox: `slot` waits for a free prepare slot, `clone`
+ * makes the shared bare repo (first use) and `fetch` updates it, `base`
+ * resolves the base commit and checkout size, `worktree` is `git worktree add`,
+ * `copy` brings in ignored files, `setup` runs the repo's setup command and
+ * `finish` is the host's own last step (Git credentials and the like).
+ */
+export type SandboxStartupStepName = 'slot' | 'clone' | 'fetch' | 'base' | 'worktree' | 'copy' | 'setup' | 'finish';
+
+export interface SandboxStartupStep {
+    step: SandboxStartupStepName;
+    /** Repo folder name; absent for sandbox-wide steps. */
+    repo?: string;
+    ms: number;
+    failed?: boolean;
+}
+
+/** How long a sandbox took to get ready, step by step (measured on its host). */
+export interface SandboxStartup {
+    steps: SandboxStartupStep[];
+    /** From the create request to `ready` or `failed`; absent while preparing. */
+    totalMs?: number;
 }
 
 /** A repo a sandbox can add on demand: checked out on the sandbox's branch when asked. */
@@ -215,10 +244,14 @@ export interface SandboxChat {
     pendingAskUserCount?: number;
     /** Open decision cards (request_decision) waiting on the user, whether or not a turn runs. */
     openDecisionCount?: number;
+    /** One line on why the chat needs the user besides a question or decision (GitHub refused its push). */
+    needsYouNote?: string;
     /** Start of the chat's latest reply. */
     lastReplyPreview?: string;
     /** What the running chat is doing now (its intent or current todo step). */
     liveStatus?: string;
+    /** ISO time of the running chat's last stream output (now while a tool call is open). */
+    lastOutputAt?: string;
     /** When the chat was resolved (closing its sandbox resolves it), if it has not run since. */
     resolvedAt?: string;
     /**
@@ -226,8 +259,14 @@ export interface SandboxChat {
      * this time (ISO): the failed run is not final yet.
      */
     restartResumeAt?: string;
+    /** Its latest run stopped on a usage limit and CoC retries it at this time (ISO); see `usageLimitWaitAt`. */
+    usageLimitRetryAt?: string;
+    /** Provider whose limit stopped this run, supplied with usageLimitRetryAt. */
+    usageLimitProvider?: string;
     /** Artifacts the chat saved (write_artifact), newest first. */
     artifacts?: SandboxChatArtifact[];
+    /** When its first run started (the chat's record is made then). */
+    startedAt?: string;
 }
 
 /** An artifact a sandbox chat saved, for its thread row's outputs. */
@@ -236,6 +275,8 @@ export interface SandboxChatArtifact {
     title: string;
     /** Artifact kind: markdown, code, svg, excalidraw, html or image. */
     kind: string;
+    /** When it last changed, ISO. */
+    updatedAt?: string;
 }
 
 /**
@@ -277,6 +318,8 @@ export interface SandboxInfo {
     error?: string;
     /** When the sandbox was parked (status `parked`). */
     parkedAt?: string;
+    /** Branches that hold work no merged pull request covers, when it was parked (the sandbox branch is one only if it holds work). */
+    keptBranches?: string[];
     /** The create request's retry key, when it had one. */
     requestId?: string;
     /** Checkout size in bytes, measured from Git while preparing. */
@@ -289,6 +332,14 @@ export interface SandboxInfo {
     local?: boolean;
     /** The host environment the sandbox uses (see `CreateSandboxRequest.environmentId`). */
     environmentId?: string;
+    /** Preparation timings (kept since Dec 2026; absent on older sandboxes). */
+    startup?: SandboxStartup;
+    /**
+     * Commits on its branches that no remote branch has, as last counted (when
+     * a turn ended, when it was parked, after a push); absent or 0 when none or
+     * when its pull request merged. Listing reads it and starts no git process.
+     */
+    unpushedCommits?: number;
 }
 
 export interface SandboxCapabilities {
@@ -386,6 +437,8 @@ export interface SandboxOverviewRow {
     activityAt: string;
     parkedAt?: string;
     error?: string;
+    /** Preparation timings, when kept. */
+    startup?: SandboxStartup;
 }
 
 /** `GET /api/sandboxes/overview`: every sandbox on this machine, newest activity first. Answers with hosting off. */
@@ -442,12 +495,13 @@ export type RemoteProjectChatState = 'preparing' | 'started' | 'failed' | 'uncer
 /**
  * Reporting a thread's finished runs back to the chat that started it:
  * `watching` until its next run finishes, `reported` once that result reached
- * the chat, `failed` when it could not (with `reason`), `stopped` once the
- * thread is gone or resolved.
+ * the chat, `suppressed` when a routine empty follow-up had no user-facing
+ * update, `failed` when reporting could not complete (with `reason`), and
+ * `stopped` once the thread is gone or resolved.
  */
 export interface RemoteProjectChatReport {
-    state: 'watching' | 'reported' | 'failed' | 'stopped';
-    /** When the last result reached the chat. */
+    state: 'watching' | 'reported' | 'suppressed' | 'failed' | 'stopped';
+    /** When the last result was handled. */
     reportedAt?: string;
     reason?: string;
 }
@@ -467,6 +521,8 @@ export interface RemoteProjectChat {
     /** Remote process id once started. */
     processId?: string;
     error?: string;
+    /** Bounded first-message omission counts; never local file paths or read errors. */
+    attachmentWarning?: string;
     createdAt: string;
     updatedAt: string;
     /** Live fields from the remote when it answered the last listing. */
@@ -474,6 +530,8 @@ export interface RemoteProjectChat {
     /** Remote server's URL as this server reaches it; set while online. */
     baseUrl?: string;
     branch?: string;
+    /** Branches that hold the work of a parked sandbox, when that is more than `branch` (a chat worked in another worktree). */
+    keptBranches?: string[];
     /** Pull requests opened from the sandbox, per repo. */
     pullRequests?: Array<{ name: string; url: string; state?: SandboxPullRequestState }>;
     /** Repos whose setup command failed in the sandbox, with the end of its output. */
@@ -488,9 +546,14 @@ export interface RemoteProjectChat {
     pendingAskUserCount?: number;
     /** Open decision cards (request_decision) waiting on the user, whether or not a turn runs. */
     openDecisionCount?: number;
+    /** One line on why the chat needs the user besides a question or decision (GitHub refused its push). */
+    needsYouNote?: string;
+    /** The linked chat's latest run stopped on a usage limit and CoC retries it at this time (ISO). */
+    usageLimitRetryAt?: string;
     /** The linked chat's latest reply and live status, for its thread row. */
     lastReplyPreview?: string;
     liveStatus?: string;
+    lastOutputAt?: string;
     /** Artifacts the linked chat saved, newest first. */
     artifacts?: SandboxChatArtifact[];
     /** When the linked chat was resolved on its server (e.g. its sandbox was closed), if it has not run since. */
@@ -501,10 +564,23 @@ export interface RemoteProjectChat {
     parentProcessId?: string;
     /** Whether the thread's results go back to `parentProcessId` (threads started by a chat only). */
     report?: RemoteProjectChatReport;
+    /** Its sandbox's preparation timings, from the host's listing. */
+    startup?: SandboxStartup;
+    /** How long recording the thread took (making its sandbox record on the host), in ms. */
+    recordMs?: number;
+    /** When its first message was queued in the ready sandbox. */
+    chatQueuedAt?: string;
+    /** When its chat's first run started. */
+    chatStartedAt?: string;
+    /** Commits on its sandbox branches that no remote branch has (see `SandboxInfo.unpushedCommits`). */
+    unpushedCommits?: number;
 }
 
 export interface StartRemoteProjectChatRequest {
+    autoCompact?: AutoCompactSettingsRequest;
     content: string;
+    /** Uploaded files carried to the first message on its execution host. */
+    attachments?: { name: string; mimeType: string; size: number; dataUrl: string }[];
     mode?: 'ask' | 'autopilot';
     provider?: string;
     model?: string;

@@ -65,9 +65,11 @@ describe('Config', () => {
             expect(DEFAULT_CONFIG.chat).toEqual({
                 followUpSuggestions: { enabled: true, count: 3 },
                 askUser: { enabled: true },
+                orchestratorThreadAutoCompactTokens: 500_000,
                 threadResultBatching: { enabled: true, windowSeconds: 30, maxWaitSeconds: 180 },
                 usageLimitAutoRetry: true,
                 restartAutoResume: true,
+                resolvedThreadArchive: { enabled: false, days: 30 },
             });
             expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
             expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true });
@@ -1034,6 +1036,7 @@ timeout: 300
                 'taskCardDensity: dense',
                 'groupSingleLineMessages: false',
                 'chat:',
+                '  orchestratorThreadAutoCompactTokens: 350000',
                 '  followUpSuggestions:',
                 '    enabled: false',
                 '    count: 2',
@@ -1045,6 +1048,9 @@ timeout: 300
                 '    maxWaitSeconds: 60',
                 '  usageLimitAutoRetry: false',
                 '  restartAutoResume: false',
+                '  resolvedThreadArchive:',
+                '    enabled: false',
+                '    days: 14',
                 '  globalSystemPrompt: Always be concise.',
                 'serve:',
                 '  port: 9000',
@@ -1052,6 +1058,7 @@ timeout: 300
                 '  dataDir: /tmp/coc',
                 '  theme: light',
                 '  serverName: MBP',
+                '  devTunnelPhonePortEnabled: false',
                 'terminal:',
                 '  enabled: true',
                 'myWork:',
@@ -1255,6 +1262,7 @@ timeout: 300
             // CONFIG_SOURCE_KEYS without a matching line in the YAML above.
             const notFromFile = CONFIG_SOURCE_KEYS.filter((key) => result.sources[key] !== 'file');
             expect(notFromFile).toEqual([]);
+            expect(result.resolved.serve.devTunnelPhonePortEnabled).toBe(false);
             expect(result.resolved.features.diffContentSearch).toBe(true);
             expect(result.resolved.features.chatPad).toBe(true);
             expect(result.resolved.canvasExtensions).toEqual({ enabled: true, singletonPerSession: false });
@@ -1365,6 +1373,7 @@ timeout: 300
                 'taskCardDensity: compact',
                 'groupSingleLineMessages: false',
                 'chat:',
+                '  orchestratorThreadAutoCompactTokens: 350000',
                 '  followUpSuggestions:',
                 '    enabled: false',
                 '    count: 4',
@@ -1518,6 +1527,11 @@ timeout: 300
                     },
                     "followUpSuggestions": {
                       "count": 4,
+                      "enabled": false,
+                    },
+                    "orchestratorThreadAutoCompactTokens": 350000,
+                    "resolvedThreadArchive": {
+                      "days": 30,
                       "enabled": false,
                     },
                     "restartAutoResume": false,
@@ -1699,6 +1713,7 @@ timeout: 300
                   },
                   "serve": {
                     "dataDir": "\${HOME}/.coc-test",
+                    "devTunnelPhonePortEnabled": true,
                     "host": "127.0.0.1",
                     "port": 8081,
                     "serverName": "local-dev",
@@ -1787,6 +1802,9 @@ timeout: 300
                   "chat.followUpSuggestions.count": "file",
                   "chat.followUpSuggestions.enabled": "file",
                   "chat.globalSystemPrompt": "default",
+                  "chat.orchestratorThreadAutoCompactTokens": "file",
+                  "chat.resolvedThreadArchive.days": "default",
+                  "chat.resolvedThreadArchive.enabled": "default",
                   "chat.restartAutoResume": "file",
                   "chat.threadResultBatching.enabled": "file",
                   "chat.threadResultBatching.maxWaitSeconds": "file",
@@ -1885,6 +1903,7 @@ timeout: 300
                   "sandboxes.minFreeGb": "default",
                   "sandboxes.repoLimits": "default",
                   "serve.dataDir": "file",
+                  "serve.devTunnelPhonePortEnabled": "default",
                   "serve.host": "file",
                   "serve.port": "file",
                   "serve.serverName": "file",

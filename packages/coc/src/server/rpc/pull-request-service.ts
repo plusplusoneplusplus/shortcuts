@@ -4,7 +4,7 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import {
     AutoMergeState, CheckSchema, CheckState, Mergeability, PullRequestAccessErrorSchema, PullRequestFilter, PullRequestSchema,
     PullRequestService, PullRequestState, RecentPullRequestSchema, ReviewEvent, ReviewProgressSchema, ReviewThreadKind, ReviewThreadSchema, ReviewVote,
-    checkLogTailLines, validateCreateReviewThread, validateReplyToReviewThread, validateResolveReviewThread, validateSubmitReview,
+    checkLogTailLines, isResolvedThreadStatus, requestedThreadStatus, validateUpdateReviewer, validateCreateReviewThread, validateReplyToReviewThread, validateResolveReviewThread, validateSubmitReview,
     type ReviewComment, type ReviewCommentPosition as ApiReviewCommentPosition,
     type Check, type Person, type PullRequest, type PullRequestCommit, type PullRequestFileSide, type Reviewer, type ReviewThread,
 } from '@plusplusoneplusplus/coc-api';
@@ -138,7 +138,7 @@ export function toPullRequest(pr: PullRequestJson, detail: boolean, repoId = '')
 }
 
 export function toReviewer(r: ReviewerJson): Reviewer {
-    return { $typeName: 'coc.v1.Reviewer', person: person(r.identity), vote: VOTE[r.vote ?? ''] ?? ReviewVote.UNSPECIFIED, required: r.isRequired ?? false };
+    return { $typeName: 'coc.v1.Reviewer', person: person(r.identity), vote: VOTE[r.vote ?? ''] ?? ReviewVote.UNSPECIFIED, required: r.isRequired ?? false, isViewer: false };
 }
 
 export function toCheck(c: CheckJson): Check {
@@ -157,6 +157,7 @@ export function toComment(c: CommentJson): ReviewComment {
 
 const REVIEW_EVENT: Partial<Record<ReviewEvent, ProviderReviewEvent>> = {
     [ReviewEvent.APPROVE]: 'approve', [ReviewEvent.REQUEST_CHANGES]: 'request-changes', [ReviewEvent.COMMENT]: 'comment',
+    [ReviewEvent.APPROVE_WITH_SUGGESTIONS]: 'approve-with-suggestions', [ReviewEvent.REJECT]: 'reject', [ReviewEvent.RESET_VOTE]: 'reset-vote',
 };
 
 const position = (p: ApiReviewCommentPosition): ReviewCommentPosition => ({
@@ -173,7 +174,7 @@ export function toThread(t: ThreadJson): ReviewThread {
     const start = ctx.startLine ?? ctx.line ?? 0;
     return create(ReviewThreadSchema, {
         id: String(t.id),
-        resolved: t.status === 'resolved' || t.status === 'closed',
+        resolved: isResolvedThreadStatus(t.status),
         path: ctx.filePath ?? '',
         startLine: start,
         endLine: ctx.endLine ?? ctx.line ?? start,
@@ -225,6 +226,17 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
         }
     };
     const pr = (number: number) => String(positive(number));
+    /** Best-effort: flags the reviewer who is the server's own account; unknown leaves every flag false. */
+    const markViewer = async (repoId: string, number: number, reviewers: Reviewer[]) => {
+        if (!reviewers.length || !deps.actions?.viewer) {return;}
+        const viewer = await deps.actions.viewer(repoId, pr(number)).catch(() => undefined);
+        if (!viewer) {return;}
+        const id = viewer.id?.toLowerCase();
+        const login = viewer.login?.toLowerCase();
+        for (const r of reviewers) {
+            r.isViewer = (!!login && r.person?.login.toLowerCase() === login) || (!!id && r.person?.id.toLowerCase() === id);
+        }
+    };
 
     return {
         async listPullRequests(req) {
@@ -260,6 +272,7 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
             const pullRequest = toPullRequest(found as unknown as PullRequestJson, true, repoId);
             // Best-effort: an unknown viewer leaves it false.
             pullRequest.viewerIsAuthor = (await deps.actions?.viewerIsAuthor?.(repoId, pr(req.number)).catch(() => undefined)) === true;
+            await markViewer(repoId, req.number, pullRequest.reviewers);
             return { pullRequest };
         },
 
@@ -281,7 +294,9 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
 
         async listReviewers(req) {
             const result = await act(a => a.reviewers(required(req.repoId, 'repo_id'), pr(req.number), req.refresh)) as { reviewers: ReviewerJson[] };
-            return { reviewers: result.reviewers.map(toReviewer) };
+            const reviewers = result.reviewers.map(toReviewer);
+            await markViewer(req.repoId, req.number, reviewers);
+            return { reviewers };
         },
 
         async listReviewThreads(req) {
@@ -353,7 +368,7 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
         },
 
         async submitReview(req) {
-            validateSubmitReview(req);
+            validateSubmitReview(req, { requestChangesNeedsBody: false });
             const review = await act(a => a.submitReview(req.repoId, pr(req.number), {
                 event: REVIEW_EVENT[req.event]!,
                 body: req.body,
@@ -378,8 +393,16 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
 
         async resolveReviewThread(req) {
             validateResolveReviewThread(req);
-            await act(a => a.setThreadResolved(req.repoId, pr(req.number), req.threadId, req.resolved));
+            await act(a => a.setThreadStatus(req.repoId, pr(req.number), req.threadId, requestedThreadStatus(req)));
             return {};
+        },
+
+        async updateReviewer(req) {
+            validateUpdateReviewer(req);
+            const reviewer = await act(a => a.setReviewerRequired(req.repoId, pr(req.number), req.reviewerId, req.required)) as ReviewerJson;
+            const out = toReviewer(reviewer);
+            await markViewer(req.repoId, req.number, [out]);
+            return { reviewer: out };
         },
 
         async getCheckLog(req) {

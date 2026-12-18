@@ -3,6 +3,7 @@ export {
     type Identity,
     type Comment,
     type CommentThread,
+    type CommentThreadStatus,
     type PullRequestStatus,
     type ReviewVote,
     type Reviewer,

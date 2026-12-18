@@ -11,9 +11,9 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { EventService } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
-import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
+import { rpcTargetOf as targetOf } from './rpc';
+import { watchPageEvents } from './pageWatch';
 
 export interface ChatStreamOptions {
     /** The chat's workspace, when known. */
@@ -39,7 +39,6 @@ export interface ChatStream {
 export const CHAT_STREAM_RETRY_MS = 3000;
 
 export function openChatStream(client: CocClient, processId: string, options: ChatStreamOptions = {}): ChatStream {
-    const rpc = createRpcClient(EventService, targetOf(client));
     const listeners = new Map<string, Set<Listener>>();
     let closed = false;
     let abort: AbortController | undefined;
@@ -56,6 +55,7 @@ export function openChatStream(client: CocClient, processId: string, options: Ch
     };
 
     const fail = (error: unknown) => {
+        abort?.abort();
         if (closed) {return;}
         stream.onerror?.(error);
         dispatch('error', {});
@@ -64,26 +64,30 @@ export function openChatStream(client: CocClient, processId: string, options: Ch
 
     const connect = () => {
         if (closed) {return;}
+        clearTimeout(retry);
+        abort?.abort();
         abort = new AbortController();
-        const signal = abort.signal;
+        const attempt = abort;
+        const signal = attempt.signal;
         void (async () => {
             let opened = false;
             try {
-                const responses = rpc.watch({
-                    subscriptions: [{
-                        id: 'chat',
-                        target: {
-                            case: 'chat',
-                            value: {
-                                chatId: processId,
-                                activity: true,
-                                workspaceId: options.workspace ?? '',
-                                warmOnly: options.warm === true,
-                                warmProvider: options.provider ?? '',
-                            },
-                        },
-                    }],
-                }, { signal });
+                const responses = watchPageEvents(targetOf(client), {
+                    case: 'chat',
+                    value: {
+                        chatId: processId,
+                        activity: true,
+                        workspaceId: options.workspace ?? '',
+                        warmOnly: options.warm === true,
+                        warmProvider: options.provider ?? '',
+                    },
+                }, signal, error => {
+                    opened = false;
+                    if (!closed) {
+                        stream.onerror?.(error);
+                        dispatch('error', {});
+                    }
+                });
                 for await (const response of responses) {
                     if (closed || signal.aborted) {return;}
                     if (!opened) {
@@ -106,6 +110,8 @@ export function openChatStream(client: CocClient, processId: string, options: Ch
                 if (!closed && !signal.aborted) {fail(new Error('chat stream ended'));}
             } catch (error) {
                 if (!closed && !signal.aborted) {fail(error);}
+            } finally {
+                attempt.abort();
             }
         })();
     };

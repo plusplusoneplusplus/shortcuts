@@ -190,6 +190,34 @@ describe('panelThreads with an orchestrator', () => {
         expect(groupThreads(items, '')[0]).toMatchObject({ label: 'Ready for review', items: [{ id: 'sandbox:rc1' }] });
     });
 
+    describe('a failure caused by a closed sandbox', () => {
+        const closed = "This thread's sandbox was closed. Start a new thread to continue.";
+        const raw = 'Error: Copilot SDK error: Working directory /home/u/.coc/sandboxes/sb4d2b5a66d261 does not exist or is not a directory.';
+        const labels = (extra: Parameters<typeof thread>[0]) => {
+            const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [thread({
+                id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Done work',
+                chatStatus: 'failed', updatedAt: ts('2026-12-10T11:00:00Z'), ...extra,
+            })] });
+            return { items, groups: groupThreads(items, '').filter(g => g.items.some(i => i.id === 'sandbox:rc1')).map(g => g.label) };
+        };
+        const merged = [{ repo: 'app', url: 'https://example.invalid/o/r/pull/12', state: SandboxPullRequestState.MERGED }];
+
+        it('goes to Resolved when its pull request merged, for the plain sentence and the old raw error', () => {
+            expect(labels({ lastReplyPreview: closed, pullRequests: merged }).groups).toEqual(['Resolved']);
+            expect(labels({ lastReplyPreview: raw, pullRequests: merged }).groups).toEqual(['Resolved']);
+        });
+
+        it('is not Failed without a merged pull request, and keeps the plain sentence', () => {
+            const { items, groups } = labels({ lastReplyPreview: raw });
+            expect(groups).toEqual(['Idle']);
+            expect(items[0].subtitle).toBe(closed);
+        });
+
+        it('keeps an ordinary failure under Failed', () => {
+            expect(labels({ lastReplyPreview: 'Error: boom', pullRequests: merged }).groups).toEqual(['Failed']);
+        });
+    });
+
     it('moves a sandbox thread to Idle once its pull requests are merged', () => {
         const items = panelThreads(withOrchestrator, { kind: 'project', project }, null, {
             orchestratorId: 'orch',
@@ -293,9 +321,53 @@ describe('sandboxThreadState', () => {
         expect(child).toMatchObject({ processId: 'p2', state: 'residual', subtitle: residual });
     });
 
+    it('shows the refusal reason and a Settings > Accounts link for the server that runs the thread', () => {
+        const reason = 'GitHub refused the push: the connected account has no write access';
+        const local = panelThreads([], { kind: 'project', project }, null, {
+            sandbox: [thread({ id: 'rc1', chatId: 'p1', serverId: 'local', title: 'Fix it', state: SandboxThreadState.STARTED, chatStatus: 'completed', openDecisions: 1, online: true, needsYouNote: reason })],
+        });
+        expect(local[0]).toMatchObject({ state: 'needs-you', subtitle: reason, fixLink: { href: '#admin/settings/providers' } });
+
+        const remote = panelThreads([], { kind: 'project', project }, null, {
+            sandbox: [thread({ id: 'rc2', chatId: 'p2', serverId: 'srv', baseUrl: 'https://arm.test', state: SandboxThreadState.STARTED, chatStatus: 'completed', openDecisions: 1, online: true, needsYouNote: reason })],
+        });
+        expect(remote[0].fixLink?.href).toBe('https://arm.test/#admin/settings/providers');
+
+        const quiet = panelThreads([], { kind: 'project', project }, null, {
+            sandbox: [thread({ id: 'rc3', chatId: 'p3', serverId: 'local', online: true, state: SandboxThreadState.STARTED, chatStatus: 'completed' })],
+        });
+        expect(quiet[0].fixLink).toBeUndefined();
+        const [child] = sandboxChildThreads(thread({ id: 'rc4', chatId: 'p1', sandboxChats: [{ chatId: 'p2', status: 'completed', openDecisions: 1, needsYouNote: reason }] }));
+        expect(child).toMatchObject({ state: 'needs-you', subtitle: reason, fixLink: { href: '#admin/settings/providers' } });
+    });
+
     it('never reads a closed or deleted sandbox as working when its server lists no chat status', () => {
         expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, sandboxState: SandboxState.PARKED }))).toBe('done');
         expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, sandboxState: SandboxState.REMOVED }))).toBe('done');
+    });
+});
+
+describe('finished work not pushed', () => {
+    const idle = { id: 'rc1', chatId: 'p1', serverId: 'local', online: true, state: SandboxThreadState.STARTED, chatStatus: 'completed', unpushedCommits: 3 };
+    const line = (extra: Parameters<typeof thread>[0] = {}) => panelThreads([], { kind: 'project', project }, null, { sandbox: [thread({ ...idle, ...extra })] })[0].subtitle;
+
+    it('says so on the second line, in the singular and the plural', () => {
+        expect(line()).toBe('Finished, 3 commits not pushed');
+        expect(line({ unpushedCommits: 1 })).toBe('Finished, 1 commit not pushed');
+    });
+
+    it('replaces the parked text', () => {
+        expect(line({ sandboxState: SandboxState.PARKED, branch: 'coc/x' })).toBe('Finished, 3 commits not pushed');
+    });
+
+    it('stays out when a pull request is open or merged, the thread still runs, or the server sent no count', () => {
+        const pr = (state: SandboxPullRequestState) => [{ repo: 'a', url: 'https://x/pr/1', state }] as never;
+        expect(line({ pullRequests: pr(SandboxPullRequestState.OPEN) })).not.toMatch(/not pushed/);
+        expect(line({ pullRequests: pr(SandboxPullRequestState.MERGED) })).not.toMatch(/not pushed/);
+        expect(line({ pullRequests: pr(SandboxPullRequestState.CLOSED) })).toBe('Finished, 3 commits not pushed');
+        expect(line({ chatStatus: 'running' })).not.toMatch(/not pushed/);
+        expect(line({ unpushedCommits: 0, sandboxState: SandboxState.PARKED, branch: 'coc/x', keptBranches: [] }))
+            .toBe('The sandbox is closed; its work is kept on coc/x. Send a message to continue and it comes back.');
     });
 });
 

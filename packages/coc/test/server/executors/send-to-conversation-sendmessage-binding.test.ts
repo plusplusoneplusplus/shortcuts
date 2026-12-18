@@ -20,6 +20,7 @@ import { createSendToConversationTool } from '../../../src/server/llm-tools/send
 import { createSendMessageCapability } from '../../../src/server/processes/send-message-capability';
 import { chatImageId } from '../../../src/server/processes/chat-image-ids';
 import * as fs from 'fs';
+import { turnFromProto, turnToProto } from '@plusplusoneplusplus/coc-api';
 
 const WS_ID = 'ws-post';
 
@@ -83,7 +84,7 @@ describe('send_to_conversation post-mode delivery binding (real ProcessMessageDe
     it('delivers images named by id as the posted turn\'s own uploads', async () => {
         const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
         const { store, bridge, tool } = setup({}, 'parent-chat');
-        await store.addProcess({ id: 'parent-chat', status: 'running', metadata: { type: 'chat', workspaceId: WS_ID },
+        await store.addProcess({ id: 'parent-chat', status: 'running', metadata: { type: 'chat', workspaceId: WS_ID, orchestrator: true },
             conversationTurns: [{ role: 'user', content: 'see this', images: [PNG], timeline: [] }] } as any);
         await store.addProcess({ id: 'queue_target', status: 'completed', metadata: { type: 'chat', workspaceId: WS_ID }, conversationTurns: [] } as any);
 
@@ -92,6 +93,10 @@ describe('send_to_conversation post-mode delivery binding (real ProcessMessageDe
         expect(result.error).toBeUndefined();
         const proc = await store.getProcess('queue_target') as any;
         expect(proc.conversationTurns[0].images).toEqual([PNG]);
+        const received = turnFromProto(turnToProto(JSON.parse(JSON.stringify(proc.conversationTurns[0]))));
+        expect(received).toMatchObject({
+            images: [PNG], turnSource: { source: 'chat', chatId: 'parent-chat', role: 'orchestrator' },
+        });
         const payload = (bridge.enqueue.mock.calls[0] as any[])[0].payload;
         expect(payload.attachments).toEqual([expect.objectContaining({ type: 'file', path: expect.stringMatching(/coc-attach-.*img_[0-9a-f]{10}\.png$/) })]);
         expect(fs.existsSync(payload.attachments[0].path)).toBe(true);
@@ -282,6 +287,50 @@ describe('send_to_conversation post-mode delivery binding (real ProcessMessageDe
 
             expect(result.error).toBeUndefined();
             expect((bridge.enqueue as any).mock.calls[0][0].payload.mode).toBe('ask');
+        });
+
+        it.each(['running', 'queued'])('buffers an explicit mode behind a %s turn without steering', async status => {
+            const { store, bridge, tool } = setup({ findTaskByProcessId: vi.fn(() => ({ status })) });
+            await store.addProcess({
+                id: 'queue_target', status,
+                metadata: { type: 'chat', workspaceId: WS_ID, mode: 'ask' },
+                conversationTurns: [],
+            } as any);
+
+            const result = await tool.handler({ processId: 'queue_target', content: 'implement', mode: 'autopilot', deliveryMode: 'steer' }) as any;
+
+            expect(result).toMatchObject({ delivery: 'queued' });
+            expect(bridge.steerProcess).not.toHaveBeenCalled();
+            expect((await store.getProcess('queue_target') as any).pendingMessages).toMatchObject([{ content: 'implement', mode: 'autopilot' }]);
+        });
+
+        it.each([
+            [{ mode: 'ralph' }, 'Ralph'],
+            [{ mode: 'ask', ralph: { sessionId: 'session', phase: 'grilling' } }, 'Ralph'],
+            [{ mode: 'ask', orchestrator: true }, 'read-only'],
+        ])('rejects unsupported mode transitions before sending', async (metadata, reason) => {
+            const { store, bridge, tool } = setup();
+            await store.addProcess({
+                id: 'queue_target', status: 'completed',
+                metadata: { type: 'chat', workspaceId: WS_ID, ...metadata }, conversationTurns: [],
+            } as any);
+
+            const result = await tool.handler({ processId: 'queue_target', content: 'implement', mode: 'autopilot' }) as any;
+
+            expect(result.error).toContain(reason);
+            expect(bridge.enqueue).not.toHaveBeenCalled();
+            expect(bridge.steerProcess).not.toHaveBeenCalled();
+        });
+
+        it('does not elevate a conversation with an enforced read-only payload', async () => {
+            const { store, bridge, tool } = setup();
+            await store.addProcess({
+                id: 'queue_target', status: 'completed', payload: { readonly: true },
+                metadata: { type: 'chat', workspaceId: WS_ID, mode: 'ask' }, conversationTurns: [],
+            } as any);
+            const result = await tool.handler({ processId: 'queue_target', content: 'implement', mode: 'autopilot' }) as any;
+            expect(result.error).toContain('read-only');
+            expect(bridge.enqueue).not.toHaveBeenCalled();
         });
 
     });

@@ -76,12 +76,14 @@ export async function loadThreadPr(repo: RepoData, number: string): Promise<Thre
     };
 }
 
-/** Counts minutes since mount. */
+/** Counts minutes since mount; a hidden page does not count, and counts once when shown again. */
 function useMinuteTick(): number {
     const [tick, setTick] = useState(0);
     useEffect(() => {
-        const id = window.setInterval(() => setTick(t => t + 1), 60_000);
-        return () => window.clearInterval(id);
+        const bump = () => { if (!document.hidden) setTick(t => t + 1); };
+        const id = window.setInterval(bump, 60_000);
+        document.addEventListener('visibilitychange', bump);
+        return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', bump); };
     }, []);
     return tick;
 }

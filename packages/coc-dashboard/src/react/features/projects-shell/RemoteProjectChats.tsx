@@ -18,7 +18,7 @@ import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { LOCAL_SANDBOX_SERVER_ID, type RemoteServer } from '@plusplusoneplusplus/coc-shared/coc';
 import {
-    SandboxApplyOutcome, SandboxPullRequestOutcome, SandboxState, SandboxThreadState,
+    SandboxApplyOutcome, SandboxPullRequestOutcome, SandboxPullRequestState, SandboxState, SandboxThreadState,
     type RepoSandboxSetup, type SandboxApplyResult, type SandboxCloseCheck, type SandboxPullRequestResult, type SandboxThread,
 } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
@@ -27,6 +27,7 @@ import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import {
     applySandboxThread,
     forgetSandboxThread,
+    forgetSandboxThreadRead,
     listSandboxThreads,
     sandboxRpc,
     startSandboxThread,
@@ -43,8 +44,18 @@ import { SandboxCloseConfirmDialog, closeCheckFromListing, closeCheckNeedsConfir
 import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
+import { Dialog, cn } from '../../ui';
+import { AttachmentPreviews } from '../../ui/AttachmentPreviews';
+import { useFileAttachments } from '../chat/hooks/useFileAttachments';
+import type { ChatAttachment } from '../../types/attachments';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
+/**
+ * Least gap between reads a change signal starts. Short, so a thread the
+ * orchestrator just started shows (preparing) at once; a streaming sandbox
+ * chat signals often, so its re-reads are still spaced out.
+ */
+export const REMOTE_CHATS_SIGNAL_GAP_MS = 2_000;
 /** Safety re-read while the owning server signals sandbox changes. */
 export const REMOTE_CHATS_SIGNALLED_REFRESH_MS = 60_000;
 
@@ -122,16 +133,20 @@ function openFeed(projectId: string, baseUrl?: string): RemoteChatsFeed {
         if ((event as CustomEvent<{ projectId?: string }>).detail?.projectId === projectId) feed.reload();
     };
     window.addEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
-    // The owning server signals sandbox changes (its own and its remotes'): read
-    // again then, at most once per refresh interval, and only rarely otherwise.
+    // The owning server signals sandbox changes (its own and its remotes', and
+    // each thread it starts or finishes): read again then, at most once per
+    // signal gap, and only rarely otherwise.
     const client = getCocClientFor(baseUrl);
     let trailing: number | undefined;
     const unsubscribe = subscribeServerChanges(client, 'sandboxes', () => {
-        if (backgroundRefreshPaused() || trailing !== undefined) return;
+        if (backgroundRefreshPaused()) return;
+        // A listing read before the change is stale: the next read asks the server.
+        forgetSandboxThreadRead(projectId, baseUrl);
+        if (trailing !== undefined) return;
         trailing = window.setTimeout(() => {
             trailing = undefined;
             if (live) feed.reload();
-        }, Math.max(0, loadedAt + REMOTE_CHATS_REFRESH_MS - Date.now()));
+        }, Math.max(0, loadedAt + REMOTE_CHATS_SIGNAL_GAP_MS - Date.now()));
     });
     load();
     const timer = window.setInterval(() => {
@@ -192,6 +207,16 @@ function useRemoteServers(): RemoteServer[] | null {
     return servers;
 }
 
+/** Commits on the thread's sandbox branches that no remote branch has, while no open or merged pull request covers them; 0 when none. */
+export function unpushedCommitCount(chat: Pick<SandboxThread, 'unpushedCommits' | 'pullRequests' | 'sandboxState'>): number {
+    if (chat.sandboxState === SandboxState.REMOVED || chat.pullRequests.some(pr => pr.state !== SandboxPullRequestState.CLOSED)) return 0;
+    return chat.unpushedCommits;
+}
+
+export function commitCountText(count: number): string {
+    return `${count} commit${count === 1 ? '' : 's'} not pushed`;
+}
+
 /** One line on a remote chat's progress, or null once it is plainly running. */
 export function remoteChatNote(chat: SandboxThread): string | null {
     const where = chat.serverLabel || chat.serverId;
@@ -202,7 +227,10 @@ export function remoteChatNote(chat: SandboxThread): string | null {
     // Off this server, a started chat is read through its host's URL, which a listing gives only while the host answers.
     if (chat.state === SandboxThreadState.STARTED && !isLocalSandboxChat(chat) && !chat.baseUrl) return `${where} can't be reached right now. The thread shows here once it is back.`;
     if (chat.sandboxState === SandboxState.REMOVED) return 'The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.';
-    if (chat.sandboxState === SandboxState.PARKED) return `The sandbox is closed; its work is kept on ${chat.branch || 'its branch'}. Send a message to continue and it comes back.`;
+    if (chat.sandboxState === SandboxState.PARKED) {
+        const unpushed = unpushedCommitCount(chat);
+        return `The sandbox is closed; its work is kept on ${chat.keptBranches.length ? chat.keptBranches.join(', ') : chat.branch || 'its branch'}.${unpushed ? ` ${commitCountText(unpushed)}.` : ''} Send a message to continue and it comes back.`;
+    }
     return null;
 }
 
@@ -353,32 +381,78 @@ export function SandboxSetupEditor({ project, members, runServerId, setup, onCha
     );
 }
 
+interface ThreadDraft { text: string; attachments: ChatAttachment[] }
+interface ThreadStartResult { draft: ThreadDraft; chat?: SandboxThread; error?: string }
+
+function unsentThreadDraft(current: ThreadDraft, sent: ThreadDraft): ThreadDraft {
+    const sentIds = new Set(sent.attachments.map(a => a.id));
+    return {
+        text: current.text.trim() === sent.text ? '' : current.text,
+        attachments: current.attachments.filter(a => !sentIds.has(a.id)),
+    };
+}
+
 /** Composer for a project that runs its chats remotely: sends the first message to the remote's new sandbox. */
-export function RemoteComposer({ project, serverId, serverLabel, onStarted }: { project: ShellProject; serverId?: string; serverLabel: string; onStarted?: (chat: SandboxThread) => void }) {
+export function RemoteComposer({ project, serverId, serverLabel, onStarted, draft, onDraftChange, className, pending, externalError, onBusyChange, onLateResult }: {
+    project: ShellProject; serverId?: string; serverLabel: string; onStarted?: (chat: SandboxThread) => void;
+    /** A closed dialog keeps its text and attachments. */
+    draft?: ThreadDraft; onDraftChange?: (draft: ThreadDraft) => void; className?: string;
+    /** A start from an earlier, closed composer is still running. */
+    pending?: boolean;
+    /** The refusal of such an earlier start, shown until a new send begins. */
+    externalError?: string | null;
+    onBusyChange?: (busy: boolean) => void;
+    /** The start finished after this composer was closed: nothing is navigated or cleared here. */
+    onLateResult?: (result: ThreadStartResult) => void;
+}) {
+    const alive = useRef(true);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
     const inputRef = useRef<HTMLTextAreaElement>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
     useNewChatFocus(inputRef);
-    const [content, setContent] = useState('');
+    const [content, setContent] = useState(draft?.text ?? '');
+    const { attachments, addFromPaste, addFromFileInput, removeAttachment, restoreAttachments, toPayload, error: attachmentError } = useFileAttachments();
+    const initialDraft = useRef(draft);
+    useEffect(() => { restoreAttachments(initialDraft.current?.attachments ?? []); }, [restoreAttachments]);
+    const draftReady = useRef(false);
+    useEffect(() => {
+        if (!draftReady.current) { draftReady.current = true; return; }
+        onDraftChange?.({ text: content, attachments });
+    }, [content, attachments, onDraftChange]);
+    const currentDraft = useRef<ThreadDraft>({ text: content, attachments });
+    currentDraft.current = { text: content, attachments };
     const [mode, setMode] = useState<'ask' | 'autopilot'>('autopilot');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const send = async () => {
         const text = content.trim();
-        if (!text || busy) return;
+        if (!text || busy || pending) return;
+        const sent = { text, attachments };
         setBusy(true);
+        onBusyChange?.(true);
         setError(null);
         try {
-            const chat = await startSandboxThread(project.workspaceId, { content: text, mode });
-            setContent('');
-            onStarted?.(chat);
-            window.location.hash = remoteChatHash(project.selectionId, chat.id);
+            const chat = await startSandboxThread(project.workspaceId, { content: text, mode, attachments: toPayload() });
+            if (alive.current) {
+                const remaining = unsentThreadDraft(currentDraft.current, sent);
+                setContent(remaining.text);
+                restoreAttachments(remaining.attachments);
+                onDraftChange?.(remaining);
+                onStarted?.(chat);
+                window.location.hash = remoteChatHash(project.selectionId, chat.id);
+            } else {
+                onLateResult?.({ draft: sent, chat });
+            }
         } catch (err) {
-            setError(getSpaCocClientErrorMessage(err, 'Could not start the chat.'));
+            const message = getSpaCocClientErrorMessage(err, 'Could not start the chat.');
+            if (alive.current) setError(message); else onLateResult?.({ draft: sent, error: message });
         } finally {
-            setBusy(false);
+            onBusyChange?.(false);
+            if (alive.current) setBusy(false);
         }
     };
     return (
-        <div className="mx-auto flex w-full max-w-[720px] flex-col gap-2 px-5 pb-6" data-testid="projects-remote-composer">
+        <div className={cn('mx-auto flex w-full max-w-[720px] flex-col gap-2 px-5 pb-6', className)} data-testid="projects-remote-composer">
             <div className="flex items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                 <span>Runs on</span>
                 {serverId && <RemoteStatusDot serverId={serverId} label={serverLabel} testId="projects-run-on-status" />}
@@ -386,21 +460,82 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted }: { 
             </div>
             <textarea ref={inputRef} value={content} onChange={e => setContent(e.target.value)} rows={4} placeholder="What should we work on?" aria-label="Message"
                 data-testid="projects-remote-input"
-                onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }}
+                onPaste={addFromPaste}
+                onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
+                }}
                 className="w-full resize-y rounded-xl border border-[#d4d4d4] bg-white px-3 py-2 text-[13.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+            <AttachmentPreviews attachments={attachments} onRemove={removeAttachment} />
+            <input ref={fileInputRef} type="file" accept="image/*" multiple hidden aria-label="Attach images"
+                onChange={e => { if (e.target.files) addFromFileInput(e.target.files); e.target.value = ''; }} />
             <div className="flex items-center gap-2">
                 <select value={mode} onChange={e => setMode(e.target.value as 'ask' | 'autopilot')} aria-label="Mode" data-testid="projects-remote-mode"
                     className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]">
                     <option value="autopilot">Autopilot</option>
                     <option value="ask">Ask</option>
                 </select>
-                <button type="button" onClick={() => void send()} disabled={!content.trim() || busy} data-testid="projects-remote-send"
+                <button type="button" onClick={() => fileInputRef.current?.click()} aria-label="Attach image" title="Attach image"
+                    className="rounded-md px-2 py-1 text-[12.5px] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">
+                    Attach image
+                </button>
+                <button type="button" onClick={() => void send()} disabled={!content.trim() || busy || pending} data-testid="projects-remote-send"
                     className="ml-auto rounded-lg bg-[#1e1e1e] px-3 py-1.5 text-[12.5px] font-semibold text-white disabled:opacity-40 dark:bg-[#e0e0e0] dark:text-[#1e1e1e]">
-                    {busy ? 'Starting…' : 'Send'}
+                    {busy || pending ? 'Starting…' : 'Send'}
                 </button>
             </div>
-            {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
+            {(error ?? externalError) && <div role="alert" className="text-[12px] text-[#dc2626]">{error ?? externalError}</div>}
+            {attachmentError && <div role="alert" className="text-[12px] text-[#dc2626]">{attachmentError}</div>}
         </div>
+    );
+}
+
+/** The name of the machine that runs a project's threads, for the composer. */
+export function runServerLabel(runServerId: string, chats: readonly SandboxThread[] | null | undefined): string {
+    return runServerId === LOCAL_SANDBOX_SERVER_ID ? 'this computer' : chats?.find(c => c.serverId === runServerId)?.serverLabel ?? runServerId;
+}
+
+/** Drafts of the New thread dialog, kept per project while it is closed. */
+const newThreadDrafts = new Map<string, ThreadDraft>();
+
+/**
+ * "New thread" in the Threads panel: starts a sandbox thread straight away,
+ * without the project chat (which may be busy or waiting for a usage limit).
+ * The composer opens in a dialog; Esc closes it and keeps the draft.
+ */
+export function NewThreadButton({ project, serverId, serverLabel }: { project: ShellProject; serverId?: string; serverLabel: string }) {
+    const [open, setOpen] = useState(false);
+    const draftKey = `${project.baseUrl ?? ''}|${project.workspaceId}`;
+    const close = useCallback(() => setOpen(false), []);
+    const [pending, setPending] = useState(false);
+    const [lateError, setLateError] = useState<string | null>(null);
+    const [generation, setGeneration] = useState(0);
+    const onBusyChange = useCallback((busy: boolean) => { setPending(busy); if (busy) setLateError(null); }, []);
+    const onDraftChange = useCallback((draft: ThreadDraft) => {
+        if (draft.text || draft.attachments.length) newThreadDrafts.set(draftKey, draft);
+        else newThreadDrafts.delete(draftKey);
+    }, [draftKey]);
+    const onLateResult = useCallback(({ draft, chat, error }: ThreadStartResult) => {
+        if (error) { setLateError(error); return; }
+        if (chat) notifyRemoteProjectChatsChanged(project.workspaceId);
+        const current = newThreadDrafts.get(draftKey);
+        if (current) {
+            onDraftChange(unsentThreadDraft(current, draft));
+            setGeneration(g => g + 1);
+        }
+    }, [draftKey, project.workspaceId, onDraftChange]);
+    return (
+        <>
+            <button type="button" onClick={() => setOpen(true)} aria-label="New thread" title="New thread: start work without the project chat" data-testid="projects-new-thread"
+                className="flex h-7 w-7 flex-none items-center justify-center rounded-lg text-[#616161] hover:bg-[#ececec] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e] dark:hover:text-white">
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M8 3v10M3 8h10" /></svg>
+            </button>
+            <Dialog open={open} onClose={close} title="New thread" id="new-thread-dialog" className="max-w-[560px]">
+                <RemoteComposer key={`${draftKey}:${generation}`} project={project} serverId={serverId} serverLabel={serverLabel} className="px-0 pb-0"
+                    pending={pending} externalError={lateError} onBusyChange={onBusyChange} onLateResult={onLateResult} draft={newThreadDrafts.get(draftKey)}
+                    onDraftChange={onDraftChange}
+                    onStarted={() => { notifyRemoteProjectChatsChanged(project.workspaceId); close(); }} />
+            </Dialog>
+        </>
     );
 }
 
@@ -807,6 +942,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     // Create PRs, Apply and Remove act through this server: only for its own projects.
     const owned = !project.baseUrl;
     const shownId = processId || chat.chatId;
+    const workspaceClosed = chat.sandboxState === SandboxState.PARKED;
     const canShow = chat.state === SandboxThreadState.STARTED && shownId && reachable;
     const showActions = owned && chat.state === SandboxThreadState.STARTED && chat.online && reachable && chat.sandboxState === SandboxState.READY;
     const where = (
@@ -817,7 +953,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     const slot = embedded ? headerActions : undefined;
     const canForget = owned && (chat.state === SandboxThreadState.FAILED || chat.sandboxState === SandboxState.REMOVED);
     return (
-        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-remote-chat-view">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-remote-chat-view">
             {showActions
                 ? <SandboxActions project={project} chat={chat} onChanged={reload} header={where} slot={slot} />
                 : slot
@@ -840,8 +976,8 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
                 <div className="flex min-h-0 flex-1 flex-col">
                     {route.baseUrl
                         ? <RemoteSandboxChat key={`${route.baseUrl}|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId}
-                            baseUrl={route.baseUrl} selectionId={route.selectionId ?? chat.workspaceId} chatProps={chatProps} />
-                        : <ChatDetail key={`local|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId} {...chatProps} />}
+                            baseUrl={route.baseUrl} selectionId={route.selectionId ?? chat.workspaceId} chatProps={{ ...chatProps, workspaceClosed }} />
+                        : <ChatDetail key={`local|${shownId}`} taskId={shownId} workspaceId={chat.workspaceId} {...chatProps} workspaceClosed={workspaceClosed} />}
                 </div>
             )}
         </div>

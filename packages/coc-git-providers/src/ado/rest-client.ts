@@ -58,8 +58,20 @@ function json<T>(client: NativeAdoRestClient, method: string, type: ContractType
     };
 }
 
+/** An ADO read that answered with an error status; `statusCode` says which. */
+export class AdoHttpError extends Error {
+    constructor(readonly statusCode: number, method: string, detail: string) {
+        super(`${method} failed with HTTP ${statusCode}${detail ? `: ${detail}` : ''}`);
+        this.name = 'AdoHttpError';
+    }
+}
+
 async function stream(client: NativeAdoRestClient, method: string, params: Params): Promise<NodeJS.ReadableStream> {
-    const { body } = await client.requestRaw(method, params);
+    const { statusCode, body } = await client.requestRaw(method, params);
+    // An error body (401, 404, 429...) is not file content.
+    if (statusCode < 200 || statusCode >= 300) {
+        throw new AdoHttpError(statusCode, method, body.toString('utf8', 0, Math.min(body.byteLength, 300)).trim());
+    }
     return Readable.from(body.byteLength ? [body] : []);
 }
 

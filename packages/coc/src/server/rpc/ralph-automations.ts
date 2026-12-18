@@ -197,15 +197,18 @@ export function createRalphAutomations(deps: { ops?: RalphSessionOps; dataDir: s
             return automationOf(session);
         },
 
-        async list(repoId: string, awaitingInputOnly: boolean): Promise<Automation[]> {
-            const req = { repoId, awaitingInputOnly };
-            need(req.repoId);
+        async list(repoId: string, awaitingInputOnly: boolean, repoIds: readonly string[] = []): Promise<Automation[]> {
+            const scopes = repoIds.length > 0 ? [...new Set(repoIds)] : [repoId];
+            for (const id of scopes) {need(id);}
             const store = new RalphSessionStore({ dataDir: deps.dataDir });
-            const ids = await store.listSessionIds(req.repoId);
-            const records = (await Promise.all(ids.map(id => store.readSessionRecord(req.repoId, id))))
-                .filter((r): r is RalphSessionRecord => !!r)
-                .filter(r => !req.awaitingInputOnly || r.phase === 'awaiting-input');
-            return records.map(r => automationOf(summary(r, req.repoId)));
+            const perRepo = await Promise.all(scopes.map(async scope => {
+                const ids = await store.listSessionIds(scope);
+                const records = (await Promise.all(ids.map(id => store.readSessionRecord(scope, id))))
+                    .filter((r): r is RalphSessionRecord => !!r)
+                    .filter(r => !awaitingInputOnly || r.phase === 'awaiting-input');
+                return records.map(r => automationOf(summary(r, scope)));
+            }));
+            return perRepo.flat();
         },
 
         async run(repoId: string, sessionId: string, a: RalphAction): Promise<{ automation?: Automation; ralph: RalphActionResult }> {

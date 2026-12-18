@@ -725,6 +725,12 @@ export interface PendingAskUserAnswerEntry {
  */
 export interface ProcessDecision {
     id: string;
+    /**
+     * Set on a card the server posted for the user (the chat does not ask it):
+     * `not-authorized` = the Git host refused the chat's push or pull request;
+     * `question` is then the reason line and `options` is empty.
+     */
+    kind?: 'not-authorized';
     question: string;
     options: Array<{ label: string; consequence: string }>;
     /** Index of the recommended option. */

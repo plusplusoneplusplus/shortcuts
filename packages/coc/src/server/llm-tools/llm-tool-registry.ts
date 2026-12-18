@@ -111,7 +111,7 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
     {
         name: 'cancel_thread',
         label: 'Cancel Thread',
-        description: 'Stops a local thread\'s queued or running work, keeping its history.',
+        description: 'Stops a thread\'s queued or running work, keeping its history; a project chat can stop its own threads on other servers.',
         enabledByDefault: true, scriptable: false,
     },
     {
@@ -133,6 +133,18 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         description: 'Lists this computer and the registered remote CoC servers with their connection and sandbox capacity.',
         enabledByDefault: true,
         readOnly: true,
+    },
+    {
+        name: 'update_remote_server',
+        label: 'Update Remote Server',
+        description: 'Runs an action on a remote CoC server\'s link from this computer; today Reconnect (SSH or Dev Tunnel) when it dropped.',
+        enabledByDefault: true,
+    },
+    {
+        name: 'manage_sandbox',
+        label: 'Manage Sandbox',
+        description: 'Lists, closes or deletes the sandboxes on this computer or a remote CoC server, e.g. to free a full server.',
+        enabledByDefault: true,
     },
     {
         name: 'add_sandbox_repo',

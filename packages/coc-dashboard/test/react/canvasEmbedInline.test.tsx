@@ -65,17 +65,17 @@ describe('inline canvas:// embed', () => {
     });
 
     it('shows a copy this page already loaded at once, then the server copy, and remembers it', async () => {
-        const doc = { id: 'plan', workspaceId: 'ws-1', title: 'Plan', type: 'markdown', revision: 1, content: '# Cached plan' };
+        const doc = { id: 'plan', workspaceId: 'ws-1', title: 'Plan', type: 'markdown', revision: 1, content: 'Cached plan' };
         rememberCanvas('ws-1', recordDoc(doc));
         let resolve!: (canvas: Canvas) => void;
         mocks.get.mockReturnValue(new Promise<Canvas>(r => { resolve = r; }));
 
         render(<CanvasEmbed workspaceId="ws-1" canvasId="plan" />);
 
-        expect(screen.getByText('# Cached plan')).toBeTruthy();
+        expect(screen.getByText('Cached plan')).toBeTruthy();
         expect(screen.queryByTestId('canvas-embed-loading')).toBeNull();
-        await act(async () => { resolve({ ...doc, revision: 2, content: '# Fresh plan' }); });
-        expect(screen.getByText('# Fresh plan')).toBeTruthy();
+        await act(async () => { resolve({ ...doc, revision: 2, content: 'Fresh plan' }); });
+        expect(screen.getByText('Fresh plan')).toBeTruthy();
         expect(readCachedCanvas('ws-1', 'plan')?.revision).toBe('2');
     });
 
@@ -150,7 +150,7 @@ describe('inline canvas:// embed', () => {
     });
 
     it.each([
-        { type: 'markdown', content: '# Project brief', label: 'markdown' },
+        { type: 'markdown', content: 'Project brief', label: 'markdown' },
         { type: 'code', content: 'const scope = "note";', label: 'typescript', language: 'typescript' },
     ])('renders a $type canvas as a document instead of an empty diagram', async ({ type, content, label, language }) => {
         mocks.get.mockResolvedValue({
@@ -173,6 +173,17 @@ describe('inline canvas:// embed', () => {
         expect(preview.textContent).toContain(content);
         expect(preview.textContent).toContain(label);
         expect(screen.queryByTestId('mock-excalidraw')).toBeNull();
+    });
+
+    it('renders a markdown canvas as markdown, not source', async () => {
+        mocks.get.mockResolvedValue({
+            id: 'md-canvas', workspaceId: 'ws-1', title: 'Report', type: 'markdown', content: '# Title\n\nBody',
+            revision: 1, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', lastEditor: 'ai',
+        });
+        render(<MarkdownView html={chatMarkdownToHtml('canvas://md-canvas', 'ws-1', { canvasEmbedEnabled: true })} />);
+        const preview = await screen.findByTestId('canvas-embed-document');
+        expect(preview.querySelector('h1')?.textContent).toBe('Title');
+        expect(preview.textContent).not.toContain('# ');
     });
 
     function kustoCanvas(id: string) {
@@ -267,7 +278,7 @@ describe('inline canvas:// embed', () => {
         fireEvent.click(screen.getByTestId('canvas-embed-toggle'));
         view.rerender(fixture(true));
         await waitFor(() => expect(screen.getByTestId('canvas-embed-toggle')).toHaveAttribute('aria-expanded', 'false'));
-        expect(mocks.get).toHaveBeenLastCalledWith(recordRequest(scope === 'workspace' ? 'remote:owner:ws-1' : 'ws-1', scope === 'canvas' ? 'other' : 'artifact'));
+        expect(mocks.get).toHaveBeenLastCalledWith(recordRequest('ws-1', scope === 'canvas' ? 'other' : 'artifact'));
     });
 
     it('retains separate Sentinel choices for repeated references after HTML replacement', async () => {
@@ -406,7 +417,7 @@ describe('inline canvas:// embed', () => {
             render(<CanvasEmbed workspaceId="ws-1" canvasId="one" />);
             const toggle = await screen.findByRole('button', { name: 'Query one' });
             const body = screen.getByTestId('canvas-embed-body');
-            await waitFor(() => expect(body.querySelector('pre, iframe, [data-testid="kusto-query"], [data-testid="mock-excalidraw"]')).toBeTruthy());
+            await waitFor(() => expect(body.querySelector('pre, iframe, .markdown-body, [data-testid="kusto-query"], [data-testid="mock-excalidraw"]')).toBeTruthy());
             const child = body.firstElementChild;
             expect(toggle).toHaveAttribute('aria-expanded', 'true');
             expect(toggle).toHaveAttribute('aria-controls', body.id);

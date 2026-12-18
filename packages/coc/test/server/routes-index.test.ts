@@ -72,6 +72,7 @@ function makeBridge(): any {
         dispatchToRepo: vi.fn(),
         setResolveDefaultProvider: vi.fn(),
         setDreamRunExecutor: vi.fn(),
+        setChatWorkspacePreparer: vi.fn(),
         findManagerForTask: vi.fn(),
         registry: {
             on: vi.fn(),
@@ -352,6 +353,14 @@ describe('registerAllRoutes', () => {
             expect(getConfig().features?.teamsReactionDelegation).toBeUndefined();
             expect(opts.runtimeConfigService!.config.defaultProvider).toBe('copilot');
             expect(execution.run).not.toHaveBeenCalled();
+        });
+
+        it('binds queue execution to sandbox readiness without accepting a missing sandbox', async () => {
+            const { opts } = ports();
+            expect(opts.bridge.setChatWorkspacePreparer).toHaveBeenCalledOnce();
+            const prepare = vi.mocked(opts.bridge.setChatWorkspacePreparer).mock.calls[0][0];
+            await expect(prepare('ordinary-workspace')).resolves.toBeUndefined();
+            await expect(prepare('sandbox-missing')).rejects.toMatchObject({ status: 410 });
         });
 
         it('shares the server decision service across both native runtimes regardless of the system_one flag', () => {

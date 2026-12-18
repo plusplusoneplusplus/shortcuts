@@ -65,6 +65,7 @@ describe('sandbox auto-release', () => {
     let states: Record<string, 'open' | 'draft' | 'merged' | 'closed'>;
     let maxPerRepo: number;
     let now: number;
+    let mergedBranches: Set<string>;
 
     beforeEach(() => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-release-')));
@@ -73,11 +74,13 @@ describe('sandbox auto-release', () => {
         states = {};
         maxPerRepo = 5;
         now = Date.parse('2026-12-14T10:00:00Z');
+        mergedBranches = new Set();
         const runner: SandboxGitRunner = async (args, cwd) => execFileSync('git', ['-C', cwd, ...args.map(a => remotes[a] ?? a)], { encoding: 'utf-8' });
         service = new SandboxService({
             dataDir: path.join(tmp, 'data'), store, isEnabled: () => false, maxSandboxes: () => 10, maxPerRepo: () => maxPerRepo,
             git: runner, now: () => new Date(now).toISOString(),
             pullRequestState: async url => states[url] ?? 'open',
+            branchMerged: async (_url, branch) => mergedBranches.has(branch),
         });
     });
 
@@ -96,6 +99,7 @@ describe('sandbox auto-release', () => {
     it('closes an idle sandbox once the PR its chat opened merges, keeping the branch and resolving the thread', async () => {
         const sandbox = await make([URL_APP]);
         commitIn(sandbox.repos[0].path, 'a.txt');
+        git(sandbox.repos[0].path, 'push', '-q', 'origin', sandbox.branch);
         await chat('c1', sandbox.workspaceId);
         expect(recordSandboxRepoPullRequest(store, sandbox.workspaceId, 'app', { url: PR_APP, id: 12 })).toBe(true);
         expect((await service.get(sandbox.id))!.repos[0].pullRequest).toMatchObject({ url: PR_APP, id: 12, state: 'open' });
@@ -120,6 +124,82 @@ describe('sandbox auto-release', () => {
         expect(closed.chats?.[0].resolvedAt).toBeDefined();
         const clone = clonePath(service.sandboxesDir, URL_APP);
         expect(git(clone, 'log', '-1', '--format=%s', sandbox.branch)).toBe('add a.txt');
+    });
+
+    describe('extra worktrees', () => {
+        /** A sandbox whose PR merged, with a second worktree on a new branch inside it. */
+        async function withExtraWorktree() {
+            const sandbox = await make([URL_APP]);
+            const main = sandbox.repos[0].path;
+            commitIn(main, 'a.txt');
+            git(main, 'push', '-q', 'origin', sandbox.branch);
+            await chat('c1', sandbox.workspaceId);
+            recordSandboxRepoPullRequest(store, sandbox.workspaceId, 'app', { url: PR_APP, id: 12 });
+            states[PR_APP] = 'merged';
+            await service.refreshPullRequestStates();
+            const extra = path.join(sandbox.rootPath, 'next');
+            git(main, 'worktree', 'add', '-q', '-b', 'coc/next', extra, sandbox.repos[0].baseSha!);
+            git(extra, 'config', 'user.email', 'test@test.com');
+            git(extra, 'config', 'user.name', 'Test');
+            git(extra, 'config', 'commit.gpgsign', 'false');
+            return { sandbox, extra };
+        }
+
+        it('keeps a sandbox whose extra worktree has uncommitted changes', async () => {
+            const { sandbox, extra } = await withExtraWorktree();
+            fs.writeFileSync(path.join(extra, 'wip.txt'), 'wip\n');
+            expect(await service.releaseFinished()).toEqual([]);
+            const check = await service.closeCheck(sandbox.id);
+            expect(check.repos).toEqual([{ name: 'app (coc/next)', uncommitted: true, unpushedCommits: 0 }]);
+        });
+
+        it('keeps a sandbox whose extra worktree has commits on no remote branch', async () => {
+            const { sandbox, extra } = await withExtraWorktree();
+            commitIn(extra, 'b.txt');
+            expect(await service.releaseFinished()).toEqual([]);
+            expect((await service.closeCheck(sandbox.id)).repos).toEqual([{ name: 'app (coc/next)', uncommitted: false, unpushedCommits: 1 }]);
+        });
+
+        it('keeps a sandbox whose extra branch is pushed but not merged, and closes it once that PR merges', async () => {
+            const { sandbox, extra } = await withExtraWorktree();
+            commitIn(extra, 'b.txt');
+            git(extra, 'push', '-q', 'origin', 'coc/next');
+            expect(await service.releaseFinished()).toEqual([]);
+            expect((await service.closeCheck(sandbox.id)).repos).toEqual([]);
+            mergedBranches.add('coc/next');
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        });
+
+        it('closes a sandbox whose extra worktree is clean and holds nothing new', async () => {
+            const { sandbox } = await withExtraWorktree();
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+            expect((await service.get(sandbox.id))!.status).toBe('parked');
+        });
+
+        it('ignores worktrees of other sandboxes that share the clone', async () => {
+            const { sandbox } = await withExtraWorktree();
+            const other = await make([URL_APP], 'Other');
+            fs.writeFileSync(path.join(other.repos[0].path, 'wip.txt'), 'wip\n');
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        });
+
+        it('on a person close, snapshots every worktree and names the branches that hold the work', async () => {
+            const { sandbox, extra } = await withExtraWorktree();
+            fs.writeFileSync(path.join(extra, 'wip.txt'), 'wip\n');
+            await service.park(sandbox.id);
+            const closed = (await service.get(sandbox.id))!;
+            expect(closed.status).toBe('parked');
+            expect(closed.keptBranches).toEqual(['coc/next']);
+            const clone = clonePath(service.sandboxesDir, URL_APP);
+            expect(git(clone, 'log', '-1', '--format=%s', 'coc/next')).toBe('coc: snapshot before cleanup');
+            expect((await service.closeCheck(sandbox.id)).repos).toEqual([{ name: 'app (coc/next)', uncommitted: false, unpushedCommits: 1 }]);
+        });
+
+        it('names no kept branch when everything was pushed and merged', async () => {
+            const { sandbox } = await withExtraWorktree();
+            await service.park(sandbox.id);
+            expect((await service.get(sandbox.id))!.keptBranches).toBeUndefined();
+        });
     });
 
     it('keeps a sandbox whose other repo still holds work outside a PR', async () => {
@@ -159,6 +239,7 @@ describe('sandbox auto-release', () => {
     it('backfills PRs that chats opened before they were recorded, so the sandbox closes once they merge', async () => {
         const sandbox = await make([URL_APP]);
         commitIn(sandbox.repos[0].path, 'a.txt');
+        git(sandbox.repos[0].path, 'push', '-q', 'origin', sandbox.branch);
         await chat('c1', sandbox.workspaceId);
         const turns = [{ role: 'assistant', toolCalls: [
             { id: 't1', name: 'bash', args: { command: 'gh pr create --fill' }, result: `${PR_APP}\n`, status: 'completed' },
@@ -236,6 +317,7 @@ describe('sandbox auto-release', () => {
         maxPerRepo = 1;
         const done = await make([URL_APP], 'Merged work');
         commitIn(done.repos[0].path, 'a.txt');
+        git(done.repos[0].path, 'push', '-q', 'origin', done.branch);
         await chat('c1', done.workspaceId);
         recordSandboxRepoPullRequest(store, done.workspaceId, 'app', { url: PR_APP, id: 12 });
         states[PR_APP] = 'merged';

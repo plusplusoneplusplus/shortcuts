@@ -43,6 +43,9 @@ function ai(req: { provider?: string; config?: { model?: string; reasoningEffort
     };
 }
 
+/** Servers that answered the several-repos form with InvalidArgument (they predate `repoIds`). */
+const noRepoIds = new Set<string>();
+
 export function ralphSessions(client: CocClient) {
     let rpcClient: ReturnType<typeof createRpcClient<typeof AutomationService>> | undefined;
     const rpc = () => (rpcClient ??= createRpcClient(AutomationService, targetOf(client)));
@@ -71,6 +74,31 @@ export function ralphSessions(client: CocClient) {
         ralphAttention: (workspaceId: string): Promise<{ count: number }> => call(async () => {
             const { automations } = await rpc().listAutomations({ repoId: workspaceId, ralph: true, awaitingInputOnly: true });
             return { count: automations.length };
+        }),
+        /** Awaiting-input counts of many repos of this server in one call (every id answers, 0 when none). */
+        ralphAttentionBatch: (workspaceIds: readonly string[]): Promise<Record<string, number>> => call(async () => {
+            const ids = [...new Set(workspaceIds)];
+            const counts: Record<string, number> = Object.fromEntries(ids.map(id => [id, 0]));
+            if (ids.length === 0) {return counts;}
+            const apiBase = targetOf(client).apiBase;
+            if (ids.length > 1 && !noRepoIds.has(apiBase)) {
+                try {
+                    const { automations } = await rpc().listAutomations({ ralph: true, awaitingInputOnly: true, repoIds: ids });
+                    for (const a of automations) {
+                        if (a.repoId in counts) {counts[a.repoId]++;}
+                    }
+                    return counts;
+                } catch (error) {
+                    if (!(error instanceof ConnectError) || error.code !== Code.InvalidArgument) {throw error;}
+                    noRepoIds.add(apiBase);
+                }
+            }
+            const settled = await Promise.allSettled(ids.map(async id => {
+                counts[id] = (await rpc().listAutomations({ repoId: id, ralph: true, awaitingInputOnly: true })).automations.length;
+            }));
+            const failed = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+            if (failed && settled.every(r => r.status === 'rejected')) {throw failed.reason;}
+            return counts;
         }),
         continueRalphSession: (workspaceId: string, sessionId: string, request: RalphContinueRequest = {}): Promise<RalphContinueResponse> =>
             call(async () => {

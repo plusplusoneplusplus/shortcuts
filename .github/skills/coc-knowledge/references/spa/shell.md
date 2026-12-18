@@ -19,6 +19,15 @@ budget, feature flags, and coc-client integration.
 
 ### Build identity and the update notice
 
+Admin and the Projects sidebar read the selected running server's version/commit
+through `hooks/useRunningVersion.ts`, refreshing on connection changes and visibility.
+The version read mask avoids completed-read reuse; superseded owner/read replies
+cannot replace current identity, and failures clear it with an unavailable state.
+The server release comes from its loaded build metadata, independent of the SPA
+asset hash. Desktop `getAppVersion` reads Electron's running app identity through
+owner-checked IPC; UI labels it separately, including when attached to a different
+server. See [release provenance](../monorepo.md#runtime-release-identity).
+
 `getDashboardBuildId()` (`html-template.ts`) hashes the bundle CSS and JS content only, so
 it survives restarts and config revisions (unlike the SPA ETag, which mixes in a
 per-process nonce and the config revision). The page embeds it as
@@ -80,6 +89,11 @@ keep those pages and their Alt+N / Alt+C shortcuts.
 `Router` runs through `applyRouteEffects`. Parsers and hash builders sit on the
 per-segment encode/decode helpers in `layout/routePath.ts`, re-exported from
 `layout/Router`.
+
+On refresh, `ReposContext` validates removal and restores remembered selections
+only when the selection still matches the one at the start of its workspace read.
+A snapshot cannot clear or rewrite navigation made while that refresh was pending.
+The first load validates the initial route and restores remembered selections.
 
 `layout/quick-switcher/QuickSwitcher` (mounted in `App`) opens the shared Search CoC palette on Ctrl+K /
 Cmd+K or `OPEN_QUICK_SWITCHER_EVENT`. Search controls in the Projects sidebar
@@ -253,8 +267,8 @@ hidden. It is laid out like the Claude app and is UI only:
   opens `CanvasPanel` in the panel. Then `ThreadList.tsx`: search, a view
   options menu (group by Status, Date or None; sort by date updated or created;
   saved in localStorage `coc-projects-thread-view`), and by default the stage
-  groups Ready for review (done with an open or draft PR), Failed, Waiting on you
-  (question), Working, Idle, Resolved (collapsed). A group shows five rows, then
+  groups Ready for review (done with an open or draft PR), Failed, Waiting (a usage-limit
+  wait, below), Waiting on you (question), Working, Idle, Resolved (collapsed). A group shows five rows, then
   Show more / Show less (`GROUP_PAGE_SIZE`). Each row has a ⋯ menu
   (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
   (`customTitle`), Mark as read/unread, Pin (sidebar pins via
@@ -292,7 +306,7 @@ hidden. It is laid out like the Claude app and is UI only:
   (`SandboxChat.artifacts` / `RemoteProjectChat.artifacts`, from the sandbox
   workspace's `CanvasStore`) and open through the sandbox's server
   (`ThreadArtifact.source`, a `WorkspaceOwnerContext` around `CanvasPanel`); a thread
-  opened in the panel shows its artifacts (not its PRs) as an outputs bar under
+  opened in the panel shows its artifacts (not its PRs) as a one-line outputs bar (the rest behind "+N") under
   its header (`ThreadOutputsBar`); a thread opens inside the panel with "Open full
   width", a sandbox thread as `RemoteChatPane`; the open thread is the hash's
   `?thread=<id>` (`projectsModel.panelThreadFromHash`/`withPanelThread`), so Back,
@@ -321,8 +335,20 @@ hidden. It is laid out like the Claude app and is UI only:
   running or queued: `ProjectActivityFeed` per group project reads the group
   chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and
   queue events) and reports to `ProjectsShell` (`runningProjects`).
+- Usage-limit wait: one rule, `usageLimitWaitAt` (coc-shared), says a failed chat waits when
+  `metadata.usageLimitRetry` has a valid `firesAt` and a known `resetsAt`; a cancelled retry
+  or a backoff retry (no known end) stays Failed. The server sends it as
+  `usageLimitRetryAt` on chat summaries/details and on sandbox chats/threads; clients never
+  re-derive it, and an old server without the field shows Failed. The state is `limited`
+  ("Waiting", amber, "Retries at 9:07 AM" in the viewer's time zone, with day/date if not
+  today via `formatUsageLimitRetryTime`, shared with the retry banner) in the Inbox, Threads
+  list, project card, Cmd+K and badge, and is not counted as needing attention. In the chat
+  only `UsageLimitRetryBanner` shows (with Restart on <provider> in its `actions` slot): the
+  usage-limit error reply, the partial-response notice and the red Task failed box are hidden
+  (`waitingOnUsageLimit`); real partial text stays. The project's own chat is titled
+  `<project name> project chat` by the chat service.
 - Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
-  on you (question), Failed (failed run), Ready for review (done with a PR that is not
+  on you (question), Waiting (usage limit), Failed (failed run), Ready for review (done with a PR that is not
   merged or closed, `hasPullRequestsToReview`), Idle, and
   Resolved (`isThreadResolved`): cancelled, or done/failed with no activity
   since the cutoff, which is the chat's own Resolve mark
@@ -342,7 +368,10 @@ hidden. It is laid out like the Claude app and is UI only:
   `useGroupMembers`): name and icon, instructions (Save button, count to
   16,000), per-role default models (`ModalJobAiControls`; local projects only;
   `NewChatArea defaultAiSelection` preselects them for the orchestrator and the
-  project's new chats), the usage-limit retry override, Archive and Delete.
+  project's new chats), the usage-limit retry override, Archive and Delete. The
+  Restart orchestrator action uses ProjectService RestartProjectChat and retains
+  the project chat identity and threads. ResetProjectChat clears the idle
+  orchestrator’s transcript and provider binding in place; confirmation is required.
   Environment renders `ContextTab`; Advanced shows ids and the orchestrator link.
   The ⋯ menu's "Icon and color" keeps the small `ProjectAppearanceDialog`.
 - Sandboxes (`RemoteProjectChats.tsx`): Context's "Run chats on" picks this

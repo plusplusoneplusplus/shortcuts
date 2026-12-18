@@ -17,6 +17,8 @@
  * composite IDs, no serverId namespace.
  */
 
+import { dashboardRemoteBaseUrl, REMOTE_PROXY_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+
 /** Map an http(s) protocol to its ws(s) equivalent. Defaults to `ws:`. */
 function toWsProtocol(httpProtocol: string): 'ws:' | 'wss:' {
     return httpProtocol === 'https:' ? 'wss:' : 'ws:';
@@ -33,9 +35,10 @@ export function cloneWsUrl(path: string, baseUrl?: string): string {
     if (baseUrl) {
         // Parse only the origin from baseUrl; keep `path` (and its query) verbatim
         // so terminal query strings like `?workspaceId=…` are not URL-mangled.
-        const origin = new URL(baseUrl);
+        const origin = new URL(dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin));
         const protocol = toWsProtocol(origin.protocol);
-        return `${protocol}//${origin.host}${normalizedPath}`;
+        const prefix = origin.pathname.startsWith(REMOTE_PROXY_PREFIX) ? origin.pathname.replace(/\/+$/, '') : '';
+        return `${protocol}//${origin.host}${prefix}${normalizedPath}`;
     }
 
     const locationLike = (globalThis as { location?: Location }).location;

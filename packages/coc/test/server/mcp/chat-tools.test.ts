@@ -86,6 +86,24 @@ describe('CoC MCP chat tools', () => {
         expect(JSON.parse(result.content[0].text)).toEqual({ servers: rows });
     });
 
+    it('offers update_remote_server only when wired', async () => {
+        expect((await (await connect(makeClient())).listTools()).tools.some(t => t.name === 'update_remote_server')).toBe(false);
+        const updateServer = vi.fn(async () => ({ id: 'box', name: 'Devbox', kind: 'ssh', action: 'reconnect', connection: 'online' }) as any);
+        const c = await connect(makeClient(), { updateServer });
+        const result = await c.callTool({ name: 'update_remote_server', arguments: { server: 'box', action: 'reconnect' } }) as { content: Array<{ text: string }> };
+        expect(JSON.parse(result.content[0].text)).toMatchObject({ id: 'box', connection: 'online' });
+        expect(updateServer).toHaveBeenCalledWith('box', 'reconnect');
+    });
+
+    it('offers manage_sandbox only when wired, defaulting server to local', async () => {
+        expect((await (await connect(makeClient())).listTools()).tools.some(t => t.name === 'manage_sandbox')).toBe(false);
+        const manageSandbox = vi.fn(async () => ({ server: 'local', action: 'list', sandboxes: [] }) as any);
+        const c = await connect(makeClient(), { manageSandbox });
+        const result = await c.callTool({ name: 'manage_sandbox', arguments: { action: 'list' } }) as { content: Array<{ text: string }> };
+        expect(JSON.parse(result.content[0].text)).toEqual({ server: 'local', action: 'list', sandboxes: [] });
+        expect(manageSandbox).toHaveBeenCalledWith({ server: 'local', action: 'list', sandbox: undefined, force: undefined });
+    });
+
     it('send_message with repos alone starts a sandbox thread on this server', async () => {
         const noHost = await call(makeClient(), 'send_message', { content: 'x', repos: [{ url: 'https://github.com/acme/app' }] });
         expect(noHost.text).toContain('does not host sandboxes');
@@ -94,12 +112,13 @@ describe('CoC MCP chat tools', () => {
         const result = await c.callTool({ name: 'send_message', arguments: {
             content: 'Fix it', repos: [{ url: 'https://github.com/acme/app', setupCommand: 'npm ci' }], title: 'Fix',
             requestId: 'rc1', origin: { server: 'laptop', project: 'group-p' }, provider: 'claude', mode: 'ask',
+            autoCompact: { enabled: true, thresholdTokens: 345_678 },
         } }) as { content: Array<{ text: string }> };
         expect(JSON.parse(result.content[0].text)).toEqual({ sandbox: { id: 'sb1', status: 'preparing' } });
         expect(startSandboxThread).toHaveBeenCalledWith({
             repos: [{ url: 'https://github.com/acme/app', setupCommand: 'npm ci' }], title: 'Fix', requestId: 'rc1',
             origin: { server: 'laptop', project: 'group-p' },
-            firstChat: { content: 'Fix it', mode: 'ask', provider: 'claude' },
+            firstChat: { content: 'Fix it', mode: 'ask', provider: 'claude', autoCompact: { enabled: true, thresholdTokens: 345_678 } },
         });
     });
 
@@ -186,24 +205,24 @@ describe('CoC MCP chat tools', () => {
         expect(get).toHaveBeenCalledTimes(1);
     });
 
-    it('send_message with thread posts a follow-up as a steer', async () => {
+    it('send_message with an explicit mode requests a new turn', async () => {
         const api = makeClient();
         const { json } = await call(api, 'send_message', { thread: 'queue_t1', content: 'more', mode: 'autopilot' });
         expect(json).toEqual({ thread: 'queue_t1', delivery: 'queued' });
-        expect(api.chat.sendMessage).toHaveBeenCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, mode: ChatMode.AUTOPILOT });
+        expect(api.chat.sendMessage).toHaveBeenCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, mode: ChatMode.AUTOPILOT, options: { modeBoundary: true } });
         const wrong = await call(api, 'send_message', { thread: 'queue_t1', content: 'more', workspaceId: 'ws1' });
         expect(wrong).toMatchObject({ isError: true });
         expect(wrong.text).toContain('only apply to a new thread');
     });
 
-    it('send_message follow-ups always steer, also when they change a per-turn setting', async () => {
+    it('marks explicit modes while ordinary follow-ups can steer', async () => {
         const api = makeClient();
         await call(api, 'send_message', { thread: 'queue_t1', content: 'more' });
         expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER });
         await call(api, 'send_message', { thread: 'queue_t1', content: 'more', model: 'gpt-x' });
         expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, model: { model: 'gpt-x', effort: '' } });
         await call(api, 'send_message', { thread: 'queue_t1', content: 'more', mode: 'ask', delivery: 'queue' });
-        expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, mode: ChatMode.ASK });
+        expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, mode: ChatMode.ASK, options: { modeBoundary: true } });
     });
 
     it('send_message reports a follow-up that joined the running turn as steered', async () => {
@@ -356,6 +375,17 @@ describe('CoC MCP chat tools on remote CoC servers', () => {
         expect(local.chat.getChat).not.toHaveBeenCalled();
         expect(local.chat.sendMessage).not.toHaveBeenCalled();
         expect(local.queue.cancel).not.toHaveBeenCalled();
+    });
+
+    it('requires safe mode-boundary support before posting an explicit mode remotely', async () => {
+        const { local, b, options } = setup();
+        const refused = await call(local, 'send_message', { thread: `${B}queue_t9`, content: 'fix', mode: 'autopilot' }, options);
+        expect(refused.isError).toBe(true);
+        expect(b.chat.sendMessage).not.toHaveBeenCalled();
+        b.supportsFollowUpModeBoundary = vi.fn().mockResolvedValue(true);
+        const sent = await call(local, 'send_message', { thread: `${B}queue_t9`, content: 'fix', mode: 'autopilot' }, options);
+        expect(sent.isError).not.toBe(true);
+        expect(b.chat.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ options: { modeBoundary: true }, mode: ChatMode.AUTOPILOT }));
     });
 
     it('search_chats on a remote workspace qualifies results', async () => {

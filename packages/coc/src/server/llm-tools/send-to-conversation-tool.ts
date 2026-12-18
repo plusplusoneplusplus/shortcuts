@@ -35,9 +35,13 @@
  * before enqueueing. Auto defers compatibility until the target selects a provider.
  */
 
+import { DEFAULT_CONFIG } from '../../config';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AutoCompactSettingsRequest, RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 import { isOrchestratorProcess } from '../executors/orchestrator-profile';
 import { isOrchestratorMetadata, relayChatTitle, resolveRelaySender } from '../processes/relay-sender';
 import type { ProjectThreadsCapability } from './project-threads-tool';
+import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { crossProjectRefusal, projectRowsFor, resolveProjectRow, sendProjectMessage, type ProjectMessagesCapability } from './project-messages';
 import { resolveChatImages } from '../processes/chat-image-ids';
 import type { AttachmentPayload } from '../core/attachment-utils';
@@ -58,8 +62,11 @@ import type { ConversationCancellationResult } from '../processes/cancel-convers
 import type { RepoGroupModelChoice } from '../workspaces/repo-group-workspace';
 import {
     createWorkspaceDirectory,
+    buildRemoteCloneKey,
     parseRemoteCloneKey,
     RemoteChatAdmissionError,
+    RemoteServerOfflineError,
+    RemoteStopUnknownError,
     type RemoteChatDispatchState,
     type WorkspaceDirectory,
 } from '../servers/workspace-directory';
@@ -182,6 +189,7 @@ export type ValidateSendToConversationProviderFn = (provider: ChatProvider) => P
 export type GetSendToConversationEffortTiersFn = (provider: ChatProvider) => StoredEffortTiersMap | undefined;
 
 export interface SendToConversationRuntimeOptions {
+    getOrchestratorThreadAutoCompactTokens?: () => number;
     getRemoteResultsEnabled?: () => boolean;
     /** Installation identity supplied by server composition, never a transport alias. */
     serverIdentity?: string;
@@ -223,6 +231,10 @@ export interface SendToConversationRuntimeOptions {
     projectMembership?: Pick<import('../workspaces/repo-group-handler').RepoGroupMembership, 'addMember'>;
     /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
+    /** Runs an action (`reconnect`) on this machine's link to a remote; powers `update_remote_server`. */
+    updateServer?: import('../servers/server-actions').UpdateRemoteServer;
+    /** Lists, closes or deletes sandboxes on this server or a remote; powers `manage_sandbox`. */
+    manageSandbox?: import('../servers/sandbox-actions').ManageSandbox;
     /** Start a sandbox thread on this server (sandbox + first chat once ready); powers `/mcp` `send_message` for other servers. */
     startSandboxThread?: (request: import('@plusplusoneplusplus/coc-shared/coc').CreateSandboxRequest) => Promise<import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo>;
     /** Adds an available repo to a sandbox; powers `add_sandbox_repo` in sandbox chats. */
@@ -270,6 +282,8 @@ export interface SendToConversationSuccess {
     sessionId?: string;
     /** Cancel only: false means the conversation was already terminal. */
     cancelled?: boolean;
+    /** Cancel of a thread on another server: what the stop really did. */
+    outcome?: 'stopped' | 'already-finished';
     /** Cancel only: resulting process/task status. */
     status?: ConversationCancellationResult['status'];
     /** Cancel only: the target's workspace, when recorded. */
@@ -289,6 +303,8 @@ export interface SendToConversationError {
     code?: string;
     /** Remote admission only; uncertain execution must be reconciled, never resubmitted blindly. */
     dispatchState?: RemoteChatDispatchState;
+    /** Cancel of a thread on another server whose server could not be reached. */
+    outcome?: 'unreachable' | 'unknown';
 }
 
 /** An orchestrator's new thread, started in its own project sandbox. */
@@ -301,7 +317,8 @@ export interface SendToConversationProjectThread {
 }
 
 /** Result fields for a started project thread; it reports back only when the server watches it. */
-function projectThreadResult(thread: { id: string; state: string; report?: unknown }, note: string): SendToConversationProjectThread {
+function projectThreadResult(thread: { id: string; state: string; report?: unknown; attachmentWarning?: string }, note: string): SendToConversationProjectThread {
+    if (thread.attachmentWarning) {note = `${note} ${thread.attachmentWarning}`;}
     return thread.report
         ? { threadId: thread.id, state: thread.state, note: `${note} It reports back to this chat each time it finishes a run; do not poll it.`,
             resultDelivery: { status: 'tracked', jobId: thread.id } }
@@ -355,7 +372,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             'Prefer `provider: "auto"` unless a provider/model was requested. ' +
             '`resultDelivery.status`: "tracked" reports back later; remote "unavailable" needs `openLink`. ' +
             'Do not promise an automatic return or start a duplicate job. ' +
-            'Use `{ action: "cancel", processId }` to stop local work, retaining history. ' +
+            'Use `{ action: "cancel", processId }` to stop work, retaining history. ' +
             'Omit send-only fields; optional `workspaceId` asserts ownership. Returns `cancelled` and `status`; ' +
             '`cancelled: false` means already terminal. Failures return errors.',
         parameters: {
@@ -364,29 +381,29 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 action: {
                     type: 'string',
                     enum: ['send', 'cancel'],
-                    description: 'Default `send`; `cancel` stops a local process without sending content.',
+                    description: 'Default `send`; `cancel` stops a process without sending content.',
                 },
                 content: {
                     type: 'string',
                     description: 'Message or Ralph goal. Required for send; omit for cancel. ' +
-                        'Use concise Markdown: Task, Context, Deliverable, Constraints; omit unnecessary headings. ' +
-                        'Request reports as Outcome, Findings, Evidence, Gaps.',
+                        'When forwarding a clear user request, copy the original message verbatim; do not add a spec, constraints or report format. ' +
+                        'Keep essential factual context separate and labeled as not user instructions.',
                 },
                 processId: {
                     type: 'string',
                     description:
-                        'Exact chat process ID, including queue_<taskId>. Remote post also requires remote workspaceId. Cancel is local only. Omit to create.',
+                        'Exact chat process ID, including queue_<taskId>. Remote post also requires remote workspaceId. Omit to create.',
                 },
                 workspaceId: {
                     type: 'string',
                     description: 'Create: ID from list_workspaces, remote:<serverId>:<workspaceId>, repo name, or name@server; default current repo. ' +
-                        'Remote post: required clone key. Cancel: optional local owner ID.',
+                        'Remote post: required clone key. Cancel: optional owner (or remote key).',
                 },
                 mode: {
                     type: 'string',
                     enum: ['autopilot', 'ask', 'ralph'],
                     description: 'Ask: read-only; Autopilot: edit/run; Ralph: new goal loop only. ' +
-                        'New-chat default: ask. Post default: unchanged.',
+                        'New-chat default: ask; project/sandbox threads: autopilot. Post default: unchanged.',
                 },
                 entryPoint: {
                     type: 'string', enum: ['grill', 'execute'],
@@ -442,12 +459,46 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 if (args.workspaceId !== undefined && typeof args.workspaceId !== 'string') {
                     return { error: 'Cancel workspaceId must be an exact local workspace ID.' };
                 }
-                if (processId.startsWith('remote:') || args.workspaceId?.startsWith('remote:') || args.workspaceId?.includes('@')) {
-                    return { error: 'Cancellation on a remote CoC server is not supported. Cancel only accepts local conversation IDs and workspace IDs.' };
+                if (processId.startsWith('remote:')) {
+                    return { error: 'Use the exact chat id as thread; name its server with workspaceId remote:<serverId>:<workspaceId>.' };
+                }
+                const remoteKey = args.workspaceId?.startsWith('remote:') ? parseRemoteCloneKey(args.workspaceId) : null;
+                if (args.workspaceId?.startsWith('remote:') ? !remoteKey : args.workspaceId?.includes('@')) {
+                    return { error: 'Cancel workspaceId must be an exact local workspace ID or a remote clone key (remote:<serverId>:<workspaceId>).' };
                 }
                 if ((['content', 'mode', 'entryPoint', 'deliveryMode', 'title', 'model', 'provider', 'effortTier', 'priority', 'attachments'] as const)
                     .some(field => args[field] !== undefined)) {
                     return { error: 'Cancel does not accept send-only fields; use { action: "cancel", processId, workspaceId? }.' };
+                }
+                // A thread on another server is the project's own thread, found by its stored link;
+                // a bare chat id only goes there when no local chat has that id.
+                const lookup = runtime?.projectThreads?.remoteThread;
+                const ownRemote = lookup && callerWorkspaceId && isRepoGroupWorkspaceId(callerWorkspaceId)
+                    && (remoteKey || !(await resolveProcessForTool(store, processId)))
+                    ? lookup.call(runtime!.projectThreads, callerWorkspaceId, { processId, ...(remoteKey ?? {}) }) : undefined;
+                if (remoteKey && !ownRemote) {
+                    return { error: 'That chat belongs to another project or is not a thread of this one; nothing was stopped.' };
+                }
+                if (ownRemote) {
+                    if (!directory.cancelRemoteChat) return { error: 'Stopping a thread on another server is not available in this context.' };
+                    try {
+                        const result = await directory.cancelRemoteChat(ownRemote);
+                        return {
+                            processId: result.processId,
+                            cancelled: result.outcome === 'stopped',
+                            outcome: result.outcome,
+                            status: result.status as ConversationCancellationResult['status'],
+                            openLink: buildDashboardChatReference(result.serverIdentity, ownRemote.workspaceId, result.processId),
+                        };
+                    } catch (err) {
+                        if (err instanceof RemoteServerOfflineError) {
+                            return { error: `Server "${err.server}" is not reachable, so the thread was not stopped. It may still be running; try again when the server is back.`, outcome: 'unreachable' };
+                        }
+                        if (err instanceof RemoteStopUnknownError) {
+                            return { error: `The stop was sent, but server "${err.server}" did not confirm it. It is unknown whether the thread stopped; \`project_threads\` shows its current state.`, outcome: 'unknown' };
+                        }
+                        return { error: `The server refused to stop the thread: ${err instanceof Error ? err.message : String(err)}` };
+                    }
                 }
                 if (!runtime?.cancelConversation) {
                     return { error: 'Cancellation is not available in this context (no cancellation capability was wired).' };
@@ -549,7 +600,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             }
 
             // --- mode switch: processId provided → post into existing chat ----
-            const targetProcessId =
+            let targetProcessId =
                 typeof args.processId === 'string' && args.processId.trim() ? args.processId.trim() : undefined;
             if (targetProcessId) {
                 if (targetProcessId.startsWith('remote:')) {
@@ -566,9 +617,35 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                             'Omit `processId` to launch a Ralph session, or post with `ask` / `autopilot`.',
                     };
                 }
-                const postWorkspaceId = typeof args.workspaceId === 'string' ? args.workspaceId.trim() : undefined;
+                let postWorkspaceId = typeof args.workspaceId === 'string' ? args.workspaceId.trim() : undefined;
+                let expectedWorkspaceId: string | undefined;
                 if (args.workspaceId !== undefined && (!postWorkspaceId || (!postWorkspaceId.startsWith('remote:') && postWorkspaceId.includes('@')))) {
                     return { error: 'Post workspaceId must be an exact workspace ID or remote clone key; repo names are create-only. No follow-up was sent.' };
+                }
+                if (/^rc[0-9a-f]+$/.test(targetProcessId)) {
+                    if (!callerWorkspaceId || !isRepoGroupWorkspaceId(callerWorkspaceId) || !runtime?.projectThreads) {
+                        return { error: 'A sandbox threadId must be continued from its owning project. No follow-up was sent.', dispatchState: 'not-started' };
+                    }
+                    let thread: RemoteProjectChat | undefined;
+                    try {
+                        thread = (await runtime.projectThreads.list(callerWorkspaceId)).find(link => link.id === targetProcessId);
+                    } catch (error) {
+                        return { error: `Could not resolve the project thread: ${error instanceof Error ? error.message : String(error)}. No follow-up was sent.`, dispatchState: 'not-started' };
+                    }
+                    if (!thread || thread.projectId !== callerWorkspaceId) {
+                        return { error: 'That sandbox thread does not belong to this project. No follow-up was sent.', dispatchState: 'not-started' };
+                    }
+                    const owner = thread.serverId === LOCAL_SANDBOX_SERVER_ID ? thread.workspaceId
+                        : buildRemoteCloneKey(thread.serverId, thread.workspaceId);
+                    if (postWorkspaceId !== undefined && postWorkspaceId !== owner) {
+                        return { error: 'workspaceId does not match the sandbox thread owner. Omit it when using a project threadId. No follow-up was sent.', dispatchState: 'not-started' };
+                    }
+                    if (!thread.processId || !thread.workspaceId) {
+                        return { error: `The sandbox thread has not started its chat (state: ${thread.state}). No follow-up was sent; wait for it to start.`, dispatchState: 'not-started' };
+                    }
+                    targetProcessId = thread.processId;
+                    postWorkspaceId = owner;
+                    expectedWorkspaceId = thread.workspaceId;
                 }
                 if (postWorkspaceId?.startsWith('remote:')) {
                     const target = parseRemoteCloneKey(postWorkspaceId);
@@ -616,6 +693,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     store,
                     sendMessage,
                     processId: targetProcessId,
+                    expectedWorkspaceId,
                     content,
                     // Omitted → the delivery path keeps the conversation's mode.
                     mode: args.mode,
@@ -631,20 +709,30 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             }
 
             // --- create mode: start a brand-new conversation ------------------
-            if (args.repos !== undefined || args.server !== undefined) {
-                return startSandboxThread(args, content, { callerWorkspaceId, parentProcessId, runtime, provider, model, effortTier, imageIds });
+            let fromOrchestrator = false;
+            if (callerWorkspaceId && parentProcessId) {
+                try {
+                    fromOrchestrator = await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId, isRepoGroupWorkspaceId(callerWorkspaceId));
+                } catch {
+                    return { error: 'Could not verify the invoking project chat; no thread was started.', dispatchState: 'not-started' };
+                }
             }
-            const fromOrchestrator = !!callerWorkspaceId && !!parentProcessId
-                && args.mode !== 'ralph' && !!(runtime?.projectThreads || runtime?.projectThreadModel) && await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId);
-            // A local repo the orchestrator names still follows the project's "Run chats on"
-            // (projectThreads.start runs it in place when it is not a project repo);
-            // a remote or unknown target runs in place.
-            const mainWorkspaceId = fromOrchestrator && args.workspaceId
-                ? await resolveLocalWorkspaceId(store, directory, args.workspaceId) : undefined;
-            const orchestratorThread = fromOrchestrator && (!args.workspaceId || !!mainWorkspaceId);
+            const autoCompact = fromOrchestrator ? {
+                enabled: true,
+                thresholdTokens: runtime?.getOrchestratorThreadAutoCompactTokens?.() ?? DEFAULT_CONFIG.chat.orchestratorThreadAutoCompactTokens,
+            } : undefined;
+            if (fromOrchestrator && args.workspaceId !== undefined && args.workspaceId !== callerWorkspaceId) {
+                return { error: 'Project orchestrators cannot target another workspace for a new thread; omit workspaceId and use repos to select sandbox repositories.', dispatchState: 'not-started' };
+            }
+            if (fromOrchestrator && args.mode === 'ralph') {
+                return { error: 'Project orchestrator threads must run in a sandbox; mode ralph is only available in place.', dispatchState: 'not-started' };
+            }
+            if (args.repos !== undefined || args.server !== undefined) {
+                return startSandboxThread(args, content, { callerWorkspaceId, parentProcessId, runtime, provider, model, effortTier, imageIds, autoCompact, fromOrchestrator });
+            }
             // A thread the orchestrator starts without naming a provider, model or
             // tier uses the project's default thread model (project settings).
-            const projectModel = orchestratorThread && provider === undefined && !model && effortTier === undefined
+            const projectModel = fromOrchestrator && provider === undefined && !model && effortTier === undefined
                 ? runtime?.projectThreadModel?.(callerWorkspaceId!) : undefined;
             const threadProvider = projectModel
                 ? (projectModel.autoProviderRouting ? 'auto' : projectModel.provider as SendToConversationProvider | undefined)
@@ -652,12 +740,17 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
             const threadTier = projectModel ? projectModel.effortTier as SendToConversationEffortTier | undefined : effortTier;
             const threadModel = projectModel && !threadTier ? projectModel.model : model;
             const threadEffort = projectModel && !threadTier ? projectModel.reasoningEffort : undefined;
-            if (orchestratorThread && runtime?.projectThreads) {
+            if (fromOrchestrator) {
+                if (!runtime?.projectThreads) {
+                    return { error: 'Project sandbox threads are unavailable; no thread was started.', dispatchState: 'not-started' };
+                }
                 try {
                     const thread = await runtime.projectThreads.start({
                         projectId: callerWorkspaceId!,
                         parentProcessId: parentProcessId!,
+                        requireSandbox: true,
                         content,
+                        ...(autoCompact ? { autoCompact } : {}),
                         mode: args.mode === 'ask' ? 'ask' : 'autopilot',
                         ...(typeof threadProvider === 'string' && threadProvider !== 'auto' ? { provider: threadProvider } : {}),
                         ...(threadModel ? { model: threadModel } : {}),
@@ -665,12 +758,12 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                         ...(!threadModel && threadTier ? { effortTier: threadTier } : {}),
                         ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
                         ...(imageIds ? { imageIds } : {}),
-                        ...(mainWorkspaceId ? { mainWorkspaceId } : {}),
                     });
                     if (thread) {
                         return projectThreadResult(thread, 'Started as a project thread in its own sandbox. Its chat starts once the sandbox is ready; '
                             + '`project_threads` reports its chat and state.');
                     }
+                    return { error: 'Could not start the project sandbox thread; no thread was started.', dispatchState: 'not-started' };
                 } catch (error) {
                     return { error: `Could not start the project thread: ${error instanceof Error ? error.message : String(error)}. `
                         + 'Tell the user and ask before starting it on another machine or in place.' };
@@ -685,6 +778,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 launchRalph,
                 parentProcessId,
                 args,
+                autoCompact,
                 ...(args.entryPoint === 'grill' ? { requestId: grillingAdmissionId(parentProcessId ?? invocation.sessionId,
                     callerWorkspaceId, invocation.toolCallId) } : {}),
                 content,
@@ -720,6 +814,7 @@ async function postToExistingConversation(params: {
     store: ProcessStore;
     sendMessage?: SendMessageFn;
     processId: string;
+    expectedWorkspaceId?: string;
     content: string;
     mode?: SendToConversationChatMode;
     model?: string;
@@ -766,6 +861,9 @@ async function postToExistingConversation(params: {
 
         const target = await resolveProcessForTool(store, processId);
         if (!target) return { error: `Conversation '${processId}' not found; no message was sent.` };
+        if (params.expectedWorkspaceId && target.metadata?.workspaceId !== params.expectedWorkspaceId) {
+            return { error: 'Conversation does not belong to the requested workspace. No follow-up was sent.', dispatchState: 'not-started' };
+        }
         const refusal = await crossProjectRefusal(store, callerWorkspaceId, parentProcessId, { workspaceId: target.metadata?.workspaceId, process: target });
         if (refusal) return { error: refusal };
         const openLink = buildDashboardChatReference(params.serverIdentity, target.metadata?.workspaceId, target.id);
@@ -815,6 +913,7 @@ async function createNewConversation(params: {
     launchRalph?: LaunchRalphFn;
     parentProcessId?: string;
     args: SendToConversationArgs;
+    autoCompact?: AutoCompactSettingsRequest;
     content: string;
     /** Images from the invoking chat, in wire (`dataUrl`) form. */
     attachments?: AttachmentPayload[];
@@ -883,7 +982,7 @@ async function createNewConversation(params: {
 
     if (target.kind === 'remote') {
         return createRemoteConversation({
-            directory, target, content, mode, title, priority, model, attachments: params.attachments,
+            directory, target, content, mode, title, priority, model, autoCompact: params.autoCompact, attachments: params.attachments,
             explicitProvider, effortTier, store, parentProcessId, entryPoint: args.entryPoint, requestId: params.requestId,
             // Tracked admission carries no files, so a chat started with images is sent untracked.
             resultOrigin: params.remoteResultsAvailable && parentProcessId && callerWorkspaceId && !params.attachments?.length ? {
@@ -955,6 +1054,7 @@ async function createNewConversation(params: {
             launchRalph,
             entryPoint: args.entryPoint,
             requestId: params.requestId,
+            autoCompact: params.autoCompact,
             goalSpec: content,
             workspaceId: requestedWorkspaceId,
             title,
@@ -991,6 +1091,7 @@ async function createNewConversation(params: {
         // spawned descendants under their root.
         spawnedFromProcessId: parentProcessId,
         messagingOrigin: origin,
+        autoCompact: params.autoCompact,
     });
 
     // Reuse the canonical enqueue validation/normalization (config shape, model
@@ -1034,6 +1135,7 @@ export function buildChatTaskSpec(params: {
     reasoningEffort?: string;
     effortTier?: SendToConversationEffortTier;
     spawnedFromProcessId?: string;
+    autoCompact?: AutoCompactSettingsRequest;
     messagingOrigin?: MessagingJobOrigin;
 }): Record<string, unknown> {
     const { workspaceId, mode, content, priority, title, provider, autoProviderRouting, model, reasoningEffort, effortTier, spawnedFromProcessId, messagingOrigin } = params;
@@ -1055,8 +1157,9 @@ export function buildChatTaskSpec(params: {
             ...(provider ? { provider } : {}),
             ...(title ? { customTitle: title } : {}),
             ...(model ? { model } : {}),
-            ...(spawnedFromProcessId || messagingOrigin || autoProviderRouting ? {
+            ...(spawnedFromProcessId || messagingOrigin || autoProviderRouting || params.autoCompact ? {
                 context: {
+                    ...(params.autoCompact ? { autoCompact: params.autoCompact } : {}),
                     ...(autoProviderRouting ? { autoProviderRouting: { requested: true } } : {}),
                     ...(spawnedFromProcessId ? { spawnedFromProcessId } : {}),
                     ...(messagingOrigin ? { messagingOrigin } : {}),
@@ -1065,16 +1168,6 @@ export function buildChatTaskSpec(params: {
         },
         ...(Object.keys(config).length > 0 ? { config } : {}),
     };
-}
-
-/** The local workspace id `requested` names (id or repo name), or undefined. Never throws. */
-async function resolveLocalWorkspaceId(store: ProcessStore, directory: WorkspaceDirectory, requested: string): Promise<string | undefined> {
-    try {
-        const target = await resolveCreateTarget({ store, directory, requested });
-        return 'kind' in target && target.kind === 'local' ? target.workspaceId : undefined;
-    } catch {
-        return undefined;
-    }
 }
 
 export type CreateTarget =
@@ -1161,6 +1254,7 @@ async function createRemoteConversation(params: {
     entryPoint?: 'grill' | 'execute';
     directory: WorkspaceDirectory;
     target: Extract<CreateTarget, { kind: 'remote' }>;
+    autoCompact?: AutoCompactSettingsRequest;
     content: string;
     mode: SendToConversationMode;
     title?: string;
@@ -1202,6 +1296,7 @@ async function createRemoteConversation(params: {
     const body = mode === 'ralph'
         ? {
             goalSpec: content.trim(),
+            ...(params.autoCompact ? { autoCompact: params.autoCompact } : {}),
             ...(params.entryPoint ? { entryPoint: params.entryPoint } : {}),
             ...(params.requestId ? { requestId: params.requestId } : {}),
             workspaceId: target.workspaceId,
@@ -1216,6 +1311,7 @@ async function createRemoteConversation(params: {
             workspaceId: target.workspaceId,
             mode,
             content,
+            autoCompact: params.autoCompact,
             priority,
             title,
             provider: provider === 'auto' ? undefined : provider,
@@ -1262,6 +1358,7 @@ async function launchRalphConversation(params: {
     entryPoint?: 'grill' | 'execute';
     launchRalph?: LaunchRalphFn;
     goalSpec: string;
+    autoCompact?: AutoCompactSettingsRequest;
     workspaceId: string;
     title?: string;
     parentProcessId?: string;
@@ -1282,6 +1379,7 @@ async function launchRalphConversation(params: {
     try {
         const result = await launchRalph({
             goalSpec: goalSpec.trim(),
+            ...(params.autoCompact ? { autoCompact: params.autoCompact } : {}),
             ...(params.entryPoint ? { entryPoint: params.entryPoint } : {}),
             ...(params.requestId ? { requestId: params.requestId } : {}),
             workspaceId,
@@ -1426,9 +1524,11 @@ async function startSandboxThread(
         model?: string;
         effortTier?: SendToConversationEffortTier;
         imageIds?: string[];
+        autoCompact?: AutoCompactSettingsRequest;
+        fromOrchestrator?: boolean;
     },
 ): Promise<SendToConversationResult> {
-    if (args.workspaceId !== undefined) return { error: 'Pass either repos/server (a fresh sandbox) or workspaceId (an existing folder), not both.' };
+    if (args.workspaceId !== undefined && !(ctx.fromOrchestrator && args.workspaceId === ctx.callerWorkspaceId)) return { error: 'Pass either repos/server (a fresh sandbox) or workspaceId (an existing folder), not both.' };
     if (args.mode === 'ralph') return { error: 'Ralph runs in place only; omit repos and server.' };
     if (args.repos !== undefined && (!Array.isArray(args.repos) || args.repos.length === 0
         || args.repos.some(repo => !repo || typeof repo.url !== 'string' || !repo.url.trim()))) {
@@ -1444,7 +1544,9 @@ async function startSandboxThread(
         const thread = await ctx.runtime.projectThreads.start({
             projectId: ctx.callerWorkspaceId,
             parentProcessId: ctx.parentProcessId,
+            ...(ctx.fromOrchestrator ? { requireSandbox: true } : {}),
             content,
+            ...(ctx.autoCompact ? { autoCompact: ctx.autoCompact } : {}),
             mode: args.mode === 'ask' ? 'ask' : 'autopilot',
             ...(typeof ctx.provider === 'string' && ctx.provider !== 'auto' ? { provider: ctx.provider } : {}),
             ...(ctx.model ? { model: ctx.model } : {}),

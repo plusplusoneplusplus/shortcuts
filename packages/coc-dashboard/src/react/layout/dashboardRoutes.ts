@@ -32,6 +32,7 @@ import {
 import { isQueueProcessId, toQueueProcessId } from '../utils/queue-process-id';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { parseDashboardChatReference, type DashboardChatReference } from '../shared/dashboard-discovery/chat-reference';
+import { parseProcessLink } from '../shared/dashboard-discovery/process-link';
 import type { AppAction, AppContextState } from '../contexts/AppContext';
 import type { QueueAction, QueueContextState } from '../contexts/QueueContext';
 import {
@@ -360,6 +361,8 @@ export interface RouteResolution {
     effects: RouteEffect[];
     /** Present for the reserved durable-reference route, including invalid links. */
     chatReference?: DashboardChatReference | null;
+    /** Set when a `#process/<id>` link names a chat no loaded list holds: it must be looked up on the server. */
+    processLink?: string;
 }
 
 /**
@@ -534,18 +537,20 @@ export function resolveDashboardRoute(rawHash: string, ctx: RouteContext): Route
     // (which read it from location.hash directly), never part of the routed path.
     const hash = stripHash(rawHash).split('?')[0];
 
-    const processDeepLinkId = parseProcessDeepLink('#' + hash);
-    if (processDeepLinkId) {
-        const repoId = findRepoIdForProcessDeepLink(ctx.queueState, processDeepLinkId, ctx.selectedRepoId);
+    const processLink = parseProcessLink(rawHash);
+    if (processLink) {
+        const processId = processLink.processId;
+        // A link that names a server is never matched against the lists loaded from this page's own server.
+        const repoId = processLink.serverIdentity ? null : findRepoIdForProcessDeepLink(ctx.queueState, processId,
+            // A `#/session/<id>` link inside a chat means the chat's own repo; `#process/<id>` has no repo to assume.
+            rawHash.startsWith('#/') ? ctx.selectedRepoId : null);
         effects.push({ kind: 'app', action: { type: 'SET_ACTIVE_TAB', tab: 'repos' } });
-        if (repoId) {
-            const chatTab = resolveChatSubTab();
-            effects.push({ kind: 'app', action: { type: 'SET_SELECTED_REPO', id: repoId } });
-            effects.push({ kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: chatTab } });
-            effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: processDeepLinkId, repoId } });
-            const nextHash = repoHashBase(repoId) + '/' + chatTab + '/' + encodeSegment(processDeepLinkId);
-            effects.push({ kind: 'navigate', hash: nextHash, mode: 'replaceState' });
-        }
+        if (!repoId) return { effects, processLink: rawHash };
+        const chatTab = resolveChatSubTab();
+        effects.push({ kind: 'app', action: { type: 'SET_SELECTED_REPO', id: repoId } });
+        effects.push({ kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: chatTab } });
+        effects.push({ kind: 'queue', action: { type: 'SELECT_QUEUE_TASK', id: processId, repoId } });
+        effects.push({ kind: 'navigate', hash: repoHashBase(repoId) + '/' + chatTab + '/' + encodeSegment(processId), mode: 'replaceState' });
         return { effects };
     }
 

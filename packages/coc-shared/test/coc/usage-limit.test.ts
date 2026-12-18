@@ -1,8 +1,31 @@
 import { describe, it, expect } from 'vitest';
-import { getExhaustedQuotaResetAt, isUsageLimitError, parseUsageLimitResetAt } from '../../src/coc/usage-limit';
+import { formatUsageLimitRetryTime, getExhaustedQuotaResetAt, isUsageLimitError, parseUsageLimitResetAt, usageLimitWaitAt } from '../../src/coc/usage-limit';
 import type { ProviderQuotaResult, ProviderQuotaType } from '../../src/coc/contracts/admin';
 
 const NOW = Date.parse('2026-12-11T12:00:00Z');
+
+describe('formatUsageLimitRetryTime', () => {
+    const now = new Date(2026, 11, 11, 8).getTime();
+
+    it('shows only the viewer-local clock for today', () => {
+        const retry = new Date(2026, 11, 11, 9, 7);
+        expect(formatUsageLimitRetryTime(retry.getTime(), now))
+            .toBe(retry.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+    });
+
+    it.each([12, 18])('includes the viewer-local date when the reset is on December %s', day => {
+        const retry = new Date(2026, 11, day, 9, 7);
+        expect(formatUsageLimitRetryTime(retry.getTime(), now))
+            .toBe(retry.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
+    });
+
+    it('includes the date across local midnight', () => {
+        const retry = new Date(2026, 11, 11, 23, 59);
+        const nextDay = new Date(2026, 11, 12, 0, 1);
+        expect(formatUsageLimitRetryTime(nextDay.getTime(), retry.getTime())).toContain(
+            nextDay.toLocaleDateString([], { month: 'short', day: 'numeric' }));
+    });
+});
 
 describe('isUsageLimitError', () => {
     it('detects provider usage-limit messages', () => {
@@ -77,5 +100,20 @@ describe('getExhaustedQuotaResetAt', () => {
             { type: 'c', isUnlimitedEntitlement: false, remainingPercentage: 0, resetDate: '2026-12-10T00:00:00Z' },
         ]), NOW)).toBeUndefined();
         expect(getExhaustedQuotaResetAt(undefined, NOW)).toBeUndefined();
+    });
+});
+
+describe('usageLimitWaitAt', () => {
+    const retry = { firesAt: '2026-12-11T14:07:00Z', resetsAt: '2026-12-11T14:06:00Z' };
+
+    it('gives the retry time of a failed chat that waits for a known limit end', () => {
+        expect(usageLimitWaitAt('failed', retry)).toBe('2026-12-11T14:07:00Z');
+    });
+
+    it('needs the user when the retry is cancelled, has no known end, or the chat is not failed', () => {
+        expect(usageLimitWaitAt('failed', undefined)).toBeUndefined();
+        expect(usageLimitWaitAt('failed', { firesAt: retry.firesAt })).toBeUndefined();
+        expect(usageLimitWaitAt('failed', { firesAt: 'soon', resetsAt: 'x' })).toBeUndefined();
+        expect(usageLimitWaitAt('running', retry)).toBeUndefined();
     });
 });

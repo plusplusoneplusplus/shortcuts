@@ -28,6 +28,8 @@ export interface RelayTarget {
     href?: string;
     /** The other chat's id, when known: a project view names and opens its thread from it. */
     chatId?: string;
+    /** Project sandbox link id, available before its chat has started. */
+    threadId?: string;
 }
 
 export interface RelayItem {
@@ -36,6 +38,8 @@ export interface RelayItem {
     target: RelayTarget;
     /** The message text (markdown), when there is one. */
     content?: string;
+    /** Images persisted on the receiving user turn, not paths on the sender. */
+    images?: string[];
     /** True while a `send_message` call has not finished. */
     running?: boolean;
     /** Failure text for a call that did not go through. */
@@ -107,11 +111,13 @@ export function relayItemFromToolCall(call: RelayToolCallLike): RelayItem | null
     const href = str(result.openLink);
     // A failed send has no result to name the thread: the id the call addressed does.
     const chatId = str(result.processId) ?? str(result.thread) ?? str(args.thread) ?? str(args.processId);
+    const threadId = str(result.threadId);
     const target: RelayTarget = {
         orchestrator: result.orchestrator === true,
         ...(title ? { title } : {}),
         ...(href ? { href } : {}),
         ...(chatId ? { chatId } : {}),
+        ...(threadId ? { threadId } : {}),
     };
     const content = kind === 'sent' ? str(args.content) ?? str(args.message) : undefined;
     const running = call.status === 'running' || call.status === 'pending';
@@ -129,6 +135,7 @@ export function relayItemFromToolCall(call: RelayToolCallLike): RelayItem | null
 interface RelayTurnLike {
     role?: string;
     content?: string;
+    images?: string[];
     turnIndex?: number;
     turnSource?: { source?: string; chatId?: string; workspaceId?: string; title?: string; role?: string; prAutoFix?: unknown };
 }
@@ -188,6 +195,7 @@ export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
                 ...(source.chatId ? { chatId: source.chatId } : {}),
             },
             ...(text ? { content: text } : {}),
+            ...(turn.images?.length ? { images: turn.images } : {}),
         };
     }
     const delegated = parseDelegatedResultJson(turn.content);

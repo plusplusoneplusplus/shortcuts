@@ -7,6 +7,7 @@ import { useAdminServer } from './adminTarget';
 import { createRpcClient } from '../api/rpc';
 import { formatGb } from './SandboxDiskCard';
 import { formatRelativeTime } from '../utils/format';
+import { formatStepDuration, startupSteps } from '../shared/sandboxStartup';
 
 const RUNNING = new Set(['queued', 'running', 'cancelling']);
 
@@ -32,6 +33,19 @@ export function sandboxUsedBy(row: Sandbox): string {
     const where = row.local ? 'this computer' : row.serverLabel ? `from ${row.serverLabel}` : row.serverId ? `from ${row.serverId}` : 'unknown server';
     if (row.projectId) {return `Project ${row.projectName || row.projectId} · ${where}`;}
     return row.local ? 'This computer (no project)' : `${where.replace(/^from /, 'Server ')} (no project)`;
+}
+
+/** Time to ready and the slowest step; every step in the hover title. Empty for sandboxes made before timings were kept. */
+function SandboxStartupCell({ row }: { row: Sandbox }) {
+    const { steps, slowest, totalMs } = startupSteps(row.startup);
+    if (totalMs === undefined && steps.length === 0) {return <span className="text-[var(--ar-text-mute)]">—</span>;}
+    const title = steps.map(step => `${step.label}: ${formatStepDuration(step.ms)}${step.failed ? ' (failed)' : ''}`).join('\n');
+    return (
+        <div data-testid="sandbox-startup" title={title}>
+            {totalMs !== undefined && <div className="whitespace-nowrap">{formatStepDuration(totalMs)}</div>}
+            {slowest && <div className="text-[11.5px] text-[var(--ar-text-mute)]" data-testid="sandbox-startup-slowest">slowest: {slowest.label} {formatStepDuration(slowest.ms)}</div>}
+        </div>
+    );
 }
 
 /** "2 chats: Fix login (running), Add tests" / "Work kept on its branch". */
@@ -152,7 +166,7 @@ export function SandboxListCard() {
                         <table className="w-full border-collapse text-[12.5px]" style={{ color: 'var(--ar-text)' }} aria-label="Sandboxes" data-testid="sandbox-list">
                             <thead>
                                 <tr className="text-left" style={{ color: 'var(--ar-text-mute)' }}>
-                                    {['Sandbox', 'Used by', 'Repos', 'Status', 'Size', 'Last activity', ''].map(head => (
+                                    {['Sandbox', 'Used by', 'Repos', 'Status', 'Startup', 'Size', 'Last activity', ''].map(head => (
                                         <th key={head} className="border-b border-[var(--ar-border-strong)] px-2 py-1.5 font-medium">{head}</th>
                                     ))}
                                 </tr>
@@ -178,6 +192,7 @@ export function SandboxListCard() {
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2">
                                                 <span className={`ar-badge whitespace-nowrap ${STATE_BADGES[state]}`}>{STATE_LABELS[state]}</span>
                                             </td>
+                                            <td className="border-b border-[var(--ar-border)] px-2 py-2"><SandboxStartupCell row={row} /></td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">{row.sizeBytes > 0n && state !== 'parked' ? formatGb(Number(row.sizeBytes)) : '—'}</td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">{formatRelativeTime(row.activityAt ? timestampDate(row.activityAt).toISOString() : null)}</td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">

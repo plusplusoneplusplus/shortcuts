@@ -33,6 +33,8 @@ import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-track
 import { readSavedProjectOrder, writeSavedProjectOrder } from '../workspaces/project-order-store';
 import { getRepoGroupAccess, withRepoGroupMutation, type RepoGroupWriterConflict } from '../workspaces/repo-group-exclusive-writer';
 import { APIError } from '../errors';
+import type { TasksFileOps } from '../tasks/tasks-file-ops';
+import type { TaskFolder } from '@plusplusoneplusplus/forge';
 import {
     REPO_GROUP_FILE_NAME, RepoGroupValidationError, createRepoGroup, deleteRepoGroup, isProjectAppearanceKey, isRepoGroupWorkspaceId,
     readRepoGroup, resolveRepoGroupMembers, updateRepoGroup, updateRepoGroupThreads,
@@ -74,6 +76,23 @@ export interface ProjectServiceDeps {
     usage?: ProjectUsageOps;
     /** EventService "notifications"; absent = Unimplemented. */
     notifier?: ProjectNotifier;
+    /** Task trees for ListRepos `tasks` (Repo.task_count); absent = counts stay 0. */
+    tasks?: Pick<TasksFileOps, 'tree'>;
+}
+
+/**
+ * Plans in a task tree, as the dashboard's Plans badge counts them: single
+ * documents plus document groups, archived items and archive folders left out.
+ */
+export function countPlans(folder: TaskFolder | undefined): number {
+    if (!folder || folder.isArchived) {return 0;}
+    const name = folder.name.toLowerCase();
+    const rel = (folder.relativePath ?? '').toLowerCase();
+    if (name === 'archive' || rel === 'archive' || rel.startsWith('archive/')) {return 0;}
+    let count = folder.singleDocuments.filter(d => !d.isArchived).length
+        + folder.documentGroups.filter(g => !g.isArchived).length;
+    for (const child of folder.children) {count += countPlans(child);}
+    return count;
 }
 
 /** EventService "notifications" events from the project notifier. */
@@ -378,6 +397,18 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             return {};
         },
 
+        async resetProjectChat(req) {
+            if (!req.projectId) {throw new ConnectError('project_id is required', Code.InvalidArgument);}
+            if (!deps.pause) {throw new ConnectError('resetting the project chat is not available on this server', Code.Unimplemented);}
+            if (!isRepoGroupWorkspaceId(req.projectId) || !readRepoGroup(dataDir, req.projectId)) {throw new ConnectError(`project ${req.projectId} not found`, Code.NotFound);}
+            try {
+                await deps.pause.resetProjectChat(req.projectId);
+            } catch (err) {
+                throw new ConnectError(err instanceof Error ? err.message : String(err), Code.FailedPrecondition);
+            }
+            return {};
+        },
+
         async getProjectUsage(req) {
             if (!deps.usage) {throw new ConnectError('project usage is not available on this server', Code.Unimplemented);}
             if (req.days < 0) {throw new ConnectError('days must be 0 or more', Code.InvalidArgument);}
@@ -535,6 +566,13 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     repo.unreadCount = c?.unreadCount ?? 0;
                     repo.ralphAwaitingInput = c?.ralphAwaitingInput ?? 0;
                 }
+            }
+            if (req.tasks && deps.tasks) {
+                const tasks = deps.tasks;
+                await Promise.all(repos.map(async repo => {
+                    if (repo.virtual || !repo.id) {return;}
+                    repo.taskCount = countPlans(await tasks.tree(repo.id).catch(() => undefined));
+                }));
             }
             if (!req.access) {return { repos };}
             const access = await withRepoGroupMutation(dataDir, () =>

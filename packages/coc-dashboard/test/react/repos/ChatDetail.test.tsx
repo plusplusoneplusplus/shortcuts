@@ -17,6 +17,7 @@ import { toJson } from '@bufbuild/protobuf';
 import { ListExtensionsResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { quotaList, snapshot } from '../../helpers/provider-quota';
 import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
+import { rpcRequestBody } from '../../helpers/rpc-fetch';
 import React, { useEffect, type ReactNode, createRef } from 'react';
 import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
 import { QueueProvider, useQueue } from '../../../src/react/contexts/QueueContext';
@@ -48,6 +49,8 @@ const { mockState } = vi.hoisted(() => ({
         modelLookups: vi.fn(),
         closeFollowUpStream: vi.fn(),
         onSendComplete: vi.fn(),
+        pendingSend: null as { text: string; slow: boolean } | null,
+        onQueuedMessagesRestored: vi.fn(),
         stopStreaming: vi.fn(),
         handlePopOut: vi.fn(),
         handleFloat: vi.fn(),
@@ -166,6 +169,8 @@ vi.mock('../../../src/react/features/chat/hooks/useSendMessage', () => ({
             sendFollowUp: mockState.sendFollowUp,
             closeFollowUpStream: mockState.closeFollowUpStream,
             onSendComplete: mockState.onSendComplete,
+            pendingSend: mockState.pendingSend,
+            onQueuedMessagesRestored: mockState.onQueuedMessagesRestored,
         };
     },
 }));
@@ -573,6 +578,8 @@ beforeEach(() => {
     mockState.modelLookups.mockReset();
     mockState.closeFollowUpStream.mockReset();
     mockState.onSendComplete.mockReset();
+    mockState.pendingSend = null;
+    mockState.onQueuedMessagesRestored.mockReset();
     mockState.stopStreaming.mockReset();
     mockState.handlePopOut.mockReset();
     mockState.handleFloat.mockReset();
@@ -602,6 +609,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     resetCloneRegistryForTests();
     delete (globalThis as any).__useSendMessage_opts;
@@ -1539,6 +1547,18 @@ describe('ChatDetail', () => {
             setupStandardFetch();
             render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
             expect(screen.getByTestId('activity-chat-detail')).toBeTruthy();
+        });
+
+        it('asks for its workspace settings once, and not while its workspace is closed', async () => {
+            const listCalls = () => fetchMock.mock.calls.filter((c: any) => String(c[0]).includes('ExtensionService/ListExtensions')
+                && rpcRequestBody(c[1]).repoId === 'sandbox-1');
+            setupStandardFetch();
+            const view = render(<Wrap><ChatDetail taskId="task-1" workspaceId="sandbox-1" workspaceClosed /></Wrap>);
+            await screen.findByTestId('activity-chat-detail');
+            await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+            expect(listCalls()).toHaveLength(0);
+            view.rerender(<Wrap><ChatDetail taskId="task-1" workspaceId="sandbox-1" /></Wrap>);
+            await waitFor(() => expect(listCalls()).toHaveLength(1));
         });
 
         it('renders conversation area', async () => {
@@ -3282,6 +3302,46 @@ describe('ChatDetail', () => {
             });
         });
 
+        it('shows only a short slow-send line above the composer', async () => {
+            mockState.pendingSend = { text: 'Keep my pending message visible', slow: true };
+            setupStandardFetch();
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            const notice = await screen.findByText(/Send is not confirmed yet/);
+            expect(screen.queryByText('Keep my pending message visible')).toBeNull();
+            expect(notice.nextElementSibling?.querySelector('[data-testid="activity-chat-input"]')).toBeTruthy();
+        });
+
+        it('warns about a slow Stop, ignores repeat clicks and restores its late result once', async () => {
+            let resolve!: (response: Response) => void;
+            const stop = vi.fn(() => new Promise<Response>(done => { resolve = done; }));
+            const task = makeTask({ status: 'running', processId: 'proc-1' });
+            const proc = makeProcess({ status: 'running', metadata: { sessionId: 'sess-1' } });
+            setupFetch({
+                '/rpc/coc.v1.ChatService/StopChat': stop,
+                '/skills/all': { body: { merged: [] } },
+                '/queue/': { body: { task } },
+                '/processes/': { body: { process: proc, conversation: proc.conversation } },
+                '/models': { body: [] },
+            });
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            const button = await screen.findByTestId('activity-chat-stop-btn');
+            vi.useFakeTimers();
+            fireEvent.click(button);
+            expect(screen.queryByText(/Stop is not confirmed yet/)).toBeNull();
+            await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+            expect(screen.getByText(/Stop is not confirmed yet/)).toBeTruthy();
+            fireEvent.click(button);
+            expect(stop).toHaveBeenCalledTimes(1);
+            await act(async () => {
+                resolve(new Response(JSON.stringify({ restoredMessages: ['restored draft'] }), {
+                    headers: { 'content-type': 'application/json' },
+                }));
+            });
+            expect(screen.queryByText(/Stop is not confirmed yet/)).toBeNull();
+            expect(mockState.onQueuedMessagesRestored).toHaveBeenCalledExactlyOnceWith(['restored draft']);
+            expect(mockState.richTextSetValueCalls).toContainEqual(['restored draft', 14]);
+        });
+
         it('passes active generation state from running task status', async () => {
             const task = makeTask({ status: 'running', processId: 'proc-1' });
             const proc = makeProcess({ status: 'running', metadata: { sessionId: 'sess-1' } });
@@ -3944,6 +4004,63 @@ describe('ChatDetail', () => {
             expect(screen.getByTestId('composer-ctx-fill')).toBeTruthy();
             expect(screen.queryByTestId('composer-ctx-segment-system')).toBeNull();
         });
+    });
+});
+
+describe('ChatDetail — thread PR banner', () => {
+    function associatedPr() {
+        mockState.prItems = [{
+            key: 'pr-42', repoId: 'ws-1', number: 42, state: 'ready',
+            url: 'https://github.com/owner/repo/pull/42',
+            pr: { number: 42, title: 'Thread pull request', status: 'open', sourceBranch: 'feature', targetBranch: 'main' },
+        }];
+    }
+
+    it.each([
+        { name: 'classic', props: {} },
+        { name: 'Projects embedded', props: { hideHeader: true, hidePlanBanners: true } },
+        { name: 'popout', props: { isPopOut: true } },
+        { name: 'read-only', props: { readOnly: true } },
+    ])('shows one banner above the conversation in $name', async ({ props }) => {
+        associatedPr();
+        setupStandardFetch();
+        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" {...props} /></Wrap>);
+        await screen.findByTestId('activity-chat-conversation');
+        const banner = screen.getByRole('region', { name: 'Pull requests' });
+        const conversation = screen.getByTestId('activity-chat-conversation');
+        expect(screen.getAllByTestId('composer-pr-chips')).toHaveLength(1);
+        expect(within(banner).getByText('Thread pull request')).toBeTruthy();
+        expect(banner.compareDocumentPosition(conversation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const composer = screen.queryByTestId('chat-input-bar');
+        if (composer) expect(within(composer).queryByTestId('composer-pr-chips')).toBeNull();
+        expect(within(banner).getByRole('link', { name: 'View pull request' })).toHaveAttribute('href', 'https://github.com/owner/repo/pull/42');
+        fireEvent.click(within(banner).getByRole('button', { name: 'Dismiss pull request' }));
+        expect(screen.queryByRole('region', { name: 'Pull requests' })).toBeNull();
+    });
+
+    it('keeps PR status available without a resumable session', async () => {
+        associatedPr();
+        setupStandardFetch(makeTask(), makeProcess({ metadata: { mode: 'autopilot' } }));
+        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+        await screen.findByText('Follow-up chat is not available for this process type.');
+        expect(screen.getByRole('region', { name: 'Pull requests' })).toBeTruthy();
+        expect(screen.queryByTestId('chat-input-bar')).toBeNull();
+    });
+
+    it('has no banner or empty region without associated PRs', async () => {
+        setupStandardFetch();
+        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+        await screen.findByTestId('activity-chat-conversation');
+        expect(screen.queryByRole('region', { name: 'Pull requests' })).toBeNull();
+    });
+
+    it('shows PR status for retired Sentinel chats normalized to Ask', async () => {
+        associatedPr();
+        setupStandardFetch(makeTask(), makeProcess({ metadata: { mode: 'sentinel', sessionId: 'session' } }));
+        render(<Wrap><ChatDetail taskId="queue_banner-sentinel" workspaceId="ws-1" /></Wrap>);
+        await screen.findByText('Hi there');
+        expect(screen.getByTestId('turn-assistant')).toHaveAttribute('data-conversation-mode', 'ask');
+        expect(screen.getByRole('region', { name: 'Pull requests' })).toBeTruthy();
     });
 });
 

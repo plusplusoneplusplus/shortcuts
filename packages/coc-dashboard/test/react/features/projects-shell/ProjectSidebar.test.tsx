@@ -103,6 +103,22 @@ describe('ProjectSidebar', () => {
         expect(screen.queryByTestId('projects-repos-toggle')).toBeNull();
     });
 
+    it('does not say there are no projects while the list loads', () => {
+        const empty = [{ label: 'Local', remote: false, projects: [] }];
+        renderSidebar({ projectSections: empty, projectsState: 'loading' });
+        expect(screen.queryByText('Create your first project')).toBeNull();
+        expect(screen.getByTestId('projects-list-status-loading')).toBeTruthy();
+    });
+
+    it('says the list failed and retries, instead of offering a first project', () => {
+        const onRetryProjects = vi.fn();
+        renderSidebar({ projectSections: [{ label: 'Local', remote: false, projects: [] }], projectsState: 'error', onRetryProjects });
+        expect(screen.queryByText('Create your first project')).toBeNull();
+        expect(screen.getByTestId('projects-list-status-error').textContent).toContain('Could not load projects');
+        fireEvent.click(screen.getByTestId('projects-list-status-retry'));
+        expect(onRetryProjects).toHaveBeenCalledOnce();
+    });
+
     it('links Artifacts and shows pinned projects and chats first, out of Recents', () => {
         renderSidebar({ pinned: ['chat:p1', 'project:group-p', 'chat:gone'] });
         expect(screen.getByTestId('projects-artifacts').getAttribute('href')).toBe('#artifacts');
@@ -242,7 +258,7 @@ describe('ProjectSidebar resizing', () => {
             const props = renderSidebar({ onProjectAction: vi.fn(), onRenameProject: vi.fn() });
             openMenu();
             const items = within(screen.getByTestId('projects-project-menu')).getAllByRole('menuitem').map(i => i.textContent);
-            expect(items).toEqual(['PinP', 'RenameR', 'Icon and colorI', 'SettingsS', 'ArchiveA', 'Delete⌫']);
+            expect(items).toEqual(['Open in new windowO', 'PinP', 'RenameR', 'Icon and colorI', 'SettingsS', 'ArchiveA', 'Delete⌫']);
             fireEvent.click(screen.getByTestId('projects-menu-pin'));
             expect(props.onTogglePin).toHaveBeenCalledWith('project:group-p');
             expect(screen.queryByTestId('projects-project-menu')).toBeNull();
@@ -258,6 +274,9 @@ describe('ProjectSidebar resizing', () => {
             openMenu();
             fireEvent.keyDown(document, { key: 'Backspace' });
             expect(onProjectAction).toHaveBeenLastCalledWith('delete', expect.objectContaining({ selectionId: 'group-p' }));
+            openMenu();
+            fireEvent.keyDown(document, { key: 'o' });
+            expect(onProjectAction).toHaveBeenLastCalledWith('open-window', expect.objectContaining({ selectionId: 'group-p' }));
         });
 
         it('closes on Escape without running anything', () => {

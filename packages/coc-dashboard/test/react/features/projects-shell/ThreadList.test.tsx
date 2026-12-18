@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import {
     DEFAULT_THREAD_VIEW,
     ProjectPinsContext,
@@ -88,6 +88,19 @@ describe('groupThreads', () => {
         render(<ThreadList items={rows} taskId={null} actions={{ onOpen: vi.fn() }} />);
         expect(screen.getByRole('img', { name: 'Failed' })).toHaveAttribute('data-thread-stage', 'failed');
         expect(screen.getByRole('img', { name: 'Waiting on you' })).toHaveAttribute('data-thread-stage', 'waiting');
+    });
+
+    it('lists a usage-limit wait as Waiting, calmly, after Failed', () => {
+        const rows: ThreadItem[] = [
+            { id: 'wait', title: 'Limited', state: 'limited', subtitle: 'Retries at 9:07 AM' },
+            { id: 'failed', title: 'Broken', state: 'failed', subtitle: '' },
+        ];
+        expect(groupThreads(rows, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Failed', ['failed']], ['Waiting', ['wait']],
+        ]);
+        render(<ThreadList items={[rows[0]]} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        expect(screen.getByRole('img', { name: 'Waiting' })).toHaveAttribute('data-thread-stage', 'limited');
+        expect(screen.getByText('Retries at 9:07 AM')).toBeInTheDocument();
     });
 
     it('groups by date, newest first', () => {
@@ -250,19 +263,68 @@ describe('ThreadList', () => {
         expect(screen.getAllByTestId('projects-panel-thread-item')).toHaveLength(5);
     });
 
-    it('lists a thread\'s artifacts from its chip and opens the one picked', () => {
+    it('shows up to three artifact tiles on a row and opens the one clicked', () => {
         const onOpenArtifact = vi.fn();
         const withArtifacts: ThreadItem[] = [{ ...items[0], artifacts: [{ id: 'x1', title: 'Plan', kind: 'markdown' }, { id: 'x2', title: '' }] }];
         render(<ThreadList items={withArtifacts} taskId={null} actions={{ onOpen: vi.fn(), onOpenArtifact }} />);
-        const chip = screen.getByTestId('projects-thread-artifacts');
-        expect(chip.textContent).toBe('2');
-        expect(chip.getAttribute('aria-label')).toBe('2 artifacts');
-        fireEvent.click(chip);
-        const menu = screen.getByTestId('projects-thread-artifacts-menu');
-        expect(within(menu).getAllByRole('menuitem').map(el => el.textContent)).toEqual(['Plan', 'Untitled']);
-        expect(within(menu).getByTestId('projects-thread-artifact-x1').querySelector('svg')).not.toBeNull();
-        fireEvent.click(screen.getByTestId('projects-thread-artifact-x2'));
+        const tiles = within(screen.getByTestId('projects-thread-artifacts')).getAllByRole('listitem');
+        expect(tiles.map(el => el.textContent)).toEqual(['Plan', 'Untitled']);
+        expect(screen.getAllByTestId('artifact-thumbnail')).toHaveLength(2);
+        expect(screen.queryByTestId('projects-thread-artifacts-more')).toBeNull();
+        fireEvent.click(screen.getByTestId('projects-thread-artifact-tile-x2'));
         expect(onOpenArtifact).toHaveBeenCalledWith({ id: 'x2', title: '' });
+    });
+
+    it('puts artifacts past three behind a +N tile whose card lists them all', () => {
+        vi.useFakeTimers();
+        try {
+            const onOpen = vi.fn();
+            const onOpenArtifact = vi.fn();
+            const artifacts = ['a', 'b', 'c', 'd', 'e'].map(id => ({ id, title: id.toUpperCase() }));
+            render(<ThreadList items={[{ ...items[0], artifacts }]} taskId={null} actions={{ onOpen, onOpenArtifact }} />);
+            expect(within(screen.getByTestId('projects-thread-artifacts')).getAllByRole('listitem')).toHaveLength(3);
+            const more = screen.getByTestId('projects-thread-artifacts-more');
+            expect(more.textContent).toBe('+2');
+            expect(more.getAttribute('aria-label')).toBe('5 artifacts');
+            fireEvent.mouseEnter(screen.getByTestId('projects-thread-artifacts-trigger'));
+            act(() => { vi.advanceTimersByTime(400); });
+            const card = screen.getByTestId('projects-thread-artifacts-card');
+            expect(within(card).getAllByRole('button').map(el => el.textContent)).toEqual(['A', 'B', 'C', 'D', 'E']);
+            fireEvent.click(within(card).getByTestId('projects-thread-artifact-e'));
+            expect(onOpenArtifact).toHaveBeenCalledWith({ id: 'e', title: 'E' });
+            expect(onOpen).not.toHaveBeenCalled();
+            expect(screen.queryByTestId('projects-thread-artifacts-card')).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps the +N artifacts card open while its long list scrolls, and closes on a page scroll', () => {
+        vi.useFakeTimers();
+        try {
+            const artifacts = Array.from({ length: 18 }, (_, i) => ({ id: `x${i}`, title: `Shot ${i}` }));
+            render(<ThreadList items={[{ ...items[0], artifacts }]} taskId={null} actions={{ onOpen: vi.fn(), onOpenArtifact: vi.fn() }} />);
+            const trigger = screen.getByTestId('projects-thread-artifacts-trigger');
+            fireEvent.mouseEnter(trigger);
+            act(() => { vi.advanceTimersByTime(400); });
+            const list = screen.getByTestId('projects-thread-artifacts-list');
+            expect(list.className).toContain('max-h-[260px]');
+            expect(list.className).toContain('overflow-y-auto');
+            expect(list.className).toContain('overscroll-contain');
+            const floating = screen.getByRole('tooltip');
+            expect(floating.className).toContain('overflow-y-auto');
+            expect(floating.style.maxHeight).not.toBe('');
+            // Moving from the tile into the card keeps it open.
+            fireEvent.mouseLeave(trigger);
+            fireEvent.mouseEnter(floating);
+            act(() => { vi.advanceTimersByTime(1000); });
+            fireEvent.scroll(list);
+            expect(screen.getByTestId('projects-thread-artifacts-card')).toBeTruthy();
+            fireEvent.scroll(window);
+            expect(screen.queryByTestId('projects-thread-artifacts-card')).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('shows PR chips for sandbox and bound PRs, and no artifact chip without an open action', () => {

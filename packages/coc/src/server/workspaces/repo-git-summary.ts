@@ -8,7 +8,7 @@ import { RepoGitSchema, type RepoGit } from '@plusplusoneplusplus/coc-api';
 import { gitInfoCache as sharedCache, type GitInfoCacheRead, type GitInfoResult } from '../git/git-info-cache';
 import { getServerLogger } from '../logging/server-logger';
 
-export type GitInfoReader = { getOrFetchWithOutcome(workspaceId: string, refresh?: boolean): Promise<GitInfoCacheRead> };
+export type GitInfoReader = { getOrFetchWithOutcome(workspaceId: string, refresh?: boolean, options?: { staleOk?: boolean }): Promise<GitInfoCacheRead> };
 
 const CONCURRENCY = 4;
 const TRIGGERS = new Set(['initial-topology-load', 'remote-topology-load', 'topology-change', 'manual-refresh', 'reconnect']);
@@ -38,10 +38,14 @@ export async function readRepoGitSummaries(
     let cacheHits = 0;
     let gitProcessCount = 0;
     let gitDurationMs = 0;
-    for (let i = 0; i < ids.length; i += CONCURRENCY) {
-        await Promise.all(ids.slice(i, i + CONCURRENCY).map(async id => {
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ids.length) }, async () => {
+        while (next < ids.length) {
+            const id = ids[next++];
             try {
-                const read = await cache.getOrFetchWithOutcome(id, options.refresh === true);
+                // A list never waits for a re-read after a git change: it shows the last
+                // status, and open pages hear (git-changed) when the re-read differs.
+                const read = await cache.getOrFetchWithOutcome(id, options.refresh === true, { staleOk: true });
                 out.set(id, toRepoGit(read.data));
                 outcomes[read.outcome] = (outcomes[read.outcome] ?? 0) + 1;
                 if (read.outcome === 'hit' || read.outcome === 'inflight' || read.outcome === 'error-retry') {cacheHits++;}
@@ -51,8 +55,8 @@ export async function readRepoGitSummaries(
             } catch {
                 out.set(id, create(RepoGitSchema, { error: true }));
             }
-        }));
-    }
+        }
+    }));
     if (ids.length > 1 && (liveFetches > 0 || (outcomes['error-retry'] ?? 0) > 0 || Math.random() < 0.1)) {
         getServerLogger().debug({
             requestedWorkspaces: ids.length,

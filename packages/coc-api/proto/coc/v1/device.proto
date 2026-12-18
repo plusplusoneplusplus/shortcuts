@@ -10,6 +10,8 @@ enum PairingMode {
   PAIRING_MODE_UNSPECIFIED = 0;
   PAIRING_MODE_SSH = 1;
   PAIRING_MODE_DEV_TUNNEL = 2;
+  // Phone and server on the same tailnet; no setup beyond Tailscale itself.
+  PAIRING_MODE_TAILSCALE = 3;
 }
 
 message CreatePairingRequest {
@@ -41,6 +43,7 @@ message PairingPayload {
   oneof connection {
     SshPairing ssh = 6;
     TunnelPairing tunnel = 7;
+    TailscalePairing tailscale = 8;
   }
 }
 
@@ -52,19 +55,35 @@ message SshPairing {
   // refuses a host key that isn't listed: no trust-on-first-use prompt.
   repeated string host_key_fingerprints = 4;
   // One-time Ed25519 private key (32-byte seed, base64). It may only forward
-  // to the CoC port and is removed once the phone registers its own key or
-  // the window closes.
+  // to pairing_port (which serves CreateDevice and nothing else) and is
+  // removed once the phone registers its own key or the window closes.
   string bootstrap_key = 5;
-  // Port of coc serve on the host, reached as 127.0.0.1:<remote_port>.
+  // Port of coc serve on the host, reached as 127.0.0.1:<remote_port>. The
+  // phone's own key forwards here once paired.
   int32 remote_port = 6;
+  // Loopback port the one-time key forwards to while pairing; it serves
+  // CreateDevice only. Unset (0) from older servers: pair through remote_port.
+  int32 pairing_port = 7;
 }
 
 message TunnelPairing {
-  // https://<code>-<port>.<cluster>.devtunnels.ms
+  // https://<code>-<port>.<cluster>.devtunnels.ms: the server's phone port,
+  // where every request but CreateDevice and RenewTunnelAccess carries
+  // "X-Coc-Device: <device id> <device secret>".
   string url = 1;
-  // Send as "X-Tunnel-Authorization: tunnel <token>".
+  // Send as "X-Tunnel-Authorization: tunnel <token>". The relay accepts it
+  // only on the phone port.
   string token = 2;
   google.protobuf.Timestamp token_expires_at = 3;
+}
+
+// The server listens on its Tailscale address too, only for paired phones:
+// every request there carries "X-Coc-Device: <device id> <device secret>"
+// (CreateDevice is the one exception). Tailscale encrypts the traffic, so
+// the URL is plain http.
+message TailscalePairing {
+  // http://<tailscale ip>:<port>
+  string url = 1;
 }
 
 message DeletePairingRequest {
@@ -99,6 +118,9 @@ message RenewTunnelAccessRequest {
 message RenewTunnelAccessResponse {
   string token = 1;
   google.protobuf.Timestamp expires_at = 2;
+  // Where the token works: the phone port's tunnel URL. A phone paired before
+  // the phone port existed moves its route here. Empty from older servers.
+  string url = 3;
 }
 
 message Device {

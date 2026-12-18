@@ -9,7 +9,7 @@ import { fromJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import {
     AccountBindingScope, AccountProvider, AccountSignInState, AccountSource, SettingScopeKind, SettingService,
-    type Account, type AccountSignIn,
+    TokenPushState, type Account, type AccountAccess, type AccountSignIn,
 } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../api/coc-client';
 import { createRpcClient } from '../../api/rpc';
@@ -37,6 +37,18 @@ export interface AccountsState {
     bindings: AccountBindingView[];
     /** False when the server has no GitHub OAuth App client id (tokens still work). */
     githubSignIn: boolean;
+    /** An old providers.json GitHub token can be imported with a click (listing never imports it). */
+    legacyGithubToken: boolean;
+}
+
+/** What a GitHub token can do, as far as GitHub tells. Warnings never block. */
+export interface TokenAccessView {
+    tokenKind: string;
+    scopes: string[];
+    /** Fine-grained token: GitHub checks access per repository. */
+    perRepository: boolean;
+    warnings: string[];
+    repos: Array<{ repo: string; push: 'can-push' | 'read-only' | 'unknown' }>;
 }
 
 export type SignInStatus =
@@ -76,12 +88,25 @@ function toSession(s: AccountSignIn | undefined): SignInSession {
     return { id: s.id, provider: PROVIDER[s.provider] ?? 'github', host: s.host, status };
 }
 
-function toState(r: { accounts: Account[]; rules: Array<{ pattern: string; login: string }>; bindings: Array<{ scope: AccountBindingScope; key: string; host: string; login: string }>; githubSignIn: boolean }): AccountsState {
+function toState(r: { accounts: Account[]; rules: Array<{ pattern: string; login: string }>; bindings: Array<{ scope: AccountBindingScope; key: string; host: string; login: string }>; githubSignIn: boolean; legacyGithubToken?: boolean }): AccountsState {
     return {
         accounts: r.accounts.map(toView),
         rules: r.rules.map(x => ({ pattern: x.pattern, login: x.login })),
         bindings: r.bindings.map(b => ({ scope: b.scope === AccountBindingScope.PROJECT ? 'project' : 'repo', key: b.key, host: b.host, login: b.login })),
         githubSignIn: r.githubSignIn,
+        legacyGithubToken: r.legacyGithubToken === true,
+    };
+}
+
+const PUSH: Partial<Record<TokenPushState, TokenAccessView['repos'][number]['push']>> = {
+    [TokenPushState.CAN_PUSH]: 'can-push', [TokenPushState.READ_ONLY]: 'read-only',
+};
+
+function toAccess(a: AccountAccess | undefined): TokenAccessView | undefined {
+    if (!a) {return undefined;}
+    return {
+        tokenKind: a.tokenKind, scopes: [...a.scopes], perRepository: a.perRepository, warnings: [...a.warnings],
+        repos: a.repos.map(r => ({ repo: r.repo, push: PUSH[r.push] ?? 'unknown' })),
     };
 }
 
@@ -95,11 +120,22 @@ export function accountsApi(client: Pick<CocClient, 'options'>) {
         if (!answer.account) {throw new Error('The server did not answer an account');}
         return toView(answer.account);
     };
+    const withAccess = async (source: Parameters<typeof rpc.createAccount>[0]['source']) => {
+        const answer = await rpc.createAccount({ source });
+        if (!answer.account) {throw new Error('The server did not answer an account');}
+        return { account: toView(answer.account), access: toAccess(answer.access) };
+    };
     const signIn = async (source: Parameters<typeof rpc.createAccount>[0]['source']) => toSession((await rpc.createAccount({ source })).signIn);
     return {
         list: async () => toState(await rpc.listAccounts({})),
         startGitHubSignIn: (host?: string) => signIn({ case: 'githubSignIn', value: { host: host ?? '' } }),
         addGitHubToken: (token: string, host?: string) => account({ case: 'githubToken', value: { token, host: host ?? '' } }),
+        /** Same as `addGitHubToken`, with what the token can do. */
+        addGitHubTokenChecked: (token: string, host?: string) => withAccess({ case: 'githubToken', value: { token, host: host ?? '' } }),
+        /** What a connected account's token can do; the server reads the token by id. */
+        checkGitHubAccount: async (id: string) => toAccess((await rpc.checkAccountAccess({ id })).access),
+        /** Turns the old providers.json token into an account, on a click. */
+        importLegacyGitHubToken: () => withAccess({ case: 'githubLegacyImport', value: {} }),
         importGitHubCli: async () => {
             const answer = await rpc.createAccount({ source: { case: 'githubCliImport', value: {} } });
             return { imported: answer.imported.map(toView), failed: answer.failed.map(f => ({ host: f.host, login: f.login, error: f.error })) };

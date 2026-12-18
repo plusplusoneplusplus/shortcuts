@@ -34,13 +34,21 @@ wakeup, schedule, trigger, turn-performance, chat-binding, task-group, startup
 repair, and route stores. The admin database browser opens `processes.db` by path
 through its own short-lived native handle so each request closes what it owns.
 
+### Conversation reset
+
+`resetConversation` atomically truncates all turns and clears prompt, response,
+session binding and context counters. It retains chat identity, selected provider,
+configuration and child links; callers serialize admission and require idle work.
+A later follow-up starts a fresh provider session without replaying old turns.
+
 ### Conversation search
 
 `searchConversations` runs through a typed Rust `AsyncTask` on the SQLite read
 pool, whose connections each cap SQLite's memory map at 64 MiB. Rust validates
 `user_version` against the process schema, sanitizes FTS5
-terms, and returns `<mark>` snippets (48 tokens) in BM25 rank order. Archived
-processes and interrupted turns are excluded; other filters and pagination
+terms, and returns `<mark>` snippets (48 tokens) in BM25 rank order. Interrupted
+turns are excluded, and archived processes too unless `SearchFilter.includeArchived`
+(likewise `listRecentProcesses({ includeArchived })`); other filters and pagination
 retain the ProcessStore interface. The TypeScript wrapper maps native rows to
 `ConversationSearchResult` and reports malformed FTS syntax as an empty result.
 
@@ -274,6 +282,12 @@ unauthorized links are omitted without discarding valid provenance.
   and blocks the event loop. Additive indexes like this one are created idempotently without
   a schema version bump, preserving the Rust reader's version contract. Callers read a
   workspace's seen map once per request, never per row.
+- **Archived filter** — `ProcessFilter.archived` (`false` unarchived only, `true` archived
+  only, absent both) applies to summaries, counts and full reads. Rust writes it as a literal
+  `archived = 0/1`, not a bound parameter, so the planner can use the partial index
+  `idx_processes_ws_unarchived_activity (workspace_id, last_event_at DESC) WHERE archived = 0`:
+  unarchived chat pages and their `COUNT(*)` never visit archived rows, however many a
+  project has archived.
 - **Context window tracking** — `tokenLimit`, `currentTokens`, and optional `systemTokens` /
   `toolDefinitionsTokens` / `conversationTokens` persist on the process record for snapshot
   replay.
@@ -455,9 +469,11 @@ metadata persist the resolved instruction. Copilot
 forwards it to the history RPC; Claude uses the native `/compact` argument; Codex
 ignores custom instructions and warns.
 
-`processes/auto-compact.ts` owns `metadata.autoCompact`, default off per conversation in
-every chat mode (Ask, Autopilot, Ralph). The default `thresholdTokens` is 700000,
-a finite positive safe integer. The lifecycle runner's `onResponseCompleted` hook checks
+`processes/auto-compact.ts` owns `metadata.autoCompact`. Ordinary chats default off
+with `thresholdTokens` 700000. Orchestrator-created threads seed enabled settings
+from live `chat.orchestratorThreadAutoCompactTokens` (500000), carried in creation
+context through in-place, local and remote sandbox starts. Thresholds are positive
+safe integers; existing per-thread settings and follow-ups keep their own state. The lifecycle runner's `onResponseCompleted` hook checks
 after a completed, persisted first or follow-up response, before pending-message drain. One mutation admission claims the latest non-display-only
 assistant turn and admits its task (`lastEvaluatedTurnIndex`, one attempt per response) only when
 `currentTokens > thresholdTokens`, independently of `tokenLimit`. Unknown usage, pauses

@@ -350,7 +350,7 @@ describe('AdoPullRequestsService', () => {
         const result = await service.getPullRequestIterationChanges('repo-1', 42, 3, 'proj');
 
         expect(gitApi.getPullRequestIterationChanges).toHaveBeenCalledOnce();
-        expect(gitApi.getPullRequestIterationChanges).toHaveBeenCalledWith('repo-1', 42, 3, 'proj');
+        expect(gitApi.getPullRequestIterationChanges).toHaveBeenCalledWith('repo-1', 42, 3, 'proj', undefined, undefined);
         expect(result).toEqual({ changeEntries: [{ changeTrackingId: 1 }] });
     });
 

@@ -13,7 +13,7 @@ import { parseThreadResultPayload, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PRE
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import {
-    createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, threadBatchReceipt, threadParentKey, threadRunReceipt, threadRunSummary,
+    buildThreadResult, createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, threadBatchReceipt, threadParentKey, threadRunReceipt, threadRunSummary,
     type ThreadResultBatching,
 } from '../../../src/server/sandboxes/thread-run-reports';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
@@ -52,17 +52,20 @@ describe('thread run summary', () => {
     });
 
     it.each([
-        [],
         [turn({ content: '   ' })],
         [turn({ content: 'Partial', interrupted: true })],
         [turn({ content: 'Partial', streaming: true })],
-        [turn({ content: 'Old session', historical: true })],
         [turn({ content: 'Progress', timeline: [
             { type: 'content', content: 'Progress', timestamp: new Date() },
             { type: 'tool-failed', timestamp: new Date() },
         ] })],
     ])('leaves no-final-text summaries empty without borrowing previous output (%#)', (...latest) => {
         expect(threadRunSummary({ conversationTurns: [...prior, ...latest] })).toBe('');
+    });
+
+    it('distinguishes no assistant response from an empty final response', () => {
+        expect(threadRunSummary({ conversationTurns: prior })).toBeUndefined();
+        expect(threadRunSummary({ conversationTurns: [...prior, turn({ content: 'Old session', historical: true })] })).toBeUndefined();
     });
 
     it.each(['suggest_follow_ups', 'mcp__coc_llm_tools__suggest_follow_ups', 'react', 'update_checklist'])(
@@ -105,6 +108,21 @@ function run(overrides: Partial<ThreadRunReport> = {}): ThreadRunReport {
 }
 
 describe('thread run reports', () => {
+    it('qualifies report artifacts with the trusted source, preserving already-owned links', () => {
+        const qualified = 'artifact://existing?server=other&workspace=sandbox-other&chat=thread-other';
+        const result = buildThreadResult(run({ summary: `Recovery: [report](artifact://recovery). canvas://query\n${qualified}` }));
+        const artifact = 'artifact://recovery?server=remote-identity&workspace=sandbox-sb1&chat=queue_thread';
+        expect(result.summary).toContain(`[report](${artifact})`);
+        expect(result.summary).toContain('canvas://query?server=remote-identity&workspace=sandbox-sb1&chat=queue_thread');
+        expect(result.summary).toContain(qualified);
+        expect(result.links).toContain(artifact);
+        expect(result.links.some(link => link.includes(PROJECT) && link.startsWith('artifact://'))).toBe(false);
+    });
+
+    it('does not invent an owner when the source identity is unknown', () => {
+        expect(buildThreadResult(run({ serverIdentity: undefined, summary: 'artifact://recovery' })).summary).toBe('artifact://recovery');
+    });
+
     let directory: string;
     let store: SqliteProcessStore;
     let queue: TaskQueueManager;
@@ -142,9 +160,10 @@ describe('thread run reports', () => {
         expect(task.payload).toMatchObject({ processId: ORCHESTRATOR, workspaceId: PROJECT, relayRequestId: receipt });
         const prompt = task.payload.prompt as string;
         expect(prompt.startsWith(THREAD_RESULT_INSTRUCTIONS)).toBe(true);
+        expect(prompt).toContain('do not produce a user-facing reply');
         const json = JSON.parse(prompt.slice(prompt.indexOf(THREAD_RESULT_PREFIX) + THREAD_RESULT_PREFIX.length));
         expect(json).toMatchObject({
-            title: 'Fix login', outcome: 'completed', branch: 'coc/fix-login',
+            title: 'Fix login', initial: true, outcome: 'completed', branch: 'coc/fix-login',
             thread: { serverIdentity: 'remote-identity', workspaceId: 'sandbox-sb1', processId: 'queue_thread', threadId: 'rc1', server: 'Devbox' },
             links: ['#chat-references/remote-identity/sandbox-sb1/queue_thread', 'https://github.com/acme/app/pull/12'],
         });
@@ -154,7 +173,7 @@ describe('thread run reports', () => {
         expect(queue.getAll().filter(t => t.processId === ORCHESTRATOR)).toHaveLength(1);
 
         // The next run is its own message (buffered behind the first, still queued, turn).
-        const next = run({ key: 'run:completed:2026-12-14T02:00:00.000Z' });
+        const next = run({ key: 'run:completed:2026-12-14T02:00:00.000Z', initial: false });
         await report(next);
         expect(threadRunReceipt(next)).not.toBe(receipt);
         expect((await store.getProcess(ORCHESTRATOR))?.pendingMessages?.map(m => m.relayRequestId)).toEqual([threadRunReceipt(next)]);
@@ -195,6 +214,48 @@ describe('thread run reports', () => {
         expect(parent.status).toBe('cancelled');
         expect(parent.conversationTurns?.[0]).toMatchObject({ role: 'assistant', displayOnly: true });
         expect(parent.conversationTurns?.[0].content).toContain('Pull request (app): https://github.com/acme/app/pull/12');
+    });
+
+    it.each(['codex', 'claude', 'copilot'])('posts one display-only %s limit notice per wait, also after a restart', async provider => {
+        const waiting = run({
+            outcome: 'waiting', key: 'limit:2026-12-14T01:00:00Z',
+            usageLimitRetry: { provider, firesAt: '2026-12-21T09:07:00Z' },
+        });
+        await report(waiting);
+        await report(waiting);
+        report = createThreadRunReporter({ store, delivery: new ProcessMessageDeliveryService({ store, bridge }) });
+        await report(waiting);
+        let parent = (await store.getProcess(ORCHESTRATOR))!;
+        expect(parent.conversationTurns).toHaveLength(1);
+        expect(parent.conversationTurns?.[0]).toMatchObject({ role: 'assistant', displayOnly: true });
+        expect(parent.conversationTurns?.[0].content).toContain(
+            `Thread "Fix login" hit its ${provider[0].toUpperCase() + provider.slice(1)} usage limit and retries on Mon, 21 Dec 2026 09:07:00 GMT.`);
+        expect(parent.conversationTurns?.[0].content).toContain('#chat-references/remote-identity/sandbox-sb1/queue_thread');
+        expect(queue.getAll()).toHaveLength(0);
+        expect(parent.pendingMessages ?? []).toHaveLength(0);
+        expect(bridge.steerProcess).not.toHaveBeenCalled();
+        expect(bridge.executeFollowUp).not.toHaveBeenCalled();
+
+        await report({ ...waiting, key: 'limit:2026-12-21T09:08:00Z' });
+        parent = (await store.getProcess(ORCHESTRATOR))!;
+        expect(parent.conversationTurns).toHaveLength(2);
+        expect(queue.getAll()).toHaveLength(0);
+        // The notice never consumes the real result.
+        await report(run());
+        await report(run());
+        expect(queue.getAll()).toHaveLength(1);
+        expect(queue.getAll()[0].payload.prompt).toContain(THREAD_RESULT_PREFIX);
+    });
+
+    it('defers a limit notice while the parent runs, then displays it without starting a turn', async () => {
+        const waiting = run({ outcome: 'waiting', key: 'limit:x', usageLimitRetry: { provider: 'codex', firesAt: '2026-12-21T09:07:00Z' } });
+        await store.updateProcess(ORCHESTRATOR, { status: 'running' });
+        expect(await report(waiting)).toMatchObject({ state: 'wait' });
+        expect((await store.getProcess(ORCHESTRATOR))?.conversationTurns ?? []).toHaveLength(0);
+        await store.updateProcess(ORCHESTRATOR, { status: 'failed' });
+        expect(await report(waiting)).toEqual({ state: 'reported' });
+        expect((await store.getProcess(ORCHESTRATOR))?.conversationTurns).toHaveLength(1);
+        expect(queue.getAll()).toHaveLength(0);
     });
 
     it('waits while a notice would land in a running chat', async () => {
@@ -353,6 +414,82 @@ describe('batched thread run reports', () => {
         settings = { ...settings, enabled: false };
         expect(await report(run())).toEqual({ state: 'reported' });
         expect(orchestratorTasks()).toHaveLength(1);
+    });
+
+    describe('while the chat waits for its usage limit', () => {
+        const baseMetadata = { workspaceId: PROJECT, mode: 'ask', provider: 'claude', orchestrator: true };
+        const limit = (known: boolean) => ({ ...baseMetadata, usageLimitRetry: {
+            provider: 'claude', failedAt: new Date(clock).toISOString(), firesAt: new Date(clock + 3_600_000).toISOString(),
+            ...(known ? { resetsAt: new Date(clock + 3_600_000).toISOString() } : {}), resetSource: known ? 'error' : 'backoff', attempt: 1, wakeupId: 'w1',
+        } });
+        const wait = async (known = true) => store.updateProcess(ORCHESTRATOR, { status: 'failed', metadata: limit(known) as never });
+        const batchOf = async () => (await store.getProcess(ORCHESTRATOR))!.conversationTurns!.filter(t => t.role === 'user' && t.steered);
+        const both = [threadRunReceipt(run()), threadRunReceipt(second())];
+
+        it('holds results, even when batching is off or a thread failed, then hands them over once, in order, with the retry turn', async () => {
+            settings = { ...settings, enabled: false };
+            await wait();
+            expect(await report(run())).toMatchObject({ state: 'wait' });
+            expect(await report(second())).toMatchObject({ state: 'wait' });
+            expect(await report(run({ outcome: 'failed', key: 'run:failed:x' }))).toMatchObject({ state: 'wait' });
+            await report.endPass(new Set());
+            expect(orchestratorTasks()).toHaveLength(0);
+            expect(bridge.steerProcess).not.toHaveBeenCalled();
+
+            // The retry fires: its turn runs, and the held results join it as one message.
+            await store.updateProcess(ORCHESTRATOR, { status: 'running', metadata: baseMetadata as never });
+            startTask('retry-turn');
+            await report.endPass(new Set());
+            expect(orchestratorTasks()).toHaveLength(1);
+            expect(bridge.steerProcess).toHaveBeenCalledTimes(1);
+            const steered = await batchOf();
+            expect(steered).toHaveLength(1);
+            const entries = threadResultEntries(parseThreadResultPayload(steered[0].content)!).map(entry => entry.receipt);
+            expect(entries.slice(0, 2)).toEqual(both);
+            expect(entries).toHaveLength(3);
+            await report.endPass(new Set());
+            expect(bridge.steerProcess).toHaveBeenCalledTimes(1);
+        });
+
+        it('holds again after a server restart and still delivers every result once', async () => {
+            await wait();
+            await report(run());
+            await report(second());
+            const restarted = createThreadRunReporter({ store, delivery: new ProcessMessageDeliveryService({ store, bridge }),
+                recoverPendingMessages: vi.fn(async () => {}), batching: () => settings, activeTask, now: () => clock });
+            // The pass offers every unreported result again, in link order.
+            expect(await restarted(run())).toMatchObject({ state: 'wait' });
+            expect(await restarted(second())).toMatchObject({ state: 'wait' });
+            await restarted.endPass(new Set());
+            expect(orchestratorTasks()).toHaveLength(0);
+            await store.updateProcess(ORCHESTRATOR, { status: 'running', metadata: baseMetadata as never });
+            startTask('retry-turn');
+            await restarted.endPass(new Set());
+            const steered = await batchOf();
+            expect(steered).toHaveLength(1);
+            expect(threadResultEntries(parseThreadResultPayload(steered[0].content)!).map(entry => entry.receipt)).toEqual(both);
+        });
+
+        it('hands the held results to the turn the user starts, which ends the wait', async () => {
+            await wait();
+            await report(run());
+            await report(second());
+            await store.updateProcess(ORCHESTRATOR, { status: 'running', metadata: baseMetadata as never });
+            startTask();
+            await report.endPass(new Set());
+            expect((await batchOf())).toHaveLength(1);
+            expect(orchestratorTasks()).toHaveLength(1);
+        });
+
+        it.each([
+            ['the retry was cancelled', async () => store.updateProcess(ORCHESTRATOR, { status: 'failed', metadata: baseMetadata as never })],
+            ['the limit has no known end', async () => wait(false)],
+        ])('delivers as usual when %s', async (_name, setup) => {
+            await setup();
+            await report(run());
+            await report.endPass(new Set());
+            expect(orchestratorTasks().map(t => t.id)).toEqual([threadRunReceipt(run())]);
+        });
     });
 });
 

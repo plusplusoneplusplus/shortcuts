@@ -43,6 +43,7 @@
  * - Warm client is not supported (server-backed, no process to keep warm).
  */
 
+import { separateTextBlock } from './text-blocks';
 import type { SendMessageOptions, TokenUsage } from './types';
 import type { ToolEvent } from './types';
 import type { ToolCall } from './tool-call';
@@ -153,6 +154,7 @@ interface OpenCodeMessage {
 
 interface OpenCodeResponsePart {
     type: string;
+    id?: string;
     text?: string;
     toolCallID?: string;
     toolName?: string;
@@ -727,6 +729,7 @@ export class OpenCodeSDKService implements ISDKService {
         activeToolCalls?: Set<string>,
         toolCalls = new Map<string, ToolCall>(),
     ): Promise<void> {
+        let lastTextPartId: string | undefined;
         try {
             const { stream } = await client.event.subscribe();
             for await (const event of stream) {
@@ -745,8 +748,13 @@ export class OpenCodeSDKService implements ISDKService {
                         // text as `delta` while the model writes.
                         const delta = event.properties?.['delta'];
                         if (updatedPart?.type === 'text' && typeof delta === 'string' && delta) {
-                            chunks.push(delta);
-                            options.onStreamingChunk?.(delta);
+                            // A new text part starts a new block (a note before or after a tool call).
+                            const text = updatedPart.id !== undefined && lastTextPartId !== undefined && updatedPart.id !== lastTextPartId
+                                ? separateTextBlock(chunks[chunks.length - 1], delta)
+                                : delta;
+                            lastTextPartId = updatedPart.id ?? lastTextPartId;
+                            chunks.push(text);
+                            options.onStreamingChunk?.(text);
                         }
                         if (updatedPart?.type === 'tool') {
                             const id = typeof updatedPart.callID === 'string' ? updatedPart.callID : undefined;

@@ -200,6 +200,16 @@ export const CONFIG_SPEC = {
     groupSingleLineMessages: bool({ default: true, runtime: 'live' }),
     /** Chat settings */
     chat: {
+        orchestratorThreadAutoCompactTokens: setting({
+            value: { kind: 'number', integer: true, min: 1, max: Number.MAX_SAFE_INTEGER },
+            default: 500_000, runtime: 'live',
+            ui: {
+                tab: 'chat', group: 'aiModes', order: 51,
+                label: 'Orchestrator thread auto-compaction threshold (tokens)',
+                hint: 'New threads started by an orchestrator enable auto-compaction at this token count. Providers may compact earlier to fit their context limits. Each thread can change or disable its own setting.',
+                control: { type: 'number', min: 1 }, testId: 'input-orchestrator-thread-auto-compact-tokens',
+            },
+        }),
         followUpSuggestions: {
             enabled: bool({ default: true, runtime: 'live' }),
             count: setting({
@@ -258,6 +268,27 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-restart-auto-resume',
             },
         }),
+        /** Archive a project's resolved threads once they have been resolved this long. */
+        resolvedThreadArchive: {
+            enabled: bool({
+                default: false, runtime: 'live',
+                ui: {
+                    tab: 'chat', group: 'aiModes', order: 49, label: 'Archive old resolved threads',
+                    hint: 'New feature, still in development: nothing is archived until you turn this on. Once a day, archives project threads resolved longer than the days below. History and search are kept. Open, running, queued, pinned and PR-linked threads stay.',
+                    testId: 'toggle-resolved-thread-archive',
+                },
+            }),
+            /** Days a thread stays resolved before it is archived. Default: 30. */
+            days: setting({
+                value: { kind: 'number', integer: true, min: 1 }, default: 30, runtime: 'live',
+                ui: {
+                    tab: 'chat', group: 'aiModes', order: 49.5, label: 'Archive resolved threads after (days)',
+                    hint: 'Counted from when the thread was resolved, or from its last activity if it has no resolve time.',
+                    dependsOn: 'chat.resolvedThreadArchive.enabled',
+                    control: { type: 'number', min: 1 }, testId: 'input-resolved-thread-archive-days',
+                },
+            }),
+        },
         /**
          * Admin-configured global system prompt injected into user-facing agent
          * sessions across all providers. Empty/unset means no global prompt.
@@ -278,6 +309,15 @@ export const CONFIG_SPEC = {
         host: str({ default: '127.0.0.1' }),
         dataDir: str({ default: '~/.coc' }),
         theme: enumOf({ values: ['auto', 'light', 'dark'], default: 'auto' }),
+        /** Use the authenticated dedicated loopback port for Dev Tunnel phone pairing. */
+        devTunnelPhonePortEnabled: bool({
+            default: true, runtime: 'restartRequired',
+            ui: {
+                tab: 'server', group: 'infrastructure', order: 50, label: 'Dedicated Dev Tunnel phone port',
+                hint: 'Turn off to pair phones through the main tunnel port using tunnel-wide tokens (broader server access). Restart the server and re-pair affected phones.',
+                badge: 'restart', testId: 'toggle-devtunnel-phone-port-enabled',
+            },
+        }),
         /** Custom display name shown in the dashboard title bar (default: shortened os.hostname()) */
         serverName: setting({
             value: { kind: 'string', maxLength: 64, nullable: true, clearOnEmpty: true },

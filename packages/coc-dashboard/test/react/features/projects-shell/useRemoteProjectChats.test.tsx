@@ -7,9 +7,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
 const listSandboxThreads = vi.fn();
+const forgetSandboxThreadRead = vi.fn();
 vi.mock('../../../../src/react/repos/repoGroupService', () => ({
     applySandboxThread: vi.fn(),
     forgetSandboxThread: vi.fn(),
+    forgetSandboxThreadRead: (...args: unknown[]) => forgetSandboxThreadRead(...args),
     listSandboxThreads: (...args: unknown[]) => listSandboxThreads(...args),
     startSandboxThread: vi.fn(),
     updateProjectThreads: vi.fn(),
@@ -23,7 +25,7 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
 vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({ ChatDetail: () => null }));
 
 import { serverChangesFake, emitServerChange } from '../../../helpers/server-changes';
-import { REMOTE_CHATS_REFRESH_MS, REMOTE_CHATS_SIGNALLED_REFRESH_MS, useRemoteProjectChats } from '../../../../src/react/features/projects-shell/RemoteProjectChats';
+import { REMOTE_CHATS_REFRESH_MS, REMOTE_CHATS_SIGNAL_GAP_MS, REMOTE_CHATS_SIGNALLED_REFRESH_MS, useRemoteProjectChats } from '../../../../src/react/features/projects-shell/RemoteProjectChats';
 
 function slowReads() {
     const reads: Array<{ resolve: (value: unknown) => void; reject: (err: unknown) => void }> = [];
@@ -132,8 +134,9 @@ describe('useRemoteProjectChats with sandbox change signals', () => {
         vi.useRealTimers();
     });
 
-    it('re-reads on a sandboxes signal, at most once per refresh interval, and polls slowly while live', async () => {
+    it('re-reads on a sandboxes signal, at most once per signal gap, and polls slowly while live', async () => {
         serverChangesFake.live = true;
+        forgetSandboxThreadRead.mockReset();
         const { unmount } = renderHook(() => useRemoteProjectChats('proj-sig'));
         await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS * 3); });
         expect(listSandboxThreads).toHaveBeenCalledTimes(1);
@@ -143,12 +146,16 @@ describe('useRemoteProjectChats with sandbox change signals', () => {
             await vi.advanceTimersByTimeAsync(0);
         });
         expect(listSandboxThreads).toHaveBeenCalledTimes(2);
-        // A signal right after a read waits for the interval.
-        await act(async () => { emitServerChange('sandboxes'); await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS - 1); });
+        // Each signal drops the shared listing, so the re-read is fresh.
+        expect(forgetSandboxThreadRead).toHaveBeenCalledWith('proj-sig', undefined);
+        // A signal right after a read waits for the (short) signal gap, not the poll interval.
+        expect(REMOTE_CHATS_SIGNAL_GAP_MS).toBeLessThan(REMOTE_CHATS_REFRESH_MS);
+        await act(async () => { emitServerChange('sandboxes'); await vi.advanceTimersByTimeAsync(REMOTE_CHATS_SIGNAL_GAP_MS - 1); });
         expect(listSandboxThreads).toHaveBeenCalledTimes(2);
         await act(async () => { await vi.advanceTimersByTimeAsync(1); });
         expect(listSandboxThreads).toHaveBeenCalledTimes(3);
-        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_SIGNALLED_REFRESH_MS); });
+        // The safety poll ticks on the refresh interval, so it may land up to one tick late.
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_SIGNALLED_REFRESH_MS + REMOTE_CHATS_REFRESH_MS); });
         expect(listSandboxThreads).toHaveBeenCalledTimes(4);
         unmount();
         expect(serverChangesFake.listeners.get('sandboxes')?.size).toBe(0);

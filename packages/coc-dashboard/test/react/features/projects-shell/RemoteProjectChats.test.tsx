@@ -36,11 +36,11 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
     const { useContext } = await import('react');
     const { WorkspaceOwnerContext } = await import('../../../../src/react/repos/workspaceOwnerContext');
     return {
-        ChatDetail: (props: { taskId: string; workspaceId: string; sourceBaseUrl?: string; sourceSelectionId?: string; onOpenProcess?: (id: string) => void }) => {
+        ChatDetail: (props: { taskId: string; workspaceId: string; sourceBaseUrl?: string; sourceSelectionId?: string; onOpenProcess?: (id: string) => void; workspaceClosed?: boolean }) => {
             // The owner context is what routes the chat's file previews and explorer reads.
             const owner = useContext(WorkspaceOwnerContext);
             return (
-                <div data-testid="chat-detail" data-task={props.taskId} data-ws={props.workspaceId} data-base={props.sourceBaseUrl} data-sel={props.sourceSelectionId}
+                <div data-testid="chat-detail" data-task={props.taskId} data-ws={props.workspaceId} data-closed={String(!!props.workspaceClosed)} data-base={props.sourceBaseUrl} data-sel={props.sourceSelectionId}
                     data-owner-ws={owner?.workspaceId} data-owner-base={owner?.baseUrl} data-owner-sel={owner?.selectionId}>
                     <button onClick={() => props.onOpenProcess?.('queue_restart')}>Open restarted chat</button>
                 </div>
@@ -52,6 +52,7 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
 import {
     RemoteChatPane,
     RemoteChatRows,
+    NewThreadButton,
     RemoteComposer,
     RunOnPicker,
     SandboxSetupEditor,
@@ -94,6 +95,11 @@ describe('remote chat routes', () => {
 });
 
 describe('remoteChatNote / remoteChatLabel', () => {
+    it('adds the commits not pushed to the parked sandbox note', () => {
+        const parked = chat({ sandboxState: SandboxState.PARKED, branch: 'coc/x', keptBranches: [], unpushedCommits: 1 });
+        expect(remoteChatNote(parked)).toBe('The sandbox is closed; its work is kept on coc/x. 1 commit not pushed. Send a message to continue and it comes back.');
+    });
+
     it('shows the current run after an earlier admission failure', () => {
         const completed = chat({ state: SandboxThreadState.FAILED, error: 'old failure', chatStatus: 'completed' });
         expect(remoteChatNote(completed)).toBeNull();
@@ -106,6 +112,8 @@ describe('remoteChatNote / remoteChatLabel', () => {
         expect(remoteChatNote(chat({ online: false }))).toBe('Build box is offline.');
         expect(remoteChatNote(chat({ sandboxState: SandboxState.REMOVED }))).toBe('The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.');
         expect(remoteChatNote(chat({ sandboxState: SandboxState.PARKED, branch: 'coc/fix-1' }))).toBe('The sandbox is closed; its work is kept on coc/fix-1. Send a message to continue and it comes back.');
+        expect(remoteChatNote(chat({ sandboxState: SandboxState.PARKED, branch: 'coc/fix-1', keptBranches: ['coc/item18b-page-watch'] }))).toBe('The sandbox is closed; its work is kept on coc/item18b-page-watch. Send a message to continue and it comes back.');
+        expect(remoteChatNote(chat({ sandboxState: SandboxState.PARKED, branch: 'coc/fix-1', keptBranches: ['coc/fix-1', 'coc/next'] }))).toContain('kept on coc/fix-1, coc/next.');
         expect(remoteChatNote(chat())).toBeNull();
         // A started thread whose host didn't answer the listing comes without a URL: say so instead of a blank panel.
         expect(remoteChatNote(chat({ online: true, baseUrl: '' }))).toBe("Build box can't be reached right now. The thread shows here once it is back.");
@@ -204,6 +212,233 @@ describe('RemoteComposer', () => {
         fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: 'go' } });
         fireEvent.click(screen.getByTestId('projects-remote-send'));
         expect(await screen.findByRole('alert')).toHaveTextContent('These repos have no URL: notes');
+    });
+
+    it('sends a picked image as bytes with the first message', async () => {
+        sandboxRpc.createSandboxThread.mockResolvedValue({ thread: chat() });
+        render(<RemoteComposer project={project} serverLabel="Build box" />);
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [new File(['png'], 'screen.png', { type: 'image/png' })] } });
+        expect(await screen.findByAltText('screen.png')).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'fix this' } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        await waitFor(() => expect(sandboxRpc.createSandboxThread).toHaveBeenCalledWith({
+            projectId: 'group-a', content: 'fix this', mode: 'autopilot',
+            attachments: [{ name: 'screen.png', mimeType: 'image/png', sizeBytes: 3n, data: new Uint8Array([112, 110, 103]) }],
+        }, undefined));
+        await waitFor(() => expect(screen.queryByAltText('screen.png')).toBeNull());
+    });
+
+    it('pastes an image, keeps it after a refusal, and lets it be removed', async () => {
+        sandboxRpc.createSandboxThread.mockRejectedValue(new Error('No capacity'));
+        render(<RemoteComposer project={project} serverLabel="Build box" />);
+        const file = new File(['png'], 'paste.png', { type: 'image/png' });
+        fireEvent.paste(screen.getByLabelText('Message'), { clipboardData: { items: [{ kind: 'file', getAsFile: () => file }] } });
+        expect(await screen.findByAltText('paste.png')).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'fix this' } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        expect(await screen.findByRole('alert')).toHaveTextContent('No capacity');
+        expect(screen.getByAltText('paste.png')).toBeInTheDocument();
+        fireEvent.click(screen.getByTitle('Remove paste.png'));
+        expect(screen.queryByAltText('paste.png')).toBeNull();
+    });
+
+    it('shows attachment validation errors without adding the image', async () => {
+        render(<RemoteComposer project={project} serverLabel="Build box" />);
+        const file = new File(['png'], 'large.png', { type: 'image/png' });
+        Object.defineProperty(file, 'size', { value: 11 * 1024 * 1024 });
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [file] } });
+        expect(await screen.findByRole('alert')).toHaveTextContent('10 MB limit');
+        expect(screen.queryByAltText('large.png')).toBeNull();
+    });
+});
+
+describe('RemoteComposer keys', () => {
+    beforeEach(() => { request.mockReset(); resetProjectRpc(); resetSandboxRpc(); window.location.hash = ''; });
+
+    it('sends on Enter and keeps a new line on Shift+Enter', async () => {
+        sandboxRpc.createSandboxThread.mockResolvedValue({ thread: chat({ id: 'rc9' }) });
+        render(<RemoteComposer project={project} serverLabel="Build box" />);
+        const input = screen.getByTestId('projects-remote-input');
+        fireEvent.change(input, { target: { value: 'go' } });
+        fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+        expect(sandboxRpc.createSandboxThread).not.toHaveBeenCalled();
+        fireEvent.keyDown(input, { key: 'Enter' });
+        await waitFor(() => expect(sandboxRpc.createSandboxThread).toHaveBeenCalledTimes(1));
+    });
+});
+
+describe('NewThreadButton', () => {
+    beforeEach(() => { request.mockReset(); resetProjectRpc(); resetSandboxRpc(); window.location.hash = ''; });
+
+    const open = () => {
+        const button = screen.getByRole('button', { name: 'New thread' });
+        button.focus();
+        fireEvent.click(button);
+    };
+
+    it('has a name and a tooltip, and opens the composer in a dialog', () => {
+        render(<NewThreadButton project={project} serverId="bb" serverLabel="Build box" />);
+        const button = screen.getByRole('button', { name: 'New thread' });
+        expect(button).toHaveAttribute('title', expect.stringContaining('New thread'));
+        open();
+        expect(screen.getByTestId('projects-remote-input')).toBeInTheDocument();
+        expect(screen.getByTestId('projects-remote-mode')).toBeInTheDocument();
+        expect(screen.getByText('Build box, in its own new sandbox')).toBeInTheDocument();
+    });
+
+    it('puts the cursor in the message box on open and gives focus back to the button on close', () => {
+        render(<NewThreadButton project={project} serverLabel="this computer" />);
+        const button = screen.getByRole('button', { name: 'New thread' });
+        open();
+        expect(screen.getByTestId('projects-remote-input')).toHaveFocus();
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(button).toHaveFocus();
+    });
+
+    it('starts a sandbox thread directly, opens it and tells the thread lists', async () => {
+        sandboxRpc.createSandboxThread.mockResolvedValue({ thread: chat({ id: 'rc9' }) });
+        const changed = vi.fn();
+        window.addEventListener('coc:remote-project-chats-changed', changed);
+        try {
+            render(<NewThreadButton project={project} serverLabel="this computer" />);
+            open();
+            fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: 'fix it' } });
+            fireEvent.click(screen.getByTestId('projects-remote-send'));
+            expect(screen.getByTestId('projects-remote-send')).toBeDisabled();
+            fireEvent.click(screen.getByTestId('projects-remote-send'));
+            await waitFor(() => expect(window.location.hash).toBe('#repos/group-a/remote-chats/rc9'));
+            expect(sandboxRpc.createSandboxThread).toHaveBeenCalledTimes(1);
+            expect(changed).toHaveBeenCalled();
+            await waitFor(() => expect(screen.queryByTestId('projects-remote-input')).toBeNull());
+        } finally {
+            window.removeEventListener('coc:remote-project-chats-changed', changed);
+        }
+    });
+
+    it('shows the refusal and keeps the text', async () => {
+        sandboxRpc.createSandboxThread.mockRejectedValue(new Error('This server runs 4 sandboxes already'));
+        render(<NewThreadButton project={project} serverLabel="Build box" />);
+        open();
+        fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: 'fix it' } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        expect(await screen.findByRole('alert')).toHaveTextContent('This server runs 4 sandboxes already');
+        expect(screen.getByTestId('projects-remote-input')).toHaveValue('fix it');
+    });
+
+    it('closes on Esc and keeps the typed text for the next time', () => {
+        render(<NewThreadButton project={project} serverLabel="Build box" />);
+        open();
+        fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: 'half a thought' } });
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('projects-remote-input')).toBeNull();
+        expect(screen.getByRole('button', { name: 'New thread' })).toHaveFocus();
+        open();
+        expect(screen.getByTestId('projects-remote-input')).toHaveValue('half a thought');
+    });
+
+    it('keeps images when closed and scopes the draft to its project', async () => {
+        const imageProject = { ...project, workspaceId: 'group-images', selectionId: 'group-images' };
+        const { rerender } = render(<NewThreadButton project={imageProject} serverLabel="Build box" />);
+        open();
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [new File(['png'], 'draft.png', { type: 'image/png' })] } });
+        await screen.findByAltText('draft.png');
+        fireEvent.keyDown(document, { key: 'Escape' });
+        open();
+        expect(await screen.findByAltText('draft.png')).toBeInTheDocument();
+        rerender(<NewThreadButton project={project} serverLabel="Build box" />);
+        expect(screen.queryByAltText('draft.png')).toBeNull();
+        rerender(<NewThreadButton project={imageProject} serverLabel="Build box" />);
+        expect(await screen.findByAltText('draft.png')).toBeInTheDocument();
+    });
+
+    function deferred<T>() {
+        let resolve!: (v: T) => void; let reject!: (e: unknown) => void;
+        const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+        return { promise, resolve, reject };
+    }
+    const sendThenClose = (text: string) => {
+        open();
+        fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: text } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('projects-remote-input')).toBeNull();
+    };
+
+    it('clears only sent images when a closed start succeeds', async () => {
+        const d = deferred<{ thread: ReturnType<typeof chat> }>();
+        sandboxRpc.createSandboxThread.mockReturnValue(d.promise);
+        render(<NewThreadButton project={{ ...project, workspaceId: 'group-late-images' }} serverLabel="Build box" />);
+        open();
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [new File(['one'], 'sent.png', { type: 'image/png' })] } });
+        await screen.findByAltText('sent.png');
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'first' } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        fireEvent.keyDown(document, { key: 'Escape' });
+        open();
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [new File(['two'], 'next.png', { type: 'image/png' })] } });
+        await screen.findByAltText('next.png');
+        await act(async () => { d.resolve({ thread: chat() }); });
+        expect(screen.queryByAltText('sent.png')).toBeNull();
+        expect(await screen.findByAltText('next.png')).toBeInTheDocument();
+        expect(screen.getByLabelText('Message')).toHaveValue('');
+        expect(window.location.hash).toBe('');
+    });
+
+    it('keeps edits and new images made while the open dialog starts a thread', async () => {
+        const d = deferred<{ thread: ReturnType<typeof chat> }>();
+        sandboxRpc.createSandboxThread.mockReturnValue(d.promise);
+        render(<NewThreadButton project={{ ...project, workspaceId: 'group-live-images' }} serverLabel="Build box" />);
+        open();
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [new File(['one'], 'sent.png', { type: 'image/png' })] } });
+        await screen.findByAltText('sent.png');
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'first' } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'next task' } });
+        fireEvent.change(screen.getByLabelText('Attach images'), { target: { files: [new File(['two'], 'next.png', { type: 'image/png' })] } });
+        await screen.findByAltText('next.png');
+        await act(async () => { d.resolve({ thread: chat() }); });
+        expect(screen.queryByLabelText('Message')).toBeNull();
+        open();
+        expect(screen.getByLabelText('Message')).toHaveValue('next task');
+        expect(screen.queryByAltText('sent.png')).toBeNull();
+        expect(await screen.findByAltText('next.png')).toBeInTheDocument();
+    });
+
+    it('does not open the new thread when the dialog was closed while it started, and keeps newer text', async () => {
+        const d = deferred<{ thread: ReturnType<typeof chat> }>();
+        sandboxRpc.createSandboxThread.mockReturnValue(d.promise);
+        render(<NewThreadButton project={project} serverLabel="Build box" />);
+        sendThenClose('first');
+        open();
+        expect(screen.getByTestId('projects-remote-send')).toBeDisabled();
+        fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: 'first, then more' } });
+        fireEvent.keyDown(document, { key: 'Escape' });
+        d.resolve({ thread: chat({ id: 'rc9' }) });
+        await waitFor(() => expect(sandboxRpc.createSandboxThread).toHaveBeenCalledTimes(1));
+        await Promise.resolve(); await Promise.resolve();
+        expect(window.location.hash).toBe('');
+        open();
+        expect(screen.getByTestId('projects-remote-input')).toHaveValue('first, then more');
+    });
+
+    it('drops the sent text when nothing new was typed after closing', async () => {
+        const d = deferred<{ thread: ReturnType<typeof chat> }>();
+        sandboxRpc.createSandboxThread.mockReturnValue(d.promise);
+        render(<NewThreadButton project={project} serverLabel="Build box" />);
+        sendThenClose('only this');
+        d.resolve({ thread: chat({ id: 'rc9' }) });
+        await waitFor(() => { open(); expect(screen.getByTestId('projects-remote-input')).toHaveValue(''); });
+        expect(window.location.hash).toBe('');
+    });
+
+    it('shows a refusal that comes after closing when the dialog opens again', async () => {
+        const d = deferred<unknown>();
+        sandboxRpc.createSandboxThread.mockReturnValue(d.promise);
+        render(<NewThreadButton project={project} serverLabel="Build box" />);
+        sendThenClose('keep me');
+        d.reject(new Error('This server runs 4 sandboxes already'));
+        await waitFor(() => { open(); expect(screen.getByRole('alert')).toHaveTextContent('This server runs 4 sandboxes already'); });
+        expect(screen.getByTestId('projects-remote-input')).toHaveValue('keep me');
     });
 });
 
@@ -430,6 +665,12 @@ describe('RemoteChatPane', () => {
         render(<RemoteChatPane project={project} linkId="rc1" />);
         fireEvent.click(await screen.findByTestId('projects-sandbox-restore'));
         await waitFor(() => expect(sandboxRpc.updateSandbox).toHaveBeenCalledWith({ sandbox: { id: 'sb1', state: SandboxState.READY }, updateMask: { paths: ['state'] } }, REMOTE));
+    });
+
+    it.each([[SandboxState.PARKED, 'true'], [SandboxState.READY, 'false']])('tells the chat whether its workspace is closed (sandbox state %s)', async (sandboxState, closed) => {
+        listed(chat({ sandboxState }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        expect((await screen.findByTestId('chat-detail')).getAttribute('data-closed')).toBe(closed);
     });
 
     it('hides sandbox actions until the chat runs', async () => {

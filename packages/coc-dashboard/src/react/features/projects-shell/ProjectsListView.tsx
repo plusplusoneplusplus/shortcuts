@@ -3,11 +3,15 @@
  * Claude app's Projects page, with a button to create one.
  */
 
+import { ProjectListProblem } from './ProjectListStatus';
 import { useMemo, useState } from 'react';
+import { cn } from '../../ui';
 import { projectHash, type ProjectSection, type ShellProject } from './projectsModel';
 import { ProjectIcon } from './projectAppearance';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { RemoteSectionError } from './RemoteSectionError';
+import { RemoteSectionBoundary, ServerOfflineNote } from './RemoteSectionStatus';
+import { OFFLINE_SETTLE_MS } from '../remote-shell/useDelayedFlag';
 import { projectStatusParts, repoCountLabel, type ProjectStatus } from './projectStatus';
 
 /** The location line a project card shows under its name. */
@@ -34,9 +38,11 @@ export function filterProjectSections(sections: readonly ProjectSection[], query
 }
 
 /** A card's status line: working and needs-you counts, then time since the last activity. */
-function ProjectCardStatus({ status }: { status: ProjectStatus | undefined }) {
-    const parts = projectStatusParts(status);
-    if (parts.length === 0) {return null;}
+function ProjectCardStatus({ status, ready }: { status: ProjectStatus | undefined; ready: boolean }) {
+    const allParts = projectStatusParts(status);
+    // The activity time can still change once thread states arrive; keep its space until then.
+    const parts = ready ? allParts : allParts.filter(part => part.key !== 'activity');
+    if (allParts.length === 0) {return null;}
     return (
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-list-card-status">
             {parts.map(part => (
@@ -46,19 +52,24 @@ function ProjectCardStatus({ status }: { status: ProjectStatus | undefined }) {
                     <span className={part.key === 'needs-you' ? 'font-semibold text-[#9a5b00] dark:text-[#e0a040]' : undefined}>{part.text}</span>
                 </span>
             ))}
+            {!ready && <span aria-hidden="true" className="invisible whitespace-nowrap" data-testid="projects-list-card-activity-pending">Active 0m ago</span>}
         </span>
     );
 }
 
-export function ProjectsListView({ projectSections, statuses, onNewProject, onRetry, loading = false }: {
+export function ProjectsListView({ projectSections, statuses, statusesReady = true, onNewProject, onRetry, loading = false, loadError = false }: {
     projectSections: ProjectSection[];
     /** Each project's status by selection id, from data the shell already reads. Missing projects show no status line. */
     statuses?: ReadonlyMap<string, ProjectStatus>;
+    /** False until thread states are known; the card then holds back the activity time, which they can change. */
+    statusesReady?: boolean;
     onNewProject: () => void;
     /** Reload the project lists (Retry on a remote server whose list failed to load). */
     onRetry?: () => void | Promise<void>;
     /** True until the first project list arrives; keeps "No projects yet" from flashing. */
     loading?: boolean;
+    /** True when the project list could not be loaded; shows the error instead of "No projects yet". */
+    loadError?: boolean;
 }) {
     const [query, setQuery] = useState('');
     const sections = useMemo(() => filterProjectSections(projectSections, query), [projectSections, query]);
@@ -82,22 +93,26 @@ export function ProjectsListView({ projectSections, statuses, onNewProject, onRe
                         className="rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                 )}
                 {total === 0 && loading && <div className="text-[13px] text-[#616161]" data-testid="projects-list-loading">Loading…</div>}
-                {(total === 0 && !loading && !hasErrors) || (total > 0 && sections.length === 0) ? (
+                {total === 0 && !loading && loadError && <ProjectListProblem state="error" retry={onRetry ? () => { void onRetry(); } : undefined} className="text-[13px] text-[#b3261e]" />}
+                {(total === 0 && !loading && !loadError && !hasErrors) || (total > 0 && sections.length === 0) ? (
                     <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]" data-testid="projects-list-empty">
                         {total > 0 ? 'No projects match.' : 'No projects yet. Create one, then attach the repos and folders it works on.'}
                     </div>
                 ) : null}
                 {sections.map(section => (
-                    <section key={section.label} className="flex flex-col gap-2">
-                        {(projectSections.length > 1 || section.error) && (
+                    <RemoteSectionBoundary key={section.label} section={section} onRetry={onRetry}>{state => (
+                    <section className="flex flex-col gap-2">
+                        {(projectSections.length > 1 || (section.error && !section.error.unreachable) || state.offline) && (
                             <h2 className="m-0 flex items-center gap-1.5 text-[12px] font-medium text-[#616161] dark:text-[#a0a0a0]">
                                 {section.remote && <RemoteStatusDot serverId={section.serverId} label={section.label}
-                                    fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} />}
+                                    fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} settleMs={OFFLINE_SETTLE_MS} retrying={state.retrying} />}
                                 {section.remote ? `${section.label} (remote)` : section.label}
                             </h2>
                         )}
-                        {section.error && <RemoteSectionError error={section.error} onRetry={onRetry} />}
-                        <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
+                        {state.offline
+                            ? <ServerOfflineNote label={section.label} state={state} />
+                            : section.error && !section.error.unreachable && <RemoteSectionError error={section.error} onRetry={onRetry} />}
+                        <div className={cn('grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]', state.offline && 'opacity-60')}>
                             {section.projects.map(project => (
                                 <a key={project.selectionId} href={projectHash(project.selectionId)} data-testid="projects-list-card"
                                     className="flex min-h-[96px] flex-col gap-1 rounded-xl border border-[#e0e0e0] p-4 text-[#1e1e1e] no-underline hover:border-[#a0a0a0] hover:shadow-sm dark:border-[#3c3c3c] dark:text-[#e0e0e0]">
@@ -105,11 +120,12 @@ export function ProjectsListView({ projectSections, statuses, onNewProject, onRe
                                     <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-list-card-location">
                                         {[projectLocationLabel(project), repoCountLabel(statuses?.get(project.selectionId)?.repoCount)].filter(Boolean).join(' · ')}
                                     </span>
-                                    <ProjectCardStatus status={statuses?.get(project.selectionId)} />
+                                    <ProjectCardStatus status={statuses?.get(project.selectionId)} ready={statusesReady} />
                                 </a>
                             ))}
                         </div>
                     </section>
+                    )}</RemoteSectionBoundary>
                 ))}
             </div>
         </div>

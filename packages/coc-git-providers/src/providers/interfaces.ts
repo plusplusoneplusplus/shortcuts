@@ -7,6 +7,7 @@ import type {
     SubmitReviewInput,
     SubmittedReview,
     CommentThread,
+    CommentThreadStatus,
     CreatePullRequestInput,
     CreateWorkItemInput,
     PullRequest,
@@ -102,6 +103,17 @@ export interface IPullRequestsService {
     replyToThread?(repositoryId: string, pullRequestId: number | string, threadId: string, body: string): Promise<Comment>;
     /** Resolve a thread, or reopen it with `resolved: false`. Optional. */
     setThreadResolved?(repositoryId: string, pullRequestId: number | string, threadId: string, resolved: boolean): Promise<void>;
+    /**
+     * Set a thread's state (ADO: active, fixed, won't fix, closed, by design,
+     * pending). Providers without it only support resolve/reopen through
+     * `setThreadResolved`. Optional.
+     */
+    setThreadStatus?(repositoryId: string, pullRequestId: number | string, threadId: string, status: CommentThreadStatus): Promise<void>;
+    /**
+     * Mark a reviewer required or optional; returns the updated reviewer.
+     * Optional (ADO only; GitHub has no optional reviewers).
+     */
+    setReviewerRequired?(repositoryId: string, pullRequestId: number | string, reviewerId: string, required: boolean): Promise<Reviewer>;
     /**
      * The last `tailLines` lines of a check's log, for a check `getChecks`
      * returned. Rejects with `PullRequestPreconditionError` when the check has

@@ -9,6 +9,7 @@ import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { ExtensionKind, ExtensionService, ExtensionSetting, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../api/coc-client';
 import { createRpcClient } from '../../api/rpc';
+import { backgroundReadsReady } from '../../api/backgroundReads';
 
 export interface PluginComponentsView {
     skills: string[];
@@ -129,6 +130,7 @@ export function pluginsApi(client: Pick<CocClient, 'options'>) {
 
     return {
         async list(context: { projectId?: string; chatId?: string } = {}): Promise<PluginsState> {
+            await backgroundReadsReady();
             const [installed, markets] = await Promise.all([
                 plugins(context),
                 rpc.listExtensions({ kinds: [ExtensionKind.MARKETPLACE] }),

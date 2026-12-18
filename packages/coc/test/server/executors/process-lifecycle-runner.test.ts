@@ -1705,6 +1705,33 @@ describe('ProcessLifecycleRunner — follow-up lifecycle status ordering', () =>
         runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn());
     });
 
+    it.each(['failed', 'cancelled'] as const)('propagates persisted %s before draining a later request', async status => {
+        const processId = 'queue_existing';
+        await store.addProcess({
+            id: processId, type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'initial',
+            metadata: { workspaceId: 'ws-abc' },
+        });
+        const reason = status === 'failed' ? 'Provider usage limit reached' : 'Task cancelled';
+        const hook = vi.fn();
+        const cron = vi.fn();
+        const trigger = vi.fn();
+        const drain = vi.fn(async () => { await store.updateProcess(processId, { status: 'completed', error: undefined }); });
+        const task = makeTask({ payload: {
+            kind: 'chat', processId, prompt: 'Follow-up', workspaceId: 'ws-abc',
+            context: { source: 'trigger', triggerId: 'trigger', cronId: 'cron' },
+        } });
+        const result = await runner.run(task, makeOpts({
+            executeFollowUpFn: async () => { await store.updateProcess(processId, { status, error: reason }); },
+            onResponseCompleted: hook, onDrainPendingMessages: drain,
+            onCronTickComplete: cron, onTriggerActionComplete: trigger,
+        }));
+        expect(result).toMatchObject({ success: false, error: new Error(reason) });
+        expect(drain).toHaveBeenCalledOnce();
+        expect(hook).not.toHaveBeenCalled();
+        expect(trigger).toHaveBeenCalledWith('trigger', false);
+        expect(cron).not.toHaveBeenCalled();
+    });
+
     it.each(['teams', 'whatsapp'])('persists a queued %s image turn once before execution, including after retry', async platform => {
         const processId = 'queue_existing';
         store.processes.set(processId, {

@@ -89,7 +89,7 @@ describe('subscribeExplorerLive', () => {
         streams[0].end();
         await flush();
         expect(a.list.at(-1)).toEqual({ kind: 'status', live: false });
-        await vi.advanceTimersByTimeAsync(999);
+        await vi.advanceTimersByTimeAsync(2999);
         expect(streams).toHaveLength(1);
         await vi.advanceTimersByTimeAsync(1);
         expect(streams).toHaveLength(2);

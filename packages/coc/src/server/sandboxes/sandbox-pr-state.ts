@@ -4,7 +4,7 @@
  */
 
 import type { SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
-import { createPrStatusFetcher, parsePullRequestUrl, type PrStatusFetcher } from '../triggers/pr-status-fetcher';
+import { createBranchMergedFetcher, createPrStatusFetcher, parsePullRequestUrl, type BranchMergedFetcher, type PrStatusFetcher } from '../triggers/pr-status-fetcher';
 
 /** How often open sandbox PRs are re-read. */
 export const SANDBOX_PR_STATE_POLL_MS = 60_000;
@@ -18,4 +18,9 @@ export function createSandboxPullRequestStateReader(
         if (!identity) {throw new Error(`Not a supported pull request URL: ${url}`);}
         return (await fetchStatus(identity)).status;
     };
+}
+
+/** Reads whether a branch's pull request was merged, for the sandbox auto-close check. */
+export function createSandboxBranchMergedReader(options: { dataDir: string; fetchMerged?: BranchMergedFetcher }): BranchMergedFetcher {
+    return options.fetchMerged ?? createBranchMergedFetcher({ dataDir: options.dataDir });
 }

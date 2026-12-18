@@ -1,5 +1,5 @@
 import { CHAT_STYLE_LABELS, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
-import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { CHAT_STYLE_FOCUS_LINES, resolveChatStylePrompt } from '@plusplusoneplusplus/coc-shared/coc';
 import { hasCompactionSince } from './conversation-context-invalidation';
 import type { ChatPayload } from '../tasks/task-types';
@@ -183,7 +183,7 @@ export async function persistChatStyleOnUserTurn(
     if (block && !turns[index].content.startsWith(`${block}\n\n`)) {
         await store.updateTurnContent(processId, turns[index].turnIndex, `${block}\n\n${turns[index].content}`);
     }
-    const current = await store.getProcess(processId);
+    const current = await getProcessInfo(store, processId);
     if (!current) throw new Error('Chat style process is unavailable');
     await store.updateProcess(processId, {
         metadata: {

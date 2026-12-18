@@ -31,9 +31,7 @@ import {
     providerQuotas,
     type ProviderQuotaList,
 } from '../../shared/quotaUtils';
-import { getSpaCocClient } from '../../api/cocClient';
-import { ServerService } from '@plusplusoneplusplus/coc-api';
-import { createRpcClient, rpcTargetOf } from '../../api/rpc';
+import { useRunningVersion } from '../../hooks/useRunningVersion';
 import { getHostname } from '../../utils/config';
 
 /** One provider's line in the menu's Usage section. */
@@ -112,6 +110,9 @@ export interface AccountMenuViewProps {
     machineName: string;
     version: string | null;
     commit?: string | null;
+    versionError?: string | null;
+    desktopVersion?: string | null;
+    desktopVersionError?: string | null;
     wsStatus: WsStatus;
     quota: ProviderQuotaList | null;
     quotaLoading?: boolean;
@@ -123,7 +124,7 @@ export interface AccountMenuViewProps {
 }
 
 export function AccountMenuView(props: AccountMenuViewProps) {
-    const { machineName, version, commit, wsStatus, quota, quotaLoading, theme, onSelectTheme, onOpenSettings, onNavigate } = props;
+    const { machineName, version, commit, versionError, desktopVersion, desktopVersionError, wsStatus, quota, quotaLoading, theme, onSelectTheme, onOpenSettings, onNavigate } = props;
     const [open, setOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
 
@@ -143,7 +144,9 @@ export function AccountMenuView(props: AccountMenuViewProps) {
         ? `${PROVIDER_LABELS[constrained.provider.id] ?? constrained.provider.id} ${formatQuotaTypeLabel(constrained.quotaType.type)}: ${constrained.remainingPercent}% left`
         : 'Provider quota';
     const initial = (machineName.trim()[0] ?? 'C').toUpperCase();
-    const versionLabel = version ? `CoC v${version}` : 'CoC';
+    const versionLabel = version ? `CoC server v${version}` : versionError ? 'Server version unavailable' : 'CoC server';
+    const versionTitle = [commit ? `${versionLabel} (${commit.slice(0, 7)})` : versionLabel,
+        desktopVersion ? `Desktop app v${desktopVersion}` : desktopVersionError ? 'Desktop app version unavailable' : null].filter(Boolean).join(' · ');
     const act = (fn: () => void) => () => { setOpen(false); fn(); };
 
     return (
@@ -153,14 +156,16 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                     className={cn(MENU, 'absolute bottom-full left-1.5 right-1.5 z-[1001] mb-1 max-h-[80vh] overflow-y-auto')}>
                     <div className="flex items-center gap-1.5 px-2 py-1">
                         <span className="min-w-0 truncate text-[13px] font-semibold">{machineName}</span>
-                        <span className="flex-none text-[11px] text-[#8a8a8a]" title={commit ? `${versionLabel} (${commit.slice(0, 7)})` : versionLabel}
-                            data-testid="projects-account-version">{version ? `v${version}` : 'CoC'}</span>
                         <span className="ml-auto inline-flex flex-none items-center gap-1 text-[11px] text-[#656d76] dark:text-[#999]" title={ws.label}
                             aria-label={ws.label} data-testid="projects-account-ws">
                             <span className={cn('inline-block h-2 w-2 rounded-full', ws.color, ws.pulse && 'animate-pulse')} aria-hidden="true" />
                             {wsStatus !== 'open' && ws.label}
                         </span>
                     </div>
+                    <div className="px-2 py-0.5 text-[11px] text-[#8a8a8a]" title={versionError ?? versionTitle}
+                        data-testid="projects-account-version">{version ? `Server v${version}` : versionError ? 'Version unavailable' : 'CoC'}</div>
+                    {desktopVersion && <div className="px-2 py-0.5 text-[11px] text-[#8a8a8a]" data-testid="projects-account-desktop-version">Desktop app v{desktopVersion}</div>}
+                    {desktopVersionError && <div className="px-2 py-0.5 text-[11px] text-[#8a8a8a]" title={desktopVersionError}>Desktop app version unavailable</div>}
                     <div className={SEP} />
                     <div className="flex items-center px-2 pt-0.5 text-[11px] font-medium text-[#616161] dark:text-[#a0a0a0]">
                         Usage
@@ -227,7 +232,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                 </div>
             )}
             <button type="button" aria-haspopup="menu" aria-expanded={open} data-testid="projects-account-toggle"
-                title={`${machineName} · ${versionLabel} · ${ws.label}`}
+                title={`${machineName} · ${versionTitle} · ${ws.label}`}
                 onClick={() => setOpen(o => !o)}
                 className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]', open && 'bg-[#e4e4e4] dark:bg-[#2a2d2e]')}>
                 <span className="relative flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full bg-[#4a3bcc] text-[11px] font-semibold text-white" aria-hidden="true">
@@ -249,21 +254,16 @@ export function AccountMenu({ onOpenSettings }: { onOpenSettings: () => void }) 
     const { state } = useApp();
     const { theme, selectTheme } = useTheme();
     const { quotaData, loading } = useAgentProvidersQuota();
-    const [versionInfo, setVersionInfo] = useState<{ version: string; commit: string } | null>(null);
-
-    useEffect(() => {
-        let cancelled = false;
-        createRpcClient(ServerService, rpcTargetOf(getSpaCocClient())).getServer({})
-            .then(({ server }) => { if (!cancelled && server?.version) setVersionInfo({ version: server.version, commit: server.commit }); })
-            .catch(() => { });
-        return () => { cancelled = true; };
-    }, []);
+    const { versionInfo, versionError, desktopVersion, desktopVersionError } = useRunningVersion(undefined, state.wsStatus);
 
     return (
         <AccountMenuView
             machineName={getHostname() || 'This machine'}
             version={versionInfo?.version ?? null}
             commit={versionInfo?.commit ?? null}
+            versionError={versionError}
+            desktopVersion={desktopVersion}
+            desktopVersionError={desktopVersionError}
             wsStatus={state.wsStatus ?? 'closed'}
             quota={quotaData}
             quotaLoading={loading}

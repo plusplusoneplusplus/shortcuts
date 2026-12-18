@@ -19,7 +19,8 @@ import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { normalizeExecutionPath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { conversationExecutionAdmission, processOperationAdmission } from '../processes/process-operation-admission';
 import { dropLegacyPrOutcomeReview, isLegacyPrOutcomeReview } from '../processes/legacy-sentinel-tasks';
-import { steerPendingMessagesWhileIdle } from '../processes/idle-pending-delivery';
+import { canSteerPendingMessage, steerPendingMessagesWhileIdle } from '../processes/idle-pending-delivery';
+import { isAgentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { compactProcess } from '../processes/compact-process';
 import { maybeAutoCompactAfterResponse, readNativeCompactionSettings, settleAutoCompaction } from '../processes/auto-compact';
 import { APIError } from '../errors';
@@ -48,6 +49,7 @@ import { EMPTY_EXECUTOR_RUNTIME } from '../executors/executor-runtime-contracts'
 import type { ExecutorRuntimeCapabilities, InFlightTurn } from '../executors/executor-runtime-contracts';
 import { readActiveProviderSession, resolveRecordedProvider, turnProviderAttribution } from '../processes/active-provider-session';
 import { executeImplementPlanWithPrGate } from './implement-plan-pr-gate';
+import { assertSandboxFolderExists, sandboxExecutionPaths, sandboxPrepareFailure } from '../sandboxes/sandbox-execution-path';
 
 /**
  * Clone a final-check payload into a repair follow-up: same processId (so the
@@ -77,6 +79,9 @@ function withFinalCheckRepairFlag(
 export const DEFAULT_FOLLOW_UP_SUGGESTIONS = { enabled: true, count: 3 } as const;
 
 export type ResolveDefaultProviderForExecution = (options?: { forceAuto?: boolean }) => Promise<AutoProviderResolutionResult>;
+
+/** Waits before asking again to deliver queued messages to an idle chat. */
+const IDLE_DELIVERY_RETRY_MS = [300, 1_000, 3_000, 8_000];
 
 export type GetEffortTiersForProvider = (provider: import('../tasks/task-types').ChatProvider) => StoredEffortTiersMap | undefined;
 
@@ -160,6 +165,7 @@ export interface QueueExecutorBridge {
     setEffortTiersForProvider?(getEffortTiersForProvider: GetEffortTiersForProvider): void;
     /** Late-bind the Dreams runner after route composition creates it. */
     setDreamRunExecutor?(dreamRunExecutor: DreamRunExecutor): void;
+    rebindWorkingDirectory?(workingDirectory: string): void;
 }
 
 export interface RalphSessionCompleteEvent {
@@ -204,7 +210,7 @@ function isUnder(root: string, candidate: string): boolean {
 
 export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     private readonly approvePermissions: boolean;
-    private readonly defaultWorkingDirectory?: string;
+    private defaultWorkingDirectory?: string;
     private readonly aiService: ISDKService;
     private queueManager?: TaskQueueManager;
     private queueExecutor?: QueueExecutor;
@@ -634,6 +640,12 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         });
     }
 
+    rebindWorkingDirectory(workingDirectory: string): void {
+        this.defaultWorkingDirectory = workingDirectory;
+        this.executors.rebindWorkingDirectory(workingDirectory);
+        this.titleGenerationService.rebindWorkingDirectory(workingDirectory);
+    }
+
     async execute(task: QueuedTask): Promise<TaskExecutionResult> {
         // Compaction acquires the same gate in compactProcess. Its queue metadata
         // admission stays short so incoming messages can still be buffered.
@@ -643,7 +655,40 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     }
 
     private async executeAdmitted(task: QueuedTask): Promise<TaskExecutionResult> {
+        let preparedSandbox: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo | undefined;
+        const takePreparedSandbox = () => {
+            const sandbox = preparedSandbox;
+            preparedSandbox = undefined;
+            return sandbox;
+        };
         try {
+            if (isChatPayload(task.payload) && !this.cancelledTasks.has(task.id)) {
+                const ownerId = task.payload.processId ?? task.processId;
+                const owner = ownerId ? await getProcessInfo(this.store, ownerId) : undefined;
+                try {
+                    const sandbox = await this.runtime.prepareChatWorkspace?.(
+                        (owner?.metadata?.workspaceId as string | undefined) ?? task.payload.workspaceId ?? task.repoId);
+                    if (sandbox) {
+                        task.payload.workspaceId = sandbox.workspaceId;
+                        Object.assign(task.payload, sandboxExecutionPaths(sandbox, {
+                            workingDirectory: owner?.workingDirectory ?? task.payload.workingDirectory, folderPath: task.payload.folderPath,
+                        }));
+                        this.queueManager?.updateTask(task.id, { payload: task.payload });
+                        preparedSandbox = sandbox;
+                    } else {
+                        assertSandboxFolderExists(
+                            (owner?.metadata?.workspaceId as string | undefined) ?? task.payload.workspaceId ?? task.repoId,
+                            owner?.workingDirectory ?? task.payload.workingDirectory,
+                        );
+                    }
+                } catch (error) {
+                    if (owner && !this.cancelledTasks.has(task.id)) {
+                        await this.store.updateProcess(owner.id, { status: 'failed', endTime: new Date(),
+                            error: sandboxPrepareFailure("Could not prepare this chat's sandbox: ", error) });
+                    }
+                    throw error;
+                }
+            }
             if (task.payload.kind === 'compact') {
                 const proc = await processOperationAdmission.runExclusive(task.processId!, async () => {
                     const current = await getProcessInfo(this.store, task.processId!, task.payload.workspaceId as string | undefined);
@@ -720,9 +765,9 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             }
             const runTask = () => this.executors.runner.run(task, {
                 cancelledTasks: this.cancelledTasks,
-                executeFollowUpFn: (pid, msg, att, mode, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options) => this.executeFollowUp(pid, msg, att, mode as ChatMode | undefined, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options),
-                resumePendingAskUserFn: (pid) => this.resumePendingAskUser(pid),
-                executeByTypeFn: (t, p) => this.executors.dispatch(t, p),
+                executeFollowUpFn: (pid, msg, att, mode, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options) => this.executeFollowUp(pid, msg, att, mode as ChatMode | undefined, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options, takePreparedSandbox()),
+                resumePendingAskUserFn: (pid) => this.resumePendingAskUser(pid, takePreparedSandbox()),
+                executeByTypeFn: (t, p) => this.executors.dispatch(t, p, takePreparedSandbox()),
                 getWorkingDirectoryFn: (t) => this.executors.getWorkingDirectory(t),
                 resolveDefaultProvider: this.resolveDefaultProvider,
                 getEffortTiersForProvider: this.getEffortTiersForProvider,
@@ -1042,7 +1087,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      * durable answer is consumed regardless of outcome so a further restart
      * can't re-enqueue an endless resume loop (AC-04/AC-05).
      */
-    async resumePendingAskUser(processId: string): Promise<void> {
+    async resumePendingAskUser(processId: string, preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo): Promise<void> {
         const proc = await getProcessInfo(this.store, processId);
         const pending = proc?.pendingAskUserAnswer;
         if (!proc || !pending) {
@@ -1071,7 +1116,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             // executeFollowUp resumes via the persisted sdkSessionId and, on a
             // non-strict failure, marks the process failed without throwing.
             // Keep the chat's own mode (an orchestrator runs in its own mode).
-            await this.executeFollowUp(processId, synthesized, undefined, normalizeChatMode(proc.metadata?.mode) ?? 'ask');
+            await this.executeFollowUp(processId, synthesized, undefined, normalizeChatMode(proc.metadata?.mode) ?? 'ask',
+                undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, preparedSandbox);
         } finally {
             const after = await getProcessInfo(this.store, processId);
             // Consume the durable answer in all cases. On failure, replace the
@@ -1083,8 +1129,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         }
     }
 
-    async executeFollowUp(processId: string, message: string, attachments?: Attachment[], mode?: ChatMode, deliveryMode?: string, images?: string[], selectedSkillNames?: string[], model?: string, turnSource?: TurnSource, reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh', strictResumeSessionId?: string, options?: FollowUpTurnOptions): Promise<void> {
-        return this.executors.followUpExecutor.executeFollowUp(processId, message, attachments, mode, deliveryMode, images, selectedSkillNames, model, turnSource, reasoningEffort, strictResumeSessionId, options);
+    async executeFollowUp(processId: string, message: string, attachments?: Attachment[], mode?: ChatMode, deliveryMode?: string, images?: string[], selectedSkillNames?: string[], model?: string, turnSource?: TurnSource, reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh', strictResumeSessionId?: string, options?: FollowUpTurnOptions, preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo): Promise<void> {
+        return this.executors.followUpExecutor.executeFollowUp(processId, message, attachments, mode, deliveryMode, images, selectedSkillNames, model, turnSource, reasoningEffort, strictResumeSessionId, options, preparedSandbox);
     }
 
     /** Recover buffered work only when the recorded parent is idle and can continue. */
@@ -1150,18 +1196,45 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      * steer the chat's queued messages into it instead of leaving them behind
      * the tasks. Messages a steer cannot carry stay queued for the normal drain.
      */
-    private async deliverPendingWhileIdle(processId: string): Promise<void> {
+    private async deliverPendingWhileIdle(processId: string, attempt = 0, turn = this.inFlightTurns.get(processId), refusal = { logged: false }): Promise<void> {
+        // Only the turn that went idle may take these messages. Once it ended
+        // (or another turn began), the normal drain owns them, in order.
+        const sameTurn = () => !!turn && this.inFlightTurns.get(processId) === turn && !turn.controller.signal.aborted;
+        if (!sameTurn()) return;
         try {
+            let stillQueued = false;
+            let queuedCount = 0;
+            let status: string | undefined;
             await processOperationAdmission.runExclusive(processId, async () => {
+                if (!sameTurn()) return;
                 const delivered = await steerPendingMessagesWhileIdle({
                     store: this.store,
                     steer: (id, content, steeringId) => this.steerProcess(id, content, steeringId),
-                    provider: this.inFlightTurns.get(processId)?.provider,
+                    provider: turn!.provider,
+                    onRefused: (id, messageId, reason) => {
+                        refusal.logged = true;
+                        getLogger().warn(LogCategory.AI, `[QueueExecutor] Idle steer refused for ${id} (message ${messageId}, attempt ${attempt + 1}): ${reason}`);
+                    },
                 }, processId);
                 if (delivered > 0) {
                     getLogger().info(LogCategory.AI, `[QueueExecutor] Delivered ${delivered} queued message(s) to ${processId} while only background tasks were running`);
                 }
+                const current = await getProcessInfo(this.store, processId);
+                const left = current?.pendingMessages?.[0];
+                queuedCount = current?.pendingMessages?.length ?? 0;
+                status = current?.status;
+                stillQueued = !!left && canSteerPendingMessage(left, turn!.provider);
             });
+            // A steer can be refused for a moment (the turn is settling, a send is
+            // in flight). The idle signal fires once, so ask again a few times
+            // while the same turn is still idle rather than leave the message queued.
+            const wait = IDLE_DELIVERY_RETRY_MS[attempt];
+            if (stillQueued && wait !== undefined && sameTurn() && isAgentIdleOnBackgroundTasks(processId)) {
+                setTimeout(() => { void this.deliverPendingWhileIdle(processId, attempt + 1, turn, refusal); }, wait).unref?.();
+            } else if (wait === undefined && queuedCount > 0 && !refusal.logged && sameTurn()) {
+                // Nothing threw and no refusal was reported, yet the queue did not move.
+                getLogger().warn(LogCategory.AI, `[QueueExecutor] Idle delivery left queued messages for ${processId} with no refusal reported: status=${status ?? 'unknown'}, provider=${turn!.provider}, hasSessionId=${!!turn!.sessionId}, queued=${queuedCount}`);
+            }
         } catch (err) {
             getLogger().warn(LogCategory.AI, `[QueueExecutor] Could not deliver queued messages to idle ${processId}: ${err instanceof Error ? err.message : String(err)}`);
         }
@@ -1175,7 +1248,11 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     }
 
     private async drainPendingMessageAdmitted(processId: string): Promise<void> {
-        const proc = await this.store.getProcess(processId);
+        // Runs after every turn and usually finds nothing queued: check the
+        // header first and read the turns only when there is a message to drain.
+        const head = await getProcessInfo(this.store, processId);
+        if (!head?.pendingMessages?.length) return;
+        const proc = head.conversationTurns ? head : await this.store.getProcess(processId);
         if (!proc?.pendingMessages?.length) return;
         if (!this.queueManager) return;
         let nextMsg: PendingMessage | undefined;

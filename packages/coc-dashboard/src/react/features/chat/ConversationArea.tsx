@@ -18,8 +18,11 @@ import { useConversationSearchHighlight } from './hooks/useConversationSearchHig
 import { PendingTaskInfoPanel } from '../../queue/PendingTaskInfoPanel';
 import { cn } from '../../ui/cn';
 import { KustoEmbedGroupProvider } from '../../shared/KustoEmbedGroup';
+import { ReportedCanvasOwnersContext, reportedCanvasOwners } from '../../shared/reportedCanvasOwners';
+import { scanTurnsForArtifacts } from '../../utils/conversationScan';
 import { QueuedFollowUps } from './QueuedBubble';
 import { BackgroundTasksIndicator } from './BackgroundTasksIndicator';
+import { StreamStallNote } from './StreamStallNote';
 import { AskUserInline } from './AskUserInline';
 import { BrowserNavigationPrompts } from '../../shared/file-path/BrowserNavigationApprovalCard';
 import { McpOAuthPrompts } from './McpOAuthPrompt';
@@ -118,6 +121,8 @@ export interface ConversationAreaProps {
     backgroundTasks?: BackgroundTasksState | null;
     /** Stops the chat, ending its background tasks (shown while only they run). */
     onStopBackgroundTasks?: () => void;
+    /** Minutes a running reply has had no new output (null/undefined while it is moving). */
+    streamStallMinutes?: number | null;
     /** Pending ask-user question batch from the AI, if any. */
     pendingAskUserBatch?: AskUserBatch | null;
     /** Called when the user answers or skips the pending question batch. */
@@ -243,6 +248,8 @@ export interface ConversationAreaProps {
     postConversationContent?: ReactNode;
     /** "Restart with…" control shown on the failure card and interrupted-turn banner. */
     restartAction?: ReactNode;
+    /** The chat waits out a provider usage limit: its banner replaces the error text, the partial notice and the red box. */
+    waitingOnUsageLimit?: boolean;
     /**
      * True while a `/compact` action is running for this conversation (AC-02).
      * Renders a synthetic, user-message-style "Compacting context…" bubble near
@@ -274,7 +281,11 @@ export interface ConversationAreaProps {
  * or a text-selection drag nudges it (pinScrollLeft).
  */
 export function conversationScrollClass(variant?: string): string {
-    return cn('flex-1 min-h-0 overflow-y-auto overflow-x-hidden h-full space-y-3 min-w-0', variant === 'floating' ? 'p-2' : 'p-4');
+    // `relative` makes the scroller the containing block of absolutely positioned
+    // content inside it (sr-only labels in the checklist card, popovers). Without
+    // it they anchored to the outer region and made it scrollable, so the chat
+    // could be scrolled past its end into blank space.
+    return cn('relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden h-full space-y-3 min-w-0', variant === 'floating' ? 'p-2' : 'p-4');
 }
 
 /** Keeps the conversation column from ever scrolling horizontally. */
@@ -289,6 +300,7 @@ export function ConversationArea({
     pendingQueue,
     backgroundTasks,
     onStopBackgroundTasks,
+    streamStallMinutes,
     pendingAskUserBatch,
     onAskUserAnswered,
     workspaceId,
@@ -341,6 +353,7 @@ export function ConversationArea({
     onRetrySidenoteTurn,
     postConversationContent,
     restartAction,
+    waitingOnUsageLimit,
     isCompacting,
     compactionQueued,
     onCancelCompaction,
@@ -352,6 +365,7 @@ export function ConversationArea({
 }: ConversationAreaProps) {
     const [showArchived, setShowArchived] = useState(false);
     const turnsInOrder = useMemo(() => [...turns].sort(compareConversationTurns), [turns]);
+    const recordOwners = useMemo(() => reportedCanvasOwners(turnsInOrder, scanTurnsForArtifacts(turnsInOrder).map(ref => ref.artifactId)), [turnsInOrder]);
     // The AI's progress checklist (update_checklist): the latest list, shown once after the turns.
     const checklist = useMemo(() => latestChecklist(turnsInOrder), [turnsInOrder]);
     const unreadTurnIndex = useUnreadDivider(taskId ? `${sourceBaseUrl ?? ''}|${taskId}` : undefined, turnsInOrder, !loading);
@@ -417,9 +431,12 @@ export function ConversationArea({
 
     return (
         <ChatUnreadTurnProvider value={unreadTurnIndex}>
+        <ReportedCanvasOwnersContext.Provider value={recordOwners}>
+        {/* overflow-clip, not overflow-x-hidden: hiding one axis turns the other
+            into `auto`, which made this wrapper a second scroller around the chat. */}
         <div
             ref={containerRef}
-            className="relative flex-1 min-h-0 overflow-x-hidden min-w-0 focus:outline-none"
+            className="relative flex-1 min-h-0 overflow-clip min-w-0 focus:outline-none"
             tabIndex={-1}
             role="region"
             aria-label="Chat conversation"
@@ -447,8 +464,9 @@ export function ConversationArea({
                             data-testid="history-jump-placeholder">Loading turn #{historyPaging.target}...</div>
                     )}
                     {historyPaging.pinsError && (
-                        <div role="status" aria-live="polite" className="text-xs text-[#848484] dark:text-[#999]">
+                        <div role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-[#848484] dark:text-[#999]">
                             Couldn't load pinned messages
+                            <button type="button" className="underline hover:text-[#0078d4]" onClick={historyPaging.refreshPins}>Retry</button>
                         </div>
                     )}
                 </>
@@ -460,7 +478,7 @@ export function ConversationArea({
                         <Spinner size="sm" /> Loading conversation...
                     </div>
                 ) : turns.length === 0 ? (
-                    processError ? (
+                    processError && !waitingOnUsageLimit ? (
                         <div
                             className="flex items-start gap-3 p-3 rounded-lg bg-[#fdf3f3] dark:bg-[#3a1a1a] border border-[#f1707050] dark:border-[#f1707040]"
                             data-testid="process-error-banner"
@@ -515,6 +533,7 @@ export function ConversationArea({
                                                 inlineEditor={turn.turnIndex != null ? renderInlineTurnEditor?.(turn.turnIndex) : undefined}
                                                 onContinueInterrupted={() => continueInterruptedTurn(turn)}
                                                 interruptedAction={restartAction}
+                                                waitingOnUsageLimit={waitingOnUsageLimit}
                                                                                                 processId={processId}
                                                 openNotePath={openNotePath}
                                                 processType={processType}
@@ -686,6 +705,7 @@ export function ConversationArea({
                                                     inlineEditor={renderInlineTurnEditor?.(idx)}
                                                     onContinueInterrupted={() => continueInterruptedTurn(turn)}
                                                 interruptedAction={restartAction}
+                                                waitingOnUsageLimit={waitingOnUsageLimit}
                                                                                                         processId={processId}
                                                     openNotePath={openNotePath}
                                                     processType={processType}
@@ -727,10 +747,13 @@ export function ConversationArea({
                         {pendingQueue.length > 0 && (
                             <QueuedFollowUps queue={pendingQueue} onCancel={onCancelPendingMessage} />
                         )}
+                        {streamStallMinutes != null && (
+                            <StreamStallNote minutes={streamStallMinutes} onStop={onStopBackgroundTasks} />
+                        )}
                         {backgroundTasks && backgroundTasks.backgroundTotalActive > 0 && (
                             <BackgroundTasksIndicator backgroundTasks={backgroundTasks} onStop={onStopBackgroundTasks} />
                         )}
-                        {processError && task?.status === 'failed' && (
+                        {processError && !waitingOnUsageLimit && task?.status === 'failed' && (
                             <div
                                 className="flex items-start gap-3 p-3 rounded-lg bg-[#fdf3f3] dark:bg-[#3a1a1a] border border-[#f1707050] dark:border-[#f1707040]"
                                 data-testid="process-error-banner"
@@ -795,6 +818,7 @@ export function ConversationArea({
                 </div>
             )}
         </div>
+        </ReportedCanvasOwnersContext.Provider>
         </ChatUnreadTurnProvider>
     );
 }

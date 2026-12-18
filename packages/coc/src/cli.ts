@@ -13,11 +13,9 @@ import {
     executeMarketplaceAdd, executeMarketplaceList, executeMarketplaceRefresh, executeMarketplaceRemove,
     executePluginBrowse, executePluginEnable, executePluginInstall, executePluginList, executePluginRemove, executePluginUpdate,
 } from './commands/plugins';
-import { readFileSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
-
-const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8'));
+import { readCocVersion } from './server/core/build-metadata';
 
 // ============================================================================
 // Exit Codes
@@ -42,7 +40,7 @@ export function createProgram(): Command {
     program
         .name('coc')
         .description('CoC (Copilot of Copilot) - Manage skills and serve your AI dashboard')
-        .version(pkg.version);
+        .version(readCocVersion());
 
     // ========================================================================
     // coc serve

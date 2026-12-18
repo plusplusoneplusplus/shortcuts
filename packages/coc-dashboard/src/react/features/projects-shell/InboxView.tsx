@@ -11,14 +11,16 @@
  *     the project's listing only, so it shows once, under the project's name.
  */
 
+import { inboxProjects, inboxProjectsKey } from './projectStatus';
+export { inboxProjects } from './projectStatus';
 import { chatReads } from '../../api/chatReads';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setChatResolved } from '../../api/chatUpdates';
 import { ThreadStateBadge } from './ThreadStateDot';
 import { getRepoGroup, listSandboxThreads, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
-import { panelThreads, sandboxChatState, sandboxThreadState, threadStatusLine } from './ProjectView';
+import { notPushedLine, panelThreads, sandboxChatState, sandboxThreadState, threadStatusLine } from './ProjectView';
 import { ThreadPrList } from './ThreadPrChip';
 import type { ThreadItem } from './ThreadList';
 import { isLocalSandboxChat, remoteChatNote } from './RemoteProjectChats';
@@ -50,6 +52,10 @@ export interface InboxItem {
     preview: string;
     /** Pull requests the thread opened, with their last known state (sandbox threads). */
     pullRequests?: ThreadItem['pullRequests'];
+    /** A finished thread whose commits are on no remote branch: listed under "Not pushed yet", not as needing you. */
+    notPushed?: boolean;
+    /** Set while GitHub refused the thread's push: where to fix it (Settings > Accounts of the server that runs it). */
+    fixLink?: ThreadItem['fixLink'];
     /** A chat on this server. */
     summary?: ProcessSummaryLike;
     /** A thread in one of a local project's sandboxes, on this computer or a remote server. */
@@ -74,9 +80,13 @@ export interface ProjectSandboxThreads {
     threads?: ProjectThreadsState;
 }
 
-const ORDER: Partial<Record<ThreadState, number>> = { 'needs-you': 0, failed: 1, working: 2, queued: 3 };
+const ORDER: Partial<Record<ThreadState, number>> = { 'needs-you': 0, failed: 1, working: 3, queued: 4, limited: 5 };
+/** Where the "Not pushed yet" group sits: after the failed ones. */
+const NOT_PUSHED_ORDER = 2;
+const rank = (item: InboxItem): number => item.notPushed ? NOT_PUSHED_ORDER : ORDER[item.state]!;
 
 function inInbox(item: InboxItem, now: number): boolean {
+    if (item.notPushed) return true;
     if (item.state === 'failed') return now - Date.parse(item.activityAt ?? '') < FAILED_WINDOW_MS;
     return ORDER[item.state] !== undefined;
 }
@@ -116,13 +126,33 @@ export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.
                 // A note such as "Sandbox closed" is already the row's where line.
                 preview: thread.subtitle === where ? '' : thread.subtitle,
                 ...(thread.pullRequests?.length ? { pullRequests: thread.pullRequests } : {}),
+                ...(!thread.processId && notPushedLine(link) ? { notPushed: true } : {}),
+                ...(thread.fixLink ? { fixLink: thread.fixLink } : {}),
                 sandbox: { project, threadId: thread.id, linkId: link.id, ...(thread.processId ? { processId: thread.processId } : {}), where },
             });
         }
     }
     return items
         .filter(item => inInbox(item, now))
-        .sort((a, b) => (ORDER[a.state]! - ORDER[b.state]!) || Date.parse(b.activityAt ?? '') - Date.parse(a.activityAt ?? ''));
+        .sort((a, b) => (rank(a) - rank(b)) || Date.parse(b.activityAt ?? '') - Date.parse(a.activityAt ?? ''));
+}
+
+/**
+ * Each project's newest sandbox thread activity, finished and resolved threads
+ * included (the Inbox keeps only rows that need a look). A Resolve mark is not
+ * activity: only the thread's own times count.
+ */
+export function sandboxActivity(projects: readonly ProjectSandboxThreads[]): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const { project, links, threads } of projects) {
+        let newest = 0;
+        for (const thread of panelThreads([], { kind: 'project', project }, null, { sandbox: links, threads })) {
+            const t = Date.parse(thread.activityAt ?? '');
+            if (Number.isFinite(t) && t > newest) newest = t;
+        }
+        if (newest > 0) out.set(project.selectionId, new Date(newest).toISOString());
+    }
+    return out;
 }
 
 /** Whether any of a project's sandbox threads failed: only then do its Resolve marks change the Inbox. */
@@ -141,20 +171,33 @@ export async function loadProjectSandboxThreads(project: ShellProject): Promise<
     return threads ? { project, links, threads } : { project, links };
 }
 
-/** Projects whose sandbox threads this computer's Inbox lists: its own projects. Remote ones list theirs on their server. */
-export function inboxProjects(projects: readonly ShellProject[]): ShellProject[] {
-    return projects.filter(p => !p.baseUrl && p.kind === 'group');
-}
-
 /**
  * The Inbox, refreshed while the page is visible and at once when `active`
  * turns on (the Inbox is opened). A project whose listing fails keeps its last
  * good one, so its rows don't flip to bare sandbox rows on a slow read.
  */
-export function useInbox(projects: readonly ShellProject[] = [], active = false): InboxItem[] {
+export interface InboxReadState {
+    /** `loading` until the first read ends; `failed` while the recent-threads read fails and nothing was read yet. */
+    status: 'loading' | 'ready' | 'failed';
+    retry: () => void;
+    /** Newest sandbox thread activity per project selection id, from the last read. */
+    activity?: ReadonlyMap<string, string>;
+    /** The projects (`inboxProjectsKey`) the read that ended covered; compare with the current list before trusting `activity`. */
+    covered?: string;
+}
+
+export function useInbox(projects: readonly ShellProject[] = [], active = false, onState?: (state: InboxReadState) => void): InboxItem[] {
     const [items, setItems] = useState<InboxItem[]>([]);
+    const [status, setStatus] = useState<InboxReadState['status']>('loading');
+    const [activity, setActivity] = useState<ReadonlyMap<string, string> | undefined>(undefined);
+    const [covered, setCovered] = useState<string | undefined>(undefined);
+    const reloadRef = useRef<() => void>(() => {});
+    const retry = useCallback(() => reloadRef.current(), []);
+    const onStateRef = useRef(onState);
+    onStateRef.current = onState;
+    useEffect(() => { onStateRef.current?.({ status, retry, activity, covered }); }, [status, retry, activity, covered]);
     const owners = useMemo(() => inboxProjects(projects), [projects]);
-    const ownersKey = owners.map(p => `${p.selectionId}\u0000${p.name}`).join('\u0001');
+    const ownersKey = inboxProjectsKey(projects);
     const ownersRef = useRef(owners);
     ownersRef.current = owners;
     const lastGood = useRef(new Map<string, ProjectSandboxThreads>());
@@ -181,13 +224,22 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false)
                 ]);
                 if (!live) return;
                 const summaries = [...(working?.summaries ?? []), ...recent.summaries] as unknown as ProcessSummaryLike[];
-                setItems(buildInbox(summaries, Date.now(), sandboxes.filter((s): s is ProjectSandboxThreads => s !== null)));
+                const listed = sandboxes.filter((s): s is ProjectSandboxThreads => s !== null);
+                setItems(buildInbox(summaries, Date.now(), listed));
+                setActivity(sandboxActivity(listed));
+                setCovered(inboxProjectsKey(current));
+                setStatus('ready');
             } catch {
-                /* keep the last good list */
+                // Keep the last good list; with none, say the read failed.
+                if (live) {
+                    setStatus(prev => (prev === 'ready' ? prev : 'failed'));
+                    setCovered(inboxProjectsKey(ownersRef.current));
+                }
             } finally {
                 pending = false;
             }
         };
+        reloadRef.current = () => { void load(); };
         void load();
         const client = getSpaCocClient();
         let trailing: number | undefined;
@@ -248,7 +300,13 @@ function resolveItem(item: InboxItem): Promise<unknown> {
     return setChatResolved(item.summary!.id, true);
 }
 
-export function InboxView({ items, projects }: { items: InboxItem[]; projects: ShellProject[] }) {
+export function InboxView({ items, projects, read, unreachable = [] }: {
+    items: InboxItem[];
+    projects: ShellProject[];
+    read?: InboxReadState;
+    /** Servers whose threads could not be read. */
+    unreachable?: readonly string[];
+}) {
     const names = useMemo(() => new Map(projects.filter(p => !p.baseUrl).map(p => [p.workspaceId, p.name])), [projects]);
     // Rows resolved here leave at once; the next refresh drops them for good.
     const [resolved, setResolved] = useState<ReadonlySet<string>>(() => new Set());
@@ -266,10 +324,22 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
             <div className="mx-auto flex max-w-[860px] flex-col gap-3 px-4 py-4 md:px-7 md:py-6">
                 <div>
                     <h1 className="m-0 max-md:sr-only text-[22px] font-bold">Inbox</h1>
-                    <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed today, or are working now, across every project on this computer, wherever its sandboxes run.</p>
+                    <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed in the last day, are working now, or finished with commits not pushed, across every project on this computer, wherever its sandboxes run.</p>
                 </div>
-                {visible.length === 0 && <div className="text-[13px] text-[#616161]">Nothing needs you right now.</div>}
-                {visible.map(item => {
+                {unreachable.map(label => (
+                    <div key={label} role="status" data-testid="projects-inbox-unreachable" className="text-[12px] text-[#8a8a8a]">
+                        Can't reach {label}, so its threads are not shown.
+                    </div>
+                ))}
+                {visible.length === 0 && read?.status === 'failed' && (
+                    <div role="alert" data-testid="projects-inbox-error" className="flex items-center gap-2 text-[13px] text-[#616161]">
+                        <span>Could not load your threads.</span>
+                        <button type="button" onClick={read.retry} className="rounded border border-[#c8c8c8] px-2 py-0.5 text-[12px] hover:bg-[#f0f0f0] dark:border-[#3c3c3c] dark:hover:bg-[#2a2a2a]">Try again</button>
+                    </div>
+                )}
+                {visible.length === 0 && read?.status === 'loading' && <div role="status" className="text-[13px] text-[#616161]">Loading…</div>}
+                {visible.length === 0 && (!read || read.status === 'ready') && <div className="text-[13px] text-[#616161]">Nothing needs you right now.</div>}
+                {visible.map((item, index) => {
                     const { summary, sandbox: thread, state } = item;
                     const workspaceId = summary?.workspaceId ?? '';
                     // A chat in a sandbox here that no local project lists.
@@ -282,7 +352,9 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
                     const ago = timeAgo(item.activityAt);
                     const prs = (item.pullRequests ?? []).map(pr => ({ key: pr.url, ref: { url: pr.url, name: pr.name, state: pr.state } }));
                     return (
-                        <div key={item.key} data-testid="projects-inbox-row"
+                        <Fragment key={item.key}>
+                        {item.notPushed && !visible[index - 1]?.notPushed && <h2 data-testid="projects-inbox-not-pushed" className="m-0 mt-1 text-[13px] font-semibold text-[#616161] dark:text-[#a0a0a0]">Not pushed yet</h2>}
+                        <div data-testid="projects-inbox-row"
                             className="group relative rounded-xl border border-[#e0e0e0] text-[13px] text-[#1e1e1e] hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
                             <a href={href} data-testid="projects-inbox-item"
                                 onClick={loose ? event => {
@@ -292,7 +364,7 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
                                         else setUntraceable(prev => new Set(prev).add(item.key));
                                     });
                                 } : undefined}
-                                className={`flex items-start gap-3 px-3 pt-3 text-inherit no-underline sm:px-4 ${prs.length ? 'pb-1.5' : 'pb-3'}`}>
+                                className={`flex items-start gap-3 px-3 pt-3 text-inherit no-underline sm:px-4 ${prs.length || item.fixLink ? 'pb-1.5' : 'pb-3'}`}>
                                 {/* A fixed badge column from sm up lines the titles up; phones keep the width for the title. */}
                                 <span className="mt-px flex-none sm:w-[80px]"><ThreadStateBadge state={state} /></span>
                                 <span className="flex min-w-0 flex-1 flex-col gap-px">
@@ -311,6 +383,12 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
                                     {lost && <span className="text-[12px] text-[#a1260d] dark:text-[#f48771]" data-testid="projects-inbox-untraceable">This sandbox's project can't be found, so the thread can't be opened. Resolve it to clear it.</span>}
                                 </span>
                             </a>
+                            {item.fixLink && (
+                                <div className="pb-2.5 pl-3 pr-3 sm:pl-4 sm:pr-4">
+                                    <a href={item.fixLink.href} data-testid="projects-inbox-fix-link"
+                                        className="text-[12px] text-[#0066b8] underline hover:text-[#005a9e] dark:text-[#4fc1ff]">{item.fixLink.label}</a>
+                                </div>
+                            )}
                             {prs.length > 0 && (
                                 <div data-testid="projects-inbox-prs" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 pb-2.5 pl-3 pr-3 sm:pl-4 sm:pr-4">
                                     <ThreadPrList prs={prs} />
@@ -322,6 +400,7 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
                                 Resolve
                             </button>
                         </div>
+                        </Fragment>
                     );
                 })}
             </div>

@@ -5,7 +5,7 @@ import type { CocClient } from '../../../src/react/api/coc-client';
 import { openChatStream, CHAT_STREAM_RETRY_MS } from '../../../src/react/api/chatStream';
 
 /** A Connect JSON server-stream body: one enveloped frame per message, then the end-of-stream frame. */
-function streamResponse(messages: unknown[], end: unknown = {}): Response {
+function streamResponse(messages: unknown[], end: unknown = {}, hold?: Promise<void>): Response {
     const frames: Uint8Array[] = [];
     const frame = (flags: number, body: unknown) => {
         const json = new TextEncoder().encode(JSON.stringify(body));
@@ -17,6 +17,16 @@ function streamResponse(messages: unknown[], end: unknown = {}): Response {
     };
     for (const m of messages) {frame(0, m);}
     frame(2, end);
+    if (hold) {
+        return new Response(new ReadableStream<Uint8Array>({
+            async start(controller) {
+                for (const f of frames.slice(0, -1)) controller.enqueue(f);
+                await hold;
+                controller.enqueue(frames[frames.length - 1]);
+                controller.close();
+            },
+        }), { headers: { 'content-type': 'application/connect+json' } });
+    }
     const all = new Uint8Array(frames.reduce((n, f) => n + f.length, 0));
     let at = 0;
     for (const f of frames) { all.set(f, at); at += f.length; }
@@ -97,4 +107,70 @@ describe('openChatStream over EventService.Watch', () => {
         stream.close();
         expect(String(error)).toContain('chat p4 not found');
     });
+    it.each(['ended', 'error', 'eof'])('aborts the old request before retry after %s', async kind => {
+        vi.useFakeTimers();
+        const signals: AbortSignal[] = [];
+        const fetchMock = vi.fn().mockImplementation((_url, init) => {
+            signals.push(init.signal);
+            return Promise.resolve(streamResponse(kind === 'ended'
+                ? [{ subscriptionId: 'chat', ended: { code: 'not_found' } }] : [],
+                kind === 'error' ? { error: { code: 'unavailable' } } : {}));
+        });
+        const stream = openChatStream(clientAt('', fetchMock), 'missing');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(signals[0].aborted).toBe(true);
+        await vi.advanceTimersByTimeAsync(CHAT_STREAM_RETRY_MS);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        stream.close();
+        expect(signals.every(signal => signal.aborted)).toBe(true);
+        await vi.advanceTimersByTimeAsync(CHAT_STREAM_RETRY_MS * 2);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('lets an error consumer give up without leaving a request or retry', async () => {
+        vi.useFakeTimers();
+        let signal!: AbortSignal;
+        const fetchMock = vi.fn().mockImplementation((_url, init) => {
+            signal = init.signal;
+            return Promise.resolve(streamResponse([{ subscriptionId: 'chat', ended: { code: 'not_found' } }]));
+        });
+        const stream = openChatStream(clientAt('', fetchMock), 'missing');
+        stream.onerror = () => { expect(signal.aborted).toBe(true); stream.close(); };
+        await vi.advanceTimersByTimeAsync(CHAT_STREAM_RETRY_MS * 3);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('aborts a terminal subscription even while the HTTP response remains open', async () => {
+        vi.useFakeTimers();
+        const signals: AbortSignal[] = [];
+        const fetchMock = vi.fn().mockImplementation((_url, init) => {
+            signals.push(init.signal);
+            const hold = new Promise<void>(resolve => init.signal.addEventListener('abort', () => resolve(), { once: true }));
+            return Promise.resolve(streamResponse([{ subscriptionId: 'chat', ended: { code: 'not_found' } }], {}, hold));
+        });
+        const stream = openChatStream(clientAt('', fetchMock), 'not-created-yet');
+        try {
+            await vi.advanceTimersByTimeAsync(0);
+            expect(signals[0].aborted).toBe(true);
+            await vi.advanceTimersByTimeAsync(CHAT_STREAM_RETRY_MS);
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            expect(signals.every(signal => signal.aborted)).toBe(true);
+        } finally { stream.close(); }
+    });
+
+    it('does not reconnect when disposed before a late fetch failure', async () => {
+        vi.useFakeTimers();
+        let reject!: (error: Error) => void;
+        const fetchMock = vi.fn(() => new Promise<Response>((_resolve, fail) => { reject = fail; }));
+        const stream = openChatStream(clientAt('', fetchMock), 'p1');
+        const errors = vi.fn();
+        stream.onerror = errors;
+        await vi.advanceTimersByTimeAsync(0);
+        stream.close();
+        reject(new Error('late disconnect'));
+        await vi.advanceTimersByTimeAsync(CHAT_STREAM_RETRY_MS * 2);
+        expect(errors).not.toHaveBeenCalled();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
 });

@@ -12,6 +12,7 @@
  * in `rust/napi/src/task_group_store.rs`.
  */
 
+import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import {
@@ -69,7 +70,7 @@ export class NativeTaskGroupStore {
 
     public constructor(database: NativeDatabase) {
         const databaseHandle = nativeDatabaseHandle(database);
-        this.handle = new (loadNativeTaskGroupStore().NativeTaskGroupStoreHandle)(databaseHandle);
+        this.handle = observed(new (loadNativeTaskGroupStore().NativeTaskGroupStoreHandle)(databaseHandle), 'taskGroup');
     }
 
     /**

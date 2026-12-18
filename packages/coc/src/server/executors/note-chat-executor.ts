@@ -44,7 +44,7 @@ export class NoteChatExecutor extends ChatBaseExecutor {
     /**
      * Override execute to inject the note model preference when the task has no explicit model.
      */
-    async execute(task: QueuedTask, prompt: string): Promise<ChatModeExecutionResult> {
+    async execute(task: QueuedTask, prompt: string, preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo): Promise<ChatModeExecutionResult> {
         const payload = task.payload as unknown as ChatPayload;
         const wsId = payload.workspaceId;
 
@@ -61,7 +61,7 @@ export class NoteChatExecutor extends ChatBaseExecutor {
             task = { ...task, config: { ...task.config, model: noteModel } };
         }
 
-        return super.execute(task, prompt);
+        return super.execute(task, prompt, preparedSandbox);
     }
 
     protected async buildModeOptions(

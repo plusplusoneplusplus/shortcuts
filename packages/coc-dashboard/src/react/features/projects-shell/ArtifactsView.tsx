@@ -6,7 +6,9 @@
  * Picking one shows it beside the list, read from its own server, with a link
  * to the chat that made it. The open artifact lives in the URL
  * (`#artifacts/<selectionId>/<artifactId>`), so Back closes it and it can be
- * linked or reloaded. A server that is offline or does not answer never
+ * linked or reloaded. A project's sandbox threads' artifacts list under the
+ * project, with the thread's title (see threadArtifacts.ts). Pictures one
+ * thread saved share one card ("N images"); the viewer steps through them. A server that is offline or does not answer never
  * blanks the page: the rest shows, with one quiet line naming that server.
  */
 
@@ -16,31 +18,49 @@ import { FileSchema, type File } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor } from '../../api/cocClient';
 import { cn } from '../../ui';
 import { CanvasPanel } from '../canvas/CanvasPanel';
-import { artifactIdOf, artifactKindLabel, artifactKindOf, artifactUpdatedAt, sortArtifacts } from './ArtifactStrip';
+import { artifactIdOf, artifactKindLabel, artifactKindOf, artifactUpdatedAt, sortArtifacts, thumbnailArtifactOf } from './ArtifactStrip';
+import { ArtifactThumbnail } from './ArtifactThumbnail';
+import { artifactIcon } from './ThreadList';
 import { timeAgo } from './ProjectView';
 import { ARTIFACTS_HASH, GLOBAL_WORKSPACE_ID, artifactHash, chatHash, type ArtifactRef, type ShellProject } from './projectsModel';
 import { listArtifactFiles } from '../canvas/canvasRecords';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
+import { remoteServerOfflineByLabel } from '../remote-shell/remoteConnectionStatus';
+import { listSandboxThreads } from '../../repos/repoGroupService';
+import { offlineSandboxHosts, sandboxThreadArtifacts, unreadableSandboxHosts } from './threadArtifacts';
 
 /**
  * A workspace whose artifacts and schedules the pages list: Global, a local
  * project or repo, or a project or repo on a connected server (`baseUrl` and
  * `serverLabel` set; `selectionId` is then `remote:<server>:<id>`).
  */
-export interface ArtifactSource { workspaceId: string; selectionId: string; name: string; baseUrl?: string; serverLabel?: string }
+export interface ArtifactSource {
+    workspaceId: string; selectionId: string; name: string; baseUrl?: string; serverLabel?: string;
+    /** A project (not a repo): its sandbox threads' artifacts list too. */
+    project?: ShellProject;
+}
 
 /** Projects and repos as page sources: local ones, and remote ones whose server answers. */
 export function projectSources(projects: readonly ShellProject[]): ArtifactSource[] {
     return projects.filter(p => !p.serverLabel || (p.baseUrl && !p.offline)).map(p => ({
         workspaceId: p.workspaceId, selectionId: p.selectionId, name: p.name,
         ...(p.serverLabel ? { baseUrl: p.baseUrl, serverLabel: p.serverLabel } : {}),
+        ...(p.kind === 'group' ? { project: p } : {}),
     }));
 }
 
-/** Connected servers known to be unreadable before any read: offline ones, and ones whose project list failed. */
-export function unreachableServers(projects: readonly ShellProject[], failedSections: readonly string[] = []): string[] {
+/** Connected servers known to be offline before any read, plus the labels of sections whose server did not answer. */
+export function unreachableServers(projects: readonly ShellProject[], offlineSections: readonly string[] = []): string[] {
     const labels = projects.filter(p => p.serverLabel && (p.offline || !p.baseUrl)).map(p => p.serverLabel!);
-    return [...new Set([...labels, ...failedSections])].sort((a, b) => a.localeCompare(b));
+    return [...new Set([...labels, ...offlineSections])].sort((a, b) => a.localeCompare(b));
+}
+
+const byName = (a: string, b: string) => a.localeCompare(b);
+
+/** Split the names a page shows into offline servers and online ones that could not be read. */
+export function splitServerNames(offline: readonly string[], failed: readonly string[]): { offline: string[]; failed: string[] } {
+    const down = new Set([...offline, ...failed.filter(name => remoteServerOfflineByLabel(name).offline)]);
+    return { offline: [...down].sort(byName), failed: [...new Set(failed)].filter(name => !down.has(name)).sort(byName) };
 }
 
 /** How long a connected server may take to answer before the page names it unreadable. */
@@ -48,38 +68,54 @@ export const REMOTE_READ_TIMEOUT_MS = 15_000;
 
 export interface SourceReads<T> {
     items: T[];
-    /** Connected servers whose read failed or timed out. */
+    /** Online connected servers whose read failed or timed out. */
     failedServers: string[];
+    /** Connected servers known to be offline; they were not read. */
+    offlineServers: string[];
     /** Sources still being read. */
     pending: number;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number | undefined): Promise<T> {
-    if (!ms) return promise;
+function withTimeout<T>(promise: Promise<T>, ms: number | undefined, timed: boolean): Promise<T> {
+    if (!ms || !timed) return promise;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timed out')), ms); });
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 /**
- * Read every source at once, each on its own. A source that fails is
+ * Read every source at once, each on its own. A source on a server the
+ * registry reports offline is not read; its server is named in
+ * `offlineServers`. A source that fails is
  * skipped; a connected server that fails or takes longer than `timeoutMs` is
  * named in `failedServers`, and never holds back the rest. `onProgress`
  * reports the results so far each time a source settles.
  */
 export async function readEverySource<T>(
     sources: readonly ArtifactSource[],
-    read: (source: ArtifactSource) => Promise<T[]>,
+    read: (source: ArtifactSource, fail: (server: string, offline?: boolean) => void) => Promise<T[]>,
     onProgress?: (reads: SourceReads<T>) => void,
     timeoutMs = REMOTE_READ_TIMEOUT_MS,
+    timed: (source: ArtifactSource) => boolean = source => !!source.baseUrl,
 ): Promise<SourceReads<T>> {
     const items: T[] = [];
     const failed = new Set<string>();
+    const offline = new Set<string>();
     let pending = sources.length;
-    const snapshot = (): SourceReads<T> => ({ items: [...items], failedServers: [...failed].sort((a, b) => a.localeCompare(b)), pending });
+    const snapshot = (): SourceReads<T> => ({ items: [...items], ...serverNames(), pending });
+    const serverNames = () => {
+        const names = splitServerNames([...offline], [...failed]);
+        return { failedServers: names.failed, offlineServers: names.offline };
+    };
     await Promise.all(sources.map(async source => {
+        if (source.serverLabel && remoteServerOfflineByLabel(source.serverLabel).offline) {
+            offline.add(source.serverLabel);
+            pending--;
+            onProgress?.(snapshot());
+            return;
+        }
         try {
-            items.push(...await withTimeout(Promise.resolve().then(() => read(source)), source.baseUrl ? timeoutMs : undefined));
+            items.push(...await withTimeout(Promise.resolve().then(() => read(source, (server, isOffline) => (isOffline ? offline : failed).add(server))), timeoutMs, timed(source)));
         } catch {
             if (source.serverLabel) failed.add(source.serverLabel);
         }
@@ -89,13 +125,34 @@ export async function readEverySource<T>(
     return snapshot();
 }
 
-/** One quiet line naming the connected servers that could not be read. */
-export function UnreadableServers({ servers }: { servers: readonly string[] }) {
-    if (servers.length === 0) return null;
+/**
+ * Quiet status lines for connected servers the page did not show: offline ones
+ * (with a link to the Servers page and the last check as a tooltip), and online
+ * ones whose read failed or timed out.
+ */
+export function UnreadableServers({ servers, offline = [] }: { servers: readonly string[]; offline?: readonly string[] }) {
+    if (servers.length === 0 && offline.length === 0) return null;
+    const checked = (label: string) => {
+        const at = remoteServerOfflineByLabel(label).lastChecked;
+        return at ? `Last checked ${new Date(at).toLocaleString()}` : undefined;
+    };
     return (
-        <div role="status" data-testid="projects-unreadable-servers" className="text-[12px] text-[#8a8a8a]">
-            Could not read {servers.join(', ')}. Showing the rest.
-        </div>
+        <>
+            {offline.length > 0 && (
+                <div role="status" data-testid="projects-offline-servers" className="text-[12px] text-[#8a8a8a]">
+                    {offline.map((label, i) => (
+                        <span key={label} title={checked(label)}>{i > 0 && ', '}{label}</span>
+                    ))}
+                    {offline.length === 1 ? ' is' : ' are'} offline. Showing the rest.{' '}
+                    <a href="#servers" data-testid="projects-offline-servers-link" className="underline hover:text-[#616161]">Servers</a>
+                </div>
+            )}
+            {servers.length > 0 && (
+                <div role="status" data-testid="projects-unreadable-servers" className="text-[12px] text-[#8a8a8a]">
+                    Could not read {servers.join(', ')}. Showing the rest.
+                </div>
+            )}
+        </>
     );
 }
 
@@ -105,7 +162,27 @@ export function ServerName({ source, testId }: { source: ArtifactSource; testId:
     return <span data-testid={testId} className="flex-none truncate rounded bg-[#f0f0f0] px-1 text-[11px] text-[#8a8a8a] dark:bg-[#2a2a2a]">{source.serverLabel}</span>;
 }
 
-export interface ListedArtifact { artifact: File; source: ArtifactSource }
+export interface ListedArtifact {
+    artifact: File; source: ArtifactSource;
+    /** Set for a sandbox thread's artifact: the thread's title and link. */
+    thread?: { title: string; hash: string };
+}
+
+/** Marks the read of a project's sandbox threads, kept apart from its own artifacts so neither holds the other back. */
+type ThreadsRead = ArtifactSource & { threads: true };
+
+/** A project's sandbox threads' artifacts: one thread listing from the project's server. Offline hosts are named. */
+async function readThreadArtifacts(source: ArtifactSource, fail: (server: string, offline?: boolean) => void): Promise<ListedArtifact[]> {
+    const project = source.project!;
+    const links = await listSandboxThreads(project.workspaceId, project.baseUrl);
+    const down = new Set(offlineSandboxHosts(links));
+    unreadableSandboxHosts(links).forEach(host => fail(host, down.has(host)));
+    return sandboxThreadArtifacts(project, links).map(({ file, source: where, thread, serverLabel }) => ({
+        artifact: file, thread,
+        source: { workspaceId: where.workspaceId, selectionId: where.selectionId ?? where.workspaceId, name: source.name, ...(where.baseUrl ? { baseUrl: where.baseUrl } : {}),
+            ...(serverLabel ?? source.serverLabel ? { serverLabel: serverLabel ?? source.serverLabel } : {}) },
+    }));
+}
 
 function readArtifacts(source: ArtifactSource): Promise<File[]> {
     return listArtifactFiles(getCocClientFor(source.baseUrl), source.workspaceId);
@@ -122,10 +199,14 @@ export async function loadAllArtifacts(
     list: (source: ArtifactSource) => Promise<File[]> = readArtifacts,
     onProgress?: (reads: SourceReads<ListedArtifact>) => void,
     timeoutMs?: number,
+    listThreads: (source: ArtifactSource, fail: (server: string, offline?: boolean) => void) => Promise<ListedArtifact[]> = readThreadArtifacts,
 ): Promise<SourceReads<ListedArtifact>> {
-    const read = (source: ArtifactSource) => list(source).then(items => items.map(artifact => ({ artifact, source })));
+    const read = (source: ArtifactSource, fail: (server: string, offline?: boolean) => void) => 'threads' in source
+        ? listThreads(source, fail)
+        : list(source).then(items => items.map(artifact => ({ artifact, source })));
+    const jobs: ArtifactSource[] = [...sources, ...sources.filter(s => s.project).map((s): ThreadsRead => ({ ...s, threads: true }))];
     const sorted = (reads: SourceReads<ListedArtifact>) => ({ ...reads, items: sortListed(reads.items) });
-    return sorted(await readEverySource(sources, read, onProgress && (reads => onProgress(sorted(reads))), timeoutMs));
+    return sorted(await readEverySource(jobs, read, onProgress && (reads => onProgress(sorted(reads))), timeoutMs, s => !!s.baseUrl || 'threads' in s));
 }
 
 export type ArtifactType = 'all' | 'documents' | 'images' | 'drawings' | 'code';
@@ -150,10 +231,33 @@ export function artifactType(artifact: Pick<File, 'document'>): Exclude<Artifact
 
 export function filterArtifacts(items: readonly ListedArtifact[], query: string, type: ArtifactType = 'all'): ListedArtifact[] {
     const q = query.trim().toLowerCase();
-    return items.filter(({ artifact, source }) =>
+    return items.filter(({ artifact, source, thread }) =>
         (type === 'all' || artifactType(artifact) === type)
-        && (!q || artifact.name.toLowerCase().includes(q) || source.name.toLowerCase().includes(q)
+        && (!q || artifact.name.toLowerCase().includes(q) || (thread?.title ?? '').toLowerCase().includes(q) || source.name.toLowerCase().includes(q)
             || (source.serverLabel ?? '').toLowerCase().includes(q) || artifactKindLabel(artifact).toLowerCase().includes(q)));
+}
+
+/** One card: an artifact, or `group` (newest first) when one thread saved several pictures. */
+export interface ArtifactCardEntry { entry: ListedArtifact; group?: ListedArtifact[] }
+
+const sameArtifact = (a: ListedArtifact, b: ListedArtifact) => artifactIdOf(a.artifact) === artifactIdOf(b.artifact) && a.source.selectionId === b.source.selectionId;
+
+/** Cards for newest-first artifacts: pictures saved by one thread share a card at its newest picture's place; a lone picture keeps its own. */
+export function groupArtifactCards(items: readonly ListedArtifact[]): ArtifactCardEntry[] {
+    const keyOf = ({ artifact, source }: ListedArtifact) => artifact.document?.chatId && artifactType(artifact) === 'images'
+        ? `${source.selectionId}|${source.workspaceId}|${artifact.document.chatId}` : '';
+    const groups = new Map<string, ListedArtifact[]>();
+    for (const item of items) {
+        const key = keyOf(item);
+        if (key) groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
+    const cards: ArtifactCardEntry[] = [];
+    for (const item of items) {
+        const group = groups.get(keyOf(item));
+        if (!group || group.length < 2) cards.push({ entry: item });
+        else if (group[0] === item) cards.push({ entry: item, group });
+    }
+    return cards;
 }
 
 /** The source an artifact link names, before (or without) the list: a listed source, or one rebuilt from the link. */
@@ -164,10 +268,12 @@ function sourceFor(selectionId: string, sources: readonly ArtifactSource[]): Art
     return remote ? { workspaceId: remote.workspaceId, selectionId, name: '' } : { workspaceId: selectionId, selectionId, name: '' };
 }
 
-export function ArtifactsView({ sources, unreachable = [], open = null }: {
+export function ArtifactsView({ sources, unreachable = [], unreadable = [], open = null }: {
     sources: ArtifactSource[];
-    /** Connected servers known to be unreadable before any read (offline, or their project list failed). */
+    /** Connected servers known to be offline before any read. */
     unreachable?: readonly string[];
+    /** Online connected servers whose project list failed to load. */
+    unreadable?: readonly string[];
     open?: ArtifactRef | null;
 }) {
     const [reads, setReads] = useState<SourceReads<ListedArtifact> | null>(null);
@@ -191,8 +297,10 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
 
     const items = reads?.items ?? null;
     const loading = !reads || (reads.pending > 0 && reads.items.length === 0);
-    const failed = useMemo(() => [...new Set([...unreachable, ...(reads?.failedServers ?? [])])].sort((a, b) => a.localeCompare(b)), [unreachable, reads?.failedServers]);
+    const names = useMemo(() => splitServerNames([...unreachable, ...(reads?.offlineServers ?? [])], [...unreadable, ...(reads?.failedServers ?? [])]),
+        [unreachable, unreadable, reads?.offlineServers, reads?.failedServers]);
     const shown = useMemo(() => filterArtifacts(items ?? [], query, type), [items, query, type]);
+    const cards = useMemo(() => groupArtifactCards(shown), [shown]);
     // The open artifact comes from the URL. Before the list loads (a reload or
     // a shared link) it still opens, named by its source alone.
     const selected = useMemo<ListedArtifact | null>(() => {
@@ -204,6 +312,8 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
     const select = (entry: ListedArtifact | null) => {
         location.hash = entry ? artifactHash(entry.source.selectionId, artifactIdOf(entry.artifact)) : ARTIFACTS_HASH;
     };
+    const siblings = selected ? cards.find(c => c.group?.some(g => sameArtifact(g, selected)))?.group : undefined;
+    const siblingIndex = siblings && selected ? siblings.findIndex(g => sameArtifact(g, selected)) : -1;
     const selectedRemote = !!selected && (!!selected.source.baseUrl || !!parseRemoteCloneKey(selected.source.selectionId));
 
     return (
@@ -227,7 +337,7 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
                             </button>
                         ))}
                     </div>
-                    <UnreadableServers servers={failed} />
+                    <UnreadableServers servers={names.failed} offline={names.offline} />
                     {loading && <div className="text-[13px] text-[#616161]">Loading…</div>}
                     {!loading && shown.length === 0 && (
                         <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]">
@@ -235,19 +345,22 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
                         </div>
                     )}
                     <div className={cn('grid gap-3', selected ? 'grid-cols-1' : '[grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]')}>
-                        {shown.map(entry => {
+                        {cards.map(({ entry, group }) => {
                             const { artifact, source } = entry;
-                            const active = !!selected && artifactIdOf(selected.artifact) === artifactIdOf(artifact) && selected.source.selectionId === source.selectionId;
+                            const active = !!selected && (group ? group.some(g => sameArtifact(g, selected)) : sameArtifact(entry, selected));
                             return (
                                 <button key={`${source.selectionId}/${artifactIdOf(artifact)}`} type="button" onClick={() => select(entry)} data-testid="projects-artifacts-card"
                                     className={cn('flex min-h-[88px] min-w-0 flex-col gap-1 rounded-xl border p-3 text-left hover:border-[#a0a0a0] dark:text-[#e0e0e0]',
                                         active ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-[#e0e0e0] dark:border-[#3c3c3c]')}>
-                                    <span className="line-clamp-2 text-[14px] font-semibold">{artifact.name || 'Untitled'}</span>
+                                    <ArtifactThumbnail artifact={thumbnailArtifactOf(artifact, { workspaceId: source.workspaceId, ...(source.baseUrl ? { baseUrl: source.baseUrl } : {}) })}
+                                        width="fill" height={96} fallback={artifactIcon(artifactKindOf(artifact))} />
+                                    <span className="line-clamp-2 text-[14px] font-semibold">{(group && entry.thread?.title) || artifact.name || 'Untitled'}</span>
                                     <span className="mt-auto flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                                        <span className="truncate">{artifactKindLabel(artifact)} · {source.name}</span>
+                                        <span className="truncate">{group ? `${group.length} images` : artifactKindLabel(artifact)} · {source.name}</span>
                                         <ServerName source={source} testId="projects-artifacts-server" />
                                         <span className="ml-auto flex-none">{timeAgo(artifactUpdatedAt(artifact))}</span>
                                     </span>
+                                    {entry.thread && <span data-testid="projects-artifacts-thread" className="truncate text-[12px] text-[#8a8a8a]">{entry.thread.title}</span>}
                                 </button>
                             );
                         })}
@@ -262,8 +375,17 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
                         <span className="min-w-0 truncate text-[#616161] dark:text-[#a0a0a0]">{selected.source.name}</span>
                         <ServerName source={selected.source} testId="projects-artifacts-viewer-server" />
                         <span className="flex-1" />
+                        {siblings && siblingIndex >= 0 && (
+                            <span className="flex flex-none items-center gap-1 text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-artifacts-siblings">
+                                <button type="button" disabled={siblingIndex === 0} onClick={() => select(siblings[siblingIndex - 1])} aria-label="Previous image" data-testid="projects-artifacts-prev"
+                                    className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-[#2a2d2e]">‹</button>
+                                <span>{siblingIndex + 1} / {siblings.length}</span>
+                                <button type="button" disabled={siblingIndex === siblings.length - 1} onClick={() => select(siblings[siblingIndex + 1])} aria-label="Next image" data-testid="projects-artifacts-next"
+                                    className="rounded-md px-1.5 text-[16px] leading-none hover:bg-[#ececec] disabled:opacity-40 dark:hover:bg-[#2a2d2e]">›</button>
+                            </span>
+                        )}
                         {selected.artifact.document?.chatId && (
-                            <a href={chatHash(selected.source.selectionId, selected.artifact.document.chatId)} data-testid="projects-artifacts-open-chat"
+                            <a href={selected.thread?.hash ?? chatHash(selected.source.selectionId, selected.artifact.document.chatId)} data-testid="projects-artifacts-open-chat"
                                 className="flex-none text-[12px] text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]">Open chat</a>
                         )}
                     </div>

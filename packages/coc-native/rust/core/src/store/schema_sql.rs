@@ -385,6 +385,8 @@ pub(super) const PROCESSES_ACTIVITY_INDEXES: &str = r#"
                 ON processes(workspace_id, last_event_at DESC);
             CREATE INDEX IF NOT EXISTS idx_processes_activity
                 ON processes(last_event_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_processes_ws_unarchived_activity
+                ON processes(workspace_id, last_event_at DESC) WHERE archived = 0;
         "#;
 
 /// Chat list heads (`listProcessHeads`): every column the list sorts, counts

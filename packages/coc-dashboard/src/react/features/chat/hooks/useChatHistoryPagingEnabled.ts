@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { dashboardRemoteBaseUrl } from '@plusplusoneplusplus/coc-shared/coc';
 import { normalizeApiBasePath } from '../../../api/coc-client';
 import * as config from '../../../utils/config';
 import { fetchRuntimeConfig } from '../../../api/runtimeConfig';
@@ -34,7 +35,8 @@ export function useChatHistoryPagingEnabled(baseUrl?: string, available = true, 
         if (!baseUrl || !available) return;
         const controller = new AbortController();
         const apiBase = normalizeApiBasePath(window.__DASHBOARD_CONFIG__?.apiBasePath);
-        void fetchRuntimeConfig({ apiBase: `${baseUrl.replace(/\/+$/, '')}${apiBase}` }, { signal: controller.signal })
+        const transportBase = dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin);
+        void fetchRuntimeConfig({ apiBase: `${transportBase}${apiBase}` }, { signal: controller.signal })
             .then(data => {
                 const enabled = data?.features?.chatHistoryPagingEnabled === true;
                 if (enabled) confirmedPagingOwners.add(baseUrl); else confirmedPagingOwners.delete(baseUrl);

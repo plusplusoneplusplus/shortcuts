@@ -7,6 +7,16 @@ import { tagRemoteWorkspaces } from '../../../src/react/repos/remoteWorkspaceAgg
 import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';
 import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared/coc';
 import { openUnifiedPanelTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
+import { useWorkspaceOwner } from '../../../src/react/repos/workspaceOwnerContext';
+import { useChatPrefs } from '../../../src/react/contexts/ChatPreferencesContext';
+
+vi.mock('../../../src/react/features/chat/ChatDetail', () => ({
+    ChatDetail: (props: Record<string, unknown>) => {
+        const owner = useWorkspaceOwner(String(props.workspaceId));
+        useChatPrefs();
+        return <div data-testid="referenced-transcript">{JSON.stringify({ ...props, owner })}</div>;
+    },
+}));
 
 vi.mock('../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen', () => ({
     openUnifiedPanelTab: vi.fn(),
@@ -14,6 +24,7 @@ vi.mock('../../../src/react/features/repo-detail/unified-right-panel/unifiedPane
 
 const artifactPath = '/workspace/outputs/result.md';
 const hash = buildDashboardArtifactReference('destination', 'same', 'chat', artifactPath);
+const local = { id: 'same', name: 'Local collision' } as WorkspaceInfo;
 const remote = () => tagRemoteWorkspaces({ id: 'new-alias', label: 'Owner', kind: 'ssh', serverIdentity: 'destination' },
     'http://localhost:7000', [{ id: 'same', name: 'Remote repo' } as WorkspaceInfo]);
 const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
@@ -29,7 +40,7 @@ function serve(preview = async () => ({ type: 'file', path: artifactPath, resolv
 }
 beforeEach(() => {
     window.history.replaceState(null, '', hash);
-    publishDashboardTopology('viewer', [{ id: 'same', name: 'Local collision' } as WorkspaceInfo, ...remote()], 'viewer-owner');
+    publishDashboardTopology('viewer', [local, ...remote()], 'viewer-owner');
     vi.mocked(openUnifiedPanelTab).mockClear();
 });
 afterEach(() => {
@@ -86,9 +97,76 @@ describe('qualified artifact reference navigation', () => {
 });
 
 describe('chat reference to a workspace its server no longer lists', () => {
+    it.each(['local', 'remote'] as const)('cold-opens a retained %s sandbox transcript through the public hash', async kind => {
+        const workspaceId = 'sandbox-released';
+        const processId = 'queue_saved';
+        const href = `#chat-references/destination/${workspaceId}/${processId}`;
+        window.history.replaceState(null, '', href);
+        // Sandbox workspaces are virtual and deliberately absent from navigation,
+        // even before release; unrelated selected workspaces must not own this read.
+        publishDashboardTopology('same', [local, ...remote()], kind === 'local' ? 'destination' : 'viewer-owner');
+        const fetcher = serve();
+        fetcher.mockImplementation(async (input: RequestInfo | URL) => {
+            const url = new URL(String(input), 'http://localhost:4000');
+            return json(url.pathname.endsWith('/GetServer') ? { server: { identity: 'destination' } }
+                : { process: { id: processId, type: 'chat', metadata: { workspaceId } } });
+        });
+        render(<DashboardChatReferenceRoute hash={href} />);
+        const transcript = JSON.parse((await screen.findByTestId('referenced-transcript')).textContent!);
+        expect(transcript).toMatchObject({
+            taskId: processId, workspaceId, readOnly: true, standalone: true, workspaceClosed: true,
+            owner: { workspaceId, selectionId: kind === 'local' ? workspaceId : buildRemoteCloneKey('new-alias', workspaceId) },
+        });
+        expect(transcript.owner.baseUrl).toBe(kind === 'local' ? undefined : 'http://localhost:7000');
+        expect(location.hash).toBe(href);
+        expect(fetcher.mock.calls).toHaveLength(3);
+        expect(fetcher.mock.calls.every(([url]) => kind === 'local'
+            ? !String(url).includes(':7000') : String(url).includes(':7000'))).toBe(true);
+    });
+
+    it('revokes an open sandbox viewer when its endpoint changes and rejects the replacement identity', async () => {
+        const href = '#chat-references/destination/sandbox-released/queue_saved';
+        window.history.replaceState(null, '', href);
+        const fetcher = serve();
+        fetcher.mockImplementation(async (input: RequestInfo | URL) => {
+            const url = new URL(String(input), 'http://localhost:4000');
+            return json(url.pathname.endsWith('/GetServer')
+                ? { server: { identity: url.port === '8000' ? 'replacement' : 'destination' } }
+                : { process: { id: 'queue_saved', type: 'chat', metadata: { workspaceId: 'sandbox-released' } } });
+        });
+        render(<DashboardChatReferenceRoute hash={href} />);
+        await screen.findByTestId('referenced-transcript');
+        act(() => publishDashboardTopology('viewer', tagRemoteWorkspaces({
+            id: 'new-alias', label: 'Owner', kind: 'ssh', serverIdentity: 'destination',
+        }, 'http://localhost:8000', [{ id: 'same', name: 'Repo' } as WorkspaceInfo]), 'viewer-owner'));
+        expect(screen.queryByTestId('referenced-transcript')).toBeNull();
+        await screen.findByRole('button', { name: 'Retry' });
+        expect(fetcher.mock.calls.filter(([url]) => String(url).includes(':8000'))).toHaveLength(1);
+        expect(location.hash).toBe(href);
+    });
+
+    it.each(['missing', 'denied', 'wrong-workspace', 'replaced'] as const)('does not open a sandbox transcript for %s data', async failure => {
+        const href = '#chat-references/destination/sandbox-released/queue_saved';
+        window.history.replaceState(null, '', href);
+        let identities = 0;
+        const fetcher = serve();
+        fetcher.mockImplementation(async (input: RequestInfo | URL) => {
+            if (String(input).endsWith('/GetServer')) {
+                return json({ server: { identity: ++identities === 2 && failure === 'replaced' ? 'other' : 'destination' } });
+            }
+            if (failure === 'missing' || failure === 'denied') return new Response('', { status: failure === 'missing' ? 404 : 403 });
+            return json({ process: { id: 'queue_saved', type: 'chat',
+                metadata: { workspaceId: failure === 'wrong-workspace' ? 'another' : 'sandbox-released' } } });
+        });
+        render(<DashboardChatReferenceRoute hash={href} />);
+        await screen.findByRole('button', { name: 'Retry' });
+        expect(screen.queryByTestId('referenced-transcript')).toBeNull();
+        expect(location.hash).toBe(href);
+    });
+
     it('says the workspace is gone right away instead of waiting for it, while its server is connected', async () => {
         const fetcher = serve();
-        const gone = '#chat-references/destination/sandbox-closed/queue_1';
+        const gone = '#chat-references/destination/deleted-repo/queue_1';
         window.history.replaceState(null, '', gone);
         render(<DashboardChatReferenceRoute hash={gone} />);
         expect((await screen.findByTestId('chat-reference-gone')).textContent).toContain('no longer on Owner');

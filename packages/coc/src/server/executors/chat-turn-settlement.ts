@@ -10,7 +10,7 @@
  * pure/narrow functions here so completion semantics have one home.
  */
 
-import type { AIProcess, ConversationTurn, ProcessStore } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, type AIProcess, type ConversationTurn, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
@@ -113,7 +113,7 @@ export async function emitTurnTokenUsage(input: EmitTurnTokenUsageInput): Promis
     const { store, processId, tokenUsage, turnIndex, allTurns, workspaceId, logLabel } = input;
     if (!tokenUsage) return;
     try {
-        const currentProc = await store.getProcess(processId, workspaceId);
+        const currentProc = await getProcessInfo(store, processId, workspaceId);
         const cumulativeTokenUsage = currentProc?.cumulativeTokenUsage;
         store.emitProcessEvent(processId, {
             type: 'token-usage',

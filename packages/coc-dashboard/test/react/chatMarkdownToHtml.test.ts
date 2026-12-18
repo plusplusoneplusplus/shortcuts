@@ -726,9 +726,9 @@ describe('parseCanvasEmbedLink', () => {
 // =====================================================================
 
 describe('chatMarkdownToHtml — canvas embeds', () => {
-    it('converts a markdown link with canvas:// to a placeholder div stamped with the workspace', () => {
+    it('converts an unlabeled canvas:// link to a placeholder div stamped with the workspace', () => {
         const html = chatMarkdownToHtml(
-            'Here is the diagram: [Architecture](canvas://arch-1)',
+            'Here is the diagram: [](canvas://arch-1)',
             'ws-1',
             { excalidrawEmbedEnabled: true },
         );
@@ -740,8 +740,16 @@ describe('chatMarkdownToHtml — canvas embeds', () => {
     it('embeds artifact:// markers, bare and as links, like canvas:// ones', () => {
         const bare = chatMarkdownToHtml('Drawn: artifact://flow-3', 'ws-9', { excalidrawEmbedEnabled: true });
         expect(bare).toContain('data-canvas-id="flow-3"');
-        const link = chatMarkdownToHtml('[Flow](artifact://flow-4)', 'ws-9', { excalidrawEmbedEnabled: true });
+        const link = chatMarkdownToHtml('[](artifact://flow-4)', 'ws-9', { excalidrawEmbedEnabled: true });
         expect(link).toContain('data-canvas-id="flow-4"');
+    });
+
+    it('keeps a labeled artifact link inline in its sentence', () => {
+        const html = chatMarkdownToHtml('Updated [report](artifact://abc).', 'ws-1', { canvasEmbedEnabled: true });
+        expect(html).not.toContain('md-canvas-embed');
+        expect(html.match(/<p>/g)).toHaveLength(1);
+        expect(html).toMatch(/<a href="artifact:\/\/abc"[^>]*>report<\/a>\./);
+        expect(chatMarkdownToHtml('artifact://abc', 'ws-1', { canvasEmbedEnabled: true })).toContain('md-canvas-embed');
     });
 
     it('converts a bare canvas:// marker in text to a placeholder div', () => {
@@ -776,7 +784,7 @@ describe('chatMarkdownToHtml — canvas embeds', () => {
 
     it('handles multiple canvas markers in the same message', () => {
         const html = chatMarkdownToHtml(
-            'First: [A](canvas://a-1) and second: [B](canvas://b-2)',
+            'First: [](canvas://a-1) and second: [](canvas://b-2)',
             'ws-1',
             { excalidrawEmbedEnabled: true },
         );

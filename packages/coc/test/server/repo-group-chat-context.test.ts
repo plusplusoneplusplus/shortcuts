@@ -345,9 +345,11 @@ describe('repo-group-chat-context', () => {
         expect(block).toContain('This sandbox has checked out shortcuts.');
         expect(block).toContain('- tiptap-kit [read-only]: https://github.com/o/tiptap-kit.git');
         expect(block).toContain('add_sandbox_repo');
-        // Sandbox threads open PRs with the tool, so the sandbox can close itself once they merge.
+        // Prefer native binding, but allow other authorized PR creation methods.
         expect(block).toContain(SANDBOX_PULL_REQUESTS_SECTION);
-        expect(block).toContain('never `gh pr create`');
+        expect(block).toContain('prefer the create_pull_request tool');
+        expect(block).toContain('you may use `gh pr create`, `az repos pr create`');
+        expect(block).toContain('Verify no PR already exists before retrying');
         expect(await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbprep')).toBeUndefined();
     });
 

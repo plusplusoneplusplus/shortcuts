@@ -11,10 +11,11 @@
  */
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import { isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
+import { formatUsageLimitRetryTime, isSandboxClosedFailure, plainChatFailure, isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
+import { parseProcessLink } from '../../shared/dashboard-discovery/process-link';
 
 export type ProjectKind = 'repo' | 'group';
 
@@ -63,6 +64,8 @@ export interface ProjectSectionError {
     message: string;
     /** The server lacks the RPC or route we call: it runs older CoC. */
     outdated: boolean;
+    /** The server did not answer at all (tunnel down or restarting). */
+    unreachable?: boolean;
 }
 
 /** An online remote server whose project list failed to load. */
@@ -149,10 +152,10 @@ export function buildProjectSections(
             remote: true,
             ...(serverId ? { serverId } : {}),
             ...(baseUrl ? { baseUrl } : {}),
-            // A failed read means the server answered, so it is online.
-            ...(failure ? { connection: 'online' as const } : first?.connection ? { connection: first.connection } : {}),
+            // A read that failed with an answer means the server is online; no answer means it is not.
+            ...(failure ? { connection: failure.unreachable ? 'offline' as const : 'online' as const } : first?.connection ? { connection: first.connection } : {}),
             projects,
-            ...(failure ? { error: { message: failure.message, outdated: failure.outdated } } : {}),
+            ...(failure ? { error: { message: failure.message, outdated: failure.outdated, ...(failure.unreachable ? { unreachable: true } : {}) } } : {}),
         });
     }
     return sections;
@@ -197,7 +200,7 @@ export function findProject(sections: readonly ProjectSection[], selectionId: st
  * dev server, a long test run) still runs, so the turn is still open. Kept
  * apart from `working`, which means the agent itself is busy.
  */
-export type ThreadState = 'needs-you' | 'working' | 'residual' | 'queued' | 'done' | 'failed' | 'cancelled';
+export type ThreadState = 'needs-you' | 'working' | 'residual' | 'queued' | 'done' | 'failed' | 'cancelled' | 'limited';
 
 export const THREAD_STATE_LABELS: Record<ThreadState, string> = {
     'needs-you': 'Needs you',
@@ -207,6 +210,7 @@ export const THREAD_STATE_LABELS: Record<ThreadState, string> = {
     done: 'Done',
     failed: 'Failed',
     cancelled: 'Stopped',
+    limited: 'Waiting',
 };
 
 /** Minimal fields read from a `processes.summaries` entry. */
@@ -232,6 +236,10 @@ export interface ProcessSummaryLike {
     lastReplyPreview?: string;
     /** What a running chat is doing now: its intent or current todo step (summaries only). */
     liveStatus?: string;
+    /** Running chats: ISO time of the last stream output (now while a tool call is open). */
+    lastOutputAt?: string;
+    /** When CoC retries a chat that hit a provider usage limit (set only while the retry is pending). */
+    usageLimitRetryAt?: string;
 }
 
 /** A Resolve or Reopen mark: `at` is when it was set; later activity reopens a resolved chat. */
@@ -241,7 +249,7 @@ export interface ThreadResolution {
 }
 
 /** Where a chat stands, as the Projects look lists it. */
-export type ThreadStage = 'review' | 'waiting' | 'failed' | 'working' | 'residual' | 'idle' | 'stopped' | 'resolved';
+export type ThreadStage = 'review' | 'waiting' | 'failed' | 'working' | 'residual' | 'idle' | 'stopped' | 'resolved' | 'limited';
 
 export const THREAD_STAGE_LABELS: Record<ThreadStage, string> = {
     review: 'Ready for review',
@@ -252,6 +260,7 @@ export const THREAD_STAGE_LABELS: Record<ThreadStage, string> = {
     idle: 'Idle',
     stopped: 'Stopped',
     resolved: 'Resolved',
+    limited: 'Waiting',
 };
 
 export interface StageInput {
@@ -293,6 +302,7 @@ export function threadStage(item: StageInput, adoptedAt?: string): ThreadStage {
         case 'residual': return 'residual';
         case 'needs-you': return 'waiting';
         case 'failed': return 'failed';
+        case 'limited': return 'limited';
         case 'cancelled': return 'stopped';
         default: return hasPullRequestsToReview(item.pullRequests) ? 'review' : 'idle';
     }
@@ -320,10 +330,23 @@ export function threadState(summary: ProcessSummaryLike): ThreadState {
     switch (summary.status) {
         case 'running': case 'cancelling': return 'working';
         case 'queued': return 'queued';
-        case 'failed': return 'failed';
+        case 'failed':
+            if (usageLimitWaiting(summary.usageLimitRetryAt)) {return 'limited';}
+            // A closed sandbox ended the run, not a fault in the work.
+            return isSandboxClosedFailure(summary.lastReplyPreview) ? 'done' : 'failed';
         case 'cancelled': return 'cancelled';
         default: return 'done';
     }
+}
+
+/** True for a valid retry time: the chat waits out a provider usage limit and needs nobody. */
+export function usageLimitWaiting(retryAt: string | undefined): boolean {
+    return !!retryAt && Number.isFinite(Date.parse(retryAt));
+}
+
+/** Retry time, with the day for limits that do not end today. */
+export function usageLimitRetryLine(retryAt: string, now = Date.now()): string {
+    return `Retries at ${formatUsageLimitRetryTime(Date.parse(retryAt), now)}`;
 }
 
 export function chatTitle(summary: ProcessSummaryLike): string {
@@ -453,10 +476,13 @@ export type ShellRoute =
     /** A chat this local project runs in a remote sandbox (by link id). */
     | { kind: 'remote-chat'; selectionId: string; linkId: string; processId?: string }
     /** A `#chat-references/…` link, held until its chat is found (see `DashboardChatReferenceRoute`). */
-    | { kind: 'chat-reference'; hash: string };
+    | { kind: 'chat-reference'; hash: string }
+    /** A `#process/<id>` link, held until the chat is found by id (see `ProcessLinkRoute`). */
+    | { kind: 'process-link'; hash: string };
 
 export function parseShellRoute(hash: string): ShellRoute {
     if (hash === '#chat-references' || hash.startsWith('#chat-references/')) {return { kind: 'chat-reference', hash };}
+    if (parseProcessLink(hash)) {return { kind: 'process-link', hash };}
     const segments = hashSegments(hash.split('?')[0]);
     if (segments[0] === 'inbox') {return { kind: 'inbox' };}
     if (segments[0] === 'projects') {return { kind: 'projects' };}
@@ -816,7 +842,7 @@ export function isUnread(summary: Pick<ProcessSummaryLike, 'id' | 'status' | 'en
  * markdown markers a preview keeps (headings, bold, a leading bullet or quote).
  */
 export function statusLine(preview: string | undefined): string {
-    return (preview ?? '')
+    return plainChatFailure(preview ?? '')
         .replace(/(\*\*|__)/g, '')
         .replace(/(^|\s)#{1,6}\s+/g, '$1')
         .replace(/^\s*(?:[-*>]|\d+\.)\s+/, '')

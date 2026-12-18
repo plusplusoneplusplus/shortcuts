@@ -140,6 +140,14 @@ describe('AdminPanel responsive layout inside the admin dialog', () => {
             );
         }
     });
+
+    it('stacks the Auto routing rule controls in a narrow pane so the % suffix is not clipped', () => {
+        // The base grid needs 240px + 420px; the card clips overflow, so below
+        // the 660px step the rule must drop to one column that can shrink.
+        expect(adminRedesignCss).toMatch(
+            /@container ar-main \(max-width: 660px\)\s*\{[\s\S]*?\.aip-auto-rule\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/
+        );
+    });
 });
 
 

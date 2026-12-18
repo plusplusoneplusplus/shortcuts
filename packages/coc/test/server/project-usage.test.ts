@@ -130,6 +130,22 @@ describe('project usage', () => {
         expect(u.pullRequests).toBe(1);
     });
 
+    it('waits for PR states only on the first read, then refreshes them in the background', async () => {
+        await addChat('orch', groupId, { tokens: [10, 1] });
+        let refreshes = 0;
+        let release!: () => void;
+        const ops = createProjectUsageOps({
+            dataDir: tmpDir, store, now: () => NOW, artifactsIn: () => [],
+            pullRequests: { forChat: () => [], refresh: () => { refreshes++; return refreshes === 1 ? Promise.resolve() : new Promise<void>(r => { release = r; }); } },
+        });
+        await ops.projectUsage(groupId, 0);
+        // The second refresh never settles here: the read must not wait for it.
+        const second = await ops.projectUsage(groupId, 0);
+        expect(second.total.totalTokens).toBe(11);
+        expect(refreshes).toBe(2);
+        release();
+    });
+
     it('counts merged PRs, lines changed and artifacts per thread and in total, also from remote servers', async () => {
         await addChat('orch', groupId, { tokens: [10, 0] });
         await addChat('t1', 'sandbox-1', { tokens: [100, 0] });

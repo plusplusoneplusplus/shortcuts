@@ -10,6 +10,7 @@
 
 import { EventEmitter } from 'events';
 import * as http from 'http';
+import * as path from 'path';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import type { ChildProcess } from 'child_process';
 import {
@@ -190,12 +191,38 @@ describe('attachOrStart', () => {
         expect(forkedEnv.COC_DESKTOP_HOST).toBe(DEFAULT_HOST);
         expect(forkedEnv.COC_DESKTOP_PORT).toBe(String(preferredPort));
         expect(forkedEnv.COC_DESKTOP_DATA_DIR).toBe('/tmp/shared-coc');
+        expect(forkedEnv).not.toHaveProperty('SHORTCUTS_PROFILE');
         expect(requestedPreferredPort).toBe(preferredPort);
 
         expect(handle.started).toBe(true);
         expect(handle.port).toBe(preferredPort);
         expect(handle.url).toBe(formatUrl(DEFAULT_HOST, preferredPort));
         expect(handle.child).toBe(child as unknown as ChildProcess);
+    });
+
+    it('forwards the startup-resolved JSON profile only to a server it forks', async () => {
+        const child = new FakeChild();
+        const profileFile = path.resolve('profiles', 'custom.json');
+        const fork = vi.fn((_modulePath: string, env: NodeJS.ProcessEnv) => {
+            expect(env.SHORTCUTS_PROFILE).toBe(profileFile);
+            expect(Object.keys(env).sort()).toEqual([
+                'COC_DESKTOP_DATA_DIR', 'COC_DESKTOP_HOST', 'COC_DESKTOP_PORT', 'ELECTRON_RUN_AS_NODE', 'SHORTCUTS_PROFILE',
+            ]);
+            child.emitListening(4000);
+            return child as unknown as ChildProcess;
+        });
+        const deps = { probeHealth: vi.fn(async () => false), findFreePort: vi.fn(async () => 4000), fork };
+        const owned = await attachOrStart({ tunnelProfileFile: profileFile, deps });
+        expect(owned.started).toBe(true);
+        expect(fork).toHaveBeenCalledTimes(1);
+
+        fork.mockClear();
+        deps.probeHealth.mockResolvedValue(true);
+        deps.findFreePort.mockClear();
+        const external = await attachOrStart({ tunnelProfileFile: profileFile, deps });
+        expect(external.started).toBe(false);
+        expect(fork).not.toHaveBeenCalled();
+        expect(deps.findFreePort).not.toHaveBeenCalled();
     });
 
     it('uses the fallback port when the preferred port is occupied by another process', async () => {
