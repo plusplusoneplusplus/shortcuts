@@ -8,7 +8,8 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ProjectService, type RepoGit } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../api/coc-client';
-import { createRpcClient, rpcTargetOf } from '../api/rpc';
+import { createRpcClient, rpcBaseFromApiBase, rpcTargetOf } from '../api/rpc';
+import { batchReadsSupported } from '../api/rpcReadBatch';
 
 export type { RepoGit };
 
@@ -23,7 +24,7 @@ export interface RepoGitReadOptions {
 
 type Target = Pick<CocClient, 'options'>;
 
-/** Batch summaries, or bounded individual reads with onResult; failures are null. */
+/** Batch summaries, or individual reads with onResult (all at once where reads are batched); failures are null. */
 export async function listRepoGit(client: Target, ids: string[], options: RepoGitReadOptions = {}): Promise<Record<string, RepoGit | null>> {
     const results: Record<string, RepoGit | null> = Object.fromEntries(ids.map(id => [id, null]));
     if (!ids.length) {return results;}
@@ -31,7 +32,11 @@ export async function listRepoGit(client: Target, ids: string[], options: RepoGi
     if (onResult) {
         const remaining = [...new Set(ids)];
         let next = 0;
-        await Promise.all(Array.from({ length: Math.min(4, remaining.length) }, async () => {
+        // A server that takes BatchReads gets every repo's read at once: they leave
+        // together as one batch and each answer still arrives on its own. Elsewhere
+        // four at a time, so they don't take every browser connection.
+        const together = batchReadsSupported(rpcBaseFromApiBase(rpcTargetOf(client).apiBase));
+        await Promise.all(Array.from({ length: together ? remaining.length : Math.min(4, remaining.length) }, async () => {
             while (next < remaining.length) {
                 options.signal?.throwIfAborted();
                 const id = remaining[next++];
