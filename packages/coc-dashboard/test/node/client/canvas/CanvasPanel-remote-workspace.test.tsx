@@ -68,6 +68,9 @@ import { CanvasPanel } from '../../../../src/react/features/canvas/CanvasPanel';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
 import { recordRequest, recordsClient } from '../../../helpers/canvas-rpc';
 
+// Comments: the CommentsApi fake on the client each call was made through.
+vi.mock('../../../../src/react/api/comments', () => ({ commentsApi: (client: { comments: unknown }) => client.comments }));
+
 function makeCanvas(overrides: Record<string, unknown> = {}) {
     return {
         id: 'doc-abc123', workspaceId: 'ws-remote', title: 'Remote Plan', type: 'markdown', revision: 2,

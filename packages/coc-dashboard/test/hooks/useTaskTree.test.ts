@@ -6,11 +6,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { useTaskTree } from '../../src/react/tasks/hooks/useTaskTree';
 
+/** CommentsApi.counts: the task comment counts by file. */
+const counts = vi.hoisted(() => vi.fn());
+vi.mock('../../src/react/api/comments', () => ({ commentsApi: () => ({ counts }) }));
+
 const mockFetch = vi.fn();
 
 beforeEach(() => {
     vi.restoreAllMocks();
     mockFetch.mockReset();
+    counts.mockReset().mockResolvedValue({});
     vi.stubGlobal('fetch', mockFetch);
 });
 
@@ -28,10 +33,9 @@ function makeTree(name = 'root') {
     };
 }
 
-function mockApiSuccess(tree: any = makeTree(), counts: any = {}) {
-    mockFetch
-        .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: tree }) })
-        .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ counts }) });
+function mockApiSuccess(tree: any = makeTree(), commentCounts: any = {}) {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: tree }) });
+    counts.mockResolvedValueOnce(commentCounts);
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────────
@@ -117,11 +121,13 @@ describe('useTaskTree', () => {
         const { result } = renderHook(() => useTaskTree('ws-1'));
         await waitFor(() => expect(result.current.loading).toBe(false));
 
+        const fetchCountBefore = mockFetch.mock.calls.length;
         mockApiSuccess();
         act(() => { result.current.refresh(); });
         await waitFor(() => {
-            expect(mockFetch.mock.calls.length).toBeGreaterThan(2);
+            expect(mockFetch.mock.calls.length).toBeGreaterThan(fetchCountBefore);
         });
+        expect(counts).toHaveBeenCalledTimes(2);
     });
 
     it('filters .git folders from the task tree', async () => {

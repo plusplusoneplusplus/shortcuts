@@ -40,7 +40,7 @@ import type { ChatReadOps } from '../processes/chat-read-ops';
 import { createChatReadRpc } from './chat-reads';
 import type { QueueOps } from '../queue/queue-ops';
 import { chatQueueOf, getQueue, isChatQueuePath, queueCall, queueTaskIdOf, updateChatQueue, updateQueue } from './queue-rpc';
-import { queueTaskFromRow } from '@plusplusoneplusplus/coc-api';
+import { queueTaskFromRow } from './queue-messages';
 import type { RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { historyItemDetail, pinnedEntryDetail } from './chat-list-detail';
 import { listChatGroups, listRecentPrompts, type ChatGroupSource, type RecentPromptsStore } from './chat-groups';

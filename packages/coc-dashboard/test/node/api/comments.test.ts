@@ -1,12 +1,20 @@
+/**
+ * commentsApi against the coc-api mock server: the typed comment records
+ * (raw ids, ISO times, replies inline) round-trip through CommentService.
+ */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CommentService, createCocClient, createCocTransport, createCommentsFacade } from '../src';
-import { startMockCocServer, type MockCocServer } from '../src/mock';
+import { startMockCocServer, type MockCocServer } from '@plusplusoneplusplus/coc-api';
+import type { CocClient } from '../../../src/react/api/coc-client';
+import { commentsApi } from '../../../src/react/api/comments';
 
-describe('createCommentsFacade (REST shapes over CommentService)', () => {
+type Rec = Record<string, any>;
+
+describe('commentsApi over CommentService (mock server)', () => {
     let server: MockCocServer;
     beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 0 }); });
     afterAll(async () => { await server.close(); });
-    const facade = () => createCommentsFacade(createCocClient(CommentService, createCocTransport({ baseUrl: server.url })));
+    // Untyped: these calls mix kinds and record fields freely.
+    const facade = () => commentsApi({ options: { baseUrl: server.url, apiBasePath: '/api' } } as unknown as CocClient) as unknown as Record<string, (...args: any[]) => Promise<Rec>>;
 
     it('round-trips raw ids, replies and updates', async () => {
         const c = facade();

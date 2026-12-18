@@ -34,6 +34,9 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
 
 import { ScheduledView, loadAllSchedules, loadChatFollowUps, scheduleWhen, sortSchedules, timeUntil, wakeupWhen } from '../../../../src/react/features/projects-shell/ScheduledView';
 
+// Schedules: the SchedulesApi fake on the client each call was made through.
+vi.mock('../../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
+
 function schedule(id: string, extra: Partial<Schedule> = {}): Schedule {
     return { id, name: `S ${id}`, target: 'x', cron: '0 9 * * *', cronDescription: 'Every day at 9:00 AM', api: null, params: {}, onFailure: 'notify', status: 'active', isRunning: false, nextRun: null, createdAt: '2026-01-01T00:00:00Z', ...extra } as Schedule;
 }

@@ -36,6 +36,9 @@ vi.mock('../../../../src/react/api/providerModels', () => ({
 import { ScheduledView, type ScheduleTarget } from '../../../../src/react/features/projects-shell/ScheduledView';
 import { ProjectListStatusContext } from '../../../../src/react/features/projects-shell/ProjectListStatus';
 
+// Schedules: the SchedulesApi fake on the client each call was made through.
+vi.mock('../../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
+
 const global = { workspaceId: 'global-workspace-00', selectionId: 'global-workspace-00', name: 'No project' };
 const projectSource = { workspaceId: 'group-p', selectionId: 'group-p', name: 'CoC' };
 const repoSource = { workspaceId: 'ws-a', selectionId: 'ws-a', name: 'web-app' };

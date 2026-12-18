@@ -10,6 +10,9 @@ import { useRef } from 'react';
 
 import { useCanvasComments } from '../../../../src/react/features/canvas/hooks/useCanvasComments';
 
+// Comments: the CommentsApi fake on the client each call was made through.
+vi.mock('../../../../src/react/api/comments', () => ({ commentsApi: (client: { comments: unknown }) => client.comments }));
+
 function makeCanvas(overrides: Record<string, unknown> = {}) {
     return {
         id: 'doc-abc123', workspaceId: 'ws-1', title: 'My Plan', type: 'markdown', revision: 3,

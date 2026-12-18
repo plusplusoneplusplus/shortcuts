@@ -1,7 +1,8 @@
 /**
  * Verifies CRUD operations, AI flows, WebSocket subscription, and
- * isEphemeral flag. Mocks fetch, WebSocket, and crypto.subtle.digest
- * to avoid real network and crypto calls.
+ * isEphemeral flag. Fakes the comment calls (commentsApi), and mocks fetch
+ * (queue task polls), WebSocket, and crypto.subtle.digest to avoid real
+ * network and crypto calls.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -9,6 +10,14 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { useDiffComments } from '../../../src/react/features/git/hooks/useDiffComments';
 import { formatDiffCommentPrompt } from '../../../src/react/utils/diffCommentPrompt';
 import type { DiffCommentContext, DiffCommentSelection, DiffComment } from '../../../src/comments/diff-comment-types';
+
+/** The CommentsApi calls the hook makes (diff kind). */
+const comments = vi.hoisted(() => ({
+    listAll: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(), askAI: vi.fn(), resolve: vi.fn(),
+}));
+vi.mock('../../../src/react/api/comments', () => ({ commentsApi: () => comments }));
+/** The storage key crypto.subtle.digest yields below (32 bytes of 0xab). */
+const STORAGE_KEY = 'ab'.repeat(32);
 
 // ============================================================================
 // Test Data
@@ -110,6 +119,8 @@ describe('useDiffComments', () => {
 
         fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
+        for (const fn of Object.values(comments)) {fn.mockReset();}
+        comments.listAll.mockResolvedValue([]);
     });
 
     afterEach(() => {
@@ -127,17 +138,14 @@ describe('useDiffComments', () => {
         });
 
         expect(result.current.comments).toEqual([]);
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(comments.listAll).not.toHaveBeenCalled();
     });
 
     // ── 2. fetches comments on mount ─────────────────────────────────
 
     it('fetches comments on mount', async () => {
         const comment = makeComment();
-        fetchMock.mockResolvedValue({
-            ok: true,
-            json: async () => ({ comments: [comment] }),
-        });
+        comments.listAll.mockResolvedValue([comment]);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
 
@@ -145,45 +153,35 @@ describe('useDiffComments', () => {
 
         expect(result.current.comments).toHaveLength(1);
         expect(result.current.comments[0].id).toBe('comment-1');
-        expect(fetchMock).toHaveBeenCalled();
-        const url: string = fetchMock.mock.calls[0][0];
-        expect(url).toContain('/workspaces/ws-1/comments');
+        expect(comments.listAll).toHaveBeenCalledWith('ws-1', 'diff', expect.objectContaining({ oldRef: 'abc123', newRef: 'def456' }));
     });
 
     // ── 3. re-fetches when context changes ───────────────────────────
 
     it('re-fetches when context changes', async () => {
-        fetchMock.mockResolvedValue({
-            ok: true,
-            json: async () => ({ comments: [] }),
-        });
-
         const { rerender } = renderHook(
             (ctx: DiffCommentContext) => useDiffComments('ws-1', ctx),
             { initialProps: mockContextA }
         );
 
-        await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(0));
-        const firstCount = fetchMock.mock.calls.length;
+        await waitFor(() => expect(comments.listAll.mock.calls.length).toBeGreaterThan(0));
+        const firstCount = comments.listAll.mock.calls.length;
 
         rerender(mockContextB);
 
-        await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(firstCount));
+        await waitFor(() => expect(comments.listAll.mock.calls.length).toBeGreaterThan(firstCount));
 
-        // Both context URLs should have appeared
-        const urls: string[] = fetchMock.mock.calls.map((c: any[]) => c[0] as string);
-        const diffUrls = urls.filter(u => u.includes('kind=diff'));
-        expect(diffUrls.some(u => u.includes('oldRef=abc123') && u.includes('newRef=def456'))).toBe(true);
-        expect(diffUrls.some(u => u.includes('oldRef=aaa111') && u.includes('newRef=bbb222'))).toBe(true);
+        // Both ranges should have been read
+        const ranges = comments.listAll.mock.calls.map(c => [c[1], c[2].oldRef, c[2].newRef]);
+        expect(ranges).toContainEqual(['diff', 'abc123', 'def456']);
+        expect(ranges).toContainEqual(['diff', 'aaa111', 'bbb222']);
     });
 
     // ── 4. addComment posts and appends to state ─────────────────────
 
     it('addComment posts and appends to state', async () => {
         const newComment = makeComment({ id: 'new-1', comment: 'New comment' });
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [] }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comment: newComment }) });
+        comments.create.mockResolvedValueOnce(newComment);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -195,10 +193,10 @@ describe('useDiffComments', () => {
         expect(result.current.comments).toHaveLength(1);
         expect(result.current.comments[0].id).toBe('new-1');
 
-        // POST should include context + selection in body
-        const postCall = fetchMock.mock.calls.find((c: any[]) => c[1]?.method === 'POST');
-        expect(postCall).toBeDefined();
-        const body = JSON.parse(postCall[1].body);
+        // The create request carries context + selection
+        expect(comments.create).toHaveBeenCalledTimes(1);
+        const [ws, kind, key, body] = comments.create.mock.calls[0];
+        expect([ws, kind, key]).toEqual(['ws-1', 'diff', undefined]);
         expect(body.context).toEqual(mockContextA);
         expect(body.selection).toEqual(mockSelection);
         expect(body.selectedText).toBe('hello world');
@@ -210,9 +208,8 @@ describe('useDiffComments', () => {
     it('resolveComment patches status to resolved', async () => {
         const comment = makeComment();
         const resolved = { ...comment, status: 'resolved' as const };
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [comment] }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comment: resolved }) });
+        comments.listAll.mockResolvedValueOnce([comment]);
+        comments.update.mockResolvedValueOnce(resolved);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -222,9 +219,7 @@ describe('useDiffComments', () => {
         });
 
         expect(result.current.comments[0].status).toBe('resolved');
-        const patchCall = fetchMock.mock.calls.find((c: any[]) => c[1]?.method === 'PATCH');
-        expect(patchCall).toBeDefined();
-        expect(JSON.parse(patchCall[1].body)).toEqual({ status: 'resolved' });
+        expect(comments.update).toHaveBeenCalledWith('ws-1', 'diff', STORAGE_KEY, 'comment-1', { status: 'resolved' });
     });
 
     // ── 6. unresolveComment patches status to open ───────────────────
@@ -232,9 +227,8 @@ describe('useDiffComments', () => {
     it('unresolveComment patches status to open', async () => {
         const comment = makeComment({ status: 'resolved' });
         const unresolved = { ...comment, status: 'open' as const };
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [comment] }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comment: unresolved }) });
+        comments.listAll.mockResolvedValueOnce([comment]);
+        comments.update.mockResolvedValueOnce(unresolved);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -244,18 +238,15 @@ describe('useDiffComments', () => {
         });
 
         expect(result.current.comments[0].status).toBe('open');
-        const patchCall = fetchMock.mock.calls.find((c: any[]) => c[1]?.method === 'PATCH');
-        expect(patchCall).toBeDefined();
-        expect(JSON.parse(patchCall[1].body)).toEqual({ status: 'open' });
+        expect(comments.update).toHaveBeenCalledWith('ws-1', 'diff', STORAGE_KEY, 'comment-1', { status: 'open' });
     });
 
     // ── 7. deleteComment removes comment from state ──────────────────
 
     it('deleteComment removes comment from state', async () => {
         const comment = makeComment();
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [comment] }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+        comments.listAll.mockResolvedValueOnce([comment]);
+        comments.delete.mockResolvedValueOnce(undefined);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -265,8 +256,7 @@ describe('useDiffComments', () => {
         });
 
         expect(result.current.comments).toHaveLength(0);
-        const deleteCall = fetchMock.mock.calls.find((c: any[]) => c[1]?.method === 'DELETE');
-        expect(deleteCall).toBeDefined();
+        expect(comments.delete).toHaveBeenCalledWith('ws-1', 'diff', STORAGE_KEY, 'comment-1');
     });
 
     // ── 8. askAI sets aiLoadingIds during request ────────────────────
@@ -276,9 +266,8 @@ describe('useDiffComments', () => {
         let resolveAsk!: (val: any) => void;
         const askPromise = new Promise(resolve => { resolveAsk = resolve; });
 
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [comment] }) })
-            .mockReturnValueOnce({ ok: true, json: () => askPromise });
+        comments.listAll.mockResolvedValueOnce([comment]);
+        comments.askAI.mockReturnValueOnce(askPromise);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -303,9 +292,8 @@ describe('useDiffComments', () => {
 
     it('askAI stores error on failure', async () => {
         const comment = makeComment();
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [comment] }) })
-            .mockResolvedValueOnce({ ok: false, json: async () => ({}) });
+        comments.listAll.mockResolvedValueOnce([comment]);
+        comments.askAI.mockRejectedValueOnce(new Error('AI request failed'));
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -322,9 +310,8 @@ describe('useDiffComments', () => {
 
     it('clearAiError removes error entry', async () => {
         const comment = makeComment();
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [comment] }) })
-            .mockResolvedValueOnce({ ok: false, json: async () => ({}) });
+        comments.listAll.mockResolvedValueOnce([comment]);
+        comments.askAI.mockRejectedValueOnce(new Error('AI request failed'));
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -339,14 +326,14 @@ describe('useDiffComments', () => {
     // ── 11. isEphemeral ───────────────────────────────────────────────
 
     it('isEphemeral is true when newRef is working-tree', () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [] }) });
+        comments.listAll.mockResolvedValue([]);
         const ephemeralCtx: DiffCommentContext = { ...mockContextA, newRef: 'working-tree' };
         const { result } = renderHook(() => useDiffComments('ws-1', ephemeralCtx));
         expect(result.current.isEphemeral).toBe(true);
     });
 
     it('isEphemeral is false when newRef is not working-tree', () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [] }) });
+        comments.listAll.mockResolvedValue([]);
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         expect(result.current.isEphemeral).toBe(false);
     });
@@ -359,36 +346,36 @@ describe('useDiffComments', () => {
     // ── 12. The server's comment change signal triggers a refresh ─────
 
     it('refreshes when the server signals a comment change in the workspace', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [] }) });
+        comments.listAll.mockResolvedValue([]);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        const fetchCountBefore = fetchMock.mock.calls.length;
+        const fetchCountBefore = comments.listAll.mock.calls.length;
         await act(async () => {
             emitServerChange('comments', ['ws-1']);
             await new Promise(r => setTimeout(r, 0));
         });
 
-        await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(fetchCountBefore));
+        await waitFor(() => expect(comments.listAll.mock.calls.length).toBeGreaterThan(fetchCountBefore));
     });
 
     it('does not refresh for a comment change in another workspace', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [] }) });
+        comments.listAll.mockResolvedValue([]);
 
         renderHook(() => useDiffComments('ws-1', mockContextA));
-        await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(0));
+        await waitFor(() => expect(comments.listAll.mock.calls.length).toBeGreaterThan(0));
 
-        const fetchCountBefore = fetchMock.mock.calls.length;
+        const fetchCountBefore = comments.listAll.mock.calls.length;
         act(() => { emitServerChange('comments', ['ws-2']); });
 
-        // Allow a tick to pass; no extra fetch should have been triggered
+        // Allow a tick to pass; no extra read should have been triggered
         await new Promise(r => setTimeout(r, 20));
-        expect(fetchMock.mock.calls.length).toBe(fetchCountBefore);
+        expect(comments.listAll.mock.calls.length).toBe(fetchCountBefore);
     });
 
     it('stops listening for comment changes on unmount', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [] }) });
+        comments.listAll.mockResolvedValue([]);
 
         const { unmount } = renderHook(() => useDiffComments('ws-1', mockContextA));
         expect(serverChangesFake.listeners.get('comments')?.size).toBe(1);
@@ -400,9 +387,8 @@ describe('useDiffComments', () => {
 
     it('askAI merges aiResponse into comment state (sync path)', async () => {
         const comment = makeComment();
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [comment] }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ aiResponse: 'AI analysis' }) });
+        comments.listAll.mockResolvedValueOnce([comment]);
+        comments.askAI.mockResolvedValueOnce({ aiResponse: 'AI analysis' });
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -416,8 +402,8 @@ describe('useDiffComments', () => {
 
     // ── 14. error state is set when fetch fails ────────────────────────
 
-    it('sets error state when fetch fails', async () => {
-        fetchMock.mockResolvedValue({ ok: false, json: async () => ({}) });
+    it('sets error state when the read fails', async () => {
+        comments.listAll.mockRejectedValue(new Error('read failed'));
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -434,7 +420,7 @@ describe('useDiffComments', () => {
 
         const open = makeComment({ id: 'c1', status: 'open', comment: 'Fix this', selectedText: 'foo()' });
         const resolved = makeComment({ id: 'c2', status: 'resolved', comment: 'Already done', selectedText: 'bar()' });
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [open, resolved] }) });
+        comments.listAll.mockResolvedValue([open, resolved]);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -461,7 +447,7 @@ describe('useDiffComments', () => {
         const writeTextMock = vi.fn();
         vi.stubGlobal('navigator', { clipboard: { writeText: writeTextMock } });
 
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [] }) });
+        comments.listAll.mockResolvedValue([]);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -484,7 +470,7 @@ describe('useDiffComments', () => {
             newRef: 'working-tree',
         };
         const comment = makeComment({ context: wtContext });
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [comment] }) });
+        comments.listAll.mockResolvedValue([comment]);
 
         const { result } = renderHook(() => useDiffComments('ws-1', wtContext));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -503,7 +489,7 @@ describe('useDiffComments', () => {
         vi.stubGlobal('navigator', { clipboard: { writeText: writeTextMock } });
 
         const only = makeComment({ id: 'c1', context: mockContextA });
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [only] }) });
+        comments.listAll.mockResolvedValue([only]);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -520,9 +506,8 @@ describe('useDiffComments', () => {
     it('updateComment replaces comment in state', async () => {
         const comment = makeComment();
         const updated = { ...comment, comment: 'Updated text' };
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [comment] }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comment: updated }) });
+        comments.listAll.mockResolvedValueOnce([comment]);
+        comments.update.mockResolvedValueOnce(updated);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -532,8 +517,7 @@ describe('useDiffComments', () => {
         });
 
         expect(result.current.comments[0].comment).toBe('Updated text');
-        const patchCall = fetchMock.mock.calls.find((c: any[]) => c[1]?.method === 'PATCH');
-        expect(JSON.parse(patchCall[1].body)).toEqual({ comment: 'Updated text' });
+        expect(comments.update).toHaveBeenCalledWith('ws-1', 'diff', STORAGE_KEY, 'comment-1', { comment: 'Updated text' });
     });
 });
 
@@ -573,6 +557,8 @@ describe('useDiffComments — runRelocation', () => {
         });
         fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
+        for (const fn of Object.values(comments)) {fn.mockReset();}
+        comments.listAll.mockResolvedValue([]);
     });
 
     afterEach(() => {
@@ -584,7 +570,7 @@ describe('useDiffComments — runRelocation', () => {
 
     it('skips comments without an anchor field', async () => {
         const comment = makeComment(); // no anchor
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [comment] }) });
+        comments.listAll.mockResolvedValue([comment]);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -594,7 +580,7 @@ describe('useDiffComments — runRelocation', () => {
         });
 
         // No PATCH should be issued and status should be unchanged
-        expect(fetchMock.mock.calls.filter((c: any[]) => c[1]?.method === 'PATCH')).toHaveLength(0);
+        expect(comments.update).not.toHaveBeenCalled();
         expect(result.current.comments[0].status).toBe('open');
     });
 
@@ -612,7 +598,7 @@ describe('useDiffComments — runRelocation', () => {
                 textHash: hashText(targetContent),
             },
         });
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [comment] }) });
+        comments.listAll.mockResolvedValue([comment]);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -622,7 +608,7 @@ describe('useDiffComments — runRelocation', () => {
             await result.current.runRelocation([makeDiffLine(targetContent, 0), makeDiffLine('+bar', 1)]);
         });
 
-        expect(fetchMock.mock.calls.filter((c: any[]) => c[1]?.method === 'PATCH')).toHaveLength(0);
+        expect(comments.update).not.toHaveBeenCalled();
     });
 
     // ── C. Anchor match at different index → PATCH fired ────────────
@@ -640,9 +626,8 @@ describe('useDiffComments — runRelocation', () => {
             },
         });
         const updated = { ...comment, selection: { ...comment.selection, diffLineStart: 2, diffLineEnd: 2 } };
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [comment] }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comment: updated }) });
+        comments.listAll.mockResolvedValueOnce([comment]);
+        comments.update.mockResolvedValueOnce(updated);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -655,9 +640,8 @@ describe('useDiffComments — runRelocation', () => {
             ]);
         });
 
-        const patchCalls = fetchMock.mock.calls.filter((c: any[]) => c[1]?.method === 'PATCH');
-        expect(patchCalls).toHaveLength(1);
-        const body = JSON.parse(patchCalls[0][1].body);
+        expect(comments.update).toHaveBeenCalledTimes(1);
+        const body = comments.update.mock.calls[0][4];
         expect(body.selection.diffLineStart).toBe(2);
     });
 
@@ -673,7 +657,7 @@ describe('useDiffComments — runRelocation', () => {
                 textHash: 'no-match-hash',
             },
         });
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [comment] }) });
+        comments.listAll.mockResolvedValue([comment]);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -686,7 +670,7 @@ describe('useDiffComments — runRelocation', () => {
         });
 
         expect(result.current.comments[0].status).toBe('orphaned');
-        expect(fetchMock.mock.calls.filter((c: any[]) => c[1]?.method === 'PATCH')).toHaveLength(0);
+        expect(comments.update).not.toHaveBeenCalled();
     });
 
     // ── E. Processes all comments in one call ─────────────────────────
@@ -719,10 +703,8 @@ describe('useDiffComments — runRelocation', () => {
         const updatedA = { ...commentA, selection: { ...commentA.selection, diffLineStart: 0, diffLineEnd: 0 } };
         const updatedB = { ...commentB, selection: { ...commentB.selection, diffLineStart: 1, diffLineEnd: 1 } };
 
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [commentA, commentB] }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comment: updatedA }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comment: updatedB }) });
+        comments.listAll.mockResolvedValueOnce([commentA, commentB]);
+        comments.update.mockResolvedValueOnce(updatedA).mockResolvedValueOnce(updatedB);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -734,22 +716,17 @@ describe('useDiffComments — runRelocation', () => {
             ]);
         });
 
-        const patchCalls = fetchMock.mock.calls.filter((c: any[]) => c[1]?.method === 'PATCH');
-        expect(patchCalls).toHaveLength(2);
+        expect(comments.update).toHaveBeenCalledTimes(2);
     });
 
     // ── resolveWithAI — batch resolve ────────────────────────────────
 
     it('resolveWithAI posts to comments/resolve endpoint and refreshes', async () => {
-        fetchMock
-            // Initial fetch
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [makeComment()] }) })
-            // comments/resolve POST
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ taskId: 'task-1', totalCount: 1 }) })
-            // poll task (completed)
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ task: { status: 'completed', result: {} } }) })
-            // refresh after resolve
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [] }) });
+        // Initial read, then the refresh after resolve
+        comments.listAll.mockResolvedValueOnce([makeComment()]).mockResolvedValueOnce([]);
+        comments.resolve.mockResolvedValueOnce({ taskId: 'task-1', totalCount: 1 });
+        // poll task (completed)
+        fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ task: { status: 'completed', result: {} } }) });
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -761,12 +738,10 @@ describe('useDiffComments — runRelocation', () => {
 
         expect(resolveResult?.totalCount).toBe(1);
 
-        // Verify comments/resolve was called
-        const postCalls = fetchMock.mock.calls.filter(
-            (c: any[]) => c[1]?.method === 'POST' && typeof c[0] === 'string' && c[0].includes('/comments/resolve')
-        );
-        expect(postCalls).toHaveLength(1);
-        const body = JSON.parse(postCalls[0][1].body);
+        // Verify the resolve request
+        expect(comments.resolve).toHaveBeenCalledTimes(1);
+        const [ws, kind, key, body] = comments.resolve.mock.calls[0];
+        expect([ws, kind, key]).toEqual(['ws-1', 'diff', undefined]);
         expect(body.oldRef).toBe(mockContextA.oldRef);
         expect(body.newRef).toBe(mockContextA.newRef);
         expect(body.filePath).toBe(mockContextA.filePath);
@@ -774,9 +749,8 @@ describe('useDiffComments — runRelocation', () => {
     });
 
     it('resolveWithAI throws on error response', async () => {
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [makeComment()] }) })
-            .mockResolvedValueOnce({ ok: false, json: async () => ({ error: 'No open comments' }) });
+        comments.listAll.mockResolvedValueOnce([makeComment()]);
+        comments.resolve.mockRejectedValueOnce(new Error('No open comments'));
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -789,15 +763,11 @@ describe('useDiffComments — runRelocation', () => {
     // ── fixWithAI — single comment resolve ───────────────────────────
 
     it('fixWithAI posts to comments/resolve with commentId', async () => {
-        fetchMock
-            // Initial fetch
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [makeComment()] }) })
-            // comments/resolve POST
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ taskId: 'task-2' }) })
-            // poll task (completed)
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ task: { status: 'completed', result: {} } }) })
-            // refresh
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [] }) });
+        // Initial read, then the refresh
+        comments.listAll.mockResolvedValueOnce([makeComment()]).mockResolvedValueOnce([]);
+        comments.resolve.mockResolvedValueOnce({ taskId: 'task-2' });
+        // poll task (completed)
+        fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ task: { status: 'completed', result: {} } }) });
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -806,12 +776,9 @@ describe('useDiffComments — runRelocation', () => {
             await result.current.fixWithAI('comment-1');
         });
 
-        // Verify comments/resolve was called with commentId
-        const postCalls = fetchMock.mock.calls.filter(
-            (c: any[]) => c[1]?.method === 'POST' && typeof c[0] === 'string' && c[0].includes('/comments/resolve')
-        );
-        expect(postCalls).toHaveLength(1);
-        const body = JSON.parse(postCalls[0][1].body);
+        // Verify the resolve request names the comment
+        expect(comments.resolve).toHaveBeenCalledTimes(1);
+        const body = comments.resolve.mock.calls[0][3];
         expect(body.commentId).toBe('comment-1');
         expect(body.oldRef).toBe(mockContextA.oldRef);
         expect(body.newRef).toBe(mockContextA.newRef);
@@ -821,14 +788,13 @@ describe('useDiffComments — runRelocation', () => {
 
     it('fixWithAI sets and clears aiLoadingIds', async () => {
         let resolveAskAi: any;
-        fetchMock
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [makeComment()] }) })
-            .mockImplementationOnce(() => new Promise((r) => { resolveAskAi = r; }));
+        comments.listAll.mockResolvedValueOnce([makeComment()]);
+        comments.resolve.mockImplementationOnce(() => new Promise((r) => { resolveAskAi = r; }));
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        // Start fixWithAI (it will hang on the fetch)
+        // Start fixWithAI (it will hang on the resolve request)
         let fixPromise: Promise<void>;
         act(() => {
             fixPromise = result.current.fixWithAI('comment-1');
@@ -839,9 +805,8 @@ describe('useDiffComments — runRelocation', () => {
             expect(result.current.aiLoadingIds.has('comment-1')).toBe(true);
         });
 
-        // Resolve the fetch
-        resolveAskAi!({ ok: true, json: async () => ({ aiResponse: 'done' }) });
-        fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ comments: [] }) });
+        // Answer the resolve request
+        resolveAskAi!({ aiResponse: 'done' });
         await act(async () => { await fixPromise!; });
 
         expect(result.current.aiLoadingIds.has('comment-1')).toBe(false);
@@ -853,10 +818,7 @@ describe('useDiffComments — runRelocation', () => {
         const writeTextMock = vi.fn().mockResolvedValue(undefined);
         vi.stubGlobal('navigator', { clipboard: { writeText: writeTextMock } });
 
-        fetchMock.mockResolvedValueOnce({
-            ok: true,
-            json: async () => ({ comments: [makeComment()] }),
-        });
+        comments.listAll.mockResolvedValueOnce([makeComment()]);
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));

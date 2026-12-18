@@ -82,7 +82,7 @@ export interface ResolveCommentsResponse {
 /**
  * Comment calls in their REST-era shapes (raw comment ids, ISO times, replies
  * inline). The server serves comments only over CommentService; the dashboard
- * implements this over it (`api/comments.ts`, coc-api `createCommentsFacade`).
+ * implements this over it (`api/comments.ts`).
  */
 export interface CommentsApi {
   /** Comments on one target. */

@@ -18,6 +18,9 @@ import type { ReactNode } from 'react';
 import { AppProvider } from '../../../src/react/contexts/AppContext';
 import { emitServerChange } from '../../helpers/server-changes';
 
+// Schedules: the SchedulesApi fake on the client each call was made through.
+vi.mock('../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
+
 const { mockSchedulesClient, flag } = vi.hoisted(() => ({
     mockSchedulesClient: {
         list: vi.fn(),

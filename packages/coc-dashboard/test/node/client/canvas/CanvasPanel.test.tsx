@@ -91,6 +91,9 @@ import { CanvasPanel } from '../../../../src/react/features/canvas/CanvasPanel';
 import { ToastContext, type ToastContextValue } from '../../../../src/react/contexts/ToastContext';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
 
+// Comments: the CommentsApi fake on the client each call was made through.
+vi.mock('../../../../src/react/api/comments', () => ({ commentsApi: (client: { comments: unknown }) => client.comments }));
+
 function makeCanvas(overrides: Record<string, unknown> = {}) {
     return {
         id: 'doc-abc123',

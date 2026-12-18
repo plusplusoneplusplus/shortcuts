@@ -9,7 +9,8 @@
 import type { JsonObject } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { chatIdOfQueueTask, queueItemRow, queueStatsRest, queueTaskRow, taskIdOfChat, type ChatService } from '@plusplusoneplusplus/coc-api';
+import { chatIdOfQueueTask, taskIdOfChat, type ChatService } from '@plusplusoneplusplus/coc-api';
+import { queueItemRow, queueStatsRest, queueTaskRow } from '../server/rpc/queue-messages';
 import type {
     EnqueueTaskRequest, EnqueueTaskResponse, QueueHistoryResponse, QueueListResponse, QueueTaskResponse,
 } from '@plusplusoneplusplus/coc-shared/coc';

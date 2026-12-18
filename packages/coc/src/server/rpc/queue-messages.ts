@@ -1,27 +1,16 @@
 /**
- * Queue row <-> message converters: the queue task rows the server's task
- * store writes (and the dashboard's queue state holds) to and from the
- * queue.proto messages. Shared by the server, the mock, `coc queue`, the MCP
- * chat tools and the dashboard. Browser-safe.
+ * Queue row <-> message converters: the queue task rows the task store
+ * writes, and the queue ops' stats, to and from the queue.proto messages.
+ * Used by ChatService's queue RPCs, `coc queue` and the queue test helpers.
  */
 import { create, type JsonObject } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromMs, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
-    PauseMarkerSchema, QueueItemSchema, QueueScope, QueueStatsSchema, QueueTaskSchema, RepoGateSchema, RepoQueueSchema,
+    PauseMarkerSchema, QueueItemSchema, QueueStatsSchema, QueueTaskSchema, RepoGateSchema, RepoQueueSchema, scopeName, scopeOf,
     type PauseMarker, type QueueItem, type QueueStats, type QueueTask, type RepoQueue,
-} from './gen/coc/v1/queue_pb';
+} from '@plusplusoneplusplus/coc-api';
 
 type Row = Record<string, unknown>;
-
-/** The chat id of a queue task (queue tasks run in `queue_<task id>` chats). */
-export function chatIdOfQueueTask(taskId: string): string {
-    return taskId.startsWith('queue_') ? taskId : `queue_${taskId}`;
-}
-
-/** The queue task id behind a queue chat id (`queue_<taskId>`); other ids come back unchanged. */
-export function taskIdOfChat(chatId: string): string {
-    return chatId.startsWith('queue_') ? chatId.slice('queue_'.length) : chatId;
-}
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -29,12 +18,7 @@ const tsOf = (ms: unknown): Timestamp | undefined => (num(ms) !== undefined ? ti
 const msOf = (t: Timestamp | undefined) => (t ? timestampDate(t).getTime() : undefined);
 const jsonClean = (value: unknown): JsonObject => JSON.parse(JSON.stringify(value ?? {})) as JsonObject;
 
-export const scopeOf = (name: unknown): QueueScope =>
-    name === 'autopilot' ? QueueScope.AUTOPILOT : name === 'all' ? QueueScope.ALL : QueueScope.UNSPECIFIED;
-export const scopeName = (scope: QueueScope): 'all' | 'autopilot' | undefined =>
-    scope === QueueScope.AUTOPILOT ? 'autopilot' : scope === QueueScope.ALL ? 'all' : undefined;
-
-/** A REST task row (list, history or the task itself) as a QueueTask. */
+/** A task store row (list, history or the task itself) as a QueueTask. */
 export function queueTaskFromRow(row: Row, position = -1): QueueTask {
     return create(QueueTaskSchema, {
         id: str(row.id),
@@ -53,8 +37,7 @@ export function queueTaskFromRow(row: Row, position = -1): QueueTask {
     });
 }
 
-/** A queue task read: a chat the server doesn't know answers as the task routes did ("Task not found"). */
-/** The REST row a QueueTask came from. */
+/** The task store row a QueueTask came from. */
 export function queueTaskRow(task: QueueTask): Row {
     const details = (task.details ?? {}) as Row;
     return { ...details, id: task.id };
@@ -93,7 +76,7 @@ export function queueItemRow(item: QueueItem): Row | undefined {
     return undefined;
 }
 
-/** The REST stats object as QueueStats. */
+/** The queue ops' stats object as QueueStats. */
 export function queueStatsFromRest(stats: Row | undefined): QueueStats {
     const s = stats ?? {};
     const gate = s.repoGate as Row | undefined;
@@ -128,7 +111,7 @@ export function queueStatsFromRest(stats: Row | undefined): QueueStats {
     });
 }
 
-/** QueueStats in the REST shape. */
+/** QueueStats as the queue ops' stats object (`coc queue` prints it). */
 export function queueStatsRest(stats: QueueStats | undefined): Row {
     if (!stats) {return { queued: 0, running: 0, completed: 0, failed: 0, cancelled: 0, total: 0, isPaused: false, isDraining: false, isAutopilotPaused: false };}
     const opt = (key: string, value: unknown) => (value === undefined || value === '' || value === 0 ? {} : { [key]: value });

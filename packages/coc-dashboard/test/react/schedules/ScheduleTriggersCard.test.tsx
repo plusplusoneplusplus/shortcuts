@@ -26,6 +26,9 @@ vi.mock('../../../src/react/utils/format', () => ({
 import { ScheduleTriggersCard, buildCurlSnippet } from '../../../src/react/features/schedules/ScheduleTriggersCard';
 import { draftsToRaw } from '../../../src/react/features/schedules/RepoEventTriggerEditor';
 
+// Schedules: the SchedulesApi fake on the client each call was made through.
+vi.mock('../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
+
 const BASE: Schedule = {
     id: 's1',
     name: 'Review PRs',
