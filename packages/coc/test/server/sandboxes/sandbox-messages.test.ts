@@ -8,6 +8,8 @@ describe('sandbox thread messages', () => {
         const chat = { processId: 'p', status: 'failed', usageLimitRetryAt: '2026-12-21T09:07:00.000Z', usageLimitProvider: 'claude' };
         expect(sandboxChatJson(fromBinary(SandboxChatSchema, toBinary(SandboxChatSchema, sandboxChatMessage(chat))))).toEqual(chat);
         expect(sandboxChatJson(sandboxChatMessage({ processId: 'p', status: 'failed' })).usageLimitProvider).toBeUndefined();
+        const asking = { processId: 'p', status: 'completed', pendingAskUserCount: 1, pendingAskUserBatchId: 'b1' };
+        expect(sandboxChatJson(fromBinary(SandboxChatSchema, toBinary(SandboxChatSchema, sandboxChatMessage(asking))))).toEqual(asking);
     });
     const thread = {
         id: 'rc1', projectId: 'group-p', serverId: 'devbox', sandboxId: 'sb1', workspaceId: 'sandbox-sb1', title: 'Fix it',

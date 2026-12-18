@@ -125,6 +125,13 @@ export function openAskUserCount(process: { status?: string; pendingAskUser?: re
     return pending.filter(question => question.detached).length;
 }
 
+/** Batch id of the oldest open question set (see openAskUserCount), if any. */
+export function openAskUserBatchId(process: { status?: string; pendingAskUser?: readonly PendingAskUserQuestion[] }): string | undefined {
+    const pending = Array.isArray(process.pendingAskUser) ? process.pendingAskUser : [];
+    const live = process.status === 'running' || process.status === 'cancelling';
+    return pending.find(question => live || question.detached)?.batchId;
+}
+
 /**
  * The questions to keep when a turn ends while they are still open: every
  * ask_user question, marked detached. Approval prompts gate a tool call of
