@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { act } from 'react';
 import type { ClientConversationTurn } from '../../../src/react/types/dashboard';
-import { TurnArtifactCards, useChatArtifactLinkClick } from '../../../src/react/shared/ArtifactCard';
+import { chatMarkdownToHtml } from '../../../src/react/features/chat/conversation/markdownHtml';
+import { ChatArtifactOpenerProvider, TurnArtifactCards, useChatArtifactLinkClick } from '../../../src/react/shared/ArtifactCard';
 
 const { mockBreakpoint } = vi.hoisted(() => ({ mockBreakpoint: { isMobile: false } }));
 vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({ useBreakpoint: () => mockBreakpoint }));
@@ -177,6 +178,23 @@ describe('links to a chat\'s artifacts', () => {
         expect(click(screen.getByTestId('raw'), { metaKey: true }).defaultPrevented).toBe(false);
         expect(click(screen.getByTestId('raw'), { ctrlKey: true }).defaultPrevented).toBe(false);
         expect(visibleTabs(readUnifiedPanelState('ws-1'), 'task-A')).toHaveLength(0);
+    });
+
+    const labeled = (md: string) => <LinkBox><div dangerouslySetInnerHTML={{ __html: chatMarkdownToHtml(md, 'ws-1', { canvasEmbedEnabled: true }) }} /></LinkBox>;
+
+    it('opens a labeled artifact link of a rendered message in the thread viewer without navigating', () => {
+        const opener = vi.fn(() => true);
+        render(<ChatArtifactOpenerProvider value={opener}>{labeled('Updated [report](artifact://abc).')}</ChatArtifactOpenerProvider>);
+        const link = screen.getByText('report');
+        expect(link).toHaveClass('md-canvas-link');
+        expect(click(link).defaultPrevented).toBe(true);
+        expect(opener).toHaveBeenCalledWith({ artifactId: 'abc', title: 'report' }, 'ws-1');
+    });
+
+    it('opens a labeled canvas:// link as a panel tab without navigating', () => {
+        withHost(panelHost, labeled('See [chart](canvas://chart-1).'));
+        expect(click(screen.getByText('chart')).defaultPrevented).toBe(true);
+        expect(visibleTabs(readUnifiedPanelState('ws-1'), 'task-A')).toHaveLength(1);
     });
 
     it('opens the Artifacts page from a chat with no viewer', () => {

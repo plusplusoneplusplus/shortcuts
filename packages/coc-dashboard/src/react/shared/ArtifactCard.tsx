@@ -13,6 +13,8 @@ import { createContext, useCallback, useContext, useMemo } from 'react';
 import type { MouseEvent } from 'react';
 import type { ChatArtifactRef } from '../utils/conversationScan';
 import { parseCanvasLink } from './canvasLink';
+import { parseCanvasReference } from '@plusplusoneplusplus/coc-shared/coc';
+import { openCanvasLink } from '../features/repo-detail/unified-right-panel/openCanvasLink';
 import { artifactHash } from '../features/projects-shell/projectsModel';
 import { getRemoteCloneKey, parseRemoteCloneKey } from '../repos/cloneIdentity';
 import { useWorkspaceOwner } from '../repos/workspaceOwnerContext';
@@ -119,15 +121,30 @@ function artifactOfHref(href: string, chatWorkspaceId: string): { workspaceId: s
 export function useChatArtifactLinkClick(workspaceId: string | undefined, chatId: string | undefined): (event: MouseEvent) => void {
     const viewer = useChatArtifactViewer(workspaceId, chatId);
     const openPage = useOpenArtifactsPage(workspaceId);
+    const host = useCanvasTabHostForChat(chatId);
+    const workspaces = useWorkspacesWithRemoteOptional();
     return useCallback((event: MouseEvent) => {
         if (!workspaceId || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         const anchor = (event.target as Element | null)?.closest?.('a[href]');
+        if (anchor?.classList.contains('md-canvas-link')) {
+            const link = parseCanvasReference(anchor.getAttribute('href') ?? '');
+            if (!link) return;
+            const ownerWorkspaceId = anchor.getAttribute('data-ws-id') || workspaceId;
+            const ref = { artifactId: link.canvasId, title: anchor.textContent?.trim() ?? '' };
+            // A qualified link keeps the embed's owner routing, so only the panel path serves it.
+            const opened = !link.owner && link.artifact && viewer
+                ? viewer(ref, ownerWorkspaceId)
+                : openCanvasLink({ canvasId: link.canvasId, artifact: link.artifact, owner: link.owner, ownerWorkspaceId, host, workspaces }).ok;
+            event.preventDefault();
+            if (!opened && !link.owner && link.artifact && ownerWorkspaceId === workspaceId) openPage?.(link.canvasId);
+            return;
+        }
         const target = anchor ? artifactOfHref(anchor.getAttribute('href') ?? '', workspaceId) : null;
         if (!anchor || !target) return;
         const ref = { artifactId: target.artifactId, title: anchor.textContent?.trim() ?? '' };
         const opened = viewer?.(ref, target.workspaceId) || (target.workspaceId === workspaceId && !!openPage && (openPage(ref.artifactId), true));
         if (opened) event.preventDefault();
-    }, [viewer, openPage, workspaceId]);
+    }, [viewer, openPage, workspaceId, host, workspaces]);
 }
 
 export function ArtifactCard({ artifact, onOpen, workspaceId }: { artifact: ChatArtifactRef; onOpen: ((ref: ChatArtifactRef) => void) | null; workspaceId?: string }) {

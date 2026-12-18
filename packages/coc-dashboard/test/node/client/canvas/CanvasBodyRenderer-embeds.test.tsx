@@ -56,7 +56,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it.each(['canvas://chart-1', '[Chart](canvas://chart-1)', '**canvas://chart-1**.'])('renders %s through the real Markdown canvas preview without a transcript', async marker => {
+it.each(['canvas://chart-1', '[](canvas://chart-1)', '**canvas://chart-1**.'])('renders %s through the real Markdown canvas preview without a transcript', async marker => {
     render(body(`# Report\n\n${marker}`));
     await screen.findByTestId('canvas-embed-kusto');
     expect(mocks.local.getFile).toHaveBeenCalledExactlyOnceWith(recordRequest('ws-owner', 'chart-1'));

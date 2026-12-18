@@ -20,6 +20,8 @@ import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
 import { useThreadArtifactOpener } from './ArtifactCard';
 import { isArtifactCanvasType } from './canvasLink';
 import { ExcalidrawPreview } from './ExcalidrawPreview';
+import { MarkdownView } from './MarkdownView';
+import { chatMarkdownToHtml } from '../features/chat/conversation/markdownHtml';
 import { useKustoEmbedGroup } from './KustoEmbedGroup';
 import { readCachedCanvas, rememberCanvas } from '../features/canvas/canvasRecordCache';
 import { canvasLanguageOf, canvasTypeOf, getCanvas, recordErrorMessage, type CanvasDoc } from '../features/canvas/canvasRecords';
@@ -44,12 +46,16 @@ function kustoSummary(canvas: CanvasDoc): string {
 }
 
 function CanvasDocumentPreview({ canvas }: { canvas: CanvasDoc }) {
-    const label = canvasTypeOf(canvas) === 'code' ? canvasLanguageOf(canvas) || 'code' : 'markdown';
+    const isCode = canvasTypeOf(canvas) === 'code';
+    const label = isCode ? canvasLanguageOf(canvas) || 'code' : 'markdown';
+    const html = useMemo(() => (isCode ? '' : chatMarkdownToHtml(canvas.content)), [isCode, canvas.content]);
 
     return (
         <section data-testid="canvas-embed-document">
             <div className="px-3 pt-2 text-xs text-[#657188] dark:text-[#a0a0a0]">{label}</div>
-            <pre className="m-0 max-h-96 overflow-auto whitespace-pre-wrap p-3 text-xs">{canvas.content}</pre>
+            {isCode
+                ? <pre className="m-0 max-h-96 overflow-auto whitespace-pre-wrap p-3 text-xs">{canvas.content}</pre>
+                : <div className="max-h-96 overflow-auto p-3 text-xs"><MarkdownView html={html} hideSectionCopy /></div>}
         </section>
     );
 }
