@@ -57,6 +57,11 @@ export function unreadableSandboxHosts(links: readonly SandboxThread[] | null | 
     return [...new Set((links ?? []).filter(l => !isLocalSandboxChat(l) && (!l.online || !l.baseUrl)).map(l => l.serverLabel || l.serverId))];
 }
 
+/** Hosts the registry reports offline, among those `unreadableSandboxHosts` names. */
+export function offlineSandboxHosts(links: readonly SandboxThread[] | null | undefined): string[] {
+    return [...new Set((links ?? []).filter(l => !isLocalSandboxChat(l) && !l.online).map(l => l.serverLabel || l.serverId))];
+}
+
 /** The project's own artifacts and its threads', newest first. */
 export function mergeThreadArtifacts(own: File[], threads: readonly ThreadArtifactFile[]): File[] {
     if (threads.length === 0) return own;

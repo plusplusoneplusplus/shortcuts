@@ -48,6 +48,7 @@ export function RemoteConnectionPoller({ onStatusChanged, refreshKey }: RemoteCo
                 label: server.label,
                 status: server.status ?? 'idle',
                 baseUrl: server.effectiveUrl ?? (server.kind === 'url' ? server.url : undefined),
+                lastChecked: server.lastChecked,
             })));
             if (changed && !first) onChangedRef.current?.();
             first = false;

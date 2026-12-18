@@ -177,11 +177,12 @@ describe('ScheduledView', () => {
         expect(screen.queryByTestId('projects-unreadable-servers')).toBeNull();
     });
 
-    it('shows the rest with one quiet line naming offline and unreadable servers', async () => {
+    it('shows the rest with one line for offline servers and one for servers that failed', async () => {
         list.mockResolvedValue([schedule('l1', { name: 'Local nightly' })]);
         // `remote` has no client: every read refuses.
         render(<ScheduledView sources={[project, remote]} unreachable={['mac-mini']} />);
-        await waitFor(() => expect(screen.getByTestId('projects-unreadable-servers').textContent).toBe('Could not read mac-mini, ubuntu-arm. Showing the rest.'));
+        await waitFor(() => expect(screen.getByTestId('projects-unreadable-servers').textContent).toBe('Could not read ubuntu-arm. Showing the rest.'));
+        expect(screen.getByTestId('projects-offline-servers').textContent).toBe('mac-mini is offline. Showing the rest. Servers');
         expect(screen.getAllByTestId('projects-scheduled-row')).toHaveLength(1);
         expect(screen.getByText('Local nightly')).toBeTruthy();
     });

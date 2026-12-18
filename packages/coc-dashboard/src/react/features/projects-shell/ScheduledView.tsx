@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui';
-import { ServerName, UnreadableServers, readEverySource, type ArtifactSource, type SourceReads } from './ArtifactsView';
+import { ServerName, UnreadableServers, readEverySource, splitServerNames, type ArtifactSource, type SourceReads } from './ArtifactsView';
 import { schedulesApi } from '../../api/automations';
 import { cronsApi, wakeupsApi, type ChatWakeup } from '../../api/chatAutomations';
 import { formatCronInterval } from '../repo-detail/unified-right-panel/chatAutomationModel';
@@ -180,10 +180,12 @@ const STATUS_STYLE: Record<string, string> = {
     paused: 'bg-[#fef7e0] text-[#b06000] dark:bg-[#3a2f12] dark:text-[#fdd663]',
 };
 
-export function ScheduledView({ sources, unreachable = [], targets = [] }: {
+export function ScheduledView({ sources, unreachable = [], unreadable = [], targets = [] }: {
     sources: ArtifactSource[];
-    /** Connected servers known to be unreadable before any read (offline, or their project list failed). */
+    /** Connected servers known to be offline before any read. */
     unreachable?: readonly string[];
+    /** Online connected servers whose project list failed to load. */
+    unreadable?: readonly string[];
     targets?: readonly ScheduleTarget[];
 }) {
     const [creating, setCreating] = useState(false);
@@ -213,8 +215,10 @@ export function ScheduledView({ sources, unreachable = [], targets = [] }: {
     }, [sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const items = scheduleReads && !(scheduleReads.pending > 0 && scheduleReads.items.length === 0) ? scheduleReads.items : null;
     const followUps = followUpReads && !(followUpReads.pending > 0 && followUpReads.items.length === 0) ? followUpReads.items : null;
-    const failed = useMemo(() => [...new Set([...unreachable, ...(scheduleReads?.failedServers ?? []), ...(followUpReads?.failedServers ?? [])])]
-        .sort((a, b) => a.localeCompare(b)), [unreachable, scheduleReads?.failedServers, followUpReads?.failedServers]);
+    const names = useMemo(() => splitServerNames(
+        [...unreachable, ...(scheduleReads?.offlineServers ?? []), ...(followUpReads?.offlineServers ?? [])],
+        [...unreadable, ...(scheduleReads?.failedServers ?? []), ...(followUpReads?.failedServers ?? [])],
+    ), [unreachable, unreadable, scheduleReads?.offlineServers, scheduleReads?.failedServers, followUpReads?.offlineServers, followUpReads?.failedServers]);
     useEffect(() => {
         void reload();
         // Wake-ups fire and loops tick on their own: refresh while the page is visible.
@@ -296,7 +300,7 @@ export function ScheduledView({ sources, unreachable = [], targets = [] }: {
                 </p>
                 {error && <div role="alert" className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[12.5px] text-[#b91c1c]">{error}</div>}
                 {notice && <div role="status" className="text-[12.5px] text-[#137333] dark:text-[#81c995]">{notice}</div>}
-                <UnreadableServers servers={failed} />
+                <UnreadableServers servers={names.failed} offline={names.offline} />
                 {creating && <NewSchedulePanel targets={targets} onCreated={onCreated} onCancel={() => setCreating(false)} />}
                 {items === null && <div className="text-[13px] text-[#616161]">Loading…</div>}
                 {items !== null && items.length === 0 && followUps !== null && followUps.length > 0 && (

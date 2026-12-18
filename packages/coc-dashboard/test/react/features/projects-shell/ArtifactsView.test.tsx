@@ -31,6 +31,7 @@ vi.mock('../../../../src/react/features/canvas/CanvasPanel', () => ({
 }));
 
 import { parseShellRoute } from '../../../../src/react/features/projects-shell/projectsModel';
+import { setRemoteServerStatuses, resetRemoteConnectionStoreForTests } from '../../../../src/react/features/remote-shell/remoteConnectionStatus';
 import { ArtifactsView, artifactType, filterArtifacts, loadAllArtifacts, projectSources, unreachableServers, GLOBAL_ARTIFACT_SOURCE } from '../../../../src/react/features/projects-shell/ArtifactsView';
 
 function parseOpen(hash: string) {
@@ -153,12 +154,35 @@ describe('ArtifactsView', () => {
         expect(screen.getByTestId('canvas-panel-stub').getAttribute('data-routing')).toBe('null');
     });
 
-    it('shows the rest with one quiet line naming offline and unreadable servers', async () => {
+    it('shows the rest with one line for offline servers and one for servers that failed', async () => {
         list.mockResolvedValue([artifact('p', '2026-01-02T00:00:00Z')]);
-        // `remote` has no list: its server refuses.
+        // `remote` has no list: its server is online but refuses.
         render(<ArtifactsView sources={[project, remote]} unreachable={['mac-mini']} />);
-        await waitFor(() => expect(screen.getByTestId('projects-unreadable-servers').textContent).toBe('Could not read mac-mini, ubuntu-arm. Showing the rest.'));
+        await waitFor(() => expect(screen.getByTestId('projects-unreadable-servers').textContent).toBe('Could not read ubuntu-arm. Showing the rest.'));
+        expect(screen.getByTestId('projects-offline-servers').textContent).toBe('mac-mini is offline. Showing the rest. Servers');
+        expect(screen.getByTestId('projects-offline-servers-link').getAttribute('href')).toBe('#servers');
         expect(screen.getAllByTestId('projects-artifacts-card')).toHaveLength(1);
+    });
+
+    it('does not read a server the registry reports offline, and names it as offline with its last check', async () => {
+        const checked = Date.parse('2026-01-02T03:04:05Z');
+        setRemoteServerStatuses([{ serverId: 'yt', label: 'yt-dt', status: 'failed', lastChecked: checked }]);
+        try {
+            const offline = { ...remote, selectionId: 'remote:yt:group-a', baseUrl: 'http://yt:4000', serverLabel: 'yt-dt' };
+            const read = vi.fn(async () => [artifact('p', '2026-01-02T00:00:00Z')]);
+            const all = await loadAllArtifacts([project, offline], read);
+            expect(read).toHaveBeenCalledTimes(1);
+            expect(all.offlineServers).toEqual(['yt-dt']);
+            expect(all.failedServers).toEqual([]);
+
+            list.mockResolvedValue([]);
+            render(<ArtifactsView sources={[project, offline]} />);
+            await waitFor(() => expect(screen.getByTestId('projects-offline-servers').textContent).toBe('yt-dt is offline. Showing the rest. Servers'));
+            expect(screen.getByText('yt-dt').getAttribute('title')).toBe(`Last checked ${new Date(checked).toLocaleString()}`);
+            expect(screen.queryByTestId('projects-unreadable-servers')).toBeNull();
+        } finally {
+            resetRemoteConnectionStoreForTests();
+        }
     });
 
     it('opens a remote artifact a link names before the list has it, on its server', async () => {
@@ -253,7 +277,8 @@ describe('ArtifactsView', () => {
                 undefined, 30);
             expect(all.items.map(e => e.artifact.name)).toContain('Doc ok');
             expect(all.items.map(e => e.artifact.path)).toContain('own-group-b');
-            expect(all.failedServers).toEqual(['ubuntu-arm']);
+            expect(all.offlineServers).toEqual(['ubuntu-arm']);
+            expect(all.failedServers).toEqual([]);
             expect(all.pending).toBe(0);
         });
 
