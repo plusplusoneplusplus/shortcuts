@@ -57,9 +57,6 @@ function makeFetchSpy(urls: string[]) {
     return vi.fn((input: string | URL | Request) => {
         const url = String(input);
         urls.push(url);
-        if (url.includes('/comments/counts')) {
-            return Promise.resolve(jsonResponse({ counts: {} }));
-        }
         if (url.includes('/tasks/settings')) {
             return Promise.resolve(jsonResponse({ folderPath: '.vscode/tasks', folderPaths: [] }));
         }
@@ -93,10 +90,10 @@ describe('Tasks tab — remote-clone request routing', () => {
         expect(summaryUrl!.startsWith(REMOTE_BASE)).toBe(true);
         expect(summaryUrl).toContain('showArchived=true');
 
-        // Every workspace-scoped Tasks call (tree + comment-counts) hits the
-        // owning server — no local fallthrough.
-        const wsScoped = urls.filter(u => u.includes(`/workspaces/${REMOTE_WS}/`));
-        expect(wsScoped.length).toBeGreaterThan(1);
+        // Every Tasks call (tree + the comment counts read) hits the owning
+        // server — no local fallthrough.
+        const wsScoped = urls.filter(u => u.includes(`/workspaces/${REMOTE_WS}/`) || u.includes('/rpc/coc.v1.CommentService/'));
+        expect(wsScoped.some(u => u.includes('/rpc/coc.v1.CommentService/ListComments'))).toBe(true);
         for (const u of wsScoped) {
             expect(u.startsWith(REMOTE_BASE)).toBe(true);
         }
