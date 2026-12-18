@@ -45,7 +45,7 @@ export * from './methods';
 export * from './pairing';
 export * from './project-order';
 export * from './pull-request-reviews';
-export * from './queue-compat';
+export * from './queue-ids';
 export * from './run-location';
 export * from './search';
 export * from './task-generation';

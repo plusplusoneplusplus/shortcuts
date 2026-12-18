@@ -10,9 +10,10 @@ import { create, type JsonObject } from '@bufbuild/protobuf';
 import { timestampFromMs, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import {
-    ChatSchema, QueueTaskSchema, chatIdOfQueueTask, queueItemRow, queueStatsRest, queueTaskRow, scopeOf, taskIdOfChat,
+    ChatSchema, QueueTaskSchema, chatIdOfQueueTask, scopeOf, taskIdOfChat,
     type ChatService, type Queue, type QueueTask,
 } from '@plusplusoneplusplus/coc-api';
+import { queueItemRow, queueStatsRest, queueTaskRow } from '../../src/server/rpc/queue-messages';
 
 type Row = Record<string, unknown>;
 const jsonClean = (value: unknown): JsonObject => JSON.parse(JSON.stringify(value ?? {})) as JsonObject;
