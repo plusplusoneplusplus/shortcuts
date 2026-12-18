@@ -1057,9 +1057,7 @@ export class RemoteProjectChats {
                 const verifiedProcess = verified ? processFromChat(verified) as unknown as AIProcess : undefined;
                 if (!proc || proc.id !== processId || !sameFinishedRun(proc, chat)
                     || !verifiedProcess || verifiedProcess.id !== processId || !sameFinishedRun(verifiedProcess, chat)) return undefined;
-                const reply = threadRunSummary(proc);
-                if (reply === undefined) return undefined;
-                return { reply, ...(typeof proc.error === 'string' ? { error: proc.error } : {}) };
+                return finishedRunResult(proc);
             },
             ...(server.serverIdentity ? { serverIdentity: server.serverIdentity } : {}),
             // Remotes reached through a tunnel arrive on loopback, so their `/mcp` takes the thread.
@@ -1095,9 +1093,7 @@ export class RemoteProjectChats {
             readResult: async (workspaceId, chat) => {
                 const proc = await this.options.store.getProcess(chat.processId, workspaceId);
                 if (!proc || proc.metadata?.workspaceId !== workspaceId || !sameFinishedRun(proc, chat)) return undefined;
-                const reply = threadRunSummary(proc);
-                if (reply === undefined) return undefined;
-                return { reply, ...(proc.error ? { error: proc.error } : {}) };
+                return finishedRunResult(proc);
             },
             serverIdentity: this.options.serverIdentity,
         };
@@ -1125,6 +1121,18 @@ export class RemoteProjectChats {
 /** A remote's refusal keeps its own message, like the REST error body did. */
 function rpcError(error: unknown): never {
     throw error instanceof ConnectError ? new Error(error.rawMessage) : error;
+}
+
+/**
+ * A finished run's final reply and error. A run that failed before any reply
+ * (an unsupported model, a sandbox that could not be prepared) still has its
+ * error, so the chat that started the thread hears why at once.
+ */
+function finishedRunResult(proc: Pick<AIProcess, 'conversationTurns' | 'status' | 'error'>): { reply: string; error?: string } | undefined {
+    const error = typeof proc.error === 'string' && proc.error ? proc.error : undefined;
+    const reply = threadRunSummary(proc);
+    if (reply === undefined) return proc.status === 'failed' && error ? { reply: '', error } : undefined;
+    return { reply, ...(error ? { error } : {}) };
 }
 
 function sameFinishedRun(process: Pick<AIProcess, 'status' | 'endTime' | 'lastEventAt'>, chat: SandboxChat): boolean {
