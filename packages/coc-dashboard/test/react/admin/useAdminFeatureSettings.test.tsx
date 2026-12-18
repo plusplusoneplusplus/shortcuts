@@ -19,11 +19,14 @@ const { updateConfig, applyRuntimeConfigPatch, invalidateDisplaySettings, listWo
 }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({
-        admin: { updateConfig }, workspaces: { list: listWorkspaces },
-        skills: { listWorkspace: listSkills, getWorkspaceConfig: workspaceConfig, getGlobalConfig: globalConfig },
-    }),
+    getSpaCocClient: () => ({ admin: { updateConfig }, workspaces: { list: listWorkspaces } }),
     getSpaCocClientErrorMessage: (_e: unknown, fallback: string) => fallback,
+}));
+// The skill reads, by repo id.
+vi.mock('../../../src/react/features/skills/skillExtensions', () => ({
+    listSkills: (_client: unknown, repoId: string) => listSkills(repoId),
+    getSkillSettings: (_client: unknown, repoId: string) => workspaceConfig(repoId),
+    getGlobalSkillSettings: () => globalConfig(),
 }));
 vi.mock('../../../src/react/hooks/preferences/useDisplaySettings', () => ({
     invalidateDisplaySettings,

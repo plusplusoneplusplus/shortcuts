@@ -8,17 +8,29 @@ import { render, screen, fireEvent, waitFor, act, within } from '@testing-librar
 import { useEffect, useState } from 'react';
 import type { SettingsSection } from '../../../src/react/types/dashboard';
 
+// Skill calls, answered by the `skills` fakes below (same names, minus the client).
+vi.mock('../../../src/react/features/skills/skillExtensions', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../../src/react/features/skills/skillExtensions')>(),
+    deleteSkill: (_client: unknown, ...args: unknown[]) => (mockClient.skills.deleteSkill as (...a: unknown[]) => unknown)(...args),
+    getRepoSkillFolder: (_client: unknown, ...args: unknown[]) => (mockClient.skills.getRepoSkillFolder as (...a: unknown[]) => unknown)(...args),
+    getSkill: (_client: unknown, ...args: unknown[]) => (mockClient.skills.getSkill as (...a: unknown[]) => unknown)(...args),
+    getSkillSettings: (_client: unknown, ...args: unknown[]) => (mockClient.skills.getSkillSettings as (...a: unknown[]) => unknown)(...args),
+    listBundledSkills: (_client: unknown, ...args: unknown[]) => (mockClient.skills.listBundledSkills as (...a: unknown[]) => unknown)(...args),
+    listSkills: (_client: unknown, ...args: unknown[]) => (mockClient.skills.listSkills as (...a: unknown[]) => unknown)(...args),
+    setSkillSettings: (_client: unknown, ...args: unknown[]) => (mockClient.skills.setSkillSettings as (...a: unknown[]) => unknown)(...args),
+}));
+
 const mockFetchApi = vi.hoisted(() => vi.fn());
 const mockToast = vi.hoisted(() => vi.fn());
 const mockClient = vi.hoisted(() => ({
     skills: {
-        listWorkspace: vi.fn(),
-        getWorkspaceConfig: vi.fn(),
-        updateWorkspaceConfig: vi.fn(),
-        detailWorkspace: vi.fn(),
-        deleteWorkspace: vi.fn(),
-        listBundledWorkspace: vi.fn(),
-        getWorkspacePath: vi.fn(),
+        listSkills: vi.fn(),
+        getSkillSettings: vi.fn(),
+        setSkillSettings: vi.fn(),
+        getSkill: vi.fn(),
+        deleteSkill: vi.fn(),
+        listBundledSkills: vi.fn(),
+        getRepoSkillFolder: vi.fn(),
     },
     preferences: {
         getRepo: vi.fn(),
@@ -182,15 +194,15 @@ describe('RepoSettingsTab skill expansion', () => {
             if (url.includes('/workspaces/')) return Promise.resolve({});
             return Promise.resolve({});
         });
-        mockClient.skills.listWorkspace.mockResolvedValue([
+        mockClient.skills.listSkills.mockResolvedValue([
             { name: 'impl', description: 'Implements features', version: '2.0.0' },
         ]);
-        mockClient.skills.getWorkspaceConfig.mockResolvedValue({ disabledSkills: [], extraSkillFolders: [] });
-        mockClient.skills.updateWorkspaceConfig.mockResolvedValue({});
-        mockClient.skills.detailWorkspace.mockRejectedValue(new Error('detail failed'));
-        mockClient.skills.deleteWorkspace.mockResolvedValue(undefined);
-        mockClient.skills.listBundledWorkspace.mockResolvedValue([]);
-        mockClient.skills.getWorkspacePath.mockResolvedValue({ path: 'C:\\repo\\.github\\skills', skillCount: 1, accessible: true });
+        mockClient.skills.getSkillSettings.mockResolvedValue({ disabledSkills: [], extraSkillFolders: [] });
+        mockClient.skills.setSkillSettings.mockResolvedValue({});
+        mockClient.skills.getSkill.mockRejectedValue(new Error('detail failed'));
+        mockClient.skills.deleteSkill.mockResolvedValue(undefined);
+        mockClient.skills.listBundledSkills.mockResolvedValue([]);
+        mockClient.skills.getRepoSkillFolder.mockResolvedValue({ path: 'C:\\repo\\.github\\skills', skillCount: 1, accessible: true });
         mockClient.preferences.getRepo.mockResolvedValue({});
         mockClient.preferences.patchRepo.mockResolvedValue({});
         mockClient.preferences.getTaskSettings.mockResolvedValue({});
@@ -214,7 +226,7 @@ describe('RepoSettingsTab skill expansion', () => {
             fireEvent.click(screen.getByTestId('skill-expand-impl'));
         });
 
-        await waitFor(() => expect(mockClient.skills.detailWorkspace).toHaveBeenCalledWith('ws-1', 'impl'));
+        await waitFor(() => expect(mockClient.skills.getSkill).toHaveBeenCalledWith('ws-1', 'impl'));
         await waitFor(() => expect(screen.queryByTestId('skill-detail-loading')).toBeNull());
         expect(screen.getByTestId('skill-detail-panel')).toBeTruthy();
         expect(screen.getByTestId('skill-detail-version').textContent).toContain('v2.0.0');
@@ -260,13 +272,13 @@ describe('RepoSettingsTab redesigned sidebar', () => {
             if (url.includes('/workspaces/')) return Promise.resolve({});
             return Promise.resolve({});
         });
-        mockClient.skills.listWorkspace.mockResolvedValue([]);
-        mockClient.skills.getWorkspaceConfig.mockResolvedValue({ disabledSkills: [], extraSkillFolders: [] });
-        mockClient.skills.updateWorkspaceConfig.mockResolvedValue({});
-        mockClient.skills.detailWorkspace.mockResolvedValue({ skill: null });
-        mockClient.skills.deleteWorkspace.mockResolvedValue(undefined);
-        mockClient.skills.listBundledWorkspace.mockResolvedValue([]);
-        mockClient.skills.getWorkspacePath.mockResolvedValue({ path: 'C:\\repo\\.github\\skills', skillCount: 0, accessible: true });
+        mockClient.skills.listSkills.mockResolvedValue([]);
+        mockClient.skills.getSkillSettings.mockResolvedValue({ disabledSkills: [], extraSkillFolders: [] });
+        mockClient.skills.setSkillSettings.mockResolvedValue({});
+        mockClient.skills.getSkill.mockResolvedValue(null);
+        mockClient.skills.deleteSkill.mockResolvedValue(undefined);
+        mockClient.skills.listBundledSkills.mockResolvedValue([]);
+        mockClient.skills.getRepoSkillFolder.mockResolvedValue({ path: 'C:\\repo\\.github\\skills', skillCount: 0, accessible: true });
         mockClient.preferences.getRepo.mockResolvedValue({});
         mockClient.preferences.patchRepo.mockResolvedValue({});
         mockClient.preferences.getTaskSettings.mockResolvedValue({});

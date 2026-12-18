@@ -16,7 +16,7 @@ import { getSpaCocClientErrorMessage } from '../../../src/react/api/cocClient';
 import { RepoGroupSettingsTab } from '../../../src/react/repos/RepoGroupSettingsTab';
 import type { RepoData } from '../../../src/react/repos/repoGrouping';
 import { getWorkspaceSettings, patchWorkspaceSettings } from '../../../src/react/api/settings';
-import { skillsApi } from '../../../src/react/api/skills';
+import { getSkillSettings } from '../../../src/react/features/skills/skillExtensions';
 import { tasksFiles } from '../../../src/react/tasks/tasksRpc';
 import { GitService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../../../src/react/api/rpc';
@@ -84,7 +84,7 @@ describe('Settings concrete owner', () => {
         const notes = createNotesApi(() => client);
         await mcpExtensions(client).listExtensions({ kinds: MCP_KINDS, repoId: WS });
         await repoInstructionsApi(client).save(WS, 'base', 'Draft');
-        await skillsApi(client).getWorkspaceConfig(WS);
+        await getSkillSettings(client, WS);
         await patchWorkspaceSettings(WS, { defaultModel: 'example-model' }, client);
         await tasksFiles(client).updateSettings(WS, { folderPaths: ['plans'] });
         await listLlmTools(client, WS);
@@ -92,8 +92,9 @@ describe('Settings concrete owner', () => {
         await notes.listRoots(WS);
         await notes.enableAutoCommit(WS, 60000);
         await createRpcClient(GitService, rpcTargetOf(client)).getStatus({ repoId: WS, notesMirror: true });
-        // enableAutoCommit reads the notesGit setting before writing it: two calls.
-        expect(network).toHaveBeenCalledTimes(11);
+        // enableAutoCommit reads the notesGit setting before writing it, and the
+        // skill settings read the skills and the skill folders: two calls each.
+        expect(network).toHaveBeenCalledTimes(12);
         expect(network.mock.calls.every(([url]) => String(url).startsWith(`${BASE}/api/`) || String(url).startsWith(`${BASE}/rpc/`))).toBe(true);
         expect(network.mock.calls.some(([url]) => String(url).includes(encodeURIComponent(REMOTE)))).toBe(false);
     });
