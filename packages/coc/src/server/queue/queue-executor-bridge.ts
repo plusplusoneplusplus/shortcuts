@@ -796,9 +796,58 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 getLogger().warn(LogCategory.AI, `[Ralph] Failed to persist interrupted task outcome: ${error instanceof Error ? error.message : String(error)}`);
             });
             return result;
+        } catch (error) {
+            await this.keepUnstartedChatFailure(task, error).catch(recordError => {
+                getLogger().warn(LogCategory.AI, `[Bridge] Could not record the failed start of ${task.id}: ${recordError instanceof Error ? recordError.message : String(recordError)}`);
+            });
+            throw error;
         } finally {
             this.cancelledTasks.delete(task.id);
         }
+    }
+
+    /**
+     * A new chat that fails before its conversation is saved (its sandbox,
+     * provider or model could not be set up) would otherwise live only in its
+     * queue task, which restart cleanup deletes: the chat id then points at
+     * nothing. Save it as a failed conversation with the message it was sent,
+     * so it can still be opened, read and continued.
+     */
+    private async keepUnstartedChatFailure(task: QueuedTask, error: unknown): Promise<void> {
+        if (task.type !== 'chat' || !isChatPayload(task.payload) || task.payload.processId || this.cancelledTasks.has(task.id)) return;
+        const processId = toQueueProcessId(task.id);
+        if (await getProcessInfo(this.store, processId)) return;
+        const payload = task.payload as ChatPayload;
+        const prompt = typeof payload.prompt === 'string' ? payload.prompt : '';
+        const now = new Date();
+        const parentProcessId = payload.context?.spawnedFromProcessId;
+        const model = typeof task.config.model === 'string' ? task.config.model : payload.model;
+        await this.store.addProcess({
+            id: processId,
+            type: task.type,
+            promptPreview: prompt.length > 200 ? `${prompt.slice(0, 200)}…` : prompt,
+            fullPrompt: prompt,
+            status: 'failed',
+            startTime: new Date(task.createdAt),
+            endTime: now,
+            error: error instanceof Error ? error.message : String(error),
+            workingDirectory: payload.workingDirectory,
+            ...(payload.customTitle ? { customTitle: payload.customTitle } : {}),
+            ...(parentProcessId ? { parentProcessId } : {}),
+            metadata: {
+                type: task.type,
+                queueTaskId: task.id,
+                workspaceId: payload.workspaceId || task.repoId,
+                ...(model ? { model } : {}),
+                ...(payload.mode ? { mode: payload.mode } : {}),
+                ...(payload.provider ? { provider: payload.provider } : {}),
+            },
+            conversationTurns: [{
+                role: 'user', content: prompt, timestamp: new Date(task.createdAt), turnIndex: 0, timeline: [],
+                ...(model ? { model } : {}),
+            }],
+        } as AIProcess);
+        task.processId = processId;
     }
 
     /** Failed/cancelled execution does not pass through successful Ralph orchestration. */
