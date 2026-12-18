@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
-import { watchPageEvents, HIDDEN_WATCH_GRACE_MS, CHANGES_HANDOFF_DRAIN_MS } from '../../../src/react/api/pageWatch';
+import { watchPageEvents, HIDDEN_WATCH_GRACE_MS, CHANGES_HANDOFF_DRAIN_MS, nextWatchRetryMs } from '../../../src/react/api/pageWatch';
+import { requestRemoteWatchRetry, resetRemoteConnectionStoreForTests, setRemoteServerStatuses } from '../../../src/react/features/remote-shell/remoteConnectionStatus';
 import { fakeWatchStream, type FakeWatchStream } from '../../helpers/watch-stream';
 
 const controllers: AbortController[] = [];
@@ -32,6 +33,7 @@ beforeEach(() => {
     });
 });
 afterEach(async () => {
+    resetRemoteConnectionStoreForTests();
     for (const controller of controllers.splice(0)) controller.abort();
     await flush();
     vi.restoreAllMocks();
@@ -369,5 +371,48 @@ describe('page-local Watch owner', () => {
         streams[2].push({ subscriptionId: 'changes', synced: true });
         await flush();
         expect(changes.events.filter((event: any) => event.case === 'synced')).toHaveLength(2);
+    });
+});
+
+describe('Watch lanes and the remote registry', () => {
+    const base = 'http://127.0.0.1:14000';
+    const entry = (status: 'failed' | 'online' | 'offline') => ({ serverId: 'yt', label: 'yt-dt', status, baseUrl: base });
+    const changes = { case: 'changes' as const, value: { topics: [] } };
+
+    it('does not retry a server the registry reports failed, and reconnects when it is online', async () => {
+        setRemoteServerStatuses([entry('failed')]);
+        listen(changes, `${base}/api`);
+        await flush();
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(fetchMock).not.toHaveBeenCalled();
+        setRemoteServerStatuses([entry('online')]);
+        await flush();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops retrying after a failure once the registry reports offline, and Try again reconnects', async () => {
+        setRemoteServerStatuses([entry('online')]);
+        fetchMock.mockRejectedValue(new TypeError('net::ERR_CONNECTION_REFUSED'));
+        listen(changes, `${base}/api`);
+        await flush();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        setRemoteServerStatuses([entry('offline')]);
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        requestRemoteWatchRetry();
+        await flush();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps retrying servers the registry does not know, with a 5 minute cap', async () => {
+        fetchMock.mockRejectedValue(new TypeError('refused'));
+        listen(changes, '/api');
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(fetchMock.mock.calls.length).toBeGreaterThan(3);
+        expect(nextWatchRetryMs(3_000, 1)).toBe(6_000);
+        expect(nextWatchRetryMs(16_000, 3)).toBe(30_000);
+        expect(nextWatchRetryMs(30_000, 6)).toBe(60_000);
+        expect(nextWatchRetryMs(240_000, 9)).toBe(300_000);
+        expect(nextWatchRetryMs(300_000, 12)).toBe(300_000);
     });
 });
