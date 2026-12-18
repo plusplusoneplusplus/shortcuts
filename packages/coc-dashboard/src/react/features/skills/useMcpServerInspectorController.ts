@@ -13,17 +13,16 @@
  * This keeps same-named servers in different repos from ever sharing detail,
  * tool counts, allow-list toggles, or OAuth results.
  *
- * Every request is routed to the server that OWNS the workspace: the MCP routes
- * read/write the host machine's disk via `ws.rootPath`, so a remote clone's calls
- * must go to its own CoC server rather than the local one. A local workspace
- * resolves to the same default client, so local behavior is unchanged.
+ * Every ExtensionService call goes to the server that OWNS the workspace: MCP
+ * config lives on that machine's disk, so a remote clone's calls must go to its
+ * own CoC server rather than the local one. A local workspace resolves to the
+ * same default client, so local behavior is unchanged.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { mcpApi } from '../../api/mcp';
 import { getCocClientForWorkspace, cloneApiBase } from '../../repos/cloneRegistry';
-import type { McpServerDetail as ClientMcpServerDetail, McpConfigScope, McpServerToolsResult, McpServerCreateRequest, McpServerUpdateRequest } from '@plusplusoneplusplus/coc-shared/coc';
+import type { McpConfigScope, McpServerToolsResult, McpServerCreateRequest, McpServerUpdateRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     applyMcpToolToggle,
     enableAllMcpTools,
@@ -32,8 +31,9 @@ import {
 } from './mcpToolsAllowList';
 import { McpOAuthFlowController } from './mcpOAuthFlowController';
 import type { DiscoveryState, InspectorTab, McpAuthFlowState } from './mcp-server-list-model';
-import { ExtensionService } from '@plusplusoneplusplus/coc-api';
+import { ExtensionKind, ExtensionService, type Extension } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from '../../api/rpc';
+import { MCP_KINDS, mcpDiscovery, mcpExtensionId, mcpExtensions } from './mcpExtensions';
 
 export interface McpInspectorControllerOptions {
     /**
@@ -64,8 +64,8 @@ export interface McpInspectorController {
     setInspectorTab: (tab: InspectorTab) => void;
     toggleExpand: (name: string) => void;
 
-    // Detail cache
-    getDetail: (name: string) => ClientMcpServerDetail | null | 'loading';
+    // Detail cache (the server's GetExtension answer)
+    getDetail: (name: string) => Extension | null | 'loading';
 
     // Live tool discovery
     discovery: Record<string, McpServerToolsResult>;
@@ -84,14 +84,14 @@ export interface McpInspectorController {
     authFlow: Record<string, McpAuthFlowState>;
     authenticate: (serverName: string, force?: boolean) => void;
 
-    // Config mutations (preserve the existing REST payloads)
+    // Config mutations
     updateServer: (serverName: string, request: McpServerUpdateRequest) => Promise<void>;
     migrateServer: (serverName: string, targetScope: McpConfigScope) => Promise<void>;
     deleteServer: (serverName: string) => Promise<void>;
     addServer: (request: McpServerCreateRequest) => Promise<void>;
 }
 
-type DetailCache = Record<string, ClientMcpServerDetail | null | 'loading'>;
+type DetailCache = Record<string, Extension | null | 'loading'>;
 
 export function useMcpServerInspectorController(
     workspaceId: string,
@@ -127,12 +127,11 @@ export function useMcpServerInspectorController(
         setDiscoveryState('loading');
         setDiscoveryError(null);
         try {
-            const resp = await mcpApi(getCocClientForWorkspace(workspaceId)).discoverTools(
-                workspaceId,
-                forceReload ? { forceReload: true } : undefined,
-            );
+            const res = await mcpExtensions(getCocClientForWorkspace(workspaceId)).listExtensions({
+                kinds: MCP_KINDS, repoId: workspaceId, refresh: forceReload, discoverTools: true,
+            });
             if (genRef.current !== gen || seq !== discoverySeq.current) return;
-            setDiscovery(resp.servers ?? {});
+            setDiscovery(mcpDiscovery(res));
             setDiscoveryState('loaded');
         } catch (e) {
             if (genRef.current !== gen || seq !== discoverySeq.current) return;
@@ -199,9 +198,10 @@ export function useMcpServerInspectorController(
         const gen = genRef.current;
         setDetailCache(prev => ({ ...prev, [name]: 'loading' }));
         try {
-            const detail = await mcpApi(getCocClientForWorkspace(workspaceId)).detail(workspaceId, name);
+            const { extension } = await mcpExtensions(getCocClientForWorkspace(workspaceId))
+                .getExtension({ id: mcpExtensionId(name), repoId: workspaceId });
             if (genRef.current !== gen) return; // workspace switched mid-flight
-            setDetailCache(prev => ({ ...prev, [name]: detail }));
+            setDetailCache(prev => ({ ...prev, [name]: extension ?? null }));
         } catch {
             if (genRef.current !== gen) return;
             setDetailCache(prev => ({ ...prev, [name]: null }));
@@ -209,7 +209,7 @@ export function useMcpServerInspectorController(
     }, [workspaceId, detailCache]);
 
     const getDetail = useCallback(
-        (name: string): ClientMcpServerDetail | null | 'loading' => detailCache[name] ?? null,
+        (name: string): Extension | null | 'loading' => detailCache[name] ?? null,
         [detailCache],
     );
 
@@ -315,25 +315,53 @@ export function useMcpServerInspectorController(
     // ── Config mutations ─────────────────────────────────────────────────────
     const updateServer = useCallback(async (serverName: string, request: McpServerUpdateRequest) => {
         if (!workspaceId) return;
-        await mcpApi(getCocClientForWorkspace(workspaceId)).update(workspaceId, serverName, request);
+        const paths: string[] = [];
+        if (request.description !== undefined) paths.push('description');
+        if (request.args !== undefined) paths.push('mcp.args');
+        if (request.env !== undefined) paths.push('mcp.env');
+        if (request.toolScope !== undefined) paths.push('mcp.tool_scope');
+        if (paths.length) {
+            await mcpExtensions(getCocClientForWorkspace(workspaceId)).updateExtension({
+                repoId: workspaceId,
+                updateMask: { paths },
+                extension: {
+                    id: mcpExtensionId(serverName),
+                    description: request.description ?? '',
+                    mcp: { args: request.args ?? [], env: request.env ?? {}, toolScope: request.toolScope ?? '' },
+                },
+            });
+        }
         invalidateDetail(serverName);
     }, [workspaceId, invalidateDetail]);
 
     const migrateServer = useCallback(async (serverName: string, targetScope: McpConfigScope) => {
         if (!workspaceId) return;
-        await mcpApi(getCocClientForWorkspace(workspaceId)).migrate(workspaceId, serverName, targetScope);
+        await mcpExtensions(getCocClientForWorkspace(workspaceId)).updateExtension({
+            repoId: workspaceId, updateMask: { paths: ['mcp.source'] }, extension: { id: mcpExtensionId(serverName), mcp: { source: targetScope } },
+        });
         invalidateDetail(serverName);
     }, [workspaceId, invalidateDetail]);
 
     const deleteServer = useCallback(async (serverName: string) => {
         if (!workspaceId) return;
-        await mcpApi(getCocClientForWorkspace(workspaceId)).delete(workspaceId, serverName);
+        await mcpExtensions(getCocClientForWorkspace(workspaceId)).deleteExtension({ id: mcpExtensionId(serverName), repoId: workspaceId });
         handleServerDeleted();
     }, [workspaceId, handleServerDeleted]);
 
     const addServer = useCallback(async (request: McpServerCreateRequest) => {
         if (!workspaceId) return;
-        await mcpApi(getCocClientForWorkspace(workspaceId)).add(workspaceId, request);
+        await mcpExtensions(getCocClientForWorkspace(workspaceId)).installExtension({
+            kind: ExtensionKind.MCP_SERVER,
+            repoId: workspaceId,
+            extension: {
+                name: request.name,
+                description: request.description ?? '',
+                mcp: {
+                    transport: request.type, command: request.command ?? '', url: request.url ?? '', args: request.args ?? [],
+                    env: request.env ?? {}, toolScope: request.toolScope ?? '', source: request.scope,
+                },
+            },
+        });
         onMutate?.();
         onRefresh?.();
     }, [workspaceId, onMutate, onRefresh]);

@@ -41,7 +41,6 @@ export * from './document-ids';
 export * from './events';
 export * from './errors';
 export * from './change-feed';
-export * from './mcp-compat';
 export * from './methods';
 export * from './pairing';
 export * from './project-order';

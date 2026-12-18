@@ -1,15 +1,17 @@
 /**
  * The old MCP config REST routes (`/api/workspaces/:id/mcp-config*`) as
  * test-only routes that answer through ExtensionService over
- * `createMcpConfigOps`, in the old wire's statuses and shapes (via coc-api's
- * `createMcpFacade`).
+ * `createMcpConfigOps`, in the old wire's statuses and shapes.
  *
- * The REST MCP routes are gone; this keeps the MCP suites' scenarios running
- * end to end over the RPC.
+ * The REST MCP routes are gone and the dashboard reads ExtensionService's
+ * answers directly; this keeps the MCP suites' scenarios running end to end
+ * over the RPC.
  */
 
-import { createClient, createRouterTransport, Code, ConnectError } from '@connectrpc/connect';
-import { ExtensionService, createCocClient, createCocTransport, createMcpFacade } from '@plusplusoneplusplus/coc-api';
+import { toJson } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
+import { createClient, createRouterTransport, Code, ConnectError, type Client } from '@connectrpc/connect';
+import { ExtensionKind, ExtensionService, createCocClient, createCocTransport, type Extension, type McpMember, type McpPolicy, type McpSource } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createExtensionService } from '../../../src/server/rpc/extension-service';
 import { createMcpExtensions } from '../../../src/server/rpc/mcp-extensions';
@@ -17,6 +19,180 @@ import { createMcpConfigOps, type McpConfigOpsOptions } from '../../../src/serve
 import { sendJSON } from '../../../src/server/core/api-handler';
 import { parseBodyOrReject } from '../../../src/server/shared/handler-utils';
 import type { Route } from '../../../src/server/types';
+
+type Rec = Record<string, unknown>;
+
+const MCP = [ExtensionKind.MCP_SERVER];
+const id = (name: string) => `mcp:${name}`;
+
+function member(m: McpMember | undefined): Rec | undefined {
+    return m ? { workspaceId: m.workspaceId, ...(m.name ? { name: m.name } : {}) } : undefined;
+}
+
+/** One MCP server extension as the REST row. */
+function mcpServerRecord(x: Extension): Rec {
+    const m = x.mcp;
+    const row: Rec = { name: x.name, type: m?.transport || 'stdio', effective: m?.effective ?? true };
+    if (m?.url) {row.url = m.url;}
+    if (m?.command) {row.command = m.command;}
+    if (m?.source) {row.source = m.source;}
+    if (m?.overriddenBy) {row.overriddenBy = m.overriddenBy;}
+    if (m?.status) {row.status = m.status;}
+    if (m?.authStatus) {row.authStatus = m.authStatus;}
+    if (m?.authExpiresAt) {row.authExpiresAt = Number(m.authExpiresAt);}
+    if (x.description) {row.description = x.description;}
+    if (m?.member) {row.member = member(m.member);}
+    if (m?.sharedWith.length) {row.sharedWith = m.sharedWith.map(s => member(s)!);}
+    if (m?.conflicts.length) {row.conflicts = m.conflicts.map(s => member(s)!);}
+    return row;
+}
+
+function section(s: McpSource | undefined): Rec {
+    return {
+        configPath: s?.configPath ?? '',
+        fileExists: s?.fileExists ?? false,
+        success: s?.success ?? true,
+        ...(s?.error ? { error: s.error } : {}),
+        servers: (s?.servers ?? []).map(mcpServerRecord),
+    };
+}
+
+function policy(p: McpPolicy | undefined) {
+    return {
+        enabledMcpServers: p?.serversRestricted ? [...p.enabledServers] : null,
+        enabledMcpTools: p?.toolsRestricted ? Object.fromEntries(Object.entries(p.enabledTools).map(([k, v]) => [k, [...v.names]])) : null,
+    };
+}
+
+/** ExtensionService's MCP answers in the old REST shapes. */
+function createMcpFacade(rpc: Client<typeof ExtensionService>) {
+    return {
+        async getConfig(workspaceId: string, options?: { forceReload?: boolean }) {
+            const res = await rpc.listExtensions({ kinds: MCP, repoId: workspaceId, refresh: !!options?.forceReload });
+            const members = res.mcpSources.filter(s => s.scope === 'member');
+            return {
+                availableServers: res.extensions.map(mcpServerRecord),
+                ...policy(res.mcpPolicy),
+                sources: {
+                    global: section(res.mcpSources.find(s => s.scope === 'global')),
+                    workspace: section(res.mcpSources.find(s => s.scope === 'workspace')),
+                    ...(members.length ? {
+                        members: members.map(m => ({
+                            ...section(m),
+                            workspaceId: m.member?.workspaceId ?? '',
+                            ...(m.member?.name ? { name: m.member.name } : {}),
+                            ...(m.stale ? { stale: true } : {}),
+                            ...(m.staleReason ? { staleReason: m.staleReason } : {}),
+                            disabledByMember: [...m.disabledByMember],
+                        })),
+                    } : {}),
+                    ...(res.mcpMembersError ? { membersError: res.mcpMembersError } : {}),
+                },
+            };
+        },
+
+        /** Patch the policy: an omitted field is left alone, null clears it. */
+        async updateConfig(workspaceId: string, patch: { enabledMcpServers?: string[] | null; enabledMcpTools?: Record<string, string[]> | null }) {
+            const paths: string[] = [];
+            const servers = Object.prototype.hasOwnProperty.call(patch, 'enabledMcpServers');
+            const tools = Object.prototype.hasOwnProperty.call(patch, 'enabledMcpTools');
+            if (servers) {paths.push('mcp_policy.enabled_servers');}
+            if (tools) {paths.push('mcp_policy.enabled_tools');}
+            if (!paths.length) {throw new Error('updateConfig requires at least one of `enabledMcpServers` or `enabledMcpTools`');}
+            const res = await rpc.updateExtension({
+                repoId: workspaceId,
+                updateMask: { paths },
+                extension: {
+                    kind: ExtensionKind.MCP_SERVER,
+                    mcpPolicy: {
+                        serversRestricted: servers && patch.enabledMcpServers != null,
+                        enabledServers: patch.enabledMcpServers ?? [],
+                        toolsRestricted: tools && patch.enabledMcpTools != null,
+                        enabledTools: Object.fromEntries(Object.entries(patch.enabledMcpTools ?? {}).map(([k, names]) => [k, { names }])),
+                    },
+                },
+            });
+            return policy(res.extension?.mcpPolicy);
+        },
+
+        async discoverTools(workspaceId: string, options?: { forceReload?: boolean }) {
+            const res = await rpc.listExtensions({ kinds: MCP, repoId: workspaceId, refresh: !!options?.forceReload, discoverTools: true });
+            const servers: Record<string, Rec> = {};
+            for (const x of res.extensions) {
+                const m = x.mcp;
+                if (!m?.discoveryStatus) {continue;}
+                servers[x.name] = {
+                    status: m.discoveryStatus,
+                    tools: m.tools.map(t => ({
+                        name: t.name,
+                        ...(t.description ? { description: t.description } : {}),
+                        ...(t.inputSchema ? { inputSchema: toJson(ValueSchema, t.inputSchema) } : {}),
+                    })),
+                    ...(m.discoveryError ? { error: m.discoveryError } : {}),
+                    ...(m.discoveryErrorKind ? { errorKind: m.discoveryErrorKind } : {}),
+                    ...(m.serverName ? { serverName: m.serverName } : {}),
+                };
+            }
+            return { servers };
+        },
+
+        async detail(workspaceId: string, name: string) {
+            const x = (await rpc.getExtension({ id: id(name), repoId: workspaceId })).extension;
+            const m = x?.mcp;
+            return {
+                description: x?.description ?? '',
+                envKeys: [...(m?.envKeys ?? [])],
+                args: [...(m?.args ?? [])],
+                toolScope: m?.toolScope || 'all',
+                source: m?.source || 'workspace',
+                ...(m?.member ? { member: member(m.member) } : {}),
+                rawJson: m?.rawJson ?? {},
+            };
+        },
+
+        async add(workspaceId: string, req: { name: string; type: string; command?: string; url?: string; args?: string[]; env?: Record<string, string>; description?: string; toolScope?: string; scope: string }) {
+            await rpc.installExtension({
+                kind: ExtensionKind.MCP_SERVER,
+                repoId: workspaceId,
+                extension: {
+                    name: req.name,
+                    description: req.description ?? '',
+                    mcp: {
+                        transport: req.type, command: req.command ?? '', url: req.url ?? '', args: req.args ?? [], env: req.env ?? {},
+                        toolScope: req.toolScope ?? '', source: req.scope,
+                    },
+                },
+            });
+            return { name: req.name, scope: req.scope };
+        },
+
+        async update(workspaceId: string, name: string, req: { description?: string; args?: string[]; env?: Record<string, string>; toolScope?: string }) {
+            const paths: string[] = [];
+            if (req.description !== undefined) {paths.push('description');}
+            if (req.args !== undefined) {paths.push('mcp.args');}
+            if (req.env !== undefined) {paths.push('mcp.env');}
+            if (req.toolScope !== undefined) {paths.push('mcp.tool_scope');}
+            if (paths.length) {
+                await rpc.updateExtension({
+                    repoId: workspaceId,
+                    updateMask: { paths },
+                    extension: { id: id(name), description: req.description ?? '', mcp: { args: req.args ?? [], env: req.env ?? {}, toolScope: req.toolScope ?? '' } },
+                });
+            }
+            return { name, updated: true };
+        },
+
+        async migrate(workspaceId: string, name: string, targetScope: string) {
+            await rpc.updateExtension({ repoId: workspaceId, updateMask: { paths: ['mcp.source'] }, extension: { id: id(name), mcp: { source: targetScope } } });
+            return { name, scope: targetScope };
+        },
+
+        async delete(workspaceId: string, name: string) {
+            await rpc.deleteExtension({ id: id(name), repoId: workspaceId });
+            return { name, deleted: true };
+        },
+    };
+}
 
 const STATUS: Partial<Record<Code, number>> = {
     [Code.InvalidArgument]: 400,
