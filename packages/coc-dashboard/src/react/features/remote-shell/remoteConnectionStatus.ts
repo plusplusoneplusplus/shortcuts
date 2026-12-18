@@ -28,6 +28,8 @@ export interface RemoteServerConnectionEntry {
     label: string;
     status: RemoteServerRuntimeStatus;
     baseUrl?: string;
+    /** Where an SSH server's tunnel is served while it has no baseUrl (it is down). Used to match Watch lanes only. */
+    tunnelUrl?: string;
     /** When the registry last probed the server (ms since epoch). */
     lastChecked?: number;
 }
@@ -94,7 +96,7 @@ export function setRemoteServerStatuses(entries: readonly RemoteServerConnection
     for (const [id, entry] of next) {
         const prev = servers.get(id);
         if (!prev || prev.status !== entry.status) statusChanged = true;
-        if (!prev || prev.status !== entry.status || prev.label !== entry.label || prev.baseUrl !== entry.baseUrl || prev.lastChecked !== entry.lastChecked) changed = true;
+        if (!prev || prev.status !== entry.status || prev.label !== entry.label || prev.baseUrl !== entry.baseUrl || prev.tunnelUrl !== entry.tunnelUrl || prev.lastChecked !== entry.lastChecked) changed = true;
     }
     servers = next;
     for (const id of [...reachability.keys()]) {
@@ -167,7 +169,7 @@ export function remoteServerStateForApiBase(apiBase: string): 'up' | 'down' | 'u
     if (!target) return 'unknown';
     let down = false;
     for (const entry of servers.values()) {
-        const base = normalizeUrl(entry.baseUrl);
+        const base = normalizeUrl(entry.baseUrl ?? entry.tunnelUrl);
         if (!base || (target !== base && !target.startsWith(`${base}/`))) continue;
         if (entry.status !== 'offline' && entry.status !== 'failed') return 'up';
         down = true;

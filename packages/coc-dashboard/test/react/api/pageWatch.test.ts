@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
 import { watchPageEvents, HIDDEN_WATCH_GRACE_MS, CHANGES_HANDOFF_DRAIN_MS, nextWatchRetryMs } from '../../../src/react/api/pageWatch';
-import { requestRemoteWatchRetry, resetRemoteConnectionStoreForTests, setRemoteServerStatuses } from '../../../src/react/features/remote-shell/remoteConnectionStatus';
+import { remoteServerStateForApiBase, requestRemoteWatchRetry, resetRemoteConnectionStoreForTests, setRemoteServerStatuses } from '../../../src/react/features/remote-shell/remoteConnectionStatus';
 import { fakeWatchStream, type FakeWatchStream } from '../../helpers/watch-stream';
 
 const controllers: AbortController[] = [];
@@ -388,6 +388,15 @@ describe('Watch lanes and the remote registry', () => {
         setRemoteServerStatuses([entry('online')]);
         await flush();
         expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('holds a failed SSH server that has no baseUrl, matched by its tunnel address', async () => {
+        setRemoteServerStatuses([{ serverId: 'yt', label: 'yt-dt', status: 'failed', tunnelUrl: base }]);
+        expect(remoteServerStateForApiBase(`${base}/api`)).toBe('down');
+        listen(changes, `${base}/api`);
+        await flush();
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('stops retrying after a failure once the registry reports offline, and Try again reconnects', async () => {

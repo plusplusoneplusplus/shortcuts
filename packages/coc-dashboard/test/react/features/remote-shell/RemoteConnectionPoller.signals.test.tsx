@@ -10,7 +10,7 @@ import {
     REMOTE_CONNECTION_SIGNALLED_POLL_MS,
     RemoteConnectionPoller,
 } from '../../../../src/react/features/remote-shell/RemoteConnectionPoller';
-import { resetRemoteConnectionStoreForTests } from '../../../../src/react/features/remote-shell/remoteConnectionStatus';
+import { remoteServerStateForApiBase, resetRemoteConnectionStoreForTests } from '../../../../src/react/features/remote-shell/remoteConnectionStatus';
 import { emitServerChange, serverChangesFake } from '../../../helpers/server-changes';
 
 async function advance(ms: number): Promise<void> {
@@ -27,6 +27,14 @@ describe('RemoteConnectionPoller server signals', () => {
     afterEach(() => {
         vi.useRealTimers();
         serverChangesFake.reset();
+    });
+
+    it('knows the tunnel address of a failed SSH server that has no effectiveUrl', async () => {
+        fetchRemoteServers.mockResolvedValueOnce([{ id: 'yt', label: 'yt-dt', kind: 'ssh', host: 'yt', localPort: 14000, status: 'failed' }] as never);
+        render(<RemoteConnectionPoller />);
+        await advance(0);
+        expect(remoteServerStateForApiBase('http://127.0.0.1:14000/api')).toBe('down');
+        expect(remoteServerStateForApiBase('http://127.0.0.1:14001/api')).toBe('unknown');
     });
 
     it('polls every interval when the server does not signal', async () => {
