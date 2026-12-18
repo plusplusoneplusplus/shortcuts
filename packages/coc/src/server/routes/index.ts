@@ -126,6 +126,7 @@ import { createChatPullRequests, type ChatPullRequests } from '../rpc/chat-pull-
 import { createProjectNotifier } from '../workspaces/project-notifications';
 import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { threadReminderJob } from '../workspaces/thread-reminders';
+import { resolveRequestedThreads, THREAD_RESOLVE_POLL_MS } from '../processes/thread-auto-resolve';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
@@ -1523,6 +1524,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         log: message => process.stderr.write(`${message}\n`),
     });
     const chatPullRequests = createChatPullRequests({ store, dataDir });
+    // Project threads that asked to resolve (set_thread_resolved) do once their PRs merge.
+    opts.backgroundScheduler?.register({
+        id: 'threads:auto-resolve',
+        when: { every: THREAD_RESOLVE_POLL_MS },
+        enabled: () => true,
+        run: async () => { await resolveRequestedThreads({ store, pullRequests: chatId => chatPullRequests.current(chatId) }); },
+    });
     const projectUsage = createProjectUsageOps({
         dataDir,
         store,

@@ -370,7 +370,14 @@ hidden. It is laid out like the Claude app and is UI only:
   activity reopens a chat by itself. Resolve / Reopen on Threads rows (⋯ menu)
   and hover on repo home rows (resolved chats collapse under "Show resolved"); chats marked
   resolved leave sidebar Recents (`isMarkedResolved`), and Inbox skips resolved
-  chats.
+  chats. Threads also resolve themselves: a project thread's
+  `set_thread_resolved` records a request (`processes/thread-auto-resolve.ts`,
+  table `thread_resolve_requests`), and the `threads:auto-resolve` job writes
+  `metadata.threadResolution` once the turn has ended 30s, nothing waits on the
+  user and every bound PR merged (`ChatPullRequests.current`); all PRs closed
+  unmerged, a failed/stopped run, the user's next message or a manual
+  Resolve / Reopen drop the request. The orchestrator's `set_thread_resolved`
+  writes the group's `threadMarks` at once.
 - Project settings (`ProjectSettingsDialog.tsx`, from the project ⋯ menu's
   Settings and the orchestrator header gear): left nav General / Environment /
   Advanced. General saves each field on its own through

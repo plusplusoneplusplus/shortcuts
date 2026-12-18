@@ -14,7 +14,7 @@ import {
     clearDueThreadReminders,
 } from '../../src/server/workspaces/repo-group-workspace';
 import { sweepThreadReminders } from '../../src/server/workspaces/thread-reminders';
-import { createSetThreadReminderTool } from '../../src/server/llm-tools/thread-reminder-tool';
+import { createResolveProjectThreadTool, createSetThreadReminderTool } from '../../src/server/llm-tools/thread-reminder-tool';
 
 describe('thread reminders', () => {
     let tmpDir: string;
@@ -94,6 +94,27 @@ describe('thread reminders', () => {
             expect(await call({ thread_id: 'x', days: 31 })).toEqual({ error: 'days must be 0 to 30.' });
             await updateRepoGroupThreads(tmpDir, groupId, { mark: { threadId: 'done', resolved: true } });
             expect(await call({ thread_id: 'done', days: 2 })).toEqual({ error: 'That thread is resolved; reopen it before setting a reminder.' });
+        });
+    });
+
+    describe('set_thread_resolved (orchestrator)', () => {
+        const call = (args: unknown) => {
+            const tool = createResolveProjectThreadTool({
+                dataDir: tmpDir, projectId: groupId, now: () => new Date('2026-12-15T06:00:00Z'),
+                sandboxThreads: async () => [{ id: 'link1', processId: 'remote_proc' }],
+            });
+            return (tool.handler as (a: unknown, i: unknown) => Promise<unknown>)(args, {});
+        };
+
+        it('resolves and reopens local chats by id and sandbox threads by link or process id', async () => {
+            expect(await call({ thread_id: 'queue_1' })).toEqual({ threadId: 'queue_1', resolved: true });
+            expect(await call({ thread_id: 'remote_proc' })).toEqual({ threadId: 'remote_proc', resolved: true });
+            const marks = readRepoGroup(tmpDir, groupId)?.threadMarks;
+            expect(marks?.queue_1).toEqual({ resolved: true, at: '2026-12-15T06:00:00.000Z' });
+            expect(marks?.['sandbox:link1']).toEqual({ resolved: true, at: '2026-12-15T06:00:00.000Z' });
+            await call({ thread_id: 'link1', resolved: false });
+            expect(readRepoGroup(tmpDir, groupId)?.threadMarks?.['sandbox:link1']?.resolved).toBe(false);
+            expect(await call({ thread_id: ' ' })).toEqual({ error: 'thread_id is required.' });
         });
     });
 });
