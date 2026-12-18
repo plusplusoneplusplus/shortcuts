@@ -51,6 +51,7 @@ import { sideNoteMessages } from './side-notes';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 import type { ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { projectChatFeedAnswer } from './project-chat-feed';
+import { openAskUserCount } from '../llm-tools/ask-user-resume';
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
     searchWarmupMs?: number;
@@ -478,7 +479,7 @@ export function entryOf(p: AIProcess): ProcessIndexEntry {
         title: p.title, customTitle: p.customTitle, lastMessagePreview: p.lastMessagePreview, pinnedAt: p.pinnedAt, archived: p.archived,
         lastEventAt, activityAt: lastEventAt ?? p.startTime.toISOString(),
         ...(meta.threadResolution ? { resolution: meta.threadResolution } : {}),
-        pendingAskUserCount: p.pendingAskUser?.length ?? 0,
+        pendingAskUserCount: openAskUserCount(p),
     };
 }
 

@@ -696,7 +696,9 @@ Commit lookup and not-found states belong to the Git detail.
 ### ask_user
 
 Live unanswered batches stay owned by `ChatDetail`/`ConversationArea` through
-`processDetails.pendingAskUser` and `AskUserInline`. Each question offers Answer, Skip, or
+`processDetails.pendingAskUser` and `AskUserInline`. The card stays after the turn ends
+(questions are posted, not awaited) and shows the oldest open batch; the next appears once
+it is answered. Each question offers Answer, Skip, or
 Need context; the deferred choice marks the question complete for batch submission.
 Reply fields submit the whole valid batch through the clone-routed button path.
 `textarea` drafts preserve whitespace, use Enter for newlines and Ctrl/Cmd+Enter to
@@ -717,7 +719,8 @@ desktop bridge the field is replaced by an "Open CoC desktop" notice and submit 
 
 Completed calls render read-only through `AskUserHistoryCard` inside
 `ConversationTurnBubble`: persisted `args.questions[]` plus the answer/skip/deferred
-result. Textarea answers retain line breaks, collapse long text, and show the server
+result. A posted result (`{ status: 'posted' }`) shows the questions as Sent with no answer
+rows; the answers appear in the resumed user turn. Textarea answers retain line breaks, collapse long text, and show the server
 `edited` marker. There is a compatibility unwrap for older Codex MCP captures stored as
 `args.arguments.questions[]`. History cards stay visible outside whisper collapse; generic
 `ToolCallView` is the fallback, summarizing `args.questions[0].question`.

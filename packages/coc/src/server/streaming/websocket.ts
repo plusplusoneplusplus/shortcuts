@@ -24,6 +24,7 @@ import { BrowserControlRelay } from './browser-control-relay';
 import { DashboardDiscoveryRelay } from './dashboard-discovery-relay';
 import type { DashboardDiscoveryServerEvent, DashboardDiscoveryClientEvent } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserCommandRequest, BrowserCommandReply, BrowserNavigationPrompt } from '@plusplusoneplusplus/coc-shared/coc';
+import { openAskUserCount } from '../llm-tools/ask-user-resume';
 
 // ============================================================================
 // Types
@@ -506,7 +507,7 @@ export class ProcessWebSocketServer {
  * Strips large fields (fullPrompt, result, structuredResult) to keep messages small.
  */
 export function toProcessSummary(process: AIProcess, botManagedConversationsEnabled = false): ProcessSummary {
-    const askUserCount = Array.isArray(process.pendingAskUser) ? process.pendingAskUser.length : 0;
+    const askUserCount = openAskUserCount(process);
     const botControl = projectBotControl(process.metadata?.botControl, botManagedConversationsEnabled);
     return {
         id: process.id,
@@ -574,6 +575,7 @@ export function attachWebSocketUpgradeHandler(
     processWs: ProcessWebSocketServer,
     terminalWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     languageServerWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
+    rpcWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
 ): void {
     server.on('upgrade', (req, socket: Duplex, head: Buffer) => {
         if (!isWebSocketOriginAllowed(req.headers['origin'])) {
@@ -590,6 +592,8 @@ export function attachWebSocketUpgradeHandler(
             terminalWs.handleUpgrade(req, socket, head);
         } else if (url.pathname === '/ws/language-server' && languageServerWs) {
             languageServerWs.handleUpgrade(req, socket, head);
+        } else if (url.pathname === '/ws/rpc' && rpcWs) {
+            rpcWs.handleUpgrade(req, socket, head);
         } else {
             socket.destroy();
         }

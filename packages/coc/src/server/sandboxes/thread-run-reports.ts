@@ -86,6 +86,7 @@ export function buildThreadResult(report: ThreadRunReport): ThreadResultReport {
         outcome: report.outcome,
         summary,
         ...(report.reason ? { reason: report.reason.slice(0, 2_000) } : {}),
+        ...(report.askBatchId ? { askBatchId: report.askBatchId } : {}),
         thread: {
             ...(report.serverIdentity ? { serverIdentity: report.serverIdentity } : {}),
             workspaceId: link.workspaceId,

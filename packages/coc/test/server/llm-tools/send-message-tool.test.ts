@@ -15,7 +15,7 @@ const PARENT = 'queue_parent';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 const PNG_ID = chatImageId(PNG);
 
-function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime?: SendToConversationRuntimeOptions } = {}) {
+function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime?: SendToConversationRuntimeOptions; projectThread?: { projectChat(): string | undefined } } = {}) {
     const workspaceId = opts.workspaceId ?? 'ws-1';
     const store = {
         getWorkspaces: vi.fn().mockResolvedValue([{ id: workspaceId, name: workspaceId, rootPath: `/repo/${workspaceId}` }]),
@@ -28,6 +28,7 @@ function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime
     const tools = createSendMessageTools({
         store, workspaceId, enqueueChat, sendMessage: deliver, parentProcessId: PARENT,
         runtime: { serverIdentity: 'local-installation', isAutoProviderRoutingAvailable: () => true, ...opts.runtime },
+        ...(opts.projectThread ? { projectThread: opts.projectThread } : {}),
     });
     return { ...tools, enqueueChat, deliver, store };
 }
@@ -294,5 +295,57 @@ describe('cancel_thread', () => {
     it('requires a thread', async () => {
         const { cancelThread } = makeTools();
         expect(await cancelThread.handler!({ thread: ' ' }, invocation)).toEqual({ error: 'cancel_thread requires a non-empty thread.' });
+    });
+});
+
+describe('send_message from a project thread (threads never start threads)', () => {
+    const projectThread = (chat?: string) => ({ projectChat: () => chat });
+
+    it('refuses a new thread, in place or in a sandbox, and points at the project chat', async () => {
+        const start = vi.fn();
+        const { sendMessage, enqueueChat, deliver } = makeTools({
+            workspaceId: 'group-p', projectThread: projectThread('queue_orch'), runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        for (const args of [{ content: 'Fix it' }, { content: 'Fix it', repos: [{ url: 'https://github.com/o/r' }] }, { content: 'Hi', project: 'other' }]) {
+            const result = await sendMessage.handler!(args as never, invocation);
+            expect(result).toMatchObject({ error: expect.stringContaining('thread: "project"'), dispatchState: 'not-started' });
+        }
+        expect(enqueueChat).not.toHaveBeenCalled();
+        expect(start).not.toHaveBeenCalled();
+        expect(deliver).not.toHaveBeenCalled();
+    });
+
+    it('sends `thread: "project"` to the project chat with the content and images only', async () => {
+        const { sendMessage, deliver } = makeTools({ workspaceId: 'sandbox-sb', projectThread: projectThread('queue_orch') });
+        const content = 'User message:\nAlso add dark mode.';
+        const result = await sendMessage.handler!({ thread: 'project', content, attachments: [PNG_ID], mode: 'ralph', model: 'x' } as never, invocation);
+        expect(deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            processId: 'queue_orch', content, deliveryMode: 'steer', attachments: [expect.objectContaining({ dataUrl: PNG })],
+        }));
+        expect(deliver.mock.calls[0][0]).not.toHaveProperty('mode');
+        expect(deliver.mock.calls[0][0]).not.toHaveProperty('model');
+        expect(result).toMatchObject({ thread: 'queue_orch' });
+    });
+
+    it('explains when the project chat is on another machine', async () => {
+        const { sendMessage, deliver } = makeTools({ workspaceId: 'sandbox-sb', projectThread: projectThread(undefined) });
+        expect(await sendMessage.handler!({ thread: 'project', content: 'Hi' }, invocation)).toMatchObject({
+            error: expect.stringContaining('another machine'), dispatchState: 'not-started',
+        });
+        expect(deliver).not.toHaveBeenCalled();
+    });
+
+    it('still messages another thread by chat id', async () => {
+        const { sendMessage, deliver } = makeTools({ workspaceId: 'group-p', projectThread: projectThread('queue_orch') });
+        await sendMessage.handler!({ thread: 'queue_other', content: 'My API changed.' }, invocation);
+        expect(deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ processId: 'queue_other', content: 'My API changed.' }));
+    });
+
+    it('offers a thread-only schema that requires a target', () => {
+        const { sendMessage } = makeTools({ projectThread: projectThread('queue_orch') });
+        const schema = sendMessage.parameters as { properties: Record<string, unknown>; required: string[] };
+        expect(Object.keys(schema.properties).sort()).toEqual(['attachments', 'content', 'thread']);
+        expect(schema.required).toEqual(['thread', 'content']);
+        expect(sendMessage.description).toContain('cannot start threads');
     });
 });

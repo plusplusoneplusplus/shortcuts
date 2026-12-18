@@ -81,7 +81,7 @@ const CHIP_KIND_CLASSES: Record<ChipKind, string> = {
 function buildChips({ chatMode, chatStyle, selectedSkills, skillNames, askUserResume }: InjectedBlockChipsProps): Chip[] {
     const chips: Chip[] = [];
     if (askUserResume) {
-        chips.push({ id: 'ask-user-resume', kind: 'resume', label: 'Late answer', block: askUserResume });
+        chips.push({ id: 'ask-user-resume', kind: 'resume', label: 'Your answer', block: askUserResume });
     }
     if (chatMode) {
         chips.push({ id: 'chat-mode', kind: 'mode', label: chatModeLabel(chatMode), block: chatMode });

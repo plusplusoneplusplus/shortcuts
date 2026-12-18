@@ -36,7 +36,7 @@ import { createKustoTools } from '../llm-tools/kusto-tools';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import { createSystemOneTool, type SystemOneToolDeps } from '../llm-tools/system-one-tool';
 import { createSendMessageTools } from '../llm-tools/send-message-tool';
-import { type EnqueueChatFn, type SendMessageFn, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
+import { type EnqueueChatFn, type SendMessageFn, type SendToConversationRuntimeOptions, type SendToConversationToolOptions } from '../llm-tools/send-to-conversation-tool';
 import { createListWorkspacesTool } from '../llm-tools/list-workspaces-tool';
 import { createAddSandboxRepoTool, type SandboxReposCapability } from '../llm-tools/add-sandbox-repo-tool';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
@@ -434,6 +434,7 @@ export function buildSendToConversationAddon(
     sendMessage?: SendMessageFn,
     runtime?: SendToConversationRuntimeOptions,
     launchRalph?: LaunchRalphFn,
+    projectThread?: SendToConversationToolOptions['projectThread'],
 ): { tools: Tool<any>[]; suffix: string } {
     if (!store || !enqueueChat) {
         return { tools: [], suffix: '' };
@@ -444,7 +445,7 @@ export function buildSendToConversationAddon(
     const directory = runtime?.workspaceDirectory ?? createWorkspaceDirectory({ store });
     const toolRuntime = { ...runtime, workspaceDirectory: directory };
     const { sendMessage: sendMessageTool, cancelThread } = createSendMessageTools({
-        store, workspaceId, enqueueChat, sendMessage, launchRalph, parentProcessId, runtime: toolRuntime,
+        store, workspaceId, enqueueChat, sendMessage, launchRalph, parentProcessId, runtime: toolRuntime, projectThread,
     });
     const { tool: listTool } = createListWorkspacesTool({
         directory, workspaceId, getDashboardDiscovery: runtime?.getDashboardDiscovery,
@@ -460,7 +461,7 @@ export function buildSendToConversationAddon(
     const listProjects = createListProjectsTool({ directory, projects: runtime?.projectMessages, workspaceId });
 
     // No prose suffix — the tool descriptions carry their own guidance.
-    return { tools: [sendMessageTool, cancelThread, listTool, listProjects, ...serverTools, ...sandboxTools], suffix: '' };
+    return { tools: [sendMessageTool, ...(projectThread ? [] : [cancelThread]), listTool, listProjects, ...serverTools, ...sandboxTools], suffix: '' };
 }
 
 /** `add_sandbox_repo`, for a chat in a sandbox that still has repos to add. */

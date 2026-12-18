@@ -12,7 +12,8 @@ import { AskUserQuestionRelayHub, QUESTION_RELAY_TEXT } from '../../../src/serve
 import { teamsQuestionChatKey } from '../../../src/server/messaging/teams-answer-relay';
 import type { MessagingJobOrigin } from '../../../src/server/messaging/job-notices';
 import { formatTeamsQuestion, formatTeamsQuestionChunks, escapeTeamsHtml } from '../../../src/server/messaging/teams-outbound-format';
-import { createAskUserTool, type AskUserQuestion, type AskUserResponse } from '../../../src/server/llm-tools/ask-user-tool';
+import { createAskUserTool, type AskUserPostedResult, type AskUserQuestion } from '../../../src/server/llm-tools/ask-user-tool';
+import { createPostedAnswers } from './helpers/posted-answers';
 
 const teamId = 'team-1';
 const channelId = 'channel-1';
@@ -28,10 +29,14 @@ describe('Teams ask_user question relay', () => {
     let tasks: Map<string, QueuedTask>;
     let followUps: Array<{ processId: string; requestId: string }>;
     let sent = 0;
+    let answers: ReturnType<typeof createPostedAnswers>;
     const processes = new Map<string, any>();
     const store = {
         getWorkspaces: vi.fn().mockResolvedValue([{ id: 'global-workspace-00', name: 'Alpha', rootPath: '/a' }]),
-        getProcess: vi.fn(async (id: string) => processes.get(id)),
+        getProcess: vi.fn(async (id: string) => {
+            const open = answers.process(id);
+            return open ? { ...processes.get(id), ...open } : processes.get(id);
+        }),
         updateProcess: vi.fn().mockResolvedValue(undefined),
     };
 
@@ -42,6 +47,7 @@ describe('Teams ask_user question relay', () => {
         tasks = new Map();
         followUps = [];
         processes.clear();
+        answers = createPostedAnswers();
         store.getWorkspaces.mockResolvedValue([{ id: 'global-workspace-00', name: 'Alpha', rootPath: dataDir }]);
         processes.set('sentinel', {
             id: 'sentinel', type: 'chat', status: 'completed',
@@ -62,7 +68,7 @@ describe('Teams ask_user question relay', () => {
         vi.spyOn(manager, 'setMessageHandler').mockImplementation(handler => {
             handle = msg => handler(msg, () => {});
         });
-        hub = new AskUserQuestionRelayHub({ store: store as any });
+        hub = new AskUserQuestionRelayHub({ store: store as any, submitAnswers: (...args) => answers.submit(...args) });
         const queue = Object.assign(new EventEmitter(), {
             getTask: (id: string) => tasks.get(id),
             getAll: () => [...tasks.values()],
@@ -103,15 +109,20 @@ describe('Teams ask_user question relay', () => {
 
     function ask(request: { processId: string; requestId: string; origin?: MessagingJobOrigin }, questions: AskUserQuestion[]) {
         const emitted: string[] = [];
+        let batchId = '';
         const tool = createAskUserTool({
             computeTurnIndex: () => 1,
             emitQuestions: (payloads, control) => {
                 emitted.push(...payloads.map(p => p.questionId));
+                batchId = payloads[0].batchId;
+                if (!control) answers.post(request.processId, payloads);
                 hub.relay({ ...request, questions: payloads, control });
             },
         });
-        const result = (tool.tool.handler as (a: { questions: AskUserQuestion[] }) => Promise<AskUserResponse[]>)({ questions });
-        return { tool, result, emitted };
+        // Emitting runs synchronously within the call, so the batch is known here.
+        const posted = tool.tool.handler({ questions }) as Promise<AskUserPostedResult>;
+        const result = posted.then(({ batchId: id }) => answers.resultFor(id));
+        return { tool, result, emitted, batchId };
     }
 
     const questionCalls = () => sendMessage.mock.calls.filter(([, , source]) => source === 'html');
@@ -190,18 +201,16 @@ describe('Teams ask_user question relay', () => {
 
     it('keeps a disabled job question in the dashboard', async () => {
         relayEnabled = false;
-        const { tool, result, emitted } = ask(jobRequest('root'), [{ question: 'Color?', type: 'text' }]);
+        const { batchId } = ask(jobRequest('root'), [{ question: 'Color?', type: 'text' }]);
         await new Promise(resolve => setTimeout(resolve, 0));
         expect(questionCalls()).toEqual([]);
-        tool.answerQuestion(emitted[0], 'blue');
-        expect((await result)[0].answer).toBe('blue');
+        expect(answers.openBatches).toEqual([batchId]);
     });
 
     it('reports a job question answered in the dashboard as already answered', async () => {
-        const { tool, result, emitted } = ask(jobRequest('dispatcher-root'), [{ question: 'Color?', type: 'text' }]);
+        const { batchId } = ask(jobRequest('dispatcher-root'), [{ question: 'Color?', type: 'text' }]);
         await vi.waitFor(() => expect(hub.pendingCount()).toBe(1));
-        tool.answerQuestion(emitted[0], 'blue');
-        await result;
+        answers.answerElsewhere(batchId);
         await handle(inbound('late', 'red', 'dispatcher-root'));
         expect(sendMessage).toHaveBeenLastCalledWith(QUESTION_RELAY_TEXT.alreadyAnswered, 'dispatcher-root');
         expect(followUps).toEqual([]);
@@ -244,7 +253,7 @@ describe('Teams ask_user question relay', () => {
     it.each(['select', 'multi-select', 'yes-no', 'confirm'] as const)('delivers a thread clarification for %s once without a follow-up turn', async type => {
         const clarification = "i need you to explain this, i don't think we have cloud or local";
         const request = await startRequest();
-        const { tool, result, emitted } = ask(request, [{
+        const { result, batchId } = ask(request, [{
             question: 'How should we transcribe?', type,
             ...(type === 'select' || type === 'multi-select' ? { options: [
                 { value: 'cloud', label: 'Cloud' }, { value: 'local', label: 'Local' }, { value: 'both', label: 'Both' },
@@ -254,7 +263,7 @@ describe('Teams ask_user question relay', () => {
         const reply = inbound('clarification', `  ${clarification}  `, 'root');
         await handle(reply);
         expect((await result)[0]).toMatchObject({ answer: clarification, skipped: false });
-        expect(tool.answerQuestion(emitted[0], 'cloud')).toBe(false);
+        expect(await answers.submit('', batchId, [])).toBe(false);
         const sends = sendMessage.mock.calls.length;
         await handle(reply);
         expect(react.mock.calls.filter(([msg]) => msg.messageId === 'clarification')).toHaveLength(1);
@@ -304,38 +313,39 @@ describe('Teams ask_user question relay', () => {
 
     it('replies "already answered" after the dashboard answered first', async () => {
         const request = await startRequest();
-        const { tool, result, emitted } = ask(request, [{ question: 'Ok?', type: 'yes-no' }]);
+        const { batchId } = ask(request, [{ question: 'Ok?', type: 'yes-no' }]);
         await vi.waitFor(() => expect(questionCalls()).toHaveLength(1));
         await vi.waitFor(() => expect(hub.pendingCount()).toBe(1));
-        tool.answerQuestion(emitted[0], true);
-        await result;
-        await new Promise(resolve => setTimeout(resolve, 0));
+        answers.answerElsewhere(batchId);
         await handle(inbound('late', 'no', 'root'));
         expect(sendMessage).toHaveBeenLastCalledWith(QUESTION_RELAY_TEXT.alreadyAnswered, 'root');
         expect(followUps).toEqual([]);
-        tool.cancelAll();
     });
 
-    it('resolves as unavailable when the relay is disabled or the send fails', async () => {
+    it('leaves the question in the dashboard when the relay is disabled or the send fails', async () => {
         const request = await startRequest();
         sendMessage.mockRejectedValueOnce(new TeamsMessageNotSentError());
         const failed = ask(request, [{ question: 'Ok?', type: 'yes-no' }]);
-        expect((await failed.result)[0]).toMatchObject({ reason: 'unavailable' });
+        await vi.waitFor(() => expect(sendMessage).toHaveBeenCalled());
+        await new Promise(resolve => setTimeout(resolve, 0));
         relayEnabled = false;
         const disabled = ask(request, [{ question: 'Ok?', type: 'yes-no' }]);
-        expect((await disabled.result)[0]).toMatchObject({ reason: 'unavailable' });
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(hub.pendingCount()).toBe(0);
+        expect(answers.openBatches).toEqual([failed.batchId, disabled.batchId]);
     });
 
-    it('clears pending questions when the turn is cancelled', async () => {
+    it('keeps relayed questions answerable after the turn that asked them ends', async () => {
         const request = await startRequest();
         const { tool, result } = ask(request, [{ question: 'Ok?', type: 'yes-no' }, { question: 'Name?', type: 'text' }]);
         await vi.waitFor(() => expect(questionCalls()).toHaveLength(1));
         await vi.waitFor(() => expect(hub.pendingCount()).toBe(1));
         tool.cancelAll();
-        expect((await result).map(r => r.reason)).toEqual(['cancelled', 'cancelled']);
-        expect(hub.pendingCount()).toBe(0);
-        await new Promise(resolve => setTimeout(resolve, 0));
-        expect(questionCalls()).toHaveLength(1);
+        expect(hub.pendingCount()).toBe(1);
+        await handle(inbound('a1', 'yes', 'root'));
+        await vi.waitFor(() => expect(questionCalls()).toHaveLength(2));
+        await handle(inbound('a2', 'Ada', 'root'));
+        expect((await result).map(r => r.answer)).toEqual([true, 'Ada']);
     });
 });
 

@@ -9,6 +9,9 @@
  * - same `batchId` as the current batch → `current` (preserves identity to
  *   avoid React re-renders / clobbering a freshly-arrived live SSE batch)
  * - new `batchId` → fresh batch with questions sorted by `index`
+ *
+ * Several posted batches can be open at once; the card shows the oldest, and
+ * the next one appears once it is answered.
  */
 import type { AskUserBatch, AskUserQuestion } from './useChatSSE';
 
@@ -23,6 +26,6 @@ export function hydrateAskUserBatch(
     if (current && current.batchId === batchId) {
         return current;
     }
-    const sorted = [...persisted].sort((a, b) => a.index - b.index);
+    const sorted = persisted.filter(question => question.batchId === batchId).sort((a, b) => a.index - b.index);
     return { batchId, questions: sorted };
 }

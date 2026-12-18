@@ -9,7 +9,7 @@
  */
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { fetchSeenMap, patchSeenState, deleteSeenEntry, onFinishedChatUpdates, SEEN_STATE_CHANGED_EVENT, type SeenStateChange } from '../../../hooks/preferences/seenStateApi';
+import { fetchSeenMap, patchSeenState, deleteSeenEntry, onChatChanges, SEEN_STATE_CHANGED_EVENT, type SeenStateChange } from '../../../hooks/preferences/seenStateApi';
 import { useCloneBaseUrl } from '../../../repos/cloneRouting';
 
 const STORAGE_PREFIX = 'coc-unseen-';
@@ -173,7 +173,7 @@ export function useUnseenChat(
     // chat updates: reload the server map, keeping marks not yet sent.
     useEffect(() => {
         let live = true;
-        const stop = onFinishedChatUpdates(new Set([workspaceId]), baseUrl, () => {
+        const stop = onChatChanges(new Set([workspaceId]), baseUrl, () => {
             if (!initializedRef.current) return;
             fetchSeenMap(workspaceId, { baseUrl }).then(serverMap => {
                 if (!live) return;

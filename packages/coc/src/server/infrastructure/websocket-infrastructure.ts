@@ -6,6 +6,7 @@
  */
 
 import * as http from 'http';
+import type { Duplex } from 'stream';
 import { ProcessWebSocketServer, toProcessSummary, attachWebSocketUpgradeHandler } from '../streaming/websocket';
 import { gitInfoCache } from '../git/git-info-cache';
 import type { AIProcess, ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
@@ -44,10 +45,11 @@ export function createWebSocketInfrastructure(
     onProcessModeChanged?: (process: AIProcess) => void,
     onProcessRemoved?: (process: AIProcess) => void,
     onProcessLifecycle?: NonNullable<ProcessStore['onProcessChange']>,
+    rpcWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
 ): ProcessWebSocketServer {
     const wsServer = new ProcessWebSocketServer();
     wsServer.attachConnectionHandler();
-    attachWebSocketUpgradeHandler(server, wsServer, terminalWsServer, languageServerWsServer);
+    attachWebSocketUpgradeHandler(server, wsServer, terminalWsServer, languageServerWsServer, rpcWsServer);
 
     wsServer.onGitChanged((workspaceId) => {
         gitInfoCache.invalidate(workspaceId);

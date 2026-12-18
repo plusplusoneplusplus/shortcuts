@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useUnseenChat, getTaskCompletedAtIso } from '../../../src/react/features/chat/hooks/useUnseenChat';
 import * as seenStateApi from '../../../src/react/hooks/preferences/seenStateApi';
+import { emitServerChange } from '../../helpers/server-changes';
 
 // Mock the API module
 vi.mock('../../../src/react/hooks/preferences/seenStateApi', async importOriginal => ({
@@ -71,21 +72,20 @@ describe('useUnseenChat', () => {
         expect(mockFetchSeenMap).toHaveBeenCalledWith('ws1', { baseUrl: undefined });
     });
 
-    it('reloads the server map when a finished chat of its workspace is updated (read on another device)', async () => {
+    it('reloads the server map when the server signals a chat change in its workspace (read on another device)', async () => {
         mockFetchSeenMap.mockResolvedValue({ a: '2026-03-09T00:00:00Z-a' });
         const history = makeTasks('a', 'b');
         const { result } = renderHook(() => useUnseenChat('ws1', history, null));
         await waitFor(() => expect(result.current.unseenProcessIds.has('b')).toBe(true));
-        const update = (process: Record<string, unknown>) => window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: { type: 'process-updated', process } }));
 
         mockFetchSeenMap.mockResolvedValue({ a: '2026-03-09T00:00:00Z-a', b: '2026-03-09T00:00:00Z-b' });
         const calls = mockFetchSeenMap.mock.calls.length;
-        update({ id: 'x', workspaceId: 'other', status: 'completed' });
-        update({ id: 'b', workspaceId: 'ws1', status: 'running' });
+        emitServerChange('chats', ['other'], ['x']);
+        emitServerChange('git', ['ws1']);
         await new Promise(resolve => setTimeout(resolve, seenStateApi.SEEN_RELOAD_DELAY_MS + 50));
         expect(mockFetchSeenMap.mock.calls.length).toBe(calls);
 
-        update({ id: 'b', workspaceId: 'ws1', status: 'completed' });
+        emitServerChange('chats', ['ws1'], ['b']);
         await waitFor(() => expect(result.current.unseenProcessIds.has('b')).toBe(false));
         expect(mockFetchSeenMap.mock.calls.length).toBe(calls + 1);
     });

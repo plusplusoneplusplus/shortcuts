@@ -90,8 +90,10 @@ message SandboxChat {
   string needs_you_note = 19;
   // Last stream output of the running chat (now while a tool call is open).
   google.protobuf.Timestamp last_output_at = 20;
+  // Batch id of the oldest unanswered ask-user question set, while pending_questions is set.
+  string pending_question_batch = 21;
   // When the user pinned it in the project (Project.pinned_threads); unset = not pinned.
-  google.protobuf.Timestamp pinned_at = 21;
+  google.protobuf.Timestamp pinned_at = 22;
 }
 
 // An artifact a sandbox chat saved.

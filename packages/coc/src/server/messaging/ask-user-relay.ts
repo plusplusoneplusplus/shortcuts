@@ -8,14 +8,17 @@
  * registers a {@link QuestionTransport} that knows where a request came from
  * and how to post a formatted question.
  *
- * Answers go through the same `ask_user` pending map the dashboard resolves
- * (`AskUserEmitControl`), so whichever answer arrives first wins. Questions
- * never time out; the turn's `cancelAll` clears them.
+ * A posted (non-blocking) `ask_user` batch collects its relayed answers here
+ * and submits the whole batch through the process-level answer path, the same
+ * one the dashboard uses, so whichever answer arrives first wins and the
+ * answer wakes the chat. A blocking batch (with a turn `control`) resolves
+ * the turn's pending map instead, and its turn's `cancelAll` clears it.
+ * Questions never time out.
  */
 
 import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { AskUserAnswerValue, AskUserEmitControl, AskUserSSEPayload } from '../llm-tools/ask-user-tool';
+import type { AskUserAnswerInput, AskUserAnswerValue, AskUserEmitControl, AskUserSSEPayload } from '../llm-tools/ask-user-tool';
 import type { MessagingJobOrigin } from './job-notices';
 
 // ============================================================================
@@ -161,7 +164,78 @@ export interface QuestionReplyInbound {
 
 export interface AskUserQuestionRelayRequest extends QuestionRelayLocation {
     questions: AskUserSSEPayload[];
-    control: AskUserEmitControl;
+    /** Set for a blocking batch; a posted batch has none and is submitted whole. */
+    control?: AskUserEmitControl;
+}
+
+/** Submits a posted batch's answers through the process-level answer path. */
+export type SubmitAskUserAnswers = (processId: string, batchId: string, answers: AskUserAnswerInput[]) => Promise<boolean>;
+
+interface PostedBatchControl extends AskUserEmitControl {
+    /** Stop relaying the batch (answered in the dashboard, or the connector can't carry it). */
+    close: () => void;
+}
+
+/**
+ * Control for a posted batch: relayed replies are collected per question and,
+ * once every question has one, submitted together. Answers are kept in memory
+ * only, like the relay's other state. A batch the connector can't carry stays
+ * open in the dashboard.
+ */
+function createPostedBatchControl(
+    request: QuestionRelayLocation & { questions: AskUserSSEPayload[] },
+    submit: SubmitAskUserAnswers | undefined,
+): PostedBatchControl {
+    const answers = new Map<string, AskUserAnswerInput>();
+    const waiters = new Map<string, Array<() => void>>();
+    const closeListeners = new Set<() => void>();
+    let closed = false;
+    const ids = new Set(request.questions.map(question => question.questionId));
+    const isPending = (questionId: string) => !closed && ids.has(questionId) && !answers.has(questionId);
+    const release = (questionId: string) => {
+        for (const waiter of waiters.get(questionId) ?? []) waiter();
+        waiters.delete(questionId);
+    };
+    const close = () => {
+        closed = true;
+        for (const questionId of [...waiters.keys()]) release(questionId);
+        for (const listener of [...closeListeners]) listener();
+        closeListeners.clear();
+    };
+    const record = (input: AskUserAnswerInput): boolean => {
+        if (!isPending(input.questionId)) return false;
+        answers.set(input.questionId, input);
+        release(input.questionId);
+        if (answers.size === ids.size) {
+            closed = true;
+            const batchId = request.questions[0]?.batchId;
+            const ordered = request.questions.map(question => answers.get(question.questionId)!);
+            void Promise.resolve(batchId && submit ? submit(request.processId, batchId, ordered) : false)
+                .then(ok => { if (!ok) console.error('[ask-user-relay] Relayed answers were not accepted (already answered?)'); })
+                .catch(error => console.error('[ask-user-relay] Could not submit relayed answers:', error));
+        }
+        return true;
+    };
+    return {
+        isPending,
+        waitFor: questionId => isPending(questionId)
+            ? new Promise<void>(resolve => { waiters.set(questionId, [...(waiters.get(questionId) ?? []), resolve]); })
+            : Promise.resolve(),
+        answer: (questionId, answer) => record({ questionId, answer }),
+        skip: questionId => record({ questionId, skipped: true }),
+        // The connector can't carry the batch: stop relaying it and leave it
+        // for the dashboard, with nothing submitted.
+        resolveUnavailable: questionId => {
+            if (!isPending(questionId)) return false;
+            close();
+            return true;
+        },
+        onCancelAll: listener => {
+            closeListeners.add(listener);
+            return () => { closeListeners.delete(listener); };
+        },
+        close,
+    };
 }
 
 /** Late-bound executor capability: route a turn's questions to its connector. */
@@ -184,7 +258,9 @@ interface Entry {
     question: AskUserSSEPayload;
     hint: string;
     messageId: string;
-    control: AskUserEmitControl;
+    control: AskUserEmitControl | PostedBatchControl;
+    /** A posted batch: answered through the process-level path, not a turn. */
+    posted: boolean;
     state: 'pending' | 'answered';
     answeredElsewhere?: boolean;
 }
@@ -210,6 +286,8 @@ export class AskUserQuestionRelayHub implements AskUserQuestionRelay {
 
     constructor(private readonly deps: {
         store: Pick<ProcessStore, 'getProcess' | 'updateProcess'>;
+        /** Process-level answer path for posted batches (the bridge's). */
+        submitAnswers?: SubmitAskUserAnswers;
     }) {}
 
     register(transport: QuestionTransport): void {
@@ -255,7 +333,9 @@ export class AskUserQuestionRelayHub implements AskUserQuestionRelay {
     }
 
     private async run(transport: QuestionTransport, target: QuestionTarget, request: AskUserQuestionRelayRequest): Promise<void> {
-        const { control, questions } = request;
+        const { questions } = request;
+        const posted = !request.control;
+        const control = request.control ?? createPostedBatchControl(request, this.deps.submitAnswers);
         const session = new Set<Entry>();
         let cancelled = false;
         // Turn end (`cancelAll`) clears the session, answered or not.
@@ -276,13 +356,13 @@ export class AskUserQuestionRelayHub implements AskUserQuestionRelay {
                 if (!messageId) throw new Error('Send returned no message id');
             } catch (error) {
                 console.error(`[ask-user-relay] Could not post ${transport.platform} question; resolving as unavailable:`, error);
-                if (control.resolveUnavailable(question.questionId)) await this.syncPending(request);
+                if (control.resolveUnavailable(question.questionId) && !posted) await this.syncPending({ processId: request.processId, control });
                 continue;
             }
             const entry: Entry = {
                 transport, requestId: request.requestId, origin: request.origin,
                 platform: transport.platform, target, processId: request.processId, question,
-                hint: layout.hint, messageId, control, state: 'pending',
+                hint: layout.hint, messageId, control, posted, state: 'pending',
             };
             if (cancelled || !control.isPending(question.questionId)) {
                 remember(this.cleared, `${entry.platform}:${messageId}`);
@@ -312,7 +392,7 @@ export class AskUserQuestionRelayHub implements AskUserQuestionRelay {
             if (target?.chatKey === entry.target.chatKey && target.threadId === entry.target.threadId) continue;
             this.entries.delete(entry);
             remember(this.cleared, `${entry.platform}:${entry.messageId}`);
-            if (entry.control.resolveUnavailable(entry.question.questionId)) await this.syncPending(entry);
+            if (entry.control.resolveUnavailable(entry.question.questionId) && !entry.posted) await this.syncPending(entry);
         }
         const own = [...this.entries].filter(e => e.platform === platform && e.target.chatKey === inbound.chatKey);
         const replyTo = inbound.replyToId;
@@ -339,6 +419,13 @@ export class AskUserQuestionRelayHub implements AskUserQuestionRelay {
             return true;
         }
         remember(this.handled, handledKey);
+        if (entry.posted && !(await this.isStillOpen(entry))) {
+            entry.state = 'answered';
+            entry.answeredElsewhere = true;
+            (entry.control as PostedBatchControl).close();
+            await inbound.reply(QUESTION_RELAY_TEXT.alreadyAnswered);
+            return true;
+        }
         const parsed = parseQuestionReply(entry.question, inbound.text);
         if (parsed.kind === 'invalid') {
             await inbound.reply(`${parsed.error}\n${entry.hint}`);
@@ -352,7 +439,7 @@ export class AskUserQuestionRelayHub implements AskUserQuestionRelay {
             await inbound.reply(QUESTION_RELAY_TEXT.alreadyAnswered);
             return true;
         }
-        await this.syncPending({ processId: entry.processId, control: entry.control });
+        if (!entry.posted) await this.syncPending({ processId: entry.processId, control: entry.control });
         try {
             await inbound.acknowledge();
         } catch (error) {
@@ -361,8 +448,18 @@ export class AskUserQuestionRelayHub implements AskUserQuestionRelay {
         return true;
     }
 
+    /** Whether a posted question is still waiting on the process (not answered in the dashboard). */
+    private async isStillOpen(entry: Entry): Promise<boolean> {
+        try {
+            const process = await this.deps.store.getProcess(entry.processId);
+            return (process?.pendingAskUser ?? []).some(q => q.questionId === entry.question.questionId);
+        } catch {
+            return true;
+        }
+    }
+
     /** Keep the dashboard's persisted batch to the questions still waiting. */
-    private async syncPending(request: Pick<AskUserQuestionRelayRequest, 'processId' | 'control'>): Promise<void> {
+    private async syncPending(request: { processId: string; control: AskUserEmitControl }): Promise<void> {
         try {
             const process = await this.deps.store.getProcess(request.processId);
             const remaining = (process?.pendingAskUser ?? []).filter(q => request.control.isPending(q.questionId));

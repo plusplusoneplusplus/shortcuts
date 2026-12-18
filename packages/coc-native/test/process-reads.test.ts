@@ -94,7 +94,7 @@ describe('pooled native process reads', () => {
                 INSERT INTO processes VALUES (
                     'one', 'ws-a', NULL, 'completed', 'chat',
                     '2026-01-01', NULL, 'prompt', NULL, NULL, NULL, NULL, '2026-01-02',
-                    NULL, 0, '{"__pendingAskUser":[{"id":"ask"}],"compaction":{"count":2}}'
+                    NULL, 0, '{"__pendingAskUser":[{"id":"ask","detached":true},{"id":"stale"}],"compaction":{"count":2}}'
                 );
                 INSERT INTO processes VALUES (
                     'two', 'ws-b', NULL, 'running', 'chat',
