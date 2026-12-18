@@ -5,18 +5,19 @@
  *
  * Answers keep the process / turn JSON the dashboard state holds
  * (`ProcessDetailResponse`, `ConversationTurnsPage`, ...), rebuilt from the
- * protos with coc-api's `processFromChat` / `summaryFromChat` /
- * `turnFromProto`. Connect errors throw as plain `Error`s with the server's
+ * protos with `processFromChat` / `summaryFromChat` (chatRecords.ts) and
+ * coc-api's `turnFromProto`. Connect errors throw as plain `Error`s with the server's
  * message; a missing chat has `status: 404`.
  */
 
 import type { Client } from '@connectrpc/connect';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-import { ChatService, ChatView, MessageView, processFromChat, summaryFromChat, turnFromProto, type Message, type TurnJson } from '@plusplusoneplusplus/coc-api';
+import { ChatService, ChatView, MessageView, turnFromProto, type Message, type TurnJson } from '@plusplusoneplusplus/coc-api';
 import type { CocClient, CocRequestOptions } from './coc-client';
 import type { ConversationTurnsPage, PinnedTurnsResponse, ProcessDetailResponse, ProcessGetOptions, ProcessListQuery, ProcessListResponse, ProcessSearchQuery, ProcessSearchResponse, ProcessSummariesResponse, ProcessTurnsQuery } from '@plusplusoneplusplus/coc-shared/coc';
 import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
+import { processFromChat, summaryFromChat } from './chatRecords';
 
 type CallOptions = Pick<CocRequestOptions, 'signal' | 'priority'>;
 type Chats = Client<typeof ChatService>;

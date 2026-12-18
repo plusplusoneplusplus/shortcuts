@@ -10,9 +10,10 @@ import type { Page, Route } from '@playwright/test';
 import { create, fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
 import {
     ChatSchema, GetChatResponseSchema, ListMessagesResponseSchema, MessageSchema, Role,
-    chatDetailToProto, chatMetadataToProto, processFromChat, turnToProto,
+    turnToProto,
     type TurnInput,
 } from '@plusplusoneplusplus/coc-api';
+import { processFromChat, chatDetailToProto, chatMetadataToProto } from '../../../src/server/rpc/chat-detail';
 
 type ProcessJson = Record<string, any>;
 type ChatMatch = string | ((chatId: string) => boolean);

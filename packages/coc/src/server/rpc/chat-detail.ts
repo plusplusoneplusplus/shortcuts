@@ -1,19 +1,17 @@
 /**
- * Chat reads in the shapes the old `/api/processes` read routes answered with.
- *
- * The server fills `Chat.detail` (and `Chat.metadata`) from a process record
- * or a summaries-index entry with `chatDetailToProto`; clients rebuild the old
- * process / summary JSON with `processFromChat` / `summaryFromChat`.
+ * `Chat.detail` and `Chat.metadata` from process records and summaries-index
+ * entries (`chatDetailToProto`), for ChatService's reads, and back again
+ * (`processFromChat`, `summaryFromChat`) for chats this server reads from
+ * another CoC server (remote project chats, the workspace directory).
  */
 
 import { create, type JsonObject } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
-    ChatCompactionSchema, ChatDecisionSchema, ChatListDetailSchema,
+    ChatCompactionSchema, ChatDecisionSchema, ChatListDetailSchema, tokenUsageFromProto, tokenUsageToProto,
     type Chat, type ChatCompaction, type ChatDecision, type ChatListDetail,
-} from './gen/coc/v1/chat_pb';
+} from '@plusplusoneplusplus/coc-api';
 import { usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
-import { tokenUsageFromProto, tokenUsageToProto } from './turns';
 
 type Rec = Record<string, unknown>;
 

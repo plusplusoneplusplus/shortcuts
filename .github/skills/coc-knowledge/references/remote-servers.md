@@ -219,5 +219,4 @@ coc server files re-export from forge.
 - `packages/coc/src/server/servers/commit-transfer.ts` — `TransferCommits`: GitService.ExportPatch on the source, Run{apply_patch} on the target.
 - `packages/coc/src/server/servers/workspace-directory.ts` — local + remote repo listing, remote chat start, and remote recent-chat listing (`listRemoteChats`) for the `list_workspaces` / `send_message` LLM tools (see [llm-tools.md](llm-tools.md)) and messaging `list remotes` / `list topics <n.m|name@server>`.
 - `packages/coc/src/server/servers/remote-servers.ts` — builds the runtime and transfer; `rpc/remote-server-service.ts` serves them.
-- `packages/coc-api/src/remote-server-compat.ts` — `cherryPickTransfer` in the old REST response shape for the dashboard.
 - `packages/coc-dashboard/src/react/features/servers/` — dashboard UI.

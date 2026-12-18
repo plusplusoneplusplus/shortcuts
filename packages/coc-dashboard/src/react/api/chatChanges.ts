@@ -7,11 +7,12 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { ChatView, summaryFromChat } from '@plusplusoneplusplus/coc-api';
+import { ChatView } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import { chatRpc } from './chatRpc';
 import { rpcTargetOf } from './rpc';
 import { subscribeServerChanges } from './serverChanges';
+import { summaryFromChat } from './chatRecords';
 
 /** A chat that changed: its summary now, or `removed`. */
 /** A chat's summary, as the chat index (AppContext `processes`) holds it. */

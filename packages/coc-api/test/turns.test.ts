@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fromJson, toJson } from '@bufbuild/protobuf';
-import { TurnSchema, chatDetailToProto, processFromChat, summaryFromChat, turnFromProto, turnToProto, ChatSchema } from '../src/index';
-import { create } from '@bufbuild/protobuf';
+import { TurnSchema, turnFromProto, turnToProto } from '../src/index';
 
 const turn = {
     role: 'assistant' as const, content: 'Hi', timestamp: '2026-12-14T10:00:00.000Z', turnIndex: 3,
@@ -36,23 +35,5 @@ describe('turn codec', () => {
     it('skips timeline items of unknown types', () => {
         const t = turnToProto({ ...turn, timeline: [{ type: 'mystery', timestamp: turn.timestamp }] });
         expect(t.timeline).toEqual([]);
-    });
-});
-
-describe('chat detail', () => {
-    it('rebuilds a summaries entry', () => {
-        const entry = {
-            id: 'c', workspaceId: 'ws', status: 'running', type: 'chat', startTime: '2026-12-14T10:00:00.000Z', promptPreview: 'p',
-            title: 'T', customTitle: 'C', lastReplyPreview: 'r', liveStatus: 'l', pendingAskUserCount: 2, duration: 5, mode: 'ask',
-            resolution: { resolved: false, at: '2026-12-14T11:00:00.000Z' }, botControl: { state: 'active', source: 'teams', controllerLabel: 'x' },
-        };
-        const chat = create(ChatSchema, { id: 'c', createdAt: { seconds: BigInt(Date.parse(entry.startTime) / 1000) }, detail: chatDetailToProto(entry) });
-        expect(summaryFromChat(chat)).toEqual(entry);
-    });
-
-    it('carries unknown process keys in extra', () => {
-        const record = { id: 'c', type: 'chat', status: 'completed', promptPreview: 'p', fullPrompt: 'f', groupMetadata: { g: 1 }, stale: true };
-        const chat = create(ChatSchema, { id: 'c', detail: chatDetailToProto(record, { full: true }) });
-        expect(processFromChat(chat)).toMatchObject({ fullPrompt: 'f', groupMetadata: { g: 1 }, stale: true });
     });
 });
