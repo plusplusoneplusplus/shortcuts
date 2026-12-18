@@ -15,7 +15,7 @@ import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRAT
 import { createProjectThreadsTool } from '../llm-tools/project-threads-tool';
 import { createSetThreadReminderTool } from '../llm-tools/thread-reminder-tool';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
-import { isSandboxWorkspaceId } from '../sandboxes/sandbox-service';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { createCloseDecisionTool, createRequestDecisionTool } from '../llm-tools/decision-tools';
 import { createUpdateProjectInstructionsTool } from '../llm-tools/update-project-instructions-tool';
 import { createAddProjectRepoTool } from '../llm-tools/add-project-repo-tool';
@@ -187,6 +187,23 @@ export const PROJECT_ARTIFACT_GUIDANCE = 'Artifacts: when you write a plan, desi
     + 'Keep updating that same artifact (pass its artifactId) as it changes, and name it in one line in your reply: '
     + 'it shows on this thread\'s row in the project\'s Threads list. Code changes still go in the repo.';
 
+/**
+ * A project thread's way back to its project chat, the one chat that starts
+ * threads. A thread in the project folder belongs to that project; a sandbox
+ * this server made for one of its own projects names it in its origin. A
+ * sandbox hosted for another server's project has no project chat here.
+ */
+function projectThreadOf(input: Pick<ChatTurnContextInput, 'workspaceId' | 'store' | 'dataDir'>): { projectChat(): string | undefined } {
+    const workspaceId = input.workspaceId!;
+    const projectId = isRepoGroupWorkspaceId(workspaceId) ? workspaceId : (() => {
+        const record = readSandboxRecordByWorkspace(input.store, workspaceId);
+        return record?.local ? record.origin?.project : undefined;
+    })();
+    return {
+        projectChat: () => projectId && input.dataDir ? readRepoGroup(input.dataDir, projectId)?.orchestratorProcessId : undefined,
+    };
+}
+
 export async function buildChatTurnContext(input: ChatTurnContextInput): Promise<ChatTurnContext> {
     // Scripts reach the same MCP servers the turn resolves for its workspace;
     // nothing is started until a script uses one.
@@ -210,6 +227,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
     // Project threads and orchestrators publish their documents as artifacts, as Claude app threads do,
     // whatever the global Artifacts setting says: their rows in the Threads list show them.
     const projectChat = !input.sentinelPrOutcomeReview && isProjectThreadWorkspace(input.workspaceId);
+    const projectThread = projectChat && !orchestrator ? projectThreadOf(input) : undefined;
     const toolBundle = buildChatToolBundle({
         sentinelPrOutcomeReview: input.sentinelPrOutcomeReview,
         ...(projectChat ? { canvasToolsEnabled: true } : {}),
@@ -223,6 +241,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         sendMessage: input.sendMessage,
         launchRalph: input.launchRalph,
         sendToConversationRuntime: input.sendToConversationRuntime,
+        ...(projectThread ? { projectThread } : {}),
         scheduleWakeup: input.scheduleWakeup,
         cronTools: input.cronTools,
         askUser: input.askUser,

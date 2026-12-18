@@ -263,7 +263,8 @@ labeled "Orchestrator context (not user instructions)"; goal-changing ambiguity
 requires clarification. Trusted receiving-thread rules apply without duplication.
 Host selection stays in routing arguments. Both content schemas follow this contract.
 
-- `send_message` without `thread` starts a new thread (engine create mode). With `repos`
+- `send_message` without `thread` starts a new thread (engine create mode), except in project
+  threads (below). With `repos`
   (GitHub/ADO URLs, never local paths) and/or `server` (`local` or a `list_remote_servers` id)
   it starts a sandbox thread through `runtime.projectThreads.start` (`RemoteProjectChats`:
   explicit repos replace the project's members, explicit `serverId` replaces its "Run chats
@@ -307,8 +308,17 @@ Host selection stays in routing arguments. Both content schemas follow this cont
   Cancelled runs and stopped parents get a display-only notice; a busy parent defers a notice;
   another project's, archived or missing parent fails the run. Transient errors retry 30 times,
   then `report.state` is `failed` with a reason (also on `project_threads` rows); a removed
-  sandbox or resolved thread stops watching. Chats a thread starts inside its sandbox and
-  in-place threads are not reported.
+  sandbox or resolved thread stops watching. In-place threads are not reported.
+- Project threads (chats in a project's folder or sandbox other than the project chat) follow
+  the Claude app rule: they never start threads. The context builder passes `projectThread`
+  (`chat-turn-context-builder.ts` `projectThreadOf`) and the addon then gives them a
+  thread-only `send_message` (schema `thread`, `content`, `attachments`; `thread` required)
+  and no `cancel_thread`. Omitting `thread` is refused (`project` too). `thread: "project"`
+  steers the message into the project chat (`group.json` `orchestratorProcessId`, found from
+  a project-folder workspace or a local sandbox's `origin.project`); a sandbox hosted for
+  another server's project has none here and is told to put the request in its reply, which
+  goes back with its run report. Only content and image ids pass through. The project chat
+  starts the separate thread as a sibling when the user asked for it (`ORCHESTRATOR_GUIDANCE`).
 - `send_message` with `thread` posts a follow-up (engine post mode). An explicit `ask` or
   `autopilot` mode runs in a new turn, buffering behind running or queued work; omitted mode
   preserves the target's mode and steers when possible. Ralph and read-only orchestrator

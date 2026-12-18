@@ -265,6 +265,13 @@ export interface SendToConversationToolOptions {
      * `search_conversations` addon's `processId` threading.
      */
     parentProcessId?: string;
+    /**
+     * Set for a project thread (a project chat that is not the project chat
+     * itself). Threads never start threads, as in the Claude app: `send_message`
+     * without `thread` is refused, and `thread: "project"` asks the project chat
+     * instead. `projectChat` resolves that chat's id when it lives on this server.
+     */
+    projectThread?: { projectChat(): string | undefined };
 }
 
 export interface SendToConversationSuccess {
