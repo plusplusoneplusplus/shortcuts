@@ -1,41 +1,17 @@
 /**
- * Automations in the shape of the old schedule REST records, for clients that
- * still keep that shape (the dashboard's schedule views), and the opaque
- * automation id the server builds from a workspace and a schedule id.
+ * AutomationService answers in the shapes of the removed
+ * `/api/workspaces/:id/schedules*` routes (schedule records with their raw
+ * ids, run records), for the server suites and e2e specs written against that
+ * wire. Test-only: the dashboard builds its own schedule models.
  */
 import { clone, create } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
 import {
     AutomationActionKind, AutomationActionSchema, AutomationTriggerSchema, AutomationChatPolicy, AutomationRunStatus, AutomationSchema, AutomationSource, AutomationState,
+    automationScope, decodeAutomationId, encodeAutomationId,
     type Automation, type AutomationRun, type RepoEventSkip, type RepoEventSource,
-} from './gen/coc/v1/automation_pb';
-
-export function toBase64Url(text: string): string {
-    const bytes = new TextEncoder().encode(text);
-    let binary = '';
-    for (const b of bytes) {binary += String.fromCharCode(b);}
-    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-export function fromBase64Url(value: string): string {
-    const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
-    return new TextDecoder().decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
-}
-
-/** The automation id of a workspace's schedule: base64url of `[workspaceId, scheduleId]`. */
-export function encodeAutomationId(workspaceId: string, scheduleId: string): string {
-    return toBase64Url(JSON.stringify([workspaceId, scheduleId]));
-}
-
-/** The workspace and schedule an automation id names, or undefined when it isn't one. */
-export function decodeAutomationId(id: string): { workspaceId: string; scheduleId: string } | undefined {
-    try {
-        const [workspaceId, scheduleId] = JSON.parse(fromBase64Url(id)) as unknown[];
-        if (typeof workspaceId === 'string' && typeof scheduleId === 'string' && workspaceId && scheduleId) {return { workspaceId, scheduleId };}
-    } catch { /* not an automation id */ }
-    return undefined;
-}
+} from '@plusplusoneplusplus/coc-api';
 
 /** A repo-event trigger in the REST shape. */
 export interface ScheduleEventJson {
@@ -197,9 +173,6 @@ export function scheduleBodyToAutomation(body: Record<string, unknown>, current?
     return { automation, paths };
 }
 
-/** Test and fixture helper: a timestamp from an ISO string. */
-export const automationTimestamp = (value: string) => timestampFromDate(new Date(value));
-
 /** The calls a schedule facade needs from an AutomationService client. */
 export interface AutomationCalls {
     listAutomations(req: { projectId?: string; repoId?: string; projectOnly?: boolean; skipLastRun?: boolean }): Promise<{ automations: Automation[] }>;
@@ -212,11 +185,6 @@ export interface AutomationCalls {
     deleteAutomation(req: { id: string }): Promise<unknown>;
     runAutomation(req: { id: string; text?: string }): Promise<{ run?: AutomationRun }>;
     listAutomationRuns(req: { id: string }): Promise<{ runs: AutomationRun[] }>;
-}
-
-/** Project workspaces (`group-…`) scope by project; any other workspace is a repo. */
-export function automationScope(workspaceId: string): { projectId: string } | { repoId: string } {
-    return workspaceId.startsWith('group-') ? { projectId: workspaceId } : { repoId: workspaceId };
 }
 
 /**

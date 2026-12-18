@@ -9,6 +9,9 @@ import { AppProvider } from '../../src/react/contexts/AppContext';
 import { QueueProvider } from '../../src/react/contexts/QueueContext';
 import { ToastProvider } from '../../src/react/contexts/ToastContext';
 
+// Schedules: the SchedulesApi fake on the client each call was made through.
+vi.mock('../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
+
 const { mockSchedulesClient } = vi.hoisted(() => ({
     mockSchedulesClient: {
         list: vi.fn(),

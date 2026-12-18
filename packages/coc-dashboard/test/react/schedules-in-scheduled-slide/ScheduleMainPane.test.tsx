@@ -29,6 +29,9 @@ import {
     type ScheduleMainPaneRoute,
 } from '../../../src/react/features/schedules/ScheduleMainPane';
 
+// Schedules: the SchedulesApi fake on the client each call was made through.
+vi.mock('../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
+
 const { mockSchedulesClient } = vi.hoisted(() => ({
     mockSchedulesClient: {
         list: vi.fn(),

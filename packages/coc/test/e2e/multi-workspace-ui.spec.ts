@@ -24,7 +24,8 @@ import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
 import { patchUserSettings } from './fixtures/seed';
 import { deleteRepo, listRepoRows, registerRepo } from './fixtures/workspaces-rpc';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { AutomationService, createCocClient, createCocTransport, createScheduleFacade } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createScheduleFacade } from '../server/helpers/schedule-rest-facade';
 
 // ── Server Fixture ────────────────────────────────────────────────────────────
 
