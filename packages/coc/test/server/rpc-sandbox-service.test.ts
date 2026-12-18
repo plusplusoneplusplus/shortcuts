@@ -4,6 +4,7 @@
  * in, answers come back as messages, and the server's sandbox-message readers turn them
  * back into the same JSON (src/server/sandboxes/sandbox-messages.ts).
  */
+import { timestampDate } from '@bufbuild/protobuf/wkt';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -176,6 +177,19 @@ describe('Connect RPC: SandboxService', () => {
         await client().deleteSandboxThread({ projectId: 'p1', id: 'rc1' });
         await expect(client().deleteSandboxThread({ projectId: 'p1', id: 'rc2' })).rejects.toMatchObject({ code: Code.NotFound });
         await expect(client().listSandboxThreads({ projectId: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('stamps each listed thread and sandbox chat with its project pin', async () => {
+        const pinnedThreads = vi.fn(() => ({ 'sandbox:rc1:c2': '2026-12-14T08:00:00.000Z', 'sandbox:rc9': '2026-12-14T09:00:00.000Z' }));
+        deps.pinnedThreads = pinnedThreads;
+        const [listed] = (await client().listSandboxThreads({ projectId: 'p1' })).threads;
+        expect(pinnedThreads).toHaveBeenCalledWith('p1');
+        expect(listed.pinnedAt).toBeUndefined();
+        expect(listed.sandboxChats[0].pinnedAt && timestampDate(listed.sandboxChats[0].pinnedAt).toISOString()).toBe('2026-12-14T08:00:00.000Z');
+        pinnedThreads.mockReturnValue({ 'sandbox:rc1': '2026-12-14T10:00:00.000Z' } as never);
+        const [again] = (await client().listSandboxThreads({ projectId: 'p1' })).threads;
+        expect(again.pinnedAt && timestampDate(again.pinnedAt).toISOString()).toBe('2026-12-14T10:00:00.000Z');
+        expect(again.sandboxChats[0].pinnedAt).toBeUndefined();
     });
 
     it('answers Unavailable before the host exists', async () => {

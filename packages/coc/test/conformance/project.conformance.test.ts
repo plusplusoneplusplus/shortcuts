@@ -1,7 +1,7 @@
 /**
  * ProjectService projects (repo groups): CreateProject with per-repo notes,
- * UpdateProject's repos / sandbox_setup / thread_marks / adopted_at /
- * member_chats_in_repos semantics, ListRepos access, DeleteProject,
+ * UpdateProject's repos / sandbox_setup / thread_marks / pinned_threads /
+ * adopted_at / member_chats_in_repos semantics, ListRepos access, DeleteProject,
  * FileService search on a project root, the ChatService project feed and
  * GitService Pull all.
  * Every check makes its own repos and project and deletes them again.
@@ -81,6 +81,22 @@ describe.each(conformanceTargets())('ProjectService projects ($name)', (factory)
             expect(marked.adoptedAt).toEqual(adopted.adoptedAt);
             expect(marked.threadMarks['chat-x']?.resolved).toBe(true);
             expect(marked.threadMarks['chat-x']?.markedAt).toBeDefined();
+        });
+    });
+
+    it('pins and unpins sandbox threads with pinned_threads, keeping a first pin time', async () => {
+        await withProject(async (id) => {
+            const pin = { pinnedAt: { seconds: 1n, nanos: 0 } };
+            const pinned = (await client().updateProject({ project: { id, pinnedThreads: { 'sandbox:l1': pin, 'sandbox:l1:c2': pin } }, updateMask: { paths: ['pinned_threads'] } })).project!;
+            expect(Object.keys(pinned.pinnedThreads).sort()).toEqual(['sandbox:l1', 'sandbox:l1:c2']);
+            const first = pinned.pinnedThreads['sandbox:l1']?.pinnedAt;
+            // The server stamps its own time, not the one sent.
+            expect(first?.seconds).not.toBe(1n);
+            const next = (await client().updateProject({ project: { id, pinnedThreads: { 'sandbox:l1': pin, 'sandbox:l1:c2': {} } }, updateMask: { paths: ['pinned_threads'] } })).project!;
+            expect(Object.keys(next.pinnedThreads)).toEqual(['sandbox:l1']);
+            expect(next.pinnedThreads['sandbox:l1']?.pinnedAt).toEqual(first);
+            const read = (await client().getProject({ id })).project!;
+            expect(Object.keys(read.pinnedThreads)).toEqual(['sandbox:l1']);
         });
     });
 

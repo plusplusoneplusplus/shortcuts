@@ -1,7 +1,7 @@
 /**
  * The header row of a thread opened in the Projects panel: one title (the
  * embedded chat hides its own header), the thread's state and pull requests,
- * back, and Esc back to the list.
+ * the pin toggle, back, and Esc back to the list.
  *
  * @vitest-environment jsdom
  */
@@ -35,6 +35,20 @@ describe('ThreadPanelHeader', () => {
         const slot = screen.getByTestId('projects-panel-thread-actions');
         expect(actionsRef).toHaveBeenCalledWith(slot);
         expect(slot.parentElement).toBe(screen.getByTestId('projects-panel-thread-title').parentElement);
+    });
+
+    it('pins and unpins from the header, and shows no pin toggle without a handler', () => {
+        const onTogglePin = vi.fn();
+        const { rerender } = render(<ThreadPanelHeader title="T" stage="idle" href="#x" meta={null} onBack={vi.fn()} onTogglePin={onTogglePin} />);
+        const pin = screen.getByTestId('projects-panel-pin');
+        expect(pin.getAttribute('aria-pressed')).toBe('false');
+        expect(pin.getAttribute('aria-label')).toBe('Pin thread');
+        fireEvent.click(pin);
+        expect(onTogglePin).toHaveBeenCalledTimes(1);
+        rerender(<ThreadPanelHeader title="T" stage="idle" href="#x" meta={null} onBack={vi.fn()} pinned onTogglePin={onTogglePin} />);
+        expect(screen.getByTestId('projects-panel-pin').getAttribute('aria-label')).toBe('Unpin thread');
+        rerender(<ThreadPanelHeader title="T" stage="idle" href="#x" meta={null} onBack={vi.fn()} />);
+        expect(screen.queryByTestId('projects-panel-pin')).toBeNull();
     });
 
     it('has no actions slot unless asked', () => {

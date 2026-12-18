@@ -30,7 +30,8 @@ import type { ProjectSandboxThreads } from './InboxView';
 export const PINNED_CHATS_LIMIT = 200;
 const REFRESH_MS = 15_000;
 const SIGNALLED_REFRESH_MS = 60_000;
-const SIGNAL_GAP_MS = 2_000;
+// A streaming chat signals every second; the Pinned list needs no faster reads than this.
+const SIGNAL_GAP_MS = 5_000;
 
 export interface PinnedThread {
     /** Unique in the list: the chat id, or `<project selection id>|<thread id>` for a sandbox thread. */
@@ -99,6 +100,12 @@ export function buildPinnedThreads(
     return out.sort((a, b) => pinTime(b.pinnedAt) - pinTime(a.pinnedAt));
 }
 
+/** `set` without the keys `keep` rejects; the same set when none go, so React skips the render. */
+function keepOnly(set: ReadonlySet<string>, keep: (key: string) => boolean): ReadonlySet<string> {
+    const kept = [...set].filter(keep);
+    return kept.length === set.size ? set : new Set(kept);
+}
+
 /** A ListChats row as the sidebar keeps it. */
 export function pinnedChatRow(chat: Chat): PinnedChatRow {
     return { kind: chat.kind, summary: summaryFromChat(chat) as unknown as ProcessSummaryLike };
@@ -140,7 +147,7 @@ export function usePinnedThreads(
                     if (!live) return;
                     setChats(res.chats.map(pinnedChatRow));
                     // Chats unpinned here are now read as unpinned; sandbox threads wait for their listing.
-                    setHidden(prev => (prev.size ? new Set([...prev].filter(key => key.includes('|'))) : prev));
+                    setHidden(prev => keepOnly(prev, key => key.includes('|')));
                 })
                 .catch(() => { /* keep the last list */ })
                 .finally(() => {
@@ -174,8 +181,8 @@ export function usePinnedThreads(
         };
     }, []);
 
-    // A sandbox listing that no longer pins a hidden thread lets it go.
-    useEffect(() => { setHidden(prev => (prev.size ? new Set([...prev].filter(key => !key.includes('|'))) : prev)); }, [sandboxes]);
+    // A new sandbox listing (read after the unpin) decides for the sandbox threads hidden here.
+    useEffect(() => { setHidden(prev => keepOnly(prev, key => !key.includes('|'))); }, [sandboxes]);
 
     const unpin = useCallback(async (thread: PinnedThread) => {
         setHidden(prev => new Set([...prev, thread.key]));
