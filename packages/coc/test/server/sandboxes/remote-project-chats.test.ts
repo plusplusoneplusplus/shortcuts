@@ -954,6 +954,40 @@ describe('remote project chats', () => {
             expect(reportRun).toHaveBeenCalledTimes(1);
         });
 
+        it('reports a finished run that posted questions as waiting once per question set, then the run after the answer', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Asked which branch.', '2026-12-14T01:00:00.000Z');
+            await hostStore.updateProcess('queue_task-1', { pendingAskUser: [{ batchId: 'b1', questionId: 'q1', question: 'Which branch?', detached: true }] } as any);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'waiting', key: 'ask:b1', askBatchId: 'b1', reason: expect.stringContaining('a question') });
+
+            // Same set, same run: nothing new. Answered (the asking run stays listed until its answer runs): still nothing.
+            await reporting.report();
+            await hostStore.updateProcess('queue_task-1', { pendingAskUser: [] } as any);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+
+            // The run the answer started is reported as usual.
+            await finishRun(sandbox.workspaceId, 'Done on main.', '2026-12-14T02:00:00.000Z');
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(2);
+            expect(reportRun.mock.calls[1][0]).toMatchObject({ outcome: 'completed', summary: 'Done on main.' });
+        });
+
+        it('reports a question set asked during a run once, not again when the run ends with it still open', async () => {
+            const { sandbox } = await startThread();
+            await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', status: 'running', startTime: new Date(), promptPreview: 'Fix',
+                workingDirectory: tmp, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' },
+                pendingAskUser: [{ batchId: 'b1', questionId: 'q1', question: 'Which branch?' }] } as any);
+            await reporting.report();
+            await hostStore.updateProcess('queue_task-1', { status: 'completed', endTime: new Date('2026-12-14T01:00:00.000Z'),
+                pendingAskUser: [{ batchId: 'b1', questionId: 'q1', question: 'Which branch?', detached: true }] } as any);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'waiting', key: 'ask:b1' });
+        });
+
         it('reports the initial empty result, then durably suppresses an empty follow-up with no new PR', async () => {
             const { created, sandbox } = await startThread();
             await finishRun(sandbox.workspaceId, '', '2026-12-14T01:00:00.000Z');

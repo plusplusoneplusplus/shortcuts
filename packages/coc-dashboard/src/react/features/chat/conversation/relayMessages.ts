@@ -52,6 +52,8 @@ export interface RelayItem {
     pullRequest?: string;
     /** The thread is still running but waits for the user's answer. */
     waiting?: boolean;
+    /** The question set a waiting thread asked, when its result names it. */
+    askBatchId?: string;
 }
 
 const SEND_TOOLS = new Set(['send_message', 'send_to_conversation']);
@@ -211,11 +213,13 @@ function resultItem(key: string, delegated: DelegatedResultJson): RelayItem {
             orchestrator: false,
             ...(delegated.title ? { title: delegated.title } : {}),
             ...(delegated.href ? { href: delegated.href } : {}),
+            ...(delegated.chatId ? { chatId: delegated.chatId } : {}),
+            ...(delegated.threadId ? { threadId: delegated.threadId } : {}),
         },
         ...(delegated.summary ? { content: delegated.summary } : {}),
         ...(delegated.serverIdentity ? { fileServerIdentity: delegated.serverIdentity } : {}),
         ...(delegated.pullRequest ? { pullRequest: delegated.pullRequest } : {}),
-        ...(delegated.outcome === 'waiting' ? { waiting: true }
+        ...(delegated.outcome === 'waiting' ? { waiting: true, ...(delegated.askBatchId ? { askBatchId: delegated.askBatchId } : {}) }
             : delegated.outcome && delegated.outcome !== 'completed' ? { error: OUTCOME_LABELS[delegated.outcome] ?? delegated.outcome } : {}),
     };
 }
@@ -233,6 +237,10 @@ interface DelegatedResultJson {
     href?: string;
     serverIdentity?: string;
     pullRequest?: string;
+    /** A project thread result's chat id on its server, and its project link id. */
+    chatId?: string;
+    threadId?: string;
+    askBatchId?: string;
 }
 
 /** The JSON a delegated result turn carries after its review rules, or null for an ordinary message. */
@@ -264,7 +272,11 @@ function threadResultFields(parsed: Record<string, unknown> | null): DelegatedRe
     // A waiting thread's latest reply is its question; otherwise a failure reason wins.
     const summary = outcome === 'waiting' ? str(parsed.summary) ?? str(parsed.reason) : str(parsed.reason) ?? str(parsed.summary);
     // Paths in the summary are on the thread's server, not this one.
-    const serverIdentity = str(parseObject(parsed.thread)?.serverIdentity);
+    const thread = parseObject(parsed.thread);
+    const serverIdentity = str(thread?.serverIdentity);
+    const chatId = str(thread?.processId);
+    const threadId = str(thread?.threadId);
+    const askBatchId = outcome === 'waiting' ? str(parsed.askBatchId) : undefined;
     const pullRequest = pullRequestLabel(Array.isArray(parsed.pullRequests) ? parseObject(parsed.pullRequests[0]) : null);
     return {
         title: str(parsed.title) ?? null,
@@ -273,6 +285,9 @@ function threadResultFields(parsed: Record<string, unknown> | null): DelegatedRe
         ...(href ? { href } : {}),
         ...(serverIdentity ? { serverIdentity } : {}),
         ...(pullRequest ? { pullRequest } : {}),
+        ...(chatId ? { chatId } : {}),
+        ...(threadId ? { threadId } : {}),
+        ...(askBatchId ? { askBatchId } : {}),
     };
 }
 

@@ -48,7 +48,7 @@ import type { CanvasDescriptor } from '../canvas/canvas-types';
 import { artifactKindOf } from '../artifacts/artifact-types';
 import { getServerLogger } from '../logging/server-logger';
 import { sandboxExecutionPath } from './sandbox-execution-path';
-import { openAskUserCount } from '../llm-tools/ask-user-resume';
+import { openAskUserBatchId, openAskUserCount } from '../llm-tools/ask-user-resume';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
@@ -1086,6 +1086,7 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
     const activity = proc.lastEventAt ?? proc.startTime;
     // Posted questions and open decision cards wait on the user whether or not a turn runs.
     const asked = openAskUserCount(proc);
+    const askedBatch = asked > 0 ? openAskUserBatchId(proc) : undefined;
     const decisions = proc.decisions?.filter(d => d.state === 'open').length ?? 0;
     const note = isResolvedThread(proc) ? undefined : proc.decisions?.find(d => d.state === 'open' && d.kind === 'not-authorized')?.question;
     const resume = readPendingRestartResume(proc.metadata as Record<string, unknown> | undefined, proc.status);
@@ -1101,6 +1102,7 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
         ...(proc.endTime ? { endTime: proc.endTime instanceof Date ? proc.endTime.toISOString() : String(proc.endTime) } : {}),
         ...(proc.startTime ? { startedAt: proc.startTime instanceof Date ? proc.startTime.toISOString() : String(proc.startTime) } : {}),
         ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
+        ...(askedBatch ? { pendingAskUserBatchId: askedBatch } : {}),
         ...(decisions > 0 ? { openDecisionCount: decisions } : {}),
         ...(note ? { needsYouNote: note } : {}),
         ...(isResolvedThread(proc) ? { resolvedAt: threadResolutionOf(proc)!.at! } : {}),

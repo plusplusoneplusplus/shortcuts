@@ -8,7 +8,8 @@ import { create } from '@bufbuild/protobuf';
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread as thread, ts } from '../../../helpers/sandbox-rpc';
-import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
+import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, threadQuestionsSource, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
+import { SandboxChatSchema } from '@plusplusoneplusplus/coc-api';
 import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage, threadState } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const chats = buildChats([
@@ -474,5 +475,28 @@ describe('timeAgo', () => {
         expect(timeAgo('2026-12-10T06:00:00Z', now)).toBe('6h');
         expect(timeAgo('2026-12-07T12:00:00Z', now)).toBe('3d');
         expect(timeAgo(undefined, now)).toBe('');
+    });
+});
+
+describe('threadQuestionsSource', () => {
+    const local = thread({ id: 'l1', serverId: 'local', workspaceId: 'sandbox-1', chatId: 'p1', pendingQuestions: 1 });
+    const remote = thread({ id: 'r1', serverId: 'devbox', baseUrl: 'http://devbox:4000', workspaceId: 'sandbox-9', chatId: 'p9', pendingQuestions: 2,
+        sandboxChats: [create(SandboxChatSchema, { chatId: 'child', pendingQuestions: 1 })] });
+
+    it('reads a local sandbox thread on this server, counting its listed open questions', () => {
+        expect(threadQuestionsSource(project, { threadId: 'l1' }, chats, [local, remote]))
+            .toEqual({ chatId: 'p1', workspaceId: 'sandbox-1', route: 'sandbox-1', open: 1 });
+    });
+
+    it('routes a remote thread (or its child chat) to the server that hosts it', () => {
+        const source = threadQuestionsSource(project, { chatId: 'p9' }, chats, [local, remote]);
+        expect(source).toMatchObject({ chatId: 'p9', workspaceId: 'sandbox-9', open: 2 });
+        expect(source?.route).not.toBe('sandbox-9');
+        expect(threadQuestionsSource(project, { chatId: 'child' }, chats, [local, remote])).toMatchObject({ chatId: 'child', open: 1 });
+    });
+
+    it('reads a thread chat of the project, and nothing for a chat the view does not list', () => {
+        expect(threadQuestionsSource(project, { chatId: 'c3' }, chats, [])).toMatchObject({ chatId: 'c3', open: 1 });
+        expect(threadQuestionsSource(project, { chatId: 'nope' }, chats, [])).toBeUndefined();
     });
 });

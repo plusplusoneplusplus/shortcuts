@@ -242,6 +242,8 @@ export interface SandboxChat {
     endTime?: string;
     /** Unanswered ask-user questions: the chat is waiting on the user. */
     pendingAskUserCount?: number;
+    /** Batch id of the oldest unanswered question set, while `pendingAskUserCount` is set. */
+    pendingAskUserBatchId?: string;
     /** Open decision cards (request_decision) waiting on the user, whether or not a turn runs. */
     openDecisionCount?: number;
     /** One line on why the chat needs the user besides a question or decision (GitHub refused its push). */
