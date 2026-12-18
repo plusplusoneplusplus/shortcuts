@@ -190,6 +190,34 @@ describe('panelThreads with an orchestrator', () => {
         expect(groupThreads(items, '')[0]).toMatchObject({ label: 'Ready for review', items: [{ id: 'sandbox:rc1' }] });
     });
 
+    describe('a failure caused by a closed sandbox', () => {
+        const closed = "This thread's sandbox was closed. Start a new thread to continue.";
+        const raw = 'Error: Copilot SDK error: Working directory /home/u/.coc/sandboxes/sb4d2b5a66d261 does not exist or is not a directory.';
+        const labels = (extra: Parameters<typeof thread>[0]) => {
+            const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [thread({
+                id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Done work',
+                chatStatus: 'failed', updatedAt: ts('2026-12-10T11:00:00Z'), ...extra,
+            })] });
+            return { items, groups: groupThreads(items, '').filter(g => g.items.some(i => i.id === 'sandbox:rc1')).map(g => g.label) };
+        };
+        const merged = [{ repo: 'app', url: 'https://example.invalid/o/r/pull/12', state: SandboxPullRequestState.MERGED }];
+
+        it('goes to Resolved when its pull request merged, for the plain sentence and the old raw error', () => {
+            expect(labels({ lastReplyPreview: closed, pullRequests: merged }).groups).toEqual(['Resolved']);
+            expect(labels({ lastReplyPreview: raw, pullRequests: merged }).groups).toEqual(['Resolved']);
+        });
+
+        it('is not Failed without a merged pull request, and keeps the plain sentence', () => {
+            const { items, groups } = labels({ lastReplyPreview: raw });
+            expect(groups).toEqual(['Idle']);
+            expect(items[0].subtitle).toBe(closed);
+        });
+
+        it('keeps an ordinary failure under Failed', () => {
+            expect(labels({ lastReplyPreview: 'Error: boom', pullRequests: merged }).groups).toEqual(['Failed']);
+        });
+    });
+
     it('moves a sandbox thread to Idle once its pull requests are merged', () => {
         const items = panelThreads(withOrchestrator, { kind: 'project', project }, null, {
             orchestratorId: 'orch',
