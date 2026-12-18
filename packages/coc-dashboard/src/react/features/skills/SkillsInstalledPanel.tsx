@@ -1,5 +1,5 @@
 /**
- * SkillsInstalledPanel — lists globally installed skills from GET /api/skills.
+ * SkillsInstalledPanel — lists the globally installed skills (ExtensionService).
  * Each item shows name, version badge, description, toggle, and delete button.
  */
 
