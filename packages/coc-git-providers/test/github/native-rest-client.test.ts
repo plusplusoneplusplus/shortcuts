@@ -160,9 +160,11 @@ async function both<T>(scenario: (api: GitHubRestApi) => Promise<T>) {
     return { octokit, native };
 }
 
-async function expectSameResults<T>(scenario: (api: GitHubRestApi) => Promise<T>): Promise<T> {
+async function expectSameResults<T>(scenario: (api: GitHubRestApi) => Promise<T>, options?: { anyOrder?: boolean }): Promise<T> {
     const { octokit, native } = await both(scenario);
-    expect(native.requests).toEqual(octokit.requests);
+    // Requests sent in parallel may reach the fake server in either order.
+    const ordered = (requests: unknown[]) => options?.anyOrder ? [...requests].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))) : requests;
+    expect(ordered(native.requests)).toEqual(ordered(octokit.requests));
     expect(native.outcome.ok && octokit.outcome.ok).toBe(true);
     expect(native.outcome).toEqual(octokit.outcome);
     return (native.outcome as { value: T }).value;
@@ -209,9 +211,10 @@ describe('native GitHub REST client parity with Octokit', () => {
     });
 
     it('collects check runs and commit statuses', async () => {
-        const checks = await expectSameResults(api => prs(api).getChecks('', 42));
+        // Check runs and statuses are fetched at once, so only the set of requests is fixed.
+        const checks = await expectSameResults(api => prs(api).getChecks('', 42), { anyOrder: true });
         expect(checks.map(c => c.id)).toEqual(['check-9001', 'status-5005']);
-        await expectSameResults(api => prs(api).getChecks('', 42, 'abc123'));
+        await expectSameResults(api => prs(api).getChecks('', 42, 'abc123'), { anyOrder: true });
     });
 
     it('file bytes and auto-merge', async () => {

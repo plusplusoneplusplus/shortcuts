@@ -787,6 +787,11 @@ export function useAttachedContext() {
     }, []);
 
     const getItems = useCallback(() => itemsRef.current, []);
+    const restore = useCallback((restored: AttachedContextItem[]) => {
+        const next = [...itemsRef.current, ...restored.filter(item => !itemsRef.current.some(other => other.id === item.id))];
+        itemsRef.current = next;
+        setItems(next);
+    }, []);
 
     return {
         items,
@@ -803,6 +808,7 @@ export function useAttachedContext() {
         remove,
         clear,
         getItems,
+        restore,
     };
 }
 

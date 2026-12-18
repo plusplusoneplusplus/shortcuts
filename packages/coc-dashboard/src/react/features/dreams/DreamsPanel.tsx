@@ -6,7 +6,7 @@ import type { ConvertDreamCardRequest, DreamCardCategory, DreamCardStatus, Dream
 import { DREAM_CONVERSION_ARTIFACT_TYPES } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button, Card, Spinner, cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
+import { getCocClientForWorkspace, selectionIdForWorkspace } from '../../repos/cloneRegistry';
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
 import { isDreamsEnabled } from '../../utils/config';
@@ -107,7 +107,7 @@ function statusLabel(status: DreamCardStatus): string {
 }
 
 function sourceHash(workspaceId: string, processId: string): string {
-    return '#repos/' + encodeURIComponent(workspaceId) + '/activity/' + encodeURIComponent(processId);
+    return '#repos/' + encodeURIComponent(selectionIdForWorkspace(workspaceId)) + '/activity/' + encodeURIComponent(processId);
 }
 
 function nextActionCopy(category: DreamCardCategory): string {
@@ -152,9 +152,8 @@ function formatSourceRanges(card: DreamCard): string {
         .join('\n');
 }
 
-function queueTaskActivityHash(run: AutomationRun): string {
-    const processId = run.chatId || toQueueProcessId(run.taskId || run.id);
-    return '#process/' + encodeURIComponent(processId);
+function queueTaskActivityHash(workspaceId: string, run: AutomationRun): string {
+    return sourceHash(workspaceId, run.chatId || toQueueProcessId(run.taskId || run.id));
 }
 
 const RUN_STATUS_LABELS: Partial<Record<AutomationRunStatus, string>> = {
@@ -934,7 +933,7 @@ export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
                             <div className="text-[11px] uppercase tracking-wide text-[#848484]">Activity</div>
                             <a
                                 className="font-semibold text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
-                                href={queueTaskActivityHash(lastRun)}
+                                href={queueTaskActivityHash(workspaceId, lastRun)}
                             >
                                 Open task
                             </a>

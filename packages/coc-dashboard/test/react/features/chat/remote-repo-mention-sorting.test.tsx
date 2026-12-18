@@ -120,8 +120,8 @@ describe('buildRemoteRepoMentionEntries ranking', () => {
 describe('buildRepoMentionRelated', () => {
     it('collects member names and normalized remote URLs', () => {
         const members: RepoGroupMember[] = [
-            { workspaceId: 'ws-l1', name: 'Web', stale: false },
-            { workspaceId: 'ws-gone', stale: true, staleReason: 'workspace-removed' },
+            { id: 'ws-l1', name: 'Web', missing: false },
+            { id: 'ws-gone', missing: true, missingReason: 'workspace-removed' },
         ];
         const related = buildRepoMentionRelated(members, [localRepo('ws-l1', 'Web', 'https://github.com/acme/web.git')]);
         expect([...related.relatedNames!]).toEqual(['web']);
@@ -130,7 +130,7 @@ describe('buildRepoMentionRelated', () => {
 });
 
 describe('picker end to end', () => {
-    const members: RepoGroupMember[] = [{ workspaceId: 'ws-l1', name: 'web', stale: false }];
+    const members: RepoGroupMember[] = [{ id: 'ws-l1', name: 'web', missing: false }];
 
     it('orders by relatedness, then re-sorts after a pick', () => {
         mockRepos = [

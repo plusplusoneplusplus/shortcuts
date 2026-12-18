@@ -1,6 +1,6 @@
-//! N-API bindings for the git capability: thin `AsyncTask` wrappers around
-//! core, so every call happens on a libuv worker rather than on Node's
-//! event-loop thread.
+//! N-API bindings for the git capability. Status reads use bounded Tokio
+//! blocking tasks so slow Git children cannot exhaust Node's libuv workers.
+//! Other reads and mutations use `AsyncTask`; none run on Node's event loop.
 //!
 //! Two backends sit behind these exports. Running a command goes through
 //! core's `git::run_git`, which spawns the CLI. Reading history goes through
@@ -48,6 +48,21 @@ use napi::bindgen_prelude::{AsyncTask, Buffer, Error, Result, Status, Task};
 use napi::Env;
 use napi::JsValue;
 use napi_derive::napi;
+
+static STATUS_READS: napi::tokio::sync::Semaphore = napi::tokio::sync::Semaphore::const_new(4);
+
+async fn run_status<T: Send + 'static>(
+    read: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let permit =
+        STATUS_READS.acquire().await.map_err(|error| Error::from_reason(error.to_string()))?;
+    napi::tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        read()
+    })
+    .await
+    .map_err(|error| Error::from_reason(format!("Git status worker failed: {error}")))?
+}
 
 /// Per-call overrides for one git invocation. Every field is optional;
 /// omitting all of them uses a 30 s timeout and a 50 MiB output cap.
@@ -161,39 +176,26 @@ impl From<StatusEntry> for GitStatusEntry {
     }
 }
 
-pub struct GitStatusEntriesTask {
-    repo_root: PathBuf,
-    options: GitCommandOptions,
-}
-
-impl Task for GitStatusEntriesTask {
-    type Output = Vec<StatusEntry>;
-    type JsValue = Vec<GitStatusEntry>;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        status_entries(&self.repo_root, &self.options).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.into_iter().map(GitStatusEntry::from).collect())
-    }
-}
-
 /// Read the full working-tree change list for a repository.
 ///
 /// Runs `git status --porcelain -z --untracked-files=all` and parses it, so the
 /// output never crosses the boundary as text. Defaults to the 15 s timeout the
 /// working-tree read path has always used, rather than the 30 s command default.
 #[napi(ts_return_type = "Promise<GitStatusEntry[]>")]
-pub fn git_status_entries(
+pub async fn git_status_entries(
     repo_root: String,
     options: Option<GitExecOptions>,
-) -> AsyncTask<GitStatusEntriesTask> {
+) -> Result<Vec<GitStatusEntry>> {
     let mut resolved = resolve_options(options);
     if resolved.timeout_ms == DEFAULT_TIMEOUT_MS {
         resolved.timeout_ms = STATUS_TIMEOUT_MS;
     }
-    AsyncTask::new(GitStatusEntriesTask { repo_root: PathBuf::from(repo_root), options: resolved })
+    run_status(move || {
+        status_entries(&PathBuf::from(repo_root), &resolved)
+            .map(|entries| entries.into_iter().map(GitStatusEntry::from).collect())
+            .map_err(to_napi_error)
+    })
+    .await
 }
 
 pub struct ParseGitStatusTask {
@@ -985,31 +987,19 @@ pub struct GitBranchListOptions {
     pub search: Option<String>,
 }
 
-pub struct GitRepositoryStatusTask {
-    repo_root: PathBuf,
-}
-
-impl Task for GitRepositoryStatusTask {
-    type Output = RepositoryStatus;
-    type JsValue = GitRepositoryStatus;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        repository_status(&self.repo_root).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output.into())
-    }
-}
-
 /// Read branch, tracking and working-tree metadata with one git command.
 ///
 /// Still the CLI rather than `gix`: the answer includes whether the tree is
 /// dirty, and deciding that means the index refresh and `.gitignore` walk git
 /// already does.
 #[napi(ts_return_type = "Promise<GitRepositoryStatus>")]
-pub fn git_repository_status(repo_root: String) -> AsyncTask<GitRepositoryStatusTask> {
-    AsyncTask::new(GitRepositoryStatusTask { repo_root: PathBuf::from(repo_root) })
+pub async fn git_repository_status(repo_root: String) -> Result<GitRepositoryStatus> {
+    run_status(move || {
+        repository_status(&PathBuf::from(repo_root))
+            .map(GitRepositoryStatus::from)
+            .map_err(to_napi_error)
+    })
+    .await
 }
 
 pub struct ParseGitBranchStatusTask {

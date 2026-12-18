@@ -17,6 +17,7 @@ import { SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-share
 import {
     buildChatTurnSystemMessage,
     buildCodexAskUserDiscoveryBlock,
+    buildCodexDecisionToolsDiscoveryBlock,
     type ChatTurnSystemMessageInput,
 } from '../../../src/server/executors/chat-turn-system-message';
 
@@ -253,18 +254,80 @@ describe('Codex ask_user discovery block', () => {
 
     it('sends byte-identical discovery text on ask and autopilot turns', async () => {
         // The input type carries no `mode`, so the only way the two first-turn
-        // builders can differ is by passing different `askUserAvailable` — both
-        // register ask_user unconditionally, so both get the same bytes.
+        // builders can differ is by passing different tool availability — both
+        // register the same CoC interaction tools, so both get the same bytes.
         const shared = input({
             provider: 'codex',
             toolGuidance: 'TOOL-GUIDANCE',
             askUserAvailable: true,
+            decisionToolsAvailable: true,
         });
 
         const askTurn = await buildChatTurnSystemMessage(shared);
         const autopilotTurn = await buildChatTurnSystemMessage({ ...shared });
 
         expect(askTurn!.content).toBe(autopilotTurn!.content);
+    });
+});
+
+// ============================================================================
+// Codex decision-card discovery
+// ============================================================================
+
+describe('Codex decision-card discovery block', () => {
+    const MARKER = '<codex-decision-tools-discovery>';
+
+    it('teaches Codex the deferred decision-tool names when both are available', async () => {
+        const result = await buildChatTurnSystemMessage(input({
+            provider: 'codex',
+            toolGuidance: 'TOOL-GUIDANCE',
+            decisionToolsAvailable: true,
+        }));
+
+        const content = result!.content;
+        expect(content).toContain(MARKER);
+        expect(content).toContain('mcp__coc_llm_tools__request_decision');
+        expect(content).toContain('mcp__coc_llm_tools__close_decision');
+        expect(content).toContain('ALL_TOOLS');
+        expect(content).toContain('functions.exec');
+    });
+
+    it('omits the block when the tools are unavailable or the provider is not Codex', async () => {
+        for (const decisionToolsAvailable of [false, undefined]) {
+            const result = await buildChatTurnSystemMessage(input({
+                provider: 'codex',
+                toolGuidance: 'TOOL-GUIDANCE',
+                decisionToolsAvailable,
+            }));
+            expect(result!.content).not.toContain(MARKER);
+        }
+        for (const provider of ['copilot', 'claude', 'opencode'] as const) {
+            const result = await buildChatTurnSystemMessage(input({
+                provider,
+                toolGuidance: 'TOOL-GUIDANCE',
+                decisionToolsAvailable: true,
+            }));
+            expect(result!.content).not.toContain(MARKER);
+        }
+    });
+
+    it('lands after tool guidance and before note context', async () => {
+        const result = await buildChatTurnSystemMessage(input({
+            provider: 'codex',
+            toolGuidance: 'TOOL-GUIDANCE',
+            decisionToolsAvailable: true,
+            notePath: 'Notes/a.md',
+        }));
+        const content = result!.content;
+        expect(content.indexOf(MARKER)).toBeGreaterThan(content.indexOf('TOOL-GUIDANCE'));
+        expect(content.indexOf(MARKER)).toBeLessThan(content.indexOf('Notes/a.md'));
+    });
+
+    it('exposes the block from the helper only for Codex with the tools available', () => {
+        expect(buildCodexDecisionToolsDiscoveryBlock('codex', true)).toContain(MARKER);
+        expect(buildCodexDecisionToolsDiscoveryBlock('codex', false)).toBeUndefined();
+        expect(buildCodexDecisionToolsDiscoveryBlock('claude', true)).toBeUndefined();
+        expect(buildCodexDecisionToolsDiscoveryBlock(undefined, true)).toBeUndefined();
     });
 });
 

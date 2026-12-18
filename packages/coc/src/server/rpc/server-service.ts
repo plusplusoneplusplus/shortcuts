@@ -1,18 +1,21 @@
-import * as fs from 'fs';
 import { createDelegationMethods, delegationCapabilities } from './delegation-rpc';
 import type { RemoteDelegationOps } from '../delegation/remote-delegation-ops';
-import * as path from 'path';
+import { readBuildCommit } from '../core/build-metadata';
 import { create, fromJson, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate, ValueSchema } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import type { AdminDataOps } from '../admin/admin-data-ops';
 import { readDataStats } from './admin-service';
 import {
-    API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods, TerminalSchema, VoiceSchema, type Terminal, type Voice,
+    API_VERSION, GetServerResponseSchema, runBatchReads, ServerSchema, ServerService, servedMethods, TerminalSchema, VoiceSchema, type Terminal, type Voice,
     type DistributionSchema, type ListTokenUsageResponseSchema, type ListTurnPerformanceResponseSchema, type TokenUsageSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/forge';
 import { InvalidGroupByError, type StatsOps } from '../admin/stats-ops';
+import { getServerLogger } from '../logging/server-logger';
+import { trackWork } from '../logging/event-loop-watchdog';
+import { measurePhases, phaseSummary } from '../logging/request-phases';
+import { SLOW_RPC_MS } from './rpc-handler';
 import { TerminalOpError, type TerminalOps } from '../terminal/terminal-ops';
 import type { TerminalSessionInfo } from '../terminal/types';
 import { VoiceOpError, type VoiceModelsResponse, type VoiceOps, type VoiceStatus } from '../voice/voice-ops';
@@ -50,16 +53,6 @@ export interface ServerServiceDeps {
     bindAddress?: string;
     /** Server.data_stats (read_mask "data_stats"). */
     admin?: Pick<AdminDataOps, 'stats'>;
-}
-
-/** The commit this build was made from ("dev" when build-info.ts was not generated). */
-export function readBuildCommit(): string {
-    try {
-        const info = require('../core/build-info');
-        return typeof info.BUILD_COMMIT === 'string' ? info.BUILD_COMMIT : 'dev';
-    } catch {
-        return 'dev';
-    }
 }
 
 const timestampOf = (iso: string) => {
@@ -125,16 +118,45 @@ export function toTurnPerformanceResponse(r: TurnPerformanceStatsResponse): Mess
     };
 }
 
+/** The zone cron schedules run in: the one `Date` uses in this process. */
+export function serverTimeZone(): string {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 /**
  * Registers ServerService. `Server.methods` is read from the router when a
  * client asks, so it includes services registered after this one. `more`
  * carries the methods built elsewhere (log and data, remote servers, devices).
  */
+/**
+ * Runs one batched read with its own phase timings, names it for stall logs,
+ * and logs it with that split when it took {@link SLOW_RPC_MS} or more, like a
+ * slow /rpc call.
+ */
+async function timeBatchRead<T>(method: string, read: () => Promise<T>): Promise<T> {
+    const startTime = Date.now();
+    const endWork = trackWork(`BatchReads POST /rpc/${method}`);
+    try {
+        const { result, phases } = await measurePhases(read);
+        const durationMs = Date.now() - startTime;
+        if (durationMs >= SLOW_RPC_MS) {
+            getServerLogger().warn({ method: 'POST', path: `/rpc/${method}`, batch: true, durationMs, ...phaseSummary(phases, durationMs) }, 'slow request');
+        }
+        return result;
+    } finally {
+        endWork();
+    }
+}
+
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps, more: Partial<ServiceImpl<typeof ServerService>> = {}): void {
     router.service(ServerService, {
         ...more,
         ...createDelegationMethods(deps.delegation),
-        async getServer(req) {
+        async *batchReads(req, ctx) {
+            yield* runBatchReads(router, req.reads, { signal: ctx.signal, header: ctx.requestHeader, around: timeBatchRead });
+        },
+        async getServer(req, ctx) {
+            ctx.responseHeader.set('Cache-Control', 'no-store');
             const wants = (path: string) => req.readMask?.paths.includes(path) ?? false;
             if (wants('data_stats') && !deps.admin) {throw new ConnectError('data stats are not available on this server', Code.Unimplemented);}
             const dataStats = wants('data_stats') && deps.admin ? await readDataStats(deps.admin) : undefined;
@@ -155,12 +177,15 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     dashboardBuild: deps.dashboardBuild?.() ?? '',
                     chatCount: BigInt(chatCount),
                     commit: readBuildCommit(),
-                    features: runtime ? JSON.parse(JSON.stringify(runtime.features)) as JsonObject : undefined,
+                    // batchReadsGzip: CORS allows Connect-Accept-Encoding (rpc-handler), so a page on
+                    // another origin may ask this server's batches for gzip.
+                    features: { ...(runtime ? JSON.parse(JSON.stringify(runtime.features)) as JsonObject : {}), batchReadsGzip: true },
                     configRevision: BigInt(runtime?.revision ?? 0),
                     bindAddress: deps.bindAddress ?? '',
                     dataStats,
                     delegation: delegationCapabilities(deps.delegation),
                     voice,
+                    timeZone: serverTimeZone(),
                 }),
             });
         },
@@ -305,14 +330,4 @@ export function toVoice(status: VoiceStatus, models: VoiceModelsResponse): Voice
             error: m.error ?? '',
         })),
     });
-}
-
-/** The CoC package version (src/ and dist/ both sit three levels below package.json). */
-export function readCocVersion(): string {
-    try {
-        const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'package.json'), 'utf8'));
-        return typeof pkg.version === 'string' ? pkg.version : '';
-    } catch {
-        return '';
-    }
 }

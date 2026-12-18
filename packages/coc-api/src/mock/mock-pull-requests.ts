@@ -10,6 +10,7 @@ import {
 } from '../gen/coc/v1/pull_request_pb';
 import {
     checkLogTailLines, validateCreateReviewThread, validateReplyToReviewThread, validateResolveReviewThread, validateSubmitReview,
+    validateUpdateReviewer, isResolvedThreadStatus, requestedThreadStatus,
 } from '../pull-request-reviews';
 
 /** One mock pull request with everything PullRequestService can read about it. */
@@ -320,6 +321,7 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         getPullRequest(req) {
             const pullRequest = clone(PullRequestSchema, one(req.repoId, req.number).pullRequest);
             pullRequest.viewerIsAuthor = pullRequest.author?.login === MOCK_ME.login;
+            for (const r of pullRequest.reviewers) {r.isViewer = r.person?.id === MOCK_ME.id;}
             return { pullRequest };
         },
         listPullRequestCommits(req) {
@@ -330,7 +332,9 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             return { checks, state: combined(checks) };
         },
         listReviewers(req) {
-            return { reviewers: one(req.repoId, req.number).pullRequest.reviewers };
+            const reviewers = one(req.repoId, req.number).pullRequest.reviewers;
+            for (const r of reviewers) {r.isViewer = r.person?.id === MOCK_ME.id;}
+            return { reviewers };
         },
         listReviewThreads(req) {
             const ms = (t: ReviewThread) => (t.createdAt ? Number(t.createdAt.seconds) * 1000 + t.createdAt.nanos / 1e6 : 0);
@@ -364,10 +368,13 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             for (const c of req.comments) {found.threads.push(newThread(c.body, c.position));}
             if (req.body.trim()) {found.threads.push(newThread(req.body, undefined, ReviewThreadKind.REVIEW_SUMMARY));}
             const vote = req.event === ReviewEvent.APPROVE ? ReviewVote.APPROVED
-                : req.event === ReviewEvent.REQUEST_CHANGES ? ReviewVote.REJECTED : undefined;
+                : req.event === ReviewEvent.REQUEST_CHANGES ? ReviewVote.REJECTED
+                : req.event === ReviewEvent.APPROVE_WITH_SUGGESTIONS ? ReviewVote.APPROVED_WITH_SUGGESTIONS
+                : req.event === ReviewEvent.REJECT ? ReviewVote.REJECTED
+                : req.event === ReviewEvent.RESET_VOTE ? ReviewVote.NONE : undefined;
             if (vote !== undefined) {
                 const reviewers = found.pullRequest.reviewers.filter(r => r.person?.id !== MOCK_ME.id);
-                reviewers.push({ $typeName: 'coc.v1.Reviewer', person: person(), vote, required: false });
+                reviewers.push({ $typeName: 'coc.v1.Reviewer', person: person(), vote, required: false, isViewer: true });
                 found.pullRequest.reviewers = reviewers;
             }
             const reviewId = `review-${++seq}`;
@@ -388,9 +395,18 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         resolveReviewThread(req) {
             validateResolveReviewThread(req);
             const t = thread(req.repoId, req.number, req.threadId, 'resolve');
-            t.resolved = req.resolved;
-            t.status = req.resolved ? 'resolved' : 'active';
+            const status = requestedThreadStatus(req);
+            t.resolved = isResolvedThreadStatus(status);
+            t.status = status;
             return {};
+        },
+        updateReviewer(req) {
+            validateUpdateReviewer(req);
+            const p = one(req.repoId, req.number).pullRequest;
+            const reviewer = p.reviewers.find(r => r.person?.id === req.reviewerId);
+            if (!reviewer) {throw new ConnectError(`${req.reviewerId} is not a reviewer of pull request ${req.number}`, Code.NotFound);}
+            reviewer.required = req.required;
+            return { reviewer };
         },
         getCheckLog(req) {
             const tail = checkLogTailLines(req);

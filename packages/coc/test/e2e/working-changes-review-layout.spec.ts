@@ -45,6 +45,7 @@ test.beforeAll(async () => {
             builder.onLoad({ filter: /[/\\]cloneRouting\.ts$/ }, () => ({ loader: 'ts', contents: `
                 export const useCocClient = () => window.fixtureClient;
                 export const useCloneBaseUrl = () => undefined;
+                export const useUnresolvedRemoteServer = () => null;
                 export const useCloneWsUrl = () => path => path;
                 export const useResolveCloneBaseUrl = () => () => undefined;
             ` }));

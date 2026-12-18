@@ -1,4 +1,5 @@
 import { requestNewChatFocus } from '../chat/newChatFocus';
+import { ProjectListProblem, type ProjectListState } from './ProjectListStatus';
 /**
  * ProjectSidebar — the Projects shell's left column, laid out like the Claude
  * app: New, Search, Projects, Artifacts, Scheduled and Inbox at the top, then Pinned
@@ -20,6 +21,8 @@ import { ProjectIcon } from './projectAppearance';
 import { ProjectMenuButton, ProjectRenameInput, type ProjectMenuAction } from './ProjectMenu';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { RemoteSectionError } from './RemoteSectionError';
+import { RemoteSectionBoundary, ServerOfflineNote } from './RemoteSectionStatus';
+import { OFFLINE_SETTLE_MS } from '../remote-shell/useDelayedFlag';
 import { useProjectChats } from './useProjectChats';
 import {
     GLOBAL_WORKSPACE_ID,
@@ -58,6 +61,8 @@ const KEYBOARD_STEP = 16;
 export interface ProjectSidebarProps {
     /** Projects (repo groups) per server: Local first. */
     projectSections: ProjectSection[];
+    /** Whether the project list has loaded; "Create your first project" shows only once it has, with no projects. Default ready. */
+    projectsState?: ProjectListState;
     /** Single repos, for the collapsed Repos section. */
     repos: ShellProject[];
     /** Global chats (no project), newest first. */
@@ -222,7 +227,7 @@ function RepoChats({ repo, taskId }: { repo: ShellProject; taskId: string | null
 }
 
 export function ProjectSidebar({
-    projectSections, repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin, onReorderProjects,
+    projectSections, projectsState = 'ready', repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin, onReorderProjects,
     onNewProject, onRetryProjects, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
 }: ProjectSidebarProps) {
     const [reposOpen, setReposOpen] = useState(() => readOpen(REPOS_OPEN_KEY));
@@ -435,24 +440,30 @@ export function ProjectSidebar({
                         +
                     </button>
                 </div>
-                {projectCount === 0 && (
+                {projectCount === 0 && projectsState !== 'ready' && (
+                    <ProjectListProblem state={projectsState} retry={onRetryProjects} className="px-2 py-1 text-[12px] text-[#616161] dark:text-[#a0a0a0]" />
+                )}
+                {projectCount === 0 && projectsState === 'ready' && (
                     <button type="button" onClick={onNewProject} className="px-2 py-1 text-left text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
                         Create your first project
                     </button>
                 )}
                 {unpinnedSections.map(section => (
                     section.projects.length === 0 && !section.error ? null : (
-                        <div key={section.label} data-testid="projects-section" data-remote={section.remote ? 'true' : undefined}>
-                            {(showServerLabels || section.error) && (
+                        <RemoteSectionBoundary key={section.label} section={section} onRetry={onRetryProjects}>{state => (
+                        <div data-testid="projects-section" data-remote={section.remote ? 'true' : undefined}>
+                            {(showServerLabels || (section.error && !section.error.unreachable) || state.offline) && (
                                 <div className="flex items-center gap-1.5 px-2 pb-0.5 pt-1.5 text-[11px] text-[#8a8a8a]">
                                     {section.remote && <RemoteStatusDot serverId={section.serverId} label={section.label}
-                                        fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} />}
+                                        fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} settleMs={OFFLINE_SETTLE_MS} retrying={state.retrying} />}
                                     <span className="min-w-0 truncate">{section.remote ? `${section.label} (remote)` : section.label}</span>
                                 </div>
                             )}
-                            {section.error && <RemoteSectionError error={section.error} onRetry={onRetryProjects} className="px-2 pb-1" />}
+                            {state.offline
+                                ? <ServerOfflineNote label={section.label} state={state} className="px-2 pb-1" />
+                                : section.error && !section.error.unreachable && <RemoteSectionError error={section.error} onRetry={onRetryProjects} className="px-2 pb-1" />}
                             {section.projects.map(project => (
-                                <div key={project.selectionId} className={cn('group relative', draggingClass(project))}
+                                <div key={project.selectionId} className={cn('group relative', draggingClass(project), state.offline && !project.offline && 'opacity-60')}
                                     {...reorderProps(`section:${section.label}`, section.projects, project)}>
                                     {dropLine(project)}
                                     {projectRow(project, 'projects-project-row',
@@ -460,6 +471,7 @@ export function ProjectSidebar({
                                 </div>
                             ))}
                         </div>
+                        )}</RemoteSectionBoundary>
                     )
                 ))}
 

@@ -1,6 +1,7 @@
 /** Rich member selector for a repo group's Git toolbar. */
 
 import { createPortal } from 'react-dom';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import {
     useCallback,
     useEffect,
@@ -11,11 +12,10 @@ import {
     type Ref,
 } from 'react';
 import { cn } from '../ui/cn';
-import type { RepoGroupMember } from './repoGroupService';
 import type { RepoGroupMemberGitInfo } from './useRepoGroupMemberGitInfo';
 
 export interface RepoGroupGitMemberPickerProps {
-    members: readonly RepoGroupMember[];
+    members: readonly Repo[];
     /** Currently hosted member id; undefined when no member is usable. */
     selectedId: string | undefined;
     onSelect: (memberId: string) => void;
@@ -44,16 +44,16 @@ function optionId(listboxId: string, memberId: string): string {
     return `${listboxId}-option-${encodeURIComponent(memberId)}`;
 }
 
-export function repoGroupMemberStaleReason(member: RepoGroupMember): string {
-    return member.staleReason === 'workspace-removed' ? 'Workspace removed' : 'Folder not found';
+export function repoGroupMemberStaleReason(member: Repo): string {
+    return member.missingReason === 'workspace-removed' ? 'Workspace removed' : 'Folder not found';
 }
 
-export function repoGroupMemberLabel(member: RepoGroupMember): string {
-    return member.name || member.workspaceId;
+export function repoGroupMemberLabel(member: Repo): string {
+    return member.name || member.id;
 }
 
-function memberSearchText(member: RepoGroupMember, gitInfo: RepoGroupMemberGitInfo): string {
-    const info = gitInfo[member.workspaceId];
+function memberSearchText(member: Repo, gitInfo: RepoGroupMemberGitInfo): string {
+    const info = gitInfo[member.id];
     return [repoGroupMemberLabel(member), member.rootPath, info?.branch].filter(Boolean).join(' ').toLowerCase();
 }
 
@@ -124,8 +124,8 @@ export function RepoGroupGitMemberPicker({
         }
     }, [selectRef]);
 
-    const selected = members.find(member => member.workspaceId === selectedId);
-    const selectable = useMemo(() => members.filter(member => !member.stale), [members]);
+    const selected = members.find(member => member.id === selectedId);
+    const selectable = useMemo(() => members.filter(member => !member.missing), [members]);
     const filtered = useMemo(() => {
         const normalized = query.trim().toLowerCase();
         if (!normalized) {
@@ -133,7 +133,7 @@ export function RepoGroupGitMemberPicker({
         }
         return members.filter(member => memberSearchText(member, gitInfo).includes(normalized));
     }, [members, query, gitInfo]);
-    const filteredSelectable = useMemo(() => filtered.filter(member => !member.stale), [filtered]);
+    const filteredSelectable = useMemo(() => filtered.filter(member => !member.missing), [filtered]);
 
     const updatePosition = useCallback(() => {
         const rect = triggerRef.current?.getBoundingClientRect();
@@ -168,7 +168,7 @@ export function RepoGroupGitMemberPicker({
         if (members.length === 0) {
             return;
         }
-        const selectedIndex = selectable.findIndex(member => member.workspaceId === selectedId);
+        const selectedIndex = selectable.findIndex(member => member.id === selectedId);
         setCursor(selectedIndex < 0 ? 0 : selectedIndex);
         updatePosition();
         setOpen(true);
@@ -202,7 +202,7 @@ export function RepoGroupGitMemberPicker({
         if (!open) {
             return;
         }
-        const selectedIndex = filteredSelectable.findIndex(member => member.workspaceId === selectedId);
+        const selectedIndex = filteredSelectable.findIndex(member => member.id === selectedId);
         setCursor(selectedIndex < 0 ? 0 : selectedIndex);
     }, [open, query, filteredSelectable, selectedId]);
 
@@ -212,15 +212,15 @@ export function RepoGroupGitMemberPicker({
         }
     }, [open, members.length]);
 
-    const choose = useCallback((member: RepoGroupMember) => {
-        if (member.stale) {
+    const choose = useCallback((member: Repo) => {
+        if (member.missing) {
             return;
         }
         // Focus the trigger before selection remounts the keyed Git panel. The
         // parent ref callback then carries focus to the new member's trigger.
         triggerRef.current?.focus();
         close();
-        onSelect(member.workspaceId);
+        onSelect(member.id);
     }, [close, onSelect]);
 
     const onKeyDown = (event: React.KeyboardEvent) => {
@@ -252,7 +252,7 @@ export function RepoGroupGitMemberPicker({
 
     const selectedLabel = selected ? repoGroupMemberLabel(selected) : 'No usable repositories';
     const activeOptionId = open && filteredSelectable[cursor]
-        ? optionId(listboxId, filteredSelectable[cursor].workspaceId)
+        ? optionId(listboxId, filteredSelectable[cursor].id)
         : undefined;
 
     return (
@@ -290,7 +290,7 @@ export function RepoGroupGitMemberPicker({
                 <span className="min-w-0 truncate font-medium" data-testid="repo-group-git-member-label">
                     {triggerLabel ?? selectedLabel}
                 </span>
-                {selected && triggerLabel === undefined && <RepoGroupMemberGitStatus memberId={selected.workspaceId} gitInfo={gitInfo} />}
+                {selected && triggerLabel === undefined && <RepoGroupMemberGitStatus memberId={selected.id} gitInfo={gitInfo} />}
                 <svg viewBox="0 0 8 6" fill="none" aria-hidden="true" className="h-1.5 w-2 shrink-0 opacity-60">
                     <path d="M1 1l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
@@ -353,10 +353,10 @@ export function RepoGroupGitMemberPicker({
                                 No repositories match “{query}”.
                             </div>
                         ) : filtered.map(member => {
-                            const memberId = member.workspaceId;
+                            const memberId = member.id;
                             const info = gitInfo[memberId];
                             const isSelected = memberId === selectedId;
-                            const atCursor = !member.stale && filteredSelectable[cursor]?.workspaceId === memberId;
+                            const atCursor = !member.missing && filteredSelectable[cursor]?.id === memberId;
                             return (
                                 <button
                                     key={memberId}
@@ -364,17 +364,17 @@ export function RepoGroupGitMemberPicker({
                                     type="button"
                                     role="option"
                                     aria-selected={isSelected}
-                                    aria-disabled={member.stale}
-                                    disabled={member.stale}
-                                    title={member.stale ? `${repoGroupMemberLabel(member)} — ${repoGroupMemberStaleReason(member)}` : member.rootPath || repoGroupMemberLabel(member)}
+                                    aria-disabled={member.missing}
+                                    disabled={member.missing}
+                                    title={member.missing ? `${repoGroupMemberLabel(member)} — ${repoGroupMemberStaleReason(member)}` : member.rootPath || repoGroupMemberLabel(member)}
                                     data-testid={`repo-group-git-member-${memberId}`}
                                     onClick={() => choose(member)}
                                     className={cn(
                                         'flex min-h-[43px] w-full items-center gap-1.5 rounded-md border-0 px-1.5 py-1.5 text-left',
-                                        member.stale
+                                        member.missing
                                             ? 'cursor-not-allowed text-[#999] opacity-65 dark:text-[#777]'
                                             : 'cursor-pointer hover:bg-[#f0f4f8] dark:hover:bg-[#2a3440]',
-                                        atCursor && !member.stale && 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25',
+                                        atCursor && !member.missing && 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25',
                                     )}
                                 >
                                     <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-[#5b4bdb] dark:text-[#8577f5]">
@@ -384,14 +384,14 @@ export function RepoGroupGitMemberPicker({
                                     <span className="min-w-0 flex-1">
                                         <span className="flex min-w-0 items-center gap-1.5">
                                             <span className="truncate font-medium">{repoGroupMemberLabel(member)}</span>
-                                            {member.stale && (
+                                            {member.missing && (
                                                 <span className="shrink-0 rounded-full bg-[#b86400]/10 px-1.5 py-0.5 text-[9px] text-[#9a5200] dark:text-[#d19a66]">
                                                     Unavailable
                                                 </span>
                                             )}
                                         </span>
                                         <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[10px] text-[#848484] dark:text-[#999]">
-                                            {member.stale ? (
+                                            {member.missing ? (
                                                 <span className="truncate">{repoGroupMemberStaleReason(member)}{member.rootPath ? ` · ${member.rootPath}` : ''}</span>
                                             ) : (
                                                 <>
@@ -407,7 +407,7 @@ export function RepoGroupGitMemberPicker({
                                             )}
                                         </span>
                                     </span>
-                                    {!member.stale && <RepoGroupMemberGitStatus memberId={memberId} gitInfo={gitInfo} />}
+                                    {!member.missing && <RepoGroupMemberGitStatus memberId={memberId} gitInfo={gitInfo} />}
                                 </button>
                             );
                         })}

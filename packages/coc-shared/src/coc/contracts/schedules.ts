@@ -28,6 +28,8 @@ export interface Schedule {
   /** Recurring trigger; null when the schedule has none. */
   cron: string | null;
   cronDescription: string | null;
+  /** IANA zone the server reads `cron` in; absent when the server did not say. */
+  cronTimeZone?: string;
   /** API trigger; null when off. */
   api: ScheduleApiTrigger | null;
   /** Repo-event triggers; empty when none. */

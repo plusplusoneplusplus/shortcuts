@@ -34,6 +34,7 @@ vi.mock('../../../../src/react/api/providerModels', () => ({
 }));
 
 import { ScheduledView, type ScheduleTarget } from '../../../../src/react/features/projects-shell/ScheduledView';
+import { ProjectListStatusContext } from '../../../../src/react/features/projects-shell/ProjectListStatus';
 
 const global = { workspaceId: 'global-workspace-00', selectionId: 'global-workspace-00', name: 'No project' };
 const projectSource = { workspaceId: 'group-p', selectionId: 'group-p', name: 'CoC' };
@@ -187,5 +188,18 @@ describe('ScheduledView: New schedule', () => {
         await waitFor(() => expect(screen.getByTestId('prompt-form-error').textContent).toBe('Invalid cron expression'));
         expect(screen.getByTestId('projects-scheduled-new')).toBeTruthy();
         expect(screen.queryByRole('status')).toBeNull();
+    });
+
+    it('does not say "Add a project or repo first" while the project list loads or failed', async () => {
+        const view = (state: 'loading' | 'error') => (
+            <ProjectListStatusContext.Provider value={{ state }}>
+                <ScheduledView sources={[global]} targets={[]} />
+            </ProjectListStatusContext.Provider>
+        );
+        const { rerender } = render(view('loading'));
+        await waitFor(() => expect(screen.getByText(/Nothing scheduled yet/)).toBeTruthy());
+        expect((screen.getByTestId('projects-scheduled-new-button') as HTMLButtonElement).title).toBe('Projects are still loading');
+        rerender(view('error'));
+        expect((screen.getByTestId('projects-scheduled-new-button') as HTMLButtonElement).title).toMatch(/did not load/);
     });
 });

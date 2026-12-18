@@ -7,11 +7,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 
 const fetchSeenMap = vi.fn();
-vi.mock('../../../../src/react/hooks/preferences/seenStateApi', () => ({
-    SEEN_STATE_CHANGED_EVENT: 'coc-group-chat-seen',
+vi.mock('../../../../src/react/hooks/preferences/seenStateApi', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../../src/react/hooks/preferences/seenStateApi')>(),
     fetchSeenMap: (...args: unknown[]) => fetchSeenMap(...args),
 }));
 
+import { emitServerChange } from '../../../helpers/server-changes';
 import { useSeenMap } from '../../../../src/react/features/projects-shell/useSeenMap';
 
 function emit(detail: unknown) {
@@ -41,6 +42,18 @@ describe('useSeenMap', () => {
         expect(result.current).toEqual({ c1: 'old', c2: 'new' });
         act(() => emit({ workspaceId: 'a', processId: 'c1' }));
         expect(result.current).toEqual({ c2: 'new' });
+    });
+
+    it('reloads when its server signals a chat change in its workspaces', async () => {
+        fetchSeenMap.mockResolvedValue({ c1: 'old' });
+        const { result } = renderHook(() => useSeenMap(['a'], 'http://remote'));
+        await waitFor(() => expect(result.current).toEqual({ c1: 'old' }));
+        fetchSeenMap.mockResolvedValue({ c1: 'read on the phone' });
+        emitServerChange('chats', ['a'], ['c1'], 'http://other');
+        emitServerChange('chats', ['b'], ['c9'], 'http://remote');
+        emitServerChange('chats', ['a'], ['c1'], 'http://remote');
+        await waitFor(() => expect(result.current).toEqual({ c1: 'read on the phone' }));
+        expect(fetchSeenMap).toHaveBeenCalledTimes(2);
     });
 
     it('is null with no workspaces', () => {

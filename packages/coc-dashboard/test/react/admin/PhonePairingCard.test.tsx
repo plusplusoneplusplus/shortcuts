@@ -66,4 +66,17 @@ describe('PhonePairingCard', () => {
         expect(JSON.parse(String(mocks.fetch.mock.calls.at(-1)![1].body))).toEqual({ mode: 'PAIRING_MODE_DEV_TUNNEL' });
         expect(screen.getByRole('alert').textContent).toBe('Dev Tunnel sharing is not set up on this server');
     });
+
+    it('starts Tailscale pairing with no host', async () => {
+        mocks.fetch.mockImplementationOnce(async () => json({ devices: [] }));
+        render(<PhonePairingCard />);
+        await flush();
+        fireEvent.change(screen.getByTestId('phone-pairing-mode'), { target: { value: 'PAIRING_MODE_TAILSCALE' } });
+        expect(screen.queryByTestId('phone-pairing-host')).toBeNull();
+        mocks.fetch.mockImplementationOnce(async () => json({ code: 'failed_precondition', message: 'Tailscale is not running on this server' }, 400));
+        fireEvent.click(screen.getByTestId('phone-pairing-start'));
+        await flush();
+        expect(JSON.parse(String(mocks.fetch.mock.calls.at(-1)![1].body))).toEqual({ mode: 'PAIRING_MODE_TAILSCALE' });
+        expect(screen.getByRole('alert').textContent).toBe('Tailscale is not running on this server');
+    });
 });

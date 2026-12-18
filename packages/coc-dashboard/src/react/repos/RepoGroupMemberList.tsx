@@ -22,15 +22,16 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import {
-    updateRepoGroup,
+    memberRepos,
+    updateProject,
     REPO_GROUP_DESCRIPTION_MAX_LENGTH,
-    type RepoGroupMember,
 } from './repoGroupService';
 import { getRepositoryApiErrorMessage } from './repositoryService';
-import type { RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RepoAccess } from '@plusplusoneplusplus/coc-api';
 import { useRepoGroupAccess } from './useRepoGroupAccess';
-import { getRepoGroupWriterConflicts } from './repoGroupAccess';
+import { getRepoGroupWriterConflicts, repoAccessOf } from './repoGroupAccess';
 import { RepoGroupAccessStatus } from './RepoGroupAccessStatus';
 import { parseRemoteCloneKey } from './cloneIdentity';
 import { useWorkspaceOwner } from './workspaceOwnerContext';
@@ -42,7 +43,7 @@ export const REPO_GROUP_DESCRIPTION_PLACEHOLDER = 'Add description';
 export const REPO_GROUP_READ_ONLY_LABEL = 'Read-only';
 
 /** Label suffix explaining why a member is unusable; mirrors RepoGroupView. */
-function staleBadgeLabel(reason: RepoGroupMember['staleReason']): string {
+function staleBadgeLabel(reason: Repo['missingReason']): string {
     return reason === 'workspace-removed' ? 'removed' : 'path missing';
 }
 
@@ -53,16 +54,17 @@ export interface RepoGroupMemberListProps {
     /** Base URL of the server owning the group; omit for a local group. */
     baseUrl?: string;
     /** Members as resolved by `GET /api/repo-groups/:id`. */
-    members: readonly RepoGroupMember[];
+    members: readonly Repo[];
 }
 
 export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, baseUrl, members }: RepoGroupMemberListProps) {
     const client = useWorkspaceOwner(workspaceId)?.client;
-    const saveGroup = useCallback((updates: Parameters<typeof updateRepoGroup>[1]) => client
-        ? updateRepoGroup(workspaceId, updates, baseUrl, client)
-        : updateRepoGroup(workspaceId, updates, baseUrl), [workspaceId, baseUrl, client]);
+    // A note or flag patch names the whole membership; the other members keep theirs.
+    const saveGroup = useCallback((patch: Parameters<typeof memberRepos>[1]) =>
+        updateProject(workspaceId, { repos: memberRepos(members.map(m => m.id), patch) }, ['repos'], baseUrl, client),
+    [workspaceId, baseUrl, client, members]);
     const sharing = useRepoGroupAccess(workspaceId, baseUrl);
-    const [conflicts, setConflicts] = useState<RepoGroupWriterConflict[]>([]);
+    const [conflicts, setConflicts] = useState<RepoAccess[]>([]);
     // Text being typed, per member — absent means "not editing, show the saved
     // value". `saved` holds descriptions this component has written since the
     // snapshot in `members` was loaded.
@@ -77,12 +79,12 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
     // the (already dropped) draft as a save.
     const skipBlur = useRef<Set<string>>(new Set());
 
-    const committed = useCallback((member: RepoGroupMember): string => {
-        return saved[member.workspaceId] ?? member.description ?? '';
+    const committed = useCallback((member: Repo): string => {
+        return saved[member.id] ?? member.description ?? '';
     }, [saved]);
 
-    const isReadOnly = useCallback((member: RepoGroupMember): boolean => {
-        return savedReadOnly[member.workspaceId] ?? member.readOnly === true;
+    const isReadOnly = useCallback((member: Repo): boolean => {
+        return savedReadOnly[member.id] ?? member.readOnly === true;
     }, [savedReadOnly]);
 
     const clearError = useCallback((memberId: string) => {
@@ -103,8 +105,8 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
         });
     }, []);
 
-    const commit = useCallback(async (member: RepoGroupMember) => {
-        const memberId = member.workspaceId;
+    const commit = useCallback(async (member: Repo) => {
+        const memberId = member.id;
         const draft = drafts[memberId];
         dropDraft(memberId);
         if (draft === undefined) return;
@@ -125,12 +127,12 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
         }
     }, [drafts, dropDraft, committed, clearError, saveGroup]);
 
-    const toggleReadOnly = useCallback(async (member: RepoGroupMember) => {
-        const memberId = member.workspaceId;
+    const toggleReadOnly = useCallback(async (member: Repo) => {
+        const memberId = member.id;
         const previous = isReadOnly(member);
         const next = !previous;
         setSavedReadOnly(current => ({ ...current, [memberId]: next }));
-        setConflicts(current => current.filter(conflict => conflict.workspaceId !== memberId));
+        setConflicts(current => current.filter(conflict => conflict.repoId !== memberId));
         setSavingReadOnly(current => new Set(current).add(memberId));
         setReadOnlyErrors(current => {
             if (!(memberId in current)) return current;
@@ -142,7 +144,7 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
             await saveGroup({ readOnly: { [memberId]: next } });
             sharing.refresh();
         } catch (err: unknown) {
-            setConflicts(current => [...current.filter(conflict => conflict.workspaceId !== memberId), ...getRepoGroupWriterConflicts(err)]);
+            setConflicts(current => [...current.filter(conflict => conflict.repoId !== memberId), ...getRepoGroupWriterConflicts(err)]);
             sharing.refresh();
             setSavedReadOnly(current => ({ ...current, [memberId]: previous }));
             setReadOnlyErrors(current => ({
@@ -168,10 +170,10 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
 
     return (
         <div className="flex flex-col" data-testid="repo-group-member-list">
-            {sharing.access?.enabled && <p className="text-xs px-3 py-2">Saved access applies on the next turn; running turns continue. Revoke the writer first, then grant another project access.</p>}
+            {sharing.access?.exclusiveWriter && <p className="text-xs px-3 py-2">Saved access applies on the next turn; running turns continue. Revoke the writer first, then grant another project access.</p>}
             {sharing.error && <p role="status" className="text-xs px-3 py-2">{sharing.error}</p>}
             {members.map(member => {
-                const memberId = member.workspaceId;
+                const memberId = member.id;
                 const value = drafts[memberId] ?? committed(member);
                 const readOnly = isReadOnly(member);
                 const error = errors[memberId];
@@ -186,15 +188,15 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
                             <span className="font-medium text-[#1e1e1e] dark:text-[#cccccc] break-words min-w-0">
                                 {member.name || memberId}
                             </span>
-                            {member.stale && (
+                            {member.missing && (
                                 <span
                                     data-testid="repo-group-stale-badge"
-                                    title={member.staleReason === 'workspace-removed'
+                                    title={member.missingReason === 'workspace-removed'
                                         ? 'This workspace is no longer registered in CoC'
                                         : 'The repo folder no longer exists on disk'}
                                     className="px-1 rounded text-[10px] font-semibold bg-[#fff1e5] text-[#bc4c00] dark:bg-[#bc4c00]/20 dark:text-[#f0883e]"
                                 >
-                                    {staleBadgeLabel(member.staleReason)}
+                                    {staleBadgeLabel(member.missingReason)}
                                 </span>
                             )}
                             {readOnly && (
@@ -210,11 +212,11 @@ export function RepoGroupMemberList({ workspaceId, selectionId = workspaceId, ba
                                 <span className="text-[#848484] truncate">{member.rootPath}</span>
                             )}
                         </div>
-                        {(sharing.access?.enabled || conflicts.some(conflict => conflict.workspaceId === memberId)) && (
+                        {(sharing.access?.exclusiveWriter || conflicts.some(conflict => conflict.repoId === memberId)) && (
                             <RepoGroupAccessStatus
-                                access={sharing.access?.members.find(access => access.workspaceId === memberId)}
+                                access={repoAccessOf(sharing.access, memberId)}
                                 readOnly={readOnly}
-                                conflicts={conflicts.filter(conflict => conflict.workspaceId === memberId)}
+                                conflicts={conflicts.filter(conflict => conflict.repoId === memberId).flatMap(conflict => conflict.writers)}
                                 serverId={parseRemoteCloneKey(selectionId)?.serverId}
                             />
                         )}

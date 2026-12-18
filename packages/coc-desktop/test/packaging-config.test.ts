@@ -23,6 +23,7 @@ type Build = {
     asarUnpack?: string[];
     mac?: { target?: string[]; files?: string[] };
     win?: { files?: string[] };
+    linux?: { files?: string[] };
 };
 
 function buildConfig(): Build {
@@ -102,10 +103,28 @@ describe('electron-builder packaging config', () => {
     });
 
     describe('cross-platform @github/copilot binary pruning', () => {
-        it('drops linux/linuxmusl prebuilds and the linux-only mxc-bin everywhere', () => {
+        it('drops the unused mxc-bin everywhere', () => {
             const files = buildConfig().files ?? [];
-            expect(files).toContain('!**/@github/copilot/**/{linux,linuxmusl}-*/**');
             expect(files).toContain('!**/@github/copilot/mxc-bin/**');
+        });
+
+        it.each(['mac', 'win'] as const)('drops Linux prebuilds from the %s build', (platform) => {
+            const config = buildConfig();
+            const excludes = [...(config.files ?? []), ...(config[platform]?.files ?? [])]
+                .filter((glob) => glob.startsWith('!')).map((glob) => glob.slice(1));
+            for (const target of ['linux-x64', 'linuxmusl-x64']) {
+                expect(excludes.some((glob) => path.matchesGlob(`node_modules/@github/copilot/${target}/copilot`, glob))).toBe(true);
+            }
+        });
+
+        it('retains GNU Linux prebuilds and drops foreign binaries from the Linux build', () => {
+            const config = buildConfig();
+            const excludes = [...(config.files ?? []), ...(config.linux?.files ?? [])]
+                .filter((glob) => glob.startsWith('!')).map((glob) => glob.slice(1));
+            expect(excludes.some((glob) => path.matchesGlob('node_modules/@github/copilot/linux-x64/copilot', glob))).toBe(false);
+            for (const target of ['darwin-arm64', 'win32-x64', 'linuxmusl-x64']) {
+                expect(excludes.some((glob) => path.matchesGlob(`node_modules/@github/copilot/${target}/copilot`, glob))).toBe(true);
+            }
         });
 
         it('drops win32 and the non-host darwin-x64 binaries from the mac build', () => {

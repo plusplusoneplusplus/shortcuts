@@ -13,6 +13,7 @@ import { connectNodeAdapter } from '@connectrpc/connect-node';
 import { RPC_PATH_PREFIX } from '@plusplusoneplusplus/coc-api';
 import { applyCorsHeaders, getDefaultCorsPolicy, type CorsPolicy } from '../shared/cors';
 import { getServerLogger } from '../logging/server-logger';
+import { endPhases, phaseSummary, runWithPhases, type RequestPhases } from '../logging/request-phases';
 
 export type RpcRoutes = (router: ConnectRouter) => void;
 
@@ -24,16 +25,16 @@ export const SLOW_RPC_MS = 500;
  * (Watch*, whose content type is `application/connect+...`) stay open by
  * design, so they are never slow.
  */
-function logSlowCall(req: http.IncomingMessage, res: http.ServerResponse, startTime: number): void {
+function logSlowCall(req: http.IncomingMessage, res: http.ServerResponse, startTime: number, phases?: RequestPhases): void {
     const durationMs = Date.now() - startTime;
     const type = String(res.getHeader('content-type') ?? req.headers['content-type'] ?? '');
     if (durationMs < SLOW_RPC_MS || type.startsWith('application/connect+')) {return;}
     const path = (req.url ?? '').split('?')[0];
-    getServerLogger().warn({ method: req.method, path, status: res.statusCode, durationMs }, 'slow request');
+    getServerLogger().warn({ method: req.method, path, status: res.statusCode, durationMs, ...(phases ? phaseSummary(phases, durationMs) : {}) }, 'slow request');
 }
 
 /** Request headers the Connect protocol sends besides Content-Type. */
-const CONNECT_HEADERS = ['Connect-Protocol-Version', 'Connect-Timeout-Ms'];
+const CONNECT_HEADERS = ['Connect-Protocol-Version', 'Connect-Timeout-Ms', 'Connect-Accept-Encoding', 'Connect-Content-Encoding'];
 
 /**
  * Returns a request listener that serves `/rpc/*` and reports whether it
@@ -57,8 +58,13 @@ export function createRpcHandler(
             return true;
         }
         const startTime = Date.now();
-        res.on('finish', () => logSlowCall(req, res, startTime));
-        adapter(req, res);
+        // Each call gets its own phase timings (SQLite, sync fs, stalls) for the slow-request log.
+        runWithPhases(phases => {
+            const end = () => endPhases(phases);
+            res.once('close', end);
+            res.on('finish', () => { end(); logSlowCall(req, res, startTime, phases); });
+            adapter(req, res);
+        });
         return true;
     };
 }

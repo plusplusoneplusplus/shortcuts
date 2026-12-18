@@ -145,8 +145,27 @@ describe('local project sandboxes', () => {
         return chat;
     }
 
+    it.each([{ enabled: true, thresholdTokens: 500_000 }, { enabled: false, thresholdTokens: 123_456 }])('keeps local sandbox compaction settings %j', async autoCompact => {
+        const link = await chats.start(groupId, { content: 'Fix it', autoCompact });
+        await service.waitForPrepared(link.sandboxId);
+        await chats.advance();
+        await chats.advance();
+        expect(enqueueLocalChat).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ context: expect.objectContaining({ autoCompact }) }) }));
+    });
+
     it('stores runOn local when the project is created', () => {
         expect(readRepoGroup(dataDir, groupId)?.runOn).toEqual({ serverId: 'local' });
+    });
+
+    it('keeps uploaded images until the local sandbox can queue its first message', async () => {
+        const attachments = [{ name: 'screen.png', mimeType: 'image/png', size: 3, dataUrl: 'data:image/png;base64,AQID' }];
+        const link = await chats.start(groupId, { content: 'Fix this screen', attachments });
+        await service.waitForPrepared(link.sandboxId);
+        await chats.advance();
+        await chats.advance();
+        expect(enqueueLocalChat).toHaveBeenCalledWith(expect.objectContaining({
+            payload: expect.objectContaining({ prompt: 'Fix this screen', attachments }),
+        }));
     });
 
     it('gives each chat its own local sandbox and queues it there, with hosting off', async () => {

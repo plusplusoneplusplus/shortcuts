@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
     },
     getCocClientForWorkspace: vi.fn(),
     request: vi.fn(),
+    getRepoGroup: vi.fn(),
     gitInfo: vi.fn(),
 }));
 
@@ -35,6 +36,8 @@ vi.mock('../../src/react/api/cocClient', () => ({
         (err instanceof Error && err.message) || fallback,
 }));
 
+vi.mock('../../src/react/repos/repoGroupService', async (importOriginal) =>
+    (await import('../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => mocks.getRepoGroup(...a) }));
 vi.mock('../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: mocks.getCocClientForWorkspace,
 }));
@@ -125,6 +128,7 @@ describe('ChatComposerPrChips / usePrChatStatusItems', () => {
         mocks.getCocClientForWorkspace.mockReset();
         mocks.getCocClientForWorkspace.mockReturnValue({ pullRequests: mocks.pullRequests, request: mocks.request, workspaces: { gitInfo: mocks.gitInfo } });
         mocks.request.mockReset();
+        mocks.getRepoGroup.mockReset();
         mocks.gitInfo.mockReset();
     });
 
@@ -134,7 +138,7 @@ describe('ChatComposerPrChips / usePrChatStatusItems', () => {
 
     it.each(['group-coc', 'remote:other-server:group-coc'])(
         'restores group chat bindings using member origins on the owning server (%s)', async workspaceId => {
-        mocks.request.mockResolvedValue({ members: [
+        mocks.getRepoGroup.mockResolvedValue({ members: [
             { workspaceId: 'member-a', stale: false }, { workspaceId: 'member-b', stale: false },
             { workspaceId: 'removed', stale: true }, { workspaceId: 'member-clone', stale: false },
         ] });
@@ -146,7 +150,7 @@ describe('ChatComposerPrChips / usePrChatStatusItems', () => {
         const view = render(<ChatComposerPrChips workspaceId={workspaceId} remoteUrl={null} taskId="t1" turns={[]} />);
         await view.findByText('Member A PR');
         await view.findByText('Member B PR');
-        expect(mocks.request).toHaveBeenCalledWith('/repo-groups/group-coc');
+        expect(mocks.getRepoGroup).toHaveBeenCalledWith('group-coc', undefined, expect.objectContaining({ request: mocks.request }));
         expect(mocks.gitInfo).not.toHaveBeenCalledWith('removed');
         expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledTimes(2);
         expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith(GH_ORIGIN, expect.objectContaining({ taskId: 't1' }));
@@ -161,7 +165,7 @@ describe('ChatComposerPrChips / usePrChatStatusItems', () => {
 
     it('detects only member PRs and ignores a stale group lookup after navigating away', async () => {
         let finish!: (value: unknown) => void;
-        mocks.request.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+        mocks.getRepoGroup.mockReturnValue(new Promise(resolve => { finish = resolve; }));
         mocks.gitInfo.mockResolvedValue({ remoteUrl: GH_REMOTE });
         mocks.pullRequests.listChatBindingsForOrigin.mockResolvedValue({ bindings: {} });
         mocks.pullRequests.getForOrigin.mockResolvedValue({ number: 42, title: 'Detected member PR', status: 'open', url: GH_URL });
@@ -172,7 +176,7 @@ describe('ChatComposerPrChips / usePrChatStatusItems', () => {
         await act(flushMicrotasks);
         expect(view.container.innerHTML).toBe('');
         expect(mocks.pullRequests.createChatBindingForOrigin).not.toHaveBeenCalled();
-        mocks.request.mockResolvedValue({ members: [{ workspaceId: 'member-a', stale: false }] });
+        mocks.getRepoGroup.mockResolvedValue({ members: [{ workspaceId: 'member-a', stale: false }] });
         view.rerender(<ChatComposerPrChips workspaceId="group-coc" remoteUrl={null} taskId="t1" turns={turns} />);
         await view.findByText('Detected member PR');
         expect(mocks.pullRequests.createChatBindingForOrigin).toHaveBeenCalledExactlyOnceWith(GH_ORIGIN, '42', 't1', expect.objectContaining({ workspaceId: expect.any(String) }));

@@ -29,6 +29,7 @@ export * from './gen/coc/v1/work_item_pb';
 // Hand-written helpers and REST-shape compat facades.
 export * from './api-version';
 export * from './attachments';
+export * from './batch-reads';
 export * from './automation-compat';
 export * from './chat-reads-compat';
 export * from './client';

@@ -26,6 +26,7 @@ describe('accountsApi over SettingService', () => {
             rules: [{ pattern: 'github.com/acme', login: 'me' }],
             bindings: [{ scope: 'ACCOUNT_BINDING_SCOPE_PROJECT', key: 'p1', host: 'github.com', login: 'me' }],
             githubSignIn: true,
+            legacyGithubToken: true,
         }));
         expect(await accountsApi(client).list()).toEqual({
             accounts: [
@@ -35,6 +36,7 @@ describe('accountsApi over SettingService', () => {
             rules: [{ pattern: 'github.com/acme', login: 'me' }],
             bindings: [{ scope: 'project', key: 'p1', host: 'github.com', login: 'me' }],
             githubSignIn: true,
+            legacyGithubToken: true,
         });
         expect(calls[0].url).toBe('https://owner.test/rpc/coc.v1.SettingService/ListAccounts');
     });

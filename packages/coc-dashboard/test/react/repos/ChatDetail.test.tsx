@@ -13,7 +13,11 @@
 /* @vitest-environment jsdom */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { toJson } from '@bufbuild/protobuf';
+import { ListExtensionsResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { quotaList, snapshot } from '../../helpers/provider-quota';
 import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
+import { rpcRequestBody } from '../../helpers/rpc-fetch';
 import React, { useEffect, type ReactNode, createRef } from 'react';
 import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
 import { QueueProvider, useQueue } from '../../../src/react/contexts/QueueContext';
@@ -45,6 +49,8 @@ const { mockState } = vi.hoisted(() => ({
         modelLookups: vi.fn(),
         closeFollowUpStream: vi.fn(),
         onSendComplete: vi.fn(),
+        pendingSend: null as { text: string; slow: boolean } | null,
+        onQueuedMessagesRestored: vi.fn(),
         stopStreaming: vi.fn(),
         handlePopOut: vi.fn(),
         handleFloat: vi.fn(),
@@ -163,6 +169,8 @@ vi.mock('../../../src/react/features/chat/hooks/useSendMessage', () => ({
             sendFollowUp: mockState.sendFollowUp,
             closeFollowUpStream: mockState.closeFollowUpStream,
             onSendComplete: mockState.onSendComplete,
+            pendingSend: mockState.pendingSend,
+            onQueuedMessagesRestored: mockState.onQueuedMessagesRestored,
         };
     },
 }));
@@ -403,6 +411,14 @@ vi.mock('../../../src/react/features/chat/ImplementPlanCard', () => ({
 import { ChatDetail } from '../../../src/react/features/chat/ChatDetail';
 import { registerCloneBaseUrls, resetCloneRegistryForTests, setActiveCloneForRouting } from '../../../src/react/repos/cloneRegistry';
 import { getCocClientFor } from '../../../src/react/api/cocClient';
+import { emitServerChange } from '../../helpers/server-changes';
+import { emitChatChange } from '../../helpers/chat-changes';
+
+/** The chat changed on `server` ('' = this server): its change signal and re-read summary. */
+function chatChanged(server: string, process: { id: string; workspaceId: string } & Record<string, unknown>) {
+    emitServerChange('chats', [process.workspaceId], [process.id], server);
+    emitChatChange(process, server);
+}
 import { WorkspaceOwnerContext } from '../../../src/react/repos/workspaceOwnerContext';
 
 const bodyText = (init?: RequestInit) => { const raw = init?.body as unknown; return raw == null ? '' : typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array); };
@@ -562,6 +578,8 @@ beforeEach(() => {
     mockState.modelLookups.mockReset();
     mockState.closeFollowUpStream.mockReset();
     mockState.onSendComplete.mockReset();
+    mockState.pendingSend = null;
+    mockState.onQueuedMessagesRestored.mockReset();
     mockState.stopStreaming.mockReset();
     mockState.handlePopOut.mockReset();
     mockState.handleFloat.mockReset();
@@ -591,6 +609,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     resetCloneRegistryForTests();
     delete (globalThis as any).__useSendMessage_opts;
@@ -988,10 +1007,8 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
             '/processes/': { body: data('initial history') },
         });
         const notify = (type = 'process-updated', id = processId, workspace = workspaceId, endpoint = baseUrl) => {
-            const message = { type, process: { id, workspaceId: workspace } };
-            window.dispatchEvent(new CustomEvent(endpoint ? 'coc-remote-ws-message' : 'coc-local-ws-message', {
-                detail: endpoint ? { baseUrl: endpoint, message } : message,
-            }));
+            void type;
+            chatChanged(endpoint ?? '', { id, workspaceId: workspace });
         };
         const reads = () => fetchMock.mock.calls.filter(([url]) => url === detailUrl).length;
         const tree = (selection = owner, extra: Partial<React.ComponentProps<typeof ChatDetail>> = {}) => <Wrap><WorkspaceOwnerContext.Provider value={selection}>
@@ -1025,7 +1042,7 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
         expect(fixture.reads()).toBe(initialReads + 2);
     });
 
-    it('ignores other owners, workspaces, processes and event types without scheduling reads', async () => {
+    it('ignores other owners, workspaces and chats without scheduling reads', async () => {
         const fixture = ownerFixture('https://owner.example.test');
         render(fixture.tree());
         await screen.findByText('initial history');
@@ -1035,7 +1052,6 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
             fixture.notify('process-updated', processId, workspaceId, '');
             fixture.notify('process-updated', 'queue_other');
             fixture.notify('process-updated', processId, 'ws-other');
-            fixture.notify('process-removed');
         });
         expect(fixture.reads()).toBe(initialReads);
     });
@@ -1428,8 +1444,8 @@ describe('ChatDetail', () => {
 
         await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot'));
         expect(mockState.modelLookups.mock.calls.slice(-2)).toEqual([
-            ['copilot', undefined],
-            ['copilot', undefined],
+            ['copilot', undefined, true],
+            ['copilot', undefined, true],
         ]);
         expect((globalThis as any).__useSendMessage_opts.activeProvider).toBe('copilot');
         expect(process.metadata.provider).toBe('codex');
@@ -1443,12 +1459,10 @@ describe('ChatDetail', () => {
         render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-remote" /></Wrap>);
         await waitFor(() => expect(screen.getByRole('img', { name: 'Bot-managed \u00b7 Teams' })).toBeTruthy());
         const message = { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-remote' } };
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: message })));
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: 'https://other.example.test', message },
-        })));
+        act(() => chatChanged('', message.process));
+        act(() => chatChanged('https://other.example.test', message.process));
         expect(screen.getByTestId('bot-management-badge')).toBeTruthy();
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', { detail: { baseUrl, message } })));
+        act(() => chatChanged(baseUrl, message.process));
         expect(screen.queryByTestId('bot-management-badge')).toBeNull();
         expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith(`${baseUrl}/api/processes/`))).toBe(true);
     });
@@ -1488,14 +1502,10 @@ describe('ChatDetail', () => {
             String(url) === 'https://owner.example.test/api/processes/queue_chat?workspace=ws-member').length;
         const initialReads = reads();
         const message = { type: 'process-updated', process: { id: 'queue_chat', workspaceId: 'ws-member' } };
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: message })));
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: 'https://other.example.test', message },
-        })));
+        act(() => chatChanged('', message.process));
+        act(() => chatChanged('https://other.example.test', message.process));
         expect(reads()).toBe(initialReads);
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: owner.baseUrl, message },
-        })));
+        act(() => chatChanged(owner.baseUrl, message.process));
         await waitFor(() => expect(reads()).toBe(initialReads + 1));
         view.unmount();
         expect(mockState.setDraft).toHaveBeenCalledWith('remote:server-a:ws-member|queue_chat', expect.any(String), expect.any(String));
@@ -1507,13 +1517,9 @@ describe('ChatDetail', () => {
         setupStandardFetch(makeTask(), makeProcess({ botControl }));
         render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
         await waitFor(() => expect(screen.getByRole('img', { name: `Bot-managed \u00b7 ${sourceLabel}` })).toBeTruthy());
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-other' } },
-        })));
+        act(() => chatChanged('', { id: 'proc-1', workspaceId: 'ws-other' }));
         expect(screen.getByTestId('bot-management-badge')).toBeTruthy();
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-1' } },
-        })));
+        act(() => chatChanged('', { id: 'proc-1', workspaceId: 'ws-1' }));
         expect(screen.queryByTestId('bot-management-badge')).toBeNull();
     });
 
@@ -1530,9 +1536,7 @@ describe('ChatDetail', () => {
         await waitFor(() => expect(screen.queryByTestId('ask-user-inline')).toBeNull());
         expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/rpc/coc.v1.ChatService/AnswerQuestion'))).toBe(true);
 
-        act(() => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'process-updated', process: { id: 'proc-1', workspaceId: 'ws-1' } },
-        })));
+        act(() => chatChanged('', { id: 'proc-1', workspaceId: 'ws-1' }));
         expect(screen.queryByTestId('ask-user-inline')).toBeNull();
     });
 
@@ -1543,6 +1547,18 @@ describe('ChatDetail', () => {
             setupStandardFetch();
             render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
             expect(screen.getByTestId('activity-chat-detail')).toBeTruthy();
+        });
+
+        it('asks for its workspace settings once, and not while its workspace is closed', async () => {
+            const listCalls = () => fetchMock.mock.calls.filter((c: any) => String(c[0]).includes('ExtensionService/ListExtensions')
+                && rpcRequestBody(c[1]).repoId === 'sandbox-1');
+            setupStandardFetch();
+            const view = render(<Wrap><ChatDetail taskId="task-1" workspaceId="sandbox-1" workspaceClosed /></Wrap>);
+            await screen.findByTestId('activity-chat-detail');
+            await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+            expect(listCalls()).toHaveLength(0);
+            view.rerender(<Wrap><ChatDetail taskId="task-1" workspaceId="sandbox-1" /></Wrap>);
+            await waitFor(() => expect(listCalls()).toHaveLength(1));
         });
 
         it('renders conversation area', async () => {
@@ -2746,14 +2762,11 @@ describe('ChatDetail', () => {
             });
             setupFetch({
                 '/skills/all': { body: { merged: [] } },
-                '/agent-providers/quota': { body: {
-                    lastUpdated: null,
-                    providers: [
-                        { id: 'codex', quotaTypes: [{ type: 'chat', isUnlimitedEntitlement: false, usedRequests: 10, entitlementRequests: 10, remainingPercentage: 0, usageAllowedWithExhaustedQuota: false, overage: 0, resetDate: '2026-10-01T00:00:00Z' }] },
-                        { id: 'claude', quotaTypes: [{ type: 'chat', isUnlimitedEntitlement: false, usedRequests: 2, entitlementRequests: 10, remainingPercentage: 0.8, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                        { id: 'copilot', quotaTypes: [{ type: 'chat', isUnlimitedEntitlement: false, usedRequests: 7, entitlementRequests: 10, remainingPercentage: 0.3, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                    ],
-                } },
+                'ExtensionService/ListExtensions': { body: toJson(ListExtensionsResponseSchema, quotaList([
+                    { id: 'codex', snapshots: [snapshot({ type: 'chat', usedRequests: 10, entitlementRequests: 10, remainingPercentage: 0, resetDate: '2026-10-01T00:00:00Z' })] },
+                    { id: 'claude', snapshots: [snapshot({ type: 'chat', usedRequests: 2, entitlementRequests: 10, remainingPercentage: 0.8 })] },
+                    { id: 'copilot', snapshots: [snapshot({ type: 'chat', usedRequests: 7, entitlementRequests: 10, remainingPercentage: 0.3 })] },
+                ])) },
                 '/agent-providers': { body: { providers: [
                     { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
                     { id: 'codex', label: 'Codex', enabled: true, available: true },
@@ -3287,6 +3300,46 @@ describe('ChatDetail', () => {
                 // Running tasks should show the conversation area
                 expect(screen.getByTestId('activity-chat-conversation')).toBeTruthy();
             });
+        });
+
+        it('shows only a short slow-send line above the composer', async () => {
+            mockState.pendingSend = { text: 'Keep my pending message visible', slow: true };
+            setupStandardFetch();
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            const notice = await screen.findByText(/Send is not confirmed yet/);
+            expect(screen.queryByText('Keep my pending message visible')).toBeNull();
+            expect(notice.nextElementSibling?.querySelector('[data-testid="activity-chat-input"]')).toBeTruthy();
+        });
+
+        it('warns about a slow Stop, ignores repeat clicks and restores its late result once', async () => {
+            let resolve!: (response: Response) => void;
+            const stop = vi.fn(() => new Promise<Response>(done => { resolve = done; }));
+            const task = makeTask({ status: 'running', processId: 'proc-1' });
+            const proc = makeProcess({ status: 'running', metadata: { sessionId: 'sess-1' } });
+            setupFetch({
+                '/rpc/coc.v1.ChatService/StopChat': stop,
+                '/skills/all': { body: { merged: [] } },
+                '/queue/': { body: { task } },
+                '/processes/': { body: { process: proc, conversation: proc.conversation } },
+                '/models': { body: [] },
+            });
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            const button = await screen.findByTestId('activity-chat-stop-btn');
+            vi.useFakeTimers();
+            fireEvent.click(button);
+            expect(screen.queryByText(/Stop is not confirmed yet/)).toBeNull();
+            await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+            expect(screen.getByText(/Stop is not confirmed yet/)).toBeTruthy();
+            fireEvent.click(button);
+            expect(stop).toHaveBeenCalledTimes(1);
+            await act(async () => {
+                resolve(new Response(JSON.stringify({ restoredMessages: ['restored draft'] }), {
+                    headers: { 'content-type': 'application/json' },
+                }));
+            });
+            expect(screen.queryByText(/Stop is not confirmed yet/)).toBeNull();
+            expect(mockState.onQueuedMessagesRestored).toHaveBeenCalledExactlyOnceWith(['restored draft']);
+            expect(mockState.richTextSetValueCalls).toContainEqual(['restored draft', 14]);
         });
 
         it('passes active generation state from running task status', async () => {
@@ -3951,6 +4004,63 @@ describe('ChatDetail', () => {
             expect(screen.getByTestId('composer-ctx-fill')).toBeTruthy();
             expect(screen.queryByTestId('composer-ctx-segment-system')).toBeNull();
         });
+    });
+});
+
+describe('ChatDetail — thread PR banner', () => {
+    function associatedPr() {
+        mockState.prItems = [{
+            key: 'pr-42', repoId: 'ws-1', number: 42, state: 'ready',
+            url: 'https://github.com/owner/repo/pull/42',
+            pr: { number: 42, title: 'Thread pull request', status: 'open', sourceBranch: 'feature', targetBranch: 'main' },
+        }];
+    }
+
+    it.each([
+        { name: 'classic', props: {} },
+        { name: 'Projects embedded', props: { hideHeader: true, hidePlanBanners: true } },
+        { name: 'popout', props: { isPopOut: true } },
+        { name: 'read-only', props: { readOnly: true } },
+    ])('shows one banner above the conversation in $name', async ({ props }) => {
+        associatedPr();
+        setupStandardFetch();
+        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" {...props} /></Wrap>);
+        await screen.findByTestId('activity-chat-conversation');
+        const banner = screen.getByRole('region', { name: 'Pull requests' });
+        const conversation = screen.getByTestId('activity-chat-conversation');
+        expect(screen.getAllByTestId('composer-pr-chips')).toHaveLength(1);
+        expect(within(banner).getByText('Thread pull request')).toBeTruthy();
+        expect(banner.compareDocumentPosition(conversation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const composer = screen.queryByTestId('chat-input-bar');
+        if (composer) expect(within(composer).queryByTestId('composer-pr-chips')).toBeNull();
+        expect(within(banner).getByRole('link', { name: 'View pull request' })).toHaveAttribute('href', 'https://github.com/owner/repo/pull/42');
+        fireEvent.click(within(banner).getByRole('button', { name: 'Dismiss pull request' }));
+        expect(screen.queryByRole('region', { name: 'Pull requests' })).toBeNull();
+    });
+
+    it('keeps PR status available without a resumable session', async () => {
+        associatedPr();
+        setupStandardFetch(makeTask(), makeProcess({ metadata: { mode: 'autopilot' } }));
+        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+        await screen.findByText('Follow-up chat is not available for this process type.');
+        expect(screen.getByRole('region', { name: 'Pull requests' })).toBeTruthy();
+        expect(screen.queryByTestId('chat-input-bar')).toBeNull();
+    });
+
+    it('has no banner or empty region without associated PRs', async () => {
+        setupStandardFetch();
+        render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-1" /></Wrap>);
+        await screen.findByTestId('activity-chat-conversation');
+        expect(screen.queryByRole('region', { name: 'Pull requests' })).toBeNull();
+    });
+
+    it('shows PR status for retired Sentinel chats normalized to Ask', async () => {
+        associatedPr();
+        setupStandardFetch(makeTask(), makeProcess({ metadata: { mode: 'sentinel', sessionId: 'session' } }));
+        render(<Wrap><ChatDetail taskId="queue_banner-sentinel" workspaceId="ws-1" /></Wrap>);
+        await screen.findByText('Hi there');
+        expect(screen.getByTestId('turn-assistant')).toHaveAttribute('data-conversation-mode', 'ask');
+        expect(screen.getByRole('region', { name: 'Pull requests' })).toBeTruthy();
     });
 });
 

@@ -50,6 +50,9 @@ message CronTrigger {
   string expression = 1;
   // The expression in words, e.g. "Every day at 09:00". Read-only.
   string text = 2;
+  // IANA name of the zone the server reads the expression in, e.g. "UTC".
+  // Empty when the server did not say.
+  string time_zone = 3;
 }
 
 message RepoEventFilter {
@@ -219,6 +222,10 @@ message ListAutomationsRequest {
   bool ralph = 7;
   // With ralph: only sessions waiting for the user's answer.
   bool awaiting_input_only = 8;
+  // With ralph: several repos' sessions in one call (each answer carries its
+  // repo_id). Used instead of repo_id when set; an older server ignores it and
+  // answers InvalidArgument for the missing repo_id.
+  repeated string repo_ids = 9;
 }
 
 message ListAutomationsResponse {

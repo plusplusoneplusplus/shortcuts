@@ -894,6 +894,11 @@
   padding: 14px 20px;
   border-bottom: 1px solid var(--ar-border);
 }
+/* Content placed straight in a card body lines up with the rows' inner padding. */
+.admin-redesign .ar-card-pad {
+  padding-left: 20px;
+  padding-right: 20px;
+}
 .admin-redesign .ar-row:last-child {
   border-bottom: none;
 }
@@ -2136,6 +2141,12 @@
   }
   .admin-redesign .aip-query-grid {
     grid-template-columns: 1fr;
+  }
+  .admin-redesign .aip-auto-rule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-redesign .aip-auto-rule-controls {
+    justify-content: flex-start;
   }
 }
 @container ar-main (max-width: 600px) {

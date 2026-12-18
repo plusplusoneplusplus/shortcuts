@@ -19,6 +19,27 @@ describe.each(['factory', 'sqlite'] as const)('%s process event bus', kind => {
         await rm(dir, { recursive: true, force: true });
     });
 
+    it('reports the last output time, treating an open tool call as live output', () => {
+        vi.useFakeTimers();
+        try {
+            vi.setSystemTime(1_000_000);
+            expect(bus.getLastOutputAt('p')).toBeUndefined();
+            bus.emitProcessOutput('p', 'hi');
+            vi.setSystemTime(1_300_000);
+            expect(bus.getLastOutputAt('p')).toBe(1_000_000);
+            bus.emitProcessEvent('p', { type: 'tool-start', toolCallId: 't1' });
+            vi.setSystemTime(1_900_000);
+            expect(bus.getLastOutputAt('p')).toBe(1_900_000);
+            bus.emitProcessEvent('p', { type: 'tool-complete', toolCallId: 't1' });
+            vi.setSystemTime(2_500_000);
+            expect(bus.getLastOutputAt('p')).toBe(1_900_000);
+            bus.emitProcessComplete('p', 'completed', '1s');
+            expect(bus.getLastOutputAt('p')).toBeUndefined();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('isolates process IDs and dispatches chunk, custom and completion events in order', () => {
         const received = vi.fn();
         const other = vi.fn();

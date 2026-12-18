@@ -5,27 +5,21 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
+import { quotaList, snapshot } from '../../../helpers/provider-quota';
 import { AccountMenuView, buildUsageRows, usageErrorDetail, usageErrorReason } from '../../../../src/react/features/projects-shell/AccountMenu';
 
 const NOW = Date.parse('2026-12-12T12:00:00Z');
 
-function window_(type: string, remaining: number, resetDate?: string): ProviderQuotaType {
-    return {
-        type, isUnlimitedEntitlement: false, usedRequests: Math.round((1 - remaining) * 100), entitlementRequests: 100,
-        remainingPercentage: remaining, usageAllowedWithExhaustedQuota: false, overage: 0, resetDate,
-    };
+function window_(type: string, remaining: number, resetDate?: string) {
+    return snapshot({ type, usedRequests: Math.round((1 - remaining) * 100), remainingPercentage: remaining, resetDate });
 }
 
-const quota: AgentProvidersQuotaResponse = {
-    lastUpdated: '2026-12-12T11:59:00Z',
-    providers: [
-        { id: 'claude', quotaTypes: [window_('five_hour', 0.38, '2026-12-12T14:10:00Z'), window_('seven_day', 0.9)] },
-        { id: 'copilot', quotaTypes: [window_('premium_interactions', 0.81)] },
-        { id: 'codex', quotaTypes: [{ ...window_('chat', 1), isUnlimitedEntitlement: true }] },
-        { id: 'opencode', quotaTypes: [], error: 'Not signed in' },
-    ],
-};
+const quota = quotaList([
+    { id: 'claude', snapshots: [window_('five_hour', 0.38, '2026-12-12T14:10:00Z'), window_('seven_day', 0.9)] },
+    { id: 'copilot', snapshots: [window_('premium_interactions', 0.81)] },
+    { id: 'codex', snapshots: [{ ...window_('chat', 1), unlimited: true }] },
+    { id: 'opencode', snapshots: [], error: 'Not signed in' },
+], '2026-12-12T11:59:00Z');
 
 function renderMenu(overrides: Partial<Parameters<typeof AccountMenuView>[0]> = {}) {
     const props = {
@@ -59,12 +53,12 @@ describe('buildUsageRows', () => {
     });
 
     it('leaves out a provider that reports no usage', () => {
-        const rows = buildUsageRows({ ...quota, providers: [...quota.providers, { id: 'gemini', quotaTypes: [] } as any] }, NOW);
+        const rows = buildUsageRows({ ...quota, extensions: [...quota.extensions, ...quotaList([{ id: 'gemini' }]).extensions] }, NOW);
         expect(rows.map(r => r.id)).not.toContain('gemini');
     });
 
     it('turns a lookup failure into a short reason, keeping the message as the detail', () => {
-        const rows = buildUsageRows({ ...quota, providers: [{ id: 'copilot', quotaTypes: [], error: 'Copilot SDK service not available' } as any] }, NOW);
+        const rows = buildUsageRows(quotaList([{ id: 'copilot', error: 'Copilot SDK service not available' }]), NOW);
         expect(rows[0]).toMatchObject({ detail: 'Copilot SDK service not available', error: 'Unavailable' });
     });
 
@@ -95,12 +89,20 @@ describe('usageErrorDetail', () => {
 });
 
 describe('AccountMenuView', () => {
+    it('labels a different desktop app separately from the running server', () => {
+        renderMenu({ desktopVersion: '9.0.0' });
+        fireEvent.click(screen.getByTestId('projects-account-toggle'));
+        expect(screen.getByTestId('projects-account-version').textContent).toBe('Server v3.5.66');
+        expect(screen.getByTestId('projects-account-desktop-version').textContent).toBe('Desktop app v9.0.0');
+        expect(screen.getByTestId('projects-account-toggle').title).toContain('CoC server v3.5.66');
+        expect(screen.getByTestId('projects-account-toggle').title).toContain('Desktop app v9.0.0');
+    });
     it('shows the machine row closed, with version, connection and quota ring', () => {
         renderMenu();
         const toggle = screen.getByTestId('projects-account-toggle');
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
         expect(screen.getByTestId('projects-account-name').textContent).toBe('devbox');
-        expect(toggle.getAttribute('title')).toBe('devbox · CoC v3.5.66 · Connected');
+        expect(toggle.getAttribute('title')).toBe('devbox · CoC server v3.5.66 (a1b2c3d) · Connected');
         expect(screen.getByTestId('projects-account-ring').getAttribute('title')).toBe('Claude 5h: 38% left');
         expect(screen.getByTestId('projects-account-gauge').getAttribute('data-used-percent')).toBe('62');
         expect(screen.queryByTestId('projects-account-menu')).toBeNull();
@@ -120,8 +122,8 @@ describe('AccountMenuView', () => {
         fireEvent.click(screen.getByTestId('projects-account-toggle'));
         const menu = screen.getByTestId('projects-account-menu');
         const versionEl = screen.getByTestId('projects-account-version');
-        expect(versionEl.textContent).toBe('v3.5.66');
-        expect(versionEl.getAttribute('title')).toBe('CoC v3.5.66 (a1b2c3d)');
+        expect(versionEl.textContent).toBe('Server v3.5.66');
+        expect(versionEl.getAttribute('title')).toBe('CoC server v3.5.66 (a1b2c3d)');
         // Connected shows only the dot; the label is its tooltip.
         const ws = screen.getByTestId('projects-account-ws');
         expect(ws.textContent).toBe('');
@@ -190,7 +192,7 @@ describe('AccountMenuView', () => {
 
     it('handles no version, a dropped connection and no quota yet', () => {
         renderMenu({ version: null, commit: null, wsStatus: 'closed', quota: null, quotaLoading: true });
-        expect(screen.getByTestId('projects-account-toggle').getAttribute('title')).toBe('devbox · CoC · Disconnected');
+        expect(screen.getByTestId('projects-account-toggle').getAttribute('title')).toBe('devbox · CoC server · Disconnected');
         expect(screen.getByTestId('projects-account-ring').getAttribute('title')).toBe('Provider quota');
         fireEvent.click(screen.getByTestId('projects-account-toggle'));
         expect(screen.getByTestId('projects-account-usage').textContent).toBe('Loading quota…');

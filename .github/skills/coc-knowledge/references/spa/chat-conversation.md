@@ -42,7 +42,9 @@ errors. Other composer errors revoke a preceding message retry.
 An IntersectionObserver loads shared `PAGE_TURNS` pages through the owner client, with
 one in-flight read, layout anchoring and automatic capped backoff. Hash `turn`/`turnIndex`,
 `coc-jump-to-turn` and pinned navigation load contiguous pages before highlighting.
-Pins have an independent owner-scoped read; find searches loaded turns. `navigateToTurn`
+Pins have an independent owner-scoped read: the server checks a metadata-only
+process header and reads only pinned turns, not the latest unpinned output or stored result.
+Find searches loaded turns. `navigateToTurn`
 resolves whether it highlighted the turn; an optional `accept` check rejects a loaded turn
 and cancels background retries so a failed verification never jumps later. `ChatDetail` mounts
 the conversation minimap only after hydration for non-Sentinel displayed modes, resolved
@@ -59,6 +61,18 @@ Explicit jumps (`navigateToTurn`, `scrollToTurnElement`, search hits) call `rele
 and `ConversationArea` lands on the "New" divider instead when it sits above the viewport.
 
 ### ConversationTurnBubble
+
+Cross-chat messages render through `relayMessages` and `RelayRow`. Sandbox creation
+results keep their project-scoped `threadId` separately from the eventual host chat ID;
+`RelayThreadHost` opens that link through the project's sandbox route while preparing
+and after startup. Incoming relay turns retain their persisted `images` data URLs and
+render `ImageGallery` with its shared lightbox, opening image-bearing messages by default.
+Images come from the receiving chat's owner-scoped history, never sender-local paths.
+
+Pin, archive and edit mutations resolve the exact requested turn through an
+index-addressed bounded read, independently of the latest loaded page.
+Fork-at-message validation scans bounded pages backwards to find the last
+non-display-only turn; trailing display-only turns do not hide a valid fork point.
 
 Git review openers retain the chat's concrete source owner and optional endpoint.
 `ChatDetail` threads `sourceSelectionId` and `sourceBaseUrl` through
@@ -158,7 +172,8 @@ summarized" divider (`conversation/CompactionDivider.tsx`, the `WavyDivider` of 
 "New" dividers) with the counts in its hover title: `ConversationArea` renders the persisted
 display-only `/compact` result turn (`isCompactionResultTurn`) this way, with its stored summary
 behind Show summary, and `ProviderCompactionNotices` does the same for a completed provider-run
-compaction; running and failed provider compactions stay one-line notices.
+compaction; running and failed provider compactions stay one-line notices. A settled
+turn with only a compaction start reports a missing result, not live background work.
 
 Both chat context popovers share `AutoCompactPanel`. Its manual action calls
 `useSendMessage.compactNow`, sharing `/compact` execution, duplicate admission, loading

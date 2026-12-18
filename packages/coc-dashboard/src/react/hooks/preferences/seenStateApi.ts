@@ -7,6 +7,7 @@ import type { SeenStateEntry, SeenStateMap } from '@plusplusoneplusplus/coc-shar
 import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
 import { getCocClientFor } from '../../api/cocClient';
 import { chatListApi } from '../../api/chatList';
+import { changeConcerns, subscribeServerChanges, subscribeServerConnected } from '../../api/serverChanges';
 
 export const SEEN_STATE_CHANGED_EVENT = 'coc-group-chat-seen';
 export interface SeenStateRoute {
@@ -68,4 +69,42 @@ export async function deleteSeenEntry(workspaceId: string, processId: string, ro
 export async function fetchUnseenCount(workspaceId: string, route?: SeenStateRoute): Promise<number> {
     const res = await chatListApi(getCocClientFor(resolveRoute(workspaceId, route).baseUrl)).getUnseenCount(workspaceId);
     return res.unseenCount;
+}
+
+/** How long to gather chat updates before one seen-map reload. */
+export const SEEN_RELOAD_DELAY_MS = 400;
+
+/**
+ * Call `onChange` (at most once per {@link SEEN_RELOAD_DELAY_MS}) when the
+ * server signals a change to chats in `workspaceIds` (EventService `changes`,
+ * topic `chats`): read and unread marks made on another device (the iOS app,
+ * another tab) arrive this way, so a listener reloads its seen map. Also
+ * fires after the stream reconnects, since changes made while it was down
+ * were never signalled. Returns the unsubscribe function.
+ */
+export function onChatChanges(
+    workspaceIds: ReadonlySet<string>,
+    baseUrl: string | undefined,
+    onChange: () => void,
+    client: CocClient = getCocClientFor(baseUrl),
+): () => void {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => { timer = undefined; onChange(); }, SEEN_RELOAD_DELAY_MS);
+    };
+    const stopChanges = subscribeServerChanges(client, 'chats', changed => {
+        if ([...workspaceIds].some(id => changeConcerns(changed, id))) schedule();
+    });
+    let connected = false;
+    const stopConnected = subscribeServerConnected(client, () => {
+        // The first connect is the initial load, which the caller already did.
+        if (connected) schedule();
+        connected = true;
+    });
+    return () => {
+        stopChanges();
+        stopConnected();
+        if (timer) clearTimeout(timer);
+    };
 }

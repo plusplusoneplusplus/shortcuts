@@ -34,23 +34,7 @@ export interface WSClient {
     id: string;
     send: (data: string) => void;
     close: () => void;
-    workspaceId?: string;
-    subscribedFiles?: Set<string>;
-    /**
-     * Workspaces whose File Explorer this connection watches. They get
-     * `explorer-*` messages and those workspaces' `git-changed`, on top of
-     * whatever the connection's workspace filter lets through (the dashboard's
-     * shared live-update socket has no filter).
-     */
-    explorerWatches?: Set<string>;
     lastSeen: number;
-}
-
-/** Server side of Explorer live updates; see `repos/explorer-watcher.ts`. */
-export interface ExplorerWatchHandler {
-    acquire(workspaceId: string): Promise<boolean>;
-    release(workspaceId: string): void;
-    dispose(): void;
 }
 
 /** Lightweight comment projection for WebSocket messages. */
@@ -167,8 +151,6 @@ export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'schedule-triggered'; repoId: string; scheduleId: string; schedule?: unknown; run?: unknown }
     | { type: 'schedule-run-complete'; repoId: string; scheduleId: string; schedule?: unknown; run?: unknown }
     | { type: 'git-changed'; workspaceId: string; trigger: string; timestamp: number }
-    | { type: 'explorer-watch-status'; workspaceId: string; live: boolean }
-    | { type: 'explorer-changed'; workspaceId: string; dirs: string[]; rescan: boolean; timestamp: number }
     | { type: 'workspace-topology-changed'; workspaceId: string; action: 'added' | 'updated' | 'removed'; timestamp: number }
     /** The user's project order or project pins changed (UpdateProject sort_order / pinned). */
     | { type: 'project-order-changed'; timestamp: number }
@@ -194,12 +176,7 @@ export type ClientMessage = DashboardDiscoveryClientEvent
     | { type: 'browser-command-waiting'; id: string; waiting: boolean }
     | { type: 'browser-navigation-check'; checkId: string; workspaceId: string; processId: string; turnId: string; url: string }
     | { type: 'browser-navigation-answer'; checkId: string; answer: string }
-    | { type: 'ping' }
-    | { type: 'subscribe'; workspaceId: string }
-    | { type: 'subscribe-file'; filePath: string }
-    | { type: 'unsubscribe-file'; filePath: string }
-    | { type: 'watch-explorer'; workspaceId: string }
-    | { type: 'unwatch-explorer'; workspaceId: string };
+    | { type: 'ping' };
 
 // ============================================================================
 // ProcessWebSocketServer
@@ -208,8 +185,12 @@ export type ClientMessage = DashboardDiscoveryClientEvent
 const HEARTBEAT_INTERVAL_MS = 60_000;
 
 /**
- * Minimal WebSocket server that attaches to an existing HTTP server
- * and broadcasts process lifecycle events to connected clients.
+ * The `/ws` WebSocket server. It carries the two-way browser-control and
+ * dashboard-discovery relays (and `process-updated`, which the dashboard's
+ * browser-control relay reads to settle a finished turn). Every other live
+ * update reaches clients through EventService.Watch: the events passed to
+ * {@link ProcessWebSocketServer.broadcastProcessEvent} and friends feed the
+ * server's change feed through {@link ProcessWebSocketServer.onProcessEvent}.
  */
 export class ProcessWebSocketServer {
     readonly browserControl = new BrowserControlRelay();
@@ -218,9 +199,7 @@ export class ProcessWebSocketServer {
     private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
     private wss: WebSocketServer;
     private gitChangedListeners: Array<(workspaceId: string) => void> = [];
-    private broadcastListeners: Array<(data: string) => void> = [];
     private processEventListeners: Array<(message: ServerMessage, workspaceId: string | undefined) => void> = [];
-    private explorerWatcher?: ExplorerWatchHandler;
 
     constructor() {
         this.wss = new WebSocketServer({ noServer: true });
@@ -311,32 +290,17 @@ export class ProcessWebSocketServer {
     }
 
     /**
-     * Broadcast a process event to connected clients, applying workspace filtering.
+     * Publish a server event to the change feed (see {@link onProcessEvent});
+     * `process-updated` also goes to every `/ws` client for its browser-control relay.
      */
     broadcastProcessEvent(message: ServerMessage): void {
         if (message.type === 'process-updated' && ['completed', 'cancelled', 'failed', 'cancelling'].includes(message.process.status)) {
             this.browserControl.finishProcess(message.process.workspaceId ?? '', message.process.id);
         }
-        const data = JSON.stringify(message);
         const eventWorkspaceId = this.getMessageWorkspaceId(message);
-
-        for (const client of this.clients) {
-            // If client has no subscription, it receives everything
-            if (!client.workspaceId) {
-                client.send(data);
-                continue;
-            }
-            if (!eventWorkspaceId) {
-                client.send(data);
-                continue;
-            }
-            if (client.workspaceId === eventWorkspaceId) {
-                client.send(data);
-            }
-        }
-        // Notify external listeners
-        for (const listener of this.broadcastListeners) {
-            try { listener(data); } catch { /* listener errors are non-fatal */ }
+        if (message.type === 'process-updated') {
+            const data = JSON.stringify(message);
+            for (const client of this.clients) client.send(data);
         }
         for (const listener of this.processEventListeners) {
             try { listener(message, eventWorkspaceId); } catch { /* listener errors are non-fatal */ }
@@ -365,19 +329,7 @@ export class ProcessWebSocketServer {
     }
 
     /**
-     * Register a listener that receives the serialized JSON of every broadcast event.
-     * Returns an unsubscribe function.
-     */
-    onBroadcast(listener: (data: string) => void): () => void {
-        this.broadcastListeners.push(listener);
-        return () => {
-            const idx = this.broadcastListeners.indexOf(listener);
-            if (idx >= 0) this.broadcastListeners.splice(idx, 1);
-        };
-    }
-
-    /**
-     * Broadcast a git-changed event to clients subscribed to the given workspace.
+     * Publish a git-changed event (git-info cache invalidation and the change feed).
      */
     broadcastGitChanged(workspaceId: string, trigger: string): void {
         const message: ServerMessage = {
@@ -386,55 +338,43 @@ export class ProcessWebSocketServer {
             trigger,
             timestamp: Date.now(),
         };
-        const data = JSON.stringify(message);
-        for (const client of this.clients) {
-            // Explorer watchers re-read their Git decorations on it.
-            if (!client.workspaceId || client.workspaceId === workspaceId || client.explorerWatches?.has(workspaceId)) {
-                client.send(data);
-            }
-        }
         for (const listener of this.gitChangedListeners) {
             try { listener(workspaceId); } catch { /* listener errors are non-fatal */ }
         }
-        for (const listener of this.broadcastListeners) {
-            try { listener(data); } catch { /* non-fatal */ }
+        for (const listener of this.processEventListeners) {
+            try { listener(message, workspaceId); } catch { /* listener errors are non-fatal */ }
         }
     }
 
     /**
-     * Enable Explorer live updates. Without a handler, `watch-explorer` is
-     * answered with `live: false` and the dashboard polls instead.
+     * Tell open pages a background git read found new data. Unlike
+     * `broadcastGitChanged` this does not call the git-changed listeners, so it
+     * does not invalidate the git-info cache or start another read.
      */
-    setExplorerWatcher(handler: ExplorerWatchHandler): void {
-        this.explorerWatcher = handler;
-    }
-
-    /** Send an Explorer change to the connections watching that workspace's Explorer. */
-    sendExplorerChanged(workspaceId: string, change: { dirs: string[]; rescan: boolean }): void {
-        const data = JSON.stringify({
-            type: 'explorer-changed', workspaceId, dirs: change.dirs, rescan: change.rescan, timestamp: Date.now(),
-        } satisfies ServerMessage);
-        for (const client of this.clients) {
-            if (client.explorerWatches?.has(workspaceId)) client.send(data);
+    broadcastGitInfoRefreshed(workspaceId: string): void {
+        const message: ServerMessage = {
+            type: 'git-changed',
+            workspaceId,
+            trigger: 'git-info-refresh',
+            timestamp: Date.now(),
+        };
+        for (const listener of this.processEventListeners) {
+            try { listener(message, workspaceId); } catch { /* listener errors are non-fatal */ }
         }
     }
 
     /**
-     * Broadcast a file-scoped event to connected clients.
-     * Only sends to clients whose `subscribedFiles` includes the given path.
-     * Clients with no file subscriptions do NOT receive file events.
+     * Publish a file-scoped event (a file comment change) to the change feed.
      *
      * File paths are normalized via `decodeURIComponent` so that callers
      * may pass either encoded (`folder%2Ffile.md`) or decoded (`folder/file.md`)
-     * forms and delivery still works correctly.
+     * forms.
      */
     broadcastFileEvent(filePath: string, message: ServerMessage): void {
         const normalizedPath = decodeURIComponent(filePath);
-        const data = JSON.stringify({ ...message, filePath: normalizedPath });
-        for (const client of this.clients) {
-            if (client.subscribedFiles && client.subscribedFiles.has(normalizedPath)) {
-                client.send(data);
-            }
+        const event = { ...message, filePath: normalizedPath } as ServerMessage;
+        for (const listener of this.processEventListeners) {
+            try { listener(event, undefined); } catch { /* listener errors are non-fatal */ }
         }
     }
 
@@ -450,7 +390,6 @@ export class ProcessWebSocketServer {
             client.close();
         }
         this.clients.clear();
-        this.explorerWatcher?.dispose();
         try { this.wss.close(); } catch { /* ignore double-close */ }
     }
 
@@ -497,50 +436,7 @@ export class ProcessWebSocketServer {
             case 'ping':
                 client.send(JSON.stringify({ type: 'pong' }));
                 break;
-            case 'subscribe':
-                client.workspaceId = message.workspaceId;
-                getServerLogger().debug({ clientId: client.id, channel: `workspace:${message.workspaceId}` }, 'WebSocket subscribed');
-                break;
-            case 'subscribe-file': {
-                if (!client.subscribedFiles) {
-                    client.subscribedFiles = new Set();
-                }
-                const subPath = decodeURIComponent(message.filePath);
-                client.subscribedFiles.add(subPath);
-                getServerLogger().debug({ clientId: client.id, channel: `file:${subPath}` }, 'WebSocket subscribed');
-                break;
-            }
-            case 'unsubscribe-file': {
-                const unsubPath = decodeURIComponent(message.filePath);
-                client.subscribedFiles?.delete(unsubPath);
-                break;
-            }
-            case 'watch-explorer':
-                this.watchExplorer(client, message.workspaceId);
-                break;
-            case 'unwatch-explorer':
-                if (client.explorerWatches?.delete(message.workspaceId)) {
-                    this.explorerWatcher?.release(message.workspaceId);
-                }
-                break;
         }
-    }
-
-    private watchExplorer(client: WSClient, workspaceId: string): void {
-        if (typeof workspaceId !== 'string' || !workspaceId) return;
-        client.explorerWatches ??= new Set();
-        if (client.explorerWatches.has(workspaceId)) return;
-        client.explorerWatches.add(workspaceId);
-        const status = (live: boolean) => {
-            if (client.explorerWatches?.has(workspaceId)) {
-                client.send(JSON.stringify({ type: 'explorer-watch-status', workspaceId, live } satisfies ServerMessage));
-            }
-        };
-        if (!this.explorerWatcher) {
-            status(false);
-            return;
-        }
-        this.explorerWatcher.acquire(workspaceId).then(status, () => status(false));
     }
 
     /** Idempotent: every disconnect path (close, error, server close) ends here. */
@@ -548,11 +444,6 @@ export class ProcessWebSocketServer {
         this.browserControl.disconnect(client);
         this.dashboardDiscovery.disconnect(client);
         this.clients.delete(client);
-        const watches = client.explorerWatches;
-        if (watches) {
-            client.explorerWatches = new Set();
-            for (const workspaceId of watches) this.explorerWatcher?.release(workspaceId);
-        }
     }
 
     private startHeartbeat(): void {

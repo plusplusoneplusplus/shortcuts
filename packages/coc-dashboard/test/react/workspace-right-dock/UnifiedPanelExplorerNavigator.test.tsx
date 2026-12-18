@@ -16,7 +16,7 @@ import '../language-servers/fileIdentityMock';
  *
  * @vitest-environment jsdom
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const treeSpy = vi.fn();
@@ -145,6 +145,23 @@ afterEach(() => {
 });
 
 describe('unified panel — the tree column as a navigator', () => {
+    it('sends no tree or watch request while the panel is collapsed, and loads the tree when it opens', async () => {
+        writeUnifiedTreeState(WS, { open: true, width: 220 });
+        const closed = { ...dockStub(), isOpen: false };
+        const fetchSpy = vi.fn(async () => new Response('{}', { headers: { 'content-type': 'application/json' } }));
+        vi.stubGlobal('fetch', fetchSpy);
+        onTestFinished(() => { vi.unstubAllGlobals(); });
+        const { rerender } = render(<UnifiedRightPanel workspaceId={WS} chatId={CHAT} dock={closed} />);
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(treeSpy).not.toHaveBeenCalled();
+        // A collapsed panel adds no requests to the page load (it was ~35 refetches before).
+        expect(fetchSpy.mock.calls.length).toBeLessThanOrEqual(3);
+        expect(screen.queryByTestId('tree-node-a.ts')).toBeNull();
+
+        rerender(<UnifiedRightPanel workspaceId={WS} chatId={CHAT} dock={{ ...closed, isOpen: true }} />);
+        await waitFor(() => expect(screen.getByTestId('tree-node-a.ts')).toBeInTheDocument());
+    });
+
     it('opens a tree selection as an editable file tab in the panel strip', async () => {
         await renderWithExplorer();
 

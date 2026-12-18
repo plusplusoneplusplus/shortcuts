@@ -2,15 +2,11 @@
  * `send_message` and `cancel_thread`: the one way an agent starts or continues
  * a thread, here or on a remote CoC server.
  *
- * - `send_message` without `thread` starts a new thread. With `repos` and/or
- *   `server` (project chats only) it runs in a fresh sandbox made by that
- *   machine's sandbox manager; otherwise it runs in place, in the caller's
- *   checkout (or an explicit registered `workspaceId`).
- * - `send_message` with `thread` posts a follow-up, always as a steer: it
- *   joins the target's running turn, or starts a turn when the target is
- *   idle. A mode, model or effort change rides along for the target's next
- *   turn. Only providers that cannot steer (OpenCode, ACP) hold it until the
- *   running turn ends.
+ * - `send_message` without `thread` starts a new thread. Project orchestrators
+ *   always start a project-owned sandbox. Other chats can explicitly request a
+ *   sandbox with `repos` and/or `server`, or start in place.
+ * - `send_message` with `thread` posts a follow-up. An explicit mode starts a
+ *   new turn; otherwise it steers when possible and queues when it cannot.
  * - `cancel_thread` stops a thread's running turn and keeps its history.
  *
  * Both are thin front ends over the create/post/cancel engine in
@@ -30,7 +26,7 @@ export const SEND_MESSAGE_TOOL_NAME = 'send_message';
 export const CANCEL_THREAD_TOOL_NAME = 'cancel_thread';
 
 export interface SendMessageArgs extends Omit<SendToConversationArgs, 'action' | 'processId' | 'deliveryMode'> {
-    /** Thread to continue (a chat id, or `remote:<serverId>:<id>` with its remote `workspaceId`). Omit to start a new thread. */
+    /** Chat id, or the sandbox threadId returned to this project. Omit to start a new thread. */
     thread?: string;
 }
 
@@ -49,82 +45,128 @@ function toThreadResult(result: SendToConversationResult): ThreadResult {
     return { ...rest, thread: processId };
 }
 
+/** `send_message` `thread` value a project thread uses to reach its project chat. */
+export const PROJECT_CHAT_THREAD = 'project';
+
+const THREADS_DO_NOT_START_THREADS = 'Threads do not start threads; nothing was started. To get a separate thread, call send_message with '
+    + '`thread: "project"` and the user\'s request copied verbatim: the project chat decides and starts it.';
+const NO_PROJECT_CHAT_HERE = 'This thread\'s project chat is on another machine, so nothing was sent. Put the request in your reply: '
+    + 'your finished run goes back to the project chat.';
+
+/** A project thread's `send_message`: the Claude app rule (threads ask the project chat; they never start threads). */
+const PROJECT_THREAD_DESCRIPTION =
+    'Message your project chat or another thread of this project. You are a project thread: you cannot start threads. '
+    + 'When the user asks for separate or unrelated work, send it to the project chat with `thread: "project"`, copying the user\'s message verbatim '
+    + '(add labeled context only if the request needs it), then tell the user in one line; the project chat decides whether to start a thread. '
+    + 'Message another thread (its chat id) only when your work depends on its work, or its work depends on yours. '
+    + 'A message steers a running thread when possible, else queues. Returns `{ thread, openLink, turnIndex?, delivery? }`. Failures return errors.';
+
+/** A project thread's `send_message` takes only a target, the message and images. */
+function threadParameters<T extends { properties: Record<string, unknown> }>(full: T): T {
+    const { thread, content, attachments } = full.properties as Record<string, { description?: string }>;
+    return {
+        ...full,
+        properties: {
+            thread: { ...thread, description: '`project` for your project chat, or another thread\'s exact chat id. Required: threads cannot start threads.' },
+            content,
+            attachments,
+        },
+        required: ['thread', 'content'],
+    };
+}
+
 export function createSendMessageTools(options: SendToConversationToolOptions) {
     const { tool: engine } = createSendToConversationTool(options);
     const handler = engine.handler!;
     const run = async (args: SendToConversationArgs, invocation: unknown): Promise<ThreadResult> =>
         toThreadResult(await handler(args, invocation as Parameters<typeof handler>[1]) as SendToConversationResult);
 
-    const sendMessage = defineTool<SendMessageArgs>(SEND_MESSAGE_TOOL_NAME, {
-        description:
-            'Start a thread or continue one. Without `thread`, starts a new fire-and-forget thread: in place (your own checkout, or a registered `workspaceId`), '
-            + 'or, from a chat in a project, in a fresh sandbox when you pass `repos` (GitHub or Azure DevOps URLs) and/or `server` (`local` or an id from `list_remote_servers`; '
-            + 'default: the project\'s "Run chats on"). With `thread`, posts a follow-up that steers into the thread\'s running turn (or starts a turn when it is idle). Returns `{ thread, openLink, turnIndex?, delivery? }` (`delivery`: steered or queued), or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). '
-            + 'Supply a short, task-specific `title` for new threads. `mode: "ralph"` starts a Ralph goal loop in place; `entryPoint: "grill"` interviews first. '
-            + 'Prefer `provider: "auto"` unless a provider/model was requested. `resultDelivery.status: "tracked"` reports back later. '
-            + 'Do not promise an automatic return or start a duplicate job. Stop a thread with `cancel_thread`. '
-            + 'With `project` (an id from `list_projects`), sends `content` to another project\'s project chat instead; a project on this server answers back here as a "Result from" message, a remote one keeps its answer (read it via openLink). '
-            + 'Chats of other projects are reachable only this way. Failures return errors.',
-        parameters: {
-            type: 'object',
-            properties: {
-                project: { type: 'string', description: 'Another project to message (its project chat): id from list_projects, name, or name@server. Takes only content.' },
-                thread: { type: 'string', description: 'Thread to continue: exact chat id (queue_<taskId> included); remote follow-ups also need the remote workspaceId. Omit to start a new thread.' },
-                content: { type: 'string', description: 'The message, or the Ralph goal. Concise Markdown: Task, Context, Deliverable, Constraints. Ask for reports as Outcome, Findings, Evidence, Gaps.' },
-                repos: {
-                    type: 'array',
-                    description: 'New thread in a fresh sandbox: repos to check out, GitHub or Azure DevOps URLs (never local paths). Project chats only.',
-                    items: {
-                        type: 'object',
-                        properties: {
-                            url: { type: 'string' },
-                            baseRef: { type: 'string', description: 'Branch, tag or commit to start from. Default: the default branch.' },
-                            readOnly: { type: 'boolean', description: 'Check out for reading only.' },
-                        },
-                        required: ['url'],
+    const { projectThread } = options;
+    const parameters = {
+        type: 'object',
+        properties: {
+            project: { type: 'string', description: 'Another project to message (its project chat): id from list_projects, name, or name@server. Takes only content.' },
+            thread: { type: 'string', description: 'Thread to continue: exact chat id (queue_<taskId> included), or a returned sandbox threadId from its owning project (resolves its owner once started). Remote chat ids also need the remote workspaceId. Omit to start a new thread.' },
+            content: { type: 'string', description: 'The message, or the Ralph goal. When forwarding a clear user request, copy the original message verbatim; do not add a spec, constraints or report format. Keep essential factual context separate and labeled as not user instructions.' },
+            repos: {
+                type: 'array',
+                description: 'New thread in a fresh sandbox: repos to check out, GitHub or Azure DevOps URLs (never local paths). Project chats only.',
+                items: {
+                    type: 'object',
+                    properties: {
+                        url: { type: 'string' },
+                        baseRef: { type: 'string', description: 'Branch, tag or commit to start from. Default: the default branch.' },
+                        readOnly: { type: 'boolean', description: 'Check out for reading only.' },
                     },
-                },
-                server: { type: 'string', description: 'New sandbox thread: `local` or a server id from list_remote_servers. Default: the project\'s "Run chats on". Without repos, uses the project\'s repos.' },
-                workspaceId: { type: 'string', description: 'New in-place thread: id from list_workspaces, remote:<serverId>:<workspaceId>, repo name or name@server; default your own workspace. Remote follow-up: required clone key.' },
-                mode: { type: 'string', enum: ['autopilot', 'ask', 'ralph'], description: 'ask: read-only; autopilot: edit and run; ralph: new in-place goal loop. New-thread default: ask (autopilot for sandbox threads). Follow-up default: unchanged.' },
-                entryPoint: { type: 'string', enum: ['grill', 'execute'], description: 'Ralph only: grill interviews and waits for Start; execute (default) starts.' },
-                title: { type: 'string', description: 'New thread title, max 80 characters.' },
-                model: { type: 'string', description: 'Overrides the AI model.' },
-                provider: { type: 'string', enum: ['auto', 'copilot', 'codex', 'claude', 'opencode', 'freehand'], description: 'New-thread provider. Auto routes on the destination. Ignored for follow-ups.' },
-                effortTier: { type: 'string', enum: ['very-low', 'low', 'medium', 'high'], description: 'Provider-specific tier. Explicit model wins.' },
-                priority: { type: 'string', enum: ['high', 'normal', 'low'], description: 'New in-place thread: queue priority. Default normal.' },
-                attachments: {
-                    type: 'array', items: { type: 'string' },
-                    description: 'Images to send with the message, by the img_… ids listed with the user\'s messages (max 5). The thread sees them as attached images. Never paste image paths instead.',
+                    required: ['url'],
                 },
             },
-            required: ['content'],
+            server: { type: 'string', description: 'New sandbox thread: `local` or a server id from list_remote_servers. Default: the project\'s "Run chats on". Without repos, uses the project\'s repos.' },
+            workspaceId: { type: 'string', description: 'New in-place thread (not project orchestrators): id from list_workspaces, remote:<serverId>:<workspaceId>, repo name or name@server; default your own workspace. Remote follow-up: required clone key.' },
+            mode: { type: 'string', enum: ['autopilot', 'ask', 'ralph'], description: 'ask: read-only; autopilot: edit and run; ralph: new in-place goal loop only. Explicit follow-up mode runs in a new turn; omitted preserves the current mode. New-thread default: ask (autopilot for sandbox threads).' },
+            entryPoint: { type: 'string', enum: ['grill', 'execute'], description: 'Ralph only: grill interviews and waits for Start; execute (default) starts.' },
+            title: { type: 'string', description: 'New thread title, max 80 characters.' },
+            model: { type: 'string', description: 'Overrides the AI model.' },
+            provider: { type: 'string', enum: ['auto', 'copilot', 'codex', 'claude', 'opencode', 'freehand'], description: 'New-thread provider. Auto routes on the destination. Ignored for follow-ups.' },
+            effortTier: { type: 'string', enum: ['very-low', 'low', 'medium', 'high'], description: 'Provider-specific tier. Explicit model wins.' },
+            priority: { type: 'string', enum: ['high', 'normal', 'low'], description: 'New in-place thread: queue priority. Default normal.' },
+            attachments: {
+                type: 'array', items: { type: 'string' },
+                description: 'Images to send with the message, by the img_… ids listed with the user\'s messages (max 5). The thread sees them as attached images. Never paste image paths instead.',
+            },
         },
+        required: ['content'],
+    };
+    const sendMessage = defineTool<SendMessageArgs>(SEND_MESSAGE_TOOL_NAME, {
+        description: projectThread ? PROJECT_THREAD_DESCRIPTION :
+            'Start a thread or continue one. Without `thread`, project orchestrators start a fresh project-owned sandbox; other chats start in place (your checkout or a registered `workspaceId`), '
+            + 'or in a fresh sandbox from a project chat when you pass `repos` (GitHub or Azure DevOps URLs) and/or `server` (`local` or an id from `list_remote_servers`). '
+            + 'Sandbox threads default to the project\'s "Run chats on", or local if unset for an orchestrator. With `thread`, posts a follow-up: an explicit mode queues a new turn; otherwise it steers when possible. Returns `{ thread, openLink, turnIndex?, delivery? }` (`delivery`: steered or queued), or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). '
+            + 'Supply a short, task-specific `title` for new threads. `mode: "ralph"` starts a Ralph goal loop in place; `entryPoint: "grill"` interviews first. '
+            + 'Prefer `provider: "auto"` unless a provider/model was requested. `resultDelivery.status: "tracked"` reports back later. '
+            + 'Do not promise an automatic return or start a duplicate job. Stop a thread with `cancel_thread` (a message to a running thread may wait for its current turn and never stops it). '
+            + 'With `project` (an id from `list_projects`), sends `content` to another project\'s project chat instead; a project on this server answers back here as a "Result from" message, a remote one keeps its answer (read it via openLink). '
+            + 'Chats of other projects are reachable only this way. Failures return errors.',
+        parameters: projectThread ? threadParameters(parameters) : parameters,
         handler: async (args: SendMessageArgs, invocation) => {
             const { thread, ...rest } = args ?? {} as SendMessageArgs;
-            // Older callers may still pass `delivery`; every follow-up steers.
+            // Older callers may still pass `delivery`; admission owns the mode boundary.
             delete (rest as { delivery?: unknown }).delivery;
+            if (projectThread) {
+                if (thread === undefined) return { error: THREADS_DO_NOT_START_THREADS, dispatchState: 'not-started' as const };
+                // Only the thread schema's fields: a thread never sets up or redirects another chat's turn.
+                const message = { content: rest.content, ...(rest.attachments !== undefined ? { attachments: rest.attachments } : {}), deliveryMode: 'steer' as const };
+                if (thread !== PROJECT_CHAT_THREAD) return run({ ...message, processId: thread }, invocation);
+                const projectChat = projectThread.projectChat();
+                if (!projectChat) return { error: NO_PROJECT_CHAT_HERE, dispatchState: 'not-started' as const };
+                return run({ ...message, processId: projectChat }, invocation);
+            }
             if (rest.project !== undefined && thread !== undefined) {
                 return { error: 'project sends to another project\'s project chat; omit thread.', dispatchState: 'not-started' as const };
             }
             if (thread !== undefined && (rest.repos !== undefined || rest.server !== undefined)) {
                 return { error: 'repos and server only apply to a new thread; omit thread.' };
             }
-            return run({
+            const result = await run({
                 ...rest,
                 ...(thread !== undefined ? { processId: thread, deliveryMode: 'steer' as const } : {}),
             }, invocation);
+            if (thread !== undefined && 'delivery' in result && result.delivery === 'queued') {
+                return { ...result, note: 'The message is queued for a separate turn; it does not interrupt or stop a running turn. Use `cancel_thread` to stop the thread.' };
+            }
+            return result;
         },
     });
 
     const cancelThread = defineTool<CancelThreadArgs>(CANCEL_THREAD_TOOL_NAME, {
-        description: 'Stop a thread\'s queued or running work on this server, keeping its history. Returns `{ thread, cancelled, status }`; '
-            + '`cancelled: false` means it had already finished. Remote threads cannot be cancelled from here.',
+        description: 'Stop a thread\'s queued or running work, keeping its history. Works for local chats and, from a project chat, for threads of its own project on any server '
+            + '(the same call as the Stop button). Returns `{ thread, cancelled, status, outcome? }`: `cancelled: true` stopped; `cancelled: false` already finished; '
+            + 'an error with `outcome: "unreachable"` means the thread\'s server could not be reached and nothing was stopped. Threads of other projects are refused.',
         parameters: {
             type: 'object',
             properties: {
-                thread: { type: 'string', description: 'Exact local chat id.' },
-                workspaceId: { type: 'string', description: 'Optional local workspace id the thread must belong to.' },
+                thread: { type: 'string', description: 'Exact chat id (a project thread\'s chat id works wherever it runs).' },
+                workspaceId: { type: 'string', description: 'Optional workspace id the thread must belong to: local id, or remote:<serverId>:<workspaceId> for a thread on another server.' },
             },
             required: ['thread'],
         },

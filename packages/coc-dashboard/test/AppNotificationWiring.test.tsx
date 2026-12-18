@@ -1,22 +1,16 @@
 /**
- * Integration tests — WebSocket onMessage → NotificationContext wiring in App.tsx.
+ * Integration tests — chat changes → NotificationContext wiring in App.tsx.
  *
- * Strategy: mock useWebSocket to capture the onMessage callback, mock context hooks,
- * render the app shell, then invoke onMessage directly with simulated payloads.
+ * Strategy: mock context hooks, render the app shell, then hand changed chat
+ * summaries to App's chat-change subscription (test/helpers/chat-changes).
  */
 
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { render, act } from '@testing-library/react';
-
-// ── Captured onMessage callback ─────────────────────────────────
-
-let capturedOnMessage: ((msg: any) => void) | null = null;
+import { emitChatChange } from './helpers/chat-changes';
 
 vi.mock('../src/react/hooks/useWebSocket', () => ({
-    useWebSocket: ({ onMessage }: { onMessage: (msg: any) => void }) => {
-        capturedOnMessage = onMessage;
-        return { status: 'open', connect: vi.fn(), disconnect: vi.fn() };
-    },
+    useWebSocket: () => ({ status: 'open', connect: vi.fn(), disconnect: vi.fn() }),
 }));
 
 // ── Mock fetchApi (bootstrap calls) ─────────────────────────────
@@ -26,7 +20,11 @@ vi.mock('../src/react/hooks/useApi', () => ({
 }));
 
 vi.mock('../src/react/api/cocClient', () => ({
+    getSpaCocClientErrorMessage: (_error: unknown, fallback: string) => fallback,
     getSpaCocClient: () => ({
+        preferences: {
+            getGlobal: vi.fn().mockResolvedValue({}),
+        },
         workspaces: {
             reportActiveWorkspace: vi.fn().mockResolvedValue({ activeWorkspaceIds: [], clients: [] }),
         },
@@ -98,6 +96,10 @@ vi.mock('../src/react/layout/TopBar', () => ({
     TopBar: () => null,
 }));
 
+vi.mock('../src/react/layout/GlobalStatusDock', () => ({
+    GlobalStatusDock: () => null,
+}));
+
 vi.mock('../src/react/layout/BottomNav', () => ({
     BottomNav: () => null,
 }));
@@ -129,26 +131,22 @@ import { App } from '../src/react/App';
 
 // ── Helpers ─────────────────────────────────────────────────────
 
-function makeProcessMsg(overrides: Record<string, any> = {}) {
+function makeChat(overrides: Record<string, any> = {}) {
     return {
-        type: 'process-updated',
-        process: {
-            id: 'proc-1',
-            status: 'completed',
-            promptPreview: 'Summarize code',
-            startTime: '2025-01-01T00:00:00.000Z',
-            endTime: '2025-01-01T00:00:42.000Z',
-            metadata: { workspaceId: 'frontend' },
-            ...overrides,
-        },
+        id: 'proc-1',
+        status: 'completed',
+        promptPreview: 'Summarize code',
+        startTime: '2025-01-01T00:00:00.000Z',
+        endTime: '2025-01-01T00:00:42.000Z',
+        workspaceId: 'frontend',
+        ...overrides,
     };
 }
 
 // ── Tests ───────────────────────────────────────────────────────
 
-describe('App WebSocket → Notification wiring', () => {
+describe('App chat changes → Notification wiring', () => {
     beforeEach(() => {
-        capturedOnMessage = null;
         mockAddNotification.mockClear();
         mockAppDispatch.mockClear();
         mockQueueDispatch.mockClear();
@@ -156,13 +154,12 @@ describe('App WebSocket → Notification wiring', () => {
 
     function renderAndCapture() {
         render(<App />);
-        expect(capturedOnMessage).toBeTruthy();
-        return capturedOnMessage!;
+        return (chat: Record<string, any>) => emitChatChange(chat as never, '');
     }
 
     it('completed process triggers addNotification with success type', () => {
         const onMessage = renderAndCapture();
-        act(() => onMessage(makeProcessMsg({ status: 'completed' })));
+        act(() => onMessage(makeChat({ status: 'completed' })));
 
         expect(mockAddNotification).toHaveBeenCalledOnce();
         expect(mockAddNotification.mock.calls[0][0].type).toBe('success');
@@ -170,7 +167,7 @@ describe('App WebSocket → Notification wiring', () => {
 
     it('failed process triggers addNotification with error type', () => {
         const onMessage = renderAndCapture();
-        act(() => onMessage(makeProcessMsg({ status: 'failed' })));
+        act(() => onMessage(makeChat({ status: 'failed' })));
 
         expect(mockAddNotification).toHaveBeenCalledOnce();
         expect(mockAddNotification.mock.calls[0][0].type).toBe('error');
@@ -178,36 +175,29 @@ describe('App WebSocket → Notification wiring', () => {
 
     it('running process does NOT trigger notification', () => {
         const onMessage = renderAndCapture();
-        act(() => onMessage(makeProcessMsg({ status: 'running' })));
+        act(() => onMessage(makeChat({ status: 'running' })));
 
         expect(mockAddNotification).not.toHaveBeenCalled();
     });
 
     it('queued process does NOT trigger notification', () => {
         const onMessage = renderAndCapture();
-        act(() => onMessage(makeProcessMsg({ status: 'queued' })));
-
-        expect(mockAddNotification).not.toHaveBeenCalled();
-    });
-
-    it('legacy wiki-error message triggers no notification', () => {
-        const onMessage = renderAndCapture();
-        act(() => onMessage({ type: 'wiki-error', wikiId: 'w1', error: 'Something broke' }));
+        act(() => onMessage(makeChat({ status: 'queued' })));
 
         expect(mockAddNotification).not.toHaveBeenCalled();
     });
 
     it('cancelled process triggers addNotification with warning type', () => {
         const onMessage = renderAndCapture();
-        act(() => onMessage(makeProcessMsg({ status: 'cancelled' })));
+        act(() => onMessage(makeChat({ status: 'cancelled' })));
 
         expect(mockAddNotification).toHaveBeenCalledOnce();
         expect(mockAddNotification.mock.calls[0][0].type).toBe('warning');
     });
 
-    it('duplicate process-updated events for same processId call addNotification exactly once', () => {
+    it('duplicate changes of the same chat call addNotification exactly once', () => {
         const onMessage = renderAndCapture();
-        const msg = makeProcessMsg({ id: 'proc-dup', status: 'completed' });
+        const msg = makeChat({ id: 'proc-dup', status: 'completed' });
 
         act(() => onMessage(msg));
         act(() => onMessage(msg));
@@ -216,23 +206,9 @@ describe('App WebSocket → Notification wiring', () => {
         expect(mockAddNotification).toHaveBeenCalledOnce();
     });
 
-    it('processes-cleared resets dedup so same processId can notify again', () => {
-        const onMessage = renderAndCapture();
-        const msg = makeProcessMsg({ id: 'proc-reset', status: 'completed' });
-
-        act(() => onMessage(msg));
-        expect(mockAddNotification).toHaveBeenCalledTimes(1);
-
-        act(() => onMessage({ type: 'processes-cleared' }));
-        mockAddNotification.mockClear();
-
-        act(() => onMessage(msg));
-        expect(mockAddNotification).toHaveBeenCalledTimes(1);
-    });
-
     it('notification includes processId from process payload', () => {
         const onMessage = renderAndCapture();
-        act(() => onMessage(makeProcessMsg({ id: 'proc-xyz' })));
+        act(() => onMessage(makeChat({ id: 'proc-xyz' })));
 
         expect(mockAddNotification).toHaveBeenCalledOnce();
         expect(mockAddNotification.mock.calls[0][0].processId).toBe('proc-xyz');

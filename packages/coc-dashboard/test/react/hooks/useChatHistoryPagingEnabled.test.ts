@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useChatHistoryPagingEnabled } from '../../../src/react/features/chat/hooks/useChatHistoryPagingEnabled';
+import { emitServerChange } from '../../helpers/server-changes';
 import { applyRuntimeConfigPatch as patchRuntimeConfig, DASHBOARD_CONFIG_UPDATED_EVENT } from '../../../src/react/utils/config';
 
 afterEach(() => {
@@ -10,6 +11,17 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 describe('owning server paging capability', () => {
+    it('probes paging through the page relay for an off-machine viewer', async () => {
+        vi.stubGlobal('location', { origin: 'http://100.64.0.2:4000' });
+        const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ features: { chatHistoryPagingEnabled: true } }) });
+        vi.stubGlobal('fetch', fetch);
+        const { result } = renderHook(() => useChatHistoryPagingEnabled('http://localhost:4996'));
+        await waitFor(() => expect(result.current).toBe(true));
+        expect(fetch).toHaveBeenCalledWith(
+            'http://100.64.0.2:4000/remote/http%3A%2F%2Flocalhost%3A4996/api/config/runtime',
+            { signal: expect.any(AbortSignal) },
+        );
+    });
     it('always pages the local server, whatever the runtime config says', () => {
         const { result } = renderHook(() => useChatHistoryPagingEnabled());
         expect(result.current).toBe(true);
@@ -25,7 +37,7 @@ describe('owning server paging capability', () => {
         await waitFor(() => expect(result.current).toBe(false));
         expect(fetch).toHaveBeenCalledWith('http://localhost:4999/api/config/runtime', { signal: expect.any(AbortSignal) });
         fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ features: { chatHistoryPagingEnabled: true } }) });
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', { detail: { baseUrl: 'http://localhost:4999', message: { type: 'config-changed' } } })));
+        act(() => emitServerChange('config', [], [], 'http://localhost:4999'));
         await waitFor(() => expect(result.current).toBe(true));
         expect(fetch).toHaveBeenCalledTimes(2);
     });
@@ -35,7 +47,7 @@ describe('owning server paging capability', () => {
         vi.stubGlobal('fetch', fetch);
         const { result } = renderHook(() => useChatHistoryPagingEnabled('http://localhost:4999'));
         await waitFor(() => expect(result.current).toBe(false));
-        act(() => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', { detail: { baseUrl: 'http://localhost:4998', message: { type: 'config-changed' } } })));
+        act(() => emitServerChange('config', [], [], 'http://localhost:4998'));
         expect(fetch).toHaveBeenCalledTimes(1);
         act(() => window.dispatchEvent(new Event(DASHBOARD_CONFIG_UPDATED_EVENT)));
         await waitFor(() => expect(result.current).toBe(true));

@@ -117,7 +117,7 @@ test.describe('Multi-Workspace UI Isolation', () => {
 
     test('repos list shows both workspaces after registration', async ({ page }) => {
         await page.goto(`${ctx.server.url}/#repos/${ctx.wsIdA}`);
-        await page.waitForLoadState('networkidle');
+        await expect(page.getByTestId('remote-chip')).toBeVisible();
 
         await page.locator('[data-testid="remote-chip"]').click();
         const repoRows = page.locator('[data-testid="remote-dropdown-item"]');
@@ -137,7 +137,7 @@ test.describe('Multi-Workspace UI Isolation', () => {
         });
 
         await page.goto(ctx.server.url);
-        await page.waitForLoadState('networkidle');
+        await expect(page.getByTestId('remote-chip')).toBeVisible();
 
         // The page loads without crashing
         await expect(page).toHaveURL(new RegExp(ctx.server.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
@@ -146,7 +146,7 @@ test.describe('Multi-Workspace UI Isolation', () => {
     test('page loads and responds for multi-workspace setup', async ({ page }) => {
         const response = await page.goto(ctx.server.url);
         expect(response?.status()).toBeLessThan(400);
-        await page.waitForLoadState('networkidle');
+        await expect(page.getByTestId('remote-chip')).toBeVisible();
 
         // The registry still answers
         const ids = (await listRepoRows(ctx.server.url)).map(w => w.id);

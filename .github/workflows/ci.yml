@@ -253,7 +253,7 @@ jobs:
         exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
         include:
           - os: ubuntu-latest
-            container: node:24-bookworm
+            container: public.ecr.aws/docker/library/node:24-bookworm
     steps:
       - uses: actions/checkout@v5
         with:
@@ -457,7 +457,7 @@ jobs:
         exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
         include:
           - os: ubuntu-latest
-            container: node:24-bookworm
+            container: public.ecr.aws/docker/library/node:24-bookworm
     steps:
       - uses: actions/checkout@v5
         with:
@@ -663,6 +663,12 @@ jobs:
 
       - name: Aggregate sharded coverage into lcov.info
         working-directory: packages/coc
+        env:
+          # npx resolves nyc's dependency tree fresh from the registry. Without
+          # a cutoff it picked @babel/core 7.29.20, whose @babel/helpers
+          # 7.29.20 was not published yet, and every run failed. Resolve as of
+          # a fixed date so a half-published release can't break CI.
+          npm_config_before: '2026-12-14'
         run: |
           set -euo pipefail
           mkdir -p .nyc_output coverage
@@ -676,7 +682,7 @@ jobs:
             echo "ERROR: no coverage-final.json shard inputs found under coverage-shards/" >&2
             exit 1
           fi
-          npx --yes nyc@15 report --temp-dir .nyc_output --report-dir coverage \
+          npx --yes nyc@15.1.0 report --temp-dir .nyc_output --report-dir coverage \
             --reporter=lcov --reporter=cobertura --reporter=html --reporter=text
 
       - name: Generate diff coverage report

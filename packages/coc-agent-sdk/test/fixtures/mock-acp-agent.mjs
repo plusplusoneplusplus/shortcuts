@@ -96,6 +96,15 @@ async function runPrompt(session, params) {
     if (promptText.includes('SLOW')) {
         await sleep(300);
     }
+    if (promptText.includes('NOTES')) {
+        text(sid, 'agent_message_chunk', 'First');
+        text(sid, 'agent_message_chunk', ' note.');
+        update(sid, { sessionUpdate: 'tool_call', toolCallId: 'n1', title: 'bash', kind: 'execute', status: 'in_progress', rawInput: { command: 'ls' } });
+        update(sid, { sessionUpdate: 'tool_call_update', toolCallId: 'n1', status: 'completed' });
+        text(sid, 'agent_message_chunk', 'Second');
+        text(sid, 'agent_message_chunk', ' note.');
+        return { stopReason: 'end_turn' };
+    }
     if (promptText.includes('HANG')) {
         text(sid, 'agent_message_chunk', 'working...');
         await cancelledPromise;

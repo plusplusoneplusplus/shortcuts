@@ -4,22 +4,21 @@
  * Rendered when `window.location.hash` starts with `#popout/canvas`.
  * URL format: `/?workspace=<wsId>&canvasId=<canvasId>#popout/canvas`
  *
- * The window renders the shared CanvasPanel full-screen. Live updates arrive
- * two ways: the global WebSocket `canvas-updated` event (user saves and
- * extension capability calls from any window) is mapped into the panel's
- * `liveEvent`, and refocusing the window bumps `reloadNonce` so AI tool edits
- * (which stream over the chat SSE channel, not WS) are picked up on focus.
+ * The window renders the shared CanvasPanel full-screen. It re-reads the
+ * canvas (bumps `reloadNonce`) when the owning server signals a change of it
+ * (EventService `changes` topic "canvases": user saves, AI edits, extension
+ * capability calls from any window), and again when the window regains focus.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppProvider } from '../contexts/AppContext';
 import { QueueProvider } from '../contexts/QueueContext';
 import { ThemeProvider } from './ThemeProvider';
 import { ToastProvider } from '../contexts/ToastContext';
 import { ToastContainer, useToast } from '../ui';
 import { CanvasPanel } from '../features/canvas/CanvasPanel';
-import type { CanvasUpdatedEvent } from '../features/chat/hooks/useChatSSE';
-import { useWebSocket } from '../hooks/useWebSocket';
+import { useServerChanges } from '../hooks/useServerChanges';
+import { getCocClientForWorkspace } from '../repos/cloneRegistry';
 import { getHostname } from '../utils/config';
 
 export interface PopOutCanvasParams {
@@ -38,28 +37,13 @@ export function parsePopOutCanvasRoute(hash: string, search: string): PopOutCanv
 
 function PopOutCanvasContent({ params }: { params: PopOutCanvasParams }) {
     const { toasts, addToast, removeToast } = useToast();
-    const [liveEvent, setLiveEvent] = useState<CanvasUpdatedEvent | null>(null);
     const [reloadNonce, setReloadNonce] = useState(0);
 
-    const handleMessage = useCallback((msg: { type?: string; canvasId?: string; title?: string; revision?: number; editor?: string }) => {
-        if (msg?.type === 'canvas-updated' && msg.canvasId === params.canvasId && typeof msg.revision === 'number') {
-            setLiveEvent({
-                canvasId: msg.canvasId,
-                title: typeof msg.title === 'string' ? msg.title : '',
-                revision: msg.revision,
-                editor: msg.editor === 'user' ? 'user' : 'ai',
-            });
-        }
-    }, [params.canvasId]);
+    useServerChanges(getCocClientForWorkspace(params.wsId), 'canvases', (_workspaceIds, ids) => {
+        if (ids.length === 0 || ids.includes(params.canvasId)) setReloadNonce(n => n + 1);
+    });
 
-    const { connect, disconnect } = useWebSocket({ onMessage: handleMessage });
-    useEffect(() => {
-        connect();
-        return () => disconnect();
-    }, [connect, disconnect]);
-
-    // AI tool edits stream over the chat SSE channel (absent here); pick them up
-    // when the user returns to this window.
+    // Pick up anything missed while the window was in the background.
     const seenRef = useRef(false);
     useEffect(() => {
         const onFocus = () => {
@@ -82,7 +66,7 @@ function PopOutCanvasContent({ params }: { params: PopOutCanvasParams }) {
                 <CanvasPanel
                     workspaceId={params.wsId}
                     canvasId={params.canvasId}
-                    liveEvent={liveEvent}
+                    liveEvent={null}
                     reloadNonce={reloadNonce}
                 />
             </div>

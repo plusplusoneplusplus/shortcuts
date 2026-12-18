@@ -7,7 +7,7 @@
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { repoHashBase } from '../routePath';
-import { panelThreadPageHash, projectHash, withPanelThread } from '../../features/projects-shell/projectsModel';
+import { panelThreadPageHash, projectHash, usageLimitRetryLine, usageLimitWaiting, withPanelThread } from '../../features/projects-shell/projectsModel';
 import { resolveLastUsed, type QuickSwitcherRecentEntry } from './quickSwitcherRecents';
 
 export type QuickSwitcherItemKind = 'workspace' | 'chat' | 'page';
@@ -97,6 +97,7 @@ export interface QuickSwitcherChatInput {
     pendingAskUserCount?: number;
     status?: string;
     startTime?: string;
+    usageLimitRetryAt?: string;
 }
 
 export const QUICK_SWITCHER_PAGES: readonly { id: string; label: string; detail: string }[] = [
@@ -193,15 +194,16 @@ export function buildQuickSwitcherItems(
     for (const chat of chats) {
         if (!chat || !chat.id || !chat.workspaceId || chat.archived || chat.parentProcessId) continue;
         const label = chatDisplayTitle(chat) || 'Untitled chat';
+        const waiting = chat.status === 'failed' && chat.usageLimitRetryAt && usageLimitWaiting(chat.usageLimitRetryAt) ? chat.usageLimitRetryAt : undefined;
         add(asProjectChat({
             key: `chat:${chat.id}`,
             kind: 'chat',
             label,
-            detail: joinDetail(localNames.get(chat.workspaceId), localMachine),
+            detail: joinDetail(waiting && `Waiting · ${usageLimitRetryLine(waiting)}`, localNames.get(chat.workspaceId), localMachine),
             hash: chatHash(chat.workspaceId, chat.id),
             recency: toMs(chat.activityAt) ?? toMs(chat.lastEventAt) ?? toMs(chat.startTime),
             attention: (chat.pendingAskUserCount ?? 0) > 0 ? 'Waiting for your answer'
-                : chat.status === 'failed' ? 'Failed' : undefined,
+                : chat.status === 'failed' && !waiting ? 'Failed' : undefined,
         }, chat.workspaceId, options.projectChats, localNames.get(chat.workspaceId), options.projectsShell));
     }
     const pages = options.projectsShell ? [

@@ -1,7 +1,17 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { cn } from '../../ui/cn';
 import { ImageGallery } from '../../ui/ImageGallery';
 import type { QueuedMessage } from '../../utils/chatUtils';
+import { relayItemsFromTurn, relayPreview, relayTargetText } from './conversation/relayMessages';
+
+/** What a queued thread result shows instead of its wrapper text, like the finished row in the chat. */
+function queuedResultLabel(content: string): string | undefined {
+    const items = relayItemsFromTurn({ role: 'user', content }).filter(item => item.kind === 'result');
+    if (items.length === 0) {return undefined;}
+    const preview = items.length === 1 ? relayPreview(items[0].content) : undefined;
+    const label = `Result from ${items.map(item => relayTargetText(item.target)).join(', ')}`;
+    return preview ? `${label} · ${preview}` : label;
+}
 
 interface QueuedItemProps {
     msg: QueuedMessage;
@@ -15,6 +25,7 @@ function QueuedItem({ msg, onCancel }: QueuedItemProps) {
     }, [msg.id, onCancel]);
 
     const hasImages = !!msg.images && msg.images.length > 0;
+    const shown = useMemo(() => queuedResultLabel(msg.content) ?? msg.content, [msg.content]);
 
     return (
         <div
@@ -33,9 +44,9 @@ function QueuedItem({ msg, onCancel }: QueuedItemProps) {
                 <span
                     className="text flex-1 min-w-0 truncate"
                     data-testid="queued-item-text"
-                    title={msg.content}
+                    title={shown}
                 >
-                    {msg.content}
+                    {shown}
                 </span>
                 {onCancel && (
                     <button

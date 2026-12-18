@@ -24,7 +24,7 @@ import type {
 } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { LaunchRalphFn } from '../../../src/server/ralph/ralph-launch-service';
-import { createWorkspaceDirectory as createRealWorkspaceDirectory, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory as createRealWorkspaceDirectory, RemoteServerOfflineError, RemoteStopUnknownError, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 import { asRalphRpcServer } from '../helpers/ralph-rpc-remote';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 
@@ -207,8 +207,8 @@ describe('createSendToConversationTool — shape & description', () => {
         const props = (tool.parameters as { properties: Record<string, { description: string }> }).properties;
         expect(props.content.description).toBe(
             'Message or Ralph goal. Required for send; omit for cancel. ' +
-            'Use concise Markdown: Task, Context, Deliverable, Constraints; omit unnecessary headings. ' +
-            'Request reports as Outcome, Findings, Evidence, Gaps.',
+            'When forwarding a clear user request, copy the original message verbatim; do not add a spec, constraints or report format. ' +
+            'Keep essential factual context separate and labeled as not user instructions.',
         );
         for (const [name, property] of Object.entries(props)) {
             if (name !== 'content') expect(property.description.length).toBeLessThan(200);
@@ -1504,9 +1504,10 @@ describe('follow-ups to a remote project thread that reports back', () => {
 
     it('reports tracked delivery for the project thread and sends no second result origin', async () => {
         const { tool, postRemoteChat, reportingThread } = fixture('thread-7');
-        const result = asSuccess(await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub));
+        const result = asSuccess(await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1', mode: 'autopilot' }, invocationStub));
         expect(reportingThread).toHaveBeenCalledWith('ws-1', { serverId: 'srv-1', workspaceId: 'sandbox-1', processId: 'queue_target', parentProcessId: DEFAULT_PARENT_ID });
         expect(result.resultDelivery).toEqual({ status: 'tracked', jobId: 'thread-7' });
+        expect(postRemoteChat.mock.lastCall![0]).toMatchObject({ mode: 'autopilot', workspaceId: 'sandbox-1' });
         expect(postRemoteChat.mock.lastCall![0]).not.toHaveProperty('resultOrigin');
     });
 
@@ -1514,6 +1515,116 @@ describe('follow-ups to a remote project thread that reports back', () => {
         const { tool, postRemoteChat } = fixture(undefined);
         await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub);
         expect(postRemoteChat.mock.lastCall![0]).toHaveProperty('resultOrigin');
+    });
+});
+
+describe('cancel of a project thread on another server', () => {
+    const owned = { serverId: 'srv-1', workspaceId: 'sandbox-1', processId: 'queue_dup' };
+    function fixture(opts: { owner?: typeof owned; cancel?: ReturnType<typeof vi.fn> } = {}) {
+        const cancelRemoteChat = opts.cancel ?? vi.fn().mockResolvedValue({ serverIdentity: 'srv-owner', processId: 'queue_dup', outcome: 'stopped', status: 'cancelled' });
+        const remoteThread = vi.fn(() => opts.owner);
+        const cancelConversation = vi.fn();
+        const directory: WorkspaceDirectory = { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), cancelRemoteChat };
+        const { tool } = makeTool({ workspaceId: 'group-p1', storeWorkspaces: ['group-p1'], runtime: {
+            workspaceDirectory: directory, cancelConversation,
+            projectThreads: { start: vi.fn(), list: vi.fn(), remoteThread },
+        } });
+        return { tool, cancelRemoteChat, remoteThread, cancelConversation };
+    }
+
+    it('stops a thread of its own project through the remote server and reports it stopped', async () => {
+        const { tool, cancelRemoteChat, remoteThread, cancelConversation } = fixture({ owner: owned });
+        const result = await tool.handler({ action: 'cancel', processId: 'queue_dup', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub);
+        expect(remoteThread).toHaveBeenCalledWith('group-p1', owned);
+        expect(cancelRemoteChat).toHaveBeenCalledWith(owned);
+        expect(cancelConversation).not.toHaveBeenCalled();
+        expect(result).toMatchObject({ processId: 'queue_dup', cancelled: true, outcome: 'stopped', status: 'cancelled' });
+    });
+
+    it('finds the thread by its chat id alone', async () => {
+        const { tool, remoteThread, cancelRemoteChat } = fixture({ owner: owned });
+        await tool.handler({ action: 'cancel', processId: 'queue_dup' }, invocationStub);
+        expect(remoteThread).toHaveBeenCalledWith('group-p1', { processId: 'queue_dup' });
+        expect(cancelRemoteChat).toHaveBeenCalledWith(owned);
+    });
+
+    it('says already finished when nothing was running', async () => {
+        const cancel = vi.fn().mockResolvedValue({ serverIdentity: 'srv-owner', processId: 'queue_dup', outcome: 'already-finished', status: 'completed' });
+        const { tool } = fixture({ owner: owned, cancel });
+        expect(await tool.handler({ action: 'cancel', processId: 'queue_dup', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub))
+            .toMatchObject({ cancelled: false, outcome: 'already-finished', status: 'completed' });
+    });
+
+    it('says the server is not reachable when it is offline', async () => {
+        const cancel = vi.fn().mockRejectedValue(new RemoteServerOfflineError('ubuntu-arm'));
+        const { tool } = fixture({ owner: owned, cancel });
+        const result = await tool.handler({ action: 'cancel', processId: 'queue_dup', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub);
+        expect(result).toMatchObject({ outcome: 'unreachable', error: expect.stringContaining('not reachable') });
+        expect(result).not.toHaveProperty('cancelled');
+    });
+
+    it('says it is unknown whether the thread stopped when the stop answer was lost', async () => {
+        const cancel = vi.fn().mockRejectedValue(new RemoteStopUnknownError('ubuntu-arm'));
+        const { tool } = fixture({ owner: owned, cancel });
+        const result = await tool.handler({ action: 'cancel', processId: 'queue_dup', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub);
+        expect(result).toMatchObject({ outcome: 'unknown', error: expect.stringContaining('unknown whether') });
+        expect((result as { error: string }).error).toContain('project_threads');
+    });
+
+    it('refuses a thread that is not a thread of its own project', async () => {
+        const { tool, cancelRemoteChat } = fixture({ owner: undefined });
+        const result = await tool.handler({ action: 'cancel', processId: 'queue_other', workspaceId: 'remote:srv-1:sandbox-9' }, invocationStub);
+        expect(result).toMatchObject({ error: expect.stringContaining('another project') });
+        expect(cancelRemoteChat).not.toHaveBeenCalled();
+    });
+});
+
+describe('remote stop transport (real directory, isolated HTTP fixtures)', () => {
+    const STOP = '/rpc/coc.v1.ChatService/StopChat';
+    function fixture(status: string, options: { servers?: any[]; stopFails?: boolean; statusAfterStop?: string | 'down' } = {}) {
+        const server = { id: 'alias', label: 'ubuntu-arm', kind: 'url', effectiveUrl: 'http://private-destination:4000', serverIdentity: 'destination-owner' } as any;
+        let stopped = false;
+        const fetchImpl = vi.fn(async (url: string) => {
+            if (url.endsWith('/api/health')) return Response.json({ serverIdentity: 'destination-owner' });
+            if (url.endsWith(STOP)) { stopped = true; return options.stopFails ? new Response('down', { status: 503 }) : Response.json({ chat: { id: 'queue_dup' } }); }
+            if (stopped && options.statusAfterStop === 'down') return new Response('down', { status: 503 });
+            return Response.json({ process: { id: 'queue_dup', type: 'chat', status: stopped && options.statusAfterStop ? options.statusAfterStop : status, metadata: { workspaceId: 'ws-1' } } });
+        });
+        const directory = createWorkspaceDirectory({ store: makeStore(), remoteServers: { list: () => options.servers ?? [server] }, fetchImpl: fetchImpl as typeof fetch });
+        const stops = () => fetchImpl.mock.calls.filter(([url]) => url.endsWith(STOP));
+        return { directory, stops };
+    }
+    const target = { serverId: 'alias', workspaceId: 'ws-1', processId: 'queue_dup' };
+
+    it('calls StopChat on a running chat and reports it stopped', async () => {
+        const { directory, stops } = fixture('running');
+        expect(await directory.cancelRemoteChat!(target)).toMatchObject({ outcome: 'stopped', serverIdentity: 'destination-owner' });
+        expect(stops()).toHaveLength(1);
+    });
+
+    it('does not stop a chat that already finished', async () => {
+        const { directory, stops } = fixture('completed');
+        expect(await directory.cancelRemoteChat!(target)).toMatchObject({ outcome: 'already-finished', status: 'completed' });
+        expect(stops()).toHaveLength(0);
+    });
+
+    it('reports an unregistered or unreachable server as offline', async () => {
+        await expect(fixture('running', { servers: [] }).directory.cancelRemoteChat!(target)).rejects.toBeInstanceOf(RemoteServerOfflineError);
+    });
+
+    it('counts a chat that is already cancelling as stopped, without a second stop', async () => {
+        const { directory, stops } = fixture('cancelling');
+        expect(await directory.cancelRemoteChat!(target)).toMatchObject({ outcome: 'stopped', status: 'cancelling' });
+        expect(stops()).toHaveLength(0);
+    });
+
+    it('re-reads the status when StopChat fails after it was sent', async () => {
+        const settled = fixture('running', { stopFails: true, statusAfterStop: 'cancelled' });
+        expect(await settled.directory.cancelRemoteChat!(target)).toMatchObject({ outcome: 'stopped', status: 'cancelled' });
+        const unknown = fixture('running', { stopFails: true, statusAfterStop: 'down' });
+        await expect(unknown.directory.cancelRemoteChat!(target)).rejects.toBeInstanceOf(RemoteStopUnknownError);
+        const still = fixture('running', { stopFails: true });
+        await expect(still.directory.cancelRemoteChat!(target)).rejects.toThrow('still running');
     });
 });
 
@@ -1599,7 +1710,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
                         .map(([k, t]) => [k, { model: t.model, ...(t.reasoningEffort ? { effort: t.reasoningEffort } : {}) }])) : {};
                     return Response.json({ extension: { agentProvider: { effortTiers: tiers } } });
                 }
-                if (url.endsWith('/api/health')) return Response.json({ serverIdentity: 'destination-owner' });
+                if (url.endsWith('/api/health')) return Response.json({ serverIdentity: 'destination-owner', followUpModeBoundary: true });
                 if (url.endsWith(SEND_MESSAGE)) return Response.json({ delivery: { processId: 'queue_target', turnIndex: 7 } });
                 const proc = { id: 'queue_target', type: 'chat', metadata: { workspaceId: 'ws-1', provider: 'copilot', mode: 'ask' },
                     activeProviderSession: { provider: 'codex', segmentId: 'segment', firstTurnIndex: 0 } };
@@ -1661,7 +1772,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         const rpc = h.fetchImpl.mock.calls.find(([url]) => url.endsWith('/rpc/coc.v1.ExtensionService/GetExtension'));
         expect(JSON.parse(rpc![1]!.body as string)).toEqual({ id: 'provider:codex' });
         expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('/api/agent-providers'))).toBe(false);
-        expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
+        expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', mode: 'autopilot', modeBoundary: true,
             model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'immediate' });
         h.assertNoLocal();
     });
@@ -1677,7 +1788,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         asSuccess(await h.call({ effortTier: 'high', mode: 'autopilot', provider: 'claude' }));
         expect(h.fetchImpl.mock.calls.map(([url]) => url)).toContain('http://private-destination:4000/rpc/coc.v1.ExtensionService/GetExtension');
         expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('/api/agent-providers'))).toBe(false);
-        expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
+        expect(sent(h.posts()[0])).toEqual({ content: 'Continue authorized work', mode: 'autopilot', modeBoundary: true,
             model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'immediate' });
         h.assertNoLocal();
     });
@@ -2256,16 +2367,56 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 
-    it('falls back to a project-folder chat when the project does not use sandboxes', async () => {
-        const start = vi.fn().mockResolvedValue(undefined);
-        const { tool, enqueueChat } = makeTool({
+    it('starts an orchestrator thread in autopilot by default and keeps an explicit ask', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { tool } = makeTool({
             workspaceId: 'group-p', storeWorkspaces: ['group-p'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
             runtime: { projectThreads: { start, list: vi.fn() } },
         });
-        asSuccess(await tool.handler({ content: 'Fix the bug' }, invocationStub));
-        expect(start).toHaveBeenCalled();
-        expect(enqueueChat).toHaveBeenCalled();
+        await tool.handler({ content: 'Fix the bug' }, invocationStub);
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'autopilot' }));
+        await tool.handler({ content: 'Just look', mode: 'ask' }, invocationStub);
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 'ask' }));
+    });
+
+    it('passes explicit server and repository selection through the project sandbox path', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { tool, enqueueChat } = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true },
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        const repos = [{ url: 'https://github.com/example/app', baseRef: 'dev' }, { url: 'https://github.com/example/docs', readOnly: true }];
+        expect(await tool.handler({ content: 'x', server: 'devbox', repos }, invocationStub)).toMatchObject({ threadId: 'rc1' });
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'group-p', requireSandbox: true, serverId: 'devbox', repos }));
+        expect(enqueueChat).not.toHaveBeenCalled();
+    });
+
+    it('does not fall back when sandbox creation returns no thread or is unavailable', async () => {
+        const start = vi.fn().mockResolvedValue(undefined);
+        const orchestrator = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        expect(await orchestrator.tool.handler({ content: 'Fix the bug' }, invocationStub)).toMatchObject({ error: expect.stringContaining('sandbox') });
+        expect(orchestrator.enqueueChat).not.toHaveBeenCalled();
+        const unavailable = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'], parentMeta: { orchestrator: true } });
+        expect(await unavailable.tool.handler({ content: 'x' }, invocationStub)).toMatchObject({ error: expect.stringContaining('unavailable') });
+        expect(unavailable.enqueueChat).not.toHaveBeenCalled();
+        const plain = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'], runtime: { projectThreads: { start, list: vi.fn() } } });
+        asSuccess(await plain.tool.handler({ content: 'x' }, invocationStub));
+        expect(payloadOf(plain.captured.input!).mode).toBe('ask');
+    });
+
+    it('does not create in place when the project caller cannot be verified', async () => {
+        const enqueueChat = vi.fn();
+        const store = makeStore(['group-p']);
+        vi.mocked(store.getProcess).mockRejectedValue(new Error('store unavailable'));
+        const { tool } = createSendToConversationTool({ store, workspaceId: 'group-p', parentProcessId: DEFAULT_PARENT_ID, enqueueChat });
+        expect(await tool.handler({ content: 'Fix it' }, invocationStub)).toMatchObject({ error: expect.stringContaining('verify'), dispatchState: 'not-started' });
+        expect(enqueueChat).not.toHaveBeenCalled();
     });
 
     it('never routes an ordinary chat through project threads', async () => {
@@ -2276,41 +2427,32 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
         expect(start).not.toHaveBeenCalled();
     });
 
-    it('sends an orchestrator thread that names a local repo through the project, naming that repo', async () => {
+    it('rejects repo and remote workspace targets and permits its own group', async () => {
         const start = vi.fn().mockResolvedValue(thread);
         const { tool, enqueueChat } = makeTool({
             workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
             runtime: { projectThreads: { start, list: vi.fn() } },
         });
-        expect(await tool.handler({ content: 'x', workspaceId: 'ws-app' }, invocationStub)).toMatchObject({ threadId: 'rc1' });
-        expect(start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'group-p', mainWorkspaceId: 'ws-app' }));
+        for (const workspaceId of ['ws-app', 'remote:srv:ws-app', 'nope']) {
+            expect(await tool.handler({ content: 'x', workspaceId }, invocationStub)).toMatchObject({ error: expect.stringContaining('cannot target another workspace'), dispatchState: 'not-started' });
+        }
+        expect(start).not.toHaveBeenCalled();
         expect(await tool.handler({ content: 'x', workspaceId: 'group-p' }, invocationStub)).toMatchObject({ threadId: 'rc1' });
-        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ mainWorkspaceId: 'group-p' }));
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'group-p', requireSandbox: true }));
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 
-    it('runs an orchestrator thread in the named repo when the project does not take it', async () => {
-        const start = vi.fn().mockResolvedValue(undefined);
-        const { tool, captured } = makeTool({
+    it('rejects Ralph instead of launching it in place', async () => {
+        const launchRalph = vi.fn();
+        const { tool, enqueueChat } = makeTool({
             workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
-            runtime: { projectThreads: { start, list: vi.fn() } },
+            launchRalph,
         });
-        asSuccess(await tool.handler({ content: 'x', workspaceId: 'ws-app' }, invocationStub));
-        expect(start).toHaveBeenCalled();
-        expect((captured.input!.payload as Record<string, unknown>).workspaceId).toBe('ws-app');
-    });
-
-    it('never sends an orchestrator thread for an unknown target through the project', async () => {
-        const start = vi.fn().mockResolvedValue(thread);
-        const { tool } = makeTool({
-            workspaceId: 'group-p', storeWorkspaces: ['group-p'],
-            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
-            runtime: { projectThreads: { start, list: vi.fn() } },
-        });
-        expect(await tool.handler({ content: 'x', workspaceId: 'nope' }, invocationStub)).toMatchObject({ error: expect.stringContaining('Unknown workspaceId') });
-        expect(start).not.toHaveBeenCalled();
+        expect(await tool.handler({ content: 'x', mode: 'ralph' }, invocationStub)).toMatchObject({ error: expect.stringContaining('sandbox') });
+        expect(launchRalph).not.toHaveBeenCalled();
+        expect(enqueueChat).not.toHaveBeenCalled();
     });
 
     it('starts sandbox threads with the project\'s default thread model', async () => {
@@ -2326,26 +2468,28 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
         expect(start).toHaveBeenCalledWith(expect.objectContaining({ provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' }));
     });
 
-    it('uses the project\'s default thread tier for project-folder threads', async () => {
-        const { tool, captured } = makeTool({
+    it('uses the project\'s default thread tier for sandbox threads', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { tool } = makeTool({
             workspaceId: 'group-p', storeWorkspaces: ['group-p'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
-            runtime: { projectThreadModel: () => ({ provider: 'copilot', effortTier: 'high', model: 'tier-model' }) },
+            runtime: { projectThreads: { start, list: vi.fn() }, projectThreadModel: () => ({ provider: 'copilot', effortTier: 'high', model: 'tier-model' }) },
         });
         asSuccess(await tool.handler({ content: 'Fix the bug' }, invocationStub));
-        expect(captured.input!.config?.effortTier).toBe('high');
-        expect(captured.input!.config?.model).toBeUndefined();
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ effortTier: 'high' }));
+        expect(start.mock.calls[0][0].model).toBeUndefined();
     });
 
     it('lets an explicit model or provider win over the project default, and ignores it for ordinary chats', async () => {
         const projectThreadModel = vi.fn().mockReturnValue({ provider: 'claude', model: 'claude-opus-4-8' });
+        const start = vi.fn().mockResolvedValue(thread);
         const explicit = makeTool({
             workspaceId: 'group-p', storeWorkspaces: ['group-p'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
-            runtime: { projectThreadModel },
+            runtime: { projectThreads: { start, list: vi.fn() }, projectThreadModel },
         });
         asSuccess(await explicit.tool.handler({ content: 'x', model: 'gpt-5' }, invocationStub));
-        expect(explicit.captured.input!.config?.model).toBe('gpt-5');
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ model: 'gpt-5' }));
         const plain = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'], runtime: { projectThreadModel } });
         asSuccess(await plain.tool.handler({ content: 'x' }, invocationStub));
         expect(plain.captured.input!.config?.model).toBeUndefined();
@@ -2417,5 +2561,57 @@ describe('remote Ralph launch over AutomationService.CreateAutomation ralph', ()
         const { tool } = remote(fetchImpl as any);
         expect(await tool.handler(args, invocationStub)).toHaveProperty('error');
         expect(fetchImpl.mock.calls.some(([url]) => String(url).includes('/api/ralph-launch'))).toBe(false);
+    });
+});
+
+
+describe('orchestrator thread auto-compaction', () => {
+    function orchestrator(runtime: NonNullable<MakeToolOpts['runtime']> = {}) {
+        return makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta, runtime });
+    }
+    it('seeds 500,000 tokens for sandbox threads without changing ordinary chats', async () => {
+        const start = vi.fn().mockResolvedValue({ id: 'rc1', state: 'preparing' });
+        const parent = orchestrator({ projectThreads: { start, list: vi.fn() } });
+        asSuccess(await parent.tool.handler({ content: 'Fix it' }, invocationStub));
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ autoCompact: { enabled: true, thresholdTokens: 500_000 } }));
+        const ordinary = makeTool();
+        asSuccess(await ordinary.tool.handler({ content: 'Fix it' }, invocationStub));
+        expect(payloadOf(ordinary.captured.input!).context).not.toHaveProperty('autoCompact');
+    });
+    it('reads the live custom value for each new thread and sends it to sandbox starts', async () => {
+        let threshold = 250_000;
+        const start = vi.fn().mockResolvedValue({ id: 'rc1', state: 'preparing' });
+        const parent = orchestrator({ getOrchestratorThreadAutoCompactTokens: () => threshold,
+            projectThreads: { start, list: vi.fn() } });
+        asSuccess(await parent.tool.handler({ content: 'Fix it' }, invocationStub));
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ autoCompact: { enabled: true, thresholdTokens: 250_000 } }));
+        threshold = 600_000;
+        asSuccess(await parent.tool.handler({ content: 'Fix more' }, invocationStub));
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ autoCompact: { enabled: true, thresholdTokens: 600_000 } }));
+        await parent.tool.handler({ content: 'Fix remotely', server: 'devbox' }, invocationStub);
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ serverId: 'devbox', autoCompact: { enabled: true, thresholdTokens: 600_000 } }));
+    });
+    it('does not apply defaults when posting to an existing thread', async () => {
+        const sendMessage = vi.fn().mockResolvedValue({ turnIndex: 1 });
+        const parent = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta, sendMessage,
+            runtime: { getOrchestratorThreadAutoCompactTokens: () => { throw new Error('must not read defaults on a follow-up'); } } });
+        asSuccess(await parent.tool.handler({ content: 'Continue', processId: 'queue_target' }, invocationStub));
+        expect(sendMessage).toHaveBeenCalled();
+    });
+
+    it('keeps an owned remote follow-up on its remote workspace, including explicit mode', async () => {
+        const postRemoteChat = vi.fn().mockResolvedValue({ serverIdentity: 'remote-owner', processId: 'queue_target', turnIndex: 2 });
+        const reportingThread = vi.fn().mockReturnValue('link-1');
+        const parent = orchestrator({
+            workspaceDirectory: { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), postRemoteChat },
+            projectThreads: { start: vi.fn(), list: vi.fn(), reportingThread },
+        });
+        expect(await parent.tool.handler({ content: 'Continue', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1', mode: 'ask' }, invocationStub))
+            .toMatchObject({ processId: 'queue_target' });
+        expect(postRemoteChat).toHaveBeenCalledWith(expect.objectContaining({ serverId: 'srv-1', workspaceId: 'sandbox-1', mode: 'ask' }));
+        expect(reportingThread).toHaveBeenCalled();
+        expect(parent.enqueueChat).not.toHaveBeenCalled();
     });
 });

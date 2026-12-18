@@ -13,21 +13,27 @@
  * project before the first send.
  */
 
+import { useProjectListStatus } from './ProjectListStatus';
+import { plainNetworkMessage } from '../remote-shell/networkError';
+import { ProjectServerOfflineBanner, useServerOffline } from './RemoteSectionStatus';
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, MutableRefObject } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import { ChatDetail } from '../chat/ChatDetail';
+import { releaseBackgroundReads } from '../../api/backgroundReads';
 import { RelayThreadProvider, type RelayThreadHost } from '../chat/conversation/relayThreadContext';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { moveChat, setChatArchived, setChatResolved } from '../../api/chatUpdates';
-import { isResidualTasksStatus, LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
-import { SandboxPullRequestState, SandboxState, SandboxThreadState, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { isResidualTasksStatus, isSandboxClosedFailure, LOCAL_SANDBOX_SERVER_ID, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
+import { SandboxPullRequestState, SandboxState, SandboxThreadState, type Project, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { isoTime } from '../../utils/protoTime';
-import { getRepoGroup, updateProjectThreads, type ProjectModels, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
-import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
+import { getRepoGroup, projectThreadMark, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
+import { aiSelectionFromModelChoice, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
+import { NewThreadButton, RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, isLocalSandboxChat, commitCountText, remoteChatNote, runServerLabel, unpushedCommitCount, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
 import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
 import { cn, Dialog } from '../../ui';
 import { ChatHeaderAccessoryProvider, ChatHeaderExtraActionsProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
@@ -44,13 +50,18 @@ import { useApp } from '../../contexts/AppContext';
 import { ContentSearchOverlayHost } from '../repo-detail/content-search/ContentSearchOverlayHost';
 import type { ContentSearchOverlayMatch } from '../repo-detail/content-search/ContentSearchOverlay';
 import { openContentSearchMatch } from '../repo-detail/content-search/contentSearchOpen';
+import { revisionOf } from '../canvas/canvasRecords';
+import { ChatArtifactOpenerProvider, type ChatArtifactOpener } from '../../shared/ArtifactCard';
+import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import { ArtifactStrip, artifactIdOf, artifactKindOf, useArtifacts } from './ArtifactStrip';
+import { mergeThreadArtifacts, sandboxThreadArtifacts } from './threadArtifacts';
 import { useThreadPrBindings } from './useThreadPrBindings';
 import { AttachDialog } from './ProjectDialogs';
 import { ProjectGitNavigator } from './ProjectGitNavigator';
 import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
-import { RunLocationIcon, projectRunLocation, sandboxRunLocation } from './RunLocationIcon';
+import { RunLocationIcon, projectRunLocation, sandboxRunLocation, withStartup } from './RunLocationIcon';
+import { threadStartupTimes } from '../../shared/sandboxStartup';
 import type { ThreadHost } from './threadConnection';
 import { ThreadList, ThreadOutputsBar, type ThreadActions, type ThreadArtifact, type ThreadItem } from './ThreadList';
 import { useSeenMap } from './useSeenMap';
@@ -89,6 +100,8 @@ import {
     projectOwnChatHash,
     turnIndexFromHash,
     timeAgo,
+    usageLimitRetryLine,
+    usageLimitWaiting,
     remoteChatHash,
     type ShellChat,
     type ShellProject,
@@ -140,12 +153,13 @@ export interface ProjectPauseState {
 export const PAUSED_THREAD_SUBTITLE = 'Paused · continues when you resume the project';
 
 function useGroupMembers(project: ShellProject | null, refreshKey: unknown = null) {
-    const [members, setMembers] = useState<RepoGroupMember[] | null>(null);
-    const [runOn, setRunOn] = useState<ProjectRunOn | undefined>(undefined);
+    const [members, setMembers] = useState<Repo[] | null>(null);
+    /** Where new chats run ('' = this computer); undefined until loaded. */
+    const [runServerId, setRunServerId] = useState<string | undefined>(undefined);
     const [orchestratorId, setOrchestratorId] = useState<string | null>(null);
     const [threadsState, setThreadsState] = useState<ProjectThreadsState>({});
-    const [sandboxSetup, setSandboxSetup] = useState<Record<string, ProjectSandboxSetup> | undefined>(undefined);
-    const [models, setModels] = useState<ProjectModels | undefined>(undefined);
+    const [sandboxSetup, setSandboxSetup] = useState<Project['sandboxSetup'] | undefined>(undefined);
+    const [models, setModels] = useState<{ orchestrator?: ResolvedComposerAiSelection; threads?: ResolvedComposerAiSelection } | undefined>(undefined);
     const [instructions, setInstructions] = useState<string | undefined>(undefined);
     const [paused, setPaused] = useState<ProjectPauseState | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -172,7 +186,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         setMembers(null);
         setModels(undefined);
         setInstructions(undefined);
-        setRunOn(undefined);
+        setRunServerId(undefined);
         setOrchestratorId(null);
         setThreadsState({});
         setSandboxSetup(undefined);
@@ -187,14 +201,15 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         getRepoGroup(groupId, baseUrl)
             .then(details => {
                 if (!live) return;
-                setMembers(details.members);
-                setRunOn(details.runOn);
-                setOrchestratorId(details.orchestratorProcessId ?? null);
+                setMembers(details.repos);
+                setRunServerId(details.runServerId);
+                setOrchestratorId(details.projectChatId || null);
+                if (!details.projectChatId) releaseBackgroundReads();
                 setSandboxSetup(details.sandboxSetup);
-                setModels(details.models);
-                setInstructions(details.instructions);
+                setModels({ orchestrator: aiSelectionFromModelChoice(details.projectChatModel), threads: aiSelectionFromModelChoice(details.threadModel) });
+                setInstructions(details.instructions || undefined);
                 setThreadsState({ adoptedAt: details.adoptedAt, threadMarks: details.threadMarks });
-                setPaused(details.pausedAt ? { at: details.pausedAt, chatIds: details.pausedChatIds ?? [] } : null);
+                setPaused(details.pausedAt ? { at: isoTime(details.pausedAt)!, chatIds: details.pausedChatIds } : null);
                 setError(null);
                 // First time in the Projects look: chats that already finished become resolved threads.
                 if (!details.adoptedAt) {
@@ -203,7 +218,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
                         .catch(() => { /* an older server: every chat stays open */ });
                 }
             })
-            .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load attached repos.')); });
+            .catch(err => { if (live) setError(plainNetworkMessage(getSpaCocClientErrorMessage(err, 'Could not load attached repos.'), project?.serverLabel)); });
         return () => { live = false; };
     }, [groupId, baseUrl, tick, refreshKey]);
     /** Resolve or reopen one thread. */
@@ -217,7 +232,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
         const remindAt = days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : undefined;
         updateProjectThreads(groupId, { threadId, resolved: false, ...(remindAt ? { remindAt } : {}) }, baseUrl).then(setThreadsState).catch(() => { /* keep the old stage */ });
     }, [groupId, baseUrl]);
-    return { members, runOn, orchestratorId, sandboxSetup, models, instructions, threadsState, paused, markThread, remindThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
+    return { members, runServerId, orchestratorId, sandboxSetup, models, instructions, threadsState, paused, markThread, remindThread, error, reload: useCallback(() => setTick(t => t + 1), []) };
 }
 
 /** Resolve / Reopen for this server's chats; the returned marks apply until the chat list catches up. */
@@ -278,7 +293,7 @@ export function MoveChat({ scope, taskId, choices, bare = false }: { scope: Chat
 
 export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[]; onOpenFileInPanel?: () => void }) {
     const project = scope.kind === 'project' ? scope.project : null;
-    const { members, runOn, sandboxSetup, instructions, orchestratorId, error, reload } = useGroupMembers(project);
+    const { members, runServerId, sandboxSetup, instructions, orchestratorId, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
 
     if (!project) {
@@ -312,16 +327,16 @@ export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scop
                 </button>
             )}
             {error && <div role="alert" className="text-[12px] text-[#dc2626]">{error}</div>}
-            {canEdit && project.kind === 'group' && members !== null && <RunOnPicker project={project} runOn={runOn} onChanged={reload} />}
-            {canEdit && project.kind === 'group' && runOn && members && members.length > 0 && (
-                <SandboxSetupEditor project={project} members={members} runOn={runOn} setup={sandboxSetup} onChanged={reload} />
+            {canEdit && project.kind === 'group' && members !== null && <RunOnPicker project={project} runServerId={runServerId ?? ''} onChanged={reload} />}
+            {canEdit && project.kind === 'group' && runServerId && members && members.length > 0 && (
+                <SandboxSetupEditor project={project} members={members} runServerId={runServerId} setup={sandboxSetup} onChanged={reload} />
             )}
             {taskId && canEdit && <MoveChat scope={scope} taskId={taskId} choices={choices} />}
             {canEdit && project.kind === 'repo' && (
                 <AttachDialog
                     open={attachOpen}
                     project={project}
-                    members={members?.map(m => m.workspaceId) ?? []}
+                    members={members?.map(m => m.id) ?? []}
                     onClose={() => setAttachOpen(false)}
                     onAttached={selectionId => {
                         setAttachOpen(false);
@@ -336,8 +351,8 @@ export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scop
 
 
 /** A sandbox link's state as a thread state. */
-export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState' | 'liveStatus'>): ShellChat['state'] {
-    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingQuestions, chat.openDecisions, chat.liveStatus);
+export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState' | 'liveStatus' | 'lastReplyPreview'> & { usageLimitRetryAt?: SandboxThread['usageLimitRetryAt'] }): ShellChat['state'] {
+    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingQuestions, chat.openDecisions, chat.liveStatus, isoTime(chat.usageLimitRetryAt), chat.lastReplyPreview);
     if (chat.state === SandboxThreadState.PREPARING) return 'queued';
     if (chat.state === SandboxThreadState.FAILED || chat.state === SandboxThreadState.UNCERTAIN) return 'failed';
     // Nothing runs in a closed or deleted sandbox.
@@ -349,6 +364,12 @@ const PR_STATE_NAME: Partial<Record<SandboxPullRequestState, PullRequestStateNam
     [SandboxPullRequestState.OPEN]: 'open', [SandboxPullRequestState.DRAFT]: 'draft',
     [SandboxPullRequestState.MERGED]: 'merged', [SandboxPullRequestState.CLOSED]: 'closed',
 };
+
+/** Second line of a finished thread whose commits are on no remote branch and in no open or merged pull request; null otherwise. */
+export function notPushedLine(link: SandboxThread): string | null {
+    const unpushed = unpushedCommitCount(link);
+    return unpushed > 0 && sandboxThreadState(link) === 'done' ? `Finished, ${commitCountText(unpushed)}` : null;
+}
 
 /** A sandbox thread's pull requests as Threads row chips. */
 function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
@@ -363,13 +384,16 @@ function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
  * on a question or decision, or Still running when its reply is done but
  * background work it started still runs.
  */
-export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string): ShellChat['state'] {
+export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string, usageLimitRetryAt?: string, lastReply?: string): ShellChat['state'] {
     if ((openDecisionCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
     if ((status === 'running' || status === 'cancelling') && (pendingAskUserCount ?? 0) > 0) return 'needs-you';
     if (status === 'running' && isResidualTasksStatus(liveStatus)) return 'residual';
     switch (status) {
         case 'queued': return 'queued';
-        case 'failed': return 'failed';
+        case 'failed':
+            if (usageLimitWaiting(usageLimitRetryAt)) return 'limited';
+            // A closed sandbox ended the run, not a fault in the work.
+            return isSandboxClosedFailure(lastReply) ? 'done' : 'failed';
         case 'cancelled': return 'cancelled';
         case 'completed': return 'done';
         default: return 'working';
@@ -387,6 +411,12 @@ export function sandboxHost(project: ShellProject | null | undefined, link: Pick
     return { serverId: link.serverId, ...(link.baseUrl ? { baseUrl: link.baseUrl } : {}), online: link.online };
 }
 
+/** Where to fix a refused push: Settings > Accounts of the server that runs the thread. */
+export function accountsFixLink(host: Pick<ThreadHost, 'baseUrl'> | undefined, needsYouNote: string | undefined): Pick<ThreadItem, 'fixLink'> {
+    if (!needsYouNote) return {};
+    return { fixLink: { label: 'Open Settings > Accounts', href: `${host?.baseUrl ?? ''}/#admin/settings/providers`.replace(/^\/#/, '#') } };
+}
+
 /** The other chats in a link's sandbox (threads its chat started, and theirs) as thread rows. */
 export function sandboxChildThreads(link: SandboxThread, project?: ShellProject | null): ThreadItem[] {
     const others = link.sandboxChats;
@@ -401,8 +431,10 @@ export function sandboxChildThreads(link: SandboxThread, project?: ShellProject 
             linkId: link.id,
             processId: c.chatId,
             title,
-            subtitle: threadStatusLine(c),
-            state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus),
+            subtitle: threadStatusLine({ ...c, usageLimitRetryAt: isoTime(c.usageLimitRetryAt) }),
+            ...accountsFixLink(host, c.needsYouNote),
+            state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus, isoTime(c.usageLimitRetryAt), c.lastReplyPreview),
+            lastOutputAt: c.lastOutputAt,
             activityAt: isoTime(c.activityAt) ?? isoTime(link.updatedAt),
             ...(resolvedAt ? { resolution: { resolved: true, at: resolvedAt } } : {}),
             ...(artifacts.length ? { artifacts } : {}),
@@ -434,7 +466,10 @@ function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): str
  * start of its latest reply; else nothing. Who started a thread or where it
  * runs is context the list already gives, so it is not repeated here.
  */
-export function threadStatusLine(chat: { status?: string; liveStatus?: string; lastReplyPreview?: string }): string {
+export function threadStatusLine(chat: { status?: string; liveStatus?: string; lastReplyPreview?: string; usageLimitRetryAt?: string; needsYouNote?: string }): string {
+    // Why the thread needs the user (GitHub refused its push) beats the latest reply.
+    if (chat.needsYouNote) return chat.needsYouNote;
+    if (chat.status === 'failed' && chat.usageLimitRetryAt && usageLimitWaiting(chat.usageLimitRetryAt)) return usageLimitRetryLine(chat.usageLimitRetryAt);
     const live = chat.status === 'running' ? statusLine(chat.liveStatus) : '';
     return live || statusLine(chat.lastReplyPreview);
 }
@@ -478,10 +513,10 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push(pausedItem({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost }, chat.summary.id));
+            items.push(pausedItem({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, lastOutputAt: chat.summary.lastOutputAt, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost }, chat.summary.id));
         }
         for (const t of chat.threads) {
-            items.push(pausedItem({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost }, t.summary.id));
+            items.push(pausedItem({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, lastOutputAt: t.summary.lastOutputAt, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost }, t.summary.id));
         }
     }
     if (group) {
@@ -492,28 +527,37 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
                 title: link.title,
-                subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview }),
+                subtitle: notPushedLine(link) ?? remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt), needsYouNote: link.needsYouNote }),
+                ...accountsFixLink(host, link.needsYouNote),
                 state: sandboxThreadState(link),
+                lastOutputAt: link.lastOutputAt,
                 activityAt: isoTime(link.activityAt) ?? isoTime(link.updatedAt),
                 ...(link.pullRequests.length ? { pullRequests: threadPullRequests(link) } : {}),
                 ...(artifacts.length ? { artifacts } : {}),
                 ...(link.resolvedAt ? { resolution: { resolved: true, at: isoTime(link.resolvedAt)! } } : {}),
-                location: sandboxRunLocation(project, link),
+                location: withStartup(sandboxRunLocation(project, link), threadStartupTimes(link)),
                 ...(host ? { host } : {}),
             }, link.chatId || undefined));
             items.push(...sandboxChildThreads(link, project).map(item => pausedItem(item, item.processId)));
         }
     }
-    const marks = options.threads?.threadMarks ?? {};
-    const adoptedAt = group ? options.threads?.adoptedAt : undefined;
+    const saved = options.threads?.threadMarks ?? {};
+    const marks = Object.fromEntries(Object.entries(saved).map(([id, mark]) => [id, projectThreadMark(mark)!]));
+    const adoptedAt = group ? isoTime(options.threads?.adoptedAt) : undefined;
     return items.map(item => {
         const resolution = options.resolutions?.[item.id] ?? latestResolution(item.resolution, marks[item.id]);
         const next = resolution ? { ...item, resolution } : item;
         if (!resolution) delete next.resolution;
-        if (isThreadResolved(next, adoptedAt)) return { ...next, resolved: true };
+        if (isThreadResolved(next, adoptedAt) || endedBySandboxClosing(next)) return { ...next, resolved: true };
         const remindAt = activeReminder(marks[item.id], item);
         return remindAt ? { ...next, remindAt } : next;
     });
+}
+
+/** A thread whose sandbox closed after its pull requests merged: its work is done. */
+function endedBySandboxClosing(item: ThreadItem): boolean {
+    return item.state === 'done' && isSandboxClosedFailure(item.subtitle)
+        && !!item.pullRequests?.length && item.pullRequests.every(pr => pr.state === 'merged');
 }
 
 /**
@@ -590,9 +634,14 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     // opened inside a thread leaves openId alone, so its Back still returns to that thread.
     useEffect(() => { setOpenArtifact(null); }, [openId, openRequest]);
     const project = scope.kind === 'project' ? scope.project : null;
+    const serverOffline = useServerOffline(project?.baseUrl ? project : {});
     const group = scopeHasThreads(scope);
-    const { orchestratorId, threadsState, paused, markThread, remindThread, members } = useGroupMembers(group ? project : null, chats.length);
+    const { orchestratorId, threadsState, paused, markThread, remindThread, members, runServerId } = useGroupMembers(group ? project : null, chats.length);
     const sandbox = useRemoteProjectChats(group && project ? project.workspaceId : null, project?.baseUrl);
+    // Starts a sandbox thread without the project chat: only where this project's own threads run in sandboxes.
+    const newThread = group && project && !project.baseUrl && runServerId
+        ? <NewThreadButton project={project} serverId={runServerId === LOCAL_SANDBOX_SERVER_ID ? undefined : runServerId} serverLabel={runServerLabel(runServerId, sandbox.chats)} />
+        : null;
     const [resolutions, markChat] = useChatResolutions();
     // Renames and archives show at once, ahead of the next chat list refresh.
     const [titles, setTitles] = useState<Record<string, string>>({});
@@ -618,8 +667,11 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const artifactWorkspace = baseUrl ? null : scope.kind === 'project' ? scope.project.workspaceId : taskId ? GLOBAL_WORKSPACE_ID : null;
     const refreshKey = items.map(i => `${i.id}:${i.state}:${i.activityAt ?? ''}`).join('|');
     const artifacts = useArtifacts(artifactWorkspace, group ? undefined : taskId ?? undefined, refreshKey) ?? [];
+    // The strip also lists the artifacts the project's sandbox threads saved, newest first.
+    const threadFiles = useMemo(() => (group && project ? sandboxThreadArtifacts(project, sandbox.chats) : []), [group, project, sandbox.chats]);
+    const stripArtifacts = useMemo(() => mergeThreadArtifacts(artifacts, threadFiles), [artifacts, threadFiles]);
     // PR chat bindings live under the repos' origins: the project's member repos, and the chats' own repos.
-    const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.workspaceId), ...owners])], [members, owners]);
+    const prRepos = useMemo(() => [...new Set([...(members ?? []).map(m => m.id), ...owners])], [members, owners]);
     // PR bindings change when a thread starts, finishes or changes stage, not on every
     // activity tick: keyed on ids and states, so a streaming chat doesn't re-list them
     // (one ListPullRequestChats per repo) on every chat list refresh.
@@ -630,7 +682,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const rows = items.map(item => {
         if (item.linkId) return item;
         const boundPrs = prBindings.get(item.id);
-        const own = artifactWorkspace ? artifacts.filter(a => a.document?.chatId === item.id).map(a => ({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a) })) : [];
+        const own = artifactWorkspace ? artifacts.filter(a => a.document?.chatId === item.id).map(a => ({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a), source: { workspaceId: artifactWorkspace }, revision: revisionOf(a) })) : [];
         return boundPrs || own.length ? { ...item, ...(boundPrs ? { boundPrs } : {}), ...(own.length ? { artifacts: own } : {}) } : item;
     });
 
@@ -687,6 +739,21 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
             },
         } : {}),
     };
+    // Opens a card or link of the opened thread in the viewer its header button uses, on the server the thread runs on.
+    // Its identity stays fixed: it is a context value that every turn reads, so a new one per render would redraw them all.
+    const openerState = useRef({ sandboxLinks, project, openWorkspace, scope, baseUrl });
+    openerState.current = { sandboxLinks, project, openWorkspace, scope, baseUrl };
+    const openChatArtifact = useCallback<ChatArtifactOpener>((ref, wsId) => {
+        const { sandboxLinks: links, project: proj, openWorkspace: openWs, scope: sc, baseUrl: base } = openerState.current;
+        const link = links.find(l => l.workspaceId === wsId);
+        const route = link && proj ? sandboxChatRoute(proj, link)
+            : wsId === openWs || wsId === scopeWorkspace(sc)
+                ? (base ? { baseUrl: base, selectionId: buildRemoteCloneKey(proj?.serverId ?? base, wsId) } : {})
+                : null;
+        if (!route) return false;
+        setOpenArtifact({ id: ref.artifactId, title: ref.title, ...(ref.kind ? { kind: ref.kind } : {}), source: { workspaceId: wsId, ...route } });
+        return true;
+    }, []);
     // The opened thread, Claude-app style: one header row, then the live
     // transcript and composer. The list stays mounted underneath (hidden), so
     // going back lands where the user left it.
@@ -701,10 +768,12 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                 {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
                 <UnifiedPanelHostProvider host={null}>
                     <CanvasTabGuestProvider guest={canvasGuest}>
+                    <ChatArtifactOpenerProvider value={openChatArtifact}>
                     {open.linkId && project
                         ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded headerActions={headerActions} onHeaderMetadataChange={setOpenMeta} onOpenProcess={openProcess} />
                         : <ChatDetail key={open.id} taskId={open.id} workspaceId={openWorkspace}
                             sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={openProcess} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover />}
+                    </ChatArtifactOpenerProvider>
                     </CanvasTabGuestProvider>
                 </UnifiedPanelHostProvider>
             </div>
@@ -735,10 +804,20 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         <>
         {threadView}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
-            <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a) })} />
-            {items.length === 0 && chatsLoad && !chatsLoad.loaded && chatsLoad.error
+            <ArtifactStrip artifacts={stripArtifacts}
+                sourceOf={a => threadFiles.find(t => t.file === a)?.source ?? (artifactWorkspace ? { workspaceId: artifactWorkspace } : undefined)}
+                onOpen={a => {
+                const stored = threadFiles.find(t => t.file === a);
+                setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a), ...(stored ? { source: stored.source } : {}) });
+            }} />
+            {items.length === 0 && newThread && <div className="flex flex-none justify-end p-2">{newThread}</div>}
+            {items.length === 0 && chatsLoad && !chatsLoad.loaded && serverOffline
+                ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads-offline">
+                    {project?.serverLabel ?? 'The server'} is offline. Its threads show here when it is back.
+                  </div>
+                : items.length === 0 && chatsLoad && !chatsLoad.loaded && chatsLoad.error
                 ? <div className="flex flex-col items-start gap-2 px-3 py-3" data-testid="projects-panel-threads-error">
-                    <div role="alert" className="text-[12.5px] text-[#dc2626]">{chatsLoad.error}</div>
+                    <div role="alert" className="text-[12.5px] text-[#dc2626]">{plainNetworkMessage(chatsLoad.error, project?.serverLabel)}</div>
                     <button type="button" onClick={chatsLoad.retry} data-testid="projects-panel-threads-retry"
                         className="rounded-md border border-[#e0e0e0] px-3 py-1 text-[12.5px] text-[#333] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
                         Retry
@@ -750,7 +829,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                 ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads">
                     {group ? 'No threads in this project yet.' : 'This chat has not started any threads.'}
                   </div>
-                : <ThreadList items={rows} taskId={taskId} actions={actions} moreResolved={chatsTruncated} />}
+                : <ThreadList items={rows} taskId={taskId} actions={actions} moreResolved={chatsTruncated} headerAction={newThread} />}
         </div>
         </>
     );
@@ -846,7 +925,7 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
                 repoGroup={project?.kind === 'group' ? {
                     id: workspaceId,
                     name: project.name,
-                    liveRepoCount: members?.filter(member => !member.stale).length ?? 0,
+                    liveRepoCount: members?.filter(member => !member.missing).length ?? 0,
                     members: members ?? undefined,
                     ...(project.baseUrl ? { baseUrl: project.baseUrl } : {}),
                     preferredGitMemberId: state.repoGroupGitMemberState?.[selectionId] ?? null,
@@ -904,11 +983,20 @@ function usePanelOpen(): [boolean, (open: boolean) => void] {
 
 // ── Main pane ────────────────────────────────────────────────────────────────
 
-export interface ProjectChoice { selectionId: string; name: string; remote?: boolean }
+export interface ProjectChoice { selectionId: string; name: string; remote?: boolean; serverLabel?: string }
 
 /** "No project" or a project, shown above a new chat's composer. */
-function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectChoice[] }) {
+export function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectChoice[] }) {
     const value = scopeSelection(scope);
+    const list = useProjectListStatus();
+    const listProblem = choices.length === 0 && list.state !== 'ready' ? list.state : null;
+    // As in the sidebar: local projects first, then one group per server. A closed select hides its group, so the picked project names its server.
+    const local = choices.filter(c => !c.serverLabel);
+    const servers = new Map<string, ProjectChoice[]>();
+    for (const c of choices) if (c.serverLabel) servers.set(c.serverLabel, [...(servers.get(c.serverLabel) ?? []), c]);
+    const option = (c: ProjectChoice) => (
+        <option key={c.selectionId} value={c.selectionId}>{c.selectionId === value && c.serverLabel ? `${c.name} · ${c.serverLabel}` : c.name}</option>
+    );
     return (
         <label className="inline-flex items-center gap-1.5 rounded-full border border-[#d4d4d4] bg-white px-2.5 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]">
             <span className="text-[#616161] dark:text-[#a0a0a0]">Project</span>
@@ -916,9 +1004,16 @@ function ProjectChip({ scope, choices }: { scope: ChatScope; choices: ProjectCho
                 onChange={e => { window.location.hash = newChatHash(e.target.value); }}
                 className="max-w-[220px] truncate border-0 bg-transparent font-semibold text-[#1e1e1e] outline-none dark:text-[#e0e0e0]">
                 <option value={GLOBAL_WORKSPACE_ID}>No project</option>
-                {scope.kind === 'project' && !choices.some(c => c.selectionId === value) && <option value={value}>{scope.project.name}</option>}
-                {choices.map(c => <option key={c.selectionId} value={c.selectionId}>{c.name}</option>)}
+                {scope.kind === 'project' && !choices.some(c => c.selectionId === value) && (
+                    <option value={value}>{scope.project.serverLabel ? `${scope.project.name} · ${scope.project.serverLabel}` : scope.project.name}</option>
+                )}
+                {local.map(option)}
+                {[...servers].map(([label, list]) => <optgroup key={label} label={label}>{list.map(option)}</optgroup>)}
+                {listProblem && <option disabled value="">{listProblem === 'loading' ? 'Loading projects…' : 'Projects did not load'}</option>}
             </select>
+            {listProblem === 'error' && list.retry && (
+                <button type="button" onClick={list.retry} data-testid="projects-chip-retry" className="text-[#5b4bdb] underline dark:text-[#8577f5]">Try again</button>
+            )}
         </label>
     );
 }
@@ -981,7 +1076,7 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     const recent = [...open, ...(showResolved ? resolved : [])].slice(0, isRepo ? REPO_HOME_ROWS : 6);
     // A local project that runs its chats in sandboxes (here or on a remote) gets the sandbox composer.
     const localGroup = project && project.kind === 'group' && !project.baseUrl ? project : null;
-    const { runOn, models } = useGroupMembers(localGroup);
+    const { runServerId, models } = useGroupMembers(localGroup);
     const remote = useRemoteProjectChats(localGroup ? localGroup.workspaceId : null);
     // The chat list: a project's few recent chats, or all of a repo's (searchable).
     const chatList = project && (recent.length > 0 || (isRepo && (query || resolved.length > 0))) ? (
@@ -1058,13 +1153,11 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
         </div>
     );
     return (
-        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
             <div className="flex min-h-0 flex-1 flex-col">
-                {localGroup && runOn
-                    ? <><div className="min-h-0 flex-1 overflow-y-auto">{hero}</div><RemoteComposer project={localGroup} serverId={runOn.serverId === LOCAL_SANDBOX_SERVER_ID ? undefined : runOn.serverId}
-                        serverLabel={runOn.serverId === LOCAL_SANDBOX_SERVER_ID
-                            ? 'this computer'
-                            : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} /></>
+                {localGroup && runServerId
+                    ? <><div className="min-h-0 flex-1 overflow-y-auto">{hero}</div><RemoteComposer project={localGroup} serverId={runServerId === LOCAL_SANDBOX_SERVER_ID ? undefined : runServerId}
+                        serverLabel={runServerLabel(runServerId, remote.chats)} /></>
                     : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)}
                         defaultAiSelection={models?.threads}
                         hero={() => hero} />}
@@ -1252,7 +1345,7 @@ export function OrchestratorPane({ project, menu, threads }: { project: ShellPro
         );
     }
     return (
-        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-orchestrator">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-orchestrator">
             <ProjectChatHeader project={project} menu={menu} extra={members !== null ? controls.extra : undefined} threads={threads} />
             {paused && <ProjectPausedBanner paused={paused} busy={controls.busy === 'resume'} onResume={() => controls.run('resume')} />}
             {controls.note && (
@@ -1288,8 +1381,19 @@ export interface ProjectViewProps {
     status?: ProjectStatus;
 }
 
+/**
+ * The chat the side panel follows while a sandbox thread fills the center: the shown chat of a
+ * sandbox on the project's own server (its tabs route there). A sandbox on another server keeps
+ * its links in the thread, since the panel can't reach that server's files.
+ */
+export function centerSandboxPanelChat(link: Pick<SandboxThread, 'chatId' | 'serverId' | 'state'> | null, processId: string | null): string | null {
+    if (!link || !isLocalSandboxChat(link) || link.state !== SandboxThreadState.STARTED) return null;
+    return processId || link.chatId || null;
+}
+
 export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: linkedTaskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu, status }: ProjectViewProps) {
     const [panelOpen, setPanelOpen] = usePanelOpen();
+    const listStatus = useProjectListStatus();
     const selection = scopeSelection(scope);
     const workspaceId = scopeWorkspace(scope);
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
@@ -1307,7 +1411,11 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     // its own resource tabs, so a new chat there has no panel.
     const hasThreads = scopeHasThreads(scope);
     const showPanel = hasThreads || taskId !== null;
-    const panelChatId = taskId ?? (remoteChatId ? null : orchestratorId);
+    // A sandbox thread in the center: the panel follows its shown chat, so its links open there.
+    const groupScope = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
+    const { chats: sandboxLinks, error: sandboxLinksError } = useRemoteProjectChats(groupScope ? groupScope.workspaceId : null, groupScope?.baseUrl);
+    const centerSandbox = remoteChatId ? sandboxLinks?.find(c => c.id === remoteChatId) ?? null : null;
+    const panelChatId = taskId ?? (remoteChatId ? centerSandboxPanelChat(centerSandbox, remoteChatProcessId) : orchestratorId);
     // Member repos' chats open against their own workspace.
     const chatWorkspace = taskWorkspaceId(chats, taskId, workspaceId);
     // The classic right panel hosts this chat: file links, diffs and canvases
@@ -1327,10 +1435,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const threadLookupRef = useRef<ThreadLookup | null>(null);
     const [threadsRequest, setThreadsRequest] = useState(0);
     // A thread opened where the project chat normally is: say so, and offer the way back.
-    const groupProject = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
+    const groupProject = groupScope;
     const showsThread = !!groupProject && (taskId ? taskId !== orchestratorId : remoteChatId !== null);
-    // Relay chips in the project chat name and open sandbox threads too, so the listing follows the whole project.
-    const { chats: sandboxLinks, error: sandboxLinksError } = useRemoteProjectChats(groupProject ? groupProject.workspaceId : null, groupProject?.baseUrl);
     const centerThreadTitle = useMemo(() => {
         if (!showsThread) return null;
         if (taskId) {
@@ -1342,9 +1448,19 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
         const child = remoteChatProcessId && remoteChatProcessId !== link.chatId ? link.sandboxChats.find(c => c.chatId === remoteChatProcessId) : undefined;
         return child ? sandboxChatTitle(child) : link.title;
     }, [showsThread, taskId, chats, sandboxLinks, remoteChatId, remoteChatProcessId]);
+    // Back from a thread in the center: the project chat returns there and the thread moves to the side panel.
+    const centerPanelThread = !showsThread ? null
+        : remoteChatId
+            ? (remoteChatProcessId && remoteChatProcessId !== centerSandbox?.chatId ? `sandbox:${remoteChatId}:${remoteChatProcessId}` : `sandbox:${remoteChatId}`)
+            : taskId;
     const backToProjectChat = useCallback(() => {
-        window.location.hash = withPanelThread(projectHash(selection), panelThreadFromHash(window.location.hash));
-    }, [selection]);
+        const threadId = centerPanelThread && isWideLayout() ? centerPanelThread : panelThreadFromHash(window.location.hash);
+        if (centerPanelThread && threadId === centerPanelThread) {
+            setPanelOpen(true);
+            setThreadsRequest(n => n + 1);
+        }
+        window.location.hash = withPanelThread(projectHash(selection), threadId);
+    }, [selection, centerPanelThread, setPanelOpen]);
     // A chat's thread in the side panel: the Threads tab's own lookup, or (tab not mounted) the listed chats and sandbox threads.
     const panelThreadFor = (chatId: string): string | null => threadLookupRef.current?.(chatId)
         ?? (findChatForTask(chats, chatId) ? chatId : null)
@@ -1386,7 +1502,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     // Relay row thread chips ("Sent to ‹thread›", "Result from ‹thread›"): named from the project's
     // threads when the message didn't carry a title, and opened in the panel like a Threads row.
     const relayThreadHost: RelayThreadHost | null = hasThreads ? {
-        titleFor: ({ chatId, href }) => {
+        titleFor: ({ chatId, threadId, href }) => {
+            if (threadId) return sandboxLinks?.find(link => link.id === threadId)?.title;
             const id = chatId ?? linkedChatProcessId(href);
             if (!id) return undefined;
             const found = findChatForTask(chats, id);
@@ -1398,7 +1515,18 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             }
             return undefined;
         },
-        open: ({ chatId, href }) => {
+        open: ({ chatId, threadId, href }) => {
+            // The project owns this link even while sandbox setup has no chat id.
+            if (threadId) {
+                if (isWideLayout()) {
+                    setPanelOpen(true);
+                    setThreadsRequest(n => n + 1);
+                    window.location.hash = withPanelThread(window.location.hash, `sandbox:${threadId}`);
+                } else {
+                    window.location.hash = remoteChatHash(selection, threadId);
+                }
+                return true;
+            }
             const id = chatId ?? linkedChatProcessId(href);
             return !!id && openChatInPanel(id, href);
         },
@@ -1440,6 +1568,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             <RelayThreadProvider value={relayThreadHost}>
             <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
                 <div className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined}>
+                    {scope.kind === 'project' && scope.project.baseUrl && <ProjectServerOfflineBanner project={scope.project} onRetry={listStatus.retry} />}
                     {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} />}
                     {remoteChatId && scope.kind === 'project'
                         ? <RemoteChatPane key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} />

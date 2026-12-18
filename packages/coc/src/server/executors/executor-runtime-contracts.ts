@@ -116,6 +116,8 @@ export interface InFlightTurn {
 }
 
 export interface ExecutorRuntimeCapabilities {
+    /** Restore the sandbox and rebind saved execution paths before tools or SDK sessions exist. */
+    readonly prepareChatWorkspace?: (workspaceId: string | undefined) => Promise<import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo | undefined>;
     readonly getBrowserControlRuntime?: () => BrowserControlRuntime | undefined;
     readonly getBrowserToolState?: () => BrowserToolStateStore | undefined;
     /** Server-owned installed-extension hosts, persistence, notifier and live flag. */
@@ -225,6 +227,7 @@ export interface ExecutorRuntimeCapabilities {
 export type ChatExecutorRuntime = Pick<
     ExecutorRuntimeCapabilities,
     | 'getWsServer'
+    | 'prepareChatWorkspace'
     | 'getKustoRuntime'
     | 'getCanvasExtensionRuntime'
     | 'getOwnerScriptRunner'

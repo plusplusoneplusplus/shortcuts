@@ -1,21 +1,16 @@
 /**
- * RemoteCloneEventBridge — extends the global `/ws` event subscription to every
- * ONLINE remote clone.
+ * RemoteCloneEventBridge — extends the page's live updates to every ONLINE
+ * remote clone's server (deduped by `baseUrl`):
  *
- * The dashboard moves a task RUNNING → COMPLETED in the sidebar from the global
- * `/ws` `process-added`/`process-updated`/`process-removed` lifecycle events
- * (dispatched in App.onMessage). `useWebSocket` only connects that socket to the
- * LOCAL server, so a remote clone's task never receives its lifecycle events and
- * the row stays stuck "running" even though the conversation pane (fed by the
- * per-process SSE, which IS routed per-clone via useChatSSE) shows it completed.
- *
- * This opens one additional global socket per online remote clone (deduped by
- * `baseUrl`) and feeds every message into the SAME `onMessage` handler, so remote
- * tasks update in real time exactly like local ones. Server-side loopback WS CORS
- * (AC-02) already permits the cross-origin upgrade to `127.0.0.1:{port}`.
+ * - its change signals (EventService.Watch `changes`): chats (finished-chat
+ *   notifications), queue and work items;
+ * - its `/ws` socket, which now carries only the browser-control and
+ *   dashboard-discovery relays and the remote's connection state. Server-side
+ *   loopback WS CORS (AC-02) permits the cross-origin upgrade to
+ *   `127.0.0.1:{port}`.
  */
 import { useEffect, useRef } from 'react';
-import type { ProcessWebSocketConnection } from '../../api/coc-client';
+import type { CocClient, ProcessWebSocketConnection } from '../../api/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
 import { useRepos } from '../../contexts/ReposContext';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
@@ -24,6 +19,8 @@ import { useApp } from '../../contexts/AppContext';
 import { createBrowserSocketRelay } from '../../shared/file-path/browser-control-relay';
 import { createDashboardDiscoverySocketRelay } from '../../shared/dashboard-discovery/socket-relay';
 import { getRemoteSocketState, setRemoteSocketState } from './remoteConnectionStatus';
+import { useQueue } from '../../contexts/QueueContext';
+import { subscribeQueueChanges } from '../../queue/queueChanges';
 
 /** Distinct baseUrls of currently-online remote clones (one socket per server). */
 function onlineRemoteBaseUrls(repos: Pick<RepoData, 'workspace'>[]): string[] {
@@ -37,23 +34,14 @@ function onlineRemoteBaseUrls(repos: Pick<RepoData, 'workspace'>[]): string[] {
     return Array.from(set).sort();
 }
 
-/**
- * Keep a live global event socket open to each online remote clone, routing every
- * message into the shared dashboard `onMessage` handler.
- */
-export function useRemoteCloneEvents(onMessage: (msg: any, baseUrl?: string) => void, browserRoutingRef: string | null = null): void {
+/** Keep a relay socket open to each online remote clone. */
+export function useRemoteCloneEvents(browserRoutingRef: string | null = null): void {
     const { repos, remoteGroupWorkspaces } = useRepos();
     const routingRef = useRef(browserRoutingRef);
     routingRef.current = browserRoutingRef;
     const discoveryRelaysRef = useRef(new Map<string, ReturnType<typeof createDashboardDiscoverySocketRelay>>());
     const relaysRef = useRef(new Map<string, ReturnType<typeof createBrowserSocketRelay>>());
     useEffect(() => { for (const relay of relaysRef.current.values()) void relay.update(browserRoutingRef); }, [browserRoutingRef]);
-
-    // Ref the handler so a new onMessage identity doesn't churn the sockets.
-    const onMessageRef = useRef(onMessage);
-    useEffect(() => {
-        onMessageRef.current = onMessage;
-    }, [onMessage]);
 
     // Stable key for the online-clone set — reconcile sockets only when it changes.
     const key = onlineRemoteBaseUrls([...repos, ...(remoteGroupWorkspaces ?? []).map(workspace => ({ workspace }))]).join('|');
@@ -83,7 +71,6 @@ export function useRemoteCloneEvents(onMessage: (msg: any, baseUrl?: string) => 
                             discoveryRelaysRef.current.get(baseUrl)?.onOpen();
                             relaysRef.current.get(baseUrl)?.onOpen();
                             setRemoteSocketState(baseUrl, 'open');
-                            window.dispatchEvent(new CustomEvent('coc-remote-ws-connect', { detail: { baseUrl } }));
                         },
                         onStatusChange: status => { if (status === 'closed') {
                             discoveryRelaysRef.current.get(baseUrl)?.onClose();
@@ -93,11 +80,7 @@ export function useRemoteCloneEvents(onMessage: (msg: any, baseUrl?: string) => 
                         } },
                         onMessage: (msg: any) => {
                             if (discoveryRelaysRef.current.get(baseUrl)?.onMessage(msg)) return;
-                            if (relaysRef.current.get(baseUrl)?.onMessage(msg)) return;
-                            onMessageRef.current(msg, baseUrl);
-                            window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-                                detail: { message: msg, baseUrl },
-                            }));
+                            relaysRef.current.get(baseUrl)?.onMessage(msg);
                         },
                     });
                 conns.set(baseUrl, conn);
@@ -108,6 +91,7 @@ export function useRemoteCloneEvents(onMessage: (msg: any, baseUrl?: string) => 
             }
         }
     }, [key]);
+
 
     // Close every remote socket on unmount.
     useEffect(() => {
@@ -126,9 +110,30 @@ export function useRemoteCloneEvents(onMessage: (msg: any, baseUrl?: string) => 
     }, []);
 }
 
-/** Null-rendering bridge that wires remote-clone events into `onMessage`. */
-export function RemoteCloneEventBridge({ onMessage }: { onMessage: (msg: any, baseUrl?: string) => void }): null {
+/**
+ * Follow each online remote's change signals: its chats through `followChats`
+ * (when given), and its queue into QueueContext.
+ */
+export function useRemoteQueueChanges(followChats?: (client: CocClient) => () => void): void {
+    const { repos, remoteGroupWorkspaces } = useRepos();
+    const key = onlineRemoteBaseUrls([...repos, ...(remoteGroupWorkspaces ?? []).map(workspace => ({ workspace }))]).join('|');
+    const { dispatch: queueDispatch } = useQueue();
+    useEffect(() => {
+        const stops = (key ? key.split('|') : []).flatMap(baseUrl => {
+            const client = getCocClientFor(baseUrl);
+            return [
+                ...(followChats ? [followChats(client)] : []),
+                subscribeQueueChanges(client, queueDispatch),
+            ];
+        });
+        return () => { for (const stop of stops) stop(); };
+    }, [key, queueDispatch, followChats]);
+}
+
+/** Null-rendering bridge that follows every online remote clone's server. */
+export function RemoteCloneEventBridge({ followChats }: { followChats?: (client: CocClient) => () => void }): null {
     const { state } = useApp();
-    useRemoteCloneEvents(onMessage, state.selectedRepoId);
+    useRemoteCloneEvents(state.selectedRepoId);
+    useRemoteQueueChanges(followChats);
     return null;
 }

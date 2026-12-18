@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCron, nextCronTime, describeCron, slugifyName } from '../../src/coc/cron-utils';
+import { parseCron, nextCronTime, slugifyName } from '../../src/coc/cron-utils';
 import type { CronFields } from '../../src/coc/cron-utils';
 
 // ============================================================================
@@ -210,6 +210,15 @@ describe('nextCronTime', () => {
         expect(next!.getDay()).toBeLessThanOrEqual(5);
     });
 
+    it('treats day-of-week 7 as Sunday', () => {
+        const after = new Date(2025, 5, 11, 8, 0, 0, 0); // Wed June 11 2025 local
+        const next = nextCronTime('0 12 * * 7', after);
+        expect(next).not.toBeNull();
+        expect(next!.getDay()).toBe(0);
+        expect(next!.getDate()).toBe(15);
+        expect(parseCron('0 12 * * 7').daysOfWeek.has(0)).toBe(true);
+    });
+
     it('skips non-matching months', () => {
         // After March, next match should be in June for month 6
         const after = new Date(2025, 2, 31, 23, 59, 0, 0); // March 31 2025 local
@@ -243,71 +252,6 @@ describe('nextCronTime', () => {
             expect(next.getDate()).toBe(1);
             expect(next.getDay()).toBe(1); // Monday
         }
-    });
-});
-
-// ============================================================================
-// describeCron
-// ============================================================================
-
-describe('describeCron', () => {
-    it('describes every minute', () => {
-        expect(describeCron('* * * * *')).toBe('Every minute');
-    });
-
-    it('describes every N minutes', () => {
-        expect(describeCron('*/5 * * * *')).toBe('Every 5 minutes');
-        expect(describeCron('*/15 * * * *')).toBe('Every 15 minutes');
-    });
-
-    it('describes every N hours', () => {
-        expect(describeCron('0 */3 * * *')).toBe('Every 3 hours');
-        expect(describeCron('0 */6 * * *')).toBe('Every 6 hours');
-    });
-
-    it('describes daily at specific time', () => {
-        expect(describeCron('0 9 * * *')).toBe('Every day at 09:00');
-        expect(describeCron('30 14 * * *')).toBe('Every day at 14:30');
-    });
-
-    it('describes daily at midnight', () => {
-        expect(describeCron('0 0 * * *')).toBe('Every day at 00:00');
-    });
-
-    it('describes specific weekday at time', () => {
-        const result = describeCron('0 9 * * 1');
-        expect(result).toBe('Mon at 09:00');
-    });
-
-    it('describes multiple weekdays at time', () => {
-        const result = describeCron('0 9 * * 1,3,5');
-        expect(result).toBe('Mon, Wed, Fri at 09:00');
-    });
-
-    it('describes multiple times per day', () => {
-        const result = describeCron('0 9,17 * * *');
-        expect(result).toBe('Every day at 09:00, 17:00');
-    });
-
-    it('describes multiple times on specific weekdays', () => {
-        const result = describeCron('0 9,17 * * 1,5');
-        expect(result).toBe('Mon, Fri at 09:00, 17:00');
-    });
-
-    it('returns raw expression for complex patterns', () => {
-        // Range in day-of-month field — not a pattern describeCron handles
-        const result = describeCron('0 12 1-15 * *');
-        expect(result).toBe('0 12 1-15 * *');
-    });
-
-    it('returns raw expression for wrong field count', () => {
-        expect(describeCron('* *')).toBe('* *');
-    });
-
-    it('handles invalid expression gracefully', () => {
-        // Should not throw
-        const result = describeCron('invalid');
-        expect(typeof result).toBe('string');
     });
 });
 

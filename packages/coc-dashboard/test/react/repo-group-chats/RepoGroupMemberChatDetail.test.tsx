@@ -113,7 +113,7 @@ describe('member conversation owner boundary', () => {
         expect(owner.get).toHaveBeenCalledWith('queue_chat');
         await act(async () => { fireEvent.click(screen.getByText('Send')); });
         await act(async () => { fireEvent.click(screen.getByText('Pin')); });
-        expect(owner.send).toHaveBeenCalledWith('queue_chat', expect.objectContaining({ content: 'Owner follow-up' }), { workspace: 'ws-member' });
+        expect(owner.send).toHaveBeenCalledWith('queue_chat', expect.objectContaining({ content: 'Owner follow-up' }), { workspace: 'ws-member', idempotencyKey: expect.any(String) });
         expect(setChatPinned).toHaveBeenCalledWith('queue_chat', true, expect.objectContaining({ apiBase: 'https://owner.test/api' }));
         expect(Stream.instances[0].url).toBe('https://owner.test/api/processes/queue_chat/stream?workspace=ws-member&warm=1');
         expect(wrong.get).not.toHaveBeenCalled();

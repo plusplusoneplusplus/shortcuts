@@ -82,6 +82,8 @@ service ProjectService {
   // Stop the project chat's turn and close its warm provider process: its
   // next turn starts a new process on the same session.
   rpc RestartProjectChat(RestartProjectChatRequest) returns (RestartProjectChatResponse);
+  // ResetProjectChat clears the idle orchestrator conversation without deleting its threads.
+  rpc ResetProjectChat(ResetProjectChatRequest) returns (ResetProjectChatResponse);
   // GetProjectUsage sums a project's token usage (whole-chat totals of the
   // chats active in the period), its PRs and its files. Threads on other
   // servers are asked with chat_ids on their own server.
@@ -226,6 +228,9 @@ message Repo {
   // were last read (as GetChatList), and Ralph sessions waiting for input.
   int32 unread_count = 21;
   int32 ralph_awaiting_input = 22;
+  // Only when ListReposRequest.tasks is set: the repo's plans (task
+  // documents and document groups), archive folders left out.
+  int32 task_count = 23;
 }
 
 message RepoWsl {
@@ -343,6 +348,8 @@ message ListReposRequest {
   // Fill Repo.unread_count and Repo.ralph_awaiting_input. ids may name
   // projects too (their own workspaces); at most 500 ids.
   bool badges = 9;
+  // Fill Repo.task_count (one call instead of a ListFiles tree per repo).
+  bool tasks = 10;
 }
 
 message ListReposResponse {
@@ -584,7 +591,13 @@ message GitHubRepoQuery {
 message AdoRepoQuery {
   string org = 1;
   string project = 2;
+  // Substring of the repo name; exact and prefix matches come first.
   string query = 3;
+  // Most repos to return; 0 returns every match. A project can hold
+  // thousands of repos, so pickers should page.
+  int32 page_size = 4;
+  // next_page_token from the previous page; empty for the first page.
+  string page_token = 5;
 }
 
 message AdoOrgsQuery {}
@@ -606,6 +619,10 @@ message RemoteEntry {
 
 message ListRemoteReposResponse {
   repeated RemoteEntry entries = 1;
+  // Set when more entries match (Azure DevOps repos with a page_size).
+  string next_page_token = 2;
+  // Every entry that matches the query, across pages; 0 when not counted.
+  int32 total_count = 3;
 }
 
 // A user-made folder in a repo's or project's chat list.
@@ -772,6 +789,12 @@ message RestartProjectChatRequest {
 }
 
 message RestartProjectChatResponse {}
+
+message ResetProjectChatRequest {
+  string project_id = 1;
+}
+
+message ResetProjectChatResponse {}
 
 message GetProjectUsageRequest {
   // The project; empty with chat_ids to count only those chats on this

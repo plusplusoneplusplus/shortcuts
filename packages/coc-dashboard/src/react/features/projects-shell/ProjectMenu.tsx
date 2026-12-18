@@ -1,6 +1,6 @@
 /**
  * ProjectMenu — the "⋯" menu on a project row in the Projects look, like the
- * Claude app's project menu: Pin/Unpin, Rename, Icon and color, Settings,
+ * Claude app's project menu: Open in new window, Pin/Unpin, Rename, Icon and color, Settings,
  * Archive and Delete. While it is open, each item's letter runs it.
  *
  * Also the dialogs it opens: Icon and color, and the Delete confirmation
@@ -15,7 +15,7 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { ProjectIcon, PROJECT_COLORS, PROJECT_COLOR_KEYS, PROJECT_ICONS, PROJECT_ICON_KEYS } from './projectAppearance';
 import type { ShellProject } from './projectsModel';
 
-export type ProjectMenuAction = 'pin' | 'rename' | 'appearance' | 'settings' | 'archive' | 'unarchive' | 'delete';
+export type ProjectMenuAction = 'open-window' | 'pin' | 'rename' | 'appearance' | 'settings' | 'archive' | 'unarchive' | 'delete';
 
 interface MenuItem { action: ProjectMenuAction; label: string; key: string; danger?: boolean; separatorBefore?: boolean }
 
@@ -28,7 +28,8 @@ export function projectMenuItems(project: Pick<ShellProject, 'archived'>, pinned
         ];
     }
     return [
-        { action: 'pin', label: pinned ? 'Unpin' : 'Pin', key: 'p' },
+        { action: 'open-window', label: 'Open in new window', key: 'o' },
+        { action: 'pin', label: pinned ? 'Unpin' : 'Pin', key: 'p', separatorBefore: true },
         { action: 'rename', label: 'Rename', key: 'r' },
         { action: 'appearance', label: 'Icon and color', key: 'i' },
         { action: 'settings', label: 'Settings', key: 's', separatorBefore: true },

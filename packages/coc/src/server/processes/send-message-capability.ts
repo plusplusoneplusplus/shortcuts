@@ -19,9 +19,14 @@ import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import type { SendMessageFn } from '../llm-tools/send-to-conversation-tool';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
+import { prepareWorkspaceForSend } from './prepare-send-workspace';
 import { emitDeliveryEvents, ProcessMessageDeliveryService, type FollowUpMessageInput } from './process-message-delivery-service';
 
-export function createSendMessageCapability(store: ProcessStore, bridge: QueueExecutorBridge): SendMessageFn {
+export function createSendMessageCapability(
+    store: ProcessStore,
+    bridge: QueueExecutorBridge,
+    prepareChatWorkspace?: (workspaceId: string | undefined) => Promise<unknown>,
+): SendMessageFn {
     return async (input) => {
         const { processId, content, mode, model, effort, deliveryMode, relayFrom, attachments, relayRequestId } = input;
         let proc = await store.getProcess(processId);
@@ -31,11 +36,16 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
         if (!proc) {
             throw new Error(`Process '${processId}' not found.`);
         }
+        // A closed sandbox is restored first, or the send is refused before anything is queued.
+        await prepareWorkspaceForSend(prepareChatWorkspace, proc.metadata?.workspaceId as string | undefined);
         // Cross-chat messages steer unless the caller explicitly queues.
         const resolvedDeliveryMode: 'immediate' | 'enqueue' = deliveryMode === 'enqueue' ? 'enqueue' : 'immediate';
         const previousMode = normalizeChatModeOrDefault(proc.metadata?.mode);
         // An omitted mode keeps the conversation's current mode.
         const followUpMode = await resolveFollowUpMode(store, proc.id, mode);
+        if (mode !== undefined && followUpMode !== mode) {
+            throw new Error(`Cannot change this conversation to mode '${mode}'.`);
+        }
         // Forwarded images become this turn's uploads, exactly as the composer's would.
         const uploads = attachments?.length
             ? processMessageAttachments({ attachments }, fs.mkdtempSync(path.join(os.tmpdir(), 'coc-attach-')))
@@ -59,6 +69,7 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
             // Always populated — FollowUpExecutor treats a missing mode as an
             // enqueue-site bug.
             mode: followUpMode,
+            ...(mode !== undefined ? { modeBoundary: true } : {}),
             ...(model ? { model } : {}),
             ...(effort ? { effort } : {}),
             ...(relayFrom ? { relayFrom } : {}),

@@ -72,6 +72,8 @@ import type { QueueRuntimeConfig } from '../queue/queue-runtime-config';
 import { resolveAutoFolderContext, suppressesAutoFolder, suppressesPlanSaveGuidance } from './auto-folder-utils';
 import { buildChatTurnContext } from './chat-turn-context-builder';
 import { isMessagingJobOrigin } from '../messaging/job-notices';
+import { sandboxExecutionPaths, executionSandbox } from '../sandboxes/sandbox-execution-path';
+import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
@@ -90,6 +92,7 @@ import { createToolCallLedger } from './tool-call-ledger';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
+import { resolveReplyText } from './reply-text';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 /** Log prefix for every line this executor writes. */
 const CHAT_EXECUTOR_LOG_LABEL = '[ChatModeExecutor]';
@@ -234,7 +237,7 @@ export interface ChatModeAIOptions {
 
 export abstract class ChatBaseExecutor extends BaseExecutor {
     protected readonly approvePermissions: boolean;
-    protected readonly defaultWorkingDirectory?: string;
+    protected defaultWorkingDirectory?: string;
     protected readonly aiService: ISDKService;
     /**
      * Configuration port for the queue-owned settings below. Held by identity,
@@ -315,6 +318,10 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         this.runtime = options.runtime ?? EMPTY_EXECUTOR_RUNTIME;
         this.provider = options.provider ?? 'copilot';
         this.getTurnPerformanceRecorder = this.runtime.getTurnPerformanceStore;
+    }
+
+    rebindWorkingDirectory(workingDirectory: string): void {
+        this.defaultWorkingDirectory = workingDirectory;
     }
 
     /**
@@ -951,6 +958,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         toolGuidance: string;
         /** Whether `ask_user` survived the turn's tool filtering — see `askUserSurvivedFiltering`. */
         askUserAvailable: boolean;
+        /** Whether the CoC decision-card tools are in the turn's final tool bundle. */
+        decisionToolsAvailable: boolean;
     }): Promise<SystemMessageConfig | undefined> {
         const payload = input.task.payload as unknown as ChatPayload;
         return buildChatTurnSystemMessage({
@@ -959,6 +968,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             globalSystemPrompt: this.resolveGlobalSystemPrompt(),
             toolGuidance: input.toolGuidance,
             askUserAvailable: input.askUserAvailable,
+            decisionToolsAvailable: input.decisionToolsAvailable,
             notePath: payload.context?.noteChat?.notePath,
         });
     }
@@ -1061,6 +1071,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             workingDirectory,
             toolGuidance: ctx.toolGuidance,
             askUserAvailable: this.askUserSurvivedFiltering(ctx.tools),
+            decisionToolsAvailable: ctx.tools.some(tool => tool.name === 'request_decision')
+                && ctx.tools.some(tool => tool.name === 'close_decision'),
         });
 
         // When this is a Ralph grilling session, prepend the grilling directive
@@ -1081,7 +1093,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         // the plan-file exception those rules already carve out. Grilling turns
         // and artifact-bound chats resolve to `undefined` so the model never
         // holds two competing save targets.
-        const modeDirective = buildChatModeDirective({
+        // Orchestrators have their own read-only delegation policy, not Ask-mode prose.
+        const modeDirective = ctx.orchestrator ? undefined : buildChatModeDirective({
             mode,
             modeInstructions: await loadChatModeInstructions(workingDirectory, mode),
             planSaveContext: suppressesPlanSaveGuidance({ payload: task.payload })
@@ -1140,13 +1153,19 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     ) {
         const inventoryStore = this.runtime.getToolInventoryStore?.();
         if (!inventoryStore) return undefined;
-        const process = await this.store.getProcess(processId, expectedWorkspaceId);
+        // Header only when the caller knows the turn index or the store can
+        // count turns: this runs on every turn and a long chat is megabytes.
+        const slim = assistantTurnIndex !== undefined || typeof this.store.getNextTurnIndex === 'function';
+        const process = slim
+            ? await getProcessInfo(this.store, processId, expectedWorkspaceId)
+            : await this.store.getProcess(processId, expectedWorkspaceId);
         const workspaceId = process?.metadata?.workspaceId;
         if (!process || typeof workspaceId !== 'string' || !workspaceId) {
             throw new Error('Conversation tool inventory owner not found');
         }
-        const turnIndex = assistantTurnIndex ?? ((process.conversationTurns ?? [])
-            .reduce((max, turn) => Math.max(max, turn.turnIndex), -1) + 1);
+        const turnIndex = assistantTurnIndex
+            ?? (slim ? await this.store.getNextTurnIndex!(processId)
+                : (process.conversationTurns ?? []).reduce((max, turn) => Math.max(max, turn.turnIndex), -1) + 1);
         const turn = inventoryStore.beginTurn(workspaceId, processId, provider, turnIndex);
         const notify = (state: 'pending' | 'captured') => {
             this.runtime.getWsServer?.()?.broadcastProcessEvent({
@@ -1184,12 +1203,17 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * 9. Return { response, sessionId, toolCalls }
      * 10. In finally: retain images, cleanup other attachments/session, persist output
      */
-    async execute(task: QueuedTask, prompt: string): Promise<ChatModeExecutionResult> {
+    async execute(task: QueuedTask, prompt: string, preparedSandbox?: SandboxInfo): Promise<ChatModeExecutionResult> {
         const processId = toQueueProcessId(task.id);
         const provider = (task.payload as unknown as ChatPayload).provider ?? this.provider;
         const turnAbort = this.registerTurnAbortController(processId, provider);
         let inventoryCapture: Awaited<ReturnType<ChatBaseExecutor['beginToolInventoryCapture']>>;
         try {
+            const payload = task.payload as unknown as ChatPayload;
+            const sandbox = await executionSandbox(payload.workspaceId ?? task.repoId, this.runtime.prepareChatWorkspace, preparedSandbox);
+            if (sandbox) {
+                Object.assign(payload, sandboxExecutionPaths(sandbox, payload));
+            }
             inventoryCapture = await this.beginToolInventoryCapture(
                 processId, provider, turnAbort.signal,
                 (task.payload as unknown as ChatPayload).workspaceId,
@@ -1495,7 +1519,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             });
 
             return {
-                response: result.response || '(Task completed via tool execution — no text response produced)',
+                response: resolveReplyText(result.response, result.toolCalls) || '(Task completed via tool execution — no text response produced)',
                 sessionId: result.sessionId,
                 toolCalls: result.toolCalls,
                 timeline: finalTimeline,

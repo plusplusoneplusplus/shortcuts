@@ -20,6 +20,7 @@ import { RelayRow } from '../../src/react/features/chat/conversation/RelayRow';
 import { RelayThreadProvider, type RelayThreadHost } from '../../src/react/features/chat/conversation/relayThreadContext';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
 import { filterWhisperChunks } from '../../src/react/features/chat/conversation/tool-calls/toolGroupUtils';
+import { turnFromProto, turnToProto } from '@plusplusoneplusplus/coc-api';
 
 afterEach(cleanup);
 
@@ -359,11 +360,60 @@ describe('a thread waiting on the user', () => {
 });
 
 describe('thread chips', () => {
+    it('keeps the sandbox link id from a creation result, separately from any chat id', () => {
+        expect(relayItemFromToolCall({
+            toolName: 'send_message', args: { title: 'New task', content: 'Go' },
+            result: JSON.stringify({ threadId: 'rc1', state: 'preparing' }),
+        })?.target).toEqual({ orchestrator: false, title: 'New task', threadId: 'rc1' });
+    });
+
+    it.each(['Enter', ' '])('opens a newly created sandbox by link id with %s, without folding the row', key => {
+        const open = vi.fn(() => true);
+        render(<RelayThreadProvider value={{ titleFor: () => undefined, open }}>
+            <RelayRow items={[relayItemFromToolCall({
+                toolName: 'send_message', args: { title: 'New task', content: 'Go' },
+                result: { threadId: 'rc1', state: 'preparing' },
+            })!]} />
+        </RelayThreadProvider>);
+        const chip = screen.getByRole('link');
+        expect(chip.tabIndex).toBe(0);
+        fireEvent.keyDown(chip, { key });
+        expect(open).toHaveBeenCalledWith({ orchestrator: false, title: 'New task', threadId: 'rc1' });
+        expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('false');
+    });
+
     it('keeps the addressed thread id when a send failed, so the chip can still be named', () => {
         const item = relayItemFromToolCall({ id: 'f', toolName: 'send_message', status: 'completed',
             args: { thread: 'queue_remote', workspaceId: 'remote:box/ws', content: 'Limit two threads.' },
             result: JSON.stringify({ error: 'Remote follow-up failed. HTTP 404' }) });
         expect(item?.target).toEqual({ orchestrator: false, chatId: 'queue_remote' });
+    });
+
+    describe('received relay images', () => {
+        const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+
+        it.each(['local', 'remote'])('shows persisted %s-owner images and opens the existing lightbox', owner => {
+            const turn = turnFromProto(turnToProto({
+                role: 'user', content: 'Fix this screenshot', turnIndex: 0,
+                timestamp: new Date().toISOString(), timeline: [], images: [image],
+                turnSource: { source: 'chat', chatId: 'queue_orch', workspaceId: `group-${owner}`, role: 'orchestrator' },
+            }));
+            render(<ConversationTurnBubble turn={turn} sourceSelectionId={owner === 'local' ? 'sandbox-sb' : 'remote:box:sandbox-sb'}
+                sourceBaseUrl={owner === 'local' ? undefined : 'http://remote.test'} wsId="sandbox-sb" />);
+            expect(screen.getByText('From')).toBeTruthy();
+            expect(screen.getByRole('img', { name: 'Attached image 1' }).getAttribute('src')).toBe(image);
+            fireEvent.click(screen.getByTestId('image-gallery-item'));
+            expect(screen.getByTestId('image-lightbox')).toBeTruthy();
+        });
+
+        it('keeps an image-only forwarded message visible and leaves text-only messages without a gallery', () => {
+            const turn = { role: 'user' as const, content: '', timestamp: '', turnIndex: 0, timeline: [],
+                turnSource: { source: 'chat' as const, role: 'orchestrator' as const }, images: [image] };
+            const { rerender } = render(<ConversationTurnBubble turn={turn} />);
+            expect(screen.getByTestId('image-gallery')).toBeTruthy();
+            rerender(<ConversationTurnBubble turn={{ ...turn, content: 'Just text', images: [] }} />);
+            expect(screen.queryByTestId('image-gallery')).toBeNull();
+        });
     });
 
     it('names an untitled thread from the project view, and opens it there without toggling the row', () => {

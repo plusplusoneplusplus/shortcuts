@@ -224,6 +224,12 @@ export declare class NativeProcessStoreHandle {
   getSdkSessionIds(workspaceId: string): Array<string>
   getPendingAskUserCounts(processIds: Array<string>): Array<NativePendingAskUserCount>
   getProcessHistory(id: string, workspaceId: string | undefined | null, limit: number, beforeTurnIndex?: number | undefined | null, light?: boolean | undefined | null): NativeProcessHistoryPage | null
+  /** * `getProcessHistory` on a libuv worker, so a long chat's page read never
+   * holds the Node thread (GetChat, ListMessages).
+   */
+  getProcessHistoryAsync(id: string, workspaceId: string | undefined | null, limit: number, beforeTurnIndex?: number | undefined | null, light?: boolean | undefined | null): Promise<NativeProcessHistoryPage | null>
+  /** `getProcess` (header and every turn) on a libuv worker.  */
+  getProcessAsync(id: string): Promise<NativeProcessRecord | null>
   countProcesses(filter?: NativeProcessReadFilter | undefined | null): number
   getProcessIds(filter?: NativeProcessReadFilter | undefined | null): Array<string>
   clearProcesses(filter?: NativeProcessReadFilter | undefined | null): number
@@ -549,6 +555,13 @@ export declare class NativeTaskQueueStateHandle {
 export declare class NativeWatchService {
   constructor(onBatch: (arg: WatchBatch) => void)
   subscribe(options: NativeWatchSubscriptionOptions): number
+  /**
+   * `subscribe` on a libuv worker: adding a recursive watch walks the whole
+   * tree, which held the Node thread for ~0.3 s on a large repo. Changes
+   * seen before the promise resolves may not be delivered, so a caller
+   * reads the tree after it resolves.
+   */
+  subscribeAsync(options: NativeWatchSubscriptionOptions): Promise<number>
   unsubscribe(id: number): void
   unwatchWorkspace(workspaceId: string): void
   dispose(): void
@@ -1747,6 +1760,7 @@ export interface NativeConversationSearchFilter {
   until?: string
   limit?: number
   offset?: number
+  includeArchived?: boolean
 }
 
 export interface NativeConversationSearchHit {
@@ -1851,6 +1865,7 @@ export interface NativeProcessReadFilter {
   limit?: number
   offset?: number
   excludeConversation?: boolean
+  archived?: boolean
 }
 
 export interface NativeProcessRecord {
@@ -1933,6 +1948,7 @@ export interface NativeRecentProcessFilter {
   excludeProcessId?: string
   limit?: number
   offset?: number
+  includeArchived?: boolean
 }
 
 export interface NativeRelayFailure {

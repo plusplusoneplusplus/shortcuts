@@ -173,6 +173,21 @@ describe('Split-panel layout', () => {
         });
     });
 
+    it('keeps a row selected when clicked as soon as the list appears', async () => {
+        const ready = renderWithSchedules([MOCK_SCHEDULE, MOCK_SCHEDULE_2]);
+        await waitFor(() => {
+            // Click at the DOM mutation, before passive default-selection effects can run.
+            fireEvent.click(screen.getByText(MOCK_SCHEDULE_2.name));
+        });
+        await ready;
+        await waitFor(() => {
+            expect(screen.getByText(MOCK_SCHEDULE_2.target)).toBeTruthy();
+        });
+        expect(screen.getByRole('option', { name: /Second Schedule/ })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('option', { name: /Test Schedule/ })).toHaveAttribute('aria-selected', 'false');
+        expect(location.hash).toBe('#repos/ws-1/schedules/sched-2');
+    });
+
     it('clicking "+ New" shows schedule form in the right panel while left list remains visible', async () => {
         await renderWithSchedules();
 
@@ -265,8 +280,10 @@ describe('describeCron', () => {
         expect(describeCron('0 */1 * * *')).toBe('Every 1 hour');
     });
 
-    it('returns "Every hour" for 0 * * * *', () => {
+    it('returns "Every hour" for 0 * * * *, and the minute otherwise', () => {
         expect(describeCron('0 * * * *')).toBe('Every hour');
+        expect(describeCron('59 * * * *')).toBe('Every hour at :59');
+        expect(describeCron('5 * * * *')).toBe('Every hour at :05');
     });
 
     it('returns "Every day at HH:MM" for fixed time patterns', () => {
@@ -277,10 +294,14 @@ describe('describeCron', () => {
 
     it('returns "Weekdays at HH:MM" for 1-5 dow', () => {
         expect(describeCron('0 9 * * 1-5')).toBe('Weekdays at 09:00');
+        expect(describeCron('59 23 * * 1-5')).toBe('Weekdays at 23:59');
+        expect(describeCron('0 10 * * 0,6')).toBe('Weekends at 10:00');
+        expect(describeCron('0 10 * * 6,7')).toBe('Weekends at 10:00');
     });
 
     it('returns weekday name for single dow', () => {
         expect(describeCron('0 0 * * 0')).toBe('Every Sunday at 00:00');
+        expect(describeCron('0 9 * * 7')).toBe('Every Sunday at 09:00');
         expect(describeCron('0 8 * * 1')).toBe('Every Monday at 08:00');
         expect(describeCron('0 17 * * 5')).toBe('Every Friday at 17:00');
     });

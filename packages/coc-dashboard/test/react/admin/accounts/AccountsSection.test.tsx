@@ -1,7 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountsSection } from '../../../../src/react/admin/accounts/AccountsSection';
-import { rpcFetch } from '../../../helpers/rpc-fetch';
+import { rpcError, rpcFetch } from '../../../helpers/rpc-fetch';
 
 /** SettingService's account calls, answered by the handlers a test routes (keyed `Method` or `CreateAccount:<source>`). */
 const mocks = vi.hoisted(() => ({
@@ -9,7 +11,7 @@ const mocks = vi.hoisted(() => ({
     requests: [] as Array<{ method: string; body: any }>,
 }));
 const fetch = rpcFetch(Object.fromEntries(
-    ['ListAccounts', 'CreateAccount', 'GetAccountSignIn', 'DeleteAccountSignIn', 'UpdateAccount', 'DeleteAccount', 'UpdateSettings'].map(method => [
+    ['ListAccounts', 'CreateAccount', 'CheckAccountAccess', 'GetAccountSignIn', 'DeleteAccountSignIn', 'UpdateAccount', 'DeleteAccount', 'UpdateSettings'].map(method => [
         `SettingService/${method}`,
         (body: any) => {
             const key = method === 'CreateAccount' ? `CreateAccount:${Object.keys(body)[0]}` : method === 'ListAccounts' && body.azureCli ? 'ListAccounts:azureCli' : method;
@@ -91,6 +93,79 @@ describe('AccountsSection', () => {
         expect(requested('CreateAccount:githubToken')).toEqual([{ githubToken: { token: 'ghp_x' } }]);
     });
 
+    it('shows what an added token can do, with warnings and per-repo push state', async () => {
+        route({
+            ListAccounts: () => state({ accounts: [] }),
+            'CreateAccount:githubToken': () => ({
+                account: me,
+                access: {
+                    tokenKind: 'fine-grained', perRepository: true, warnings: ['This token cannot push to acme/app.'],
+                    repos: [{ repo: 'acme/app', push: 'TOKEN_PUSH_STATE_READ_ONLY' }, { repo: 'acme/lib', push: 'TOKEN_PUSH_STATE_CAN_PUSH' }],
+                },
+            }),
+        });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        fireEvent.click(await screen.findByTestId('github-add-token'));
+        fireEvent.change(screen.getByTestId('github-account-token-input'), { target: { value: 'github_pat_x' } });
+        await act(async () => { fireEvent.click(screen.getByTestId('github-account-token-save')); });
+        const panel = await screen.findByTestId('github-token-access');
+        expect(screen.getByTestId('github-token-access-kind').textContent).toContain('per repository');
+        expect(screen.getByTestId('github-token-access-repos').textContent).toContain('acme/app: read-only');
+        expect(screen.getByTestId('github-token-access-repos').textContent).toContain('acme/lib: can push');
+        expect(panel.textContent).toContain('This token cannot push to acme/app.');
+        expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('checks a connected account on click only and shows what its token can do', async () => {
+        let answer: (value: unknown) => void = () => undefined;
+        route({
+            ListAccounts: () => state(),
+            CheckAccountAccess: () => new Promise(resolve => { answer = resolve; }),
+        });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        await screen.findByTestId('account-row-me');
+        expect(requested('CheckAccountAccess')).toEqual([]);
+        const button = within(screen.getByTestId('account-row-me')).getByTestId('account-check-access');
+        fireEvent.click(button);
+        await waitFor(() => expect(button.textContent).toBe('Checking…'));
+        expect(requested('CheckAccountAccess')).toEqual([{ id: me.id }]);
+        await act(async () => { answer({ access: { tokenKind: 'classic', scopes: ['public_repo'], warnings: ['This classic token has no `repo` scope.'] } }); });
+        expect((await screen.findByTestId('github-token-access')).textContent).toContain('(me)');
+        expect(screen.getByTestId('github-token-access-warning').textContent).toContain('no `repo` scope');
+        expect(button.textContent).toBe('Check access');
+    });
+
+    it('shows the usual error line when the check fails', async () => {
+        route({
+            ListAccounts: () => state(),
+            CheckAccountAccess: () => { throw rpcError('failed_precondition', 'GitHub no longer accepts this token. Add a new one.'); },
+        });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        await screen.findByTestId('account-row-me');
+        await act(async () => { fireEvent.click(within(screen.getByTestId('account-row-me')).getByTestId('account-check-access')); });
+        await waitFor(() => expect(onError).toHaveBeenCalledWith('GitHub no longer accepts this token. Add a new one.'));
+        expect(screen.queryByTestId('github-token-access')).toBeNull();
+    });
+
+    it('offers the old token as a click-import and shows its scopes', async () => {
+        let imported = false;
+        route({
+            ListAccounts: () => state({ accounts: imported ? [me] : [], legacyGithubToken: !imported }),
+            'CreateAccount:githubLegacyImport': () => {
+                imported = true;
+                return { account: me, access: { tokenKind: 'classic', scopes: ['public_repo'], warnings: ['This classic token has no `repo` scope.'] } };
+            },
+        });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        expect(requested('CreateAccount:githubLegacyImport')).toEqual([]);
+        const importButton = await screen.findByTestId('github-import-legacy');
+        await act(async () => { fireEvent.click(importButton); });
+        await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('Imported the old GitHub token as me'));
+        expect(screen.getByTestId('github-token-access-kind').textContent).toContain('public_repo');
+        expect(screen.getByTestId('github-token-access-warning').textContent).toContain('no `repo` scope');
+        await waitFor(() => expect(screen.queryByTestId('github-legacy-token')).toBeNull());
+    });
+
     it('renders empty cards when the server returns a partial state', async () => {
         route({ ListAccounts: () => ({}) });
         render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
@@ -135,6 +210,19 @@ describe('AccountsSection', () => {
         await act(async () => { fireEvent.click(screen.getByTestId('azure-cli-account-add')); });
         await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('Connected a@contoso.test'));
         expect(requested('CreateAccount:azureCli')).toEqual([{ azureCli: { upn: 'a@contoso.test', tenant: 't' } }]);
+    });
+
+    it('pads the button rows and hints like the rows of the card, on every width', async () => {
+        route({ ListAccounts: () => state({ accounts: [], githubSignIn: false }) });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        await screen.findByTestId('github-sign-in-unavailable');
+        for (const element of [
+            screen.getByTestId('accounts-github-empty'), screen.getByTestId('accounts-ado-empty'),
+            screen.getByTestId('github-sign-in').parentElement!, screen.getByTestId('azure-cli-list').parentElement!,
+        ]) {expect(element.classList).toContain('ar-card-pad');}
+        const css = readFileSync(resolve(__dirname, '../../../../src/react/admin/admin-redesign.css'), 'utf-8');
+        expect(css).toMatch(/\.ar-card-pad \{\s*padding-left: 20px;\s*padding-right: 20px;/);
+        expect(css).not.toMatch(/@media[^{]*\{[^@]*\.ar-card-pad/);
     });
 
     it('edits and saves owner rules, blocking invalid patterns', async () => {

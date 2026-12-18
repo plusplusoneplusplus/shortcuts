@@ -14,13 +14,14 @@
  * in a later slice); the sidebar stays on the Scheduled slide.
  */
 
+import { subscribeWorkspaceChanges } from '../../repos/workspaceChanges';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCocClient } from '../../repos/cloneRouting';
 import { useApp } from '../../contexts/AppContext';
 import { useSchedulesInScheduledSlideEnabled } from '../../hooks/feature-flags/useSchedulesInScheduledSlideEnabled';
 import { Button } from '../../ui';
 import { formatRelativeTime } from '../../utils/format';
-import { describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
+import { describeScheduleNextRun, describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
 import type { Schedule } from './scheduleTypes';
 import { schedulesApi } from '../../api/automations';
 
@@ -141,7 +142,7 @@ function ScheduledSlideRow({
             <span
                 className="text-[10px] text-[#656d76] dark:text-[#848484] truncate"
                 style={{ gridArea: 'meta' }}
-                title={describeScheduleTriggers(schedule)}
+                title={[describeScheduleTriggers(schedule), describeScheduleNextRun(schedule)].filter(Boolean).join('\n')}
             >
                 {describeScheduleTriggers(schedule)}
             </span>
@@ -179,10 +180,8 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
     // Live-refresh the definitions list on schedule mutations (create/edit/run).
     useEffect(() => {
         if (!enabled) return;
-        const handler = () => fetchSchedules();
-        window.addEventListener('schedule-changed', handler);
-        return () => window.removeEventListener('schedule-changed', handler);
-    }, [enabled, fetchSchedules]);
+        return subscribeWorkspaceChanges(workspaceId, 'schedules', () => fetchSchedules());
+    }, [enabled, workspaceId, fetchSchedules]);
 
     const openNew = useCallback(() => {
         location.hash = '#repos/' + encodeURIComponent(workspaceId) + '/schedules/new';

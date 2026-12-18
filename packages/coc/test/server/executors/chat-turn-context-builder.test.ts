@@ -31,6 +31,12 @@ vi.mock('../../../src/server/executors/chat-tool-builder', () => ({
     isToolScriptingMcpEnabled: () => false,
 }));
 
+const mockReadRepoGroup = vi.fn();
+vi.mock('../../../src/server/workspaces/repo-group-workspace', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../src/server/workspaces/repo-group-workspace')>()),
+    readRepoGroup: (...args: any[]) => mockReadRepoGroup(...args),
+}));
+
 // ============================================================================
 // Helpers
 // ============================================================================
@@ -68,6 +74,7 @@ describe('buildChatTurnContext', () => {
     });
 
     it('takes write tools away from a project orchestrator and adds project_threads', async () => {
+        mockBuildChatToolBundle.mockReturnValueOnce(makeBundleResult({ tools: [{ name: 'ask_user' }] }));
         const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 'orch', metadata: { orchestrator: true } }) };
         const list = vi.fn().mockResolvedValue([]);
         const ctx = await buildChatTurnContext({
@@ -86,8 +93,10 @@ describe('buildChatTurnContext', () => {
         expect(ctx.tools.map(t => t.name)).toContain('project_threads');
         expect(ctx.tools.map(t => t.name)).toContain('update_project_instructions');
         expect(ctx.tools.map(t => t.name)).toContain('add_project_repo');
+        expect(ctx.tools.map(t => t.name)).toEqual(expect.arrayContaining(['ask_user', 'request_decision', 'close_decision']));
         expect(ctx.toolGuidance).toContain('project\'s orchestrator');
         expect(ctx.toolGuidance).toContain('add_project_repo');
+        expect(ctx.toolGuidance).toContain('Use `ask_user` for a blocking clarification or explicit approval');
         expect(ctx.orchestrator).toBe(true);
     });
 
@@ -97,6 +106,29 @@ describe('buildChatTurnContext', () => {
         const ctx = await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't' });
         expect(mockBuildChatToolBundle.mock.calls[0][0].canvasToolsEnabled).toBe(true);
         expect(ctx.toolGuidance).toContain(PROJECT_ARTIFACT_GUIDANCE);
+    });
+
+    it('marks a project-folder thread so it reaches its project chat instead of starting threads', async () => {
+        mockReadRepoGroup.mockReturnValue({ name: 'P', members: [], orchestratorProcessId: 'queue_orch' });
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
+        await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 't', dataDir: '/data' });
+        const projectThread = mockBuildChatToolBundle.mock.calls[0][0].projectThread;
+        expect(projectThread.projectChat()).toBe('queue_orch');
+        expect(mockReadRepoGroup).toHaveBeenCalledWith('/data', 'group-p');
+    });
+
+    it('gives a sandbox thread hosted for another server no project chat here', async () => {
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
+        await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't', dataDir: '/data' });
+        expect(mockBuildChatToolBundle.mock.calls[0][0].projectThread.projectChat()).toBeUndefined();
+    });
+
+    it('does not mark the project chat itself or chats outside projects as threads', async () => {
+        const orch = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 'orch', metadata: { orchestrator: true } }) };
+        await buildChatTurnContext({ store: orch, workspaceId: 'group-p', processId: 'orch' });
+        await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
+        expect(mockBuildChatToolBundle.mock.calls[0][0]).not.toHaveProperty('projectThread');
+        expect(mockBuildChatToolBundle.mock.calls[1][0]).not.toHaveProperty('projectThread');
     });
 
     it('leaves the Artifacts setting in charge outside projects', async () => {

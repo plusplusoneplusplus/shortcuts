@@ -63,7 +63,7 @@ export class TaskGenerationExecutor extends ChatBaseExecutor {
      * 6. Store system prompt in Map keyed by task.id
      * 7. Call super.execute(task, aiPrompt) for full AI lifecycle
      */
-    async execute(task: QueuedTask, _prompt?: string): Promise<ChatModeExecutionResult> {
+    async execute(task: QueuedTask, _prompt?: string, preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo): Promise<ChatModeExecutionResult> {
         const payload = task.payload as unknown as ChatPayload;
         const tg = payload.context!.taskGeneration!;
         const workingDirectory = payload.workingDirectory || this.defaultWorkingDirectory || '';
@@ -145,7 +145,7 @@ export class TaskGenerationExecutor extends ChatBaseExecutor {
 
         this.pendingSystemPrompts.set(task.id, systemPrompt);
         try {
-            return await super.execute(task, aiPrompt);
+            return await super.execute(task, aiPrompt, preparedSandbox);
         } finally {
             this.pendingSystemPrompts.delete(task.id);
         }

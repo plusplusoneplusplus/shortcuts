@@ -46,6 +46,7 @@ export function describeCron(expr: string): string {
     }
 
     if (min === '0' && hr === '*' && dom === '*' && mon === '*' && dow === '*') return 'Every hour';
+    if (/^\d+$/.test(min) && hr === '*' && dom === '*' && mon === '*' && dow === '*') return `Every hour at :${min.padStart(2, '0')}`;
 
     if (/^\d+$/.test(min) && /^\d+$/.test(hr) && dom === '*' && mon === '*') {
         const hh = hr.padStart(2, '0');
@@ -53,6 +54,7 @@ export function describeCron(expr: string): string {
         const time = `${hh}:${mm}`;
         if (dow === '*') return `Every day at ${time}`;
         if (dow === '1-5') return `Weekdays at ${time}`;
+        if (dow === '0,6' || dow === '6,0' || dow === '6,7' || dow === '7,6' || dow === '6-7') return `Weekends at ${time}`;
         if (WEEKDAY_NAMES[dow]) return `Every ${WEEKDAY_NAMES[dow]} at ${time}`;
     }
 

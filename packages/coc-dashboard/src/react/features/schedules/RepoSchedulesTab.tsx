@@ -2,7 +2,8 @@
  * RepoSchedulesTab — workspace-scoped schedule management with CRUD, run history.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { subscribeWorkspaceChanges } from '../../repos/workspaceChanges';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
 import { notesGit } from '../notes/notesGit';
@@ -78,12 +79,8 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
         fetchSchedules();
     }, [workspaceId, fetchSchedules]);
 
-    // Listen for schedule WebSocket events
-    useEffect(() => {
-        const wsHandler = () => fetchSchedules();
-        window.addEventListener('schedule-changed', wsHandler);
-        return () => window.removeEventListener('schedule-changed', wsHandler);
-    }, [workspaceId, fetchSchedules]);
+    // Re-read when the server signals a schedule change in this workspace.
+    useEffect(() => subscribeWorkspaceChanges(workspaceId, 'schedules', () => fetchSchedules()), [workspaceId, fetchSchedules]);
 
     const handleSelect = (scheduleId: string) => {
         if (selectedId !== scheduleId) {
@@ -109,8 +106,8 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
         return () => { cancelled = true; };
     }, [selectedId, workspaceId, client]);
 
-    // Auto-select first schedule when schedules load and nothing is selected
-    useEffect(() => {
+    // Commit the default before the list can receive a click that it would overwrite.
+    useLayoutEffect(() => {
         if (selectedId === null && schedules.length > 0) {
             const id = schedules[0].id;
             setSelectedId(id);

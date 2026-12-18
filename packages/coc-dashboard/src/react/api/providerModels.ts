@@ -8,6 +8,7 @@
  */
 
 import { ConnectError } from '@connectrpc/connect';
+import { dashboardRemoteBaseUrl } from '@plusplusoneplusplus/coc-shared/coc';
 import { ExtensionService, type AgentProvider, type Model } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from './rpc';
 import { getApiBase } from '../utils/config';
@@ -34,7 +35,7 @@ export interface CatalogModel {
 
 /** The target for a server origin (`https://m.test`), or the page's own server. */
 export function providerTargetFor(baseUrl?: string): ProviderRpcTarget {
-    return baseUrl ? { apiBase: baseUrl } : { apiBase: getApiBase() };
+    return baseUrl ? { apiBase: dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin) } : { apiBase: getApiBase() };
 }
 
 const tokens = (value: bigint) => (value > 0n ? Number(value) : undefined);

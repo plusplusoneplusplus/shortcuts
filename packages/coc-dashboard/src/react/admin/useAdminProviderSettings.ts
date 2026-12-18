@@ -8,10 +8,11 @@
  * validation, and API calls live here.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AdminAutoProviderRoutingConfig, AdminDefaultProvider, AgentProvidersQuotaResponse, ProviderInstallStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AdminAutoProviderRoutingConfig, AdminDefaultProvider, ProviderInstallStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
 import { agentProvidersApi } from '../api/agentProviders';
-import { providerQuotaApi } from '../api/providerQuota';
+import { fetchProviderQuota } from '../shared/useAgentProvidersQuota';
+import type { ProviderQuotaList } from '../shared/quotaUtils';
 import { normalizeAutoProviderRoutingConfig, type NormalizedAutoProviderRoutingConfig } from './AIProviderPage';
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
@@ -63,7 +64,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         autoRoutingConfig: normalizeAutoProviderRoutingConfig(undefined),
     });
 
-    const [quotaData, setQuotaData] = useState<AgentProvidersQuotaResponse | null>(null);
+    const [quotaData, setQuotaData] = useState<ProviderQuotaList | null>(null);
     const [quotaLoading, setQuotaLoading] = useState(false);
     const [quotaError, setQuotaError] = useState<string | null>(null);
 
@@ -191,11 +192,7 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         setQuotaLoading(true);
         setQuotaError(null);
         try {
-            const data = await providerQuotaApi(adminServer.client).getAgentProvidersQuota({ force: options.force });
-            if (!Array.isArray(data.providers)) {
-                throw new Error('Quota response missing providers');
-            }
-            setQuotaData(data);
+            setQuotaData(await fetchProviderQuota(adminServer.client, options.force === true));
         } catch (err: unknown) {
             setQuotaError(getSpaCocClientErrorMessage(err, 'Failed to fetch quota'));
         } finally {

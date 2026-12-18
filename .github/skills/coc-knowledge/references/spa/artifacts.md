@@ -30,9 +30,40 @@ as an artifact (`artifactId`, `write_artifact`) and a Kusto record as a canvas
 assistant turn that wrote them, skipping ids the turn text already embeds as
 `artifact://<id>`; the chat header's `ChatArtifactsMenu` lists each artifact once. Both open
 the `coc://artifact/<id>` tab through `canvasEmbedTabInput` when the panel shows this chat
-(`useUnifiedPanelHostForChat`). Otherwise turn cards are informational, and the header menu
-opens the artifact in a `Dialog` with `CanvasPanel` (Projects view, pop-outs, side-panel
-chats). No API call.
+(`useUnifiedPanelHostForChat`). A Projects thread uses its `ChatArtifactOpenerProvider`
+viewer. Without a viewer, turn cards open the Artifacts page and the header menu uses a
+`Dialog` with `CanvasPanel`. Image cards in both lists use `shared/ImageArtifactPreview.tsx`: hover or keyboard
+focus mounts a bounded, portaled image preview; leaving, Escape, scrolling, resizing or
+opening the artifact dismisses it. Touch keeps the normal Open action. Content loads only
+while previewing, through `getCanvas` and the owner/clone-aware client, with raw workspace
+ids at the API boundary. Unresolved remote owners wait without reading locally; changed
+cards/revisions discard old responses. Loading, unsupported formats and read/decode errors
+are shown in the preview.
+
+## Project threads' artifacts
+
+A project thread runs in a sandbox whose hidden workspace (`sandbox-<id>`) owns its artifacts.
+Thread reports qualify `artifact://` and `canvas://` markers with `server`, `workspace`
+and `chat` query fields: the host's durable identity and the source workspace/chat,
+never a URL or registry alias. Inline readers resolve that identity through dashboard
+topology, verify it before and after the read, and use raw workspace ids on the wire.
+They can read a retained artifact without a registered sandbox workspace. Saved parent
+replies containing bare markers recover their owner from server-receipted report turns
+(including batches); conflicting owners require opening the source thread, not guessing.
+Unreachable hosts, changed identities and missing or purged records show errors without
+trying the parent workspace or another server. Cache keys include the source identity.
+
+The project's Artifacts page (`ArtifactsView`) and the strip above its Threads list list them
+from the one project thread listing (`listSandboxThreads`, one call per project, run by the
+project's own server): each thread and `sandboxChats` entry carries `artifacts` (id, title,
+kind, `updatedAt`) read from the sandbox's workspace files, so closed sandboxes still list.
+`threadArtifacts.ts` turns them into Files for both views, newest first; the card shows the
+thread title, search matches it, pictures one thread saved share one "N images" card (the viewer adds previous/next; a search or the Images filter groups what matches), and the viewer's "Open chat" goes to that thread. An offline
+host adds the "Could not read ..." line and never delays the other sources (the thread read is
+its own timed job). Normal sandbox release retains chat records, artifacts and revisions
+outside the worktree. Deleting a thread drops its link, so its cards disappear; an explicit
+purge deletes that sandbox's workspace data, including artifacts and revisions.
+Opening one from the page reads it from the server in the link's `remote:<server>:sandbox-<id>` key: the clone registry routes an unregistered workspace key to its server, and `CanvasPanel` waits (then "can't be reached") while that server is unknown, so a read never falls back to this machine.
 
 ## Kinds
 

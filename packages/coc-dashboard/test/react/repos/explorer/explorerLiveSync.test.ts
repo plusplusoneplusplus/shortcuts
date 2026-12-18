@@ -4,43 +4,25 @@ import {
     subscribeExplorerLive,
     type ExplorerLiveEvent,
 } from '../../../../src/react/features/repo-detail/explorer/explorerLiveSync';
-import { setRealtimeSocketFactoryForTests } from '../../../../src/react/api/realtimeSocket';
 import { resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
+import { fakeWatchStream, type FakeWatchStream } from '../../../helpers/watch-stream';
+import { emitServerChange } from '../../../helpers/server-changes';
 
-class FakeSocket {
-    readyState = 0;
-    sent: string[] = [];
-    closed = false;
-    private listeners: Record<string, ((event: { data?: unknown }) => void)[]> = {};
-    constructor(readonly url: string) {}
-    addEventListener(type: string, listener: (event: { data?: unknown }) => void) {
-        (this.listeners[type] ??= []).push(listener);
-    }
-    send(data: string) { this.sent.push(data); }
-    close() { this.closed = true; }
-    fire(type: string, data?: unknown) {
-        if (type === 'open') this.readyState = 1;
-        if (type === 'close') this.readyState = 3;
-        for (const l of this.listeners[type] ?? []) l({ data: data === undefined ? undefined : JSON.stringify(data) });
-    }
-}
-
-let sockets: FakeSocket[];
-let restore: () => void;
+let streams: FakeWatchStream[];
 
 beforeEach(() => {
     vi.useFakeTimers();
     resetCloneRegistryForTests();
-    sockets = [];
-    restore = setRealtimeSocketFactoryForTests(url => {
-        const socket = new FakeSocket(url);
-        sockets.push(socket);
-        return socket;
-    });
+    streams = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+        const stream = fakeWatchStream(init);
+        streams.push(stream);
+        return stream.response;
+    }));
 });
 
 afterEach(() => {
-    restore();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
 });
 
@@ -49,30 +31,35 @@ function events(): { list: ExplorerLiveEvent[]; listener: (e: ExplorerLiveEvent)
     return { list, listener: e => list.push(e) };
 }
 
+const flush = () => vi.advanceTimersByTimeAsync(0);
+
 describe('subscribeExplorerLive', () => {
-    it('opens one shared socket per workspace and asks the server to watch it', () => {
+    it('opens one shared files subscription per workspace and closes it with the last listener', async () => {
         const a = events();
         const b = events();
         const offA = subscribeExplorerLive('ws', undefined, a.listener);
         const offB = subscribeExplorerLive('ws', undefined, b.listener);
-        expect(sockets).toHaveLength(1);
-        expect(sockets[0].url).toMatch(/^ws:\/\/.*\/ws$/);
-        sockets[0].fire('open');
-        expect(sockets[0].sent.map(s => JSON.parse(s))).toEqual([{ type: 'watch-explorer', workspaceId: 'ws' }]);
+        await flush();
+        expect(streams).toHaveLength(1);
+        expect(streams[0].request.subscriptions).toEqual([{ id: 'files', files: { repoId: 'ws' } }]);
+        const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
+        expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/rpc\/coc\.v1\.EventService\/Watch$/);
         offA();
-        expect(sockets[0].closed).toBe(false);
+        const signal = (fetchMock.mock.calls[0][1] as RequestInit).signal!;
+        expect(signal.aborted).toBe(false);
         offB();
-        expect(sockets[0].closed).toBe(true);
+        expect(signal.aborted).toBe(true);
     });
 
-    it('reports status and changes for its own workspace only', () => {
+    it('reports status, changes and the workspace Git signal', async () => {
         const a = events();
         const off = subscribeExplorerLive('ws', undefined, a.listener);
-        const socket = sockets[0];
-        socket.fire('message', { type: 'explorer-watch-status', workspaceId: 'ws', live: true });
-        socket.fire('message', { type: 'explorer-changed', workspaceId: 'ws', dirs: ['src', 7], rescan: false });
-        socket.fire('message', { type: 'explorer-changed', workspaceId: 'other', dirs: ['x'], rescan: false });
-        socket.fire('message', { type: 'git-changed', workspaceId: 'ws', trigger: 'commit' });
+        await flush();
+        streams[0].push({ subscriptionId: 'files', synced: true });
+        streams[0].push({ subscriptionId: 'files', filesChanged: { dirs: ['src'] } });
+        await flush();
+        emitServerChange('git', ['other']);
+        emitServerChange('git', ['ws']);
         expect(a.list).toEqual([
             { kind: 'status', live: true },
             { kind: 'changed', dirs: ['src'], rescan: false },
@@ -81,10 +68,12 @@ describe('subscribeExplorerLive', () => {
         off();
     });
 
-    it('tells a late subscriber the channel is already live', () => {
+    it('tells a late subscriber the channel is already live', async () => {
         const first = events();
         const off1 = subscribeExplorerLive('ws', undefined, first.listener);
-        sockets[0].fire('message', { type: 'explorer-watch-status', workspaceId: 'ws', live: true });
+        await flush();
+        streams[0].push({ subscriptionId: 'files', synced: true });
+        await flush();
         const late = events();
         const off2 = subscribeExplorerLive('ws', undefined, late.listener);
         expect(late.list).toEqual([{ kind: 'status', live: true }]);
@@ -92,17 +81,20 @@ describe('subscribeExplorerLive', () => {
         off2();
     });
 
-    it('goes not-live on close, reconnects with backoff, and rescans after coming back', () => {
+    it('goes not-live when the stream drops, reconnects with backoff, and rescans after coming back', async () => {
         const a = events();
         const off = subscribeExplorerLive('ws', undefined, a.listener);
-        sockets[0].fire('message', { type: 'explorer-watch-status', workspaceId: 'ws', live: true });
-        sockets[0].fire('close');
+        await flush();
+        streams[0].push({ subscriptionId: 'files', synced: true });
+        streams[0].end();
+        await flush();
         expect(a.list.at(-1)).toEqual({ kind: 'status', live: false });
-        vi.advanceTimersByTime(999);
-        expect(sockets).toHaveLength(1);
-        vi.advanceTimersByTime(1);
-        expect(sockets).toHaveLength(2);
-        sockets[1].fire('message', { type: 'explorer-watch-status', workspaceId: 'ws', live: true });
+        await vi.advanceTimersByTimeAsync(2999);
+        expect(streams).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(streams).toHaveLength(2);
+        streams[1].push({ subscriptionId: 'files', synced: true });
+        await flush();
         expect(a.list.slice(-2)).toEqual([
             { kind: 'status', live: true },
             { kind: 'changed', dirs: [], rescan: true },
@@ -110,19 +102,33 @@ describe('subscribeExplorerLive', () => {
         off();
     });
 
-    it('stops reconnecting once nobody listens', () => {
+    it('stays not-live without retrying when the server cannot watch the repo', async () => {
         const a = events();
         const off = subscribeExplorerLive('ws', undefined, a.listener);
-        sockets[0].fire('close');
+        await flush();
+        streams[0].push({ subscriptionId: 'files', ended: { code: 'unavailable', message: 'cannot watch' } });
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(streams).toHaveLength(1);
+        expect(a.list).toEqual([]);
         off();
-        vi.advanceTimersByTime(60_000);
-        expect(sockets).toHaveLength(1);
     });
 
-    it('never connects for an unresolved remote owner', () => {
+    it('stops reconnecting once nobody listens', async () => {
+        const a = events();
+        const off = subscribeExplorerLive('ws', undefined, a.listener);
+        await flush();
+        streams[0].end();
+        await flush();
+        off();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(streams).toHaveLength(1);
+    });
+
+    it('never connects for an unresolved remote owner', async () => {
         const a = events();
         const off = subscribeExplorerLive('ws', 'remote:server-1:ws', a.listener);
-        expect(sockets).toHaveLength(0);
+        await flush();
+        expect(streams).toHaveLength(0);
         expect(a.list).toEqual([]);
         off();
     });

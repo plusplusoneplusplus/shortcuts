@@ -303,6 +303,13 @@ message ChatListDetail {
   // their state. Full view only. Answer one with AnswerQuestion
   // (question_id = its id).
   repeated ChatDecision decisions = 45;
+  // Set in every view, not only the full one: when CoC retries the chat after
+  // its provider's usage limit ends. Only while the chat is failed with a retry
+  // planned and a known end; a chat that needs the user leaves it unset.
+  google.protobuf.Timestamp usage_limit_retry_at = 46;
+  // Running chats only: the last stream output (now while a tool call is open).
+  // Unset when none was seen since the server started.
+  google.protobuf.Timestamp last_output_at = 47;
 }
 
 message ChatCompaction {
@@ -414,19 +421,6 @@ message UsageLimit {
   string message = 3;
   // 1 for the first wait, counting up while the limit keeps being hit.
   int32 attempt = 4;
-}
-
-// A file sent with a user message: images go to the model as images, text
-// files as text, others as files. At most 10 per message, 10 MB each.
-message Attachment {
-  string name = 1;
-  string mime_type = 2;
-  int64 size_bytes = 3;
-  // The bytes, on send. On read, set for images only, unless the read asked
-  // for omit_attachment_data.
-  bytes data = 4;
-  // On read: the attachment's id within its message, for GetAttachment.
-  string id = 5;
 }
 
 message Usage {

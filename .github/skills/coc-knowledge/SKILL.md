@@ -1,21 +1,18 @@
 ---
 name: coc-knowledge
 description: >-
-  Comprehensive reference for CoC (Copilot of Copilot) architecture — server,
-  memory system, LLM tools, SDK wrapper, process store, Ralph, and
-  dashboard SPA. Use whenever the user asks anything related to CoC (Copilot of
-  Copilot), forge, coc-client, the CoC server, dashboard,
-  memory system, LLM tools, process store, or any of their subsystems. Also use
-  whenever you need background knowledge to answer a question, plan a change, or
-  ground your reasoning in this codebase — read the relevant reference file(s) under
-  `references/` before responding. Use when building, modifying, debugging, or
-  explaining CoC features, or when understanding how subsystems interact.
+  Architecture and development reference for CoC (Copilot of Copilot), forge,
+  shared contracts, agent providers, and the dashboard. Use when answering
+  questions, planning, building, modifying, or debugging CoC features. Read the
+  relevant references before reasoning about a subsystem and verify details
+  against current source before editing its documentation.
 ---
 
 # CoC Codebase Knowledge
 
 CoC is a standalone Node.js CLI + HTTP server for AI chats and queued agent work.
-Its core packages are `coc` and `forge`, plus a shared client library (`coc-client`).
+`coc` composes the runtime, `forge` supplies shared services, `coc-api` owns
+Connect RPC contracts and clients, and `coc-shared` holds browser-safe helpers.
 
 ## Architecture Index
 
@@ -32,13 +29,13 @@ Its core packages are `coc` and `forge`, plus a shared client library (`coc-clie
 | Ralph · Launch | [ralph-launch.md](references/ralph-launch.md) | Direct goal launch, worktree execution mode, promote-to-ralph, grilling-phase prompt injection |
 | Ralph · Lifecycle | [ralph-lifecycle.md](references/ralph-lifecycle.md) | Resume stuck sessions, continue completed ones, submit commits as a PR, schedules, final checks |
 | Cron | [cron.md](references/cron.md) | Recurring follow-ups, executor, circuit breakers, REST API, dashboard integration |
-| Memory System | [memory-system.md](references/memory-system.md) | Forge memory primitives, memory security scanner, memory config route |
+| Memory Primitives | [memory-system.md](references/memory-system.md) | Forge file-store primitives and provider memory-tool policy |
 | LLM Tools | [llm-tools.md](references/llm-tools.md) | Tool registry, per-invocation factories, permissions, web search |
 | SDK Wrapper | [sdk-wrapper.md](references/sdk-wrapper.md) | `coc-agent-sdk` package: Copilot + Codex providers, `ISDKService`, `SDKServiceRegistry`, session lifecycle, streaming state machine, MCP config, model registry |
 | Process Store | [process-store.md](references/process-store.md) | SQLite schema, FTS5 search, seen-state, pin/archive, prompt autocomplete |
 | API | [rest-api.md](references/rest-api.md) | Connect RPC services catalog, conventions, and the remaining REST routes |
 | Streaming & Real-Time | [streaming-architecture.md](references/streaming-architecture.md) | SSE, WebSocket, ProcessStore event channels, container relay |
-| Dashboard SPA · Shell | [spa/shell.md](references/spa/shell.md) | Entry point, module tree, routing, contexts, hooks, pop-outs, feature flags, coc-client |
+| Dashboard SPA · Shell | [spa/shell.md](references/spa/shell.md) | Entry point, module tree, routing, contexts, hooks, pop-outs, feature flags |
 | Desktop Browser Demonstrations | [browser-demos.md](references/browser-demos.md) | Opt-in action recording, privacy, popup lineage, owner review, explain-only attachment turns and unsent lifecycle |
 | Dashboard SPA · Chat shell | [spa/chat.md](references/spa/chat.md) | Composer gating, review chat lens, chat list and task-group engine |
 | Dashboard SPA · Conversation | [spa/chat-conversation.md](references/spa/chat-conversation.md) | Turn bubbles, chat header, metadata popover, implement-plan card, agents view, tool calls, Quick Ask side-notes |
@@ -47,7 +44,7 @@ Its core packages are `coc` and `forge`, plus a shared client library (`coc-clie
 | Dashboard SPA · Artifacts | [spa/artifacts.md](references/spa/artifacts.md) | Artifact kinds (code, SVG sanitizer, HTML sandbox, images), chat artifact cards, `/artifact` |
 | Dashboard SPA · Work Items | [spa/work-items.md](references/spa/work-items.md) | Hierarchy tree, Local/Remote trackers, detail form, workflow + AI authoring gates |
 | Dashboard SPA · Git & PRs | [spa/git-and-prs.md](references/spa/git-and-prs.md) | Git tab controllers, branch range, cherry-pick, worktrees, composer PR chips, PR tab |
-| Dashboard SPA · Notes | [spa/notes.md](references/spa/notes.md) | Notes roots, editor toolbar, inline colors, find & replace, Notes Chat |
+| Dashboard SPA · Notes | [spa/notes.md](references/spa/notes.md) | Notes roots, editor integration, Notes Chat, external Tiptap package boundaries |
 | Dashboard SPA · Top Bar & Admin | [spa/top-bar-and-admin.md](references/spa/top-bar-and-admin.md) | Top bar cluster, admin overlay dialog, Skills Config, AI Provider page & quota |
 | Dashboard SPA · Remote shell | [spa/remote-shell.md](references/spa/remote-shell.md) | Shell headers, scope switcher, repo groups (shown as Projects), remote workspace aggregation, sub-tab taxonomy |
 | Dashboard SPA · Clone routing | [spa/clone-routing.md](references/spa/clone-routing.md) | `getCocClientFor`, the clone registry, and the per-feature wiring that keeps remote calls off the local server |
@@ -56,14 +53,11 @@ Its core packages are `coc` and `forge`, plus a shared client library (`coc-clie
 | Chat Prompt History | [chat-prompt-history.md](references/chat-prompt-history.md) | Up/Down arrow navigation, workspace-scoped history, REST API |
 | Remote Servers | [remote-servers.md](references/remote-servers.md) | DevTunnel integration, connection lifecycle, server registry |
 | Task Comments | [task-comments.md](references/task-comments.md) | Inline commenting, categories, anchoring, AI prompt generation |
-| Notes Sync | [sync.md](references/sync.md) | Git-backed My Work/My Life sync, AI conflict resolution, periodic scheduling |
+| Notes Sync | [sync.md](references/sync.md) | My Work Git mirror, conflict resolution, scheduling and GitService API |
 
 ## Writing Rules
 
-These are constraints on anyone editing this knowledge base, including automated
-refreshes. The KB grew from 4009 to 7484 lines in three months without a single new
-file being created, because entries were appended as change descriptions instead of
-being rewritten in place. These rules exist to stop that.
+These constraints apply to manual edits and automated refreshes.
 
 1. **Present tense only, current state only.** Describe what the code does now. Never
    write "no longer", "used to", "previously", "legacy", "instead of the old", or
@@ -88,21 +82,24 @@ being rewritten in place. These rules exist to stop that.
    mean knowing which file an endpoint lives in before you can find it. Keep it whole,
    and keep its rows one line each.
 
-Run `scripts/audit-paths.sh` quarterly to find backticked source paths that no longer
-resolve.
+Run `.github/skills/coc-knowledge/scripts/audit-paths.sh` from the repository root
+after edits and during quarterly reviews. Check unresolved paths against source:
+a moved module needs a corrected reference; an external package needs an ownership
+link; a retired feature needs its obsolete description removed.
 
 ## Key Invariants
 
 - **Multi-repo required** — never design a feature that breaks multi-repo scenarios
 - **No session caching** — `coc-agent-sdk` must NEVER add keep-alive or session-object caching
 - **File paths in prompts** — prefer file path references over expanding file content inline
-- **Session-per-request** — each `sendMessage()` spawns its own `CopilotClient` process
+- **Session-per-request** — each turn creates or resumes a fresh session object;
+  supported providers may reuse only a scoped, bounded-lifetime client process
 - **Repo-scoped data** — all per-repo runtime data lives under `~/.coc/repos/<workspaceId>/`
 
 ## Build & Test
 
 ```bash
-npm run build:packages    # Build all packages (forge, coc, coc-client, coc-agent-sdk, ...)
+npm run build:packages    # Build the workspace dependency chain
 npm run test:run          # Vitest (in any package dir)
 cd packages/coc && npm run build && npm link  # Debug CoC locally
 ```
@@ -114,5 +111,4 @@ When working on CoC features:
 2. Read the relevant reference file(s) for detailed module layout and conventions
 3. Follow existing patterns in the target domain (executor pattern, handler pattern, etc.)
 4. Ensure multi-repo compatibility — test with multiple workspace registrations
-5. For memory system changes, understand the bounded→capture→promotion pipeline
-6. For SDK changes, respect the session-per-request isolation boundary
+5. For SDK changes, respect the session-per-request isolation boundary

@@ -107,8 +107,9 @@ vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     activateWorkspaceRouteForBaseUrl: (...args: unknown[]) => mockActivateWorkspaceRoute(...args),
     hasWorkspaceRouteForBaseUrl: (...args: unknown[]) => mockHasWorkspaceRoute(...args),
 }));
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
-    getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
+vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) => ({
+    ...(await (await import('../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => mockGetRepoGroup(...a) })),
+
 }));
 
 import { UnifiedRightPanel } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedRightPanel';

@@ -13,16 +13,18 @@
  * editing stays in the classic look.
  */
 
+import { useProjectListStatus } from './ProjectListStatus';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui';
-import { ServerName, UnreadableServers, readEverySource, type ArtifactSource, type SourceReads } from './ArtifactsView';
+import { ServerName, UnreadableServers, readEverySource, splitServerNames, type ArtifactSource, type SourceReads } from './ArtifactsView';
 import { schedulesApi } from '../../api/automations';
 import { cronsApi, wakeupsApi, type ChatWakeup } from '../../api/chatAutomations';
 import { formatCronInterval } from '../repo-detail/unified-right-panel/chatAutomationModel';
 import { chatHash, type ProjectKind } from './projectsModel';
 import { ScheduleForm } from '../schedules/ScheduleForm';
+import { describeScheduleNextRun, describeScheduleTimer } from '../schedules/scheduleTypes';
 import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
@@ -108,8 +110,8 @@ export function wakeupWhen(firesAt: string | null, now = new Date()): string {
 }
 
 /** "Every day at 9:00 AM", "API trigger", or "Manual only". */
-export function scheduleWhen(schedule: Pick<Schedule, 'cron' | 'cronDescription' | 'api'>): string {
-    if (schedule.cron) return schedule.cronDescription || schedule.cron;
+export function scheduleWhen(schedule: Pick<Schedule, 'cron' | 'cronDescription' | 'api'> & Partial<Pick<Schedule, 'cronTimeZone' | 'nextRun'>>): string {
+    if (schedule.cron) return describeScheduleTimer(schedule) || schedule.cron;
     if (schedule.api) return 'API trigger';
     return 'Manual only';
 }
@@ -178,13 +180,20 @@ const STATUS_STYLE: Record<string, string> = {
     paused: 'bg-[#fef7e0] text-[#b06000] dark:bg-[#3a2f12] dark:text-[#fdd663]',
 };
 
-export function ScheduledView({ sources, unreachable = [], targets = [] }: {
+export function ScheduledView({ sources, unreachable = [], unreadable = [], targets = [] }: {
     sources: ArtifactSource[];
-    /** Connected servers known to be unreadable before any read (offline, or their project list failed). */
+    /** Connected servers known to be offline before any read. */
     unreachable?: readonly string[];
+    /** Online connected servers whose project list failed to load. */
+    unreadable?: readonly string[];
     targets?: readonly ScheduleTarget[];
 }) {
     const [creating, setCreating] = useState(false);
+    const list = useProjectListStatus();
+    const noTargetsReason = targets.length > 0 ? undefined
+        : list.state === 'loading' ? 'Projects are still loading'
+            : list.state === 'error' ? 'Projects did not load; try again from the sidebar'
+                : 'Add a project or repo first';
     const [scheduleReads, setScheduleReads] = useState<SourceReads<ListedSchedule> | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -206,8 +215,10 @@ export function ScheduledView({ sources, unreachable = [], targets = [] }: {
     }, [sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const items = scheduleReads && !(scheduleReads.pending > 0 && scheduleReads.items.length === 0) ? scheduleReads.items : null;
     const followUps = followUpReads && !(followUpReads.pending > 0 && followUpReads.items.length === 0) ? followUpReads.items : null;
-    const failed = useMemo(() => [...new Set([...unreachable, ...(scheduleReads?.failedServers ?? []), ...(followUpReads?.failedServers ?? [])])]
-        .sort((a, b) => a.localeCompare(b)), [unreachable, scheduleReads?.failedServers, followUpReads?.failedServers]);
+    const names = useMemo(() => splitServerNames(
+        [...unreachable, ...(scheduleReads?.offlineServers ?? []), ...(followUpReads?.offlineServers ?? [])],
+        [...unreadable, ...(scheduleReads?.failedServers ?? []), ...(followUpReads?.failedServers ?? [])],
+    ), [unreachable, unreadable, scheduleReads?.offlineServers, scheduleReads?.failedServers, followUpReads?.offlineServers, followUpReads?.failedServers]);
     useEffect(() => {
         void reload();
         // Wake-ups fire and loops tick on their own: refresh while the page is visible.
@@ -276,7 +287,7 @@ export function ScheduledView({ sources, unreachable = [], targets = [] }: {
                 <div className="flex items-center justify-between gap-3 min-h-[36px]">
                     <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">Scheduled</h1>
                     {!creating && (
-                        <button type="button" disabled={targets.length === 0} title={targets.length === 0 ? 'Add a project or repo first' : undefined}
+                        <button type="button" disabled={targets.length === 0} title={noTargetsReason}
                             onClick={() => { setCreating(true); setNotice(null); }}
                             className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-[#4a3bc4] disabled:opacity-50" data-testid="projects-scheduled-new-button">
                             New schedule
@@ -289,7 +300,7 @@ export function ScheduledView({ sources, unreachable = [], targets = [] }: {
                 </p>
                 {error && <div role="alert" className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[12.5px] text-[#b91c1c]">{error}</div>}
                 {notice && <div role="status" className="text-[12.5px] text-[#137333] dark:text-[#81c995]">{notice}</div>}
-                <UnreadableServers servers={failed} />
+                <UnreadableServers servers={names.failed} offline={names.offline} />
                 {creating && <NewSchedulePanel targets={targets} onCreated={onCreated} onCancel={() => setCreating(false)} />}
                 {items === null && <div className="text-[13px] text-[#616161]">Loading…</div>}
                 {items !== null && items.length === 0 && followUps !== null && followUps.length > 0 && (
@@ -311,11 +322,11 @@ export function ScheduledView({ sources, unreachable = [], targets = [] }: {
                                     <div className="flex min-w-0 flex-1 flex-col max-sm:basis-full">
                                         <span className="truncate text-[14px] font-semibold">{schedule.name}</span>
                                         <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
-                                            <span className="truncate">{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ' · script' : ''}</span>
+                                            <span className="truncate" title={describeScheduleNextRun(schedule)}>{scheduleWhen(schedule)} · {source.name}{schedule.targetType === 'script' ? ' · script' : ''}</span>
                                             <ServerName source={source} testId="projects-scheduled-server" />
                                         </span>
                                     </div>
-                                    <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{schedule.isRunning ? 'running' : active ? timeUntil(schedule.nextRun) : ''}</span>
+                                    <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]" title={describeScheduleNextRun(schedule)}>{schedule.isRunning ? 'running' : active ? timeUntil(schedule.nextRun) : ''}</span>
                                     <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[schedule.status] ?? 'bg-[#f0f0f0] text-[#616161] dark:bg-[#2a2a2a]')}>{schedule.status}</span>
                                     <button type="button" className={button} disabled={busy === key || schedule.isRunning} onClick={() => act(entry, 'run')} data-testid="projects-scheduled-run">Run now</button>
                                     <button type="button" className={button} disabled={busy === key} onClick={() => act(entry, active ? 'pause' : 'resume')} data-testid="projects-scheduled-toggle">

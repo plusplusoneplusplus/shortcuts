@@ -1,17 +1,24 @@
-import type { RepoGroupAccessResponse, RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-shared/coc';
-import { getCocClientFor } from '../api/cocClient';
-import { repoGroupsApi } from '../api/repoGroups';
+import { ConnectError } from '@connectrpc/connect';
+import { RepoAccessSchema, type ListReposResponse, type RepoAccess } from '@plusplusoneplusplus/coc-api';
+import { projectRpc } from './repoGroupService';
 
-export function getRepoGroupAccess(groupId?: string, baseUrl?: string): Promise<RepoGroupAccessResponse> {
-    return repoGroupsApi(getCocClientFor(baseUrl)).access(groupId) as Promise<RepoGroupAccessResponse>;
+/** The exclusive-writer snapshot: `exclusiveWriter` says whether the setting is on, each repo's `access` its sharing. */
+export type RepoGroupAccess = Pick<ListReposResponse, 'exclusiveWriter' | 'repos'>;
+
+export async function getRepoGroupAccess(groupId?: string, baseUrl?: string, client?: Parameters<typeof projectRpc>[1]): Promise<RepoGroupAccess> {
+    const { exclusiveWriter, repos } = await projectRpc(baseUrl, client).listRepos({ access: true, accessProjectId: groupId ?? '' });
+    return { exclusiveWriter, repos };
 }
 
-export function getRepoGroupWriterConflicts(error: unknown): RepoGroupWriterConflict[] {
-    const details = (error as { details?: { conflicts?: unknown } } | null)?.details;
-    if (!Array.isArray(details?.conflicts)) return [];
-    return details.conflicts.filter((entry): entry is RepoGroupWriterConflict =>
-        entry && typeof entry.workspaceId === 'string' &&
-        typeof entry.writerGroupId === 'string' && typeof entry.writerGroupName === 'string');
+/** One repo's sharing in a snapshot. */
+export function repoAccessOf(access: RepoGroupAccess | undefined, repoId: string): RepoAccess | undefined {
+    return access?.repos.find(repo => repo.id === repoId)?.access;
+}
+
+/** The writer conflicts a refused save names, one entry per repo. */
+export function getRepoGroupWriterConflicts(error: unknown): RepoAccess[] {
+    if (!(error instanceof ConnectError)) return [];
+    return error.findDetails(RepoAccessSchema).filter(repo => repo.writers.length > 0);
 }
 
 /** Advisory registered-path defaults; save-time admission resolves canonical roots. */

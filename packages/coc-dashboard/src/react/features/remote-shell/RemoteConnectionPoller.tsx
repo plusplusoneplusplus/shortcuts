@@ -48,6 +48,7 @@ export function RemoteConnectionPoller({ onStatusChanged, refreshKey }: RemoteCo
                 label: server.label,
                 status: server.status ?? 'idle',
                 baseUrl: server.effectiveUrl ?? (server.kind === 'url' ? server.url : undefined),
+                lastChecked: server.lastChecked,
             })));
             if (changed && !first) onChangedRef.current?.();
             first = false;
@@ -61,13 +62,10 @@ export function RemoteConnectionPoller({ onStatusChanged, refreshKey }: RemoteCo
             if (serverChangesLive(client) && Date.now() - polledAt < REMOTE_CONNECTION_SIGNALLED_POLL_MS) return;
             void poll();
         }, REMOTE_CONNECTION_POLL_MS);
-        const onRemoteConnect = () => { void poll(); };
-        window.addEventListener('coc-remote-ws-connect', onRemoteConnect);
         return () => {
             cancelled = true;
             unsubscribe();
             clearInterval(id);
-            window.removeEventListener('coc-remote-ws-connect', onRemoteConnect);
             pollRef.current = undefined;
         };
     }, []);

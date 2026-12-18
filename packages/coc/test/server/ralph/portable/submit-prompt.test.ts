@@ -14,6 +14,8 @@ describe('buildRalphSubmitPrompt', () => {
         const prompt = buildRalphSubmitPrompt(BASE_INPUT);
 
         expect(prompt).toContain('`create_pull_request` tool');
+        expect(prompt).toContain('verify no PR already exists');
+        expect(prompt).toContain('authorized CLI or provider API');
         expect(prompt).toContain('explicit list of commit SHAs');
         expect(prompt).not.toContain('submit-commits-as-pr');
         expect(prompt).not.toContain('gh pr create');

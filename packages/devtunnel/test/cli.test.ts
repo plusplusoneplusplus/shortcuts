@@ -67,6 +67,21 @@ function configure(
     return configureDevTunnel({ tunnelId: TUNNEL, port, cliPath: CLI, runner }).then((result) => ({ result, calls }));
 }
 
+describe('profile CLI fallback', () => {
+    it('uses a selected fallback without changing PATH precedence', () => {
+        const fallback = path.join('/home/u', '.application', 'bin', 'devtunnel');
+        const pathHit = path.join('/tools', 'devtunnel');
+        const options = { platform: 'linux' as const, homeDir: '/home/u', env: { PATH: '/tools' }, fallbackDirectory: ['.application', 'bin'] };
+        expect(resolveDevTunnelCliPath({ ...options, fileExists: p => p === fallback })).toBe(fallback);
+        expect(resolveDevTunnelCliPath({ ...options, fileExists: p => p === fallback || p === pathHit })).toBe(pathHit);
+        expect(resolveDevTunnelCliPath({ ...options, fileExists: p => p === path.join('/home/u', '.coc', 'bin', 'devtunnel') })).toBeUndefined();
+    });
+
+    it.each([['..'], ['../escape'], ['/absolute'], ['dir\\escape'], ['']])('rejects unsafe fallback segments: %s', segment => {
+        expect(() => resolveDevTunnelCliPath({ fallbackDirectory: [segment], fileExists: () => false })).toThrow();
+    });
+});
+
 describe('resolveDevTunnelCliPath', () => {
     it('resolves devtunnel from a PATH directory', () => {
         const hit = path.join('/opt/dt', 'devtunnel');

@@ -1,11 +1,12 @@
 import { clone, create } from '@bufbuild/protobuf';
+import { AttachmentSchema, type Attachment } from '../gen/coc/v1/common_pb';
 import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
 import { findAttachment, withAttachmentRefs } from '../attachments';
 import { timestampDate, timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
-    type Attachment, type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
+    AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
+    type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
 import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
@@ -17,10 +18,11 @@ import { moveProjectToFront, moveProjectToPlace, sortProjectsByOrder } from '../
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
 import { servedMethods } from '../methods';
+import { runBatchReads } from '../batch-reads';
 import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { EventService } from '../gen/coc/v1/event_pb';
 import { createEventService, type ChatWatches, type ProjectWatches } from '../events';
-import { ServerChangeFeed, watchChanges } from '../change-feed';
+import { notifyOnWrites, ServerChangeFeed, watchChanges } from '../change-feed';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { taskChatRequest, taskQueue } from './mock-queue';
 import { defaultMockData, MOCK_MACHINE, type MockData } from './fixtures';
@@ -386,9 +388,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
     /** The router the routes registered on, for Server.methods. */
     let served: ConnectRouter | undefined;
     const server: Partial<ServiceImpl<typeof ServerService>> = {
+        async *batchReads(req, context) {
+            if (!served) {throw new ConnectError('the mock is still starting', Code.Unavailable);}
+            yield* runBatchReads(served, req.reads, { signal: context.signal, header: context.requestHeader });
+        },
         getServer: (req) => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', dashboardBuild: 'mock-build', chatCount: BigInt(store.data.chats.length), commit: 'mock', features: { serversEnabled: true }, configRevision: 1n, bindAddress: '127.0.0.1', methods: served ? servedMethods(served) : [],
             dataStats: req.readMask?.paths.includes('data_stats') ? admin.dataStats() : undefined,
-            voice: req.readMask?.paths.includes('voice') ? voiceMethods.voice() : undefined }) }),
+            voice: req.readMask?.paths.includes('voice') ? voiceMethods.voice() : undefined, timeZone: 'UTC' }) }),
         // The mock keeps no usage history: empty aggregates.
         listTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
         listTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
@@ -405,6 +411,17 @@ export function createMockServices(options: MockServiceOptions = {}) {
         ...createMockEnvironments(defaultMockEnvironments()),
         getProject: (req) => ({ project: store.project(req.id) }),
         restartProjectChat: (req) => { store.project(req.projectId); return {}; },
+        resetProjectChat: (req) => {
+            const project = store.project(req.projectId);
+            if (!project.projectChatId) {throw new ConnectError('the project chat has not started yet', Code.FailedPrecondition);}
+            const chat = store.chat(project.projectChatId);
+            if (chat.state === ChatState.WORKING || project.pausedAt) {throw new ConnectError('the orchestrator must be idle and the project resumed', Code.FailedPrecondition);}
+            const removed = store.data.messages.filter(m => m.chatId === chat.id);
+            store.data.messages = store.data.messages.filter(m => m.chatId !== chat.id);
+            for (const message of removed) store.emit({ removedMessage: message });
+            store.touch(chat, { preview: '' });
+            return {};
+        },
         getProjectUsage: (req) => { if (req.projectId) {store.project(req.projectId);} return { models: [], threads: [], uncountedServers: [] }; },
         createProject: (req) => {
             if (!req.name.trim()) {throw new ConnectError('name is required', Code.InvalidArgument);}
@@ -890,6 +907,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 version: 1, serverName: options.name ?? 'Mock CoC', serverIdentity: 'mock-server', pairingSecret: secret, expiresAt: timestampFromDate(expiresAt),
                 connection: req.mode === PairingMode.SSH
                     ? { case: 'ssh', value: { host: req.sshHost, port: req.sshPort || 22, user: req.sshUser || 'mock', hostKeyFingerprints: ['SHA256:mockhostkey'], bootstrapKey: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', remotePort: 4100 } }
+                    : req.mode === PairingMode.TAILSCALE
+                    ? { case: 'tailscale', value: { url: 'http://100.64.0.1:4100' } }
                     : { case: 'tunnel', value: { url: 'https://mock-4100.example.devtunnels.ms', ...(({ token, expiresAt: e }) => ({ token, tokenExpiresAt: e }))(tunnelToken()) } },
             });
             return { pairingId: id, qrText: encodePairingQr(payload), expiresAt: timestampFromDate(expiresAt) };
@@ -1014,6 +1033,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         || (!projectOnly && !!store.data.projects.find(p => p.id === projectId)?.repos.some(r => r.id === a.repoId));
     const nextAt = (a: Automation) => a.state === AutomationState.ACTIVE && a.triggers.some(t => t.kind.case === 'cron')
         ? timestampFromDate(new Date(Date.now() + 3_600_000)) : undefined;
+    // The mock server's clock is UTC, like a CoC server on ubuntu-arm.
+    const clockZone = (a: Automation) => { for (const t of a.triggers) { if (t.kind.case === 'cron') {t.kind.value.timeZone = 'UTC';} } };
     const automation: ServiceImpl<typeof AutomationService> = {
         // The mock keeps no Ralph sessions: every repo lists none, and Ralph is off.
         listAutomations: (req) => (req.ralph ? { automations: [] } : { automations: store.data.automations.filter(a =>
@@ -1036,6 +1057,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 ...req.automation, id: store.id('auto'), projectId: req.projectId, repoId: req.repoId,
                 state: req.automation.state || AutomationState.ACTIVE, createdAt: timestampFromDate(new Date()), running: false, lastRun: undefined,
             });
+            clockZone(created);
             created.nextRunAt = nextAt(created);
             store.data.automations.push(created);
             return { automation: created };
@@ -1049,6 +1071,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const plain = { paths: (req.updateMask?.paths ?? []).filter(p => !MOCK_AUTOMATION_EXTRA_PATHS.includes(p)) };
             applyMask(target, { ...req.automation, triggers }, plain as typeof req.updateMask, ['name', 'triggers', 'action', 'state', 'onFailureStop']);
             const { apiToken } = applyAutomationExtras(target, req);
+            clockZone(target);
             target.nextRunAt = nextAt(target);
             return { automation: target, apiToken };
         },
@@ -1108,10 +1131,15 @@ export function createMockServices(options: MockServiceOptions = {}) {
     // Change signals for the `changes` Watch target, from the store's own events.
     const changes = new ServerChangeFeed();
     store.subscribe(e => {
-        if (e.chat) {changes.notifyIn(e.chat.projectId || e.chat.repoId || undefined, 'chats', 'projects');}
-        else if (e.removedChatId) {changes.notify('chats', 'projects');}
-        else if (e.project) {changes.notifyIn(e.project.id, 'projects');}
-        else if (e.removedProjectId) {changes.notify('projects');}
+        if (e.chat) {
+            changes.notifyItems('chats', e.chat.projectId || e.chat.repoId || undefined, [e.chat.id]);
+            changes.notifyIn(e.chat.projectId || e.chat.repoId || undefined, 'projects');
+        } else if (e.removedChatId) {
+            changes.notifyItems('chats', undefined, [e.removedChatId]);
+            changes.notify('projects');
+        }
+        else if (e.project) {changes.notifyIn(e.project.id, 'projects', 'repos');}
+        else if (e.removedProjectId) {changes.notify('projects', 'repos');}
     });
     const events = createEventService({
         heartbeatMs,
@@ -1120,25 +1148,31 @@ export function createMockServices(options: MockServiceOptions = {}) {
         watchChats: chat.watchChats,
         watchMessages: messaging.watchMessages,
         watchProjects: project.watchProjects,
+        // No file watching: a files subscription is live at once and never changes.
+        watchFiles: async function* (_req, context) {
+            yield { event: { case: 'synced', value: true } };
+            await new Promise<void>(resolve => context.signal.addEventListener('abort', () => resolve(), { once: true }));
+        },
     });
 
     const routes = (router: ConnectRouter) => {
         served = router;
         // One service per line, alphabetical.
-        router.service(AutomationService, automation);
+        // Writes signal their `changes` topics, as on the real server.
+        router.service(AutomationService, notifyOnWrites(automation, changes, ['schedules', 'ralph', 'crons']));
         router.service(ChatService, chat);
-        router.service(CommentService, comments);
+        router.service(CommentService, notifyOnWrites(comments, changes, ['comments']));
         router.service(EventService, events);
         router.service(ExtensionService, extensions);
         router.service(FileService, files);
-        router.service(GitService, git);
+        router.service(GitService, notifyOnWrites(git, changes, ['git']));
         router.service(MessagingService, messaging);
         router.service(ProjectService, project);
         router.service(PullRequestService, pullRequests);
         router.service(SandboxService, sandboxes);
         router.service(ServerService, { ...server, ...(({ dataStats: _, ...methods }) => methods)(admin), ...remoteServers, ...device });
-        router.service(SettingService, settings);
-        router.service(WorkItemService, workItems);
+        router.service(SettingService, notifyOnWrites(settings, changes, ['config']));
+        router.service(WorkItemService, notifyOnWrites(workItems, changes, ['work_items']));
     };
 
     return { store, messaging: messagingState, routes, services: [

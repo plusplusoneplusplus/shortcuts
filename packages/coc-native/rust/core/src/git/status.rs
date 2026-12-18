@@ -246,6 +246,6 @@ pub fn status_entries(
         .iter()
         .map(|arg| arg.to_string())
         .collect();
-    let output = run_git(repo_root, &args, options)?;
+    let output = run_git(repo_root, &args, &super::read_only(options))?;
     Ok(parse_porcelain(&output))
 }

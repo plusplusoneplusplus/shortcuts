@@ -356,69 +356,44 @@ describe('useDiffComments', () => {
         expect(result.current.isEphemeral).toBe(false);
     });
 
-    // ── 12. WebSocket triggers refresh on diff-comment-updated ────────
+    // ── 12. The server's comment change signal triggers a refresh ─────
 
-    it('WebSocket triggers refresh on diff-comment-updated for matching context', async () => {
+    it('refreshes when the server signals a comment change in the workspace', async () => {
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [] }) });
 
         const { result } = renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(result.current.loading).toBe(false));
 
-        const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1];
-        expect(ws).toBeDefined();
-
-        // The shared socket needs no subscribe frame: diff events are broadcast.
-        act(() => { ws.emit('open', {}); });
-        expect(ws.sent).toEqual([]);
-
         const fetchCountBefore = fetchMock.mock.calls.length;
-
-        // Simulate matching diff-comment-updated
         await act(async () => {
-            ws.emit('message', {
-                data: JSON.stringify({ type: 'diff-comment-updated', context: mockContextA }),
-            });
+            emitServerChange('comments', ['ws-1']);
             await new Promise(r => setTimeout(r, 0));
         });
 
         await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(fetchCountBefore));
     });
 
-    it('WebSocket does not trigger refresh for non-matching context', async () => {
+    it('does not refresh for a comment change in another workspace', async () => {
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [] }) });
 
         renderHook(() => useDiffComments('ws-1', mockContextA));
         await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(0));
 
-        const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1];
-        act(() => { ws.emit('open', {}); });
-
         const fetchCountBefore = fetchMock.mock.calls.length;
-
-        act(() => {
-            ws.emit('message', {
-                data: JSON.stringify({
-                    type: 'diff-comment-updated',
-                    context: { ...mockContextA, filePath: 'other/file.ts' },
-                }),
-            });
-        });
+        act(() => { emitServerChange('comments', ['ws-2']); });
 
         // Allow a tick to pass; no extra fetch should have been triggered
         await new Promise(r => setTimeout(r, 20));
         expect(fetchMock.mock.calls.length).toBe(fetchCountBefore);
     });
 
-    it('WebSocket closes on unmount', async () => {
+    it('stops listening for comment changes on unmount', async () => {
         fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [] }) });
 
         const { unmount } = renderHook(() => useDiffComments('ws-1', mockContextA));
-        await waitFor(() => expect(MockWebSocket.instances.length).toBeGreaterThan(0));
-
-        const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1];
+        expect(serverChangesFake.listeners.get('comments')?.size).toBe(1);
         unmount();
-
-        expect(ws.closed).toBe(true);
+        expect(serverChangesFake.listeners.get('comments')?.size).toBe(0);
     });
 
     // ── 13. askAI handles async { taskId } response via pollTaskResult ─
@@ -567,6 +542,7 @@ describe('useDiffComments', () => {
 // ============================================================================
 
 import type { DiffLine } from '../../../src/react/features/git/diff/UnifiedDiffViewer';
+import { emitServerChange, serverChangesFake } from '../../helpers/server-changes';
 
 function makeDiffLine(content: string, index: number): DiffLine {
     return { index, type: 'context', content };

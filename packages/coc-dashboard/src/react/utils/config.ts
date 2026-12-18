@@ -125,6 +125,7 @@ interface DashboardConfig {
 /** Cached runtime config loaded from the API. */
 let _runtimeConfig: DashboardConfig | null = null;
 let _runtimeConfigPromise: Promise<void> | null = null;
+let _runtimeConfigLoaded = false;
 
 export const DASHBOARD_CONFIG_UPDATED_EVENT = 'coc-dashboard-config-updated';
 
@@ -187,11 +188,26 @@ export async function loadRuntimeConfig(): Promise<void> {
     return _runtimeConfigPromise;
 }
 
+/** False when the first read of the runtime config failed (for example while the server restarted). */
+export function runtimeConfigLoaded(): boolean {
+    return _runtimeConfigLoaded;
+}
+
+/** Read the runtime config again after a failed first read, and tell the flag hooks when it lands. */
+export async function retryRuntimeConfig(): Promise<void> {
+    if (_runtimeConfigLoaded) return;
+    await loadRuntimeConfig();
+    if (_runtimeConfigLoaded) {
+        window.dispatchEvent(new CustomEvent(DASHBOARD_CONFIG_UPDATED_EVENT, { detail: { patch: {}, config: _runtimeConfig } }));
+    }
+}
+
 async function _doLoadRuntimeConfig(): Promise<void> {
     try {
         const bootstrap = getBootstrapConfig();
         const data = await fetchRuntimeConfig({ apiBase: bootstrap.apiBasePath });
-        if (!data || typeof data !== 'object' || !data.features) return;
+        if (!data || typeof data !== 'object' || !data.features) { _runtimeConfigPromise = null; return; }
+        _runtimeConfigLoaded = true;
 
         // Merge runtime features into the active config, preserving
         // bootstrap-only fields. Flags are spread flat so every flag in
@@ -205,7 +221,8 @@ async function _doLoadRuntimeConfig(): Promise<void> {
             bindAddress: data.bindAddress ?? bootstrap.bindAddress,
         };
     } catch {
-        // Non-fatal — fall back to bootstrap config
+        // Non-fatal — fall back to bootstrap config, and allow another try.
+        _runtimeConfigPromise = null;
     }
 }
 
@@ -216,6 +233,7 @@ async function _doLoadRuntimeConfig(): Promise<void> {
 export function _resetRuntimeConfig(): void {
     _runtimeConfig = null;
     _runtimeConfigPromise = null;
+    _runtimeConfigLoaded = false;
 }
 
 export function getApiBase(): string {

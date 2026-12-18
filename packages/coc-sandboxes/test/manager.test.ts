@@ -3,11 +3,12 @@
  * in-memory ports: the record store, the activity source and the hooks.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
+import { execFileSync, spawn } from 'child_process';
+import { once } from 'events';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxManager, SandboxError, clonePath, type SandboxGitRunner } from '../src/manager';
 import { buildWorktreeBranch, baseRefError, slugifyBranchComponent } from '../src/refs';
@@ -42,6 +43,7 @@ describe('SandboxManager', () => {
     let prepared: string[];
     let removedHook: string[];
     let failPrepare: boolean;
+    let failRemove: boolean;
     let now: string;
     let manager: SandboxManager;
 
@@ -55,6 +57,7 @@ describe('SandboxManager', () => {
         prepared = [];
         removedHook = [];
         failPrepare = false;
+        failRemove = false;
         now = '2026-12-01T00:00:00.000Z';
         const runner: SandboxGitRunner = async (args, cwd) =>
             execFileSync('git', ['-C', cwd, ...args.map(a => (a === URL_APP ? remote : a === URL_LIB ? libRemote : a))], { encoding: 'utf-8' });
@@ -76,11 +79,15 @@ describe('SandboxManager', () => {
                 if (failPrepare) {throw new Error('workspace refused');}
                 prepared.push(sandbox.id);
             },
-            onRemoved: async sandbox => { removedHook.push(sandbox.id); },
+            onRemoved: async sandbox => {
+                if (failRemove) {throw new Error('workspace removal refused');}
+                removedHook.push(sandbox.id);
+            },
         });
     });
 
     afterEach(async () => {
+        vi.restoreAllMocks();
         await manager.settleDeletes();
         fs.rmSync(tmp, { recursive: true, force: true });
     });
@@ -91,6 +98,32 @@ describe('SandboxManager', () => {
         await manager.waitForPrepared(created.id);
         return manager.get(created.id)!;
     }
+
+    it('keeps each preparation step\'s time on the record: clone first, fetch after', async () => {
+        const first = await ready();
+        expect(first.startup?.steps.map(step => [step.step, step.repo])).toEqual([
+            ['slot', undefined], ['clone', 'app'], ['base', 'app'], ['worktree', 'app'], ['finish', undefined],
+        ]);
+        expect(first.startup?.steps.every(step => step.ms >= 0 && !step.failed)).toBe(true);
+        expect(first.startup?.totalMs).toBeGreaterThanOrEqual(0);
+        // The shared clone exists now: the next sandbox only fetches.
+        const second = await ready('Second');
+        expect(second.startup?.steps.map(step => step.step)).toEqual(['slot', 'fetch', 'base', 'worktree', 'finish']);
+    });
+
+    it('marks a failed setup command (sandbox still ready) and a failed last step (sandbox failed)', async () => {
+        const created = await manager.acquire({ repos: [{ url: URL_APP, setupCommand: 'exit 3' }], title: 'Setup fails' });
+        await manager.waitForPrepared(created.id);
+        const withSetup = manager.get(created.id)!;
+        expect(withSetup.status).toBe('ready');
+        expect(withSetup.startup?.steps.find(step => step.step === 'setup')).toMatchObject({ repo: 'app', failed: true });
+
+        failPrepare = true;
+        const failed = await ready('Fails');
+        expect(failed.status).toBe('failed');
+        expect(failed.startup?.steps.at(-1)).toMatchObject({ step: 'finish', failed: true });
+        expect(failed.startup?.totalMs).toBeGreaterThanOrEqual(0);
+    });
 
     it('makes a worktree from the shared clone and runs onPrepared before ready', async () => {
         const sandbox = await ready();
@@ -248,7 +281,37 @@ describe('SandboxManager', () => {
         await manager.release(lost.id, { force: true });
         await expect(manager.revive(lost.id)).rejects.toMatchObject({ status: 410 });
         expect(manager.get(lost.id)?.status).toBe('removed');
-        await expect(manager.revive(revived.id)).rejects.toMatchObject({ status: 409 });
+        expect((await manager.revive(revived.id)).id).toBe(revived.id);
+    });
+
+    it('retries an interrupted restore without overwriting work or creating another checkout', async () => {
+        const sandbox = await ready();
+        await manager.release(sandbox.id, { park: 'always' });
+        failPrepare = true;
+        await expect(manager.restore(sandbox.id)).rejects.toThrow('workspace refused');
+        fs.writeFileSync(path.join(sandbox.repos[0].path, 'retained.txt'), 'keep this');
+        failPrepare = false;
+        const results = await Promise.all([manager.restore(sandbox.id), manager.restore(sandbox.id)]);
+        expect(results.map(result => result.id)).toEqual([sandbox.id, sandbox.id]);
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'retained.txt'), 'utf8')).toBe('keep this');
+        expect(manager.list()).toHaveLength(1);
+        expect(prepared).toEqual([sandbox.id, sandbox.id]);
+    });
+
+    it('refuses to reuse a partial restore on another branch without changing its work', async () => {
+        const sandbox = await ready();
+        await manager.release(sandbox.id, { park: 'always' });
+        failPrepare = true;
+        await expect(manager.restore(sandbox.id)).rejects.toThrow('workspace refused');
+        const repo = sandbox.repos[0];
+        git(repo.path, 'branch', '-m', 'unrelated-work');
+        fs.writeFileSync(path.join(repo.path, 'retained.txt'), 'keep this');
+        failPrepare = false;
+        await expect(manager.restore(sandbox.id)).rejects.toThrow('does not match');
+        expect(git(repo.path, 'branch', '--show-current').trim()).toBe('unrelated-work');
+        expect(fs.readFileSync(path.join(repo.path, 'retained.txt'), 'utf8')).toBe('keep this');
+        expect(manager.get(sandbox.id)?.status).toBe('parked');
+        expect(prepared).toEqual([sandbox.id]);
     });
 
     it('moves a removed sandbox folder away at once and deletes it in the background', async () => {
@@ -258,6 +321,127 @@ describe('SandboxManager', () => {
         expect(fs.existsSync(sandbox.rootPath)).toBe(false);
         await manager.settleDeletes();
         expect(fs.readdirSync(trash)).toEqual([]);
+    });
+
+    it.each(['EBUSY', 'EPERM', 'EXDEV', 'EIO'])('keeps checkouts and registrations intact when the root move fails with %s', async code => {
+        const sandbox = await ready();
+        const repo = sandbox.repos[0];
+        const clone = clonePath(manager.sandboxesDir, repo.url);
+        const worktrees = git(clone, 'worktree', 'list', '--porcelain');
+        fs.writeFileSync(path.join(repo.path, 'retained.txt'), 'unsaved work');
+        const rename = vi.spyOn(fs.promises, 'rename').mockRejectedValue(Object.assign(new Error(`${code}: root move failed`), { code }));
+
+        await expect(manager.release(sandbox.id, { force: true })).rejects.toMatchObject({
+            status: 409, message: expect.stringContaining(code),
+        });
+        expect(manager.get(sandbox.id)).toEqual(sandbox);
+        expect(removedHook).toEqual([]);
+        expect(fs.readFileSync(path.join(repo.path, 'retained.txt'), 'utf8')).toBe('unsaved work');
+        expect(git(clone, 'worktree', 'list', '--porcelain')).toBe(worktrees);
+        expect(git(repo.path, 'branch', '--show-current').trim()).toBe(sandbox.branch);
+
+        rename.mockRestore();
+        await expect(manager.release(sandbox.id, { park: 'always' })).resolves.toMatchObject({ status: 'parked' });
+        await manager.restore(sandbox.id);
+        expect(fs.readFileSync(path.join(repo.path, 'retained.txt'), 'utf8')).toBe('unsaved work');
+    });
+
+    it.runIf(process.platform === 'win32')('refuses a real process cwd lock without deleting any checkout contents', async () => {
+        const sandbox = await ready();
+        const child = spawn(process.execPath, ['-e', 'process.stdout.write("ready"); setInterval(() => {}, 1000)'], {
+            cwd: sandbox.rootPath, stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        try {
+            await once(child.stdout!, 'data');
+            await expect(manager.release(sandbox.id, { park: 'always' })).rejects.toThrow('current directory');
+            expect(manager.get(sandbox.id)?.status).toBe('ready');
+            expect(git(sandbox.repos[0].path, 'branch', '--show-current').trim()).toBe(sandbox.branch);
+            expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'README.md'), 'utf8')).toBe('hello');
+        } finally {
+            const exited = once(child, 'exit');
+            child.kill();
+            await exited;
+        }
+        await expect(manager.release(sandbox.id, { park: 'always' })).resolves.toMatchObject({ status: 'parked' });
+    });
+
+    it('enumerates from the shared clone and refuses a surviving checkout with missing Git metadata', async () => {
+        const sandbox = await ready();
+        const repo = sandbox.repos[0];
+        fs.unlinkSync(path.join(repo.path, '.git'));
+        const run = vi.spyOn(manager, 'git');
+
+        await expect(manager.release(sandbox.id, { park: 'always' })).rejects.toThrow('missing Git metadata');
+        expect(run).toHaveBeenCalledWith(['worktree', 'list', '--porcelain'], clonePath(manager.sandboxesDir, repo.url));
+        expect(manager.get(sandbox.id)?.status).toBe('ready');
+        expect(fs.readFileSync(path.join(repo.path, 'README.md'), 'utf8')).toBe('hello');
+        expect(git(clonePath(manager.sandboxesDir, repo.url), 'rev-parse', sandbox.branch).trim()).not.toBe('');
+    });
+
+    it('preserves both repositories and another sandbox sharing the clone on a locked-root failure', async () => {
+        const created = await manager.acquire({ repos: [{ url: URL_APP }, { url: URL_LIB }] });
+        await manager.waitForPrepared(created.id);
+        const sandbox = manager.get(created.id)!;
+        const other = await ready('Unrelated work');
+        fs.writeFileSync(path.join(other.repos[0].path, 'unrelated.txt'), 'keep');
+        expect(await manager.worktrees(sandbox, sandbox.repos[0])).toHaveLength(1);
+        vi.spyOn(fs.promises, 'rename').mockRejectedValue(new Error('EBUSY: root locked'));
+
+        await expect(manager.release(sandbox.id, { park: 'always' })).rejects.toThrow('EBUSY');
+        for (const repo of sandbox.repos) {
+            expect(git(repo.path, 'branch', '--show-current').trim()).toBe(sandbox.branch);
+        }
+        expect(manager.get(other.id)).toEqual(other);
+        expect(git(other.repos[0].path, 'branch', '--show-current').trim()).toBe(other.branch);
+        expect(fs.readFileSync(path.join(other.repos[0].path, 'unrelated.txt'), 'utf8')).toBe('keep');
+    });
+
+    it('leaves a recoverable parked record and all branches when post-move Git cleanup fails', async () => {
+        const sandbox = await ready();
+        fs.writeFileSync(path.join(sandbox.repos[0].path, 'retained.txt'), 'snapshot me');
+        const run = manager.git;
+        const failure = vi.spyOn(manager, 'git').mockImplementation(async (args, cwd, opts) => {
+            if (args[0] === 'worktree' && args[1] === 'prune') {throw new Error('prune refused');}
+            return run(args, cwd, opts);
+        });
+
+        await expect(manager.release(sandbox.id, { park: 'always' })).rejects.toThrow('prune refused');
+        expect(manager.get(sandbox.id)).toMatchObject({ status: 'parked', error: expect.stringContaining('branches kept') });
+        expect(manager.get(sandbox.id)?.sizeBytes).toBeUndefined();
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        expect(removedHook).toEqual([]);
+        failure.mockRestore();
+        await manager.restore(sandbox.id);
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'retained.txt'), 'utf8')).toBe('snapshot me');
+        expect(manager.get(sandbox.id)?.error).toBeUndefined();
+    });
+
+    it('retains the branch and a parked checkpoint when the host removal hook fails', async () => {
+        const sandbox = await ready();
+        failRemove = true;
+        await expect(manager.release(sandbox.id)).rejects.toThrow('workspace removal refused');
+        expect(manager.get(sandbox.id)).toMatchObject({ status: 'parked', error: expect.stringContaining('workspace removal refused') });
+        expect(fs.existsSync(sandbox.rootPath)).toBe(false);
+        expect(git(clonePath(manager.sandboxesDir, URL_APP), 'rev-parse', sandbox.branch).trim()).not.toBe('');
+        failRemove = false;
+        await expect(manager.restore(sandbox.id)).resolves.toMatchObject({ status: 'ready' });
+        expect(manager.get(sandbox.id)?.error).toBeUndefined();
+    });
+
+    it('reports background trash deletion errors without restoring a ready lifecycle state', async () => {
+        const sandbox = await ready();
+        const rm = vi.spyOn(fs.promises, 'rm').mockRejectedValue(Object.assign(new Error('EBUSY: trash locked'), { code: 'EBUSY' }));
+        await manager.release(sandbox.id, { park: 'always' });
+        await manager.settleDeletes();
+        expect(manager.get(sandbox.id)).toMatchObject({ status: 'parked', error: expect.stringContaining('EBUSY: trash locked') });
+        expect(rm).toHaveBeenCalledWith(expect.stringContaining('.trash'), expect.objectContaining({ maxRetries: 3 }));
+        rm.mockRestore();
+        const unrelated = path.join(manager.sandboxesDir, '.trash', 'unrelated');
+        fs.mkdirSync(unrelated);
+        await manager.recover();
+        await manager.settleDeletes();
+        expect(fs.readdirSync(path.join(manager.sandboxesDir, '.trash'))).toEqual(['unrelated']);
+        expect(manager.get(sandbox.id)?.error).toBeUndefined();
     });
 
     it('fails sandboxes a previous run left preparing', async () => {

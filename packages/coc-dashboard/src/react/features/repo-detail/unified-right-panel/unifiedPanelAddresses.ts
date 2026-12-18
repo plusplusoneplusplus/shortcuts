@@ -107,11 +107,11 @@ export function parseCocAddress(text: string): CocAddress | { error: string } {
     const trimmed = text.trim();
     if (CANVAS_SCHEME.test(trimmed)) {
         const link = parseCanvasLink(trimmed.replace(/\/$/, ''));
-        return link ? { kind: 'canvas', canvasId: link.canvasId } : { error: CANVAS_ADDRESS_INVALID };
+        return link && !link.owner ? { kind: 'canvas', canvasId: link.canvasId } : { error: CANVAS_ADDRESS_INVALID };
     }
     if (ARTIFACT_SCHEME.test(trimmed)) {
         const link = parseCanvasLink(trimmed.replace(/\/$/, ''));
-        return link ? { kind: 'artifact', artifactId: link.canvasId } : { error: ARTIFACT_ADDRESS_INVALID };
+        return link && !link.owner ? { kind: 'artifact', artifactId: link.canvasId } : { error: ARTIFACT_ADDRESS_INVALID };
     }
     if (!COC_SCHEME.test(trimmed)) return { error: COC_ADDRESS_INVALID };
     const rest = trimmed.slice('coc://'.length);

@@ -3,7 +3,7 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import type { AddressInfo } from 'net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
 import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
@@ -75,6 +75,17 @@ describe('turnToMessage', () => {
         const message = turnToMessage('p1', turn(0, 'user', 'Fix the bug'));
         expect(message.parts.map(p => p.kind.value)).toEqual(['Fix the bug']);
         expect(message.role).toBe(Role.USER);
+    });
+
+    it('never projects sensitive input as an ordinary question form', () => {
+        const message = turnToMessage('p1', turn(1, 'assistant', ''), [{
+            batchId: 'b', questionId: 'secret', question: 'Import cookies', type: 'sensitive-input',
+            sink: 'browser.cookies', sinkArgs: { domain: 'example.com' }, turnIndex: 1, index: 0, batchSize: 1,
+        }]);
+        expect(message.parts[0].kind.value).toMatchObject({
+            id: 'secret', text: 'Import cookies\n\nOpen this question in the desktop app.', options: [], allowText: false,
+        });
+        expect(message.parts[0].kind.value).not.toHaveProperty('sinkArgs');
     });
 
     it('drops the server-injected style, mode and skills blocks from a user turn', () => {
@@ -191,10 +202,12 @@ describe('Connect RPC: ChatService', () => {
     const summaryIds: string[] = [];
     const store = {
         getWorkspaces: async () => [...new Set(entries.map(e => e.workspaceId))].map(id => ({ id })),
-        getProcessSummaries: async (filter?: { workspaceId?: string; ids?: string[] }) => {
+        getProcessSummaries: async (filter?: { workspaceId?: string; ids?: string[]; archived?: boolean }) => {
             summaryScopes.push(filter?.workspaceId ?? '*');
             if (filter?.ids) {summaryIds.push(...filter.ids);}
-            const list = entries.filter(e => (!filter?.workspaceId || e.workspaceId === filter.workspaceId) && (!filter?.ids || filter.ids.includes(e.id)));
+            const list = entries.filter(e => (!filter?.workspaceId || e.workspaceId === filter.workspaceId)
+                && (!filter?.ids || filter.ids.includes(e.id))
+                && (filter?.archived === undefined || !!e.archived === filter.archived));
             return { entries: list, total: list.length };
         },
         getProcess: async (id: string) => processes.get(id),
@@ -203,7 +216,7 @@ describe('Connect RPC: ChatService', () => {
             const process = processes.get(id);
             if (!process) {return undefined;}
             const all = (turns.get(id) ?? []).filter(t => options.beforeTurnIndex === undefined || t.turnIndex < options.beforeTurnIndex);
-            const page = options.limit ? all.slice(-options.limit) : all;
+            const page = all.slice(-(options.limit ?? 30));
             return { process, page: { turns: page, oldestTurnIndex: page[0]?.turnIndex ?? null, hasMore: page.length < all.length, totalTurns: all.length, historyRevision: 1 } };
         },
         getAllProcesses: async () => [...processes.values()],
@@ -414,6 +427,8 @@ describe('Connect RPC: ChatService', () => {
             ['t1', ChatKind.THREAD, ChatState.NEEDS_YOU, 'orch'],
             ['orch', ChatKind.PROJECT_CHAT, ChatState.IDLE, ''],
         ]);
+        // The project's own chat is named after the project, not after its first prompt.
+        expect(list.find(c => c.id === 'orch')?.title).toBe('App project chat');
         const all = await chats().listChats({ projectId: PROJECT, includeDone: true, kinds: [ChatKind.THREAD] });
         expect(all.chats.map(c => [c.id, c.state])).toEqual([['t1', ChatState.NEEDS_YOU], ['t-old', ChatState.DONE]]);
         summaryScopes.length = 0;
@@ -453,6 +468,37 @@ describe('Connect RPC: ChatService', () => {
         expect(sidebar.chats.map(c => c.id)).toEqual(['g1']);
         const everywhere = await chats().listChats({ allProjects: true, pinnedOnly: true, includeDone: true });
         expect(everywhere.chats.map(c => c.id).sort()).toEqual(['g1', 't-pinned']);
+    });
+
+    it.each([false, true])('reads completed pages once with the archive filter (includeArchived=%s)', async includeArchived => {
+        for (let i = 0; i < 1100; i++) {
+            addProcess({
+                id: `done-${i}`, workspaceId: PROJECT, parentProcessId: 'orch',
+                activityAt: '2026-12-01T00:00:00Z', archived: i % 5 === 0,
+                ...(i === 1 ? { pinnedAt: '2026-12-13T00:00:00Z' } : {}),
+            });
+        }
+        addProcess({ id: 'foreign', workspaceId: 'group-other', activityAt: '2026-12-01T00:00:00Z' });
+        const request = { projectId: PROJECT, includeDone: true, includeArchived, states: [ChatState.DONE], kinds: [ChatKind.THREAD], pageSize: 50 };
+        const first = await chats().listChats(request);
+        const second = await chats().listChats({ ...request, pageToken: first.nextPageToken });
+        const heads = vi.fn(() => { throw new Error('archive filtering must not enumerate heads'); });
+        (store as { listProcessHeads?: unknown }).listProcessHeads = heads;
+        const summaries = vi.spyOn(store, 'getProcessSummaries');
+        try {
+            expect(await chats().listChats(request)).toEqual(first);
+            expect(await chats().listChats({ ...request, pageToken: first.nextPageToken })).toEqual(second);
+            expect(first.chats).toHaveLength(50);
+            expect(first.chats[0].id).toBe('done-1');
+            expect(first.nextPageToken).toBe('50');
+            expect(new Set([...first.chats, ...second.chats].map(c => c.id)).size).toBe(100);
+            expect(summaries).toHaveBeenCalledTimes(2);
+            expect(summaries).toHaveBeenNthCalledWith(1, { workspaceId: PROJECT, ...(!includeArchived ? { archived: false } : {}) });
+            expect(heads).not.toHaveBeenCalled();
+        } finally {
+            summaries.mockRestore();
+            delete (store as { listProcessHeads?: unknown }).listProcessHeads;
+        }
     });
 
     it('names the checkouts a chat works in (work_repo_ids) on GetChat', async () => {
@@ -590,6 +636,73 @@ describe('Connect RPC: ChatService', () => {
         expect(res.message).toBeUndefined();
     });
 
+    it('answers a steered send whose result holds dates and undefined fields', async () => {
+        restReplies['POST /api/processes/g1/message'] = () => ({ status: 202, body: {
+            processId: 'g1', turnIndex: 4, delivery: 'steered',
+            userTurn: { role: 'user', content: 'Now', timestamp: new Date('2026-12-15T18:00:00Z'), turnIndex: 4, timeline: [], images: undefined },
+            boundary: { at: new Date('2026-12-15T18:00:01Z'), note: undefined },
+        } });
+        const res = await chats().sendMessage({ chatId: 'g1', text: 'Now', deliveryOnly: true, options: { deliveryMode: 'immediate' } });
+        expect(res.delivery).toEqual({
+            processId: 'g1', turnIndex: 4, delivery: 'steered',
+            userTurn: { role: 'user', content: 'Now', timestamp: '2026-12-15T18:00:00.000Z', turnIndex: 4, timeline: [] },
+            boundary: { at: '2026-12-15T18:00:01.000Z' },
+        });
+    });
+
+    it('does not send twice when a retry with the same key follows an answer that could not be built', async () => {
+        addProcess({ id: 'g7', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Hi'), turn(1, 'assistant', 'Hello')]);
+        const realGetHistory = store.getProcessHistory;
+        let failReads = false;
+        // The message is accepted, then the store fails while the answer is built.
+        restReplies['POST /api/processes/g7/message'] = () => { failReads = true; return { status: 202, body: { processId: 'g7', turnIndex: 2, delivery: 'steered' } }; };
+        (store as { getProcessHistory: unknown }).getProcessHistory = async (...args: Parameters<typeof realGetHistory>) => {
+            if (failReads) {throw new Error('store is busy');}
+            return realGetHistory.apply(store, args);
+        };
+        try {
+            await expect(chats().sendMessage({ chatId: 'g7', text: 'Next', idempotencyKey: 'k1', options: { deliveryMode: 'immediate' } })).rejects.toBeInstanceOf(ConnectError);
+            failReads = false;
+            turns.get('g7')!.push(turn(2, 'user', 'Next'));
+            const retry = await chats().sendMessage({ chatId: 'g7', text: 'Next', idempotencyKey: 'k1', options: { deliveryMode: 'immediate' } });
+            expect(retry.delivery).toMatchObject({ turnIndex: 2, delivery: 'steered' });
+            expect(retry.message?.id).toBe('t2');
+            expect(rest.filter(r => r.url === '/api/processes/g7/message')).toHaveLength(1);
+        } finally {
+            (store as { getProcessHistory: unknown }).getProcessHistory = realGetHistory;
+        }
+    });
+
+    it('delivers once when two requests with one key overlap', async () => {
+        addProcess({ id: 'g8', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Hi'), turn(1, 'assistant', 'Hello')]);
+        const realGetProcess = store.getProcess;
+        (store as { getProcess: unknown }).getProcess = async (...args: Parameters<typeof realGetProcess>) => {
+            await new Promise(resolve => setTimeout(resolve, 60));
+            return realGetProcess.apply(store, args);
+        };
+        try {
+            const request = { chatId: 'g8', text: 'Next', idempotencyKey: 'k-overlap', deliveryOnly: true, options: {} };
+            const [first, second] = await Promise.all([chats().sendMessage(request), chats().sendMessage(request)]);
+            expect(second.delivery).toEqual(first.delivery);
+            expect(rest.filter(r => r.url === '/api/processes/g8/message')).toHaveLength(1);
+        } finally {
+            (store as { getProcess: unknown }).getProcess = realGetProcess;
+        }
+    });
+
+    it('sends again on a retry after a delivery that failed', async () => {
+        addProcess({ id: 'g9b', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Hi'), turn(1, 'assistant', 'Hello')]);
+        let calls = 0;
+        restReplies['POST /api/processes/g9b/message'] = () => (++calls === 1
+            ? { status: 500, body: { error: 'could not enqueue' } }
+            : { status: 202, body: { processId: 'g9b', turnIndex: 2, delivery: 'queued' } });
+        const request = { chatId: 'g9b', text: 'Next', idempotencyKey: 'k-fail', deliveryOnly: true, options: {} };
+        await expect(chats().sendMessage(request)).rejects.toBeInstanceOf(ConnectError);
+        const retry = await chats().sendMessage(request);
+        expect(retry.delivery).toMatchObject({ turnIndex: 2 });
+        expect(rest.filter(r => r.url === '/api/processes/g9b/message')).toHaveLength(2);
+    });
+
     it('keeps the route\'s HTTP status and error code on a failed send', async () => {
         restReplies['POST /api/processes/g1/message'] = () => ({ status: 410, body: { error: 'The AI session has ended.', code: 'SESSION_EXPIRED' } });
         const error = await chats().sendMessage({ chatId: 'g1', text: 'Hi' }).catch(e => e as ConnectError);
@@ -701,6 +814,30 @@ describe('Connect RPC: ChatService', () => {
             expect(messages[0].attachments.map(a => [a.id, a.name, a.mimeType, Number(a.sizeBytes), a.data.length])).toEqual([['a1', 'image-1.png', 'image/png', 4, 4]]);
         });
 
+        it('lists every file a user message carried, without the file markup in its text', async () => {
+            const image = `data:image/png;base64,${Buffer.from(png).toString('base64')}`;
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-files-'));
+            const pdf = path.join(dir, 'spec.pdf');
+            fs.writeFileSync(pdf, Buffer.from('%PDF-1.4 x'));
+            const content = 'Look at these\n\n<attached_file name="notes.txt" type="text/plain" size="5">\nhello\n</attached_file>'
+                + `\n\n<attached_file name="spec.pdf" path="${pdf}" type="application/pdf" size="10">\nA application/pdf file of 10 bytes. Read it at the path above if you need its contents.\n</attached_file>`
+                + '\n\n<attached_file name="old.md">\n# legacy\n</attached_file>';
+            addProcess({ id: 'g9', workspaceId: GLOBAL }, {}, [turn(0, 'user', content, { images: Array.from({ length: 7 }, () => image) }), turn(1, 'assistant', 'Ok')]);
+            const { messages } = await chats().listMessages({ chatId: 'g9', omitAttachmentData: true });
+            expect(messages[0].parts.map(p => p.kind.case === 'text' ? p.kind.value : '')).toEqual(['Look at these']);
+            expect(messages[0].attachments.slice(7).map(a => [a.id, a.name, a.mimeType, Number(a.sizeBytes)])).toEqual([
+                ['a8', 'notes.txt', 'text/plain', 5], ['a9', 'spec.pdf', 'application/pdf', 10], ['a10', 'old.md', 'text/plain', 8],
+            ]);
+            expect(messages[0].attachments).toHaveLength(10);
+            const text = await chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a8' });
+            expect(Buffer.from(text.attachment!.data).toString()).toBe('hello');
+            const file = await chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a9' });
+            expect(Buffer.from(file.attachment!.data).toString()).toBe('%PDF-1.4 x');
+            const image7 = await chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a7' });
+            expect([...image7.attachment!.data]).toEqual([...png]);
+            fs.rmSync(dir, { recursive: true, force: true });
+        });
+
         it('caps tool calls except the kept tools', async () => {
             const tool = (id: string, name: string) => ({ type: 'tool-complete' as const, timestamp: new Date(), toolCall: { id, name, status: 'completed' as const, startTime: new Date(), args: { thread: 'th-1' }, result: 'Task #3 created' } });
             addProcess({ id: 'g8', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Go'), turn(1, 'assistant', '', { timeline: [tool('c1', 'mcp__coc_llm_tools__start_thread'), tool('c2', 'grep')] as ConversationTurn['timeline'] })]);
@@ -774,6 +911,37 @@ describe('Connect RPC: ChatService', () => {
             expect(rest.map(r => [r.url, (r.body as { content?: string; images?: string[] }).images])).toEqual([['/api/processes/g1/message', ['data:image/png;base64,AA']]]);
         });
 
+        it('keeps attached files when a message is edited or retried', async () => {
+            const files = '\n\n<attached_file name="notes.txt" path="/tmp/notes.txt" type="text/plain" size="5">\nhello\n</attached_file>';
+            const sent = () => rest.filter(r => r.url === '/api/processes/g1/message').map(r => (r.body as { content?: string }).content);
+            const reset = (content: string) => {
+                turns.set('g1', [turn(0, 'user', content)]);
+                rest.length = 0;
+                turnCalls.length = 0;
+            };
+            restReplies['POST /api/processes/g1/message'] = () => {
+                turns.get('g1')!.push(turn(0, 'user', 'x'));
+                return { body: { turnIndex: 0 } };
+            };
+            const update = (value?: string) => chats().updateMessage({ message: { id: 't0', chatId: 'g1', parts: value === undefined ? [] : [{ kind: { case: 'text', value } }] }, updateMask: { paths: ['text'] } });
+
+            // An edit sends the new text with the original files.
+            reset('Summarize this' + files);
+            await update('Summarize this briefly');
+            expect(sent()).toEqual(['Summarize this briefly' + files]);
+
+            // A files-only message retried with empty text sends its files.
+            reset(files.trimStart());
+            await update();
+            expect(turnCalls).toEqual([['rewind', 'g1', 0]]);
+            expect(sent()).toEqual([files.trimStart()]);
+
+            // Text that already carries the blocks is sent as is, not doubled.
+            reset('Summarize this' + files);
+            await update('Summarize this' + files);
+            expect(sent()).toEqual(['Summarize this' + files]);
+        });
+
         it('turns a refused rewind into FailedPrecondition', async () => {
             rewindFailure = new APIError(409, 'Conversation must be idle', 'CONVERSATION_NOT_IDLE');
             const error = await chats().updateMessage({ message: { id: 't0', chatId: 'g1', parts: [{ kind: { case: 'text', value: 'Plan a trip' } }] }, updateMask: { paths: ['text'] } }).catch(e => e as ConnectError);
@@ -797,6 +965,27 @@ describe('Connect RPC: ChatService', () => {
             expect(turns.get('g1')).toEqual([]);
         });
 
+        it('pins, archives and edits a message older than the latest history page', async () => {
+            turns.set('g1', Array.from({ length: 100 }, (_, index) =>
+                turn(index * 2, index % 2 ? 'assistant' : 'user', `Message ${index}`)));
+            turns.get('g1')![0].images = ['data:image/png;base64,AA'];
+
+            const pinned = await chats().updateMessage({ message: { id: 't0', chatId: 'g1', pinned: true }, updateMask: { paths: ['pinned'] } });
+            expect(pinned.message).toMatchObject({ id: 't0', pinned: true });
+            const archived = await chats().updateMessage({ message: { id: 't0', chatId: 'g1', archived: true }, updateMask: { paths: ['archived'] } });
+            expect(archived.message).toMatchObject({ id: 't0', archived: true });
+            await expect(chats().updateMessage({ message: { id: 't1', chatId: 'g1', pinned: true }, updateMask: { paths: ['pinned'] } }))
+                .rejects.toMatchObject({ code: Code.NotFound });
+
+            restReplies['POST /api/processes/g1/message'] = () => {
+                turns.get('g1')!.push(turn(0, 'user', 'Edited'));
+                return { body: { turnIndex: 0 } };
+            };
+            await chats().updateMessage({ message: { id: 't0', chatId: 'g1', parts: [{ kind: { case: 'text', value: 'Edited' } }] }, updateMask: { paths: ['text'] } });
+            expect(turnCalls).toEqual([['pin', 'g1', 0, true], ['archive', 'g1', 0, true], ['rewind', 'g1', 0]]);
+            expect(rest.at(-1)?.body).toMatchObject({ content: 'Edited', images: ['data:image/png;base64,AA'] });
+        });
+
         it('passes a batch_id answer set through as given', async () => {
             await chats().answerQuestion({ chatId: 't1', batchId: 'b1', answers: [
                 { questionId: 'q1', skipped: true, reason: 'unavailable' },
@@ -816,6 +1005,31 @@ describe('Connect RPC: ChatService', () => {
             expect((await chats().forkChat({ chatId: 'g1' })).chat?.id).toBe('g1-fork');
             expect((await chats().forkChat({ chatId: 'g1', messageId: 't1' })).chat?.id).toBe('g1-fork');
             await expect(chats().forkChat({ chatId: 'g1', messageId: 't0' })).rejects.toMatchObject({ code: Code.Unimplemented });
+        });
+
+        it('finds the last visible fork point before multiple pages of display-only turns', async () => {
+            turns.set('g1', [
+                turn(0, 'user', 'Question'), turn(1, 'assistant', 'Answer'),
+                ...Array.from({ length: 70 }, (_, index) => turn(index + 2, 'assistant', 'Display only', { displayOnly: true })),
+            ]);
+            const read = vi.spyOn(store, 'getProcessHistory');
+            try {
+                expect((await chats().forkChat({ chatId: 'g1', messageId: 't1' })).chat?.id).toBe('g1-fork');
+                const sourceReads = read.mock.calls.filter(([id]) => id === 'g1');
+                expect(sourceReads.map(([, , options]) => options?.beforeTurnIndex)).toEqual([undefined, undefined, 52, 32, 12]);
+                expect(sourceReads.every(([, , options]) => options?.limit === 20 && options.light === true)).toBe(true);
+                await expect(chats().forkChat({ chatId: 'g1', messageId: 't0' })).rejects.toMatchObject({ code: Code.Unimplemented });
+                expect(updates).toEqual([['fork', 'g1']]);
+            } finally {
+                read.mockRestore();
+            }
+        });
+
+        it.each(['t0', 'invalid'])('does not fork at %s when no visible message exists', async messageId => {
+            turns.set('g1', Array.from({ length: 45 }, (_, index) =>
+                turn(index * 2, 'assistant', 'Display only', { displayOnly: true })));
+            await expect(chats().forkChat({ chatId: 'g1', messageId })).rejects.toMatchObject({ code: Code.Unimplemented });
+            expect(updates).toEqual([]);
         });
 
         it('retries a usage limit now, and says when nothing is waiting', async () => {
@@ -981,6 +1195,45 @@ describe('Connect RPC: ChatService', () => {
         entries.splice(entries.findIndex(e => e.id === 'g2'), 1);
         await reading;
         expect(events).toEqual(['heartbeat:', 'chat:g1:Trip plan', 'chat:g2:Failing', 'synced:', 'chat:g2:Renamed', 'removedChatId:g2']);
+    });
+
+    it('replays pending questions without a saved assistant message and clears them after a native answer', async () => {
+        const process = processes.get('t1')!;
+        process.pendingAskUser = [{
+            batchId: 'native', questionId: 'pick', question: 'Choose one', type: 'select',
+            options: [{ label: 'Option A', value: 'a' }], turnIndex: 21, index: 0, batchSize: 2,
+        }, {
+            batchId: 'native', questionId: 'many', question: 'Choose several', type: 'multi-select',
+            options: [{ label: 'X', value: 'x' }, { label: 'Y', value: 'y' }], turnIndex: 21, index: 1, batchSize: 2,
+        }];
+        turns.set('t1', [turn(20, 'user', 'Ask me')]);
+        const pending: string[][] = [];
+        for await (const response of watchOne(baseUrl, { case: 'chat', value: { chatId: 't1' } })) {
+            if (response.event.case !== 'chat') {continue;}
+            pending.push(response.event.value.pendingQuestions.map(q => q.id));
+            if (pending.length === 1) {
+                // Reopen while a normal follow-up is waiting, before the assistant is persisted.
+                turns.get('t1')!.push(turn(22, 'user', 'One more detail'));
+                for await (const reopened of watchOne(baseUrl, { case: 'chat', value: { chatId: 't1' } })) {
+                    if (reopened.event.case !== 'chat') {continue;}
+                    expect(reopened.event.value.pendingQuestions.map(q => q.id)).toEqual(['pick', 'many']);
+                    break;
+                }
+                await chats().answerQuestion({ chatId: 't1', answers: [
+                    { questionId: 'pick', options: ['Option A'] }, { questionId: 'many', options: ['X', 'Y'] },
+                ] });
+                expect(turnCalls).toEqual([['answer', 't1', 'native', [
+                    { questionId: 'pick', answer: 'a' }, { questionId: 'many', answer: ['x', 'y'] },
+                ]]]);
+                process.pendingAskUser = undefined;
+            } else {
+                expect(response.event.value.pendingQuestions).toEqual([]);
+                break;
+            }
+        }
+        expect(pending).toEqual([['pick', 'many'], []]);
+        await expect(chats().answerQuestion({ chatId: 't1', questionId: 'pick', answer: 'Option A' }))
+            .rejects.toMatchObject({ code: Code.FailedPrecondition });
     });
 
     it('a chat subscription sends the chat, then new messages whole and streamed text as part updates', async () => {

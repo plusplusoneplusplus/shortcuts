@@ -184,4 +184,20 @@ describe('Connect RPC: SandboxService', () => {
         await expect(client().getSandboxCapacity({})).rejects.toMatchObject({ code: Code.Unavailable });
         await expect(client().listSandboxThreads({ projectId: 'p1' })).rejects.toMatchObject({ code: Code.Unavailable });
     });
+
+    it('passes uploaded images to the first message and validates them before starting', async () => {
+        const attachment = { name: 'screen.png', mimeType: 'image/png', data: new Uint8Array([1, 2, 3]), sizeBytes: 999n };
+        await client().createSandboxThread({ projectId: 'p1', content: 'fix this', attachments: [attachment] });
+        expect(threads.start).toHaveBeenCalledWith('p1', {
+            content: 'fix this', attachments: [{ name: 'screen.png', mimeType: 'image/png', size: 3, dataUrl: 'data:image/png;base64,AQID' }],
+        });
+        threads.start.mockClear();
+        await expect(client().createSandboxThread({ projectId: 'p1', content: 'fix this', attachments: Array(11).fill(attachment) }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client().createSandboxThread({ projectId: 'p1', content: 'fix this', attachments: [{ ...attachment, name: '' }] }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client().createSandboxThread({ projectId: 'p1', content: 'fix this', attachments: [{ ...attachment, data: new Uint8Array(10 * 1024 * 1024 + 1) }] }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        expect(threads.start).not.toHaveBeenCalled();
+    });
 });

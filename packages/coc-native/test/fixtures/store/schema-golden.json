@@ -111,6 +111,12 @@
             "name": "idx_processes_ws_status_activity"
           },
           {
+            "type": "index",
+            "name": "idx_processes_ws_unarchived_activity",
+            "tbl_name": "processes",
+            "sql": "CREATE INDEX idx_processes_ws_unarchived_activity\n                ON processes(workspace_id, last_event_at DESC) WHERE archived = 0"
+          },
+          {
             "sql": "CREATE INDEX idx_pull_request_chat_bindings_workspace\n                ON pull_request_chat_bindings(workspace_id)",
             "type": "index",
             "name": "idx_pull_request_chat_bindings_workspace",
@@ -761,6 +767,12 @@
             "type": "index",
             "name": "idx_processes_ws_status_activity",
             "sql": "CREATE INDEX idx_processes_ws_status_activity\n                ON processes(workspace_id, status, last_event_at DESC)"
+          },
+          {
+            "type": "index",
+            "name": "idx_processes_ws_unarchived_activity",
+            "tbl_name": "processes",
+            "sql": "CREATE INDEX idx_processes_ws_unarchived_activity\n                ON processes(workspace_id, last_event_at DESC) WHERE archived = 0"
           },
           {
             "tbl_name": "pull_request_chat_bindings",
@@ -1419,6 +1431,12 @@
           },
           {
             "type": "index",
+            "name": "idx_processes_ws_unarchived_activity",
+            "tbl_name": "processes",
+            "sql": "CREATE INDEX idx_processes_ws_unarchived_activity\n                ON processes(workspace_id, last_event_at DESC) WHERE archived = 0"
+          },
+          {
+            "type": "index",
             "tbl_name": "pull_request_chat_bindings",
             "sql": "CREATE INDEX idx_pull_request_chat_bindings_workspace\n                ON pull_request_chat_bindings(workspace_id)",
             "name": "idx_pull_request_chat_bindings_workspace"
@@ -2071,6 +2089,12 @@
             "tbl_name": "processes",
             "sql": "CREATE INDEX idx_processes_ws_status_activity\n                ON processes(workspace_id, status, last_event_at DESC)",
             "type": "index"
+          },
+          {
+            "type": "index",
+            "name": "idx_processes_ws_unarchived_activity",
+            "tbl_name": "processes",
+            "sql": "CREATE INDEX idx_processes_ws_unarchived_activity\n                ON processes(workspace_id, last_event_at DESC) WHERE archived = 0"
           },
           {
             "type": "index",
@@ -2730,6 +2754,12 @@
             "name": "idx_processes_ws_status_activity",
             "sql": "CREATE INDEX idx_processes_ws_status_activity\n                ON processes(workspace_id, status, last_event_at DESC)",
             "tbl_name": "processes"
+          },
+          {
+            "type": "index",
+            "name": "idx_processes_ws_unarchived_activity",
+            "tbl_name": "processes",
+            "sql": "CREATE INDEX idx_processes_ws_unarchived_activity\n                ON processes(workspace_id, last_event_at DESC) WHERE archived = 0"
           },
           {
             "name": "idx_pull_request_chat_bindings_workspace",
@@ -3594,6 +3624,12 @@
             "type": "index",
             "tbl_name": "processes",
             "name": "idx_processes_ws_status_activity"
+          },
+          {
+            "type": "index",
+            "name": "idx_processes_ws_unarchived_activity",
+            "tbl_name": "processes",
+            "sql": "CREATE INDEX idx_processes_ws_unarchived_activity\n                ON processes(workspace_id, last_event_at DESC) WHERE archived = 0"
           },
           {
             "sql": "CREATE INDEX idx_pull_request_chat_bindings_workspace\n                ON pull_request_chat_bindings(workspace_id)",
@@ -4476,6 +4512,12 @@
             "sql": "CREATE INDEX idx_processes_ws_status_activity\n                ON processes(workspace_id, status, last_event_at DESC)",
             "tbl_name": "processes",
             "type": "index"
+          },
+          {
+            "type": "index",
+            "name": "idx_processes_ws_unarchived_activity",
+            "tbl_name": "processes",
+            "sql": "CREATE INDEX idx_processes_ws_unarchived_activity\n                ON processes(workspace_id, last_event_at DESC) WHERE archived = 0"
           },
           {
             "name": "idx_pull_request_chat_bindings_workspace",

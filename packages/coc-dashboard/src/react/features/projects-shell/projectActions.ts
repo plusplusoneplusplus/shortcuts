@@ -6,11 +6,12 @@
  */
 
 import { LOCAL_SANDBOX_SERVER_ID, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { ChatMode, ChatService, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { ChatMode, ChatService, type Project } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor } from '../../api/cocClient';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
-import { createRepoGroup, deleteRepoGroup, getRepoGroup, updateRepoGroup, type RepoGroupDetails } from '../../repos/repoGroupService';
+import { createRepoGroup, deleteRepoGroup, getRepoGroup, projectRpc, updateProject, type ProjectFields } from '../../repos/repoGroupService';
 import { registerWorkspace } from '../../repos/repositoryService';
+import { workspaceInfoFromRepo } from '../../repos/projectRepos';
 import { serverFiles } from '../repo-detail/explorer/repoFiles';
 import { pinProjectFile, uploadProjectFile } from './projectFilesService';
 
@@ -40,31 +41,33 @@ export async function registerFolder(folderPath: string, baseUrl?: string): Prom
 export async function createProject(name: string, members: string[], baseUrl?: string): Promise<WorkspaceInfo> {
     const trimmed = name.trim();
     if (!trimmed) throw new Error('Enter a project name.');
-    const { workspace } = await createRepoGroup({
-        name: trimmed, members, ...(baseUrl ? {} : { runOn: { serverId: LOCAL_SANDBOX_SERVER_ID } }),
+    const project = await createRepoGroup({
+        name: trimmed, repoIds: members, ...(baseUrl ? {} : { runServerId: LOCAL_SANDBOX_SERVER_ID }),
     }, baseUrl);
-    return workspace;
+    // The project's workspace row, as the repo list shows it.
+    const { repos } = await projectRpc(baseUrl).listRepos({ ids: [project.id], all: true });
+    return repos[0] ? workspaceInfoFromRepo(repos[0]) : { id: project.id, name: project.name, rootPath: '', virtual: true } as WorkspaceInfo;
 }
 
 /** Add workspaces to a multi-repo project, keeping its current members first. */
 export async function attachToProject(groupId: string, workspaceIds: string[], baseUrl?: string): Promise<void> {
     const current = await getRepoGroup(groupId, baseUrl);
-    const members = [...current.members.map(m => m.workspaceId)];
+    const members = current.repos.map(r => r.id);
     for (const id of workspaceIds) if (!members.includes(id)) members.push(id);
-    await updateRepoGroup(groupId, { members }, baseUrl);
+    await updateProject(groupId, { repos: members.map(id => ({ id })) }, ['repos'], baseUrl);
 }
 
 /** Remove one workspace from a multi-repo project; the workspace stays registered. */
 export async function detachFromProject(groupId: string, workspaceId: string, baseUrl?: string): Promise<void> {
     const current = await getRepoGroup(groupId, baseUrl);
-    await updateRepoGroup(groupId, { members: current.members.map(m => m.workspaceId).filter(id => id !== workspaceId) }, baseUrl);
+    await updateProject(groupId, { repos: current.repos.filter(r => r.id !== workspaceId).map(r => ({ id: r.id })) }, ['repos'], baseUrl);
 }
 
 /** Rename a project. */
 export async function renameProject(groupId: string, name: string, baseUrl?: string): Promise<void> {
     const trimmed = name.trim();
     if (!trimmed) throw new Error('Enter a project name.');
-    await updateRepoGroup(groupId, { name: trimmed }, baseUrl);
+    await updateProject(groupId, { name: trimmed }, ['name'], baseUrl);
 }
 
 /** Save the Icon and color dialog (`null` clears icon or color). */
@@ -73,34 +76,35 @@ export async function saveProjectAppearance(
     values: { icon: string | null; color: string | null },
     baseUrl?: string,
 ): Promise<void> {
-    await updateRepoGroup(groupId, { icon: values.icon, color: values.color }, baseUrl);
+    await updateProject(groupId, { icon: values.icon ?? '', color: values.color ?? '' }, ['icon', 'color'], baseUrl);
 }
 
 /** Window event fired after a project's settings are saved: `detail.groupId`. */
 export const PROJECT_SETTINGS_SAVED_EVENT = 'coc:project-settings-saved';
 
-/** Save one change from the Project settings dialog, then tell open views to reload. */
+/** Save one change from the Project settings dialog (`paths` names the fields), then tell open views to reload. */
 export async function saveProjectSettingsPatch(
     groupId: string,
-    patch: Parameters<typeof updateRepoGroup>[1],
+    fields: ProjectFields,
+    paths: string[],
     baseUrl?: string,
-): Promise<RepoGroupDetails> {
-    const details = await updateRepoGroup(groupId, patch, baseUrl);
+): Promise<Project> {
+    const details = await updateProject(groupId, fields, paths, baseUrl);
     window.dispatchEvent(new CustomEvent(PROJECT_SETTINGS_SAVED_EVENT, { detail: { groupId } }));
     return details;
 }
 
+const nowTimestamp = () => ({ seconds: BigInt(Math.floor(Date.now() / 1000)), nanos: 0 });
+
 /** Archive hides a project under Archived; nothing is deleted. */
 export async function setProjectArchived(groupId: string, archived: boolean, baseUrl?: string): Promise<void> {
-    await updateRepoGroup(groupId, { archived }, baseUrl);
+    await updateProject(groupId, archived ? { archivedAt: nowTimestamp() } : {}, ['archived_at'], baseUrl);
 }
 
 /** Remove the project entry only: its chats, threads, files and member repos stay. */
 export async function deleteProject(groupId: string, baseUrl?: string): Promise<void> {
     await deleteRepoGroup(groupId, baseUrl);
 }
-
-const projectRpc = (baseUrl?: string) => createRpcClient(ProjectService, rpcTargetForBaseUrl(baseUrl));
 
 /** Pin or unpin a project on its server, so every client shows the same Pinned list. */
 export async function setProjectPinned(projectId: string, pinned: boolean, baseUrl?: string): Promise<void> {
@@ -114,7 +118,7 @@ export async function setProjectPinned(projectId: string, pinned: boolean, baseU
  */
 export async function setProjectPaused(projectId: string, paused: boolean, baseUrl?: string): Promise<void> {
     await projectRpc(baseUrl).updateProject({
-        project: { id: projectId, ...(paused ? { pausedAt: { seconds: BigInt(Math.floor(Date.now() / 1000)), nanos: 0 } } : {}) },
+        project: { id: projectId, ...(paused ? { pausedAt: nowTimestamp() } : {}) },
         updateMask: { paths: ['paused_at'] },
     });
 }
@@ -122,6 +126,11 @@ export async function setProjectPaused(projectId: string, paused: boolean, baseU
 /** Stop the project chat's turn and close its provider process; its next turn starts a new one on the same session. */
 export async function restartProjectChat(projectId: string, baseUrl?: string): Promise<void> {
     await projectRpc(baseUrl).restartProjectChat({ projectId });
+}
+
+/** Clear the orchestrator's conversation and provider session, retaining the chat identity. */
+export async function resetProjectChat(projectId: string, baseUrl?: string): Promise<void> {
+    await projectRpc(baseUrl).resetProjectChat({ projectId });
 }
 
 /** Move a project to a place in its server's project order (drag and drop); the ones between shift by one. */

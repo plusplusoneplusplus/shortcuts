@@ -925,6 +925,45 @@ describe('FollowUpExecutor', () => {
         expect(lastTurn?.interruptionReason).toBe(USER_STOP_INTERRUPTION_REASON);
     });
 
+    describe('reply text from a task_complete summary', () => {
+        const taskComplete = (summary: string, status = 'completed') => ({
+            id: 'tc', name: 'task_complete', status, startTime: new Date(), args: { summary }, result: summary,
+        });
+        async function run(id: string, response: string, toolCalls: unknown[], stop = false) {
+            const inFlightTurns = new Map<string, any>();
+            sdkMocks.mockSendMessage.mockImplementation(async () => {
+                if (stop) inFlightTurns.get(id)!.controller.abort();
+                return { success: true, response, toolCalls, sessionId: 'sess-1' };
+            });
+            await store.addProcess(makeProcess({ id }));
+            await makeExecutor(store, { inFlightTurns } as any).executeFollowUp(id, 'msg');
+            return store.processes.get(id)!;
+        }
+
+        it('stores the summary when the reply text is empty', async () => {
+            const updated = await run('tc-empty', '', [taskComplete('CHERRY')]);
+            expect(updated.conversationTurns?.at(-1)?.content).toBe('CHERRY');
+            expect(updated.result).toBe('CHERRY');
+        });
+
+        it('keeps the reply text when there is also a summary', async () => {
+            const updated = await run('tc-text', 'Here it is.', [taskComplete('CHERRY')]);
+            expect(updated.conversationTurns?.at(-1)?.content).toBe('Here it is.');
+        });
+
+        it('keeps "(No text response)" with no finished summary', async () => {
+            const updated = await run('tc-none', '', [taskComplete('CHERRY', 'failed')]);
+            expect(updated.conversationTurns?.at(-1)?.content).toBe('(No text response)');
+        });
+
+        it('keeps a stopped reply empty', async () => {
+            const updated = await run('tc-stop', '', [taskComplete('CHERRY')], true);
+            const lastTurn = updated.conversationTurns?.at(-1);
+            expect(lastTurn?.content).toBe('');
+            expect(lastTurn?.interrupted).toBe(true);
+        });
+    });
+
     it('keeps a reply stopped before any output as an empty Stopped turn, not an error line', async () => {
         const inFlightTurns = new Map<string, any>();
         sdkMocks.mockSendMessage.mockImplementation(async () => {
@@ -1392,14 +1431,14 @@ describe('FollowUpExecutor', () => {
         expect(bundleArgs.askUser.deps.isInteractive()).toBe(false);
     });
 
-    it('emits follow-up ask_user questions with the next assistant turn index', async () => {
+    it.each([0, 20])('emits follow-up ask_user questions with the next assistant turn index (offset=%s)', async offset => {
         const proc = makeProcess({
             id: 'proc-ask-user-event',
             metadata: { type: 'chat', workspaceId: 'ws-ask', mode: 'ask' },
             conversationTurns: [
-                { role: 'user', content: 'Hello', timestamp: new Date(), turnIndex: 0, timeline: [] },
-                { role: 'assistant', content: 'Hi there', timestamp: new Date(), turnIndex: 1, timeline: [] },
-                { role: 'user', content: 'follow up', timestamp: new Date(), turnIndex: 2, timeline: [] },
+                { role: 'user', content: 'Hello', timestamp: new Date(), turnIndex: offset, timeline: [] },
+                { role: 'assistant', content: 'Hi there', timestamp: new Date(), turnIndex: offset + 1, timeline: [] },
+                { role: 'user', content: 'follow up', timestamp: new Date(), turnIndex: offset + 2, timeline: [] },
             ],
         });
         await store.addProcess(proc);
@@ -1410,7 +1449,7 @@ describe('FollowUpExecutor', () => {
         await executor.executeFollowUp('proc-ask-user-event', 'ask for approval');
 
         const askUser = mockBuildChatToolBundle.mock.calls[0][0].askUser;
-        expect(askUser.deps.computeTurnIndex()).toBe(3);
+        expect(askUser.deps.computeTurnIndex()).toBe(offset + 3);
 
         const questionPayload = {
             batchId: 'batch-1',

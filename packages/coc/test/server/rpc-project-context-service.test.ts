@@ -15,6 +15,7 @@ import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService } from '../../src/server/rpc/project-service';
 import { createRepoGroup, readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { getProjectRepoClones, resetProjectRepoClonesForTests } from '../../src/server/workspaces/project-context';
+import { clearAdoRepoCache } from '../../src/server/workspaces/remote-repo-listing';
 import { getAccountsService, resetAccountsServicesForTests } from '../../src/server/accounts/accounts-service';
 import { createMockProcessStore, type MockProcessStore } from './helpers/mock-process-store';
 
@@ -37,6 +38,7 @@ describe('Connect RPC: project context', () => {
     let api: ReturnType<typeof createCocClient<typeof ProjectService>>;
 
     beforeEach(async () => {
+        clearAdoRepoCache();
         resetProjectRepoClonesForTests();
         resetAccountsServicesForTests();
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rpc-project-context-')));
@@ -159,5 +161,42 @@ describe('Connect RPC: project context', () => {
         const [repo] = (await api.listRemoteRepos({ source: { case: 'ado', value: { org: 'contoso', project: 'Platform' } } })).entries;
         expect(repo).toMatchObject({ kind: ContextKind.ADO, name: 'billing', url: 'https://dev.azure.com/contoso/Platform/_git/billing', defaultBranch: 'develop' });
         expect(await code(api.listRemoteRepos({ source: { case: 'ado', value: { org: 'contoso' } } }))).toBe(Code.InvalidArgument);
+    });
+
+    it('pages and searches Azure DevOps repos from one cached listing', async () => {
+        const names = Array.from({ length: 250 }, (_, i) => `svc-${String(i).padStart(3, '0')}`).concat(['web', 'web-api', 'old-web']);
+        fetchMock.mockImplementation(async (u: string) => {
+            if (u.startsWith('https://dev.azure.com/contoso/Platform/_apis/git/repositories')) {
+                return response(200, { value: names.map(name => ({ name, remoteUrl: `https://dev.azure.com/contoso/Platform/_git/${name}` })) });
+            }
+            return response(404, {});
+        });
+        const ado = (value: { query?: string; pageSize?: number; pageToken?: string }) =>
+            api.listRemoteRepos({ source: { case: 'ado', value: { org: 'contoso', project: 'Platform', ...value } } });
+
+        const first = await ado({ pageSize: 100 });
+        expect(first.entries).toHaveLength(100);
+        expect(first.totalCount).toBe(253);
+        expect(first.nextPageToken).toBe('100');
+        const last = await ado({ pageSize: 100, pageToken: '200' });
+        expect(last.entries).toHaveLength(53);
+        expect(last.nextPageToken).toBe('');
+
+        // Exact, then prefix, then substring matches.
+        const web = await ado({ query: 'WEB', pageSize: 10 });
+        expect(web.entries.map(e => e.name)).toEqual(['web', 'web-api', 'old-web']);
+        expect(web.totalCount).toBe(3);
+
+        // Every call above reused one listing.
+        expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/_apis/git/repositories'))).toHaveLength(1);
+        expect(await code(ado({ pageToken: 'nope' }))).toBe(Code.InvalidArgument);
+    });
+
+    it('answers a slow Azure DevOps listing with DeadlineExceeded, not cached', async () => {
+        fetchMock.mockImplementation(async () => { throw Object.assign(new Error('timed out'), { name: 'TimeoutError' }); });
+        const ado = () => api.listRemoteRepos({ source: { case: 'ado', value: { org: 'contoso', project: 'Platform' } } });
+        expect(await code(ado())).toBe(Code.DeadlineExceeded);
+        expect(await code(ado())).toBe(Code.DeadlineExceeded);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 });

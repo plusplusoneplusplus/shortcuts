@@ -8,6 +8,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { useRef, useLayoutEffect, type ReactNode } from 'react';
+import { create } from '@bufbuild/protobuf';
+import { RepoGitSchema } from '@plusplusoneplusplus/coc-api';
 import { groupKey, groupReposByRemote } from '../../../src/react/repos/repoGrouping';
 
 // Mock heavy dependencies before importing the context
@@ -17,6 +19,11 @@ const webSocketMock = vi.hoisted(() => ({
     disconnect: vi.fn(),
 }));
 const groupBadgeMocks = vi.hoisted(() => ({ enabled: false, getRepoGroupChats: vi.fn() }));
+vi.mock('../../../src/react/repos/repoGitRead', async importOriginal => {
+    const actual = await importOriginal<typeof import('../../../src/react/repos/repoGitRead')>();
+    return { ...actual, listRepoGit: vi.fn(actual.listRepoGit) };
+});
+
 vi.mock('../../../src/react/hooks/feature-flags/useRepoGroupAggregatedChatsEnabled', () => ({
     useRepoGroupAggregatedChatsEnabled: () => groupBadgeMocks.enabled,
 }));
@@ -39,25 +46,43 @@ vi.mock('../../../src/react/hooks/preferences/seenStateApi', async importOrigina
 
 const repositoryServiceMocks = vi.hoisted(() => ({
     getWorkspaceGitInfo: vi.fn(),
-    getWorkspaceGitInfoBatch: vi.fn(),
     getWorkspaceSummary: vi.fn(),
     listProcessSummaries: vi.fn(),
     listQueueRepos: vi.fn(),
     listWorkspaces: vi.fn(),
+    planCounts: {} as Record<string, number>,
 }));
 
 vi.mock('../../../src/react/repos/repositoryService', () => ({
     ...repositoryServiceMocks,
+    // ReposContext lists workspaces with their Plans counts in one call; the
+    // tests drive the rows through listWorkspaces and the counts through planCounts.
+    listWorkspacesWithPlanCounts: vi.fn(async () => ({
+        workspaces: await repositoryServiceMocks.listWorkspaces(),
+        planCounts: repositoryServiceMocks.planCounts,
+    })),
 }));
 
 // Stub only aggregateRemoteWorkspaces so the test controls the remote workspaces
 // deterministically (no live remote servers). The real isRemoteWorkspace /
 // tagRemoteWorkspaces are preserved — ReposContext's AC-08 write/restore logic
 // relies on the genuine remote marker shape.
+const firstReads = vi.hoisted(() => ({
+    probeHealth: vi.fn(),
+    configLoaded: true,
+    retryRuntimeConfig: vi.fn(async () => { firstReads.configLoaded = true; }),
+}));
+vi.mock('../../../src/react/repos/serverProbe', () => ({ probeHealth: firstReads.probeHealth }));
+vi.mock('../../../src/react/utils/config', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../src/react/utils/config')>()),
+    runtimeConfigLoaded: () => firstReads.configLoaded,
+    retryRuntimeConfig: firstReads.retryRuntimeConfig,
+}));
 const aggregateRemoteWorkspacesMock = vi.hoisted(() => vi.fn());
+const probeRemoteServerMock = vi.hoisted(() => vi.fn());
 vi.mock('../../../src/react/repos/remoteWorkspaceAggregation', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../src/react/repos/remoteWorkspaceAggregation')>();
-    return { ...actual, aggregateRemoteWorkspaces: aggregateRemoteWorkspacesMock };
+    return { ...actual, aggregateRemoteWorkspaces: aggregateRemoteWorkspacesMock, probeRemoteServer: probeRemoteServerMock };
 });
 
 import { ReposProvider, useRepos } from '../../../src/react/contexts/ReposContext';
@@ -80,8 +105,12 @@ import {
     legacyPathOnlyWorkspaceIdForRootPath,
 } from '../../../src/react/repos/cloneIdentity';
 import { getCocClientFor } from '../../../src/react/api/cocClient';
+import { emitServerChange, emitServerConnected } from '../../helpers/server-changes';
+import { emitChatChange } from '../../helpers/chat-changes';
 import { fetchUnseenCount, patchSeenState, deleteSeenEntry } from '../../../src/react/hooks/preferences/seenStateApi';
+import { listRepoGit } from '../../../src/react/repos/repoGitRead';
 import { fetchBadgeCounts } from '../../../src/react/api/badgeCounts';
+import { holdBackgroundReads, releaseBackgroundReads } from '../../../src/react/api/backgroundReads';
 
 afterEach(() => {
     vi.clearAllMocks();
@@ -177,6 +206,20 @@ function RepoStatsConsumer() {
     return <div data-testid="repo-stats">{repo.stats.running}/{repo.stats.success}/{repo.stats.failed}</div>;
 }
 
+function GitStatusConsumer() {
+    const { repos } = useRepos();
+    return <div data-testid="git-status">{JSON.stringify(Object.fromEntries(repos.map(repo => [
+        getWorkspaceSelectionId(repo.workspace),
+        { branch: repo.gitInfo?.branch, loading: repo.gitInfoLoading },
+    ])))}</div>;
+}
+
+function TaskCountConsumer() {
+    const { repos, loading } = useRepos();
+    if (loading || repos.length === 0) return <div data-testid="loading">Loading</div>;
+    return <div data-testid="task-counts">{repos.map(r => `${r.workspace.id}:${r.taskCount}`).join(',')}</div>;
+}
+
 function AttentionConsumer() {
     const { badgeCounts, badgePartial, unseenCounts } = useRepos();
     return <div data-testid="attention">{JSON.stringify({ badgeCounts, badgePartial, unseenCounts })}</div>;
@@ -245,6 +288,7 @@ function fakeRalphAttention(client: { workspaces: unknown }) {
 
 describe('ReposContext', () => {
     beforeEach(() => {
+        vi.mocked(listRepoGit).mockReset();
         groupBadgeMocks.enabled = false;
         groupBadgeMocks.getRepoGroupChats.mockReset();
         fakeGetServer();
@@ -252,9 +296,9 @@ describe('ReposContext', () => {
         vi.mocked(fetchUnseenCount).mockResolvedValue(0);
         webSocketMock.options = null;
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([]);
+        repositoryServiceMocks.planCounts = {};
         repositoryServiceMocks.listProcessSummaries.mockResolvedValue({ summaries: [], total: 0, limit: 5000, offset: 0 });
         repositoryServiceMocks.getWorkspaceSummary.mockResolvedValue({ tasks: null });
-        repositoryServiceMocks.getWorkspaceGitInfoBatch.mockResolvedValue({ results: {} });
         repositoryServiceMocks.getWorkspaceGitInfo.mockResolvedValue({ branch: null, dirty: false, isGitRepo: false, remoteUrl: null });
         repositoryServiceMocks.listQueueRepos.mockResolvedValue({ repos: [] });
         // Default: no remote workspaces (classic flow). Overridden per AC-08 test.
@@ -454,16 +498,14 @@ describe('ReposContext', () => {
         expect(counts().badgeCounts[remoteKey]).toBe(7);
         members = ['ws-a'];
         localUnread = 1;
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-local-ws-message', {
-            detail: { type: 'workspace-topology-changed', workspaceId: groupId },
-        })));
+        await act(async () => emitServerChange('repos', [groupId], [], ''));
         await waitFor(() => expect(counts().badgeCounts[groupId]).toBe(1));
         aggregateRemoteWorkspacesMock.mockResolvedValue({
             ...emptyAggregate(), groupWorkspaces: remoteGroups.map(workspace => ({
                 ...workspace, remote: { ...workspace.remote, offline: true, connection: 'offline' },
             })),
         });
-        await act(async () => webSocketMock.options?.onMessage({ type: 'server-topology-changed' }));
+        await act(async () => emitServerChange('repos', [], [], ''));
         await waitFor(() => expect(counts().badgePartial[remoteKey]).toBe(true));
         expect(counts().badgeCounts).toMatchObject({ [groupId]: 1, [remoteKey]: 7 });
         expect(groupBadgeMocks.getRepoGroupChats.mock.calls.filter(call => call[2] === 'https://owner.test')).toHaveLength(1);
@@ -499,14 +541,21 @@ describe('ReposContext', () => {
         render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(3));
         expect(JSON.parse(screen.getByTestId('attention').textContent!).unseenCounts['ws-1']).toBe(2);
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2));
         attention.mockResolvedValue({ count: 1 });
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(3));
         attention.mockResolvedValue({ count: 0 });
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2));
+    });
+
+    it('takes each repo\'s Plans count from the workspace list instead of reading every task tree', async () => {
+        repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1'), makeWorkspace('ws-2')]);
+        repositoryServiceMocks.planCounts = { 'ws-1': 4 };
+        render(<Wrapper><ReposProvider><TaskCountConsumer /></ReposProvider></Wrapper>);
+        await waitFor(() => expect(screen.getByTestId('task-counts').textContent).toBe('ws-1:4,ws-2:0'));
     });
 
     it('loads page-load badges with one batched call per server instead of per-repo calls', async () => {
@@ -524,6 +573,106 @@ describe('ReposContext', () => {
         expect(attention).not.toHaveBeenCalled();
     });
 
+    describe('one server with 13 repos', () => {
+        const remoteUrl = 'http://127.0.0.1:4100';
+        const names = Array.from({ length: 13 }, (_, i) => `r${i}`);
+        const manyRepos = () => {
+            const aggregate = remoteAggregate('srv-13', remoteUrl, names[0]);
+            aggregate.workspaces = tagRemoteWorkspaces(
+                { id: 'srv-13', label: 'srv-13' }, remoteUrl,
+                names.map(id => ({ id, name: id, rootPath: `/repos/${id}` })), false, { connection: 'online' },
+            );
+            aggregateRemoteWorkspacesMock.mockResolvedValue(aggregate);
+        };
+        const batchFake = () => {
+            const batch = vi.fn(async (ids: string[]) => Object.fromEntries(ids.map(id => [id, id === 'r4' ? 2 : 0])));
+            (getCocClientFor(remoteUrl).workspaces as unknown as Record<string, unknown>).ralphAttentionBatch = batch;
+            return batch;
+        };
+
+        it('refreshes ralph attention with one request for the server and gives the badge to the right repo', async () => {
+            repositoryServiceMocks.listWorkspaces.mockResolvedValue([]);
+            manyRepos();
+            vi.mocked(fetchBadgeCounts).mockResolvedValueOnce(new Map());
+            const batch = batchFake();
+            const perRepo = fakeRalphAttention(getCocClientFor(remoteUrl)).mockResolvedValue({ count: 0 });
+            render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
+            await waitFor(() => expect(fetchBadgeCounts).toHaveBeenCalled());
+            await act(async () => emitServerChange('ralph', [], [], remoteUrl));
+            await waitFor(() => expect(batch).toHaveBeenCalledTimes(1));
+            expect(batch.mock.calls[0][0]).toEqual(names);
+            const badges = () => JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts;
+            await waitFor(() => expect(badges()[buildRemoteCloneKey('srv-13', 'r4')]).toBe(2));
+            expect(badges()[buildRemoteCloneKey('srv-13', 'r5')]).toBe(0);
+            expect(perRepo).not.toHaveBeenCalled();
+        });
+
+        it('does not refresh again on the first stream connect, only on a reconnect', async () => {
+            manyRepos();
+            vi.mocked(fetchBadgeCounts).mockResolvedValueOnce(new Map());
+            const batch = batchFake();
+            render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
+            await waitFor(() => expect(fetchBadgeCounts).toHaveBeenCalled());
+            await act(async () => emitServerConnected(remoteUrl, false));
+            expect(batch).not.toHaveBeenCalled();
+            await act(async () => emitServerConnected(remoteUrl, true));
+            await waitFor(() => expect(batch).toHaveBeenCalledTimes(1));
+        });
+
+        it('publishes fast repo status before a slow repo on the same owner finishes', async () => {
+            manyRepos();
+            vi.mocked(fetchBadgeCounts).mockResolvedValueOnce(new Map());
+            const info = create(RepoGitSchema, { isGitRepo: true, branch: 'main' });
+            vi.mocked(listRepoGit).mockImplementationOnce(async (_client, ids, options) => {
+                for (const id of ids) options?.onResult?.(id, info);
+                return Object.fromEntries(ids.map(id => [id, info]));
+            });
+            render(<Wrapper><ReposProvider><GitStatusConsumer /></ReposProvider></Wrapper>);
+            const status = (id: string) => JSON.parse(screen.getByTestId('git-status').textContent!)[buildRemoteCloneKey('srv-13', id)];
+            await waitFor(() => expect(status('r12')).toEqual({ branch: 'main', loading: false }));
+            vi.mocked(listRepoGit).mockClear();
+            let finish!: () => void;
+            const next = create(RepoGitSchema, { isGitRepo: true, branch: 'updated' });
+            vi.mocked(listRepoGit).mockImplementationOnce(async (_client, ids, options) => {
+                for (const id of ids.slice(1)) options?.onResult?.(id, next);
+                await new Promise<void>(resolve => { finish = resolve; });
+                options?.onResult?.(ids[0], next);
+                return Object.fromEntries(ids.map(id => [id, next]));
+            });
+            try {
+                await act(async () => emitServerChange('git', [], [], remoteUrl));
+                await waitFor(() => expect(status('r12')).toEqual({ branch: 'updated', loading: false }));
+                expect(status('r0')).toEqual({ branch: 'main', loading: false });
+                expect(listRepoGit).toHaveBeenCalledTimes(1);
+                expect(listRepoGit).toHaveBeenCalledWith(getCocClientFor(remoteUrl), names, expect.objectContaining({ onResult: expect.any(Function) }));
+            } finally {
+                await act(async () => finish?.());
+            }
+            await waitFor(() => expect(status('r0')).toEqual({ branch: 'updated', loading: false }));
+        });
+    });
+
+    it('holds badge, git and attention reads until the open chat has loaded', async () => {
+        holdBackgroundReads('#repos/ws-1');
+        try {
+            repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
+            vi.mocked(fetchBadgeCounts).mockResolvedValueOnce(new Map([['ws-1', { unread: 0, ralphAwaitingInput: 1 }]]));
+            render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
+            await waitFor(() => expect(repositoryServiceMocks.listProcessSummaries).toHaveBeenCalled());
+            await new Promise(resolve => setTimeout(resolve, 50));
+            expect(fetchBadgeCounts).not.toHaveBeenCalled();
+            expect(listRepoGit).not.toHaveBeenCalled();
+            await act(async () => releaseBackgroundReads());
+            await waitFor(() => expect(fetchBadgeCounts).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(listRepoGit).toHaveBeenCalledTimes(1));
+            expect(listRepoGit).toHaveBeenCalledWith(getCocClientFor(), ['ws-1'], expect.objectContaining({
+                signal: expect.any(AbortSignal), onResult: expect.any(Function),
+            }));
+        } finally {
+            releaseBackgroundReads();
+        }
+    });
+
     it('routes clone attention by owner when local and remote workspaces share an id', async () => {
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
         vi.mocked(fetchUnseenCount).mockResolvedValue(2);
@@ -535,15 +684,11 @@ describe('ReposContext', () => {
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts[remoteKey]).toBe(4));
         expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2);
         remoteAttention.mockResolvedValue({ count: 0 });
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-remote-ws-message', {
-            detail: { baseUrl: remoteUrl, message: { type: 'ralph-session-changed', workspaceId: 'ws-1' } },
-        })));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], remoteUrl));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts[remoteKey]).toBe(2));
         expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2);
         remoteAttention.mockResolvedValue({ count: 1 });
-        await act(async () => window.dispatchEvent(new CustomEvent('coc-remote-ws-connect', {
-            detail: { baseUrl: remoteUrl },
-        })));
+        await act(async () => emitServerConnected(remoteUrl));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts[remoteKey]).toBe(3));
     });
 
@@ -585,8 +730,8 @@ describe('ReposContext', () => {
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(0));
         let resolvePause!: (value: { count: number }) => void;
         attention.mockImplementationOnce(() => new Promise(resolve => { resolvePause = resolve; }));
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
-        await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
+        await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await act(async () => resolvePause({ count: 1 }));
         expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(0);
     });
@@ -599,7 +744,7 @@ describe('ReposContext', () => {
         try {
             render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
             await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(1));
-            await act(async () => webSocketMock.options?.onMessage({ type: 'ralph-session-changed', workspaceId: 'ws-1' }));
+            await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
             expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(1);
             expect(warning).toHaveBeenCalledWith('Could not refresh Ralph input attention', expect.any(Error));
         } finally {
@@ -662,28 +807,40 @@ describe('ReposContext', () => {
             </Wrapper>,
         );
         await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('0/0/0'));
+        await waitFor(() => expect(listRepoGit).toHaveBeenCalled());
         repositoryServiceMocks.listWorkspaces.mockClear();
-        repositoryServiceMocks.getWorkspaceGitInfoBatch.mockClear();
+        vi.mocked(listRepoGit).mockClear();
 
         act(() => {
-            webSocketMock.options?.onMessage({
-                type: 'process-added',
-                process: { id: 'p-1', workspaceId: 'ws-1', status: 'running' },
-            });
+            emitChatChange({ id: 'p-1', workspaceId: 'ws-1', status: 'running' }, '');
         });
         await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('1/0/0'));
 
         act(() => {
             for (let index = 0; index < 100; index++) {
-                webSocketMock.options?.onMessage({
-                    type: 'process-updated',
-                    process: { id: 'p-1', workspaceId: 'ws-1', status: index === 99 ? 'completed' : 'running' },
-                });
+                emitChatChange({ id: 'p-1', workspaceId: 'ws-1', status: index === 99 ? 'completed' : 'running' }, '');
             }
         });
         await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('0/1/0'));
         expect(repositoryServiceMocks.listWorkspaces).not.toHaveBeenCalled();
-        expect(repositoryServiceMocks.getWorkspaceGitInfoBatch).not.toHaveBeenCalled();
+        expect(listRepoGit).not.toHaveBeenCalled();
+    });
+
+    it('drops a removed chat and re-reads everything on a chats signal naming no chat', async () => {
+        repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
+        render(
+            <Wrapper>
+                <ReposProvider><RepoStatsConsumer /></ReposProvider>
+            </Wrapper>,
+        );
+        await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('0/0/0'));
+        act(() => emitChatChange({ id: 'p-1', workspaceId: 'ws-1', status: 'running' }, ''));
+        await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('1/0/0'));
+        act(() => emitChatChange({ id: 'p-1', removed: true }, ''));
+        await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('0/0/0'));
+        expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(1);
+        act(() => emitServerChange('chats', [], [], ''));
+        await waitFor(() => expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(2));
     });
 
     it('refreshes topology once for a topology event and once on reconnect', async () => {
@@ -695,11 +852,7 @@ describe('ReposContext', () => {
         act(() => webSocketMock.options?.onConnect?.());
         expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(1);
 
-        act(() => webSocketMock.options?.onMessage({
-            type: 'workspace-topology-changed',
-            workspaceId: 'ws-2',
-            action: 'added',
-        }));
+        act(() => emitServerChange('repos', ['ws-2'], [], ''));
         await waitFor(() => expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(2));
 
         act(() => webSocketMock.options?.onConnect?.());
@@ -721,6 +874,30 @@ describe('ReposContext', () => {
         await waitFor(() => {
             expect(screen.getByTestId('empty')).toBeTruthy();
         });
+    });
+
+    it('keeps the last good list when a later refresh fails and only flags the error', async () => {
+        repositoryServiceMocks.listWorkspaces
+            .mockResolvedValueOnce([makeWorkspace('ws-1', 'Repo One')])
+            .mockRejectedValueOnce(new Error('Network fail'));
+        function ErrorFlag() {
+            const { loadError } = useRepos();
+            return <span data-testid="load-error">{String(loadError)}</span>;
+        }
+        render(
+            <Wrapper>
+                <ReposProvider>
+                    <ReposConsumer />
+                    <ErrorFlag />
+                </ReposProvider>
+            </Wrapper>
+        );
+        await waitFor(() => expect(screen.getByTestId('repo-ws-1')).toBeTruthy());
+        expect(screen.getByTestId('load-error').textContent).toBe('false');
+
+        act(() => emitServerChange('repos', ['ws-2'], [], ''));
+        await waitFor(() => expect(screen.getByTestId('load-error').textContent).toBe('true'));
+        expect(screen.getByTestId('repo-ws-1')).toBeTruthy();
     });
 
     it('excludes virtual workspaces from repo list', async () => {
@@ -764,6 +941,123 @@ describe('ReposContext', () => {
         expect(screen.getByTestId('remote-failures').textContent).toBe('');
     });
 
+    describe('a failed first load', () => {
+        const settle = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+        const failedFirstLoad = () => {
+            repositoryServiceMocks.listWorkspaces
+                .mockRejectedValueOnce(new Error('Failed to fetch'))
+                .mockResolvedValue([makeWorkspace('ws-1', 'Repo One')]);
+            firstReads.configLoaded = false;
+            firstReads.retryRuntimeConfig.mockClear();
+            firstReads.probeHealth.mockReset();
+        };
+        beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+        afterEach(() => { vi.useRealTimers(); firstReads.configLoaded = true; });
+
+        it('reloads the projects and the runtime config once on the first connect', async () => {
+            failedFirstLoad();
+            firstReads.probeHealth.mockResolvedValue(false);
+            render(<Wrapper><ReposProvider><ReposConsumer /></ReposProvider></Wrapper>);
+            await settle(0);
+            expect(screen.queryByTestId('repo-ws-1')).toBeNull();
+            const reads = repositoryServiceMocks.listWorkspaces.mock.calls.length;
+
+            await act(async () => { webSocketMock.options?.onConnect?.(); await vi.advanceTimersByTimeAsync(0); });
+            expect(screen.getByTestId('repo-ws-1')).toBeTruthy();
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads + 1);
+            expect(firstReads.retryRuntimeConfig).toHaveBeenCalledTimes(1);
+            await settle(10 * 60_000);
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads + 1);
+            expect(firstReads.probeHealth).not.toHaveBeenCalled();
+        });
+
+        it('asks with one small health check, backing off, and reloads once it answers', async () => {
+            failedFirstLoad();
+            firstReads.probeHealth.mockResolvedValue(false);
+            render(<Wrapper><ReposProvider><ReposConsumer /></ReposProvider></Wrapper>);
+            await settle(0);
+            const reads = repositoryServiceMocks.listWorkspaces.mock.calls.length;
+
+            await settle(5_000);
+            await settle(10_000);
+            await settle(20_000);
+            expect(firstReads.probeHealth).toHaveBeenCalledTimes(3);
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads);
+
+            firstReads.probeHealth.mockResolvedValue(true);
+            await settle(40_000);
+            expect(screen.getByTestId('repo-ws-1')).toBeTruthy();
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads + 1);
+            await settle(10 * 60_000);
+            expect(firstReads.probeHealth).toHaveBeenCalledTimes(4);
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads + 1);
+        });
+    });
+
+    describe('waiting for a remote server that does not answer', () => {
+        const silent = { serverId: 'arm', serverLabel: 'ubuntu-arm', baseUrl: 'http://arm', message: "Can't reach ubuntu-arm", outdated: false, unreachable: true };
+        const settle = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+        beforeEach(() => {
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            probeRemoteServerMock.mockReset();
+        });
+        afterEach(() => { vi.useRealTimers(); });
+
+        it('does not poll a server the registry already calls offline', async () => {
+            const offline = { serverId: 'arm', serverLabel: 'ubuntu-arm', serverIdentity: 'id', baseUrl: 'http://arm', online: false, workspaces: [], gitInfo: {} };
+            aggregateRemoteWorkspacesMock.mockResolvedValue({ ...emptyAggregate(), sources: [offline], failures: [] });
+            render(<Wrapper><ReposProvider><div /></ReposProvider></Wrapper>);
+            await settle(0);
+            const reads = aggregateRemoteWorkspacesMock.mock.calls.length;
+            await settle(10 * 60_000);
+            expect(probeRemoteServerMock).not.toHaveBeenCalled();
+            expect(aggregateRemoteWorkspacesMock).toHaveBeenCalledTimes(reads);
+        });
+
+        it('asks an unanswered online server with one small request, backing off to 60 s, then reloads once', async () => {
+            aggregateRemoteWorkspacesMock.mockResolvedValue({ ...emptyAggregate(), failures: [silent] });
+            probeRemoteServerMock.mockResolvedValue(false);
+            render(<Wrapper><ReposProvider><div /></ReposProvider></Wrapper>);
+            await settle(0);
+            const reads = aggregateRemoteWorkspacesMock.mock.calls.length;
+
+            await settle(5_000);
+            expect(probeRemoteServerMock).toHaveBeenCalledTimes(1);
+            await settle(10_000);
+            await settle(20_000);
+            expect(probeRemoteServerMock).toHaveBeenCalledTimes(3);
+            await settle(40_000);
+            await settle(60_000);
+            await settle(60_000);
+            expect(probeRemoteServerMock).toHaveBeenCalledTimes(6);
+            expect(probeRemoteServerMock).toHaveBeenCalledWith('http://arm');
+            expect(aggregateRemoteWorkspacesMock).toHaveBeenCalledTimes(reads);
+
+            probeRemoteServerMock.mockResolvedValue(true);
+            aggregateRemoteWorkspacesMock.mockResolvedValue(emptyAggregate());
+            await settle(60_000);
+            expect(aggregateRemoteWorkspacesMock).toHaveBeenCalledTimes(reads + 1);
+            await settle(10 * 60_000);
+            expect(probeRemoteServerMock).toHaveBeenCalledTimes(7);
+            expect(aggregateRemoteWorkspacesMock).toHaveBeenCalledTimes(reads + 1);
+        });
+
+        it('does not ask while the page is hidden', async () => {
+            aggregateRemoteWorkspacesMock.mockResolvedValue({ ...emptyAggregate(), failures: [silent] });
+            probeRemoteServerMock.mockResolvedValue(false);
+            const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+            render(<Wrapper><ReposProvider><div /></ReposProvider></Wrapper>);
+            await settle(0);
+            await settle(5 * 60_000);
+            expect(probeRemoteServerMock).not.toHaveBeenCalled();
+            visibility.mockReturnValue('visible');
+            await settle(5_000);
+            expect(probeRemoteServerMock).toHaveBeenCalledTimes(1);
+            visibility.mockRestore();
+        });
+    });
+
     it('retains non-fatal remote aggregation warnings in context', async () => {
         repositoryServiceMocks.listWorkspaces.mockResolvedValueOnce([
             makeWorkspace('local-1', 'Local Repo'),
@@ -783,6 +1077,40 @@ describe('ReposContext', () => {
         });
         expect(screen.getByTestId('repo-local-1')).toBeTruthy();
     });
+
+    it.each(['new-local', buildRemoteCloneKey('box-b', 'new-remote')])(
+        'preserves selection %s made while an older workspace read is pending',
+        async selectedId => {
+            repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('original')]);
+            aggregateRemoteWorkspacesMock.mockResolvedValue({ ...emptyAggregate(), groupWorkspaces: [] });
+            let refresh!: () => Promise<void>;
+            let select!: (id: string) => void;
+            function SelectionDuringRefresh() {
+                refresh = useRepos().fetchRepos;
+                const { dispatch } = useApp();
+                select = id => dispatch({ type: 'SET_SELECTED_REPO', id });
+                return <SelectedRepoConsumer />;
+            }
+            render(<Wrapper><ReposProvider><SelectionDuringRefresh /></ReposProvider></Wrapper>);
+            await waitFor(() => expect(screen.getByTestId('repo-loading').textContent).toBe('false'));
+            act(() => select('original'));
+
+            let release!: (workspaces: ReturnType<typeof makeWorkspace>[]) => void;
+            repositoryServiceMocks.listWorkspaces.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+            let pending!: Promise<void>;
+            act(() => { pending = refresh(); });
+            act(() => select(selectedId));
+            await act(async () => {
+                release([makeWorkspace('original')]);
+                await pending;
+            });
+            expect(screen.getByTestId('selected-repo').textContent).toBe(selectedId);
+
+            // A read begun after the selection can still confirm a removal.
+            await act(async () => { await refresh(); });
+            expect(screen.getByTestId('selected-repo').textContent).toBe('none');
+        },
+    );
 
     it('does not deselect a virtual workspace (e.g. my_work) on refresh', async () => {
         // Regression: fetchRepos() used to check the filtered `enriched` list
@@ -858,6 +1186,11 @@ describe('ReposContext', () => {
             const bKey = buildRemoteCloneKey('box-b', 'same');
             const aKey = buildRemoteCloneKey('box-a', 'same');
             const git = { isGitRepo: true, branch: 'main', dirty: false, remoteUrl: 'https://github.com/acme/b.git' };
+            vi.mocked(listRepoGit).mockImplementation(async (client, ids, options) => {
+                const info = client.options.baseUrl === 'https://box-b.example' ? create(RepoGitSchema, git) : null;
+                for (const id of ids) options?.onResult?.(id, info);
+                return Object.fromEntries(ids.map(id => [id, info]));
+            });
             aggregateRemoteWorkspacesMock.mockResolvedValueOnce({
                 ...a, workspaces: [...a.workspaces, ...b.workspaces],
                 gitInfo: { same: git, [bKey]: git, ...(unavailableGit === null ? { [aKey]: null } : {}) },
@@ -867,10 +1200,11 @@ describe('ReposContext', () => {
                 return <>
                     <div data-testid="owner-groups">{groupReposByRemote(repos, {}).map(group =>
                         `${groupKey(group)}=${group.repos.map(repo => getWorkspaceSelectionId(repo.workspace)).join(',')}`).join('|')}</div>
+                    <div data-testid="git-loaded">{String(repos.length === 2 && repos.every(repo => !repo.gitInfoLoading))}</div>
                 </>;
             }
             render(<Wrapper><ReposProvider><GroupProbe /></ReposProvider></Wrapper>);
-            await waitFor(() => expect(screen.getByTestId('owner-groups')).toHaveTextContent(aKey));
+            await waitFor(() => expect(screen.getByTestId('git-loaded')).toHaveTextContent('true'));
             expect(screen.getByTestId('owner-groups').textContent).toBe(`github.com/acme/b=${bKey}|workspace:${aKey}=${aKey}`);
         });
     });

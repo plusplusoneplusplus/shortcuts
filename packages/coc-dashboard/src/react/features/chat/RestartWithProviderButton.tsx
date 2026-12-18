@@ -5,8 +5,8 @@
  * re-sent — so this is not gated by `features.chatProviderSwitching`.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AgentProvidersQuotaResponse, AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
-import { getQuotaPercent, getTightestFiniteQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { getQuotaPercent, getTightestFiniteQuotaType, providerQuotas, type ProviderQuotaList } from '../../shared/quotaUtils';
 import { useAgentProviders } from '../../hooks/useAgentProviders';
 import { useAgentProvidersQuota } from '../../shared/useAgentProvidersQuota';
 import { Dialog } from '../../ui/Dialog';
@@ -29,7 +29,7 @@ export interface RestartOption {
 /** Enabled concrete providers plus the current one, annotated with quota. */
 export function buildRestartOptions(
     providers: readonly AgentProviderStatus[],
-    quotaData: AgentProvidersQuotaResponse | null | undefined,
+    quotaData: ProviderQuotaList | null | undefined,
     currentProvider: ConcreteChatProvider,
 ): RestartOption[] {
     const options: RestartOption[] = [];
@@ -37,8 +37,8 @@ export function buildRestartOptions(
         if (!isConcreteChatProvider(status.id)) continue;
         const isCurrent = status.id === currentProvider;
         if (!isCurrent && !(status.enabled && status.available)) continue;
-        const quota = quotaData?.providers?.find(p => p.id === status.id && !p.error);
-        const tightest = getTightestFiniteQuotaType(quota?.quotaTypes);
+        const quota = providerQuotas(quotaData).find(p => p.id === status.id && !p.quota.error)?.quota;
+        const tightest = getTightestFiniteQuotaType(quota?.snapshots);
         const remainingPercent = tightest ? getQuotaPercent(tightest.remainingPercentage) : null;
         options.push({
             provider: status.id,
@@ -89,6 +89,12 @@ export interface RestartWithProviderButtonProps {
     busy?: boolean;
     onRestart: (provider: ConcreteChatProvider) => void;
     className?: string;
+    /**
+     * `restart` (default): start the job over in a new chat. `switch`: keep
+     * this conversation and continue it on another provider (orchestrator
+     * chats); the current provider is not offered.
+     */
+    variant?: 'restart' | 'switch';
 }
 
 export function RestartWithProviderButton({
@@ -100,14 +106,20 @@ export function RestartWithProviderButton({
     busy = false,
     onRestart,
     className,
+    variant = 'restart',
 }: RestartWithProviderButtonProps) {
+    const isSwitch = variant === 'switch';
     const { providers } = useAgentProviders(baseUrl);
     const { quotaData } = useAgentProvidersQuota(quotaTarget);
     const options = useMemo(
-        () => buildRestartOptions(providers, quotaData, currentProvider),
-        [providers, quotaData, currentProvider],
+        () => buildRestartOptions(providers, quotaData, currentProvider)
+            .filter(option => !(isSwitch && option.isCurrent)),
+        [providers, quotaData, currentProvider, isSwitch],
     );
     const defaultProvider = pickDefaultRestartProvider(options, currentProvider, error);
+    const verb = (label: string) => (isSwitch ? `Switch to ${label}` : `Restart on ${label}`);
+    // Switching needs another provider to go to.
+    if (isSwitch && !options.some(option => !option.disabled)) return null;
     const [menuOpen, setMenuOpen] = useState(false);
     const [confirmTarget, setConfirmTarget] = useState<ConcreteChatProvider | null>(null);
     const rootRef = useRef<HTMLDivElement>(null);
@@ -137,7 +149,7 @@ export function RestartWithProviderButton({
                 onClick={() => choose(defaultProvider)}
                 data-testid="restart-with-provider-primary"
             >
-                {busy ? 'Restarting…' : `Restart on ${getProviderLabel(defaultProvider)}`}
+                {busy ? (isSwitch ? 'Switching…' : 'Restarting…') : `${verb(getProviderLabel(defaultProvider))}${isSwitch ? ' and resend' : ''}`}
             </button>
             <button
                 type="button"
@@ -145,7 +157,7 @@ export function RestartWithProviderButton({
                 disabled={busy}
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
-                aria-label="Restart with another provider"
+                aria-label={isSwitch ? 'Switch to another provider' : 'Restart with another provider'}
                 onClick={() => setMenuOpen(open => !open)}
                 data-testid="restart-with-provider-toggle"
             >
@@ -174,7 +186,7 @@ export function RestartWithProviderButton({
                                 data-testid={`restart-with-provider-option-${option.provider}`}
                             >
                                 <div>
-                                    Restart on {label}{option.isCurrent ? ' (same)' : ''}
+                                    {verb(label)}{option.isCurrent ? ' (same)' : ''}
                                     {option.provider === defaultProvider && <span className="ml-1 text-[#848484]">· suggested</span>}
                                 </div>
                                 {quotaText && <div className="text-[11px] text-[#848484]">{quotaText}</div>}
@@ -187,7 +199,7 @@ export function RestartWithProviderButton({
                 id="restart-with-provider-confirm"
                 open={confirmTarget !== null}
                 onClose={() => setConfirmTarget(null)}
-                title={`Restart on ${targetLabel}?`}
+                title={`${verb(targetLabel)}?`}
                 footer={
                     <>
                         <Button variant="secondary" data-testid="restart-with-provider-cancel" onClick={() => setConfirmTarget(null)}>Cancel</Button>
@@ -200,16 +212,22 @@ export function RestartWithProviderButton({
                                 if (target) onRestart(target);
                             }}
                         >
-                            Restart on {targetLabel}
+                            {verb(targetLabel)}
                         </Button>
                     </>
                 }
             >
-                <p>
+                {isSwitch ? (
+                    <p data-testid="restart-with-provider-switch-body">
+                        Continue this conversation on {targetLabel}? It gets the summary and messages since the last
+                        compaction, then picks up where the last turn stopped. The conversation stays on {targetLabel} until
+                        you switch again.
+                    </p>
+                ) : <p>
                     Start this job over on {targetLabel} in a new chat? Only your original message is re-sent.
                     Files changed by the previous run are not reverted.
-                </p>
-                {laterMessageCount > 0 && (
+                </p>}
+                {!isSwitch && laterMessageCount > 0 && (
                     <p className="mt-2" data-testid="restart-with-provider-later-messages">
                         {laterMessageCount === 1 ? '1 later message won’t be re-sent.' : `${laterMessageCount} later messages won’t be re-sent.`}
                     </p>

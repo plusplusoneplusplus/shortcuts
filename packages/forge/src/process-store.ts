@@ -91,6 +91,8 @@ export interface SearchFilter {
     until?: Date;
     limit?: number;
     offset?: number;
+    /** Also match archived processes. Default false. */
+    includeArchived?: boolean;
 }
 
 export interface PromptAutocompleteHistoryItem {
@@ -315,6 +317,8 @@ export interface ProcessFilter {
     until?: Date;
     limit?: number;
     offset?: number;
+    /** `false`: unarchived processes only; `true`: archived only; absent: both. */
+    archived?: boolean;
     /**
      * Fields to exclude from the response.
      * Currently supported:
@@ -360,6 +364,8 @@ export interface ProcessIndexEntry {
     lastReplyPreview?: string;
     /** What a running chat is doing now: its intent or current todo step (`metadata.liveStatus`). */
     liveStatus?: string;
+    /** Running chats only: ISO time of the last stream output (now while a tool call is open). */
+    lastOutputAt?: string;
     /** Chat mode used by list visibility filters. */
     mode?: string;
     /** Work-item owner used to keep work-item chats out of the Chats tab. */
@@ -380,6 +386,8 @@ export interface ProcessIndexEntry {
     pendingAskUserCount?: number;
     /** Open decision cards (`request_decision`) waiting on the user. */
     openDecisionCount?: number;
+    /** Summaries only: the pending usage-limit retry (`metadata.usageLimitRetry`): when it fires and when the provider says the limit ends. */
+    usageLimitRetry?: { firesAt: string; resetsAt?: string };
     /**
      * In-progress `/compact` lifecycle, forwarded from the process metadata
      * (`GenericProcessMetadata.compaction`). Lets list/sidebar views bucket a
@@ -425,6 +433,13 @@ export interface ProcessStore {
      * {@link getProcessInfo} to fall back to {@link getProcess}.
      */
     getProcessInfo?(id: string, workspaceId?: string): Promise<AIProcess | undefined>;
+    /**
+     * The index the next appended turn would get at least: one past the
+     * highest stored turn index (and never below the turn count). Lets a caller
+     * that read {@link getProcessInfo} predict a turn index without loading
+     * every turn. Optional.
+     */
+    getNextTurnIndex?(id: string): Promise<number>;
     /**
      * A few columns of every process in one workspace (optionally only some
      * statuses), for lists that sort, count and filter many chats but show a
@@ -540,6 +555,12 @@ export interface ProcessStore {
 
     /** Emit an arbitrary process output event (tool events, etc.). */
     emitProcessEvent(id: string, event: ProcessOutputEvent): void;
+
+    /**
+     * Epoch ms of the last output event of a running process, or now while one of
+     * its tool calls is still open. Undefined when none was seen since this server started.
+     */
+    getLastOutputAt?(id: string): number | undefined;
 
     /**
      * Request that any buffered output for the given process be flushed to disk.
@@ -707,6 +728,9 @@ export interface ProcessStore {
         fromTurnIndex: number,
     ): Promise<{ removed: ConversationTurn[]; allTurns: ConversationTurn[] } | undefined>;
 
+    /** Reset one idle conversation in place, retaining its identity and child links. */
+    resetConversation?(processId: string): Promise<boolean>;
+
     /**
      * Full-text search across conversation turns using FTS5 MATCH with BM25 ranking.
      * Optional — only SQLite-backed stores support this.
@@ -757,6 +781,8 @@ export interface ProcessStore {
         limit?: number;
         offset?: number;
         excludeProcessId?: string;
+        /** Also list archived processes. Default false. */
+        includeArchived?: boolean;
     }): Promise<ProcessIndexEntry[]>;
 
     /**

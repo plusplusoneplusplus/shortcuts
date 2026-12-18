@@ -6,7 +6,8 @@
  * moved in from member repos), except the orchestrator itself, and the
  * project's sandbox chats with the chats they started. Each row says whether
  * it is resolved; open threads come in full, resolved ones as a count unless
- * asked for (paged). Offered only on orchestrator turns.
+ * asked for (paged). Archived chats (see `resolved-thread-archiver.ts`) are
+ * left out of the list and only counted. Offered only on orchestrator turns.
  */
 
 import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -19,8 +20,8 @@ export const PROJECT_THREADS_TOOL_NAME = 'project_threads';
 export interface ProjectThreadsCapability {
     /**
      * Start a thread in a fresh project sandbox. Resolves `undefined` when the
-     * project runs its chats in the project folder instead, or when
-     * `mainWorkspaceId` is not one of its repos with a remote URL.
+     * project runs its chats in the project folder and a sandbox is not required,
+     * or when `mainWorkspaceId` is not one of its repos with a remote URL.
      */
     start(input: {
         projectId: string;
@@ -37,6 +38,8 @@ export interface ProjectThreadsCapability {
         repos?: Array<{ url: string; baseRef?: string; readOnly?: boolean }>;
         /** `local` or a remote server id instead of the project's "Run chats on". */
         serverId?: string;
+        /** Use a local sandbox when the project has no configured sandbox host. */
+        requireSandbox?: boolean;
         /** Images (`img_…` ids) from the `parentProcessId` chat for the first message. */
         imageIds?: string[];
         /**
@@ -52,6 +55,12 @@ export interface ProjectThreadsCapability {
      * finished run back to `parentProcessId`; undefined otherwise.
      */
     reportingThread?(projectId: string, target: { serverId: string; workspaceId: string; processId: string; parentProcessId: string }): string | undefined;
+    /**
+     * Where a thread of this project runs on another server, by its chat id
+     * (`serverId` and `workspaceId` narrow the match); undefined when the
+     * project has no such remote thread.
+     */
+    remoteThread?(projectId: string, target: { processId: string; serverId?: string; workspaceId?: string }): { serverId: string; workspaceId: string; processId: string } | undefined;
 }
 
 export interface ProjectThreadRow {
@@ -63,6 +72,9 @@ export interface ProjectThreadRow {
     /** The chat that started this one, when another chat did. */
     startedBy?: string;
     where: 'project folder' | 'sandbox';
+    /** Sandbox threads: the server it runs on (`local` or a remote id) and its sandbox id, for manage_sandbox. */
+    server?: string;
+    sandbox?: string;
     status: string;
     resolved: boolean;
     pullRequests?: RemoteProjectChat['pullRequests'];
@@ -101,6 +113,8 @@ export interface ProjectThreadsArgs {
 export interface ProjectThreadsResult {
     threads: ProjectThreadRow[];
     resolvedCount: number;
+    /** Archived project chats, left out of `threads` and `resolved`. */
+    archivedCount?: number;
     /** Resolved threads, newest first, when `include_resolved` is set. */
     resolved?: ProjectThreadRow[];
     nextOffset?: number;
@@ -112,8 +126,9 @@ const MAX_RESOLVED_PAGE = 200;
 export function createProjectThreadsTool(deps: ProjectThreadsDeps): Tool<ProjectThreadsArgs> {
     return defineTool<ProjectThreadsArgs>(PROJECT_THREADS_TOOL_NAME, {
         description: 'List this project\'s threads, the same list as its Threads tab: every chat in the project (whoever started it) and its sandbox threads, '
-            + 'with state, resolved flag, processId, who started it and pull requests. Open threads are listed in full; resolved ones are counted, '
-            + 'and listed newest first when include_resolved is true (paged with offset/limit). `project` lists another project on this server instead. Read-only.',
+            + 'with state, resolved flag, processId, who started it, pull requests and, for sandbox threads, `server` and `sandbox` (for manage_sandbox). Open threads are listed in full; resolved ones are counted, '
+            + 'and listed newest first when include_resolved is true (paged with offset/limit). Archived threads are only counted (archivedCount); '
+            + 'find them with search_conversations include_archived and read them with get_conversation. `project` lists another project on this server instead. Read-only.',
         parameters: {
             type: 'object',
             properties: {
@@ -135,6 +150,8 @@ export function createProjectThreadsTool(deps: ProjectThreadsDeps): Tool<Project
                 const open = rows.filter(row => !row.resolved);
                 const resolved = rows.filter(row => row.resolved);
                 const result: ProjectThreadsResult = { threads: open, resolvedCount: resolved.length };
+                const archivedCount = await countArchivedChats(target);
+                if (archivedCount) result.archivedCount = archivedCount;
                 if (args?.include_resolved) {
                     const offset = Math.max(0, Math.floor(args.offset ?? 0));
                     const limit = Math.min(MAX_RESOLVED_PAGE, Math.max(1, Math.floor(args.limit ?? DEFAULT_RESOLVED_PAGE)));
@@ -172,10 +189,11 @@ function chatTitle(entry: Pick<ProcessIndexEntry, 'customTitle' | 'title' | 'pro
 
 async function projectChats(deps: ProjectThreadsDeps): Promise<ProcessIndexEntry[]> {
     if (deps.store.getProcessSummaries) {
-        return (await deps.store.getProcessSummaries({ workspaceId: deps.projectId })).entries;
+        return (await deps.store.getProcessSummaries({ workspaceId: deps.projectId, archived: false })).entries;
     }
     // Stores without summaries: the orchestrator's own threads only.
-    const procs = await deps.store.getAllProcesses({ parentProcessId: deps.orchestratorProcessId, limit: 200 });
+    const procs = (await deps.store.getAllProcesses({ parentProcessId: deps.orchestratorProcessId, limit: 200 }))
+        .filter(proc => !proc.archived);
     return procs.map(proc => ({
         id: proc.id,
         workspaceId: deps.projectId,
@@ -187,6 +205,20 @@ async function projectChats(deps: ProjectThreadsDeps): Promise<ProcessIndexEntry
         customTitle: proc.customTitle,
         title: proc.title,
     }));
+}
+
+/**
+ * The project's archived chats: all minus unarchived, two index-only counts
+ * that never visit archived rows (0 when the store cannot count).
+ */
+async function countArchivedChats(deps: ProjectThreadsDeps): Promise<number> {
+    const summaries = deps.store.getProcessSummaries?.bind(deps.store);
+    if (!summaries) return 0;
+    const [all, live] = await Promise.all([
+        summaries({ workspaceId: deps.projectId, limit: 0 }),
+        summaries({ workspaceId: deps.projectId, archived: false, limit: 0 }),
+    ]);
+    return Math.max(0, all.total - live.total);
 }
 
 export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<ProjectThreadRow[]> {
@@ -227,6 +259,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             ...(link.processId ? { processId: link.processId } : {}),
             ...(link.parentProcessId === deps.orchestratorProcessId ? { startedBy: 'the orchestrator' } : {}),
             where: 'sandbox',
+            ...(link.sandboxId ? { server: link.serverId, sandbox: link.sandboxId } : {}),
             status,
             resolved: !linkPaused && isResolvedThread({ status: chatStatus, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
             ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),

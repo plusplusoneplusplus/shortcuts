@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared/history-paging';
 import type { CocClient } from '../../../api/coc-client';
+import { releaseBackgroundReads } from '../../../api/backgroundReads';
 import type { ConversationTurn, ProcessDetailResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import { chatReads } from '../../../api/chatReads';
@@ -173,6 +174,7 @@ export function useChatHistoryPaging({
             throw error;
         } finally {
             requests.current.delete(controller);
+            releaseBackgroundReads();
         }
         if (controller.signal.aborted || epoch !== generation.current || !accept()) throw new ObsoleteChatReadError();
         if (enabled && data.history && data.process) {
@@ -325,8 +327,12 @@ export function useChatHistoryPaging({
             .then(data => {
                 if (!controller.signal.aborted && epoch === generation.current) setPins(clientTurns(data.turns));
                 if (!controller.signal.aborted && epoch === generation.current) setPinsError(false);
-            }).catch(() => {
-                if (!controller.signal.aborted && epoch === generation.current) setPinsError(true);
+            }).catch((error: unknown) => {
+                if (controller.signal.aborted || epoch !== generation.current) return;
+                // A chat with no record yet has no pins: nothing failed.
+                const missing = (error as { status?: number } | null)?.status === 404;
+                if (missing) setPins([]);
+                setPinsError(!missing);
             }).finally(() => requests.current.delete(controller));
     }, [enabled, processId, client, workspaceId]);
     useEffect(() => {

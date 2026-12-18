@@ -8,7 +8,9 @@ import { useEffect, useState } from 'react';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import type { File } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClient } from '../../api/cocClient';
-import { artifactIdOf, listArtifactFiles } from '../canvas/canvasRecords';
+import { artifactIdOf, listArtifactFiles, revisionOf } from '../canvas/canvasRecords';
+import { ArtifactThumbnail } from './ArtifactThumbnail';
+import { artifactIcon, type ThreadArtifact } from './ThreadList';
 
 export { artifactIdOf };
 
@@ -55,7 +57,16 @@ export function useArtifacts(workspaceId: string | null, processId: string | und
     return list;
 }
 
-export function ArtifactStrip({ artifacts, onOpen }: { artifacts: File[]; onOpen: (artifact: File) => void }) {
+/** The artifact as a thumbnail reads it: its id, kind and revision, and the workspace and server it is stored on. */
+export function thumbnailArtifactOf(file: File, source?: ThreadArtifact['source']): ThreadArtifact {
+    return { id: artifactIdOf(file), title: file.name, kind: artifactKindOf(file), revision: revisionOf(file), ...(source ? { source } : {}) };
+}
+
+export function ArtifactStrip({ artifacts, onOpen, sourceOf }: {
+    artifacts: File[]; onOpen: (artifact: File) => void;
+    /** Where an artifact is stored when not in the strip's own workspace. */
+    sourceOf?: (artifact: File) => ThreadArtifact['source'];
+}) {
     if (artifacts.length === 0) return null;
     return (
         <div className="flex-none px-2 pb-1" data-testid="projects-panel-artifacts">
@@ -63,8 +74,9 @@ export function ArtifactStrip({ artifacts, onOpen }: { artifacts: File[]; onOpen
             <div className="flex gap-2 overflow-x-auto pb-1">
                 {artifacts.map(a => (
                     <button key={a.path} type="button" onClick={() => onOpen(a)} title={a.name} data-testid="projects-panel-artifact-card"
-                        className="flex h-[72px] w-[128px] flex-none flex-col justify-between rounded-lg border border-[#e0e0e0] bg-white p-2 text-left hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:bg-[#252526]">
-                        <span className="line-clamp-2 text-[12.5px] font-medium leading-tight text-[#1e1e1e] dark:text-[#e0e0e0]">{a.name || 'Untitled'}</span>
+                        className="flex w-[128px] flex-none flex-col gap-1 rounded-lg border border-[#e0e0e0] bg-white p-2 text-left hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:bg-[#252526]">
+                        <ArtifactThumbnail artifact={thumbnailArtifactOf(a, sourceOf?.(a))} width={110} height={56} fallback={artifactIcon(artifactKindOf(a))} />
+                        <span className="truncate text-[12.5px] font-medium leading-tight text-[#1e1e1e] dark:text-[#e0e0e0]">{a.name || 'Untitled'}</span>
                         <span className="truncate text-[11px] text-[#8a8a8a]">{artifactKindLabel(a)}</span>
                     </button>
                 ))}

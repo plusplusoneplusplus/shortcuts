@@ -141,7 +141,7 @@ describe('sending Git review comments to the current chat', () => {
         </UnifiedPanelHostProvider>);
         await act(async () => { fireEvent.click(button()); });
         expect(fetchMock).toHaveBeenCalledOnce();
-        expect(fetchMock.mock.calls[0][0]).toBe('https://server-a.example/api/processes/chat-a/message?workspace=ws-chat');
+        expect(String(fetchMock.mock.calls[0][0])).toMatch(/^https:\/\/server-a\.example\/api\/processes\/chat-a\/message\?workspace=ws-chat&idempotencyKey=send-/);
     });
 
     it('follows the selected chat, not another mounted chat or the review chat', async () => {
@@ -250,7 +250,7 @@ describe('sending Git review comments to the current chat', () => {
         expect(screen.getByTestId('mode-chat-a')).toHaveTextContent('autopilot');
         const [url, options] = fetchMock.mock.calls[0];
         expect(url).toContain('/processes/chat-a/message?workspace=ws-chat');
-        if (remote) expect(url).toBe('https://server-a.example/api/processes/chat-a/message?workspace=ws-chat');
+        if (remote) expect(url).toMatch(/^https:\/\/server-a\.example\/api\/processes\/chat-a\/message\?workspace=ws-chat&idempotencyKey=send-/);
         expect(JSON.parse(options.body)).toMatchObject({
             mode: 'autopilot', provider: 'codex', deliveryMode: 'enqueue', model: 'test-model', reasoningEffort: 'high',
         });

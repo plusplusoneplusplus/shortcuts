@@ -4,7 +4,7 @@ import { Button } from '../../ui';
 import { copyToClipboard, formatRelativeTime } from '../../utils/format';
 import { getApiBase } from '../../utils/config';
 import { useCocClient } from '../../repos/cloneRouting';
-import type { Schedule } from './scheduleTypes';
+import { describeScheduleTimer, type Schedule } from './scheduleTypes';
 import { RepoEventTriggerEditor } from './RepoEventTriggerEditor';
 import { schedulesApi } from '../../api/automations';
 
@@ -130,7 +130,7 @@ export function ScheduleTriggersCard({ schedule, workspaceId, onChanged }: Sched
                     <dd className={ddClass} data-testid="trigger-timer">
                         {schedule.cron ? (
                             <>
-                                <span className="block">{schedule.cronDescription ?? schedule.cron}</span>
+                                <span className="block">{describeScheduleTimer(schedule) ?? schedule.cron}</span>
                                 <code className="text-[10px] font-mono bg-[#eaeef2] dark:bg-[#252526] px-1.5 py-0.5 rounded inline-block mt-0.5">
                                     {schedule.cron}
                                 </code>

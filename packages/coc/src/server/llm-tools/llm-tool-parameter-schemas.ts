@@ -79,6 +79,7 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
             limit: { type: 'number' },
             offset: { type: 'number' },
             summarize: { type: 'boolean' },
+            include_archived: { type: 'boolean' },
         },
         required: [],
     },
@@ -118,7 +119,7 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
             repos: { type: 'array', items: { type: 'object' } },
             server: { type: 'string' },
             workspaceId: { type: 'string' },
-            mode: { type: 'string' },
+            mode: { type: 'string', enum: ['ask', 'autopilot', 'ralph'] },
             entryPoint: { type: 'string' },
             title: { type: 'string' },
             model: { type: 'string' },
@@ -147,6 +148,24 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
     list_remote_servers: {
         type: 'object',
         properties: {},
+    },
+    update_remote_server: {
+        type: 'object',
+        properties: {
+            server: { type: 'string' },
+            action: { type: 'string', enum: ['reconnect'] },
+        },
+        required: ['server', 'action'],
+    },
+    manage_sandbox: {
+        type: 'object',
+        properties: {
+            server: { type: 'string' },
+            action: { type: 'string', enum: ['list', 'close', 'delete'] },
+            sandbox: { type: 'string' },
+            force: { type: 'boolean' },
+        },
+        required: ['action'],
     },
     list_projects: {
         type: 'object',

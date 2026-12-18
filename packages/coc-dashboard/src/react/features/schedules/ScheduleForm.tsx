@@ -14,6 +14,8 @@ import { useCocClient } from '../../repos/cloneRouting';
 import { getActiveProvider } from '../../utils/config';
 import type { ConcreteChatProvider } from '../../utils/providerSelection';
 import { ScheduleTriggerPanel } from './ScheduleTriggerPanel';
+import { describeClockNote, describeScheduleClock } from './scheduleClock';
+import { useServerTimeZone } from './useServerTimeZone';
 import { ScheduleInstructionsRefinePanel } from './ScheduleInstructionsRefinePanel';
 import {
     PROMPT_SCHEDULE_PRESETS,
@@ -114,6 +116,7 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
 }) {
     // AC-07: schedule create/update/disable target the selected clone's server.
     const cloneClient = useCocClient(workspaceId);
+    const serverZone = useServerTimeZone(cloneClient);
     // Infer preset from the existing cron on edit; an edited schedule without one is 'manual'.
     const inferred = initialValues?.cron
         ? inferPresetFromCron(initialValues.cron)
@@ -241,7 +244,7 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
 
     const scheduleSummary = preset === 'custom'
         ? 'Custom schedule.'
-        : describePromptSchedule(preset, hour, minute, dayOfWeek);
+        : `${describeScheduleClock(describePromptSchedule(preset, hour, minute, dayOfWeek).replace(/\.$/, ''), { serverZone })}.`;
 
     const modeSummary = isScript ? '' : `Mode: ${chatMode === 'ask' ? 'Ask' : 'Autopilot'}.`;
 
@@ -554,6 +557,7 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
                                 <option key={m} value={m}>{String(m).padStart(2, '0')}</option>
                             ))}
                         </select>
+                        <span className="text-[11px] text-[#616161] dark:text-[#999]" data-testid="prompt-clock-note">{describeClockNote({ serverZone })}</span>
                     </div>
                 )}
 
@@ -608,6 +612,7 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
                             onIntervalUnitChange={setCustomIntervalUnit}
                             cron={customCron}
                             onCronChange={setCustomCron}
+                            serverZone={serverZone}
                         />
                     </div>
                 )}

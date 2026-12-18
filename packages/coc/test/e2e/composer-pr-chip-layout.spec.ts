@@ -16,6 +16,8 @@ test.beforeAll(async () => {
                 import { createRoot } from 'react-dom/client';
                 import { ComposerPrFoldRow } from '../coc-dashboard/src/react/features/chat/conversation/ComposerPrFoldRow';
                 import { ComposerPrChip } from '../coc-dashboard/src/react/features/chat/conversation/ComposerPrChip';
+                import { ChatComposerPrChips } from '../coc-dashboard/src/react/features/chat/conversation/ChatComposerPrChips';
+                import { ThreadPanelHeader } from '../coc-dashboard/src/react/features/projects-shell/ThreadPanelHeader';
                 const ready = {
                     key: 'pr', repoId: 'ws', number: 850, state: 'ready',
                     pr: { number: 850, title: 'A pull request with a long title', status: 'merged',
@@ -34,14 +36,33 @@ test.beforeAll(async () => {
                             dotStatuses: ['merged', 'closed'], breakdownText: '10 merged · 2 closed' }}
                             open={false} onToggle={() => { window.toggled = true; }} /></>;
                 }
-                createRoot(document.getElementById('fixture')).render(<Fixture />);
+                const root = createRoot(document.getElementById('fixture'));
+                root.render(<Fixture />);
+                window.showThread = projects => {
+                    window.prItems = [{ ...ready, url: 'https://github.com/owner/repo/pull/850' }];
+                    root.render(<div className="flex h-screen min-w-0 flex-col bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]" data-testid="thread">
+                        {projects
+                            ? <ThreadPanelHeader title="Thread title" stage="review" href="#thread" meta={null} onBack={() => {}} />
+                            : <header className="shrink-0 p-3">Thread title</header>}
+                        <ChatComposerPrChips workspaceId="ws" processId="thread" turns={[]} />
+                        <main className="min-h-0 flex-1 overflow-auto p-3" data-testid="conversation">Conversation</main>
+                        <div className="shrink-0 p-3" data-testid="composer"><textarea aria-label="Message" className="w-full" /></div>
+                    </div>);
+                };
             `,
         },
         bundle: true, write: false, format: 'iife', platform: 'browser',
         loader: { '.css': 'empty' },
+        alias: { '@plusplusoneplusplus/coc-api': path.resolve('../coc-api/src/index.ts') },
         plugins: [{
             name: 'automation-fixture',
             setup(builder) {
+                builder.onResolve({ filter: /\/usePrChatStatusItems$/ }, args =>
+                    args.importer.endsWith('/ChatComposerPrChips.tsx') ? { path: args.path, namespace: 'status-fixture' } : undefined);
+                builder.onLoad({ filter: /.*/, namespace: 'status-fixture' }, () => ({ contents: `
+                    export const usePrChatStatusItems = () => ({ items: window.prItems,
+                        retry() {}, refresh() {}, refreshingKeys: new Set() });
+                ` }));
                 builder.onResolve({ filter: /\/usePrAuto(FixTrigger|MergeMutation)$/ }, args => ({ path: args.path, namespace: 'fixture' }));
                 builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `
                     export const usePrAutoFixTrigger = () => ({ armed: true });
@@ -127,6 +148,39 @@ for (const fontSize of [16, 24]) {
             await page.getByTestId('composer-pr-fold-row').focus();
             await page.keyboard.press('Enter');
             expect(await page.evaluate(() => (window as any).toggled)).toBe(true);
+            expect(errors).toEqual([]);
+        });
+    }
+}
+
+for (const projects of [false, true]) {
+    for (const dark of [false, true]) {
+        test(`thread banner placement: ${projects ? 'Projects' : 'classic'}, ${dark ? 'dark' : 'light'}`, async ({ page }) => {
+            const errors: string[] = [];
+            page.on('pageerror', error => errors.push(error.message));
+            await page.setContent('<div id="fixture"></div>');
+            await page.addStyleTag({ content: css });
+            if (dark) await page.evaluate(() => document.documentElement.classList.add('dark'));
+            await page.addScriptTag({ content: script });
+            await page.evaluate(value => (window as any).showThread(value), projects);
+            const banner = page.getByRole('region', { name: 'Pull requests' });
+            for (const width of [375, 1280]) {
+                await page.setViewportSize({ width, height: 800 });
+                await expect(banner).toHaveCount(1);
+                await expect(page.getByTestId('composer').getByTestId('composer-pr-chip')).toHaveCount(0);
+                const bannerBox = (await banner.boundingBox())!;
+                const conversationBox = (await page.getByTestId('conversation').boundingBox())!;
+                expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(conversationBox.y);
+                expect(await page.getByTestId('thread').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+                await expect(page.getByTestId('composer-pr-chip-status')).toBeVisible();
+                await expect(page.getByRole('link', { name: 'View pull request' })).toBeVisible();
+                const dismiss = page.getByRole('button', { name: 'Dismiss pull request' });
+                await dismiss.focus();
+                await expect(dismiss).toBeFocused();
+                await page.screenshot({ path: test.info().outputPath(`thread-${width}.png`) });
+            }
+            await page.keyboard.press('Enter');
+            await expect(banner).toHaveCount(0);
             expect(errors).toEqual([]);
         });
     }

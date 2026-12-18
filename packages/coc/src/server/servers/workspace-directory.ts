@@ -135,6 +135,16 @@ export interface RemoteChatPostResult {
     resultDelivery?: import('../llm-tools/send-to-conversation-tool').TrackedResultDelivery | import('../delegation/remote-delegation-return').UnavailableRemoteResult;
 }
 
+/** What a Stop on a remote chat really did. */
+export interface RemoteChatCancelResult {
+    serverIdentity: string;
+    processId: string;
+    /** `stopped`: it was running or queued and the server accepted the stop. `already-finished`: nothing to stop. */
+    outcome: 'stopped' | 'already-finished';
+    /** The chat's status on its server after the call. */
+    status: string;
+}
+
 export type RemoteChatDispatchState = 'not-started' | 'rejected' | 'uncertain';
 
 /** Admission errors never imply that retrying execution is safe. */
@@ -194,6 +204,12 @@ export interface WorkspaceDirectory {
     startRemoteChat(request: RemoteChatRequest): Promise<RemoteChatResult>;
     /** One follow-up through the destination's ChatService.SendMessage. */
     postRemoteChat?(request: RemoteChatPostRequest): Promise<RemoteChatPostResult>;
+    /**
+     * Stop one remote chat through the destination's ChatService.StopChat, the
+     * call behind the Stop button. Throws {@link RemoteServerOfflineError} when
+     * the server cannot be reached, and a plain Error when it refuses.
+     */
+    cancelRemoteChat?(request: { serverId: string; workspaceId: string; processId: string }): Promise<RemoteChatCancelResult>;
 }
 
 /** The slice of `RemoteServerRuntimeService` the directory needs. */
@@ -284,6 +300,13 @@ const RPC_HTTP_STATUS: Partial<Record<Code, number>> = {
     [Code.AlreadyExists]: 409, [Code.FailedPrecondition]: 412, [Code.Aborted]: 409, [Code.ResourceExhausted]: 429,
     [Code.Unimplemented]: 501, [Code.Internal]: 500,
 };
+
+/** A stop was sent but its answer was lost, and the chat's status could not be read afterwards. */
+export class RemoteStopUnknownError extends Error {
+    constructor(readonly server: string) {
+        super(`Remote server "${server}" did not confirm the stop`);
+    }
+}
 
 /** The remote server has no reachable endpoint or did not answer in time. */
 export class RemoteServerOfflineError extends Error {
@@ -837,6 +860,51 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             return { serverIdentity, processId: toQueueProcessId(taskId), ...(resultDelivery ? { resultDelivery } : {}) };
         },
 
+        async cancelRemoteChat(request) {
+            const server = options.remoteServers?.list().find(s => s.id === request.serverId);
+            if (!server?.effectiveUrl) throw new RemoteServerOfflineError(server ? serverName(server) : request.serverId);
+            if (![request.workspaceId, request.processId].every(isRemoteId)) throw new Error('An exact remote workspace and process identity are required.');
+            const target = { effectiveUrl: server.effectiveUrl, serverIdentity: server.serverIdentity };
+            const service = remoteChatService(target.effectiveUrl, startTimeoutMs);
+            const readStatus = async (): Promise<string> => {
+                const { chat } = await rejectedAsRest(() => service.getChat({ id: request.processId, view: ChatView.RECORD, workspaceId: request.workspaceId }));
+                const proc: any = chat ? processFromChat(chat) : undefined;
+                if (!proc || proc.id !== request.processId || proc.metadata?.workspaceId !== request.workspaceId) throw new Error('Remote chat not found.');
+                return String(proc.status);
+            };
+            let serverIdentity: string;
+            let before: string;
+            try {
+                const health = await requestJson(`${target.effectiveUrl}/api/health`, listTimeoutMs);
+                assertCurrentTarget(server.id, target);
+                if (!isRemoteId(health?.serverIdentity) || (target.serverIdentity && health.serverIdentity !== target.serverIdentity)) {
+                    throw new Error('Remote owner unavailable or replaced');
+                }
+                serverIdentity = health.serverIdentity;
+                before = await readStatus();
+            } catch (err) {
+                if (err instanceof RemoteRejectedError) throw new Error(`Remote server rejected the request (HTTP ${err.status}).`);
+                throw new RemoteServerOfflineError(serverName(server), err instanceof Error ? err.message : String(err));
+            }
+            // A chat already being stopped counts as stopped.
+            if (before === 'cancelling') return { serverIdentity, processId: request.processId, outcome: 'stopped', status: before };
+            if (before !== 'running' && before !== 'queued') {
+                return { serverIdentity, processId: request.processId, outcome: 'already-finished', status: before };
+            }
+            try {
+                await rejectedAsRest(() => service.stopChat({ id: request.processId }));
+            } catch (err) {
+                if (err instanceof RemoteRejectedError) throw new Error(`Remote server rejected the stop (HTTP ${err.status}).`);
+                // The stop was sent; the server may have acted on it before the answer was lost.
+                const now = await readStatus().catch(() => undefined);
+                if (now === undefined) throw new RemoteStopUnknownError(serverName(server));
+                if (now === 'running' || now === 'queued') throw new Error(`The stop did not take effect (the thread is still ${now}).`);
+                return { serverIdentity, processId: request.processId, outcome: 'stopped', status: now };
+            }
+            const after = await readStatus().catch(() => 'cancelled');
+            return { serverIdentity, processId: request.processId, outcome: 'stopped', status: after };
+        },
+
         async postRemoteChat(request) {
             const server = options.remoteServers?.list().find(s => s.id === request.serverId);
             if (!server?.effectiveUrl) {
@@ -855,6 +923,9 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 if (!isRemoteId(health?.serverIdentity)
                     || (target.serverIdentity && health.serverIdentity !== target.serverIdentity)) {
                     throw new Error('Remote owner unavailable or replaced');
+                }
+                if (request.mode && health.followUpModeBoundary !== true) {
+                    throw new RemoteChatAdmissionError('Remote server does not support safe follow-up mode changes. No follow-up was sent.', 'not-started');
                 }
                 serverIdentity = health.serverIdentity;
                 const detail = await rejectedAsRest(async () => {
@@ -885,7 +956,11 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 const before = await requestJson(`${target.effectiveUrl}/api/health`, listTimeoutMs);
                 assertCurrentTarget(server.id, target);
                 if (before?.serverIdentity !== serverIdentity) throw new Error('Remote owner changed');
-            } catch {
+                if (request.mode && before.followUpModeBoundary !== true) {
+                    throw new RemoteChatAdmissionError('Remote server does not support safe follow-up mode changes. No follow-up was sent.', 'not-started');
+                }
+            } catch (error) {
+                if (error instanceof RemoteChatAdmissionError) { throw error; }
                 throw new RemoteChatAdmissionError('Remote chat ownership or follow-up settings could not be verified. No follow-up was sent.', 'not-started');
             }
             let body: any;
@@ -912,6 +987,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     idempotencyKey: randomUUID(),
                     options: JSON.parse(JSON.stringify({
                     ...(request.mode ? { mode: request.mode } : {}),
+                    ...(request.mode ? { modeBoundary: true } : {}),
                     ...(model ? { model } : {}),
                     ...(reasoningEffort ? { reasoningEffort } : {}),
                     ...(request.attachments?.length ? { attachments: request.attachments } : {}),
@@ -922,7 +998,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             } catch (err) {
                 const status = httpStatusOf(err);
                 throw new RemoteChatAdmissionError(status !== undefined && isFollowUpRejection(status)
-                    ? `Remote server rejected the follow-up (HTTP ${status}). No follow-up was admitted.`
+                    ? `Remote server rejected the follow-up (HTTP ${status})${request.mode ? '; the requested mode transition may be unsupported' : ''}. No follow-up was admitted.`
                     : 'Remote follow-up admission is uncertain. Inspect the remote chat before retrying. Do not send a duplicate follow-up.',
                 status !== undefined && isFollowUpRejection(status) ? 'rejected' : 'uncertain');
             }

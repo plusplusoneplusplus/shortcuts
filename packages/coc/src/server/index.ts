@@ -1,3 +1,6 @@
+import type { AddressInfo } from 'net';
+import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
+import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { listSessionWorkspaceOwners } from './canvas-extensions/session-workspace';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
@@ -18,6 +21,8 @@ import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
 import { getServerLogger } from './logging/server-logger';
+import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watchdog';
+import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { getOrCreateServerIdentity } from './servers/server-identity';
 import { registerAllRoutes } from './routes/index';
@@ -35,6 +40,7 @@ import {
     nativeNotesIndexStatus,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-core/platform';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
@@ -82,9 +88,9 @@ import { shortenHostname } from './core/hostname-utils';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
-import { readCocVersion } from './rpc/server-service';
+import { readCocVersion } from './core/build-metadata';
 import { registerRpcServices } from './rpc/register-services';
-import { ServerChangeFeed, topicsOfServerMessage } from './rpc/change-feed';
+import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { RemoteChangeRelay } from './sandboxes/remote-change-relay';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
@@ -92,6 +98,7 @@ import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
 import { SshConnector } from './servers/ssh-connector';
 import { RemoteServerStore } from './servers/remote-server-store';
+import { installRemoteProxy } from './servers/remote-proxy';
 import { SyncEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
@@ -159,6 +166,7 @@ interface CloseHandlerDeps {
     activeWorkspaceBackgroundRefresher?: { dispose(): void };
     dreamIdleScheduler?: { dispose(): void };
     repoTreeService?: { dispose(): void };
+    explorerWatcher?: { dispose(): void };
     agentProvidersQuotaCache?: { dispose(): void };
     quotaPauseWatcher?: { dispose(): void };
     activeSockets: Set<import('net').Socket>;
@@ -206,6 +214,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.activeWorkspaceBackgroundRefresher?.dispose();
         deps.dreamIdleScheduler?.dispose();
         deps.repoTreeService?.dispose();
+        deps.explorerWatcher?.dispose();
         deps.agentProvidersQuotaCache?.dispose();
         deps.quotaPauseWatcher?.dispose();
         gitInfoCache.dispose();
@@ -258,6 +267,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const port = options.port ?? 4000;
     const host = options.host ?? '127.0.0.1';
     const dataDir = options.dataDir ?? path.join(os.homedir(), '.coc');
+    const devTunnelProfile = selectDevTunnelProfile({ profile: options.devTunnelProfile });
+    // Reject invalid capabilities before opening stores, migrating state or listening.
+    createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
@@ -878,8 +890,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     let localBaseUrl = formatLocalBaseUrl(host, port);
     const routes: Route[] = [];
+    // Change signals for the watch streams and the EventService `changes` target.
+    const changeFeed = new ServerChangeFeed();
     const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
-        store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler,
+        store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
         globalWorkspaceRootPath: globalWorkspace.rootPath,
@@ -955,6 +969,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getClient: createLoopbackChatToolsClient(() => localBaseUrl),
         getRemotes: createRemoteChatToolsSource(remoteServerRuntime),
         listServers: sendToConversationRuntime?.listServers ? () => sendToConversationRuntime!.listServers!() : undefined,
+        updateServer: sendToConversationRuntime?.updateServer
+            ? (server, action) => sendToConversationRuntime!.updateServer!(server, action) : undefined,
+        manageSandbox: sendToConversationRuntime?.manageSandbox ? args => sendToConversationRuntime!.manageSandbox!(args) : undefined,
         startSandboxThread: sendToConversationRuntime?.startSandboxThread
             ? request => sendToConversationRuntime!.startSandboxThread!(request) : undefined,
         startProjectThread: sendToConversationRuntime?.projectThreads
@@ -968,11 +985,17 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         enabled: teamsMessagesEnabled,
     });
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
-    // Process and topology broadcasts tell the chat and project watch streams when to re-list.
-    const changeFeed = new ServerChangeFeed();
+    let tailnet: TailnetListener | undefined;
+    let pairingPort: PairingPort | undefined;
+    let tunnelPhonePort: TunnelPhonePort | undefined;
+    const useDedicatedPhonePort = resolvedConfig.serve.devTunnelPhonePortEnabled !== false;
+    runtimeConfigService.onChange(() => changeFeed.notify('config'));
+    // Open file explorers watch their repo through the EventService `files` target.
+    const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
     const handleRpc = createRpcHandler(router => registerRpcServices(router, {
         dataDir,
         changes: changeFeed,
+        files: explorerWatcher,
         store,
         server: {
             getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
@@ -987,9 +1010,18 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             bindAddress: host,
         },
         devices: {
+            profile: devTunnelProfile,
             getPort: () => Number(new URL(localBaseUrl).port) || port,
             getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
             scheduler: backgroundScheduler,
+            tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
+            pairingPort: {
+                ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
+                close: () => pairingPort?.close() ?? Promise.resolve(),
+            },
+            tunnelPhonePort: useDedicatedPhonePort ? {
+                ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
+            } : undefined,
         },
         canvases: canvasMutations,
         canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
@@ -1003,11 +1035,27 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         runtimeConfig: runtimeConfigService,
         deps: rpcDeps,
     }));
+    installRequestPhases();
+    const stopWatchdog = startEventLoopWatchdog();
     const server = http.createServer((req, res) => {
+        trackRequest(req, res);
         if (!handleMcp(req, res) && !handleRpc(req, res)) {
             handler(req, res);
         }
     });
+    // Phones: tailnet peers pass auth-sdk's phone gate before any handler, also on a
+    // wildcard bind; SSH one-time keys reach only the CreateDevice-only pairing port.
+    const phoneGate = createPhoneGateCheck(dataDir);
+    installRemoteProxy(server, () => remoteServerRuntime.list());
+    installTailnetGate(server, phoneGate);
+    pairingPort = createPairingPort(server, phoneGate);
+    server.on('close', () => { void pairingPort?.close(); });
+    // Dev Tunnel phones reach this loopback port through a tunnel port of its own.
+    if (useDedicatedPhonePort) {
+        tunnelPhonePort = createTunnelPhonePort(server, phoneGate, dataDir, () => (server.address() as AddressInfo).port);
+        server.on('close', () => { void tunnelPhonePort?.close(); });
+    }
+    server.once('close', stopWatchdog);
 
     // Terminal infrastructure (optional — gated by config + native PTY availability)
     terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);
@@ -1041,7 +1089,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         },
     );
     wsServer.onProcessEvent((message, workspaceId) => {
-        changeFeed.notifyIn(workspaceId, ...topicsOfServerMessage(message));
+        signalServerMessage(changeFeed, message);
         // A chat in one of this server's sandboxes is a project sandbox thread.
         if (workspaceId && isSandboxWorkspaceId(workspaceId) && message.type.startsWith('process-')) changeFeed.notify('sandboxes');
     });
@@ -1058,12 +1106,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     wsServer.browserControl.setCursorOverlayEnabledGetter(() => runtimeConfigService.config.browserControl.cursorOverlayEnabled !== false);
     wsServer.browserControl.setNavigationApprovals(browserNavigationApprovals);
     runtimeConfigService.onChange(() => wsServer.browserControl.syncPolicies());
-    const explorerWs = wsServer;
-    explorerWs.setExplorerWatcher(new ExplorerWatcher(
-        workspaceId => repoTreeService.resolveRepoRoot(workspaceId),
-        (workspaceId, change) => explorerWs.sendExplorerChanged(workspaceId, change),
-        watchService,
-    ));
     const { taskWatcher, notesWatcher } =
         await createWatcherInfrastructure(store, dataDir, wsServer, bridge, notesSearchService, watchService);
 
@@ -1074,6 +1116,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
+    if (tunnelPhonePort && hasTunnelPhones(dataDir)) {
+        tunnelPhonePort.ensure().catch(err => process.stderr.write(`[devices] Dev Tunnel phone port: ${err instanceof Error ? err.message : String(err)}\n`));
+    }
+    tailnet = createTailnetListener({ main: server, dataDir, host, gate: phoneGate, getPort: () => (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
+    server.on('close', () => { void tailnet?.close(); });
     if (teamsMessagingManager.getStatus().enabled) {
         void teamsMessagingManager.connect().catch(err => {
             process.stderr.write(`[TeamsMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
@@ -1190,6 +1237,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             activeWorkspaceBackgroundRefresher,
             dreamIdleScheduler,
             repoTreeService,
+            explorerWatcher,
             agentProvidersQuotaCache,
             quotaPauseWatcher,
             activeSockets, server,
@@ -1223,7 +1271,7 @@ export { detectRemoteUrl, normalizeRemoteUrl } from './core/api-handler';
 
 // WebSocket
 export { ProcessWebSocketServer, toProcessSummary, toCommentSummary, attachWebSocketUpgradeHandler, isWebSocketOriginAllowed } from './streaming/websocket';
-export type { WSClient, ExplorerWatchHandler, ProcessSummary, MarkdownCommentSummary, QueueTaskSummary, ServerMessage, ClientMessage, QueueSnapshot } from './streaming/websocket';
+export type { WSClient, ProcessSummary, MarkdownCommentSummary, QueueTaskSummary, ServerMessage, ClientMessage, QueueSnapshot } from './streaming/websocket';
 
 // Terminal
 export { TerminalWebSocketServer } from './terminal/index';

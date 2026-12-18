@@ -25,6 +25,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { isRemoteRepo, type RepoData } from './repoGrouping';
@@ -33,15 +34,15 @@ import {
     createRepoGroup,
     getRepoGroup,
     listRepoGroupServerOptions,
-    updateRepoGroup,
+    memberRepos,
+    updateProject,
     LOCAL_REPO_GROUP_SERVER,
     LOCAL_REPO_GROUP_SERVER_ID,
     REPO_GROUP_DESCRIPTION_MAX_LENGTH,
-    type RepoGroupMember,
     type RepoGroupServerOption,
 } from './repoGroupService';
 import { getRepositoryApiErrorMessage } from './repositoryService';
-import type { RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RepoAccess } from '@plusplusoneplusplus/coc-api';
 import { useRepoGroupAccess } from './useRepoGroupAccess';
 import { getRepoGroupReadOnlyDefaults, getRepoGroupWriterConflicts } from './repoGroupAccess';
 import { RepoGroupAccessStatus } from './RepoGroupAccessStatus';
@@ -68,10 +69,10 @@ interface MemberOption {
     workspaceId: string;
     name: string;
     rootPath?: string;
-    staleReason?: RepoGroupMember['staleReason'];
+    staleReason?: Repo['missingReason'];
 }
 
-function staleBadgeLabel(reason: RepoGroupMember['staleReason']): string {
+function staleBadgeLabel(reason: Repo['missingReason']): string {
     return reason === 'workspace-removed' ? 'removed' : 'path missing';
 }
 
@@ -80,15 +81,6 @@ function repoServerId(repo: RepoData): string {
     if (!isRemoteRepo(repo)) return LOCAL_REPO_GROUP_SERVER_ID;
     const remote = (repo.workspace as { remote?: { serverId?: unknown } }).remote;
     return typeof remote?.serverId === 'string' ? remote.serverId : LOCAL_REPO_GROUP_SERVER_ID;
-}
-
-/**
- * A remote server that predates the repo-group feature has no `/api/repo-groups`
- * route, so every call 404s. Reword that one case — any other failure keeps the
- * server's own message, which is the source of truth for membership validation.
- */
-function isMissingRouteError(error: unknown): boolean {
-    return typeof (error as { status?: unknown })?.status === 'number' && (error as { status: number }).status === 404;
 }
 
 export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, repos, onClose, onSaved }: RepoGroupDialogProps) {
@@ -100,13 +92,13 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
     const [descriptions, setDescriptions] = useState<Record<string, string>>({});
     // Pending read-only flags, same keying and same checked-only submission rule.
     const [readOnly, setReadOnly] = useState<Record<string, boolean>>({});
-    const [staleMembers, setStaleMembers] = useState<RepoGroupMember[]>([]);
+    const [staleMembers, setStaleMembers] = useState<Repo[]>([]);
     const [servers, setServers] = useState<RepoGroupServerOption[]>([LOCAL_REPO_GROUP_SERVER]);
     const [serverId, setServerId] = useState<string>(LOCAL_REPO_GROUP_SERVER_ID);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [conflicts, setConflicts] = useState<RepoGroupWriterConflict[]>([]);
+    const [conflicts, setConflicts] = useState<RepoAccess[]>([]);
 
     const editing = !!groupId;
 
@@ -134,7 +126,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
         ? groupBaseUrl
         : servers.find(s => s.id === serverId)?.baseUrl;
     const sharing = useRepoGroupAccess(groupId ?? undefined, selectedBaseUrl, open);
-    const accessById = useMemo(() => new Map(sharing.access?.members.map(member => [member.workspaceId, member])), [sharing.access]);
+    const accessById = useMemo(() => new Map(sharing.access?.repos.flatMap(repo => repo.access ? [[repo.id, repo.access] as const] : [])), [sharing.access]);
 
     useEffect(() => {
         if (!open) return;
@@ -151,20 +143,21 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
         let cancelled = false;
         setLoading(true);
         getRepoGroup(groupId, groupBaseUrl)
-            .then(group => {
+            .then(project => {
                 if (cancelled) return;
+                const group = { name: project.name, members: project.repos };
                 setName(group.name);
-                setChecked(new Set(group.members.map(m => m.workspaceId)));
+                setChecked(new Set(group.members.map(m => m.id)));
                 setDescriptions(Object.fromEntries(
                     group.members
                         .filter(m => typeof m.description === 'string' && m.description.length > 0)
-                        .map(m => [m.workspaceId, m.description as string]),
+                        .map(m => [m.id, m.description as string]),
                 ));
                 setReadOnly(Object.fromEntries(
                     group.members
-                        .map(m => [m.workspaceId, m.readOnly]),
+                        .map(m => [m.id, m.readOnly === true]),
                 ));
-                setStaleMembers(group.members.filter(m => m.stale));
+                setStaleMembers(group.members.filter(m => m.missing));
             })
             .catch((err: unknown) => {
                 if (!cancelled) setError(getRepositoryApiErrorMessage(err, 'Failed to load project'));
@@ -178,7 +171,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
     // would reject them — they are not offered, which is what keeps a group's
     // members single-server.
     const options = useMemo<MemberOption[]>(() => {
-        const staleById = new Map(staleMembers.map(m => [m.workspaceId, m]));
+        const staleById = new Map(staleMembers.map(m => [m.id, m]));
         const seen = new Set<string>();
         const opts: MemberOption[] = [];
         for (const repo of repos) {
@@ -189,27 +182,27 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                 workspaceId: id,
                 name: String(repo.workspace?.name ?? id),
                 rootPath: typeof repo.workspace?.rootPath === 'string' ? repo.workspace.rootPath : undefined,
-                staleReason: staleById.get(id)?.staleReason,
+                staleReason: staleById.get(id)?.missingReason,
             });
         }
         // Members whose workspace registration is gone are not in `repos`; they
         // still render (badged) so the user can uncheck them before saving.
         for (const member of staleMembers) {
-            if (seen.has(member.workspaceId)) continue;
-            seen.add(member.workspaceId);
+            if (seen.has(member.id)) continue;
+            seen.add(member.id);
             opts.push({
-                workspaceId: member.workspaceId,
-                name: member.name ?? member.workspaceId,
+                workspaceId: member.id,
+                name: member.name || member.id,
                 rootPath: member.rootPath,
-                staleReason: member.staleReason,
+                staleReason: member.missingReason,
             });
         }
         return opts;
     }, [repos, staleMembers, selectedServerId]);
 
-    const effectiveReadOnly = useMemo(() => sharing.access?.enabled
+    const effectiveReadOnly = useMemo(() => sharing.access?.exclusiveWriter
         ? getRepoGroupReadOnlyDefaults(options.filter(option => checked.has(option.workspaceId)), readOnly,
-            new Set(sharing.access.members.filter(member => member.shared).map(member => member.workspaceId)))
+            new Set(sharing.access.repos.filter(repo => repo.access?.shared).map(repo => repo.id)))
         : readOnly, [options, checked, readOnly, sharing.access]);
 
     const toggleMember = useCallback((workspaceId: string) => {
@@ -242,32 +235,24 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
         );
         // Saved/user choices are explicit; new automatic defaults are resolved at save time.
         const memberReadOnly = Object.fromEntries(
-            members.filter(id => sharing.access?.enabled === false || readOnly[id] !== undefined)
+            members.filter(id => sharing.access?.exclusiveWriter === false || readOnly[id] !== undefined)
                 .map(id => [id, readOnly[id] === true]),
         );
         setSaving(true);
         setError(null);
         setConflicts([]);
         try {
+            const repos = memberRepos(members, { descriptions: memberDescriptions, readOnly: memberReadOnly });
             if (groupId) {
-                await updateRepoGroup(
-                    groupId,
-                    { name: name.trim(), members, descriptions: memberDescriptions, readOnly: memberReadOnly },
-                    selectedBaseUrl,
-                );
+                await updateProject(groupId, { name: name.trim(), repos }, ['name', 'repos'], selectedBaseUrl);
             } else {
-                await createRepoGroup(
-                    { name: name.trim(), members, descriptions: memberDescriptions, readOnly: memberReadOnly },
-                    selectedBaseUrl,
-                );
+                await createRepoGroup({ name: name.trim(), repoIds: members, repos }, selectedBaseUrl);
             }
             onSaved();
         } catch (err: unknown) {
             setConflicts(getRepoGroupWriterConflicts(err));
             sharing.refresh();
-            setError(isMissingRouteError(err)
-                ? "This server doesn't support projects."
-                : getRepositoryApiErrorMessage(err, 'Failed to save project'));
+            setError(getRepositoryApiErrorMessage(err, 'Failed to save project'));
             setSaving(false);
         }
     }, [groupId, name, options, checked, descriptions, readOnly, selectedBaseUrl, onSaved, sharing.access, sharing.refresh]);
@@ -329,7 +314,7 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                 </select>
 
                 <div className="text-xs font-medium text-[#616161] dark:text-[#999]">Member repos</div>
-                {sharing.access?.enabled && <p className="text-xs">Shared additions start Read-only. To change writers, revoke access in the writer project first. Saved access applies on the next turn; running turns continue.</p>}
+                {sharing.access?.exclusiveWriter && <p className="text-xs">Shared additions start Read-only. To change writers, revoke access in the writer project first. Saved access applies on the next turn; running turns continue.</p>}
                 {!sharing.access && !sharing.error && <p role="status" className="text-xs">Checking sharing with the owning server…</p>}
                 {sharing.error && <p role="status" className="text-xs">{sharing.error}</p>}
                 {loading ? (
@@ -379,11 +364,11 @@ export function RepoGroupDialog({ open, groupId, groupBaseUrl, groupServerId, re
                                         <span className="text-[#848484] truncate min-w-0">{option.rootPath}</span>
                                     )}
                                 </label>
-                                {(sharing.access?.enabled || conflicts.some(conflict => conflict.workspaceId === option.workspaceId)) && (
+                                {(sharing.access?.exclusiveWriter || conflicts.some(conflict => conflict.repoId === option.workspaceId)) && (
                                     <RepoGroupAccessStatus
                                         access={accessById.get(option.workspaceId)}
                                         readOnly={checked.has(option.workspaceId) ? effectiveReadOnly[option.workspaceId] === true : undefined}
-                                        conflicts={conflicts.filter(conflict => conflict.workspaceId === option.workspaceId)}
+                                        conflicts={conflicts.filter(conflict => conflict.repoId === option.workspaceId).flatMap(conflict => conflict.writers)}
                                         serverId={selectedServerId}
                                     />
                                 )}

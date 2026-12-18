@@ -24,7 +24,7 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
 const getRepoGroup = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
-    getRepoGroup,
+    getRepoGroup: async (...args: unknown[]) => (await import('../../../helpers/project-rpc')).groupProject(await getRepoGroup(...args)),
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
 vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', async importOriginal => ({
@@ -79,8 +79,9 @@ describe('Projects look — links to a project\'s own chat', () => {
         await waitFor(() => expect(window.location.hash).toBe('#repos/group-coc/project?thread=queue_t1&turnIndex=3'));
         expect(getRepoGroup).toHaveBeenCalledWith('group-coc', undefined);
         expect(screen.getByTestId('projects-orchestrator-header').textContent).toContain('CoC');
-        // The project page's chat jumps to the linked turn.
-        expect(chatProps.at(-1)).toMatchObject({ taskId: 'queue_own', targetTurnIndex: 3 });
+        // The project page's chat jumps to the linked turn (it can render once
+        // more after the hash settles, so wait for the last render).
+        await waitFor(() => expect(chatProps.at(-1)).toMatchObject({ taskId: 'queue_own', targetTurnIndex: 3 }));
     });
 
     it('opens a remote project\'s own chat on that project\'s page, read from its own server', async () => {
@@ -88,7 +89,7 @@ describe('Projects look — links to a project\'s own chat', () => {
         await waitFor(() => expect(window.location.hash).toBe(projectHash(remote.selectionId)));
         expect(getRepoGroup).toHaveBeenCalledWith('group-coc', 'http://remote.test');
         expect(screen.getByTestId('projects-orchestrator-header').textContent).toContain('CoC remote');
-        expect(chatProps.at(-1)).toMatchObject({ taskId: 'queue_own', sourceBaseUrl: 'http://remote.test', targetTurnIndex: undefined });
+        await waitFor(() => expect(chatProps.at(-1)).toMatchObject({ taskId: 'queue_own', sourceBaseUrl: 'http://remote.test', targetTurnIndex: undefined }));
     });
 
     it('keeps other chats on their own chat page', async () => {

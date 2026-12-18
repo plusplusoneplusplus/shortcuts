@@ -11,6 +11,12 @@ export type WatchSubscriptionOptions = NativeWatchSubscriptionOptions;
 
 export interface NativeWatchServiceLike {
     subscribe(options: WatchSubscriptionOptions, onBatch: (batch: WatchBatch) => void): number;
+    /**
+     * `subscribe` without holding the event loop while the watch is added (a
+     * recursive watch walks the whole tree). Changes before it resolves may be
+     * missed, so read the tree after it resolves.
+     */
+    subscribeAsync?(options: WatchSubscriptionOptions, onBatch: (batch: WatchBatch) => void): Promise<number>;
     unsubscribe(subscriptionId: number): void;
     unwatchWorkspace(workspaceId: string): void;
     dispose(): void;
@@ -32,6 +38,26 @@ export class NativeWatchService implements NativeWatchServiceLike {
         new (loadNativeWatch().NativeWatchService)(onBatch)) {}
 
     subscribe(options: WatchSubscriptionOptions, onBatch: (batch: WatchBatch) => void): number {
+        const id = this.openHandle().subscribe(options);
+        this.subscriptions.set(id, { workspaceId: options.workspaceId, onBatch });
+        return id;
+    }
+
+    async subscribeAsync(options: WatchSubscriptionOptions, onBatch: (batch: WatchBatch) => void): Promise<number> {
+        const handle = this.openHandle();
+        // An addon built before subscribeAsync: add the watch on this thread.
+        if (typeof handle.subscribeAsync !== 'function') return this.subscribe(options, onBatch);
+        const generation = this.generation;
+        const id = await handle.subscribeAsync(options);
+        if (this.disposed || generation !== this.generation) {
+            // Disposed or recycled while the watch was being added.
+            throw new Error('Native watch service is disposed');
+        }
+        this.subscriptions.set(id, { workspaceId: options.workspaceId, onBatch });
+        return id;
+    }
+
+    private openHandle(): NativeWatchHandle {
         if (this.disposed) throw new Error('Native watch service is disposed');
         if (!this.handle) {
             const generation = this.generation;
@@ -39,9 +65,7 @@ export class NativeWatchService implements NativeWatchServiceLike {
                 if (generation === this.generation) this.deliver(batch);
             });
         }
-        const id = this.handle.subscribe(options);
-        this.subscriptions.set(id, { workspaceId: options.workspaceId, onBatch });
-        return id;
+        return this.handle;
     }
 
     unsubscribe(subscriptionId: number): void {
@@ -103,6 +127,19 @@ class NativeWatchScope implements NativeWatchServiceLike {
         const id = this.shared.subscribe(options, batch => {
             if (!this.disposed && this.subscriptions.has(batch.subscriptionId)) onBatch(batch);
         });
+        this.subscriptions.set(id, options.workspaceId);
+        return id;
+    }
+
+    async subscribeAsync(options: WatchSubscriptionOptions, onBatch: (batch: WatchBatch) => void): Promise<number> {
+        if (this.disposed) throw new Error('Native watch scope is disposed');
+        const id = await this.shared.subscribeAsync(options, batch => {
+            if (!this.disposed && this.subscriptions.has(batch.subscriptionId)) onBatch(batch);
+        });
+        if (this.disposed) {
+            this.shared.unsubscribe(id);
+            throw new Error('Native watch scope is disposed');
+        }
         this.subscriptions.set(id, options.workspaceId);
         return id;
     }

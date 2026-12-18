@@ -17,6 +17,7 @@ import {
     PLAN_SAVE_GUIDANCE_INTRO,
     buildChatModeDirective,
     buildChatModeDisplayBlock,
+    buildFollowUpChatModeDisplayBlock,
     loadChatModeInstructions,
     parseChatModeMarker,
     prependChatModeDirective,
@@ -176,6 +177,20 @@ describe('buildChatModeDisplayBlock', () => {
 
     it('has nothing to disclose on a fresh autopilot turn', () => {
         expect(buildChatModeDisplayBlock({ mode: 'autopilot' })).toBeUndefined();
+    });
+});
+
+describe('orchestrator mode disclosure', () => {
+    it('does not disclose the generic Ask directive for an orchestrator first turn', () => {
+        expect(resolveFirstTurnDirectiveMode({
+            type: 'chat', payload: { kind: 'chat', mode: 'ask', context: { orchestrator: true } },
+        })).toBeUndefined();
+    });
+
+    it.each([undefined, 'session'])('does not disclose the generic Ask directive for an orchestrator follow-up (%s)', sdkSessionId => {
+        expect(buildFollowUpChatModeDisplayBlock({
+            mode: 'ask', process: { sdkSessionId, metadata: { orchestrator: true } },
+        })).toBeUndefined();
     });
 });
 

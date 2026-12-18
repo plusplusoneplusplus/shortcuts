@@ -7,8 +7,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
-import type { MessageInitShape } from '@bufbuild/protobuf';
-import { SandboxPullRequestState, SandboxState, SandboxThreadState, type SandboxThread, type SandboxThreadSchema } from '@plusplusoneplusplus/coc-api';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema, type SandboxThread, type SandboxThreadSchema } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread, ts } from '../../../helpers/sandbox-rpc';
 
 const mockSummaries = vi.fn();
@@ -27,11 +27,12 @@ const mockUpdateProjectThreads = vi.fn();
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
     listSandboxThreads: (...args: unknown[]) => mockListSandboxThreads(...args),
-    getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
+    getRepoGroup: async (...args: unknown[]) => (await import('../../../helpers/project-rpc')).groupProject(await mockGetRepoGroup(...args)),
     updateProjectThreads: (...args: unknown[]) => mockUpdateProjectThreads(...args),
 }));
 
-import { buildInbox, InboxView, useInbox, type InboxItem } from '../../../../src/react/features/projects-shell/InboxView';
+import { buildInbox, InboxView, sandboxActivity, useInbox, type InboxItem, type InboxReadState } from '../../../../src/react/features/projects-shell/InboxView';
+import { inboxReadSettled, mergeProjectStatuses } from '../../../../src/react/features/projects-shell/projectStatus';
 import type { ProcessSummaryLike, ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const NOW = Date.parse('2026-12-14T06:00:00Z');
@@ -109,9 +110,26 @@ describe('buildInbox with project sandbox threads', () => {
                 link('marked', { chatStatus: 'failed' }),
                 link('closed', { chatStatus: 'failed', resolvedAt: ts('2026-12-14T05:55:00Z') }),
             ],
-            threads: { threadMarks: { 'sandbox:marked': { resolved: true, at: '2026-12-14T05:59:00Z' } } },
+            threads: { threadMarks: { 'sandbox:marked': create(ThreadMarkSchema, { resolved: true, markedAt: ts('2026-12-14T05:59:00Z') }) } },
         }]);
         expect(items.map(i => [i.sandbox?.linkId, i.state])).toEqual([['ask', 'needs-you'], ['failed', 'failed']]);
+    });
+
+    it('leaves out threads whose latest run failed only because the sandbox was closed', () => {
+        const raw = 'Error: Copilot SDK error: Working directory /home/u/.coc/sandboxes/sb4d2b5a66d261 does not exist or is not a directory.';
+        const merged = [{ repo: 'app', url: 'https://x/pr/1', state: SandboxPullRequestState.MERGED }];
+        const items = buildInbox([
+            { id: 'closed-chat', workspaceId: 'group-coc', status: 'failed', lastReplyPreview: raw, activityAt: '2026-12-14T03:00:00Z' },
+            { id: 'real-chat', workspaceId: 'group-coc', status: 'failed', lastReplyPreview: 'Error: boom', activityAt: '2026-12-14T03:00:00Z' },
+        ], NOW, [{
+            project: coc,
+            links: [
+                link('closed-merged', { chatStatus: 'failed', lastReplyPreview: "This thread's sandbox was closed. Start a new thread to continue.", pullRequests: merged }),
+                link('closed-raw', { chatStatus: 'failed', lastReplyPreview: raw }),
+                link('real', { chatStatus: 'failed', lastReplyPreview: 'Error: boom' }),
+            ],
+        }]);
+        expect(items.map(i => [i.sandbox?.linkId ?? i.key, i.state])).toEqual([['real', 'failed'], ['real-chat', 'failed']]);
     });
 
     it('says when the server a thread runs on is offline', () => {
@@ -166,6 +184,36 @@ describe('useInbox', () => {
     });
 });
 
+describe('Not pushed yet', () => {
+    const pushedLess = (id: string, extra: LinkInit = {}) => link(id, { chatStatus: 'completed', unpushedCommits: 2, sandboxState: SandboxState.PARKED, branch: 'coc/x', ...extra });
+    const items = buildInbox([], NOW, [{ project: coc, links: [
+        link('working'), pushedLess('parked'), link('failed', { chatStatus: 'failed' }), link('asks', { pendingQuestions: 1 }), pushedLess('open', { pullRequests: [{ repo: 'a', url: 'https://x/pr/1', state: SandboxPullRequestState.OPEN }] }),
+    ] }]);
+
+    it('lists them in a group after the failed ones, and not as needing you', () => {
+        expect(items.map(i => i.title)).toEqual(['Thread asks', 'Thread failed', 'Thread parked', 'Thread working']);
+        const row = items.find(i => i.title === 'Thread parked')!;
+        expect(row).toMatchObject({ notPushed: true, state: 'done', preview: 'Finished, 2 commits not pushed' });
+        const statuses = mergeProjectStatuses(new Map(), items);
+        expect(statuses.get('group-coc')).toMatchObject({ needsYou: 1, working: 1 });
+    });
+
+    it('shows the group heading once, and Resolve removes the row', async () => {
+        mockUpdateProjectThreads.mockResolvedValue({});
+        render(<InboxView items={items} projects={[coc]} />);
+        expect(screen.getAllByTestId('projects-inbox-not-pushed')).toHaveLength(1);
+        const rows = screen.getAllByTestId('projects-inbox-row');
+        await act(async () => { fireEvent.click(rows[2].querySelector('[data-testid="projects-inbox-resolve"]')!); });
+        expect(mockUpdateProjectThreads).toHaveBeenCalledWith('group-coc', { threadId: 'sandbox:parked', resolved: true }, undefined);
+        expect(screen.queryByTestId('projects-inbox-not-pushed')).toBeNull();
+    });
+
+    it('leaves a resolved thread out', () => {
+        const threads = { threadMarks: { 'sandbox:parked': create(ThreadMarkSchema, { resolved: true, markedAt: ts('2026-12-14T05:55:00Z') }) } };
+        expect(buildInbox([], NOW, [{ project: coc, links: [pushedLess('parked')], threads }])).toEqual([]);
+    });
+});
+
 describe('InboxView sandbox rows', () => {
     const items: InboxItem[] = buildInbox([], NOW, [{ project: coc, links: [remoteLink('dictation', { sandboxChats: [{ chatId: 'queue_child', title: 'Child', status: 'running' }] })] }]);
 
@@ -208,6 +256,17 @@ describe('Inbox row details, as the Threads panel shows them', () => {
         ]);
     });
 
+    it('shows a usage-limit wait as Waiting with its retry time, not as Failed', () => {
+        const rows = buildInbox([
+            { id: 'wait', workspaceId: 'group-coc', status: 'failed', usageLimitRetryAt: '2026-12-14T09:07:00Z', lastReplyPreview: 'Error: usage limit', activityAt: '2026-12-14T05:00:00Z' },
+            { id: 'fail', workspaceId: 'group-coc', status: 'failed', lastReplyPreview: 'Error: boom', activityAt: '2026-12-14T04:00:00Z' },
+        ], NOW, [{ project: coc, links: [link('thread', { chatStatus: 'failed', usageLimitRetryAt: ts('2026-12-14T09:07:00Z') })] }]);
+        expect(rows.map(r => [r.key, r.state])).toEqual([
+            ['fail', 'failed'], ['group-coc|sandbox:thread', 'limited'], ['wait', 'limited'],
+        ]);
+        expect(rows[2].preview).toMatch(/^Retries at /);
+    });
+
     it('leaves the preview empty when the only line is the where note', () => {
         const [row] = buildInbox([], NOW, [{ project: coc, links: [remoteLink('gone', { online: false })] }]);
         expect(row.preview).toBe('');
@@ -240,5 +299,71 @@ describe('Inbox row details, as the Threads panel shows them', () => {
         expect(screen.queryByTestId('projects-inbox-preview')).toBeNull();
         expect(screen.queryByTestId('projects-inbox-prs')).toBeNull();
         expect(screen.queryByTestId('projects-inbox-time')).toBeNull();
+    });
+});
+
+
+describe('project card activity from sandbox threads', () => {
+    const done = (id: string, at: string, extra: LinkInit = {}) => link(id, { chatStatus: 'completed', activityAt: ts(at), updatedAt: ts(at), ...extra });
+    const feeds = new Map([['group-coc', { working: 0, needsYou: 0, queued: 0, lastActivityAt: '2026-12-14T00:00:00Z', repoCount: 2 }]]);
+
+    it('uses a finished thread newer than the project chat, though the Inbox drops it', () => {
+        const projects = [{ project: coc, links: [done('a', '2026-12-14T05:20:00Z'), done('b', '2026-12-14T05:40:00Z')] }];
+        expect(buildInbox([], NOW, projects)).toEqual([]);
+        const merged = mergeProjectStatuses(feeds, buildInbox([], NOW, projects), sandboxActivity(projects));
+        expect(merged.get('group-coc')).toMatchObject({ lastActivityAt: '2026-12-14T05:40:00.000Z', working: 0, needsYou: 0, queued: 0 });
+    });
+
+    it('counts a resolved thread by its own time, not by when it was resolved', () => {
+        const projects = [{
+            project: coc,
+            links: [done('r', '2026-12-14T05:00:00Z', { resolvedAt: ts('2026-12-14T05:55:00Z') })],
+        }];
+        expect(sandboxActivity(projects).get('group-coc')).toBe('2026-12-14T05:00:00.000Z');
+    });
+
+    it('keeps the working count and the feed time when no thread is newer', () => {
+        const projects = [{ project: coc, links: [link('w', { activityAt: ts('2026-12-13T00:00:00Z') })] }];
+        const merged = mergeProjectStatuses(feeds, buildInbox([], NOW, projects), sandboxActivity(projects));
+        expect(merged.get('group-coc')).toMatchObject({ working: 1, lastActivityAt: '2026-12-14T00:00:00Z' });
+    });
+
+    it('keeps a project last known activity when its listing fails', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            mockSummaries.mockResolvedValue({ summaries: [] });
+            mockListSandboxThreads.mockResolvedValueOnce([done('a', '2026-12-14T05:40:00Z')]).mockRejectedValue(new Error('slow'));
+            const states: InboxReadState[] = [];
+            renderHook(() => useInbox([coc], false, s => states.push(s)));
+            await waitFor(() => expect(states.at(-1)?.activity?.get('group-coc')).toBe('2026-12-14T05:40:00.000Z'));
+            await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+            expect(mockListSandboxThreads).toHaveBeenCalledTimes(2);
+            expect(states.at(-1)?.activity?.get('group-coc')).toBe('2026-12-14T05:40:00.000Z');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('is not settled by a first read that ran before the project list arrived', async () => {
+        mockSummaries.mockResolvedValue({ summaries: [] });
+        mockListSandboxThreads.mockResolvedValue([done('a', '2026-12-14T05:40:00Z')]);
+        const states: InboxReadState[] = [];
+        const { rerender } = renderHook(({ projects }) => useInbox(projects, false, s => states.push(s)), { initialProps: { projects: [] as ShellProject[] } });
+        await waitFor(() => expect(states.at(-1)?.status).toBe('ready'));
+        const early = states.at(-1);
+        expect(inboxReadSettled(early, [coc], false)).toBe(false);
+        expect(inboxReadSettled(early, [], true)).toBe(false);
+        rerender({ projects: [coc] });
+        await waitFor(() => expect(states.at(-1)?.activity?.get('group-coc')).toBeTruthy());
+        expect(inboxReadSettled(states.at(-1), [coc], false)).toBe(true);
+    });
+
+    it('counts a failed read as ended once it covered the listed projects', async () => {
+        mockSummaries.mockRejectedValue(new Error('down'));
+        mockListSandboxThreads.mockResolvedValue([]);
+        const states: InboxReadState[] = [];
+        renderHook(() => useInbox([coc], false, s => states.push(s)));
+        await waitFor(() => expect(states.at(-1)?.status).toBe('failed'));
+        expect(inboxReadSettled(states.at(-1), [coc], false)).toBe(true);
     });
 });

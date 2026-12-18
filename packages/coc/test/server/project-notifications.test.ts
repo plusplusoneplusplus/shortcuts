@@ -109,6 +109,18 @@ describe('project notifications', () => {
     });
 });
 
+describe('project notifications: refused pushes', () => {
+    it('sends the reason alone, without the "Decision: " prefix', async () => {
+        const { notifier, events, flush } = setup();
+        notifier.onProcessChanged(chat('t1', {}, 'sandbox-1'));
+        const reason = 'GitHub refused the push: the connected account has no write access';
+        const refusal = { id: 'dec_auth', kind: 'not-authorized' as const, question: reason, options: [], recommended: 0, state: 'open' as const, createdAt: '' };
+        notifier.onProcessChanged(chat('t1', { decisions: [refusal] }, 'sandbox-1'));
+        await flush();
+        expect(events.map(e => [e.kind, e.body])).toEqual([['needs_input', reason]]);
+    });
+});
+
 describe('project notifications: remote sandbox threads', () => {
     const remote = (patch: Partial<import('../../src/server/workspaces/project-notifications').RemoteThreadChat> = {}) => ({
         projectId: PROJECT, linkId: 'L9', chatId: 'r1', linkChat: true, title: 'Remote fix', status: 'running', asks: 0, openDecisions: 0, ...patch,

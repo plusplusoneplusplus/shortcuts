@@ -1,12 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getWsPath } from '../../utils/config';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { cloneWsUrl } from '../../api/wsUrl';
 import { useRequestScope } from '../../hooks/useRequestScope';
 import { useCommentCollection } from '../../hooks/useCommentCollection';
 import { useCommentMutations } from '../../hooks/useCommentMutations';
-import { useRealtime } from '../../hooks/useRealtime';
-import { isRecord } from '../../utils/typeGuards';
+import { useServerChanges } from '../../hooks/useServerChanges';
+import { changeConcerns } from '../../api/serverChanges';
 import { readTaskComment, toTaskCommentCreateRequest, toTaskCommentUpdateRequest } from '../../utils/commentContracts';
 import type {
     TaskComment,
@@ -188,15 +186,9 @@ export function useTaskComments(wsId: string, taskPath: string): UseTaskComments
         await Promise.all([fetchComments(), fetchCounts()]);
     }, [fetchComments, fetchCounts]);
 
-    const onCommentMessage = useCallback((message: unknown) => {
-        if (!isRecord(message)) return;
-        if (message.type === 'comment-resolved' && message.filePath === taskPath && isCurrent()) {
-            void refresh();
-        }
-    }, [taskPath, refresh, isCurrent]);
-    useRealtime(taskPath ? cloneWsUrl(getWsPath()) : null, onCommentMessage, {
-        subscribe: JSON.stringify({ type: 'subscribe-file', filePath: taskPath }),
-        unsubscribe: JSON.stringify({ type: 'unsubscribe-file', filePath: taskPath }),
+    // The server signalled a comment change on this task file.
+    useServerChanges(taskPath ? client : null, 'comments', (_workspaceIds, ids) => {
+        if ((ids.length === 0 || ids.includes(taskPath)) && isCurrent()) void refresh();
     });
 
     const resolveWithAI = useCallback(

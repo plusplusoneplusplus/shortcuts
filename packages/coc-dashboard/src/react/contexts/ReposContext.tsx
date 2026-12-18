@@ -19,16 +19,19 @@ import { useQueue } from './QueueContext';
 import { fetchUnseenCount, SEEN_STATE_CHANGED_EVENT, type SeenStateChange } from '../hooks/preferences/seenStateApi';
 import { publishDashboardTopology } from '../shared/dashboard-discovery/topology';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { countTasks } from '../repos/repoGrouping';
+import { subscribeServerChanges, subscribeServerConnected } from '../api/serverChanges';
+import { subscribeChatChanges } from '../api/chatChanges';
 import { fetchBadgeCounts } from '../api/badgeCounts';
+import { afterOpenChat } from '../api/backgroundReads';
 import {
     getWorkspaceGitInfo,
-    getWorkspaceGitInfoBatch,
     listProcessSummaries,
     listQueueRepos,
-    listWorkspaces,
+    listWorkspacesWithPlanCounts,
 } from '../repos/repositoryService';
-import { aggregateRemoteWorkspaces, isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
+import { probeHealth } from '../repos/serverProbe';
+import { getApiBase, retryRuntimeConfig, runtimeConfigLoaded } from '../utils/config';
+import { aggregateRemoteWorkspaces, isRemoteWorkspace, probeRemoteServer } from '../repos/remoteWorkspaceAggregation';
 import {
     clearPersistedRemoteSelection,
     loadPersistedRemoteSelection,
@@ -51,7 +54,6 @@ import {
 } from '../repos/cloneIdentity';
 import { registerLocalWorkspaceIds, setActiveCloneForRouting } from '../repos/cloneRegistry';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
-import { tasksFiles } from '../tasks/tasksRpc';
 import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { workspaceReadSource } from '../api/workspaceReads';
@@ -60,17 +62,23 @@ import { RepoGroupBadgeFeed, type RepoGroupUnreadBadge } from '../repos/RepoGrou
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 
 import type { RepoData } from '../repos/repoGrouping';
+import { backgroundRefreshPaused } from '../shared/backgroundRefresh';
 import type { AggregatedRemoteWorkspaces, RemoteSourceFailure, RemoteWorkspaceInfo } from '../repos/remoteWorkspaceAggregation';
 import { ralphSessions } from '../api/ralphSessions';
-import { getRepoGit } from '../repos/repoGitRead';
+import { getRepoGit, listRepoGit } from '../repos/repoGitRead';
 
 type GitInfoBatchTrigger = 'initial-topology-load' | 'topology-change' | 'reconnect' | 'manual-refresh';
 
 // ── Context shape ──────────────────────────────────────────────────────
 
+const REMOTE_RETRY_FIRST_MS = 5_000;
+const REMOTE_RETRY_MAX_MS = 60_000;
+
 export interface ReposContextValue {
     repos: RepoData[];
     loading: boolean;
+    /** True when the latest list load failed; cleared by the next successful load. */
+    loadError: boolean;
     /** Non-fatal remote aggregation failures from the latest repository refresh. */
     remoteWarnings?: string[];
     /**
@@ -127,9 +135,13 @@ export function ReposProvider({ children }: { children: ReactNode }) {
 
     const [repos, setRepos] = useState<RepoData[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
     const [remoteWarnings, setRemoteWarnings] = useState<string[]>([]);
     const [remoteGroupWorkspaces, setRemoteGroupWorkspaces] = useState<RemoteWorkspaceInfo[]>([]);
     const [remoteFailures, setRemoteFailures] = useState<RemoteSourceFailure[]>([]);
+    // Servers the registry calls online that did not answer the project list read. A server the registry
+    // already calls offline is not here: its status change starts the reload.
+    const [silentServers, setSilentServers] = useState<Array<{ serverId: string; baseUrl: string }>>([]);
     const [targetServerSources, setTargetServerSources] = useState<AggregatedRemoteWorkspaces['sources']>([]);
     const [pageOriginIdentity, setPageOriginIdentity] = useState<string>();
     const [pageOriginObservation, setPageOriginObservation] = useState(0);
@@ -187,6 +199,11 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     selectedRepoIdRef.current = appState.selectedRepoId;
 
     const hasConnectedOnceRef = useRef(false);
+    // The first reads (project list, runtime config) failed, for example because the server was restarting.
+    const loadedOnceRef = useRef(false);
+    /** The first load while it runs: a connect during it waits for it rather than reading everything twice. */
+    const firstLoadRef = useRef<Promise<void> | undefined>(undefined);
+    const [waitingForServer, setWaitingForServer] = useState(false);
     const gitInfoAbortRef = useRef<AbortController | null>(null);
 
     // Per-repo unseen counts, fetched from the server.
@@ -197,24 +214,34 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     const reposRef = useRef(repos);
     reposRef.current = repos;
 
-    const refreshRalphAttention = useCallback(async (targets: RepoData[]) => {
-        await Promise.all(targets.map(async repo => {
-            const key = getRepoSelectionId(repo);
-            const request = (attentionRequestsRef.current[key] ?? 0) + 1;
-            attentionRequestsRef.current[key] = request;
+    // One request per server for all of its repos (the badge of each repo is
+    // split out from the answer); waits for the open chat on a project page.
+    const refreshRalphAttention = useCallback((targets: RepoData[]) => afterOpenChat(async () => {
+        const byServer = new Map<string, RepoData[]>();
+        for (const repo of targets) {
+            const key = isRemoteWorkspace(repo.workspace) ? repo.workspace.baseUrl : '';
+            byServer.set(key, [...(byServer.get(key) ?? []), repo]);
+        }
+        await Promise.all([...byServer].map(async ([baseUrl, repos]) => {
+            const requests = repos.map(repo => {
+                const key = getRepoSelectionId(repo);
+                const request = (attentionRequestsRef.current[key] ?? 0) + 1;
+                attentionRequestsRef.current[key] = request;
+                return { repo, key, request };
+            });
             try {
-                const client = isRemoteWorkspace(repo.workspace)
-                    ? getCocClientFor(repo.workspace.baseUrl)
-                    : getCocClientFor();
-                const { count } = await ralphSessions(client).ralphAttention(repo.workspace.id);
-                if (attentionRequestsRef.current[key] === request) {
-                    setRalphAttentionCounts(prev => ({ ...prev, [key]: count }));
+                const counts = await ralphSessions(baseUrl ? getCocClientFor(baseUrl) : getCocClientFor())
+                    .ralphAttentionBatch(repos.map(repo => repo.workspace.id));
+                const fresh: Record<string, number> = {};
+                for (const { repo, key, request } of requests) {
+                    if (attentionRequestsRef.current[key] === request && repo.workspace.id in counts) fresh[key] = counts[repo.workspace.id];
                 }
+                setRalphAttentionCounts(prev => ({ ...prev, ...fresh }));
             } catch (error) {
                 console.warn('Could not refresh Ralph input attention', error);
             }
         }));
-    }, []);
+    }), []);
 
     const refreshAttentionForEvent = useCallback((workspaceId: string, baseUrl?: string) => {
         const targets = reposRef.current.filter(repo =>
@@ -325,13 +352,15 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     }, [refreshUnseenCounts, refreshRalphAttention]);
 
     const fetchRepos = useCallback(async (trigger: GitInfoBatchTrigger = 'manual-refresh') => {
+        const hadLoaded = loadedOnceRef.current;
+        const selectionAtStart = selectedRepoIdRef.current;
         try {
             // Fetch local workspaces, process summaries, and remote-server
             // workspaces in parallel.
-            const [workspaces, processRes, remoteAggregate] = await Promise.all([
-                listWorkspaces(),
+            const [workspaceRows, processRes, remoteAggregate] = await Promise.all([
+                listWorkspacesWithPlanCounts(),
                 listProcessSummaries().catch(() => null),
-                aggregateRemoteWorkspaces().catch((error: unknown): AggregatedRemoteWorkspaces => ({
+                aggregateRemoteWorkspaces({ includeGit: false }).catch((error: unknown): AggregatedRemoteWorkspaces => ({
                     sources: [],
                     workspaces: [],
                     groupWorkspaces: [],
@@ -348,8 +377,14 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             setTargetServerSources(remoteAggregate.sources);
             setRemoteGroupWorkspaces(remoteAggregate.groupWorkspaces ?? []);
             setRemoteFailures(remoteAggregate.failures ?? []);
+            setSilentServers(previous => {
+                const next = (remoteAggregate.failures ?? []).filter(failure => failure.unreachable).map(({ serverId, baseUrl }) => ({ serverId, baseUrl }));
+                return previous.length === next.length && previous.every((entry, i) => entry.serverId === next[i].serverId && entry.baseUrl === next[i].baseUrl) ? previous : next;
+            });
+            const workspaces = workspaceRows?.workspaces;
+            const planCounts = workspaceRows?.planCounts ?? {};
             if (!Array.isArray(workspaces)) {
-                setRepos([]);
+                setLoadError(true);
                 setLoading(false);
                 return;
             }
@@ -362,42 +397,45 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             const visibleWorkspaces = workspaces.filter((ws: any) => !ws.virtual);
 
             // Update global workspace list
+            setLoadError(false);
+            loadedOnceRef.current = true;
             dispatch({ type: 'WORKSPACES_LOADED', workspaces });
             // A bare id this server owns routes local even when a remote server
             // has a workspace with the same id (project ids are name slugs).
             registerLocalWorkspaceIds(workspaces.map((ws: any) => ws?.id).filter((id: unknown): id is string => typeof id === 'string'));
 
-            // Per-workspace: fetch summary only; derive process stats from global data
-            const enriched: RepoData[] = await Promise.all(
-                visibleWorkspaces.map(async (ws: any) => {
-                    const taskTree = await tasksFiles(getSpaCocClient()).getTree(ws.id).catch(() => null);
+            // Per-workspace: Plans count came with the list; derive process stats from global data
+            // A refresh keeps the git info it already has while the new one loads,
+            // so the Git tab and branch chip do not vanish and come back.
+            const previousGit = new Map(reposRef.current.map(repo => [getWorkspaceSelectionId(repo.workspace), repo.gitInfo]));
+            const enriched: RepoData[] = visibleWorkspaces.map((ws: any) => {
+                // Derive process stats by filtering global summaries
+                const wsProcesses = allSummaries.filter((p: any) => p.workspaceId === ws.id);
+                const stats = { success: 0, failed: 0, running: 0 };
+                for (const p of wsProcesses) {
+                    if (p.status === 'completed') stats.success++;
+                    else if (p.status === 'failed') stats.failed++;
+                    else if (p.status === 'running') stats.running++;
+                }
 
-                    // Derive process stats by filtering global summaries
-                    const wsProcesses = allSummaries.filter((p: any) => p.workspaceId === ws.id);
-                    const stats = { success: 0, failed: 0, running: 0 };
-                    for (const p of wsProcesses) {
-                        if (p.status === 'completed') stats.success++;
-                        else if (p.status === 'failed') stats.failed++;
-                        else if (p.status === 'running') stats.running++;
-                    }
+                return {
+                    workspace: ws,
+                    gitInfo: previousGit.get(ws.id) ?? { isGitRepo: !!ws.isGitRepo, branch: null, dirty: false },
+                    gitInfoLoading: true,
+                    stats,
+                    taskCount: planCounts[ws.id] ?? 0,
+                };
+            });
 
-                    return {
-                        workspace: ws,
-                        gitInfo: { isGitRepo: !!ws.isGitRepo, branch: null, dirty: false },
-                        gitInfoLoading: true,
-                        stats,
-                        taskCount: countTasks(taskTree),
-                    };
-                })
-            );
-
-            // Merge in remote-server workspaces. Remote rows already carry git-info
-            // from the per-server batch, so they render fully resolved alongside
-            // the local cards.
-            const remoteRepos = remoteAggregate ? buildRemoteRepoData(remoteAggregate) : [];
+            // Topology never waits for Git; online clones load status independently.
+            const remoteRepos = buildRemoteRepoData(remoteAggregate).map(repo => ({
+                ...repo,
+                gitInfo: previousGit.get(getWorkspaceSelectionId(repo.workspace)) ?? repo.gitInfo,
+                gitInfoLoading: isRemoteWorkspace(repo.workspace) && !repo.workspace.remote.offline,
+            }));
             const combined = remoteRepos.length > 0 ? [...enriched, ...remoteRepos] : enriched;
 
-            // Render cards immediately (local git-info still loading; remote resolved)
+            // Render cards before reading Git status.
             reposRef.current = combined;
             setRepos(combined);
             setLoading(false);
@@ -405,14 +443,16 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             // Seed per-repo queue stats for card badges
             seedRepoQueueStats(combined);
 
-            void refreshBadges(combined);
+            void afterOpenChat(() => refreshBadges(combined));
 
             // Clear selection if repo was removed.
             // Check against the full workspaces list (not enriched) so virtual
             // workspaces like My Work / My Life don't get deselected on refresh.
             // Remote workspaces are included so a selected remote clone survives a refresh.
             let selectedId = selectedRepoIdRef.current;
-            const legacyResolvedId = resolveLegacyPathOnlySelectionId(combined, selectedId);
+            // This snapshot cannot validate a selection made after its read began.
+            const selectionChanged = hadLoaded && selectedId !== selectionAtStart;
+            const legacyResolvedId = selectionChanged ? null : resolveLegacyPathOnlySelectionId(combined, selectedId);
             if (legacyResolvedId && selectedId) {
                 const rewrittenHash = rewriteRepoHashSelectionId(location.hash, selectedId, legacyResolvedId);
                 selectedId = legacyResolvedId;
@@ -429,7 +469,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                     : workspaces.some((ws: any) => ws.id === selectedId)
                         || Boolean(findRepoBySelectionId(remoteRepos, selectedId))
                 : true;
-            if (!selectionStillPresent) {
+            if (!selectionStillPresent && !selectionChanged) {
                 dispatch({ type: 'SET_SELECTED_REPO', id: null });
             }
 
@@ -447,7 +487,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 loadPersistedRemoteSelection(),
                 remoteRepos.map(r => r.workspace),
             );
-            if (resolvedRemoteId) {
+            if (resolvedRemoteId && !selectionChanged) {
                 const current = selectionStillPresent ? selectedId : null;
                 if (current === null || current === resolvedRemoteId) {
                     if (selectedId !== resolvedRemoteId) {
@@ -471,30 +511,39 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 dispatch({ type: 'SEED_LAST_WORKSPACE_REPO', id: rememberedWorkspaceId });
             }
 
-            // Phase 2: Fetch git-info for all workspaces in a single batch request
+            // Phase 2: Publish each owner's Git status as individual repos finish.
             gitInfoAbortRef.current?.abort();
             const abortController = new AbortController();
             gitInfoAbortRef.current = abortController;
 
-            const wsIds = enriched.map(r => r.workspace.id);
-
-            getWorkspaceGitInfoBatch(wsIds, abortController.signal, trigger).then((data: any) => {
-                if (abortController.signal.aborted) return;
-                const results = data || {};
-                setRepos(prev => prev.map(r => (
-                    // Remote rows are resolved by the per-server batch; leave them untouched.
-                    isRemoteWorkspace(r.workspace) ? r : {
-                        ...r,
-                        gitInfo: results[r.workspace.id] || undefined,
-                        gitInfoLoading: false,
-                    }
-                )));
-            }).catch((err: unknown) => {
-                if (err instanceof Error && err.name === 'AbortError') return;
-                setRepos(prev => prev.map(r => ({ ...r, gitInfoLoading: false })));
-            });
+            const byOwner = new Map<string, string[]>();
+            for (const repo of combined) {
+                if (isRemoteWorkspace(repo.workspace) && repo.workspace.remote.offline) continue;
+                const baseUrl = isRemoteWorkspace(repo.workspace) ? repo.workspace.baseUrl : '';
+                byOwner.set(baseUrl, [...(byOwner.get(baseUrl) ?? []), repo.workspace.id]);
+            }
+            void afterOpenChat(() => Promise.all([...byOwner].map(async ([baseUrl, ids]) => {
+                try {
+                    await listRepoGit(baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient(), ids, {
+                        signal: abortController.signal,
+                        trigger,
+                        onResult: (id, gitInfo) => {
+                            setRepos(prev => prev.map(r => r.workspace.id === id
+                                && (isRemoteWorkspace(r.workspace) ? r.workspace.baseUrl : '') === baseUrl
+                                ? { ...r, gitInfo: gitInfo || undefined, gitInfoLoading: false }
+                                : r));
+                        },
+                    });
+                } catch {
+                    if (abortController.signal.aborted) return;
+                    setRepos(prev => prev.map(r => ids.includes(r.workspace.id)
+                        && (isRemoteWorkspace(r.workspace) ? r.workspace.baseUrl : '') === baseUrl
+                        ? { ...r, gitInfo: undefined, gitInfoLoading: false } : r));
+                }
+            })));
         } catch {
-            setRepos([]);
+            // Keep the last good list; a failed refresh only sets the error flag.
+            setLoadError(true);
             setRemoteWarnings([]);
             setLoading(false);
         }
@@ -520,7 +569,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         }));
     }, [appState.processes]);
 
-    // Targeted git-info refresh for a single workspace (triggered by WebSocket)
+    // Targeted git-info refresh for a single workspace (on the server's git signal)
     const refreshGitInfoForWorkspace = useCallback((wsId: string, baseUrl?: string) => {
         const request = baseUrl
             ? getRepoGit(getCocClientFor(baseUrl), wsId)
@@ -537,59 +586,90 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             });
     }, []);
 
-    // RemoteCloneEventBridge feeds remote server events to AppContext and emits
-    // this scoped browser event so repository metadata can preserve owner routing.
-    useEffect(() => {
-        const handleRemoteMessage = (event: Event) => {
-            const detail = (event as CustomEvent<{ message?: any; baseUrl?: string }>).detail;
-            const message = detail?.message;
-            const baseUrl = detail?.baseUrl;
-            if (!message || !baseUrl) return;
-            if (message.type === 'git-changed' && message.workspaceId) {
-                refreshGitInfoForWorkspace(message.workspaceId, baseUrl);
-            } else if (message.type === 'ralph-session-changed' && message.workspaceId) {
-                refreshAttentionForEvent(message.workspaceId, baseUrl);
-            } else if (message.type === 'workspace-topology-changed' || message.type === 'project-order-changed') {
-                fetchRepos('topology-change');
-            }
-        };
-        const handleRemoteConnect = (event: Event) => {
-            const baseUrl = (event as CustomEvent<{ baseUrl?: string }>).detail?.baseUrl;
-            if (baseUrl) {
-                void refreshRalphAttention(reposRef.current.filter(repo =>
-                    isRemoteWorkspace(repo.workspace) && repo.workspace.baseUrl === baseUrl));
-            }
-        };
-        window.addEventListener('coc-remote-ws-message', handleRemoteMessage);
-        window.addEventListener('coc-remote-ws-connect', handleRemoteConnect);
-        return () => {
-            window.removeEventListener('coc-remote-ws-message', handleRemoteMessage);
-            window.removeEventListener('coc-remote-ws-connect', handleRemoteConnect);
-        };
-    }, [fetchRepos, refreshGitInfoForWorkspace, refreshAttentionForEvent, refreshRalphAttention]);
+    // Each repo publishes independently on its owning server.
+    const refreshGitInfoForRepos = useCallback((targets: RepoData[]) => afterOpenChat(async () => {
+        const byServer = new Map<string, string[]>();
+        for (const repo of targets) {
+            const key = isRemoteWorkspace(repo.workspace) ? repo.workspace.baseUrl : '';
+            byServer.set(key, [...(byServer.get(key) ?? []), repo.workspace.id]);
+        }
+        await Promise.all([...byServer].map(async ([baseUrl, ids]) => {
+            const client = baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient();
+            try {
+                await listRepoGit(client, ids, {
+                    onResult: (id, gitInfo) => setRepos(prev => prev.map(r => r.workspace.id === id
+                        && (isRemoteWorkspace(r.workspace) ? r.workspace.baseUrl : '') === baseUrl
+                        ? { ...r, gitInfo: gitInfo || undefined, gitInfoLoading: false } : r)),
+                });
+            } catch { /* keep the git info on screen */ }
+        }));
+    }), []);
 
-    // WebSocket: update process state in memory; reserve repository discovery for
-    // topology changes and reconnect recovery. Git mutations refresh one workspace.
+    // Change signals from this server and every remote that owns a listed repo:
+    // Git operations refresh that repo's git info, Ralph session changes its
+    // attention badge, and repo list changes (topology, project order) the list.
+    const remoteServersKey = useMemo(() => [...new Set(repos
+        .map(repo => isRemoteWorkspace(repo.workspace) ? repo.workspace.baseUrl : undefined)
+        .filter((baseUrl): baseUrl is string => !!baseUrl))].sort().join('|'), [repos]);
+    const changeHandlersRef = useRef({ fetchRepos, refreshGitInfoForWorkspace, refreshGitInfoForRepos, refreshAttentionForEvent, refreshRalphAttention });
+    changeHandlersRef.current = { fetchRepos, refreshGitInfoForWorkspace, refreshGitInfoForRepos, refreshAttentionForEvent, refreshRalphAttention };
+    useEffect(() => {
+        const handlers = () => changeHandlersRef.current;
+        const reposOn = (baseUrl: string | undefined) => reposRef.current.filter(repo => baseUrl
+            ? isRemoteWorkspace(repo.workspace) && repo.workspace.baseUrl === baseUrl
+            : !isRemoteWorkspace(repo.workspace));
+        const servers = [undefined, ...(remoteServersKey ? remoteServersKey.split('|') : [])];
+        const stops = servers.flatMap(baseUrl => {
+            const client = baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient();
+            return [
+                subscribeServerChanges(client, 'git', workspaceIds => {
+                    if (workspaceIds.length === 0) void handlers().refreshGitInfoForRepos(reposOn(baseUrl));
+                    else for (const id of workspaceIds) handlers().refreshGitInfoForWorkspace(id, baseUrl);
+                }),
+                subscribeServerChanges(client, 'ralph', workspaceIds => {
+                    if (workspaceIds.length === 0) void handlers().refreshRalphAttention(reposOn(baseUrl));
+                    else for (const id of workspaceIds) handlers().refreshAttentionForEvent(id, baseUrl);
+                }),
+                subscribeServerChanges(client, 'repos', () => { handlers().fetchRepos('topology-change'); }),
+                // A remote's changes while its stream was down were never signalled.
+                ...(baseUrl ? [subscribeServerConnected(client, reconnect => { if (reconnect) void handlers().refreshRalphAttention(reposOn(baseUrl)); })] : []),
+            ];
+        });
+        return () => { for (const stop of stops) stop(); };
+    }, [remoteServersKey]);
+
+    // Chats of this server: each changed chat's summary updates the in-memory
+    // index (no repository rediscovery). A signal naming no chat (all chats
+    // cleared, data imported) re-reads everything.
+    useEffect(() => {
+        const client = getSpaCocClient();
+        const stops = [
+            subscribeChatChanges(client, change => {
+                if (change.removed) dispatch({ type: 'PROCESS_REMOVED', processId: change.id });
+                else dispatch({ type: 'PROCESS_UPDATED', process: change.process });
+            }),
+            subscribeServerChanges(client, 'chats', (_workspaceIds, ids) => {
+                if (ids.length === 0) changeHandlersRef.current.fetchRepos('reconnect');
+            }),
+        ];
+        return () => { for (const stop of stops) stop(); };
+    }, [dispatch]);
+
+    // Read again what the first load missed: the project list and the runtime config. Keeps waiting if one still fails.
+    const readFirstAgain = useCallback(async () => {
+        await retryRuntimeConfig();
+        // The WebSocket often connects while the first load is still running; that is not a failed load.
+        if (firstLoadRef.current) {await firstLoadRef.current;}
+        if (!loadedOnceRef.current) {await fetchRepos('reconnect');}
+        setWaitingForServer(!loadedOnceRef.current || !runtimeConfigLoaded());
+    }, [fetchRepos]);
+
+    // /ws carries the browser-control and dashboard-discovery relays; its
+    // reconnect (a restarted server) re-reads repositories and chats.
     const { connect, disconnect } = useWebSocket({
         browserRoutingRef: appState.selectedRepoId,
-        broadcastProcessUpdates: true,
-        onMessage: useCallback((msg: any) => {
-            if (msg.type === 'git-changed' && msg.workspaceId) {
-                refreshGitInfoForWorkspace(msg.workspaceId);
-            }
-            if (msg.type === 'ralph-session-changed' && msg.workspaceId) {
-                refreshAttentionForEvent(msg.workspaceId);
-            }
-            if (msg.type === 'workspace-topology-changed' || msg.type === 'server-topology-changed' || msg.type === 'project-order-changed') {
-                fetchRepos('topology-change');
-            } else if (msg.type === 'process-added' && msg.process) {
-                dispatch({ type: 'PROCESS_ADDED', process: msg.process });
-            } else if (msg.type === 'process-updated' && msg.process) {
-                dispatch({ type: 'PROCESS_UPDATED', process: msg.process });
-            } else if (msg.type === 'process-removed' && msg.processId) {
-                dispatch({ type: 'PROCESS_REMOVED', processId: msg.processId });
-            }
-        }, [dispatch, refreshGitInfoForWorkspace, refreshAttentionForEvent, fetchRepos]),
+        discoveryRelay: true,
+        onMessage: useCallback(() => {}, []),
         onConnect: useCallback(() => {
             setPageOriginObservation(value => value + 1);
             if (hasConnectedOnceRef.current) {
@@ -597,11 +677,69 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 return;
             }
             hasConnectedOnceRef.current = true;
-        }, [fetchRepos]),
+            // The first connect after a failed first load: read what failed, once.
+            if (!loadedOnceRef.current || !runtimeConfigLoaded()) {void readFirstAgain();}
+        }, [fetchRepos, readFirstAgain]),
     });
 
+    // Waiting for the server to answer after a failed first load: one small health check, waiting 5 s up
+    // to 60 s between asks and not while the page is hidden. The server's first connect also ends the wait.
     useEffect(() => {
-        fetchRepos('initial-topology-load');
+        if (!waitingForServer) {return undefined;}
+        let cancelled = false;
+        let wait = REMOTE_RETRY_FIRST_MS;
+        let timer: ReturnType<typeof setTimeout>;
+        const schedule = () => {
+            timer = setTimeout(async () => {
+                if (cancelled) {return;}
+                if (!backgroundRefreshPaused() && await probeHealth(`${getApiBase()}/health`)) {
+                    if (cancelled) {return;}
+                    await readFirstAgain();
+                    return;
+                }
+                if (cancelled) {return;}
+                wait = Math.min(wait * 2, REMOTE_RETRY_MAX_MS);
+                schedule();
+            }, wait);
+        };
+        schedule();
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [waitingForServer, readFirstAgain]);
+
+    // A server the registry calls online but that did not answer: ask it with one small request, waiting
+    // 5 s up to 60 s between asks and not while the page is hidden. Reload everything once it answers.
+    const silentKey = silentServers.map(entry => `${entry.serverId}@${entry.baseUrl}`).join('|');
+    useEffect(() => {
+        if (!silentKey) {return undefined;}
+        const targets = silentServers;
+        let cancelled = false;
+        let wait = REMOTE_RETRY_FIRST_MS;
+        let timer: ReturnType<typeof setTimeout>;
+        const schedule = () => {
+            timer = setTimeout(async () => {
+                if (cancelled) {return;}
+                if (backgroundRefreshPaused()) {schedule(); return;}
+                const answers = await Promise.all(targets.map(target => probeRemoteServer(target.baseUrl)));
+                if (cancelled) {return;}
+                if (answers.some(Boolean)) {
+                    await fetchRepos('reconnect');
+                    if (cancelled) {return;}
+                }
+                wait = Math.min(wait * 2, REMOTE_RETRY_MAX_MS);
+                schedule();
+            }, wait);
+        };
+        schedule();
+        return () => { cancelled = true; clearTimeout(timer); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [silentKey, fetchRepos]);
+
+    useEffect(() => {
+        const firstLoad = fetchRepos('initial-topology-load').finally(() => {
+            if (firstLoadRef.current === firstLoad) {firstLoadRef.current = undefined;}
+        });
+        firstLoadRef.current = firstLoad;
+        void firstLoad.then(() => setWaitingForServer(!loadedOnceRef.current || !runtimeConfigLoaded()));
         connect();
         return () => {
             disconnect();
@@ -668,8 +806,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     })), [badgeGroups, groupBadges]);
 
     const value = useMemo<ReposContextValue>(
-        () => ({ repos, loading, remoteWarnings, remoteGroupWorkspaces, remoteFailures, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts }),
-        [repos, loading, remoteWarnings, remoteGroupWorkspaces, remoteFailures, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts]
+        () => ({ repos, loading, loadError, remoteWarnings, remoteGroupWorkspaces, remoteFailures, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts }),
+        [repos, loading, loadError, remoteWarnings, remoteGroupWorkspaces, remoteFailures, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts]
     );
 
     return <ReposContext.Provider value={value}>

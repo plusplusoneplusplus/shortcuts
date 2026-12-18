@@ -28,6 +28,7 @@ import {
     readPinned,
     resolvePinned,
     threadState,
+    usageLimitRetryLine,
     togglePinned,
     writePinned,
     type ProcessSummaryLike,
@@ -118,6 +119,21 @@ describe('threadState', () => {
         expect(threadState({ id: '1', status: 'failed' })).toBe('failed');
         expect(threadState({ id: '1', status: 'cancelled' })).toBe('cancelled');
         expect(threadState({ id: '1', status: 'completed' })).toBe('done');
+    });
+    it('shows a failed chat that waits for a usage limit as waiting, other failures as failed', () => {
+        const retryAt = '2026-12-14T09:07:00Z';
+        expect(threadState({ id: '1', status: 'failed', usageLimitRetryAt: retryAt })).toBe('limited');
+        expect(usageLimitRetryLine(retryAt, Date.parse(retryAt))).toMatch(/^Retries at \d{1,2}:07/);
+        expect(threadState({ id: '1', status: 'failed', usageLimitRetryAt: 'soon' })).toBe('failed');
+        expect(threadState({ id: '1', status: 'failed' })).toBe('failed');
+        expect(threadState({ id: '1', status: 'running', usageLimitRetryAt: retryAt })).toBe('working');
+    });
+    it('includes the day for a weekly usage limit', () => {
+        const now = new Date(2026, 11, 11, 8).getTime();
+        const retry = new Date(2026, 11, 18, 9, 7);
+        expect(usageLimitRetryLine(retry.toISOString(), now)).toBe(`Retries at ${retry.toLocaleString([], {
+            weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+        })}`);
     });
 });
 
@@ -306,6 +322,8 @@ describe('statusLine', () => {
         expect(statusLine('## Summary **PR 12** opened - CI green')).toBe('Summary PR 12 opened - CI green');
         expect(statusLine('- first item > quoted 1. step')).toBe('first item > quoted 1. step');
         expect(statusLine(undefined)).toBe('');
+        expect(statusLine('Error: Copilot SDK error: Working directory /Users/me/.coc/sandboxes/sb2e6889b7f881 does not exist or is not a directory.'))
+            .toBe("This thread's sandbox was closed. Start a new thread to continue.");
         expect(statusLine('Plain text stays')).toBe('Plain text stays');
     });
 });

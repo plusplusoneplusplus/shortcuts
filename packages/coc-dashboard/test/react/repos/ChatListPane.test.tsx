@@ -310,7 +310,8 @@ describe('ChatListPane', () => {
         mockSessionContextAttachmentsEnabled = false;
         mockDesktopShell = false;
         mockGetDraft.mockReturnValue(null);
-        globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
+        globalThis.fetch = vi.fn().mockImplementation(async () =>
+            new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         // Reset persisted scope so each test sees the default ('all'). The
         // Activity-tab scope segmented control writes to this key.

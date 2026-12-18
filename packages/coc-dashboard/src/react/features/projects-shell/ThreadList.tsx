@@ -8,12 +8,15 @@
  * pings and the row flashes (threadRowMotion; none under reduced motion).
  */
 
+import { ArtifactThumbnail } from './ArtifactThumbnail';
 import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
+import { ListStallHint } from '../chat/StreamStallNote';
 import { ThreadStageDot } from './ThreadStateDot';
 import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type ThreadHostState } from './threadConnection';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
+import { HoverCard } from '../../shared/link-chips/PrHoverCard';
 import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { useThreadRowMotion } from './threadRowMotion';
 import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
@@ -27,6 +30,8 @@ export interface ThreadItem {
     /** Second line: the latest reply (the live status line), else the opening prompt or which chat started this thread. */
     subtitle: string;
     state: ShellChat['state'];
+    /** Running thread: last stream output, for the "No output for N min" hint. */
+    lastOutputAt?: string;
     activityAt?: string;
     /** When the thread started (Sort by: Date created). */
     startedAt?: string;
@@ -34,6 +39,8 @@ export interface ThreadItem {
     linkId?: string;
     /** For another chat in that sandbox (one the linked chat started): its process id. */
     processId?: string;
+    /** Set while GitHub refused the thread's push: where to fix it (Settings > Accounts of the server that runs it). */
+    fixLink?: { label: string; href: string };
     /** Pull requests the thread opened (sandbox threads). */
     pullRequests?: Array<{ name: string; url: string; state?: SandboxPullRequestState }>;
     /** Pull requests bound to a local chat, by repo workspace and number (shown only; they don't move the row's group). */
@@ -145,6 +152,7 @@ export const REMINDER_GROUP = 'Reminder set';
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
     { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
     { label: 'Failed', matches: i => !i.resolved && i.state === 'failed' },
+    { label: 'Waiting', matches: i => !i.resolved && i.state === 'limited' },
     { label: 'Waiting on you', matches: i => !i.resolved && i.state === 'needs-you' },
     { label: 'Working', matches: i => (i.state === 'working' || i.state === 'queued') && !isStalledByOfflineHost(i) },
     // Reply finished, but processes it started still run: not active work.
@@ -339,7 +347,7 @@ function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (ti
     );
 }
 
-export function ThreadList({ items: storedItems, taskId, actions, moreResolved = false }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions; moreResolved?: boolean }) {
+export function ThreadList({ items: storedItems, taskId, actions, moreResolved = false, headerAction }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions; moreResolved?: boolean; headerAction?: React.ReactNode }) {
     const items = useThreadHostStates(useLivePullRequestStates(storedItems));
     const [query, setQuery] = useState('');
     const [view, setView] = useState<ThreadViewOptions>(() => readThreadView());
@@ -385,6 +393,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                 <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search threads" aria-label="Search threads"
                     data-testid="projects-panel-search"
                     className="min-w-0 flex-1 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                {headerAction}
                 <ViewOptionsButton view={view} onChange={changeView} />
             </div>
             <div className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="projects-panel-threads">
@@ -417,6 +426,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                                 <span className="flex min-w-0 flex-1 flex-col">
                                                     <span className={cn('truncate text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
                                                     {item.subtitle && <span data-testid="projects-thread-status" className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
+                                                    <ListStallHint status={item.state === 'working' ? 'running' : undefined} lastOutputAt={item.lastOutputAt} />
                                                 </span>
                                                 <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && 'group-hover/thread:invisible')}>
                                                     {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}
@@ -459,6 +469,8 @@ export interface ThreadArtifact {
     kind?: string;
     /** Where it is stored when not in the project's own workspace: a sandbox's workspace, and the server that hosts it. */
     source?: { workspaceId: string; baseUrl?: string; selectionId?: string };
+    /** The record revision, so a cached thumbnail redraws when the artifact changes. */
+    revision?: number;
 }
 
 const ARTIFACT_ICON = <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="5" y="2" width="8.5" height="10" rx="1.5" /><path d="M3 5v8a1.5 1.5 0 0 0 1.5 1.5H10" /></svg>;
@@ -483,47 +495,138 @@ function ThreadRowOutputs({ item, onOpenArtifact }: { item: ThreadItem; onOpenAr
         ...(item.boundPrs ?? []).map(pr => ({ key: `${pr.workspaceId}#${pr.number}`, ref: pr })),
     ];
     const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];
-    if (prs.length === 0 && artifacts.length === 0) return null;
+    if (prs.length === 0 && artifacts.length === 0 && !item.fixLink) return null;
     return (
         <div className="-mt-1 flex flex-col gap-1 pb-2 pr-2" data-testid="projects-thread-outputs">
+            {item.fixLink && (
+                <a href={item.fixLink.href} data-testid="projects-thread-fix-link"
+                    className="w-fit text-[11.5px] text-[#0066b8] underline hover:text-[#005a9e] dark:text-[#4fc1ff]">{item.fixLink.label}</a>
+            )}
             {prs.length > 0 && (
                 <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
                     <ThreadPrList prs={prs} />
                 </div>
             )}
-            {artifacts.length > 0 && (
-                <div className="relative h-5 w-fit">
-                    <RowMenuButton items={artifacts.map(a => ({ id: a.id, label: a.title || 'Untitled', icon: artifactIcon(a.kind) }))} name={`${item.title} artifacts`}
-                        onSelect={id => { const artifact = artifacts.find(a => a.id === id); if (artifact) onOpenArtifact!(artifact); }}
-                        buttonTestId="projects-thread-artifacts" menuTestId="projects-thread-artifacts-menu" itemTestIdPrefix="projects-thread-artifact-"
-                        trigger={{
-                            label: artifacts.length === 1 ? '1 artifact' : `${artifacts.length} artifacts`,
-                            className: 'inline-flex h-5 items-center gap-1 rounded-full border border-[#e0e0e0] px-1.5 text-[11px] text-[#616161] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]',
-                            content: <>{ARTIFACT_ICON}{artifacts.length}</>,
-                        }} />
+            {artifacts.length > 0 && <ThreadArtifactTiles artifacts={artifacts} onOpen={onOpenArtifact!} />}
+        </div>
+    );
+}
+
+/** Row tiles shown before the rest go behind a "+N" tile. */
+const ROW_TILES = 3;
+
+/** A row's artifacts as first-page thumbnail tiles; past three, a "+N" tile lists them all. */
+function ThreadArtifactTiles({ artifacts, onOpen }: { artifacts: ThreadArtifact[]; onOpen: (artifact: ThreadArtifact) => void }) {
+    const shown = artifacts.length > ROW_TILES ? artifacts.slice(0, ROW_TILES) : artifacts;
+    const rest = artifacts.length - shown.length;
+    return (
+        <div role="list" aria-label="Artifacts" data-testid="projects-thread-artifacts" className="flex min-w-0 items-start gap-1.5">
+            {shown.map(a => (
+                <div role="listitem" key={a.id} className="w-[84px] min-w-0">
+                    <button type="button" onClick={() => onOpen(a)} title={a.title || 'Untitled'} data-testid={`projects-thread-artifact-tile-${a.id}`}
+                        className="group block w-full rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-[#8b7cf6]">
+                        <span className="block rounded-md group-hover:ring-2 group-hover:ring-[#ede9fe] dark:group-hover:ring-[#3b3360]">
+                            <ArtifactThumbnail artifact={a} workspaceId={a.source?.workspaceId} width={84} height={54} fallback={artifactIcon(a.kind)} />
+                        </span>
+                        <span className="mt-0.5 block truncate text-[10.5px] text-[#616161] dark:text-[#a0a0a0]">{a.title || 'Untitled'}</span>
+                    </button>
                 </div>
+            ))}
+            {rest > 0 && (
+                <HoverCard openOnClick testId="projects-thread-artifacts-trigger" className="inline-flex"
+                    card={close => <ThreadArtifactsCard artifacts={artifacts} onOpen={artifact => { close(); onOpen(artifact); }} />}>
+                    <button type="button" aria-haspopup="true" aria-label={`${artifacts.length} artifacts`} data-testid="projects-thread-artifacts-more"
+                        className="flex h-[54px] w-[54px] items-center justify-center rounded-md border border-[#e0e0e0] bg-[#fafafa] text-[12px] text-[#616161] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
+                        +{rest}
+                    </button>
+                </HoverCard>
             )}
         </div>
     );
 }
 
+/** The hover card on a row's "+N" artifacts tile: each artifact, newest first as given, opens on click. */
+function ThreadArtifactsCard({ artifacts, onOpen }: { artifacts: ThreadArtifact[]; onOpen: (artifact: ThreadArtifact) => void }) {
+    return (
+        <div className="-mx-2 -my-1 w-[260px] max-w-full" data-testid="projects-thread-artifacts-card">
+            <div className="px-2 pb-1 pt-0.5 text-[11.5px] font-medium text-[#8a8a8a]">
+                {artifacts.length === 1 ? '1 artifact' : `${artifacts.length} artifacts`}
+            </div>
+            <ul role="list" aria-label="Artifacts" className="max-h-[260px] overflow-y-auto overscroll-contain" data-testid="projects-thread-artifacts-list">
+                {artifacts.map(a => (
+                    <li key={a.id}>
+                        <button type="button" onClick={() => onOpen(a)} data-testid={`projects-thread-artifact-${a.id}`}
+                            className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-[#1e1e1e] outline-none hover:bg-[#f0efec] focus-visible:bg-[#f0efec] dark:text-[#e0e0e0] dark:hover:bg-[#363633] dark:focus-visible:bg-[#363633]">
+                            <ArtifactThumbnail artifact={a} workspaceId={a.source?.workspaceId} width={56} height={36} fallback={artifactIcon(a.kind)} />
+                            <span className="min-w-0 flex-1 truncate">{a.title || 'Untitled'}</span>
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
 /**
- * An opened thread's outputs bar: one pill per artifact, or nothing. Its pull
- * requests stay on its row in the list; the opened header leaves them out.
+ * An opened thread's outputs bar: one pill per artifact on a single line, or
+ * nothing. What does not fit folds into a "+N" button that lists them all. Its
+ * pull requests stay on its row in the list; the opened header leaves them out.
  */
 export function ThreadOutputsBar({ item, onOpenArtifact }: { item: ThreadItem; onOpenArtifact?: (artifact: ThreadArtifact) => void }) {
     const artifacts = onOpenArtifact ? item.artifacts ?? [] : [];
+    const barRef = useRef<HTMLDivElement>(null);
+    // null = measuring: every pill is drawn once so its width can be read.
+    const [fit, setFit] = useState<number | null>(null);
+    const measuredWidth = useRef(0);
+    const ids = artifacts.map(a => a.id + a.title).join('\n');
+    useLayoutEffect(() => { setFit(null); }, [ids]);
+    useLayoutEffect(() => {
+        const bar = barRef.current;
+        if (fit !== null || !bar) return;
+        const widths = Array.from(bar.children, c => (c as HTMLElement).offsetWidth);
+        const avail = bar.clientWidth;
+        measuredWidth.current = avail;
+        const total = widths.reduce((sum, w) => sum + w + OUTPUT_GAP, -OUTPUT_GAP);
+        let used = OUTPUT_MORE_WIDTH;
+        let count = 0;
+        if (avail > 0 && total > avail) {
+            while (count < widths.length && used + widths[count] + OUTPUT_GAP <= avail) used += widths[count++] + OUTPUT_GAP;
+        } else count = widths.length;
+        setFit(count);
+    }, [fit]);
+    useEffect(() => {
+        const bar = barRef.current;
+        if (!bar || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => { if (bar.clientWidth !== measuredWidth.current) setFit(null); });
+        observer.observe(bar);
+        return () => observer.disconnect();
+    });
     if (artifacts.length === 0) return null;
+    const shown = fit === null ? artifacts : artifacts.slice(0, fit);
+    const rest = artifacts.length - shown.length;
     return (
-        <div role="list" aria-label="Outputs" data-testid="projects-thread-outputs-bar" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-0.5">
-            {artifacts.map(a => (
-                <span role="listitem" key={a.id} className="min-w-0">
+        <div ref={barRef} role="list" aria-label="Outputs" data-testid="projects-thread-outputs-bar" className="flex min-w-0 flex-nowrap items-center gap-x-3 overflow-hidden py-0.5">
+            {shown.map(a => (
+                <span role="listitem" key={a.id} className="min-w-0 shrink-0">
                     <button type="button" onClick={() => onOpenArtifact!(a)} data-testid="projects-thread-outputs-artifact" title={a.title || 'Untitled'}
                         className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[11.5px] text-[#1e1e1e] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#e0e0e0] dark:hover:bg-[#2a2d2e]">
                         {artifactIcon(a.kind)}<span className="truncate">{a.title || 'Untitled'}</span>
                     </button>
                 </span>
             ))}
+            {rest > 0 && (
+                <HoverCard openOnClick testId="projects-thread-outputs-trigger" className="inline-flex shrink-0"
+                    card={close => <ThreadArtifactsCard artifacts={artifacts} onOpen={artifact => { close(); onOpenArtifact!(artifact); }} />}>
+                    <button type="button" aria-haspopup="true" aria-label={`${artifacts.length} artifacts`} data-testid="projects-thread-outputs-more"
+                        className="inline-flex items-center rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[11.5px] text-[#616161] hover:bg-[#ececec] dark:border-[#3c3c3c] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
+                        +{rest}
+                    </button>
+                </HoverCard>
+            )}
         </div>
     );
 }
+
+// gap-x-3, and room kept for the "+N" button.
+const OUTPUT_GAP = 12;
+const OUTPUT_MORE_WIDTH = 52;

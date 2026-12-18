@@ -3,6 +3,7 @@ import type { CocClient } from '../../api/coc-client';
 import { useQueue } from '../../contexts/QueueContext';
 import { readWorkspaceQueue, workspaceReadCacheKey, workspaceReadSource } from '../../api/workspaceReads';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
+import { subscribeServerConnected } from '../../api/serverChanges';
 
 /** Keep rail data fresh even while the conversation list is not mounted. */
 export function useWorkspaceQueueSeed(workspaceId: string, client: CocClient, routingRef?: string): void {
@@ -29,17 +30,13 @@ export function useWorkspaceQueueSeed(workspaceId: string, client: CocClient, ro
                 if (!disposed && request === generation) console.warn('Could not refresh workspace queue', error);
             }
         };
-        const baseUrl = client.options?.baseUrl || undefined;
-        const eventName = baseUrl ? 'coc-remote-ws-connect' : 'coc-local-ws-connect';
-        const onConnect = (event: Event) => {
-            if ((event as CustomEvent).detail?.baseUrl === baseUrl) void refresh(true);
-        };
-        window.addEventListener(eventName, onConnect);
+        // Changes made while the server's change stream was down were never signalled.
+        const unsubscribe = subscribeServerConnected(client, () => { void refresh(true); });
         void refresh(false);
         return () => {
             disposed = true;
             readWorkspaceQueue.invalidate(client, workspaceId);
-            window.removeEventListener(eventName, onConnect);
+            unsubscribe();
         };
     }, [workspaceId, client, source, unresolvedRemote, dispatch]);
 }

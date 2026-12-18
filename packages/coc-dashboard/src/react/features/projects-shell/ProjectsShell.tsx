@@ -13,6 +13,7 @@ import { requestNewChatFocus } from '../chat/newChatFocus';
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ProjectListStatusContext, projectListState } from './ProjectListStatus';
 import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
 import { startProjectNotifications } from './projectNotifications';
@@ -29,21 +30,24 @@ import { AccountMenu } from './AccountMenu';
 import { NavMenuButton, ProjectsNavMenuContext, type ProjectsNavMenu } from './ProjectsNavMenu';
 import { NewProjectDialog } from './ProjectDialogs';
 import { DeleteProjectDialog, ProjectAppearanceDialog, type ProjectMenuAction } from './ProjectMenu';
+import { openProjectInNewWindow } from './openInNewWindow';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
 import { deleteProject, moveProject, renameProject, saveProjectAppearance, setProjectArchived, setProjectPinned } from './projectActions';
 import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
-import { InboxView, useInbox } from './InboxView';
+import { InboxView, resolveSandboxInboxHref, useInbox, type InboxReadState } from './InboxView';
 import { MessagesView, useMessagesUnread } from '../messages/MessagesView';
 import { ScheduledView, type ScheduleTarget } from './ScheduledView';
 import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, projectSources, unreachableServers, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats } from './useProjectChats';
-import { mergeProjectStatuses, type ProjectStatus } from './projectStatus';
+import { inboxReadSettled, mergeProjectStatuses, type ProjectStatus } from './projectStatus';
 import { ProjectPinsContext } from './ThreadList';
 import { ProjectActivityFeed } from './ProjectActivityFeed';
 import { DashboardChatReferenceRoute } from '../../layout/DashboardChatReferenceRoute';
+import { ProcessLinkRoute } from '../../layout/ProcessLinkRoute';
+import type { ProcessLinkTarget } from '../../shared/dashboard-discovery/process-link';
 import {
     GLOBAL_WORKSPACE_ID,
     NEW_GLOBAL_CHAT_HASH,
@@ -89,7 +93,9 @@ const NO_REMOTE_FAILURES: never[] = [];
 
 export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { state } = useApp();
-    const { repos, loading: reposLoading, remoteGroupWorkspaces, remoteFailures = NO_REMOTE_FAILURES, fetchRepos } = useRepos();
+    const { repos, loading: reposLoading, loadError: reposLoadError = false, remoteGroupWorkspaces, remoteFailures = NO_REMOTE_FAILURES, fetchRepos } = useRepos();
+    const listState = projectListState(reposLoading, reposLoadError);
+    const listStatus = useMemo(() => ({ state: listState, retry: () => { void fetchRepos(); } }), [listState, fetchRepos]);
     const route = useShellRoute();
     const [newProjectOpen, setNewProjectOpen] = useState(false);
     const { isMobile } = useBreakpoint();
@@ -152,14 +158,22 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         [state.workspaces, remoteWorkspaces, remoteFailures, overrides],
     );
     const { projectSections, repos: singleRepos, archived: archivedProjects } = useMemo(() => splitProjects(sections), [sections]);
-    const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl })), [projectSections]);
+    const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl, ...(p.serverLabel ? { serverLabel: p.serverLabel } : {}) })), [projectSections]);
     const allProjects = useMemo(() => sections.flatMap(s => s.projects), [sections]);
+    // A chat in a sandbox opens as a thread of the project that started it; read the list at call time so a refresh never restarts the lookup.
+    const allProjectsRef = useRef(allProjects);
+    allProjectsRef.current = allProjects;
+    const resolveProcessHref = useCallback(async (target: ProcessLinkTarget) =>
+        target.workspaceId.startsWith('sandbox-')
+            ? resolveSandboxInboxHref({ id: target.processId, workspaceId: target.workspaceId } as Parameters<typeof resolveSandboxInboxHref>[0], allProjectsRef.current)
+            : target.href, []);
     // What the Artifacts and Scheduled pages read: this machine's global chats,
     // its projects and repos, and those on connected servers that answer.
     const pageSources = useMemo<ArtifactSource[]>(() => [GLOBAL_ARTIFACT_SOURCE, ...projectSources(allProjects)], [allProjects]);
-    // Connected servers those pages name as unreadable without trying: offline ones and ones whose project list failed.
-    const unreachable = useMemo(() => unreachableServers(allProjects, sections.filter(s => s.remote && s.error).map(s => s.label)),
+    // Connected servers those pages name without trying: offline ones, and online ones whose project list failed.
+    const unreachable = useMemo(() => unreachableServers(allProjects, sections.filter(s => s.remote && s.error?.unreachable).map(s => s.label)),
         [allProjects, sections]);
+    const unreadable = useMemo(() => sections.filter(s => s.remote && s.error && !s.error.unreachable).map(s => s.label), [sections]);
     // Where "New schedule" can add one: local, not archived projects and repos (the ones the Scheduled page lists).
     const scheduleTargets = useMemo<ScheduleTarget[]>(() => allProjects.filter(p => !p.baseUrl && !p.archived)
         .map(p => ({ workspaceId: p.workspaceId, name: p.name, kind: p.kind })), [allProjects]);
@@ -236,7 +250,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     }, [refreshProjects]);
     const onProjectAction = useCallback((action: Exclude<ProjectMenuAction, 'pin' | 'rename'>, project: ShellProject) => {
         setMenuError(null);
-        if (action === 'settings' || action === 'appearance') {setSettingsFor({ project, appearanceOnly: action === 'appearance' });}
+        if (action === 'open-window') {openProjectInNewWindow(project.selectionId);}
+        else if (action === 'settings' || action === 'appearance') {setSettingsFor({ project, appearanceOnly: action === 'appearance' });}
         else if (action === 'delete') {setDeleteFor(project);}
         else {
             archive(project, action === 'archive').catch(err =>
@@ -274,8 +289,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // Chats someone resolved leave Recents; they stay in Search and their lists.
     const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
     // Local projects' sandbox threads join the Inbox, wherever they run; opening the Inbox reads again at once.
-    const inbox = useInbox(allProjects, route.kind === 'inbox');
-    const projectStatuses = useMemo(() => mergeProjectStatuses(feedStatuses, inbox), [feedStatuses, inbox]);
+    const [inboxRead, setInboxRead] = useState<InboxReadState | undefined>(undefined);
+    const inbox = useInbox(allProjects, route.kind === 'inbox', setInboxRead);
+    const projectStatuses = useMemo(() => mergeProjectStatuses(feedStatuses, inbox, inboxRead?.activity), [feedStatuses, inbox, inboxRead?.activity]);
     // Projects with chats running or queued, on a server that answers.
     const running = useMemo(() => new Set(allProjects.filter(p => {
         const status = feedStatuses.get(p.selectionId);
@@ -292,17 +308,19 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
 
     let main: JSX.Element;
     if (route.kind === 'inbox') {
-        main = <InboxView items={inbox} projects={allProjects} />;
+        main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={[...unreachable, ...unreadable]} />;
     } else if (route.kind === 'messages') {
         main = <MessagesView chatId={route.chatId} isMobile={isMobile} />;
     } else if (route.kind === 'artifacts') {
-        main = <ArtifactsView sources={pageSources} unreachable={unreachable} open={route.open ?? null} />;
+        main = <ArtifactsView sources={pageSources} unreachable={unreachable} unreadable={unreadable} open={route.open ?? null} />;
     } else if (route.kind === 'search') {
         main = <SearchView />;
     } else if (route.kind === 'scheduled') {
-        main = <ScheduledView sources={pageSources} unreachable={unreachable} targets={scheduleTargets} />;
+        main = <ScheduledView sources={pageSources} unreachable={unreachable} unreadable={unreadable} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
-        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
+        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} statusesReady={inboxReadSettled(inboxRead, allProjects, reposLoading)} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
+    } else if (route.kind === 'process-link') {
+        main = <ProcessLinkRoute key={route.hash} hash={route.hash} resolveHref={resolveProcessHref} />;
     } else if (route.kind === 'chat-reference') {
         // A chat link from another chat: find the chat, then open it like the classic look does.
         main = <DashboardChatReferenceRoute key={route.hash} hash={route.hash} />;
@@ -333,6 +351,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const sidebar = (
         <ProjectSidebar
             projectSections={projectSections}
+            projectsState={listState}
             repos={singleRepos}
             recents={recents}
             route={route}
@@ -358,6 +377,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : route.kind === 'messages' ? 'Messages' : project?.name ?? 'CoC';
 
     return (
+        <ProjectListStatusContext.Provider value={listStatus}>
         <ProjectPinsContext.Provider value={pinsValue}>
         <ProjectsNavMenuContext.Provider value={navMenu}>
         <div className={cn('flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
@@ -451,5 +471,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         </div>
         </ProjectsNavMenuContext.Provider>
         </ProjectPinsContext.Provider>
+        </ProjectListStatusContext.Provider>
     );
 }

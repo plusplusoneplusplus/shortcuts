@@ -1,7 +1,7 @@
 import { useState, useCallback, useMemo, type ReactNode } from 'react';
 import { Button } from '../../ui';
 import { formatRelativeTime } from '../../utils/format';
-import { describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
+import { describeScheduleNextRun, describeScheduleTriggers, normalizePromptScheduleMode } from './scheduleTypes';
 import type { Schedule } from './scheduleTypes';
 
 interface NotesAutoCommitProps {
@@ -159,7 +159,7 @@ function ScheduleItem({
             <span
                 className="text-[10px] text-[#656d76] dark:text-[#848484] truncate"
                 style={{ gridArea: 'meta' }}
-                title={describeScheduleTriggers(schedule)}
+                title={[describeScheduleTriggers(schedule), describeScheduleNextRun(schedule)].filter(Boolean).join('\n')}
             >
                 {describeScheduleTriggers(schedule)}
             </span>

@@ -121,9 +121,9 @@ describe('RepoGitTab integration', () => {
         expect(refreshAllBlock).toContain('fetchCommits(true, 0,');
     });
 
-    it('WebSocket git-changed handler clears commits cache on git-changed events', () => {
-        // WebSocket fires fetchCommits(true, ...) which clears the cache
-        const wsHandlerStart = source.indexOf('// ── WebSocket refresh');
+    it('the git change handler clears the commits cache', () => {
+        // A git change signal fires fetchCommits(true, ...), which clears the cache
+        const wsHandlerStart = source.indexOf('// ── Live refresh');
         const wsHandlerEnd = source.indexOf('// ── Composed handlers');
         const wsBlock = source.slice(wsHandlerStart, wsHandlerEnd);
         expect(wsBlock).toContain('fetchCommits(true, 0,');

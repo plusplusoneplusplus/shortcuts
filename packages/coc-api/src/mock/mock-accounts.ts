@@ -1,14 +1,14 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    AccountBindingSchema, AccountBindingScope, AccountProvider, AccountRuleSchema, AccountSchema, AccountSignInSchema, AccountSignInState, AccountSource,
+    AccountAccessSchema, AccountBindingSchema, AccountBindingScope, AccountProvider, AccountRuleSchema, AccountSchema, AccountSignInSchema, AccountSignInState, AccountSource,
     AzureCliAccountSchema, type Account, type AccountBinding, type AccountRule, type AccountSignIn,
 } from '../gen/coc/v1/account_pb';
 import { SettingScopeKind, type SettingScope, type SettingService } from '../gen/coc/v1/setting_pb';
 import type { MockSettingKeys } from './mock-integrations';
 
 export type MockAccountRpcs = Pick<ServiceImpl<typeof SettingService>,
-    'listAccounts' | 'createAccount' | 'getAccountSignIn' | 'deleteAccountSignIn' | 'updateAccount' | 'deleteAccount'>;
+    'listAccounts' | 'createAccount' | 'checkAccountAccess' | 'getAccountSignIn' | 'deleteAccountSignIn' | 'updateAccount' | 'deleteAccount'>;
 
 /**
  * Connected accounts in memory, answering like the server: a GitHub token
@@ -32,7 +32,7 @@ export function createMockAccounts(): { rpcs: MockAccountRpcs; keys: MockSetting
     const github = (login: string, host: string, source: AccountSource) => add(create(AccountSchema, {
         id: `github:${host}:${login}`, provider: AccountProvider.GITHUB, host, login, source,
     }));
-    const state = () => ({ accounts: [...accounts], rules: [...rules], bindings: [...bindings], githubSignIn: true });
+    const state = () => ({ accounts: [...accounts], rules: [...rules], bindings: [...bindings], githubSignIn: true, legacyGithubToken: false });
 
     const BINDINGS = 'accounts.bindings.';
     const bindingScope = (scope: SettingScope) => (scope.kind === SettingScopeKind.PROJECT ? AccountBindingScope.PROJECT : AccountBindingScope.REPO);
@@ -68,12 +68,21 @@ export function createMockAccounts(): { rpcs: MockAccountRpcs; keys: MockSetting
         async listAccounts(req) {
             return { ...state(), ...(req.azureCli ? { azureCliAccounts: [azure] } : {}) };
         },
+        async checkAccountAccess(req) {
+            if (!accounts.some(a => a.id === req.id && a.provider === AccountProvider.GITHUB)) {throw new ConnectError('Unknown account', Code.NotFound);}
+            return { access: create(AccountAccessSchema, { tokenKind: 'classic', scopes: ['repo', 'workflow'] }) };
+        },
         async createAccount(req) {
             const source = req.source;
             switch (source.case) {
                 case 'githubToken':
                     if (!source.value.token.trim()) {throw new ConnectError('token must be a non-empty string', Code.InvalidArgument);}
-                    return { account: github('octocat', source.value.host || 'github.com', AccountSource.PAT) };
+                    return {
+                        account: github('octocat', source.value.host || 'github.com', AccountSource.PAT),
+                        access: create(AccountAccessSchema, { tokenKind: 'classic', scopes: ['repo', 'workflow'] }),
+                    };
+                case 'githubLegacyImport':
+                    throw new ConnectError('There is no old GitHub token to import', Code.FailedPrecondition);
                 case 'azureCli':
                     if (!source.value.upn || !source.value.tenant) {throw new ConnectError('upn and tenant are required', Code.InvalidArgument);}
                     return {

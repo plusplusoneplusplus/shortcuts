@@ -41,7 +41,8 @@ vi.mock('../../src/server/index', () => ({
 
 // Mock child_process.exec for browser open tests
 const mockExec = vi.fn();
-vi.mock('child_process', () => ({
+vi.mock('child_process', async importOriginal => ({
+    ...await importOriginal<typeof import('child_process')>(),
     exec: (...args: unknown[]) => mockExec(...args),
 }));
 

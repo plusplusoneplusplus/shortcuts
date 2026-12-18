@@ -17,17 +17,17 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dialog, cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { DEFAULT_PROJECT_NOTIFICATIONS, getRepoGroup, PROJECT_INSTRUCTIONS_MAX_LENGTH, type RepoGroupDetails } from '../../repos/repoGroupService';
+import { DEFAULT_PROJECT_NOTIFICATIONS, getRepoGroup, PROJECT_INSTRUCTIONS_MAX_LENGTH, type ProjectFields } from '../../repos/repoGroupService';
 import { ensureNotificationPermission } from './projectNotifications';
 import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
-import type { ResolvedComposerAiSelection } from '../../utils/providerSelection';
+import { aiSelectionFromModelChoice, modelChoiceFromAiSelection, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
 import { AppearancePicker } from './ProjectMenu';
 import { ProjectAccountRows } from './ProjectAccountRows';
 import { ProjectPluginRows } from './ProjectPluginRows';
 import { ProjectIcon } from './projectAppearance';
 import { ProjectUsageSection } from './ProjectUsageSection';
-import { saveProjectSettingsPatch } from './projectActions';
-import { ProjectService } from '@plusplusoneplusplus/coc-api';
+import { resetProjectChat, restartProjectChat, saveProjectSettingsPatch } from './projectActions';
+import { ProjectService, type Project } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { chatHash, type ShellProject } from './projectsModel';
 import { ORCHESTRATOR_EFFORT_NOTE } from '../chat/orchestratorEffort';
@@ -62,7 +62,7 @@ export interface ProjectSettingsDialogProps {
 
 export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, onAppearanceSaved, renderEnvironment, focus }: ProjectSettingsDialogProps) {
     const [section, setSection] = useState<ProjectSettingsSection>('general');
-    const [details, setDetails] = useState<RepoGroupDetails | null>(null);
+    const [details, setDetails] = useState<Project | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     useEffect(() => {
         setSection('general');
@@ -124,12 +124,12 @@ export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, o
 }
 
 /** Runs one save at a time and reports its outcome next to the field. */
-function useSaver(project: ShellProject, onDetails: (details: RepoGroupDetails) => void) {
+function useSaver(project: ShellProject, onDetails: (details: Project) => void) {
     const [status, setStatus] = useState<{ field: string; state: 'saving' | 'saved' | 'error'; message?: string } | null>(null);
-    const save = useCallback(async (field: string, patch: Parameters<typeof saveProjectSettingsPatch>[1]): Promise<boolean> => {
+    const save = useCallback(async (field: string, fields: ProjectFields, paths: string[]): Promise<boolean> => {
         setStatus({ field, state: 'saving' });
         try {
-            onDetails(await saveProjectSettingsPatch(project.workspaceId, patch, project.baseUrl));
+            onDetails(await saveProjectSettingsPatch(project.workspaceId, fields, paths, project.baseUrl));
             setStatus({ field, state: 'saved' });
             return true;
         } catch (err) {
@@ -147,7 +147,7 @@ function useSaver(project: ShellProject, onDetails: (details: RepoGroupDetails) 
 }
 
 /** Pick the saved environment (setup, variables, secrets) every chat in the project starts with. */
-function SavedEnvironmentRow({ project, details, onDetails }: { project: ShellProject; details: RepoGroupDetails; onDetails: (details: RepoGroupDetails) => void }) {
+function SavedEnvironmentRow({ project, details, onDetails }: { project: ShellProject; details: Project; onDetails: (details: Project) => void }) {
     const { save, note } = useSaver(project, onDetails);
     const [options, setOptions] = useState<Array<{ id: string; name: string }> | null>(null);
     useEffect(() => {
@@ -158,14 +158,14 @@ function SavedEnvironmentRow({ project, details, onDetails }: { project: ShellPr
             .catch(() => { if (!controller.signal.aborted) setOptions([]); });
         return () => controller.abort();
     }, [project.baseUrl]);
-    const current = details.environmentId ?? '';
+    const current = details.savedEnvironmentId;
     const known = !current || (options?.some(o => o.id === current) ?? true);
     return (
         <Row label="Saved environment" testId="project-settings-saved-environment"
             sub="Setup steps for this server's sandboxes, plus variables and secrets every chat here gets. Manage them in Settings > Sandboxes.">
             {note('environment')}
             <select value={current} aria-label="Saved environment" data-testid="project-settings-saved-environment-select" disabled={options === null}
-                onChange={e => save('environment', { environmentId: e.target.value || null })}
+                onChange={e => save('environment', { savedEnvironmentId: e.target.value }, ['saved_environment_id'])}
                 className={cn('px-2 py-1', FIELD)}>
                 <option value="">None</option>
                 {!known && <option value={current}>Missing environment</option>}
@@ -190,8 +190,8 @@ function Row({ label, sub, children, testId }: { label: ReactNode; sub?: ReactNo
 function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArchive, onDelete, focus }: {
     focus?: 'instructions';
     project: ShellProject;
-    details: RepoGroupDetails;
-    onDetails: (details: RepoGroupDetails) => void;
+    details: Project;
+    onDetails: (details: Project) => void;
     onAppearanceSaved: () => void;
     onArchive: () => void;
     onDelete: () => void;
@@ -201,8 +201,8 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
     const [icon, setIcon] = useState<string | null>(project.icon ?? null);
     const [color, setColor] = useState<string | null>(project.color ?? null);
     const [pickerOpen, setPickerOpen] = useState(false);
-    const [instructions, setInstructions] = useState(details.instructions ?? '');
-    const instructionsDirty = instructions !== (details.instructions ?? '');
+    const [instructions, setInstructions] = useState(details.instructions);
+    const instructionsDirty = instructions !== details.instructions;
     const instructionsRef = useRef<HTMLTextAreaElement>(null);
     useEffect(() => {
         if (focus !== 'instructions') return;
@@ -215,12 +215,12 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
     const saveName = async () => {
         const trimmed = name.trim();
         if (!trimmed) { setName(details.name); return; }
-        if (trimmed !== details.name && await save('name', { name: trimmed })) onAppearanceSaved();
+        if (trimmed !== details.name && await save('name', { name: trimmed }, ['name'])) onAppearanceSaved();
     };
     const saveAppearance = async (next: { icon: string | null; color: string | null }) => {
         setIcon(next.icon);
         setColor(next.color);
-        if (await save('name', next)) onAppearanceSaved();
+        if (await save('name', { icon: next.icon ?? '', color: next.color ?? '' }, ['icon', 'color'])) onAppearanceSaved();
     };
 
     const retry = details.usageLimitAutoRetry;
@@ -262,8 +262,8 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                     </span>
                     {instructionsDirty && (
                         <>
-                            <button type="button" onClick={() => setInstructions(details.instructions ?? '')} className="text-[12px] text-[#616161] hover:underline">Discard</button>
-                            <button type="button" onClick={() => save('instructions', { instructions: instructions.trim() ? instructions : null })}
+                            <button type="button" onClick={() => setInstructions(details.instructions)} className="text-[12px] text-[#616161] hover:underline">Discard</button>
+                            <button type="button" onClick={() => save('instructions', { instructions: instructions.trim() ? instructions : '' }, ['instructions'])}
                                 data-testid="project-settings-instructions-save"
                                 className="rounded-md bg-[#5b4bdb] px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-[#4a3bcc]">Save</button>
                         </>
@@ -275,15 +275,17 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
             {local ? (
                 <>
                     <ModelRow label="Orchestrator" sub={`New orchestrator chats start with this model. ${ORCHESTRATOR_EFFORT_NOTE}`} role="orchestrator"
-                        value={details.models?.orchestrator} note={note('orchestrator')}
-                        onChange={value => save('orchestrator', { models: { orchestrator: value } })} />
+                        value={aiSelectionFromModelChoice(details.projectChatModel)} note={note('orchestrator')}
+                        onChange={value => save('orchestrator', { projectChatModel: modelChoiceFromAiSelection(value) }, ['project_chat_model'])} />
                     <ModelRow label="Threads" sub="Threads the orchestrator starts, and new chats here, use this." role="threads"
-                        value={details.models?.threads} note={note('threads')}
-                        onChange={value => save('threads', { models: { threads: value } })} />
+                        value={aiSelectionFromModelChoice(details.threadModel)} note={note('threads')}
+                        onChange={value => save('threads', { threadModel: modelChoiceFromAiSelection(value) }, ['thread_model'])} />
                 </>
             ) : (
                 <div className={cn('py-2', MUTED)}>Set default models on the server that owns this project.</div>
             )}
+
+            {details.projectChatId && <OrchestratorSessionRows key={details.projectChatId} project={project} />}
 
             <div className="my-3 border-t border-[#ececec] dark:border-[#333]" />
             <ProjectAccountRows projectId={project.workspaceId} baseUrl={project.baseUrl} />
@@ -295,7 +297,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                 {note('usageLimit')}
                 <select value={retry === undefined ? 'default' : retry ? 'on' : 'off'} aria-label="Continue threads when usage limits reset"
                     data-testid="project-settings-usage-limit-select"
-                    onChange={e => save('usageLimit', { usageLimitAutoRetry: e.target.value === 'default' ? null : e.target.value === 'on' })}
+                    onChange={e => save('usageLimit', e.target.value === 'default' ? {} : { usageLimitAutoRetry: e.target.value === 'on' }, ['usage_limit_auto_retry'])}
                     className={cn('px-2 py-1', FIELD)}>
                     <option value="default">Use the Chat setting</option>
                     <option value="on">On</option>
@@ -308,7 +310,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                 {note('memberChats')}
                 <select value={details.memberChatsInRepos ? 'repos' : 'project'} aria-label="Chats from member repos"
                     data-testid="project-settings-member-chats-select"
-                    onChange={e => save('memberChats', { memberChatsInRepos: e.target.value === 'repos' })}
+                    onChange={e => save('memberChats', { memberChatsInRepos: e.target.value === 'repos' }, ['member_chats_in_repos'])}
                     className={cn('px-2 py-1', FIELD)}>
                     <option value="project">In this project</option>
                     <option value="repos">Keep in their repos</option>
@@ -324,6 +326,52 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                     className="rounded-lg border border-[#f6caca] bg-[#fdecec] px-3 py-1 text-[12.5px] text-[#c62828] hover:bg-[#fbdcdc] dark:border-[#5c2b2b] dark:bg-[#3a1f1f] dark:text-[#f28b82]">Delete</button>
             </Row>
         </div>
+    );
+}
+
+/** Restart the provider process or reset the conversation while retaining the chat identity. */
+function OrchestratorSessionRows({ project }: { project: ShellProject }) {
+    const [busy, setBusy] = useState<'restart' | 'reset' | null>(null);
+    const [confirmReset, setConfirmReset] = useState(false);
+    const [result, setResult] = useState<{ action: 'restart' | 'reset'; text: string; error?: boolean } | null>(null);
+    const run = async (action: 'restart' | 'reset') => {
+        if (busy) return;
+        setBusy(action);
+        setConfirmReset(false);
+        setResult(null);
+        try {
+            await (action === 'reset' ? resetProjectChat : restartProjectChat)(project.workspaceId, project.baseUrl);
+            setResult({ action, text: action === 'reset' ? 'Conversation reset' : 'Restarted' });
+        } catch (err) {
+            setResult({ action, text: getSpaCocClientErrorMessage(err, action === 'reset' ? 'Could not reset the project chat.' : 'Could not restart the project chat.'), error: true });
+        } finally {
+            setBusy(null);
+        }
+    };
+    return (
+        <>
+            <Row label="Restart orchestrator" sub="Stops its current turn and restarts the provider process on the next message. Keeps the conversation and all threads."
+                testId="project-settings-orchestrator-restart-row">
+                {result?.action === 'restart' && <span role={result.error ? 'alert' : 'status'} className={cn('text-[11.5px]', result.error ? 'text-[#dc2626]' : 'text-[#8a8a8a]')}>{result.text}</span>}
+                <button type="button" onClick={() => void run('restart')} disabled={busy !== null || confirmReset} data-testid="project-settings-orchestrator-restart"
+                    className="rounded-lg border border-[#d4d4d4] px-3 py-1 text-[12.5px] hover:bg-[#f3f3f3] disabled:opacity-50 dark:border-[#3c3c3c] dark:hover:bg-[#2a2d2e]">
+                    {busy === 'restart' ? 'Restarting…' : 'Restart'}
+                </button>
+            </Row>
+            <Row label="Reset orchestrator conversation" sub="Deletes the orchestrator's chat history in CoC. Its next message starts a fresh session. Keeps project settings and worker threads. Requires an idle orchestrator."
+                testId="project-settings-orchestrator-reset-row">
+                {result?.action === 'reset' && <span role={result.error ? 'alert' : 'status'} className={cn('text-[11.5px]', result.error ? 'text-[#dc2626]' : 'text-[#8a8a8a]')}>{result.text}</span>}
+                {confirmReset ? <>
+                    <button type="button" onClick={() => setConfirmReset(false)} className="rounded-lg border px-3 py-1 text-[12.5px]">Cancel</button>
+                    <button type="button" onClick={() => void run('reset')} data-testid="project-settings-orchestrator-reset-confirm"
+                        className="rounded-lg border border-[#f6caca] bg-[#fdecec] px-3 py-1 text-[12.5px] text-[#c62828] dark:border-[#5c2b2b] dark:bg-[#3a1f1f] dark:text-[#f28b82]">Confirm reset</button>
+                </> : <button type="button" onClick={() => { setResult(null); setConfirmReset(true); }} disabled={busy !== null}
+                    data-testid="project-settings-orchestrator-reset"
+                    className="rounded-lg border border-[#f6caca] bg-[#fdecec] px-3 py-1 text-[12.5px] text-[#c62828] disabled:opacity-50 dark:border-[#5c2b2b] dark:bg-[#3a1f1f] dark:text-[#f28b82]">
+                    {busy === 'reset' ? 'Resetting…' : 'Reset'}
+                </button>}
+            </Row>
+        </>
     );
 }
 
@@ -388,9 +436,13 @@ const NOTIFICATION_ROWS = [
 ] as const;
 
 /** Which of the project's events notify you (when CoC is not in front). */
-function NotificationsSection({ project, details, onDetails }: { project: ShellProject; details: RepoGroupDetails; onDetails: (details: RepoGroupDetails) => void }) {
+function NotificationsSection({ project, details, onDetails }: { project: ShellProject; details: Project; onDetails: (details: Project) => void }) {
     const { save, note } = useSaver(project, onDetails);
-    const current = { ...DEFAULT_PROJECT_NOTIFICATIONS, ...details.notifications };
+    const current = {
+        needsInput: details.notifications?.needsInput ?? DEFAULT_PROJECT_NOTIFICATIONS.needsInput,
+        projectChat: details.notifications?.projectChat ?? DEFAULT_PROJECT_NOTIFICATIONS.projectChat,
+        threads: details.notifications?.threads ?? DEFAULT_PROJECT_NOTIFICATIONS.threads,
+    };
     return (
         <div className="flex flex-col" data-testid="project-settings-notifications">
             <h3 className="m-0 mb-1 text-[14px] font-semibold">Notifications</h3>
@@ -402,7 +454,7 @@ function NotificationsSection({ project, details, onDetails }: { project: ShellP
                         onChange={e => {
                             const on = e.target.checked;
                             if (on) void ensureNotificationPermission();
-                            void save(row.key, { notifications: { ...current, [row.key]: on } });
+                            void save(row.key, { notifications: { ...current, [row.key]: on } }, ['notifications']);
                         }} />
                 </Row>
             ))}
@@ -410,13 +462,13 @@ function NotificationsSection({ project, details, onDetails }: { project: ShellP
     );
 }
 
-function AdvancedSection({ project, details, onClose }: { project: ShellProject; details: RepoGroupDetails; onClose: () => void }) {
+function AdvancedSection({ project, details, onClose }: { project: ShellProject; details: Project; onClose: () => void }) {
     const rows: Array<[string, ReactNode]> = [
         ['Project ID', <code key="id" className="text-[12px]">{project.workspaceId}</code>],
         ['Server', project.serverLabel ?? 'This computer'],
         ...(project.rootPath ? [['Project folder', <code key="root" className="break-all text-[12px]">{project.rootPath}</code>] as [string, ReactNode]] : []),
-        ['Orchestrator chat', details.orchestratorProcessId
-            ? <a key="orch" href={chatHash(project.selectionId, details.orchestratorProcessId)} onClick={onClose} data-testid="project-settings-orchestrator-link"
+        ['Orchestrator chat', details.projectChatId
+            ? <a key="orch" href={chatHash(project.selectionId, details.projectChatId)} onClick={onClose} data-testid="project-settings-orchestrator-link"
                 className="text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]">Open</a>
             : <span key="none" className={MUTED}>Not started yet</span>],
     ];

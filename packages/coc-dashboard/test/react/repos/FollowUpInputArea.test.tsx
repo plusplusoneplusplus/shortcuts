@@ -966,6 +966,20 @@ describe('follow-up Configure tiers', () => {
     });
 });
 
+describe('follow-up toolbar chip order', () => {
+    it('keeps Effort before Style before and after the effort tiers load', () => {
+        const base = { chatStyle: 'direct' as const, onChatStyleChange: vi.fn(), onEffortChange: vi.fn(), onEffortTierChange: vi.fn(), selectedEffortTier: 'medium' as const,
+            effortTierMap: { medium: { model: 'm', reasoningEffort: 'high', source: 'config' } } };
+        const { rerender } = render(<FollowUpInputArea {...makeProps({ ...base, useEffortTierMode: false })} />);
+        const order = () => Array.from(screen.getByTestId('chat-input-toolbar').querySelectorAll<HTMLElement>(
+            '[data-testid="effort-pill-selector"], [data-testid="follow-up-effort-tier-selector"], [data-testid="follow-up-chat-style-selector"]'))
+            .map(el => el.dataset.testid === 'follow-up-chat-style-selector' ? 'style' : 'effort');
+        expect(order()).toEqual(['effort', 'style']);
+        rerender(<FollowUpInputArea {...makeProps({ ...base, useEffortTierMode: true })} />);
+        expect(order()).toEqual(['effort', 'style']);
+    });
+});
+
 describe('FollowUpInputArea browser demo recording', () => {
     afterEach(async () => {
         const { resetBrowserDemosForTest } = await import('../../../src/react/shared/file-path/browser-demo');

@@ -4,8 +4,8 @@
  * same provider once the limit resets; this shows when, with Retry now and
  * Cancel. Sending a message yourself also cancels the wait (server side).
  */
-import { useEffect, useState } from 'react';
-import type { UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
+import { useEffect, useState, type ReactNode } from 'react';
+import { formatUsageLimitRetryTime, type UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui/Button';
 import type { ChatProvider } from '../../utils/providerSelection';
 import { getProviderLabel } from './ProviderBadge';
@@ -16,6 +16,8 @@ export interface UsageLimitRetryBannerProps {
     onCancel: () => Promise<unknown>;
     /** Clock injection for tests. */
     now?: () => number;
+    /** Extra action beside Retry now and Cancel (Restart on <provider>). */
+    actions?: ReactNode;
 }
 
 /** "2 h 14 m", "5 m", "less than a minute". */
@@ -29,15 +31,7 @@ export function formatWait(ms: number): string {
     return parts.join(' ');
 }
 
-function formatFireTime(firesAt: number, now: number): string {
-    const date = new Date(firesAt);
-    const sameDay = new Date(now).toDateString() === date.toDateString();
-    return sameDay
-        ? date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-        : date.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-
-export function UsageLimitRetryBanner({ state, onRetryNow, onCancel, now = Date.now }: UsageLimitRetryBannerProps) {
+export function UsageLimitRetryBanner({ state, onRetryNow, onCancel, now = Date.now, actions }: UsageLimitRetryBannerProps) {
     const [, setTick] = useState(0);
     const [busy, setBusy] = useState<'retry' | 'cancel' | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -51,7 +45,7 @@ export function UsageLimitRetryBanner({ state, onRetryNow, onCancel, now = Date.
     const current = now();
     const provider = getProviderLabel(state.provider as ChatProvider);
     const when = Number.isFinite(firesAt)
-        ? `at ${formatFireTime(firesAt, current)} (in ${formatWait(firesAt - current)})`
+        ? `at ${formatUsageLimitRetryTime(firesAt, current)} (in ${formatWait(firesAt - current)})`
         : 'when the limit resets';
     const detail = state.resetSource === 'backoff'
         ? `${provider} didn't say when the limit resets, so CoC will check again.`
@@ -85,6 +79,7 @@ export function UsageLimitRetryBanner({ state, onRetryNow, onCancel, now = Date.
                     onClick={() => run('cancel', onCancel)} data-testid="usage-limit-retry-cancel">
                     Cancel
                 </Button>
+                {actions && <span data-testid="usage-limit-retry-restart">{actions}</span>}
             </div>
             {detail && <div className="mt-1 text-xs text-[#57606a] dark:text-[#9da5b4]">{detail}</div>}
             {error && <div className="mt-1 text-xs text-[#d32f2f] dark:text-[#f48771]">{error}</div>}

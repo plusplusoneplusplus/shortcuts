@@ -10,6 +10,7 @@
  */
 
 import type { ChangeFeed } from './change-feed';
+import { watchRepoFiles, type ExplorerWatcher } from '../repos/explorer-watcher';
 import type { ConnectRouter } from '@connectrpc/connect';
 import { createEventService, EventService, watchChanges } from '@plusplusoneplusplus/coc-api';
 import type { RpcRouteDeps } from '../routes';
@@ -55,8 +56,10 @@ export interface RpcServerContext {
     notesGitTimerManager: GitServiceDeps['notesGitTimerManager'];
     autoPullManager: GitServiceDeps['autoPullManager'];
     runtimeConfig: SettingServiceDeps['runtimeConfig'];
-    /** Chat and project change signals for the watch streams; without it they re-list on a timer. */
+    /** Change signals for the watch streams and the `changes` target; without it they re-list on a timer. */
     changes?: ChangeFeed;
+    /** Repo file watching for the `files` Watch target; absent leaves it unimplemented. */
+    files?: Pick<ExplorerWatcher, 'acquire' | 'release' | 'listen'>;
     deps: RpcRouteDeps;
 }
 
@@ -136,7 +139,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingConnections, { channels: ctx.teamsChannels });
 
-    const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes });
+    const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes, tasks: deps.tasks });
 
     registerPullRequestService(router, {
         actions: deps.pullRequestActions,
@@ -174,5 +177,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         watchProjects: projectRpc.watchProjects,
         ...(deps.projects.notifier ? { watchNotifications: (_req, context) => watchProjectNotifications(deps.projects.notifier!, context.signal) } : {}),
         ...(ctx.changes ? { watchChanges: (req, context) => watchChanges(ctx.changes!, req, context.signal) } : {}),
+        ...(ctx.files ? { watchFiles: (req, context) => watchRepoFiles(ctx.files!, req.repoId, context.signal) } : {}),
     }));
 }

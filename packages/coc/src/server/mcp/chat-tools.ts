@@ -39,6 +39,8 @@ import { buildQueueSubmitRequest, formatQueueCliError, listRepoWorkspaces } from
 import { createQueueTasksClient, type QueueTasksClient } from '../../commands/queue-tasks-rpc';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../servers/workspace-directory';
 import { LIST_REMOTE_SERVERS_DESCRIPTION, type ServerListRow } from '../servers/server-list';
+import { REMOTE_SERVER_ACTIONS, UPDATE_REMOTE_SERVER_DESCRIPTION, type UpdateRemoteServer } from '../servers/server-actions';
+import { MANAGE_SANDBOX_DESCRIPTION, SANDBOX_ACTIONS, type ManageSandbox } from '../servers/sandbox-actions';
 
 /** The RPCs of one CoC server the chat tools use. */
 export interface ChatToolsClient {
@@ -46,13 +48,23 @@ export interface ChatToolsClient {
     repos: Pick<Client<typeof ProjectService>, 'listRepos'>;
     /** Queue enqueue, task reads and cancel (over ChatService). */
     queue: Pick<QueueTasksClient, 'enqueue' | 'getTask' | 'cancel'>;
+    supportsFollowUpModeBoundary?: () => Promise<boolean>;
 }
 
 /** Chat tools client for the CoC server at `baseUrl`. */
 export function createChatToolsClient(baseUrl: string, fetchImpl?: typeof fetch): ChatToolsClient {
     const transport = createCocTransport({ baseUrl, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
     const chat = createCocClient(ChatService, transport);
-    return { chat, repos: createCocClient(ProjectService, transport), queue: createQueueTasksClient(chat) };
+    return {
+        chat, repos: createCocClient(ProjectService, transport), queue: createQueueTasksClient(chat),
+        supportsFollowUpModeBoundary: async () => {
+            const response = await (fetchImpl ?? fetch)(`${baseUrl}/api/health`, { signal: AbortSignal.timeout(DEFAULT_REMOTE_LIST_TIMEOUT_MS) });
+            if (!response.ok) { return false; }
+            const health: unknown = await response.json();
+            return typeof health === 'object' && health !== null && 'followUpModeBoundary' in health
+                && health.followUpModeBoundary === true;
+        },
+    };
 }
 
 /** ChatService.StopChat on the server behind `client`. */
@@ -80,6 +92,10 @@ export interface ChatToolsOptions {
     remoteListTimeoutMs?: number;
     /** This machine and the registered remotes with sandbox capacity; absent → no `list_remote_servers`. */
     listServers?: () => Promise<ServerListRow[]>;
+    /** Run an action on this machine's link to a remote; absent → no `update_remote_server`. */
+    updateServer?: UpdateRemoteServer;
+    /** List, close or delete sandboxes here or on a remote; absent → no `manage_sandbox`. */
+    manageSandbox?: ManageSandbox;
     /** Start a sandbox thread on this server; absent → no `send_message`. */
     startSandboxThread?: (request: CreateSandboxRequest) => Promise<SandboxInfo>;
     /** Start a sandbox thread for one of this server's projects; resolves undefined when the project runs in its folder. */
@@ -98,7 +114,7 @@ const ACTIVE_STATUSES = new Set(['queued', 'running', 'cancelling']);
 const CHAT_STATUSES = ['queued', 'running', 'completed', 'failed', 'cancelled'] as const;
 
 const chatTuning = {
-    mode: z.enum(['ask', 'autopilot']).optional().describe('ask answers only; autopilot (default) may edit files and run commands.'),
+    mode: z.enum(['ask', 'autopilot']).optional().describe('ask answers only; autopilot may edit and run. New threads default to autopilot; follow-ups retain their mode when omitted. Explicit follow-up modes start a new turn.'),
     provider: z.enum(['copilot', 'codex', 'claude', 'opencode', 'freehand']).optional().describe('Agent provider. Defaults to the workspace default.'),
     model: z.string().optional().describe('Explicit model id.'),
     effortTier: z.enum(['low', 'medium', 'high']).optional(),
@@ -143,11 +159,39 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         }, () => run(async () => ({ servers: await listServers() })));
     }
 
+    const updateServer = options.updateServer;
+    if (updateServer) {
+        server.registerTool('update_remote_server', {
+            title: 'Update remote server',
+            description: UPDATE_REMOTE_SERVER_DESCRIPTION,
+            inputSchema: {
+                server: z.string().describe('A remote server id from list_remote_servers.'),
+                action: z.enum(REMOTE_SERVER_ACTIONS),
+            },
+            annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+        }, ({ server: id, action }) => run(() => updateServer(id, action)));
+    }
+
+    const manageSandbox = options.manageSandbox;
+    if (manageSandbox) {
+        server.registerTool('manage_sandbox', {
+            title: 'Manage sandbox',
+            description: MANAGE_SANDBOX_DESCRIPTION,
+            inputSchema: {
+                server: z.string().optional().describe('`local` (default) or a remote server id from list_remote_servers.'),
+                action: z.enum(SANDBOX_ACTIONS),
+                sandbox: z.string().optional().describe('Sandbox id; required for close and delete.'),
+                force: z.boolean().optional().describe('close: stop running chats first. delete: skip the lost-work check.'),
+            },
+            annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+        }, ({ server: id, action, sandbox, force }) => run(() => manageSandbox({ server: id ?? 'local', action, sandbox, force })));
+    }
+
     const startSandboxThread = options.startSandboxThread;
     const startProjectThread = options.startProjectThread;
     server.registerTool('send_message', {
         title: 'Send message',
-        description: 'Start a thread or continue one. With `thread`, posts a follow-up that steers into the thread\'s running turn (or starts a turn when it is idle). '
+        description: 'Start a thread or continue one. With `thread`, posts a follow-up that steers into the running turn, or queues a new turn when a mode is supplied. '
             + 'Without it, starts a new thread: in `workspaceId` (in place, local or remote), in a fresh sandbox of `project` (its repos, or `repos`; '
             + 'on `server` or the project\'s "Run chats on"), or, with `repos` alone, in a fresh sandbox on this server. '
             + 'New threads return right away; use get_chat with waitSeconds to wait for the reply. A sandbox start retried with the same `requestId` within 24 hours returns the same thread.',
@@ -170,21 +214,27 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
                 project: z.string().optional(),
                 instructions: z.string().optional(),
             }).optional().describe('Sandbox start for another CoC server: the server and project that asked.'),
+            autoCompact: z.object({ enabled: z.boolean(), thresholdTokens: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).optional().describe('Initial per-thread auto-compaction settings.'),
             attachments: z.array(z.record(z.string(), z.unknown())).optional().describe('Sandbox start: task attachments for uploads the content names.'),
             ...chatTuning,
         },
         annotations: { readOnlyHint: false, destructiveHint: false },
     }, args => run(async () => {
-        const newOnly = ['workspaceId', 'project', 'server', 'repos', 'title', 'requestId', 'origin', 'attachments'] as const;
+        const newOnly = ['workspaceId', 'project', 'server', 'repos', 'title', 'requestId', 'origin', 'attachments', 'autoCompact'] as const;
         if (args.thread !== undefined) {
             const extra = newOnly.filter(key => args[key] !== undefined);
             if (extra.length > 0) {throw new Error(`${extra.join(', ')} only apply to a new thread; omit thread.`);}
             const target = route(args.thread);
+            if (args.mode && parseRemoteCloneKey(args.thread)
+                && !(await target.client.supportsFollowUpModeBoundary?.())) {
+                throw new Error('Remote server does not support safe follow-up mode changes. No follow-up was sent.');
+            }
             const { message, chat } = await target.client.chat.sendMessage({
                 chatId: target.id,
                 text: args.content,
                 delivery: DeliveryMode.STEER,
                 ...(args.mode ? { mode: args.mode === 'ask' ? ChatMode.ASK : ChatMode.AUTOPILOT } : {}),
+                ...(args.mode ? { options: { modeBoundary: true } } : {}),
                 ...(args.model || args.reasoningEffort ? { model: { model: args.model ?? '', effort: args.reasoningEffort ?? '' } } : {}),
             });
             // A message still waiting for the running turn is queued; anything else joined it.
@@ -195,6 +245,7 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         if (places !== 1) {throw new Error('A new thread needs exactly one place: workspaceId, project, or repos.');}
         if (args.server !== undefined && args.project === undefined) {throw new Error('server applies with project only.');}
         const firstChat = {
+            ...(args.autoCompact ? { autoCompact: args.autoCompact } : {}),
             content: args.content, mode: args.mode ?? 'autopilot',
             ...(args.provider ? { provider: args.provider } : {}),
             ...(args.model ? { model: args.model } : {}),

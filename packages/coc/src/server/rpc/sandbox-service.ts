@@ -1,5 +1,5 @@
-import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import { SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
+import { Code, ConnectError, createRouterTransport, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
+import { createCocClient, SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
 import type { SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     applyModeJson, applyResultMessage, capacityMessage, closeCheckMessage, createSandboxRequestJson, pullRequestResultMessage,
@@ -8,6 +8,7 @@ import {
 import { SandboxError, type SandboxService as SandboxHost } from '../sandboxes/sandbox-service';
 import type { RemoteProjectChats } from '../sandboxes/remote-project-chats';
 import { serverMachineName } from '../sandboxes/machine-name';
+import { attachmentsPayload } from './chat-service';
 
 /**
  * The sandbox host and the project-thread links, once the server made them
@@ -143,6 +144,7 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
         createSandboxThread: req => run(async () => {
             const body: StartRemoteProjectChatRequest = {
                 content: req.content,
+                ...(req.attachments.length > 0 ? { attachments: attachmentsPayload(req.attachments) } : {}),
                 ...(req.mode === 'ask' || req.mode === 'autopilot' ? { mode: req.mode } : {}),
                 ...(req.provider ? { provider: req.provider } : {}), ...(req.model ? { model: req.model } : {}),
                 ...(req.reasoningEffort ? { reasoningEffort: req.reasoningEffort } : {}),
@@ -168,4 +170,9 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
 
 export function registerSandboxService(router: ConnectRouter, deps: SandboxServiceDeps, machineName?: () => string): void {
     router.service(SandboxService, createSandboxService(deps, machineName));
+}
+
+/** This server's own SandboxService as an in-process client, for tools that treat it like a remote's. */
+export function createLocalSandboxClient(deps: SandboxServiceDeps, machineName?: () => string) {
+    return createCocClient(SandboxService, createRouterTransport(router => registerSandboxService(router, deps, machineName)));
 }

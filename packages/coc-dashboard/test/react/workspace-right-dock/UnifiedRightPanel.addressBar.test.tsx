@@ -239,8 +239,8 @@ describe('UnifiedRightPanel coc:// pages in web tabs', () => {
     it('shows a group member by name, accepts a typed name, and suggests the other repos', () => {
         const GROUP = 'group-1';
         const groupMembers = [
-            { workspaceId: 'member-a', name: 'shortcuts', rootPath: 'repos/shortcuts', stale: false },
-            { workspaceId: 'member-b', name: 'tiptap-kit', rootPath: 'repos/tiptap-kit', stale: false },
+            { id: 'member-a', name: 'shortcuts', rootPath: 'repos/shortcuts', missing: false },
+            { id: 'member-b', name: 'tiptap-kit', rootPath: 'repos/tiptap-kit', missing: false },
         ];
         seed(GROUP, gitPageInput({ ownerWorkspaceId: GROUP, chatId: null }, { gitMemberId: 'member-a', view: { type: 'branch-range' } }));
         renderPanel({ workspaceId: GROUP, chatId: null, repoGroup: { id: GROUP, name: 'Group', liveRepoCount: 2, members: groupMembers } });

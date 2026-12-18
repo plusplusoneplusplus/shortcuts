@@ -30,6 +30,7 @@
 
 import * as fs from 'fs';
 import * as os from 'os';
+import * as path from 'path';
 import { native, toNativeResult } from './native';
 
 /** The Windows CLI executable name — the only supported platform for hosting. */
@@ -76,6 +77,8 @@ export interface ResolveDevTunnelCliDeps {
     homeDir?: string;
     platform?: NodeJS.Platform;
     fileExists?: (filePath: string) => boolean;
+    /** Home-relative fallback directory supplied by a profile. PATH remains first. */
+    fallbackDirectory?: readonly string[];
 }
 
 /**
@@ -90,7 +93,15 @@ export function resolveDevTunnelCliPath(deps: ResolveDevTunnelCliDeps = {}): str
     const homeDir = deps.homeDir ?? os.homedir();
     const fileExists = deps.fileExists ?? defaultFileExists;
     const pathValue = env.PATH ?? env.Path ?? env.path ?? '';
-    return native().devTunnelCliCandidates(pathValue, homeDir, platform === 'win32').find((candidate) => fileExists(candidate));
+    const candidates = native().devTunnelCliCandidates(pathValue, homeDir, platform === 'win32');
+    if (deps.fallbackDirectory !== undefined) {
+        const segments = deps.fallbackDirectory;
+        if (segments.some(segment => !segment || segment === '.' || segment === '..' || /[\\/\x00]/.test(segment))) {
+            throw new Error('Dev tunnel CLI fallback must be a home-relative directory');
+        }
+        candidates[candidates.length - 1] = path.join(homeDir, ...segments, platform === 'win32' ? DEVTUNNEL_EXE_WIN : DEVTUNNEL_EXE_POSIX);
+    }
+    return candidates.find((candidate) => fileExists(candidate));
 }
 
 function defaultFileExists(filePath: string): boolean {
@@ -119,14 +130,21 @@ export function resolveCliTimeoutMs(env: NodeJS.ProcessEnv = process.env): numbe
  * classifier can treat them uniformly (mirrors PowerShell's `Invoke-DevTunnelCli`).
  */
 export async function defaultDevTunnelCliRunner(cliPath: string, args: string[]): Promise<DevTunnelCliResult> {
-    const result = await native().runDevTunnelCli(cliPath, args, resolveCliTimeoutMs());
-    return {
-        exitCode: result.exitCode,
-        stdout: result.stdout,
-        stderr: result.stderr,
-        spawnError: result.spawnError
-            ? Object.assign(new Error(result.spawnError.message), result.spawnError.code ? { code: result.spawnError.code } : {})
-            : undefined,
+    return createDevTunnelCliRunner()(cliPath, args);
+}
+
+/** Bind management calls to the selected environment without mutating process.env. */
+export function createDevTunnelCliRunner(env?: NodeJS.ProcessEnv): DevTunnelCliRunner {
+    return async (cliPath, args) => {
+        const result = await native().runDevTunnelCli(cliPath, args, resolveCliTimeoutMs(env));
+        return {
+            exitCode: result.exitCode,
+            stdout: result.stdout,
+            stderr: result.stderr,
+            spawnError: result.spawnError
+                ? Object.assign(new Error(result.spawnError.message), result.spawnError.code ? { code: result.spawnError.code } : {})
+                : undefined,
+        };
     };
 }
 

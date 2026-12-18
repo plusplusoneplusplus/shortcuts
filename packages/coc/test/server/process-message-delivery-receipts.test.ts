@@ -251,6 +251,19 @@ describe('durable review admission', () => {
         expect((await store.getProcess(processId))?.conversationTurns).toHaveLength(1);
     });
 
+    it('reads only the chat header under admission and still predicts the next turn index', async () => {
+        const turn = (turnIndex: number, role: 'user' | 'assistant') => ({ role, content: 'x', timestamp: new Date(), turnIndex, timeline: [] });
+        for (const [index, role] of [[0, 'user'], [1, 'assistant'], [4, 'assistant']] as const) {
+            await store.appendConversationTurn(processId, () => turn(index, role));
+        }
+        const proc = (await store.getProcess(processId))!;
+        const fullRead = vi.spyOn(store, 'getProcess');
+        const result = await service.deliver(proc, { content: 'Next', displayContent: 'Next', deliveryMode: 'enqueue', pasteExternalized: false });
+        expect(fullRead).not.toHaveBeenCalled();
+        expect(result.turnIndex).toBe(5);
+        expect(queue.getQueued()[0].payload).toMatchObject({ historyCutoffTurnIndex: 5 });
+    });
+
     it('drains earlier human messages before buffered repairs without elevating later human turns or reviews', async () => {
         await store.updateProcess(processId, { status: 'running' });
         const proc = (await store.getProcess(processId))!;

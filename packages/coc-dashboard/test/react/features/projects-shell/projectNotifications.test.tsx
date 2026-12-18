@@ -13,14 +13,17 @@ import type { ShellProject } from '../../../../src/react/features/projects-shell
 
 const getRepoGroup = vi.fn();
 const saveProjectSettingsPatch = vi.fn();
-vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    getRepoGroup: (...args: unknown[]) => getRepoGroup(...args),
-}));
-vi.mock('../../../../src/react/features/projects-shell/projectActions', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    saveProjectSettingsPatch: (...args: unknown[]) => saveProjectSettingsPatch(...args),
-}));
+vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal =>
+    (await import('../../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => getRepoGroup(...a) }));
+// Saves are recorded as group patches ({ notifications }).
+vi.mock('../../../../src/react/features/projects-shell/projectActions', async importOriginal => {
+    const { groupPatch, groupProject } = await import('../../../helpers/project-rpc');
+    return {
+        ...(await importOriginal<object>()),
+        saveProjectSettingsPatch: async (id: string, fields: any, paths: string[], baseUrl?: string) =>
+            groupProject(await saveProjectSettingsPatch(id, groupPatch(fields, paths), baseUrl)),
+    };
+});
 
 import { ProjectSettingsDialog } from '../../../../src/react/features/projects-shell/ProjectSettingsDialog';
 
@@ -31,6 +34,40 @@ async function* stream(items: ProjectNotification[]) {
 }
 
 describe('project notifications (browser)', () => {
+
+    it('aborts an unsupported subscription before giving up', async () => {
+        const signals: AbortSignal[] = [];
+        const watch = vi.fn((signal: AbortSignal) => {
+            signals.push(signal);
+            return (async function* () {
+                yield { event: { case: 'ended', value: { code: 'unimplemented' } } };
+            })();
+        });
+        const stop = startProjectNotifications({ watch });
+        await vi.waitFor(() => expect(signals[0].aborted).toBe(true));
+        expect(watch).toHaveBeenCalledTimes(1);
+        stop();
+    });
+
+    it('aborts each request before reconnecting and cancels a pending retry on dispose', async () => {
+        vi.useFakeTimers();
+        try {
+            const signals: AbortSignal[] = [];
+            const watch = vi.fn((signal: AbortSignal) => {
+                expect(signals.every(old => old.aborted)).toBe(true);
+                signals.push(signal);
+                return (async function* () { throw new Error('disconnected'); })();
+            });
+            const stop = startProjectNotifications({ watch });
+            await vi.advanceTimersByTimeAsync(60_000);
+            expect(watch.mock.calls.length).toBeGreaterThan(1);
+            stop();
+            const attempts = watch.mock.calls.length;
+            await vi.advanceTimersByTimeAsync(60_000);
+            expect(watch).toHaveBeenCalledTimes(attempts);
+            expect(signals.every(signal => signal.aborted)).toBe(true);
+        } finally { vi.useRealTimers(); }
+    });
     it('builds the hash: project chat in the center, threads in the panel', () => {
         expect(projectNotificationHash(note({ projectChat: true, chatId: 'orch' }))).toBe('#repos/group-p/chats/orch');
         expect(projectNotificationHash(note({ threadId: 'sandbox:L1' }))).toBe('#repos/group-p/project?thread=sandbox%3AL1');

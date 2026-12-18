@@ -15,7 +15,7 @@
  */
 
 import { randomUUID } from 'crypto';
-import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { readRestartResumeState, RESTART_RESUME_METADATA_KEY, RESTART_RESUME_WAKEUP_PREFIX, type RestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { WakeupEnqueueOptions } from '../cron/enqueue-wakeup';
@@ -98,7 +98,7 @@ export class RestartResumeService {
 
     /** Send a pending resume now. Returns false when none is pending. */
     async resumeNow(processId: string): Promise<boolean> {
-        const process = await this.deps.store.getProcess(processId);
+        const process = await this.readHeader(processId);
         const state = readRestartResumeState(process?.metadata as Record<string, unknown> | undefined);
         const wakeups = this.deps.getWakeups();
         if (!process || !state || state.fired || !wakeups) return false;
@@ -115,7 +115,7 @@ export class RestartResumeService {
 
     /** Cancel a pending resume. Returns false when none is pending. */
     async cancel(processId: string): Promise<boolean> {
-        const process = await this.deps.store.getProcess(processId);
+        const process = await this.readHeader(processId);
         const state = readRestartResumeState(process?.metadata as Record<string, unknown> | undefined);
         if (!state || state.fired) return false;
         this.deps.getWakeups()?.cancel(state.wakeupId);
@@ -126,7 +126,7 @@ export class RestartResumeService {
     private async scheduleOne(processId: string): Promise<boolean> {
         const wakeups = this.deps.getWakeups();
         if (!wakeups || !this.deps.isEnabled()) return false;
-        const process = await this.deps.store.getProcess(processId);
+        const process = await this.readHeader(processId);
         if (!process || process.status !== 'failed' || process.archived) return false;
         if ((process.metadata?.type ?? 'chat') !== 'chat') return false;
         if (!process.sdkSessionId) return false; // nothing to continue
@@ -170,7 +170,7 @@ export class RestartResumeService {
     private async handleChange(process: AIProcess): Promise<void> {
         // A previous event may have awaited a store read while this chat
         // finished. Never restore a fired marker from an older running event.
-        process = await this.deps.store.getProcess(process.id) ?? process;
+        process = await this.readHeader(process.id) ?? process;
         const state = readRestartResumeState(process.metadata as Record<string, unknown> | undefined);
         if (!state) return;
         if (process.status === 'running' || process.status === 'queued') {
@@ -208,7 +208,7 @@ export class RestartResumeService {
     }
 
     private async writeState(processId: string, state: RestartResumeState | undefined): Promise<void> {
-        const current = await this.deps.store.getProcess(processId);
+        const current = await this.readHeader(processId);
         if (!current) return;
         if (state && (current.status === 'completed' || current.status === 'cancelled')) {
             this.deps.getWakeups()?.cancel(state.wakeupId);
@@ -219,6 +219,11 @@ export class RestartResumeService {
         else if (RESTART_RESUME_METADATA_KEY in metadata) delete metadata[RESTART_RESUME_METADATA_KEY];
         else return;
         await this.deps.store.updateProcess(processId, { metadata });
+    }
+
+    /** Every read here needs status and metadata only, never the turns. */
+    private readHeader(processId: string): Promise<AIProcess | undefined> {
+        return getProcessInfo(this.deps.store, processId);
     }
 
     private workspaceOf(process: AIProcess): { workspaceId?: string } {

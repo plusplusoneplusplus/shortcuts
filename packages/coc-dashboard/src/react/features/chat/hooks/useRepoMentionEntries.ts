@@ -14,11 +14,11 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { useReposOptional } from '../../../contexts/ReposContext';
 import { parseRemoteCloneKey, getRemoteCloneKey } from '../../../repos/cloneIdentity';
 import { isRemoteWorkspace } from '../../../repos/remoteWorkspaceAggregation';
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
-import type { RepoGroupMember } from '../../../repos/repoGroupService';
 import { normalizeRemoteUrl, type RepoData } from '../../../repos/repoGrouping';
 import { loadRepoMentionRecents, repoMentionRecentMap, REPO_MENTION_RECENTS_EVENT } from './repoMentionRecents';
 import { remoteServerSlug, type RepoMentionEntry } from '../RepoMentionMenu';
@@ -88,16 +88,26 @@ export function buildRemoteRepoMentionEntries(
     return sections.flatMap(list => list.map(r => r.entry));
 }
 
+/** A group member as a `#repo` mention row; a removed member has no name and is dropped. */
+export function repoMentionEntry(repo: Repo): RepoMentionEntry {
+    return {
+        workspaceId: repo.id,
+        ...(repo.name ? { name: repo.name } : {}),
+        stale: repo.missing,
+        ...(repo.description ? { description: repo.description } : {}),
+    };
+}
+
 /** Ranking hints from the group's members: their git remote URLs and names. */
 export function buildRepoMentionRelated(
-    members: readonly RepoGroupMember[],
+    members: readonly Repo[],
     repos: readonly RepoData[],
 ): Pick<RepoMentionRanking, 'relatedUrls' | 'relatedNames'> {
     const relatedUrls = new Set<string>();
     const relatedNames = new Set<string>();
     for (const m of members) {
         if (m.name) relatedNames.add(m.name.toLowerCase());
-        const repo = repos.find(r => r.workspace?.id === m.workspaceId);
+        const repo = repos.find(r => r.workspace?.id === m.id);
         const url = repo && repoRemoteUrl(repo);
         if (url) relatedUrls.add(url);
     }
@@ -110,7 +120,7 @@ export function buildRepoMentionRelated(
  * @param workspaceId The chat's workspace (selection id; may be a clone key).
  */
 export function useRepoMentionEntries(
-    members: RepoGroupMember[] | undefined,
+    members: Repo[] | undefined,
     workspaceId: string | null | undefined,
 ): RepoMentionEntry[] | undefined {
     const repos = useReposOptional()?.repos;
@@ -132,7 +142,7 @@ export function useRepoMentionEntries(
         [localGroup, repos, members, recentsVersion],
     );
     return useMemo(
-        () => (members ? [...members, ...remote] : undefined),
+        () => (members ? [...members.map(repoMentionEntry), ...remote] : undefined),
         [members, remote],
     );
 }

@@ -195,11 +195,15 @@ interface SkillCacheEntry {
 /** How long (ms) a cached skill list is considered fresh before a background refresh is triggered. */
 export const SKILL_CACHE_TTL_MS = 60_000;
 
-/** Per-workspace skill list cache. Keyed by workspace id. Exported for testing and global invalidation. */
+/** Skill lists scoped by installation data directory, workspace id and repository root. */
 export const skillCache = new Map<string, SkillCacheEntry>();
 
-/** Cold loads in flight, by workspace id, so concurrent first requests share one scan. */
+/** Cold loads in flight with the same scope as resolved skill lists. */
 const skillLoads = new Map<string, Promise<SkillInfo[]>>();
+
+export function workspaceSkillCacheKey(ws: Pick<WorkspaceInfo, 'id' | 'rootPath'>, dataDir?: string): string {
+    return JSON.stringify([dataDir, ws.id, ws.rootPath]);
+}
 
 /**
  * A workspace's skills from {@link skillCache}: served at once when cached
@@ -212,23 +216,24 @@ export async function getCachedWorkspaceSkills(
     store: ProcessStore,
     options?: LoadSkillsOptions,
 ): Promise<SkillInfo[]> {
-    const cached = skillCache.get(ws.id);
+    const key = workspaceSkillCacheKey(ws, dataDir);
+    const cached = skillCache.get(key);
     if (cached) {
         if (Date.now() - cached.lastUpdated > SKILL_CACHE_TTL_MS && !cached.refreshing) {
             cached.refreshing = true;
             loadSkillsForWorkspace(ws, dataDir, store, options)
-                .then(skills => skillCache.set(ws.id, { skills, refreshing: false, lastUpdated: Date.now() }))
+                .then(skills => skillCache.set(key, { skills, refreshing: false, lastUpdated: Date.now() }))
                 .catch(() => { cached.refreshing = false; });
         }
         return cached.skills;
     }
-    let load = skillLoads.get(ws.id);
+    let load = skillLoads.get(key);
     if (!load) {
         load = loadSkillsForWorkspace(ws, dataDir, store, options);
-        skillLoads.set(ws.id, load);
+        skillLoads.set(key, load);
         load.then(skills => {
-            if (!skillCache.has(ws.id)) skillCache.set(ws.id, { skills, refreshing: false, lastUpdated: Date.now() });
-        }, () => { /* the caller sees the error */ }).finally(() => skillLoads.delete(ws.id));
+            if (!skillCache.has(key)) skillCache.set(key, { skills, refreshing: false, lastUpdated: Date.now() });
+        }, () => { /* the caller sees the error */ }).finally(() => skillLoads.delete(key));
     }
     return load;
 }
@@ -290,6 +295,63 @@ export interface LoadSkillsOptions {
     autoDetectDefaultFolders?: boolean;
 }
 
+/**
+ * How long a skills list waits for an auto-detected OneDrive folder. Cloud
+ * folders can take seconds to answer (4 s seen on a Mac right after a
+ * restart); past this the list uses that folder's last known skills and the
+ * read finishes in the background for the next list.
+ */
+export const SLOW_SKILL_FOLDER_WAIT_MS = 300;
+
+/** Last finished read of each auto-detected OneDrive folder. */
+const lastSlowFolderSkills = new Map<string, SkillInfo[]>();
+
+/** Test hook: forget the last known OneDrive folder reads. */
+export function resetSlowSkillFolderCache(): void {
+    lastSlowFolderSkills.clear();
+}
+
+/**
+ * Reads a folder that may sit on slow cloud storage, waiting at most
+ * {@link SLOW_SKILL_FOLDER_WAIT_MS}. A read still running then keeps going and
+ * is remembered when it lands.
+ */
+async function readSlowSkillFolder(folder: string, read: (folder: string) => Promise<SkillInfo[]>): Promise<SkillInfo[]> {
+    const pending = read(folder).then(skills => {
+        lastSlowFolderSkills.set(folder, skills.map(skill => ({ ...skill })));
+        return skills;
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<undefined>(resolve => {
+        timer = setTimeout(resolve, SLOW_SKILL_FOLDER_WAIT_MS, undefined);
+        timer.unref?.();
+    });
+    try {
+        const skills = await Promise.race([pending, late]);
+        if (skills) return skills;
+    } catch {
+        return [];
+    } finally {
+        clearTimeout(timer);
+    }
+    pending.catch(() => {});
+    return (lastSlowFolderSkills.get(folder) ?? []).map(skill => ({ ...skill }));
+}
+
+/** Folder reads in flight, so concurrent loads for several repos share the global and OneDrive folders. */
+const skillFolderReads = new Map<string, Promise<SkillInfo[]>>();
+
+function readSkillFolderShared(installPath: string): Promise<SkillInfo[]> {
+    let read = skillFolderReads.get(installPath);
+    if (!read) {
+        read = readInstalledSkills(installPath);
+        skillFolderReads.set(installPath, read);
+        const done = () => { if (skillFolderReads.get(installPath) === read) skillFolderReads.delete(installPath); };
+        read.then(done, done);
+    }
+    return read;
+}
+
 export async function loadSkillsForWorkspace(
     ws: WorkspaceInfo,
     dataDir: string | undefined,
@@ -299,7 +361,35 @@ export async function loadSkillsForWorkspace(
     const id = ws.id;
     const installPath = getSkillsInstallPath(ws.rootPath);
     const sourceInstallPath = getSkillsSourcePath(ws.rootPath);
-    const localSkills = await readInstalledSkills(installPath);
+
+    // Every folder is read at once, then merged in precedence order below. The
+    // folders can sit on slow storage (OneDrive, network shares); reading them
+    // one after another made a cold list take seconds. Each caller gets its own
+    // copies because the merge below tags them with their source.
+    const reads = new Map<string, Promise<SkillInfo[]>>();
+    const read = async (folder: string): Promise<SkillInfo[]> => {
+        let pending = reads.get(folder);
+        if (!pending) { pending = readSkillFolderShared(folder); reads.set(folder, pending); }
+        return (await pending).map(skill => ({ ...skill }));
+    };
+    const prefetch = (folders: Iterable<string>) => { for (const folder of folders) void read(folder).catch(() => {}); };
+    prefetch([installPath, ...(dataDir ? [path.join(dataDir, 'skills')] : [])]);
+    const [memberRoots, extraSkillFolders, oneDriveSkillDirs] = await Promise.all([
+        resolveRepoGroupMemberSkillRoots(store, dataDir, id),
+        getEffectiveEnDevExtraSkillFolders(dataDir, ws),
+        options?.autoDetectDefaultFolders !== false ? resolveDefaultOneDriveSkillDirs(os.homedir()) : Promise.resolve([] as string[]),
+    ]);
+    prefetch(memberRoots.map(member => getSkillsInstallPath(member.rootPath)));
+    for (const folder of options?.globalExtraFolders ?? []) {
+        const resolved = resolveGlobalExtraSkillFolderPaths(folder);
+        if (resolved) prefetch(expandSkillFolderCandidates(resolved.installPath));
+    }
+    for (const folder of extraSkillFolders) {
+        prefetch(expandSkillFolderCandidates(resolveExtraSkillFolderInstallPath(ws.rootPath, folder)));
+    }
+    prefetch(oneDriveSkillDirs);
+
+    const localSkills = await read(installPath);
     for (const skill of localSkills) {
         skill.source = 'repo';
         skill.folderPath = sourceInstallPath;
@@ -311,10 +401,10 @@ export async function loadSkillsForWorkspace(
     // an empty list for every ordinary workspace, so this is a no-op there.
     const memberSkills: SkillInfo[] = [];
     const memberNames = new Set<string>();
-    for (const member of await resolveRepoGroupMemberSkillRoots(store, dataDir, id)) {
+    for (const member of memberRoots) {
         const memberInstallPath = getSkillsInstallPath(member.rootPath);
         const memberSourcePath = getSkillsSourcePath(member.rootPath);
-        for (const skill of await readInstalledSkills(memberInstallPath)) {
+        for (const skill of await read(memberInstallPath)) {
             if (memberNames.has(skill.name)) continue;
             skill.source = 'repo-group-member';
             skill.sourceRepoId = member.workspaceId;
@@ -331,7 +421,7 @@ export async function loadSkillsForWorkspace(
     const globalSkills: SkillInfo[] = [];
     if (dataDir) {
         const globalSkillsPath = path.join(dataDir, 'skills');
-        const globals = await readInstalledSkills(globalSkillsPath);
+        const globals = await read(globalSkillsPath);
         for (const skill of globals) {
             if (localNames.has(skill.name)) continue;
             skill.source = 'global';
@@ -353,7 +443,7 @@ export async function loadSkillsForWorkspace(
         const sourceCandidates = expandSkillFolderCandidates(resolved.sourcePath);
         const installCandidates = expandSkillFolderCandidates(resolved.installPath);
         for (let i = 0; i < sourceCandidates.length; i++) {
-            for (const skill of await readInstalledSkills(installCandidates[i])) {
+            for (const skill of await read(installCandidates[i])) {
                 if (localNames.has(skill.name) || globalNames.has(skill.name) || globalExtraNames.has(skill.name)) {
                     continue;
                 }
@@ -366,7 +456,6 @@ export async function loadSkillsForWorkspace(
     }
 
     let allWorkspaces: WorkspaceInfo[] | null = null;
-    const extraSkillFolders = await getEffectiveEnDevExtraSkillFolders(dataDir, ws);
     const extraSkills: SkillInfo[] = [];
     const extraNames = new Set<string>();
     for (const folder of extraSkillFolders) {
@@ -389,7 +478,7 @@ export async function loadSkillsForWorkspace(
                     break;
                 }
             }
-            for (const skill of await readInstalledSkills(installCandidates[i])) {
+            for (const skill of await read(installCandidates[i])) {
                 if (
                     localNames.has(skill.name)
                     || globalNames.has(skill.name)
@@ -416,8 +505,10 @@ export async function loadSkillsForWorkspace(
     const oneDriveSkills: SkillInfo[] = [];
     const seenNames = new Set([...localNames, ...globalNames, ...globalExtraSkills.map(s => s.name), ...extraSkills.map(s => s.name)]);
     if (options?.autoDetectDefaultFolders !== false) {
-        for (const oneDriveSkillsDir of await resolveDefaultOneDriveSkillDirs(os.homedir())) {
-            for (const skill of await readInstalledSkills(oneDriveSkillsDir)) {
+        // All folders wait out the same short deadline together.
+        const oneDriveReads = oneDriveSkillDirs.map(dir => readSlowSkillFolder(dir, read));
+        for (const [index, oneDriveSkillsDir] of oneDriveSkillDirs.entries()) {
+            for (const skill of await oneDriveReads[index]) {
                 if (seenNames.has(skill.name)) continue;
                 seenNames.add(skill.name);
                 skill.source = 'extra-folder';

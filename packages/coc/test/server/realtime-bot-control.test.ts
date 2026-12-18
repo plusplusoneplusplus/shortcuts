@@ -70,8 +70,9 @@ describe('bot control realtime read boundary', () => {
         const owner = await serve(() => enabled);
         baseUrl = owner.url;
         ws = owner.socket;
-        ws.onBroadcast(text => {
-            events.push(JSON.parse(text));
+        // Every published event, as the change feed sees it (serialized like the old /ws broadcast).
+        ws.onProcessEvent(message => {
+            events.push(JSON.parse(JSON.stringify(message)));
         });
     });
 
@@ -157,7 +158,7 @@ describe('bot control realtime read boundary', () => {
         const otherObserver = store.onProcessChange;
         store.onProcessChange = event => { ownerObserver?.(event); otherObserver?.(event); };
         const otherEvents: ServerMessage[] = [];
-        other.socket.onBroadcast(text => otherEvents.push(JSON.parse(text)));
+        other.socket.onProcessEvent(message => otherEvents.push(JSON.parse(JSON.stringify(message))));
         for (const gate of [false, true, false]) {
             enabled = gate;
             await store.updateProcess('topic', { title: `Gate ${gate}` });
@@ -400,22 +401,22 @@ describe('bot control realtime read boundary', () => {
         expect((await waitForQueues())[0].queue.queued[0].botControl).toEqual(presentation('teams'));
     });
 
-    it('sends safe managed process summaries over an actual workspace-scoped WebSocket', async () => {
-        const socket = new WebSocket(baseUrl.replace('http:', 'ws:') + '/ws?workspaceId=ws-first');
+    it('sends safe managed process updates over an actual WebSocket (its browser-control relay)', async () => {
+        const socket = new WebSocket(baseUrl.replace('http:', 'ws:') + '/ws');
         const messages: ServerMessage[] = [];
         socket.on('message', data => messages.push(JSON.parse(data.toString())));
         try {
             await new Promise<void>((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
-            socket.send(JSON.stringify({ type: 'subscribe', workspaceId: 'ws-first' }));
             socket.send(JSON.stringify({ type: 'ping' }));
             await vi.waitFor(() => expect(messages.some(message => message.type === 'pong')).toBe(true));
             await add('teams');
-            await add('whatsapp', { id: 'other', metadata: { type: 'chat', workspaceId: 'ws-second',
-                botControl: createBotControlMetadata('whatsapp') } });
-            await vi.waitFor(() => expect(messages.some(message => message.type === 'process-added')).toBe(true));
-            expect(messages.filter(message => message.type === 'process-added')).toEqual([
+            await store.updateProcess('topic', { title: 'Updated title' });
+            await vi.waitFor(() => expect(messages.some(message => message.type === 'process-updated')).toBe(true));
+            // Only process-updated rides /ws; every other event reaches clients through EventService.Watch.
+            expect(messages.some(message => message.type === 'process-added')).toBe(false);
+            expect(messages.filter(message => message.type === 'process-updated')).toContainEqual(
                 expect.objectContaining({ process: expect.objectContaining({ id: 'topic', botControl: presentation('teams') }) }),
-            ]);
+            );
             expect(JSON.stringify(messages)).not.toMatch(/controllerKey|externalThreadUrl/);
         } finally {
             socket.close();

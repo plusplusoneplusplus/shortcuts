@@ -97,7 +97,7 @@ function configEntriesEqual(a: LocalEffortTiersMap, b: LocalEffortTiersMap): boo
  * @param client Optional client carrying the requests for that server (Desktop
  *   Admin's target-scoped client); defaults to the client for `baseUrl`.
  */
-export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string, client?: CocClient): UseProviderEffortTiersResult {
+export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string, client?: CocClient, enabled = true): UseProviderEffortTiersResult {
     /** Latest server snapshot (merged defaults + config). Baseline for dirty/cancel. */
     const [remote, setRemote] = useState<LocalEffortTiersMap>({});
     const [local, setLocal] = useState<LocalEffortTiersMap>({});
@@ -122,6 +122,7 @@ export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string
             setSaveError(null);
             return;
         }
+        if (!enabled) return;
         setLoading(true);
         setError(null);
         setSaveError(null);
@@ -136,7 +137,7 @@ export function useProviderEffortTiers(provider: AgentProvider, baseUrl?: string
                 setError(getSpaCocClientErrorMessage(e, 'Failed to load effort tiers'));
             })
             .finally(() => setLoading(false));
-    }, [provider, baseUrl, client]);
+    }, [provider, baseUrl, client, enabled]);
 
     useEffect(() => { load(); }, [load]);
 

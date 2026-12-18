@@ -7,6 +7,7 @@
  * `send_message` LLM tool so both launch through one code path.
  */
 
+import { parseAutoCompactSettings } from '../processes/auto-compact';
 import type { ProcessStore, CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
@@ -60,6 +61,7 @@ export interface RalphLaunchInput {
     title?: string;
     /** The chat that spawned this session; nests iteration 1 under it in the chat list. */
     spawnedFromProcessId?: string;
+    autoCompact?: import('@plusplusoneplusplus/coc-shared/coc').AutoCompactSettingsRequest;
     /** Captured connector route for the delegated whole-session result. */
     messagingOrigin?: MessagingJobOrigin;
 }
@@ -84,6 +86,11 @@ function mintSessionId(): string {
 }
 
 export async function launchRalphSession(input: RalphLaunchInput, deps: RalphLaunchDeps): Promise<RalphLaunchResult> {
+    if (input.autoCompact !== undefined) {
+        const parsed = parseAutoCompactSettings(input.autoCompact);
+        if (typeof parsed === 'string') return { ok: false, error: parsed };
+        input = { ...input, autoCompact: parsed };
+    }
     if (input.requestId === undefined) return launchRalphSessionOnce(input, deps);
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.requestId)
         || !deps.dataDir || !input.workspaceId || !deps.store) return { ok: false, error: 'Invalid or unavailable Ralph admission identity' };
@@ -166,6 +173,7 @@ async function launchRalphSessionOnce(input: RalphLaunchInput, deps: RalphLaunch
                     ...submission.context,
                     ...(autoProviderRouting ? { autoProviderRouting: { requested: true } } : {}),
                     ...(input.spawnedFromProcessId ? { spawnedFromProcessId: input.spawnedFromProcessId } : {}),
+                    ...(input.autoCompact ? { autoCompact: input.autoCompact } : {}),
                     ...(input.messagingOrigin ? { messagingOrigin: input.messagingOrigin } : {}),
                 },
             },
@@ -271,6 +279,7 @@ async function launchRalphSessionOnce(input: RalphLaunchInput, deps: RalphLaunch
         ...(input.title ? { displayName: input.title } : {}),
         extraContext: {
             ...(input.spawnedFromProcessId ? { spawnedFromProcessId: input.spawnedFromProcessId } : {}),
+            ...(input.autoCompact ? { autoCompact: input.autoCompact } : {}),
             ...(input.messagingOrigin ? { messagingOrigin: input.messagingOrigin } : {}),
         },
     });

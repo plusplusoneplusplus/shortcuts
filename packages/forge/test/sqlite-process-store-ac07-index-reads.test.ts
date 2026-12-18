@@ -28,6 +28,7 @@ type IndexRow = {
     parent_process_id: string | null; title: string | null; custom_title: string | null;
     last_message_preview: string | null; last_event_at: string | null; pinned_at: string | null;
     archived: number; compaction_json: string | null; bot_control_json?: string | null; thread_resolution_json?: string | null; live_status?: string | null; last_reply_preview?: string | null; pending_ask_user_count?: number | null; open_decision_count?: number | null;
+    usage_limit_retry_json?: string | null;
 };
 const summarySelect = `id, workspace_id, status, type, start_time, end_time, prompt_preview, error,
     parent_process_id, title, custom_title, last_message_preview, last_event_at, pinned_at, archived,
@@ -37,6 +38,7 @@ const summarySelect = `id, workspace_id, status, type, start_time, end_time, pro
     metadata -> '$.botControl' AS bot_control_json,
     json_extract(metadata, '$.threadResolution') AS thread_resolution_json,
     json_extract(metadata, '$.liveStatus.text') AS live_status,
+    json_extract(metadata, '$.usageLimitRetry') AS usage_limit_retry_json,
     (SELECT substr(t.content, 1, 400) FROM conversation_turns t
      WHERE t.process_id = processes.id AND t.role = 'assistant' AND trim(COALESCE(t.content, '')) <> ''
      ORDER BY t.turn_index DESC LIMIT 1) AS last_reply_preview`;
@@ -79,6 +81,12 @@ function originalEntry(row: IndexRow, summary: boolean): ProcessIndexEntry {
     const lastReplyPreview = summary ? computeReplyPreview(row.last_reply_preview) : undefined;
     if (lastReplyPreview) common.lastReplyPreview = lastReplyPreview;
     if (summary && row.live_status?.trim()) common.liveStatus = row.live_status.trim();
+    if (summary && row.usage_limit_retry_json) {
+        const retry = JSON.parse(row.usage_limit_retry_json);
+        if (typeof retry.firesAt === 'string') {
+            common.usageLimitRetry = { firesAt: retry.firesAt, ...(typeof retry.resetsAt === 'string' ? { resetsAt: retry.resetsAt } : {}) };
+        }
+    }
     return common;
 }
 
@@ -167,6 +175,11 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
             .run('{"resolved":true,"at":"2026-03-02T00:00:00.000Z"}', 'three');
         db.prepare(`UPDATE processes SET metadata = json_set(metadata, '$.liveStatus', json(?)) WHERE id = ?`)
             .run('{"text":" Running tests ","at":"2026-03-02T00:00:00.000Z"}', 'two');
+        const retry = { firesAt: '2026-12-21T09:07:00.000Z', resetsAt: '2026-12-21T09:06:00.000Z' };
+        db.prepare(`UPDATE processes SET metadata = json_set(metadata, '$.usageLimitRetry', json(?)) WHERE id = ?`)
+            .run(JSON.stringify({ ...retry, provider: 'codex', wakeupId: 'usage-retry_test' }), 'two');
+        db.prepare(`UPDATE processes SET metadata = json_set(metadata, '$.usageLimitRetry', json(?)) WHERE id = ?`)
+            .run(JSON.stringify({ firesAt: retry.firesAt }), 'three');
         // Status line: the latest assistant reply with text, skipping a later empty one and user turns.
         const turn = (role: 'user' | 'assistant', content: string, turnIndex: number) =>
             store.appendConversationTurn('one', () => ({ role, content, turnIndex, timestamp: new Date('2026-01-02T00:00:00Z') }));
@@ -225,6 +238,9 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
         const all = (await store.getProcessSummaries()).entries;
         expect(all.find(entry => entry.id === 'two')?.liveStatus).toBe('Running tests');
         expect(all.find(entry => entry.id === 'one')?.liveStatus).toBeUndefined();
+        expect(all.find(entry => entry.id === 'two')?.usageLimitRetry).toEqual(retry);
+        expect(all.find(entry => entry.id === 'three')?.usageLimitRetry).toEqual({ firesAt: retry.firesAt });
+        expect(all.find(entry => entry.id === 'one')?.usageLimitRetry).toBeUndefined();
     });
 
     it("shows a finished chat's final answer after its last tool call, not its opening narration", async () => {
@@ -243,8 +259,33 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
         }
         const entries = (await store.getProcessSummaries({ workspaceId: 'ws-f' })).entries;
         expect(entries.find(e => e.id === 'done')?.lastReplyPreview).toBe('Two of five plans are stale. See');
-        // A running chat keeps the start of its latest reply; its row shows the live status line first.
-        expect(entries.find(e => e.id === 'busy')?.lastReplyPreview).toMatch(/^I'll first inventory/);
+        // A running chat shows its newest note, not the start of its reply.
+        expect(entries.find(e => e.id === 'busy')?.lastReplyPreview).toBe('Two of five plans are stale. See');
+    });
+
+    it('reads each finished chat history once across listings of more than 2,000 finished chats', async () => {
+        const store = fixture();
+        const count = 2_100;
+        for (let i = 0; i < count; i++) {
+            await store.addProcess({ id: `f${i}`, status: 'completed', type: 'chat', promptPreview: `chat ${i}`, startTime: new Date('2026-01-01T00:00:00Z'), metadata: { workspaceId: 'ws-many', type: 'chat' } });
+            await store.appendConversationTurn(`f${i}`, () => ({ role: 'assistant', content: `answer ${i}`, turnIndex: 0, timestamp: new Date('2026-01-01T00:01:00Z') }));
+        }
+        const native = (store as unknown as { native: { getProcessHistory: (...args: unknown[]) => unknown; getProcessHistoryAsync: (...args: unknown[]) => Promise<unknown> } }).native;
+        const original = native.getProcessHistoryAsync.bind(native);
+        let reads = 0;
+        let syncReads = 0;
+        native.getProcessHistoryAsync = (...args: unknown[]) => { reads++; return original(...args); };
+        const originalSync = native.getProcessHistory.bind(native);
+        native.getProcessHistory = (...args: unknown[]) => { syncReads++; return originalSync(...args); };
+        const first = await store.getProcessSummaries({ workspaceId: 'ws-many', limit: count });
+        expect(first.entries).toHaveLength(count);
+        expect(first.entries.find(e => e.id === 'f7')?.lastReplyPreview).toBe('answer 7');
+        expect(reads).toBe(count);
+        // Cold previews are read on the native read pool, never on the main thread.
+        expect(syncReads).toBe(0);
+        reads = 0;
+        await store.getProcessSummaries({ workspaceId: 'ws-many', limit: count });
+        expect(reads).toBe(0);
     });
 
     it('rejects unsupported schema versions for both new reads', async () => {

@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useCrons } from '../../src/react/features/chat/hooks/useCrons';
+import { emitServerChange } from '../helpers/server-changes';
 
 const { mockCronsClient } = vi.hoisted(() => ({
     mockCronsClient: {
@@ -76,9 +77,7 @@ describe('useCrons WebSocket listener', () => {
         mockCronsClient.list.mockResolvedValueOnce([
             { id: 'l1', processId: 'process-1', status: 'paused' },
         ]);
-        window.dispatchEvent(new CustomEvent('coc-ws-message', {
-            detail: { type: 'cron-paused', processId: 'process-1', cronId: 'l1', status: 'paused' },
-        }));
+        emitServerChange('crons', [], ['process-1']);
         await waitFor(() => expect(result.current.hasActiveCrons).toBe(false));
         expect(mockCronsClient.list).toHaveBeenCalledTimes(2);
     });
@@ -90,9 +89,7 @@ describe('useCrons WebSocket listener', () => {
         const { result } = renderHook(() => useCrons('workspace-1', 'process-1'));
         await waitFor(() => expect(result.current.crons).toHaveLength(1));
 
-        window.dispatchEvent(new CustomEvent('coc-ws-message', {
-            detail: { type: 'cron-paused', processId: 'process-other', cronId: 'l9', status: 'paused' },
-        }));
+        emitServerChange('crons', [], ['process-other']);
         // give microtasks a chance
         await new Promise(r => setTimeout(r, 10));
         expect(mockCronsClient.list).toHaveBeenCalledTimes(1);
@@ -106,9 +103,7 @@ describe('useCrons WebSocket listener', () => {
         await waitFor(() => expect(result.current.crons).toHaveLength(1));
         const callsBefore = mockCronsClient.list.mock.calls.length;
         unmount();
-        window.dispatchEvent(new CustomEvent('coc-ws-message', {
-            detail: { type: 'cron-paused', processId: 'process-1', cronId: 'l1', status: 'paused' },
-        }));
+        emitServerChange('crons', [], ['process-1']);
         await new Promise(r => setTimeout(r, 10));
         expect(mockCronsClient.list.mock.calls.length).toBe(callsBefore);
     });

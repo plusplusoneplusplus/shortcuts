@@ -79,6 +79,13 @@ describe('AdoPullRequestsAdapter review writes', () => {
         expect(svc.setReviewerVote).not.toHaveBeenCalled();
     });
 
+    it('request-changes without a body only casts the wait-for-author vote', async () => {
+        const svc = makeService();
+        await adapter(svc).submitReview('repo', 42, { event: 'request-changes', body: '' });
+        expect(svc.setReviewerVote).toHaveBeenCalledWith('repo', 42, 'me', -5, 'proj');
+        expect(svc.createThread).not.toHaveBeenCalled();
+    });
+
     it('submitReview fails before posting when the voter is unknown', async () => {
         const svc = makeService();
         await expect(adapter(svc, async () => undefined).submitReview('repo', 42, { event: 'approve', comments: [{ filePath: 'a', endLine: 1, body: 'x' }] }))
@@ -108,6 +115,34 @@ describe('AdoPullRequestsAdapter review writes', () => {
         expect(svc.updateThread).toHaveBeenLastCalledWith('repo', 42, 7, { status: 2 }, 'proj');
         await adapter(svc).setThreadResolved('repo', 42, '7', false);
         expect(svc.updateThread).toHaveBeenLastCalledWith('repo', 42, 7, { status: 1 }, 'proj');
+    });
+
+    it('setThreadStatus sends every ADO thread state, and getThreads reads them back', async () => {
+        const svc = makeService();
+        const states = ['active', 'resolved', 'wont-fix', 'closed', 'by-design', 'pending'] as const;
+        for (const s of states) {await adapter(svc).setThreadStatus('repo', 42, '7', s);}
+        expect(svc.updateThread.mock.calls.map(c => (c[3] as { status: number }).status)).toEqual([1, 2, 3, 4, 5, 6]);
+        const read = { ...makeService(), getThreads: vi.fn().mockResolvedValue([1, 2, 3, 4, 5, 6].map(status => ({ id: status, status, comments: [] }))) };
+        expect((await adapter(read as unknown as Svc).getThreads('repo', 42)).map(t => t.status)).toEqual([...states]);
+    });
+
+    it('casts the extra ADO votes', async () => {
+        const svc = makeService();
+        for (const event of ['approve-with-suggestions', 'reject', 'reset-vote'] as const) {
+            await adapter(svc).submitReview('repo', 42, { event });
+        }
+        expect(svc.setReviewerVote.mock.calls.map(c => c[3])).toEqual([5, -10, 0]);
+    });
+
+    it('setReviewerRequired keeps the reviewer vote and flips isRequired', async () => {
+        const svc = { ...makeService(),
+            getReviewers: vi.fn().mockResolvedValue([{ id: 'u1', displayName: 'Ann', vote: 5, isRequired: false }]),
+            setReviewerRequired: vi.fn().mockResolvedValue({ id: 'u1', displayName: 'Ann', vote: 5, isRequired: true }),
+        };
+        const reviewer = await adapter(svc as unknown as Svc).setReviewerRequired('repo', 42, 'u1', true);
+        expect(svc.setReviewerRequired).toHaveBeenCalledWith('repo', 42, 'u1', true, 5, 'proj');
+        expect([reviewer.identity.displayName, reviewer.isRequired]).toEqual(['Ann', true]);
+        await expect(adapter(svc as unknown as Svc).setReviewerRequired('repo', 42, 'nobody', true)).rejects.toMatchObject({ status: 404 });
     });
 });
 

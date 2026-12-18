@@ -153,6 +153,15 @@ describe('preload bridge', () => {
         expect(invoke).toHaveBeenLastCalledWith(EXECUTABLE_PATHS_SET_CHANNEL, null);
     });
 
+    it('reads the running app version from main, not a bundled server manifest', async () => {
+        invoke.mockResolvedValueOnce('8.7.6-beta.2');
+        expect(await exposedApi().getAppVersion()).toBe('8.7.6-beta.2');
+        expect(invoke).toHaveBeenLastCalledWith('coc-desktop:app-version');
+        const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+        expect(main).toMatch(/ipcMain\.handle\('coc-desktop:app-version', event => \{\s+if \(!trustedSender\(event\)\)/);
+        expect(main).toContain('return app.isPackaged ? app.getVersion() : `${app.getVersion()}-dev`;');
+    });
+
     it('exposes the owner-scoped native address editing menu without clipboard access', async () => {
         invoke.mockResolvedValueOnce({ ok: true });
         expect(await exposedApi().browser.showAddressMenu(true)).toEqual({ ok: true });

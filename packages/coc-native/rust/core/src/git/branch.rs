@@ -207,7 +207,7 @@ pub fn repository_status(repo_root: &Path) -> Result<RepositoryStatus, GitError>
         .to_vec();
     let options =
         GitCommandOptions { timeout_ms: super::status::STATUS_TIMEOUT_MS, ..Default::default() };
-    Ok(parse_porcelain_v2_branch_status(&run_git(repo_root, &args, &options)?))
+    Ok(parse_porcelain_v2_branch_status(&run_git(repo_root, &args, &super::read_only(&options))?))
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -4,6 +4,8 @@
  * Every task type, chat or not, goes through the one ChatDetailPane.
  */
 
+import { useServerChanges } from '../../hooks/useServerChanges';
+import { changeConcerns } from '../../api/serverChanges';
 import { isRestoredRoute } from '../../layout/restoredRoute';
 import { latestConversationRun } from './latestConversationRun';
 import { useState, useEffect, useMemo, useCallback, useRef, useContext, cloneElement, type ReactNode } from 'react';
@@ -51,6 +53,7 @@ import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
 import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
 import { chatReads } from '../../api/chatReads';
+import { afterOpenChat } from '../../api/backgroundReads';
 import { readQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { listRepoChatHistory } from './repoChatRows';
@@ -435,19 +438,15 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
     const fetchQueue = fetchQueueAndHistory;
 
-    useEffect(() => {
-        if (unresolvedRemote) return;
-        const baseUrl = cloneClient.options?.baseUrl || undefined;
-        const eventName = baseUrl ? 'coc-remote-ws-connect' : 'coc-local-ws-connect';
-        const onConnect = (event: Event) => {
-            if ((event as CustomEvent).detail?.baseUrl !== baseUrl) return;
-            // A new socket has no replay. Force a fresh read even if an earlier
-            // request is still pending; the shared reader supersedes that result.
-            void fetchQueue(true);
-        };
-        window.addEventListener(eventName, onConnect);
-        return () => window.removeEventListener(eventName, onConnect);
-    }, [cloneClient, unresolvedRemote, fetchQueue]);
+    // A Ralph session completed or paused for input: its queue and the asking
+    // chat's ralph.phase (the attention marker) changed. After a reconnect
+    // nothing was replayed, so force a fresh queue read even if an earlier
+    // request is still pending; the shared reader supersedes that result.
+    useServerChanges(unresolvedRemote ? null : cloneClient, 'ralph', workspaceIds => {
+        if (!changeConcerns(workspaceIds, workspaceId)) return;
+        fetchQueue();
+        fetchHistory();
+    }, () => { void fetchQueue(true); });
 
     const handleLoadMore = useCallback(async () => {
         setLoadingMore(true);
@@ -477,34 +476,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [workspaceId, fetchQueue]);
 
-    // Refresh queue when a Ralph session completes (fired by App.tsx WS handler)
-    useEffect(() => {
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent).detail;
-            if (!detail?.repoId || detail.repoId === workspaceId) {
-                fetchQueue();
-                // A stopped awaiting-input session resets its asking process's
-                // ralph.phase; refetch so the attention marker clears.
-                fetchHistory();
-            }
-        };
-        window.addEventListener('ralph-session-complete', handler);
-        return () => window.removeEventListener('ralph-session-complete', handler);
-    }, [workspaceId, fetchQueue, fetchHistory]);
-
-    // A Ralph session paused on RALPH_NEEDS_INPUT: the server marked the asking
-    // process `ralph.phase = 'awaiting-input'`, so refetch history to show the
-    // attention marker on the session row.
-    useEffect(() => {
-        const handler = (e: Event) => {
-            const detail = (e as CustomEvent).detail;
-            if (!detail?.repoId || detail.repoId === workspaceId) {
-                fetchHistory();
-            }
-        };
-        window.addEventListener('ralph-session-awaiting-input', handler);
-        return () => window.removeEventListener('ralph-session-awaiting-input', handler);
-    }, [workspaceId, fetchHistory]);
 
     // Track active (running + queued) process IDs to detect departures and arrivals
     const prevActiveIdsRef = useRef<string[]>([]);
@@ -598,29 +569,39 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         }
     }, [queueDispatch, routeId]);
 
+    const probedChatRef = useRef('');
+    useEffect(() => () => { probedChatRef.current = ''; }, [selectedTaskId, routeId]);
     // Clear selection if the selected task is no longer reachable.
     // Tasks from deep-links may not appear in the paginated history list,
     // so we verify via the API before clearing.
     useEffect(() => {
         if (!selectedTaskId || loading || unresolvedRemote) return;
         const allTasks = [...running, ...queued, ...history];
-        if (findBySelectedId(allTasks, selectedTaskId)) return;
+        if (findBySelectedId(allTasks, selectedTaskId)) {
+            probedChatRef.current = '';
+            return;
+        }
 
-        let cancelled = false;
+        // One probe per chat: the lists change many times while they load, and each
+        // change used to start another GetChat for the chat that is already open.
+        const probeKey = `${routeId}|${selectedTaskId}`;
+        if (probedChatRef.current === probeKey) return;
+        probedChatRef.current = probeKey;
+        const cancelled = () => probedChatRef.current !== probeKey;
         // selectedTaskId is always a processId; probe /processes/ first, fall back to /queue/
-        const probeProcess = chatReads(cloneClient).get(selectedTaskId, { exclude: 'conversation' })
+        const probeProcess = afterOpenChat(() => chatReads(cloneClient).get(selectedTaskId, { exclude: 'conversation' }))
             .then((data: any) => {
-                if (cancelled) return;
+                if (cancelled()) return;
                 if (data?.process) return; // found
                 // Not found as process — try queue with derived bare taskId
                 const bareId = isQueueProcessId(selectedTaskId) ? toTaskId(selectedTaskId) : selectedTaskId;
                 return readQueueTask(cloneClient, bareId).then((qData: any) => {
-                    if (cancelled) return;
+                    if (cancelled()) return;
                     if (!qData?.task) throw new Error('not found');
                 });
             })
             .catch(() => {
-                if (cancelled) return;
+                if (cancelled()) return;
                 // An explicit URL is the requested identity even if the owner
                 // cannot find it. Keep ChatDetail mounted to show its read error.
                 // A route restored from memory is not a request: the chat may
@@ -631,7 +612,6 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 leaveMissingChat();
             });
         void probeProcess;
-        return () => { cancelled = true; };
     }, [selectedTaskId, running, queued, history, loading, unresolvedRemote, leaveMissingChat, routeId, cloneClient]);
 
     // The list probe above cannot see every stale chat: a remembered route can

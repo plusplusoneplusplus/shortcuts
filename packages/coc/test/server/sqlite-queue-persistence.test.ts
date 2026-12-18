@@ -110,6 +110,28 @@ afterEach(() => {
 // ============================================================================
 
 describe('SqliteQueuePersistence', () => {
+    it('persists a rebound sandbox root without losing its queue, pending work or pause state', () => {
+        persistence = new SqliteQueuePersistence(bridge, db);
+        const workspaceId = 'sandbox-stable';
+        const previous = path.resolve('previous', 'stable');
+        const next = path.resolve('restored', 'stable');
+        bridge.registerRepoId(workspaceId, previous);
+        const ownerBridge = bridge.getOrCreateBridge(previous);
+        const queue = registry.getQueueForRepo(previous);
+        queue.pause();
+        const taskId = queue.enqueue({ type: 'chat', priority: 'normal',
+            payload: { kind: 'chat', workspaceId, workingDirectory: previous, prompt: 'Pending' }, config: {}, repoId: workspaceId });
+        bridge.registerRepoId(workspaceId, next);
+        expect(bridge.getBridgeByRepoId(workspaceId)).toBe(ownerBridge);
+        expect(registry.getQueueForRepo(next)).toBe(queue);
+        expect(queue.getTask(taskId)?.status).toBe('queued');
+        expect(queue.isPaused()).toBe(true);
+        queue.resume();
+        expect(db.prepare('SELECT root_path FROM queue_repo_paths WHERE repo_id = ?').get(workspaceId)).toEqual({ root_path: next });
+        expect(store.getQueueTasks(workspaceId).map(task => task.id)).toContain(taskId);
+        expect(registry.getAllQueues().size).toBe(1);
+    });
+
     describe('constructor', () => {
         it('creates the queue_repo_paths table', () => {
             persistence = new SqliteQueuePersistence(bridge, db);

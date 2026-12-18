@@ -131,3 +131,22 @@ describe('buildLogExcerptBlock (AC-02)', () => {
         expect(block).toContain('```\ncode');
     });
 });
+
+describe('repair turns end after the push', () => {
+    const ciPrompt = buildCiFailurePrompt(7, [{ name: 'build' }]);
+    const conflictPrompt = buildConflictRepairPrompt({ prNumber: 7, prKey: 'k', headRef: 'f', headSha: 'h', baseRef: 'main', baseSha: 'b' });
+
+    it.each([['CI', ciPrompt], ['conflict', conflictPrompt]])('%s prompt: check the push once, then end without waiting for CI', (_name, prompt) => {
+        expect(prompt).toContain('check once that the push arrived');
+        expect(prompt).toContain('end the turn');
+        expect(prompt).toMatch(/Do NOT sleep, poll or wait for CI/);
+        expect(prompt).toContain('CoC wakes this thread again if a check fails');
+    });
+
+    it('CI prompt: only the newest commit\'s run is acted on, and only this PR\'s failures', () => {
+        expect(ciPrompt).toContain('failing run is for the PR\'s newest commit');
+        expect(ciPrompt).toMatch(/older commit, say so and end the turn/);
+        expect(ciPrompt).toMatch(/Never run `gh run rerun` on a run that is not for the PR's newest commit/);
+        expect(ciPrompt).toMatch(/also fails on `main`, or a package server is broken\), say so and end the turn/);
+    });
+});

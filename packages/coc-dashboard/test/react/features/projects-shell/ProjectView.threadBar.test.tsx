@@ -1,7 +1,7 @@
 /**
  * A thread opened in a project's center column (where the project chat
  * normally is) gets a "← Project › thread title" bar; the arrow, the project
- * name and Esc go back to the project chat, keeping the panel's open thread.
+ * name and Esc go back to the project chat and open that thread in the side panel.
  *
  * @vitest-environment jsdom
  */
@@ -27,7 +27,7 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
 }));
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
-    getRepoGroup: vi.fn().mockResolvedValue({ id: 'group-p', name: 'Platform', members: [], orchestratorProcessId: 'queue_o1', adoptedAt: '2026-12-01T00:00:00Z' }),
+    getRepoGroup: vi.fn().mockResolvedValue((await import('../../../helpers/project-rpc')).groupProject({ id: 'group-p', name: 'Platform', members: [], orchestratorProcessId: 'queue_o1', adoptedAt: '2026-12-01T00:00:00Z' })),
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
 vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', async importOriginal => {
@@ -57,7 +57,7 @@ vi.mock('../../../../src/react/features/projects-shell/useSeenMap', () => ({ use
 vi.mock('../../../../src/react/features/projects-shell/useThreadPrBindings', () => ({ useThreadPrBindings: () => new Map() }));
 
 import { AppProvider } from '../../../../src/react/contexts/AppContext';
-import { ProjectView } from '../../../../src/react/features/projects-shell/ProjectView';
+import { ProjectView, centerSandboxPanelChat } from '../../../../src/react/features/projects-shell/ProjectView';
 
 const project: ShellProject = { selectionId: 'group-p', workspaceId: 'group-p', name: 'Platform', kind: 'group', icon: 'code', color: 'blue' };
 
@@ -90,13 +90,28 @@ describe('Projects look — thread in the center column', () => {
         expect(screen.queryByTestId('projects-thread-bar')).toBeNull();
     });
 
-    it('names the project and the open chat, and the arrow goes back keeping the panel thread', async () => {
+    it('names the project and the open chat, and the arrow moves the thread to the side panel', async () => {
         window.location.hash = '#repos/group-p/chats/queue_c2?thread=sandbox%3Alink1';
         renderView({ taskId: 'queue_c2' });
         expect(screen.getByTestId('projects-thread-bar-title').textContent).toBe('Polish the header');
         expect(screen.getByTestId('projects-thread-bar-project').textContent).toContain('Platform');
         fireEvent.click(screen.getByTestId('projects-thread-bar-back'));
+        expect(window.location.hash).toBe('#repos/group-p/project?thread=queue_c2');
+    });
+
+    it('on a narrow screen (no side panel) going back keeps the panel thread', async () => {
+        setWide(false);
+        window.location.hash = '#repos/group-p/chats/queue_c2?thread=sandbox%3Alink1';
+        renderView({ taskId: 'queue_c2' });
+        fireEvent.click(screen.getByTestId('projects-thread-bar-back'));
         expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1');
+    });
+
+    it('moves another chat of a sandbox to the side panel by its link and process', async () => {
+        window.location.hash = '#repos/group-p/remote-chats/link1/queue_child';
+        renderView({ remoteChatId: 'link1', remoteChatProcessId: 'queue_child' });
+        fireEvent.click(screen.getByTestId('projects-thread-bar-back'));
+        expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1%3Aqueue_child');
     });
 
     it('titles a sandbox thread by its link, and the project name goes back too', async () => {
@@ -104,7 +119,7 @@ describe('Projects look — thread in the center column', () => {
         renderView({ remoteChatId: 'link1' });
         expect(screen.getByTestId('projects-thread-bar-title').textContent).toBe('Fix the export button');
         fireEvent.click(screen.getByTestId('projects-thread-bar-project'));
-        expect(window.location.hash).toBe('#repos/group-p/project');
+        expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1');
     });
 
     it('Esc goes back, but not while typing', async () => {
@@ -116,7 +131,7 @@ describe('Projects look — thread in the center column', () => {
         fireEvent.keyDown(input, { key: 'Escape' });
         expect(window.location.hash).toBe('#repos/group-p/chats/queue_c2');
         fireEvent.keyDown(pane, { key: 'Escape' });
-        expect(window.location.hash).toBe('#repos/group-p/project');
+        expect(window.location.hash).toBe('#repos/group-p/project?thread=queue_c2');
     });
 
     it('shows no bar when the open chat is the orchestrator', async () => {
@@ -124,5 +139,18 @@ describe('Projects look — thread in the center column', () => {
         await waitFor(() => expect(screen.getAllByTestId('mock-chat-detail-queue_o1').length).toBeGreaterThan(0));
         await new Promise(r => setTimeout(r, 0));
         expect(screen.queryByTestId('projects-thread-bar')).toBeNull();
+    });
+});
+
+describe('centerSandboxPanelChat', () => {
+    const link = { serverId: 'local', chatId: 'queue_linked', state: 2 } as Parameters<typeof centerSandboxPanelChat>[0];
+    it('follows the shown chat of a started sandbox on the project server', async () => {
+        const { SandboxThreadState } = await import('@plusplusoneplusplus/coc-api');
+        const started = { ...link!, state: SandboxThreadState.STARTED };
+        expect(centerSandboxPanelChat(started, null)).toBe('queue_linked');
+        expect(centerSandboxPanelChat(started, 'queue_child')).toBe('queue_child');
+        expect(centerSandboxPanelChat({ ...started, serverId: 'srv-2' }, null)).toBeNull();
+        expect(centerSandboxPanelChat({ ...started, state: SandboxThreadState.FAILED }, null)).toBeNull();
+        expect(centerSandboxPanelChat(null, 'queue_child')).toBeNull();
     });
 });
