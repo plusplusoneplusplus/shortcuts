@@ -322,6 +322,8 @@ describe('statusLine', () => {
         expect(statusLine('## Summary **PR 12** opened - CI green')).toBe('Summary PR 12 opened - CI green');
         expect(statusLine('- first item > quoted 1. step')).toBe('first item > quoted 1. step');
         expect(statusLine(undefined)).toBe('');
+        expect(statusLine('Error: Copilot SDK error: Working directory /Users/me/.coc/sandboxes/sb2e6889b7f881 does not exist or is not a directory.'))
+            .toBe("This thread's sandbox was closed. Start a new thread to continue.");
         expect(statusLine('Plain text stays')).toBe('Plain text stays');
     });
 });

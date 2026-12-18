@@ -49,7 +49,7 @@ import { EMPTY_EXECUTOR_RUNTIME } from '../executors/executor-runtime-contracts'
 import type { ExecutorRuntimeCapabilities, InFlightTurn } from '../executors/executor-runtime-contracts';
 import { readActiveProviderSession, resolveRecordedProvider, turnProviderAttribution } from '../processes/active-provider-session';
 import { executeImplementPlanWithPrGate } from './implement-plan-pr-gate';
-import { sandboxExecutionPaths } from '../sandboxes/sandbox-execution-path';
+import { assertSandboxFolderExists, sandboxExecutionPaths, sandboxPrepareFailure } from '../sandboxes/sandbox-execution-path';
 
 /**
  * Clone a final-check payload into a repair follow-up: same processId (so the
@@ -675,11 +675,16 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                         }));
                         this.queueManager?.updateTask(task.id, { payload: task.payload });
                         preparedSandbox = sandbox;
+                    } else {
+                        assertSandboxFolderExists(
+                            (owner?.metadata?.workspaceId as string | undefined) ?? task.payload.workspaceId ?? task.repoId,
+                            owner?.workingDirectory ?? task.payload.workingDirectory,
+                        );
                     }
                 } catch (error) {
                     if (owner && !this.cancelledTasks.has(task.id)) {
                         await this.store.updateProcess(owner.id, { status: 'failed', endTime: new Date(),
-                            error: `Could not prepare this chat's sandbox: ${error instanceof Error ? error.message : String(error)}` });
+                            error: sandboxPrepareFailure("Could not prepare this chat's sandbox: ", error) });
                     }
                     throw error;
                 }

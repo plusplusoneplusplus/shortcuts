@@ -360,7 +360,7 @@ describe('registerAllRoutes', () => {
             expect(opts.bridge.setChatWorkspacePreparer).toHaveBeenCalledOnce();
             const prepare = vi.mocked(opts.bridge.setChatWorkspacePreparer).mock.calls[0][0];
             await expect(prepare('ordinary-workspace')).resolves.toBeUndefined();
-            await expect(prepare('sandbox-missing')).rejects.toMatchObject({ status: 404 });
+            await expect(prepare('sandbox-missing')).rejects.toMatchObject({ status: 410 });
         });
 
         it('shares the server decision service across both native runtimes regardless of the system_one flag', () => {

@@ -11,7 +11,7 @@
  */
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import { formatUsageLimitRetryTime, isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
+import { formatUsageLimitRetryTime, plainChatFailure, isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
@@ -839,7 +839,7 @@ export function isUnread(summary: Pick<ProcessSummaryLike, 'id' | 'status' | 'en
  * markdown markers a preview keeps (headings, bold, a leading bullet or quote).
  */
 export function statusLine(preview: string | undefined): string {
-    return (preview ?? '')
+    return plainChatFailure(preview ?? '')
         .replace(/(\*\*|__)/g, '')
         .replace(/(^|\s)#{1,6}\s+/g, '$1')
         .replace(/^\s*(?:[-*>]|\d+\.)\s+/, '')

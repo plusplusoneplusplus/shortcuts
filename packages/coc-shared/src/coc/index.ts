@@ -2,6 +2,7 @@
 export * from './contracts';
 export * from './quota';
 export * from './usage-limit';
+export * from './sandbox-closed';
 export * from './restart-resume';
 export * from './agent-checklist';
 export * from './residual-tasks';

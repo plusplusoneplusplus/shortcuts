@@ -21,7 +21,7 @@ import type { Route } from '../../../src/server/types';
 import { EnvironmentStore } from '../../../src/server/environments/environment-store';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 import { DocumentCollection } from '../../../src/server/storage/document-collection';
-import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import { SANDBOX_CLOSED_MESSAGE, type SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
@@ -449,7 +449,28 @@ describe('repo sandbox host', () => {
         await store.addProcess({ id: 'chat2', status: 'completed', startTime: new Date('2026-12-01'), metadata: { workspaceId: sandbox.workspaceId } } as never);
         expect((await request(baseUrl, `/api/sandboxes/${sandbox.id}?force=true`, 'DELETE')).status).toBe(200);
         expect((await store.getProcess('chat2'))?.metadata).toMatchObject({ threadResolution: { resolved: true } });
-        await expect(service.ensureReadyForWorkspace(sandbox.workspaceId)).rejects.toMatchObject({ status: 410 });
+        await expect(service.ensureReadyForWorkspace(sandbox.workspaceId)).rejects.toMatchObject({ status: 410, message: SANDBOX_CLOSED_MESSAGE });
+    });
+
+    it('refuses a send to a chat whose sandbox record and folder are gone, and queues nothing', async () => {
+        const workspaceId = 'sandbox-sbgone000000001';
+        await store.addProcess({ id: 'gone-chat', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: '',
+            workingDirectory: path.join(tmp, 'sandboxes', 'sbgone000000001', 'app'), sdkSessionId: 'old-session',
+            metadata: { type: 'chat', workspaceId, mode: 'autopilot' } });
+        const registry = new RepoQueueRegistry();
+        const router = new MultiRepoQueueRouter(registry, store, { autoStart: false, aiService: createMockSDKService().service });
+        try {
+            router.setChatWorkspacePreparer(id => service.ensureReadyForWorkspace(id));
+            const post = createSendMessageCapability(store, router, id => service.ensureReadyForWorkspace(id));
+            for (const deliveryMode of ['enqueue', 'steer'] as const) {
+                await expect(post({ processId: 'gone-chat', content: 'Collect the evidence', deliveryMode }))
+                    .rejects.toMatchObject({ statusCode: 410, code: 'SANDBOX_CLOSED', message: SANDBOX_CLOSED_MESSAGE });
+            }
+            expect([...registry.getAllQueues().values()].flatMap(queue => queue.getQueued())).toHaveLength(0);
+            expect((await store.getProcess('gone-chat'))?.pendingMessages ?? []).toHaveLength(0);
+        } finally {
+            router.dispose();
+        }
     });
 
     it('coalesces concurrent restoration and preserves an existing ready checkout', async () => {
@@ -643,8 +664,26 @@ describe('repo sandbox host', () => {
         expect(records.get('_server', sandbox.id)?.repos[0].path).toBe(sandbox.repos[0].path);
     });
 
+    it.each(['direct', 'queued'])('never hands a provider the missing folder of a closed sandbox (%s)', async execution => {
+        const workspaceId = 'sandbox-sbgone000000002';
+        const gone = path.join(tmp, 'sandboxes', 'sbgone000000002', 'app');
+        await store.addProcess({ id: 'closed-chat', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: '',
+            workingDirectory: gone, sdkSessionId: 'old', metadata: { type: 'chat', workspaceId, mode: 'autopilot' } });
+        const sdk = createMockSDKService();
+        const executor = new FollowUpExecutor(store, { aiService: sdk.service, resolveSkillConfig: async () => ({}), resolveWorkspaceIdForPath: async () => workspaceId });
+        const run = execution === 'direct'
+            ? executor.executeFollowUp('closed-chat', 'Continue', undefined, 'autopilot')
+            : new CLITaskExecutor(store, { aiService: sdk.service }).execute({
+                id: 'closed-turn', type: 'chat', status: 'running', priority: 'normal', createdAt: Date.now(), config: {},
+                payload: { kind: 'chat', mode: 'autopilot', processId: 'closed-chat', prompt: 'Continue', workspaceId, workingDirectory: gone },
+            });
+        await expect(run).rejects.toThrow(SANDBOX_CLOSED_MESSAGE);
+        expect(sdk.mockSendMessage).not.toHaveBeenCalled();
+        expect(await store.getProcess('closed-chat')).toMatchObject({ status: 'failed', error: SANDBOX_CLOSED_MESSAGE });
+    });
+
     it.each(['direct', 'queued'])('rejects %s execution with missing checkouts or foreign saved paths without an empty-folder fallback', async execution => {
-        await expect(service.ensureReadyForWorkspace('sandbox-missing')).rejects.toMatchObject({ status: 404 });
+        await expect(service.ensureReadyForWorkspace('sandbox-missing')).rejects.toMatchObject({ status: 410, message: SANDBOX_CLOSED_MESSAGE });
         const sandbox = await createReady({ repos: [{ url: URL_APP }] });
         await store.addProcess({ id: 'foreign-path', type: 'chat', status: 'completed', startTime: new Date(),
             promptPreview: '', workingDirectory: tmp, metadata: { type: 'chat', workspaceId: sandbox.workspaceId } });
