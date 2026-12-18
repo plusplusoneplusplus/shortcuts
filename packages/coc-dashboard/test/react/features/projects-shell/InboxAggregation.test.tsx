@@ -115,6 +115,23 @@ describe('buildInbox with project sandbox threads', () => {
         expect(items.map(i => [i.sandbox?.linkId, i.state])).toEqual([['ask', 'needs-you'], ['failed', 'failed']]);
     });
 
+    it('leaves out threads whose latest run failed only because the sandbox was closed', () => {
+        const raw = 'Error: Copilot SDK error: Working directory /home/u/.coc/sandboxes/sb4d2b5a66d261 does not exist or is not a directory.';
+        const merged = [{ repo: 'app', url: 'https://x/pr/1', state: SandboxPullRequestState.MERGED }];
+        const items = buildInbox([
+            { id: 'closed-chat', workspaceId: 'group-coc', status: 'failed', lastReplyPreview: raw, activityAt: '2026-12-14T03:00:00Z' },
+            { id: 'real-chat', workspaceId: 'group-coc', status: 'failed', lastReplyPreview: 'Error: boom', activityAt: '2026-12-14T03:00:00Z' },
+        ], NOW, [{
+            project: coc,
+            links: [
+                link('closed-merged', { chatStatus: 'failed', lastReplyPreview: "This thread's sandbox was closed. Start a new thread to continue.", pullRequests: merged }),
+                link('closed-raw', { chatStatus: 'failed', lastReplyPreview: raw }),
+                link('real', { chatStatus: 'failed', lastReplyPreview: 'Error: boom' }),
+            ],
+        }]);
+        expect(items.map(i => [i.sandbox?.linkId ?? i.key, i.state])).toEqual([['real', 'failed'], ['real-chat', 'failed']]);
+    });
+
     it('says when the server a thread runs on is offline', () => {
         const items = buildInbox([], NOW, [{ project: coc, links: [remoteLink('off', { online: false, chatStatus: '' })] }]);
         expect(items[0].sandbox?.where).toBe('devbox is offline.');

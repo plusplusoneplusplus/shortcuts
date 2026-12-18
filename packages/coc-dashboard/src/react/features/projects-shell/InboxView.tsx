@@ -324,7 +324,7 @@ export function InboxView({ items, projects, read, unreachable = [] }: {
             <div className="mx-auto flex max-w-[860px] flex-col gap-3 px-4 py-4 md:px-7 md:py-6">
                 <div>
                     <h1 className="m-0 max-md:sr-only text-[22px] font-bold">Inbox</h1>
-                    <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed today, are working now, or finished with commits not pushed, across every project on this computer, wherever its sandboxes run.</p>
+                    <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed in the last day, are working now, or finished with commits not pushed, across every project on this computer, wherever its sandboxes run.</p>
                 </div>
                 {unreachable.map(label => (
                     <div key={label} role="status" data-testid="projects-inbox-unreachable" className="text-[12px] text-[#8a8a8a]">

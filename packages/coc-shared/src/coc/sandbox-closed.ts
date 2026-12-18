@@ -11,3 +11,8 @@ export function plainChatFailure<T extends string | undefined | null>(text: T): 
     const match = MISSING_SANDBOX_DIRECTORY.exec(text);
     return match && SANDBOX_FOLDER.test(match[1]) ? SANDBOX_CLOSED_MESSAGE : text;
 }
+
+/** True when a failed run's text says only that its sandbox was closed (the plain sentence or the old raw error). */
+export function isSandboxClosedFailure(text: string | undefined | null): boolean {
+    return !!text && plainChatFailure(text) === SANDBOX_CLOSED_MESSAGE;
+}

@@ -11,7 +11,7 @@
  */
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import { formatUsageLimitRetryTime, plainChatFailure, isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
+import { formatUsageLimitRetryTime, isSandboxClosedFailure, plainChatFailure, isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
@@ -330,7 +330,10 @@ export function threadState(summary: ProcessSummaryLike): ThreadState {
     switch (summary.status) {
         case 'running': case 'cancelling': return 'working';
         case 'queued': return 'queued';
-        case 'failed': return usageLimitWaiting(summary.usageLimitRetryAt) ? 'limited' : 'failed';
+        case 'failed':
+            if (usageLimitWaiting(summary.usageLimitRetryAt)) {return 'limited';}
+            // A closed sandbox ended the run, not a fault in the work.
+            return isSandboxClosedFailure(summary.lastReplyPreview) ? 'done' : 'failed';
         case 'cancelled': return 'cancelled';
         default: return 'done';
     }

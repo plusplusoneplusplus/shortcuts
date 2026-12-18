@@ -28,7 +28,7 @@ import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { moveChat, setChatArchived, setChatResolved } from '../../api/chatUpdates';
-import { isResidualTasksStatus, LOCAL_SANDBOX_SERVER_ID, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
+import { isResidualTasksStatus, isSandboxClosedFailure, LOCAL_SANDBOX_SERVER_ID, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxPullRequestState, SandboxState, SandboxThreadState, type Project, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { isoTime } from '../../utils/protoTime';
 import { getRepoGroup, projectThreadMark, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
@@ -351,8 +351,8 @@ export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scop
 
 
 /** A sandbox link's state as a thread state. */
-export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState' | 'liveStatus'> & { usageLimitRetryAt?: SandboxThread['usageLimitRetryAt'] }): ShellChat['state'] {
-    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingQuestions, chat.openDecisions, chat.liveStatus, isoTime(chat.usageLimitRetryAt));
+export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState' | 'liveStatus' | 'lastReplyPreview'> & { usageLimitRetryAt?: SandboxThread['usageLimitRetryAt'] }): ShellChat['state'] {
+    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingQuestions, chat.openDecisions, chat.liveStatus, isoTime(chat.usageLimitRetryAt), chat.lastReplyPreview);
     if (chat.state === SandboxThreadState.PREPARING) return 'queued';
     if (chat.state === SandboxThreadState.FAILED || chat.state === SandboxThreadState.UNCERTAIN) return 'failed';
     // Nothing runs in a closed or deleted sandbox.
@@ -384,13 +384,16 @@ function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
  * on a question or decision, or Still running when its reply is done but
  * background work it started still runs.
  */
-export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string, usageLimitRetryAt?: string): ShellChat['state'] {
+export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string, usageLimitRetryAt?: string, lastReply?: string): ShellChat['state'] {
     if ((openDecisionCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
     if ((status === 'running' || status === 'cancelling') && (pendingAskUserCount ?? 0) > 0) return 'needs-you';
     if (status === 'running' && isResidualTasksStatus(liveStatus)) return 'residual';
     switch (status) {
         case 'queued': return 'queued';
-        case 'failed': return usageLimitWaiting(usageLimitRetryAt) ? 'limited' : 'failed';
+        case 'failed':
+            if (usageLimitWaiting(usageLimitRetryAt)) return 'limited';
+            // A closed sandbox ended the run, not a fault in the work.
+            return isSandboxClosedFailure(lastReply) ? 'done' : 'failed';
         case 'cancelled': return 'cancelled';
         case 'completed': return 'done';
         default: return 'working';
@@ -430,7 +433,7 @@ export function sandboxChildThreads(link: SandboxThread, project?: ShellProject 
             title,
             subtitle: threadStatusLine({ ...c, usageLimitRetryAt: isoTime(c.usageLimitRetryAt) }),
             ...accountsFixLink(host, c.needsYouNote),
-            state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus, isoTime(c.usageLimitRetryAt)),
+            state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus, isoTime(c.usageLimitRetryAt), c.lastReplyPreview),
             lastOutputAt: c.lastOutputAt,
             activityAt: isoTime(c.activityAt) ?? isoTime(link.updatedAt),
             ...(resolvedAt ? { resolution: { resolved: true, at: resolvedAt } } : {}),
@@ -545,10 +548,16 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
         const resolution = options.resolutions?.[item.id] ?? latestResolution(item.resolution, marks[item.id]);
         const next = resolution ? { ...item, resolution } : item;
         if (!resolution) delete next.resolution;
-        if (isThreadResolved(next, adoptedAt)) return { ...next, resolved: true };
+        if (isThreadResolved(next, adoptedAt) || endedBySandboxClosing(next)) return { ...next, resolved: true };
         const remindAt = activeReminder(marks[item.id], item);
         return remindAt ? { ...next, remindAt } : next;
     });
+}
+
+/** A thread whose sandbox closed after its pull requests merged: its work is done. */
+function endedBySandboxClosing(item: ThreadItem): boolean {
+    return item.state === 'done' && isSandboxClosedFailure(item.subtitle)
+        && !!item.pullRequests?.length && item.pullRequests.every(pr => pr.state === 'merged');
 }
 
 /**
