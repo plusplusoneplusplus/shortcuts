@@ -417,6 +417,13 @@ export interface StoredProcessEntry {
  * Process persistence. `SqliteProcessStore` is the only production
  * implementation; test doubles back `getDatabase()` with an in-memory database.
  */
+/** Where a reset conversation's next turn starts (see ProcessStore.resetConversation). */
+export interface ConversationResetStart {
+    provider: string;
+    model?: string;
+    reasoningEffort?: string;
+}
+
 export interface ProcessStore {
     /**
      * The SQLite database the store lives in. Server subsystems (queue,
@@ -728,8 +735,12 @@ export interface ProcessStore {
         fromTurnIndex: number,
     ): Promise<{ removed: ConversationTurn[]; allTurns: ConversationTurn[] } | undefined>;
 
-    /** Reset one idle conversation in place, retaining its identity and child links. */
-    resetConversation?(processId: string): Promise<boolean>;
+    /**
+     * Reset one idle conversation in place, retaining its identity and child links.
+     * With `start`, the next turn runs on that provider (and model / effort, when
+     * given) instead of the one the conversation last used.
+     */
+    resetConversation?(processId: string, start?: ConversationResetStart): Promise<boolean>;
 
     /**
      * Full-text search across conversation turns using FTS5 MATCH with BM25 ranking.
