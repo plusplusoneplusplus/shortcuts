@@ -4,7 +4,7 @@ import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { MCPServerConfig, Tool, ToolEvent } from '@plusplusoneplusplus/coc-agent-sdk';
 import { CONFIG_FILE_NAME, DEFAULT_CONFIG, resolveConfig } from '../../config';
-import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
+import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions, SendToConversationToolOptions } from '../llm-tools/send-to-conversation-tool';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { WakeupToolDeps, CronToolDeps } from '../llm-tools/cron-tools';
@@ -61,6 +61,8 @@ export interface ChatToolBundleOptions {
     launchRalph?: LaunchRalphFn;
     /** Runtime provider/tier helpers used by send_message. */
     sendToConversationRuntime?: SendToConversationRuntimeOptions;
+    /** A project thread: no new threads, no `cancel_thread`; `send_message` `thread: "project"` reaches the project chat. */
+    projectThread?: SendToConversationToolOptions['projectThread'];
     processId?: string;
     followUpSuggestions?: { enabled: boolean; count: number };
     askUser?: {
@@ -193,6 +195,7 @@ export function buildChatToolBundle(options: ChatToolBundleOptions): ChatToolBun
             options.sendMessage,
             options.sendToConversationRuntime,
             options.launchRalph,
+            options.projectThread,
         ));
     }
 
