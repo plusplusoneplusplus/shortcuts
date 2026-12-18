@@ -222,8 +222,13 @@ export function batchRpcReads(base?: FetchFn): FetchFn {
     const fetchImpl: FetchFn = base ?? ((i, o) => globalThis.fetch(i, o));
     const pending = new Map<string, Pending>();
 
-    /** Asks an unknown server's GetServer once, to learn whether it takes batches. */
+    /**
+     * Asks an unknown remote server's GetServer once, to learn whether it takes
+     * batches. The page's own server (a relative base) is left to the page's own
+     * GetServer, so same-origin reads never gain an extra request.
+     */
     const probe = (rpcBase: string): void => {
+        if (!/^https?:\/\//i.test(rpcBase)) {return;}
         if (probed.has(rpcBase) || supported.get(rpcBase) === true) {return;}
         if ((globalThis as { __COC_RPC_BATCH__?: boolean }).__COC_RPC_BATCH__ === false) {return;}
         probed.add(rpcBase);
@@ -311,8 +316,10 @@ export function batchRpcReads(base?: FetchFn): FetchFn {
             return answer;
         }
         if (!batchReadsSupported(rpcBase)) {
+            // The read goes first; the probe only teaches later reads.
+            const answer = fetchImpl(input, init);
             probe(rpcBase);
-            return fetchImpl(input, init);
+            return answer;
         }
         const signal = init?.signal;
         if (signal?.aborted) {return Promise.reject(abortError(signal));}
