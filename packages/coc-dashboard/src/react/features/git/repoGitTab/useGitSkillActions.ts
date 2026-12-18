@@ -27,7 +27,7 @@ import {
 import type { GitRepoStateInfo, SkillMenuContext } from './types';
 import { recordSkillUsage } from '../../../api/skillUsage';
 import { enqueueTask } from '../../../queue/queueRpc';
-import { skillsApi } from '../../../api/skills';
+import { listSkills } from '../../skills/skillExtensions';
 
 /** A skill run awaiting the user's extra context + model choice. */
 export interface PendingSkillRun extends SkillMenuContext {
@@ -87,7 +87,7 @@ export function useGitSkillActions({
     // Fetch skills once per workspace
     useEffect(() => {
         setSkills([]);
-        skillsApi(cloneClient).listWorkspace(workspaceId)
+        listSkills(cloneClient, workspaceId)
             .then(list => {
                 if (Array.isArray(list)) {
                     setSkills(list.map(skill => ({ name: skill.name, ...(skill.description ? { description: skill.description } : {}) })));

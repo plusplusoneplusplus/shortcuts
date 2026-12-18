@@ -1550,8 +1550,9 @@ describe('ChatDetail', () => {
         });
 
         it('asks for its workspace settings once, and not while its workspace is closed', async () => {
+            // The settings read, not the skill list (its own ListExtensions of skills).
             const listCalls = () => fetchMock.mock.calls.filter((c: any) => String(c[0]).includes('ExtensionService/ListExtensions')
-                && rpcRequestBody(c[1]).repoId === 'sandbox-1');
+                && rpcRequestBody(c[1]).repoId === 'sandbox-1' && !(rpcRequestBody(c[1]).kinds ?? []).includes('EXTENSION_KIND_SKILL'));
             setupStandardFetch();
             const view = render(<Wrap><ChatDetail taskId="task-1" workspaceId="sandbox-1" workspaceClosed /></Wrap>);
             await screen.findByTestId('activity-chat-detail');
@@ -3153,7 +3154,8 @@ describe('ChatDetail', () => {
             render(<Wrap><ChatDetail taskId="task-1" workspaceId="ws-abc" /></Wrap>);
             await waitFor(() => {
                 const skillsCalls = fetchMock.mock.calls.filter(
-                    ([url]: [string]) => typeof url === 'string' && url.includes('/workspaces/ws-abc/skills/all'),
+                    ([url, init]: [string, RequestInit]) => typeof url === 'string' && url.includes('ExtensionService/ListExtensions')
+                        && rpcRequestBody(init).repoId === 'ws-abc' && (rpcRequestBody(init).kinds ?? []).includes('EXTENSION_KIND_SKILL'),
                 );
                 expect(skillsCalls.length).toBe(1);
             });

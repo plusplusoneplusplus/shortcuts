@@ -16,7 +16,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { EffectiveSkillPath, EffectiveSkillPathSource, EffectiveSkillPathStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from '../../admin/adminTarget';
-import { skillsApi } from '../../api/skills';
+import { getGlobalSkillSettings, listSkillPaths, setGlobalSkillSettings } from './skillExtensions';
 
 const SOURCE_BADGES: Record<EffectiveSkillPathSource, { label: string; className: string }> = {
     'managed-global': { label: 'Managed', className: 'bg-[#5b4bdb]/15 text-[#5b4bdb]' },
@@ -65,16 +65,16 @@ export function SkillsConfigPanel() {
     const [newExtraFolder, setNewExtraFolder] = useState('');
 
     const loadEffectivePaths = useCallback(() => {
-        // Global-only view: no workspace id, so the API returns global-scoped paths.
-        return skillsApi(adminServer.client).getEffectivePaths()
-            .then(res => setEffectivePaths(Array.isArray(res?.paths) ? res.paths : []))
+        // Global-only view: no repo id, so the server lists global-scoped paths.
+        return listSkillPaths(adminServer.client)
+            .then(setEffectivePaths)
             .catch(() => {});
     }, [adminServer]);
 
     const loadConfig = useCallback(() => {
         setLoading(true);
         Promise.all([
-            skillsApi(adminServer.client).getGlobalConfig()
+            getGlobalSkillSettings(adminServer.client)
                 .then(data => {
                     setDisabledSkills(Array.isArray(data.globalDisabledSkills) ? data.globalDisabledSkills : []);
                     setGlobalDir(data.globalSkillsDir ?? '');
@@ -91,7 +91,7 @@ export function SkillsConfigPanel() {
     // ── Globally disabled skills ───────────────────────────────────────────
     const updateDisabledSkills = useCallback((updated: string[]) => {
         setDisabledSkills(updated);
-        skillsApi(adminServer.client).updateGlobalConfig({ globalDisabledSkills: updated }).catch(() => {});
+        setGlobalSkillSettings(adminServer.client, { globalDisabledSkills: updated }).catch(() => {});
     }, [adminServer]);
 
     const handleAddDisabled = useCallback(() => {
@@ -110,8 +110,7 @@ export function SkillsConfigPanel() {
         setGlobalExtraFolders(updated);
         // Send disabled list alongside so the required field stays intact; the
         // server merges only the provided fields into the config file.
-        skillsApi(adminServer.client)
-            .updateGlobalConfig({ globalDisabledSkills: disabledSkills, globalExtraFolders: updated })
+        setGlobalSkillSettings(adminServer.client, { globalDisabledSkills: disabledSkills, globalExtraFolders: updated })
             .then(() => loadEffectivePaths())
             .catch(() => {});
     }, [adminServer, disabledSkills, loadEffectivePaths]);
@@ -131,8 +130,7 @@ export function SkillsConfigPanel() {
     const handleToggleAutoDetect = useCallback(() => {
         const next = !autoDetect;
         setAutoDetect(next);
-        skillsApi(adminServer.client)
-            .updateGlobalConfig({ globalDisabledSkills: disabledSkills, autoDetectDefaultFolders: next })
+        setGlobalSkillSettings(adminServer.client, { globalDisabledSkills: disabledSkills, autoDetectDefaultFolders: next })
             .then(() => loadEffectivePaths())
             .catch(() => {});
     }, [adminServer, autoDetect, disabledSkills, loadEffectivePaths]);

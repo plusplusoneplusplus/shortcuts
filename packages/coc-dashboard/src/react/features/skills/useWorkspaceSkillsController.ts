@@ -10,7 +10,7 @@ import {
     normalizeSkillFolderPath,
     type SkillRepoSummary,
 } from './skills-ui-model';
-import { skillsApi, type SkillsApi } from '../../api/skills';
+import { deleteSkill as deleteSkillExtension, getRepoSkillFolder, getSkill, getSkillSettings, listSkills, readSkillFile as readSkillExtensionFile, setSkillSettings } from './skillExtensions';
 
 export type WorkspaceSkillsClient = Pick<CocClient, 'preferences' | 'options'>;
 export type WorkspaceSkillsClientResolver = (workspaceId: string) => WorkspaceSkillsClient;
@@ -112,9 +112,9 @@ export function useWorkspaceSkillsController({
         setSkillsLoading(true);
         setSkillsError(null);
 
-        const requests: [Promise<SkillInfo[]>, ReturnType<SkillsApi['getWorkspaceConfig']>, Promise<unknown>?] = [
-            skillsApi(client).listWorkspace(workspaceId),
-            skillsApi(client).getWorkspaceConfig(workspaceId),
+        const requests: [Promise<SkillInfo[]>, ReturnType<typeof getSkillSettings>, Promise<unknown>?] = [
+            listSkills(client, workspaceId),
+            getSkillSettings(client, workspaceId),
         ];
         if (loadLinkedRepoPreferences) {requests.push(getRepoPreferences(client, workspaceId));}
         const [skillsResult, configResult, preferencesResult] = await Promise.allSettled(requests);
@@ -190,11 +190,9 @@ export function useWorkspaceSkillsController({
         setDetailLoading(true);
         try {
             const client = resolveClientRef.current(workspaceId);
-            const response = listedSkill?.source === 'global'
-                ? await skillsApi(client).detailGlobal(name)
-                : await skillsApi(client).detailWorkspace(workspaceId, name);
+            const skill = await getSkill(client, listedSkill?.source === 'global' ? '' : workspaceId, name);
             if (requestGeneration !== detailGeneration.current || requestScope !== scopeGeneration.current) {return;}
-            setSkillDetail(response.skill ?? null);
+            setSkillDetail(skill);
         } catch (error) {
             if (requestGeneration !== detailGeneration.current || requestScope !== scopeGeneration.current) {return;}
             setDetailError(getSpaCocClientErrorMessage(error, `Failed to load ${name}`));
@@ -208,7 +206,7 @@ export function useWorkspaceSkillsController({
     const deleteSkill = useCallback(async (name: string) => {
         const requestScope = scopeGeneration.current;
         try {
-            await skillsApi(resolveClientRef.current(workspaceId)).deleteWorkspace(workspaceId, name);
+            await deleteSkillExtension(resolveClientRef.current(workspaceId), workspaceId, name);
             if (requestScope !== scopeGeneration.current) {return;}
             notifyRef.current?.(`Deleted skill: ${name}`, 'success');
             if (expandedSkillRef.current === name) {
@@ -237,7 +235,7 @@ export function useWorkspaceSkillsController({
         setDisabledSkills(next);
         setSkillToggleSaving(true);
         try {
-            await skillsApi(resolveClientRef.current(workspaceId)).updateWorkspaceConfig(workspaceId, { disabledSkills: next });
+            await setSkillSettings(resolveClientRef.current(workspaceId), workspaceId, { disabledSkills: next });
         } catch (error) {
             if (requestGeneration === toggleGeneration.current && requestScope === scopeGeneration.current) {
                 setDisabledSkills(previous);
@@ -257,7 +255,7 @@ export function useWorkspaceSkillsController({
         const next = uniqueStrings(nextFolders);
         setExtraSkillFolders(next);
         try {
-            await skillsApi(resolveClientRef.current(workspaceId)).updateWorkspaceConfig(workspaceId, {
+            await setSkillSettings(resolveClientRef.current(workspaceId), workspaceId, {
                 disabledSkills: disabledSkillsRef.current,
                 extraSkillFolders: next,
             });
@@ -307,7 +305,7 @@ export function useWorkspaceSkillsController({
         try {
             const client = resolveClientRef.current(workspaceId);
             await Promise.all([
-                skillsApi(client).updateWorkspaceConfig(workspaceId, {
+                setSkillSettings(client, workspaceId, {
                     disabledSkills: disabledSkillsRef.current,
                     extraSkillFolders: nextFolders,
                 }),
@@ -341,7 +339,7 @@ export function useWorkspaceSkillsController({
         const requestScope = scopeGeneration.current;
         try {
             const client = resolveClientRef.current(workspaceId);
-            const pathInfo = await skillsApi(client).getWorkspacePath(repo.id);
+            const pathInfo = await getRepoSkillFolder(client, repo.id);
             if (requestGeneration !== linkedGeneration.current || requestScope !== scopeGeneration.current) {return false;}
             if (!pathInfo.accessible) {throw new Error(`Skills folder for ${repo.name ?? repo.id} is not accessible`);}
 
@@ -353,7 +351,7 @@ export function useWorkspaceSkillsController({
             setLinkedRepoIds(nextIds);
             try {
                 await Promise.all([
-                    skillsApi(client).updateWorkspaceConfig(workspaceId, {
+                    setSkillSettings(client, workspaceId, {
                         disabledSkills: disabledSkillsRef.current,
                         extraSkillFolders: nextFolders,
                     }),
@@ -379,11 +377,11 @@ export function useWorkspaceSkillsController({
     }, [refresh, workspaceId]);
 
     const readSkillFile = useCallback((skillName: string, relativePath: string) => (
-        skillsApi(resolveClientRef.current(workspaceId)).readWorkspaceSkillFile(workspaceId, skillName, relativePath)
+        readSkillExtensionFile(resolveClientRef.current(workspaceId), workspaceId, skillName, relativePath)
     ), [workspaceId]);
 
     const probeRepoSkills = useCallback((repoId: string) => (
-        skillsApi(resolveClientRef.current(workspaceId)).getWorkspacePath(repoId)
+        getRepoSkillFolder(resolveClientRef.current(workspaceId), repoId)
     ), [workspaceId]);
 
     return {

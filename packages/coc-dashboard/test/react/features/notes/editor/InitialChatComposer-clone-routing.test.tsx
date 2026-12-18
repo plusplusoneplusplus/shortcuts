@@ -65,13 +65,12 @@ const {
     mockHistory: { handleKeyDown: () => false, reset: () => {} },
 }));
 
-// A per-baseUrl fake CocClient recording the skills/preferences reads that route
+// A per-baseUrl fake CocClient recording the preferences reads that route
 // through useCocClient. Declared as a hoisted function so the vi.hoisted block
 // above can build LOCAL + the remote registry.
 function makeClient(label: string) {
     return {
         label,
-        skills: { listAllWorkspace: vi.fn(async () => ({ merged: [] })) },
         preferences: {
             getRepo: vi.fn(async () => ({})),
             patchRepo: vi.fn(async () => ({})),
@@ -80,6 +79,13 @@ function makeClient(label: string) {
         queue: { enqueue: vi.fn(async () => ({ task: { id: 't' } })) },
     };
 }
+
+/** Skill lists, by the client they were read through and the repo id. */
+const mockListSkills = vi.hoisted(() => vi.fn(async (_client: unknown, _repoId: string) => [] as unknown[]));
+vi.mock('../../../../../src/react/features/skills/skillExtensions', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../../../../src/react/features/skills/skillExtensions')>(),
+    listSkills: (client: unknown, repoId: string) => mockListSkills(client, repoId),
+}));
 
 // ── cocClient: LOCAL origin + per-baseUrl REMOTE registry (cloneRouting stays real) ──
 vi.mock('../../../../../src/react/api/cocClient', () => ({
@@ -240,7 +246,7 @@ beforeEach(() => {
     _clearConfigCache();
     resetCaptured();
     remotes.clear();
-    localClient.skills.listAllWorkspace.mockClear();
+    mockListSkills.mockClear();
     localClient.preferences.getRepo.mockClear();
     getCocClientForSpy.fn = vi.fn((baseUrl?: string) => {
         if (!baseUrl) throw new Error('getCocClientFor called without a baseUrl');
@@ -272,9 +278,9 @@ describe('InitialChatComposer — clone routing (AC-07 DoD #3/#4)', () => {
         await mountComposer('ws-1');
         const remote = remoteFor(REMOTE_URL);
 
-        expect(remote.skills.listAllWorkspace).toHaveBeenCalledWith('ws-1');
+        expect(mockListSkills).toHaveBeenCalledWith(remote, 'ws-1');
         expect(remote.preferences.getRepo).toHaveBeenCalledWith('ws-1');
-        expect(localClient.skills.listAllWorkspace).not.toHaveBeenCalled();
+        expect(mockListSkills.mock.calls.some(([client]) => client === localClient)).toBe(false);
         expect(localClient.preferences.getRepo).not.toHaveBeenCalled();
     });
 
@@ -290,7 +296,7 @@ describe('InitialChatComposer — clone routing (AC-07 DoD #3/#4)', () => {
         }
         // Skills + preferences came from the local origin client, and the remote
         // resolver was never consulted for a local clone.
-        expect(localClient.skills.listAllWorkspace).toHaveBeenCalledWith('ws-local');
+        expect(mockListSkills).toHaveBeenCalledWith(localClient, 'ws-local');
         expect(localClient.preferences.getRepo).toHaveBeenCalledWith('ws-local');
         expect(getCocClientForSpy.fn).not.toHaveBeenCalled();
         expect(remotes.size).toBe(0);

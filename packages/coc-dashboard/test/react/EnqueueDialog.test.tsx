@@ -11,6 +11,13 @@ import { MinimizedDialogsProvider, MinimizedDialogsTray } from '../../src/react/
 import { EnqueueDialog } from '../../src/react/queue/EnqueueDialog';
 import { mockViewport } from '../helpers/viewport-mock';
 
+/** The skills the dialog lists (`listSkills`, by repo id). */
+const mockListSkills = vi.hoisted(() => vi.fn());
+vi.mock('../../src/react/features/skills/skillExtensions', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../src/react/features/skills/skillExtensions')>(),
+    listSkills: (_client: unknown, repoId: string) => mockListSkills(repoId),
+}));
+
 // jsdom doesn't implement scrollIntoView
 if (!Element.prototype.scrollIntoView) {
     Element.prototype.scrollIntoView = vi.fn();
@@ -152,6 +159,8 @@ describe('EnqueueDialog', () => {
     let fetchSpy: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
+
+        mockListSkills.mockResolvedValue([]);
         fetchSpy = vi.fn();
         global.fetch = fetchSpy;
         // Default: models endpoint returns empty
@@ -357,20 +366,13 @@ describe('EnqueueDialog', () => {
     });
 
     it('fetches skills when workspace is selected and shows skill selector', async () => {
+        mockListSkills.mockResolvedValue([
+            { name: 'impl', description: 'Implementation tasks' },
+            { name: 'go-deep', description: 'Deep research' },
+        ]);
         fetchSpy.mockImplementation((url: string) => {
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [] }) });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        skills: [
-                            { name: 'impl', description: 'Implementation tasks' },
-                            { name: 'go-deep', description: 'Deep research' },
-                        ],
-                    }),
-                });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
                 return Promise.resolve({
@@ -414,6 +416,7 @@ describe('EnqueueDialog', () => {
     it('submits skill-based task to /queue when skill is selected', async () => {
         let postBody: any = null;
         let postUrl: string = '';
+        mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implementation tasks' }]);
         fetchSpy.mockImplementation((url: string, opts?: any) => {
             if (typeof url === 'string' && url.includes('/queue')) {
                 postBody = JSON.parse(opts?.body || '{}');
@@ -422,14 +425,6 @@ describe('EnqueueDialog', () => {
             }
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [] }) });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        skills: [{ name: 'impl', description: 'Implementation tasks' }],
-                    }),
-                });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
                 return Promise.resolve({
@@ -480,6 +475,7 @@ describe('EnqueueDialog', () => {
 
     it('uses custom prompt content when skill is selected with prompt', async () => {
         let postBody: any = null;
+        mockListSkills.mockResolvedValue([{ name: 'impl' }]);
         fetchSpy.mockImplementation((url: string, opts?: any) => {
             if (typeof url === 'string' && url.includes('/queue')) {
                 postBody = JSON.parse(opts?.body || '{}');
@@ -487,14 +483,6 @@ describe('EnqueueDialog', () => {
             }
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [] }) });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        skills: [{ name: 'impl' }],
-                    }),
-                });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
                 return Promise.resolve({
@@ -542,17 +530,10 @@ describe('EnqueueDialog', () => {
     });
 
     it('pre-selects workspace when dialogInitialWorkspaceId is set', async () => {
+        mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implementation' }]);
         fetchSpy.mockImplementation((url: string) => {
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [] }) });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        skills: [{ name: 'impl', description: 'Implementation' }],
-                    }),
-                });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
                 return Promise.resolve({
@@ -582,17 +563,10 @@ describe('EnqueueDialog', () => {
     });
 
     it('enables Enqueue button when skill is selected but prompt is empty', async () => {
+        mockListSkills.mockResolvedValue([{ name: 'impl' }]);
         fetchSpy.mockImplementation((url: string) => {
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [] }) });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        skills: [{ name: 'impl' }],
-                    }),
-                });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
                 return Promise.resolve({
@@ -737,6 +711,7 @@ describe('EnqueueDialog', () => {
 
     it('includes images in skill-based POST body when present', async () => {
         let postBody: any = null;
+        mockListSkills.mockResolvedValue([{ name: 'impl' }]);
         fetchSpy.mockImplementation((url: string, opts?: any) => {
             if (typeof url === 'string' && url.includes('/queue')) {
                 postBody = JSON.parse(opts?.body || '{}');
@@ -744,14 +719,6 @@ describe('EnqueueDialog', () => {
             }
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [] }) });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        skills: [{ name: 'impl' }],
-                    }),
-                });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
                 return Promise.resolve({
@@ -791,6 +758,7 @@ describe('EnqueueDialog', () => {
 
     it('includes model in config when skill task is submitted with model', async () => {
         let postBody: any = null;
+        mockListSkills.mockResolvedValue([{ name: 'impl' }]);
         fetchSpy.mockImplementation((url: string, opts?: any) => {
             if (typeof url === 'string' && url.includes('/queue')) {
                 postBody = JSON.parse(opts?.body || '{}');
@@ -798,14 +766,6 @@ describe('EnqueueDialog', () => {
             }
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [{ id: 'gpt-4', name: 'gpt-4', capabilities: { supports: { vision: false, reasoningEffort: false }, limits: { max_context_window_tokens: 128000 } } }, { id: 'claude-sonnet', name: 'claude-sonnet', capabilities: { supports: { vision: false, reasoningEffort: false }, limits: { max_context_window_tokens: 128000 } } }] }) });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        skills: [{ name: 'impl' }],
-                    }),
-                });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
                 return Promise.resolve({
@@ -1056,6 +1016,7 @@ describe('EnqueueDialog', () => {
 
     it('floating-chat slash-skill submissions include selected provider and reasoning effort', async () => {
         let postBody: any = null;
+        mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implementation' }]);
         fetchSpy.mockImplementation((url: string, opts?: any) => {
             if (typeof url === 'string' && url.includes('/queue') && opts?.method === 'POST') {
                 postBody = JSON.parse(opts?.body || '{}');
@@ -1087,9 +1048,6 @@ describe('EnqueueDialog', () => {
                     lastChatProvider: 'codex',
                     defaultModelsByProvider: { codex: { task: 'codex-default' } },
                 }) });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ skills: [{ name: 'impl', description: 'Implementation' }] }) });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ workflows: [], tasks: { name: 'tasks', relativePath: '', children: [] } }) });
@@ -1168,20 +1126,13 @@ describe('EnqueueDialog', () => {
     });
 
     it('persists selected skill to preferences via PATCH on submit', async () => {
+        mockListSkills.mockResolvedValue([
+            { name: 'impl', description: 'Implementation tasks' },
+            { name: 'go-deep', description: 'Deep research' },
+        ]);
         fetchSpy.mockImplementation((url: string, opts?: any) => {
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [] }) });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        skills: [
-                            { name: 'impl', description: 'Implementation tasks' },
-                            { name: 'go-deep', description: 'Deep research' },
-                        ],
-                    }),
-                });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
                 return Promise.resolve({
@@ -1249,6 +1200,10 @@ describe('EnqueueDialog', () => {
     });
 
     it('restores last-used skill from preferences when skills load', async () => {
+        mockListSkills.mockResolvedValue([
+            { name: 'impl', description: 'Implementation tasks' },
+            { name: 'go-deep', description: 'Deep research' },
+        ]);
         fetchSpy.mockImplementation((url: string) => {
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [] }) });
@@ -1257,17 +1212,6 @@ describe('EnqueueDialog', () => {
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({ lastSkills: { task: 'go-deep' } }),
-                });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        skills: [
-                            { name: 'impl', description: 'Implementation tasks' },
-                            { name: 'go-deep', description: 'Deep research' },
-                        ],
-                    }),
                 });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
@@ -1298,6 +1242,7 @@ describe('EnqueueDialog', () => {
     });
 
     it('does not restore skill if it is not in available skills list', async () => {
+        mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implementation tasks' }]);
         fetchSpy.mockImplementation((url: string) => {
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [] }) });
@@ -1306,14 +1251,6 @@ describe('EnqueueDialog', () => {
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({ lastSkills: { task: 'nonexistent-skill' } }),
-                });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        skills: [{ name: 'impl', description: 'Implementation tasks' }],
-                    }),
                 });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
@@ -1911,6 +1848,7 @@ describe('EnqueueDialog slash commands', () => {
     let fetchSpy: ReturnType<typeof vi.fn>;
 
     function setupFetchWithSkills(skills: Array<{ name: string; description?: string }>, capturePosts?: { body: any; url: string }[]) {
+        mockListSkills.mockResolvedValue(skills);
         fetchSpy.mockImplementation((url: string, opts?: any) => {
             if (typeof url === 'string' && url.includes('/queue') && opts?.method === 'POST') {
                 capturePosts?.push({ body: JSON.parse(opts.body || '{}'), url });
@@ -1918,12 +1856,6 @@ describe('EnqueueDialog slash commands', () => {
             }
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [] }) });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills }),
-                });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
                 return Promise.resolve({
@@ -2210,6 +2142,7 @@ describe('EnqueueDialog mode-switch state isolation', () => {
             availableModels = ['gpt-5.4', 'claude-sonnet'],
         } = opts;
 
+        mockListSkills.mockResolvedValue(availableSkills);
         fetchSpy.mockImplementation((url: string, opts?: any) => {
             if (typeof url === 'string' && url.includes('/models')) {
                 const modelInfos = availableModels.map(id => ({ id, name: id, capabilities: { supports: { vision: false, reasoningEffort: false }, limits: { max_context_window_tokens: 128000 } } }));
@@ -2222,12 +2155,6 @@ describe('EnqueueDialog mode-switch state isolation', () => {
                         lastSkills: { task: taskSkills, ask: askSkills },
                         lastModels: { task: taskModel, ask: askModel },
                     }),
-                });
-            }
-            if (typeof url === 'string' && url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: availableSkills }),
                 });
             }
             if (typeof url === 'string' && url.includes('/summary')) {
@@ -2931,6 +2858,7 @@ describe('EnqueueDialog ask mode', () => {
         // Simulate: preferences have saved skills, but the selected template has no skills.
         // The preference-restore effect should NOT re-apply saved skills.
         let postBody: any = null;
+        mockListSkills.mockResolvedValue([{ name: 'go-deep', description: 'Deep research' }]);
         fetchSpy.mockImplementation((url: string, opts?: any) => {
             if (typeof url === 'string' && url.includes('/queue') && opts?.method === 'POST') {
                 postBody = JSON.parse(opts?.body || '{}');
@@ -2946,12 +2874,6 @@ describe('EnqueueDialog ask mode', () => {
                             { id: 'tmpl-bare', name: 'ask: bare [default]', model: '', mode: 'ask', skills: [] },
                         ],
                     }),
-                });
-            }
-            if (typeof url === 'string' && url.includes('/skills/all')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ merged: [{ name: 'go-deep', description: 'Deep research' }] }),
                 });
             }
             if (typeof url === 'string' && url.includes('/models')) {

@@ -7,12 +7,16 @@ import { AdminSkillSelect } from '../../../src/react/admin/AdminSkillSelect';
 const mocks = vi.hoisted(() => ({
     workspaces: vi.fn(), list: vi.fn(), workspaceConfig: vi.fn(), globalConfig: vi.fn(),
 }));
-const server = { client: { workspaces: { list: mocks.workspaces }, skills: {
-    listWorkspace: mocks.list, getWorkspaceConfig: mocks.workspaceConfig, getGlobalConfig: mocks.globalConfig,
-} } };
+const server = { client: { workspaces: { list: mocks.workspaces } } };
 let owner = server;
 vi.mock('../../../src/react/admin/adminTarget', () => ({
     useAdminServer: () => owner,
+}));
+// The skill reads, by repo id.
+vi.mock('../../../src/react/features/skills/skillExtensions', () => ({
+    listSkills: (_client: unknown, repoId: string) => mocks.list(repoId),
+    getSkillSettings: (_client: unknown, repoId: string) => mocks.workspaceConfig(repoId),
+    getGlobalSkillSettings: () => mocks.globalConfig(),
 }));
 
 function props(workspaceId = 'alpha', value = '') {

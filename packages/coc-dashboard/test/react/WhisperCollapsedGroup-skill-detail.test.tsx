@@ -47,16 +47,13 @@ vi.mock('../../src/react/features/chat/conversation/tool-calls/toolGroupUtils', 
 
 vi.mock('../../src/react/repos/cloneRegistry', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
-    return {
-        ...actual,
-        getCocClientForWorkspace: () => ({
-            skills: {
-                detailWorkspace: detailWorkspaceMock,
-                detailGlobal: detailGlobalMock,
-            },
-        }),
-    };
+    return { ...actual, getCocClientForWorkspace: () => ({ options: {} }) };
 });
+// A skill's detail: the workspace read (repo id set) or the global one ('').
+vi.mock('../../src/react/features/skills/skillExtensions', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../src/react/features/skills/skillExtensions')>(),
+    getSkill: (_client: unknown, repoId: string, name: string) => (repoId ? detailWorkspaceMock(repoId, name) : detailGlobalMock(name)),
+}));
 
 const DEFAULT_BOUNDARY = {
     top: 50,
@@ -185,7 +182,7 @@ describe('WhisperCollapsedGroup skill list', () => {
 
 describe('WhisperCollapsedGroup centered skill detail dialog', () => {
     it('selecting a skill closes the anchored list and opens the panel-scoped dialog', async () => {
-        detailWorkspaceMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailWorkspaceMock.mockResolvedValue(SAMPLE_SKILL);
         hoverSkills(['submit-commits-as-pr']);
 
         fireEvent.click(skillRows()[0]);
@@ -196,7 +193,7 @@ describe('WhisperCollapsedGroup centered skill detail dialog', () => {
     });
 
     it('uses the active conversation panel bounds rather than the viewport', async () => {
-        detailWorkspaceMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailWorkspaceMock.mockResolvedValue(SAMPLE_SKILL);
         hoverSkills(['submit-commits-as-pr'], { boundaryRect: DEFAULT_BOUNDARY });
 
         fireEvent.click(skillRows()[0]);
@@ -210,7 +207,7 @@ describe('WhisperCollapsedGroup centered skill detail dialog', () => {
     });
 
     it('recomputes the panel-scoped overlay when the boundary changes', async () => {
-        detailWorkspaceMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailWorkspaceMock.mockResolvedValue(SAMPLE_SKILL);
         const { getByTestId } = hoverSkills(['submit-commits-as-pr']);
         const boundary = getByTestId('skill-dialog-boundary');
         fireEvent.click(skillRows()[0]);
@@ -236,7 +233,7 @@ describe('WhisperCollapsedGroup centered skill detail dialog', () => {
     });
 
     it('shows description, source location, version, and the SKILL.md body', async () => {
-        detailWorkspaceMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailWorkspaceMock.mockResolvedValue(SAMPLE_SKILL);
         hoverSkills(['submit-commits-as-pr']);
         fireEvent.click(skillRows()[0]);
 
@@ -257,7 +254,7 @@ describe('WhisperCollapsedGroup centered skill detail dialog', () => {
     });
 
     it('close button, Escape, and backdrop close the dialog', async () => {
-        detailWorkspaceMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailWorkspaceMock.mockResolvedValue(SAMPLE_SKILL);
         const { span } = hoverSkills(['submit-commits-as-pr']);
         span.focus();
         fireEvent.click(skillRows()[0]);
@@ -280,7 +277,7 @@ describe('WhisperCollapsedGroup centered skill detail dialog', () => {
     });
 
     it('clicking inside the dialog does not close it', async () => {
-        detailWorkspaceMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailWorkspaceMock.mockResolvedValue(SAMPLE_SKILL);
         hoverSkills(['submit-commits-as-pr']);
         fireEvent.click(skillRows()[0]);
         await waitFor(() => expect(skillDialog()).not.toBeNull());
@@ -291,7 +288,7 @@ describe('WhisperCollapsedGroup centered skill detail dialog', () => {
     });
 
     it('moves focus to the close button and restores focus to the skill trigger', async () => {
-        detailWorkspaceMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailWorkspaceMock.mockResolvedValue(SAMPLE_SKILL);
         const { span } = hoverSkills(['submit-commits-as-pr']);
         span.focus();
         fireEvent.click(skillRows()[0]);
@@ -311,14 +308,14 @@ describe('WhisperCollapsedGroup centered skill detail dialog', () => {
 
 describe('WhisperCollapsedGroup skill detail fetch behavior', () => {
     it('does not fetch when the list popover merely opens', () => {
-        detailWorkspaceMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailWorkspaceMock.mockResolvedValue(SAMPLE_SKILL);
         hoverSkills(['submit-commits-as-pr', 'impl']);
         expect(detailWorkspaceMock).not.toHaveBeenCalled();
         expect(detailGlobalMock).not.toHaveBeenCalled();
     });
 
     it('fetches the workspace-scoped endpoint on row selection', async () => {
-        detailWorkspaceMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailWorkspaceMock.mockResolvedValue(SAMPLE_SKILL);
         hoverSkills(['submit-commits-as-pr']);
         fireEvent.keyDown(skillRows()[0], { key: 'Enter' });
 
@@ -327,7 +324,7 @@ describe('WhisperCollapsedGroup skill detail fetch behavior', () => {
     });
 
     it('Space selects a skill row', async () => {
-        detailWorkspaceMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailWorkspaceMock.mockResolvedValue(SAMPLE_SKILL);
         hoverSkills(['submit-commits-as-pr']);
         fireEvent.keyDown(skillRows()[0], { key: ' ' });
 
@@ -336,7 +333,7 @@ describe('WhisperCollapsedGroup skill detail fetch behavior', () => {
 
     it('falls back to the global endpoint when the workspace one fails', async () => {
         detailWorkspaceMock.mockRejectedValue(new Error('404'));
-        detailGlobalMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailGlobalMock.mockResolvedValue(SAMPLE_SKILL);
         hoverSkills(['submit-commits-as-pr']);
         fireEvent.click(skillRows()[0]);
 
@@ -356,7 +353,7 @@ describe('WhisperCollapsedGroup skill detail fetch behavior', () => {
     });
 
     it('caches the detail per skill name across reopens', async () => {
-        detailWorkspaceMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailWorkspaceMock.mockResolvedValue(SAMPLE_SKILL);
         const { span } = hoverSkills(['submit-commits-as-pr']);
 
         fireEvent.click(skillRows()[0]);
@@ -372,7 +369,7 @@ describe('WhisperCollapsedGroup skill detail fetch behavior', () => {
     });
 
     it('uses only the global endpoint when there is no workspace id', async () => {
-        detailGlobalMock.mockResolvedValue({ skill: SAMPLE_SKILL });
+        detailGlobalMock.mockResolvedValue(SAMPLE_SKILL);
         hoverSkills(['submit-commits-as-pr'], { omitWorkspaceId: true });
         fireEvent.click(skillRows()[0]);
 
@@ -381,9 +378,7 @@ describe('WhisperCollapsedGroup skill detail fetch behavior', () => {
     });
 
     it('falls back to relativePath for the source line when folderLabel is absent', async () => {
-        detailWorkspaceMock.mockResolvedValue({
-            skill: { ...SAMPLE_SKILL, folderLabel: undefined, folderPath: undefined },
-        });
+        detailWorkspaceMock.mockResolvedValue({ ...SAMPLE_SKILL, folderLabel: undefined, folderPath: undefined });
         hoverSkills(['submit-commits-as-pr']);
         fireEvent.click(skillRows()[0]);
 

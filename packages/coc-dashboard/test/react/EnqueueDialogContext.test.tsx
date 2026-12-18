@@ -14,6 +14,13 @@ import type { SessionContextAttachmentDragPayload } from '../../src/react/featur
 import { _resetRuntimeConfig } from '../../src/react/utils/config';
 import { mockViewport } from '../helpers/viewport-mock';
 
+/** The skills the dialog lists (`listSkills`, by repo id). */
+const mockListSkills = vi.hoisted(() => vi.fn());
+vi.mock('../../src/react/features/skills/skillExtensions', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../src/react/features/skills/skillExtensions')>(),
+    listSkills: (_client: unknown, repoId: string) => mockListSkills(repoId),
+}));
+
 if (!Element.prototype.scrollIntoView) {
     Element.prototype.scrollIntoView = vi.fn();
 }
@@ -80,6 +87,7 @@ let mockFetch: ReturnType<typeof vi.fn>;
 let cleanup: (() => void) | undefined;
 
 beforeEach(() => {
+    mockListSkills.mockResolvedValue([]);
     _resetRuntimeConfig();
     (window as any).__DASHBOARD_CONFIG__ = {
         apiBasePath: '/api',
@@ -87,17 +95,12 @@ beforeEach(() => {
         sessionContextAttachmentsEnabled: true,
     };
     cleanup = mockViewport({ width: 1024, height: 768 });
+    mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implement code' }, { name: 'test', description: 'Write tests' }]);
     mockFetch = vi.fn().mockImplementation((url: string) => {
         if (typeof url === 'string' && url.includes('/models')) {
             return Promise.resolve({
                 ok: true,
                 json: async () => [{ id: 'gpt-4', enabled: true }, { id: 'claude-3', enabled: true }],
-            });
-        }
-        if (typeof url === 'string' && url.includes('/skills/all')) {
-            return Promise.resolve({
-                ok: true,
-                json: async () => ({ merged: [{ name: 'impl', description: 'Implement code' }, { name: 'test', description: 'Write tests' }] }),
             });
         }
         if (typeof url === 'string' && url.includes('/summary')) {
@@ -343,12 +346,7 @@ describe('EnqueueDialog — document context mode', () => {
         });
 
         // The workspace should be pre-selected (verified by skills loading for ws-1)
-        await waitFor(() => {
-            const skillsFetch = mockFetch.mock.calls.find(
-                (c: any) => typeof c[0] === 'string' && c[0].includes('/workspaces/ws-1/skills/all'),
-            );
-            expect(skillsFetch).toBeTruthy();
-        });
+        await waitFor(() => expect(mockListSkills).toHaveBeenCalledWith('ws-1'));
     });
 
     it('does not show bulk banner for single-file context', async () => {

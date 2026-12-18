@@ -56,7 +56,8 @@ export function rpcFetch(handlers: Record<string, RpcHandler>, fallback?: FetchL
  * `list(repoId)` gives the ListExtensions answer (proto JSON: `extensions`,
  * `llmToolPolicy`, `conversationRetrievalAvailable`), `update(repoId, lists)`
  * sees UpdateExtension as the policy lists its field mask names (`disabled`,
- * `approvalRequired`). Other calls go to the global fetch.
+ * `approvalRequired`). A skill list (ListExtensions of EXTENSION_KIND_SKILL)
+ * answers empty. Other calls go to the global fetch.
  */
 export function llmToolsOptions(
     list: (repoId: string) => unknown,
@@ -65,7 +66,7 @@ export function llmToolsOptions(
     return {
         baseUrl: '', apiBasePath: '/api',
         fetch: rpcFetch({
-            'ExtensionService/ListExtensions': req => list(req.repoId),
+            'ExtensionService/ListExtensions': req => ((req.kinds ?? []).includes('EXTENSION_KIND_SKILL') ? {} : list(req.repoId)),
             ...(update ? { 'ExtensionService/UpdateExtension': (req: Json) => {
                 const policy = req.extension?.llmToolPolicy ?? {};
                 const lists: { disabled?: string[]; approvalRequired?: string[] } = {};

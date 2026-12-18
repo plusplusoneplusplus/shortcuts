@@ -5,10 +5,18 @@ import { AppProvider, useApp } from '../../src/react/contexts/AppContext';
 import { ToastProvider } from '../../src/react/contexts/ToastContext';
 import { FollowPromptDialog } from '../../src/react/shared/FollowPromptDialog';
 
+/** The skills the dialog lists (`listSkills`, by repo id). */
+const mockListSkills = vi.hoisted(() => vi.fn());
+vi.mock('../../src/react/features/skills/skillExtensions', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../src/react/features/skills/skillExtensions')>(),
+    listSkills: (_client: unknown, repoId: string) => mockListSkills(repoId),
+}));
+
 const mockFetch = vi.fn();
 const mockAddToast = vi.fn();
 
 beforeEach(() => {
+    mockListSkills.mockResolvedValue([]);
     vi.restoreAllMocks();
     mockFetch.mockReset();
     mockAddToast.mockReset();
@@ -134,13 +142,8 @@ describe('FollowPromptDialog', () => {
     it('submits to /api/queue on skill click and submit', async () => {
         const onClose = vi.fn();
 
+        mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implement changes.' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'impl', description: 'Implement changes.' }] }),
-                });
-            }
             if (url.includes('/tasks/settings')) {
                 return Promise.resolve({
                     ok: true,
@@ -187,18 +190,11 @@ describe('FollowPromptDialog', () => {
     });
 
     it('displays full skill name without truncation', async () => {
+        mockListSkills.mockResolvedValue([
+            { name: 'draft', description: 'Draft a user experience specification for a requested feature.' },
+            { name: 'impl', description: 'Implement the requested code change and add comprehensive test coverage.' },
+        ]);
         mockFetch.mockImplementation((url: string) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        skills: [
-                            { name: 'draft', description: 'Draft a user experience specification for a requested feature.' },
-                            { name: 'impl', description: 'Implement the requested code change and add comprehensive test coverage.' },
-                        ],
-                    }),
-                });
-            }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         });
 
@@ -225,15 +221,8 @@ describe('FollowPromptDialog', () => {
     });
 
     it('renders skill without description correctly', async () => {
+        mockListSkills.mockResolvedValue([{ name: 'my-skill' }]);
         mockFetch.mockImplementation((url: string) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        skills: [{ name: 'my-skill' }],
-                    }),
-                });
-            }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         });
 
@@ -255,17 +244,12 @@ describe('FollowPromptDialog', () => {
     it('sends model inside config object, not at top level', async () => {
         const onClose = vi.fn();
 
+        mockListSkills.mockResolvedValue([{ name: 'review', description: 'Review changes.' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
             if (url.includes('/models')) {
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({ provider: 'copilot', models: [{ id: 'gpt-4', name: 'gpt-4', capabilities: { supports: { vision: false, reasoningEffort: false }, limits: { max_context_window_tokens: 128000 } } }, { id: 'claude-sonnet', name: 'claude-sonnet', capabilities: { supports: { vision: false, reasoningEffort: false }, limits: { max_context_window_tokens: 128000 } } }] }),
-                });
-            }
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'review', description: 'Review changes.' }] }),
                 });
             }
             if (url.includes('/tasks/settings')) {
@@ -331,6 +315,7 @@ describe('FollowPromptDialog', () => {
     });
 
     it('renders Last Used section when recent items exist', async () => {
+        mockListSkills.mockResolvedValue([{ name: 'impl' }]);
         mockFetch.mockImplementation((url: string) => {
             if (url.includes('/preferences')) {
                 return Promise.resolve({
@@ -341,12 +326,6 @@ describe('FollowPromptDialog', () => {
                             { name: 'impl', timestamp: 900 },
                         ],
                     }),
-                });
-            }
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'impl' }] }),
                 });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [] }) });
@@ -365,17 +344,12 @@ describe('FollowPromptDialog', () => {
     });
 
     it('does not render Last Used section when no recent items', async () => {
+        mockListSkills.mockResolvedValue([{ name: 'my-skill' }]);
         mockFetch.mockImplementation((url: string) => {
             if (url.includes('/preferences')) {
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({}),
-                });
-            }
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'my-skill' }] }),
                 });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({ provider: 'copilot', models: [] }) });
@@ -404,12 +378,6 @@ describe('FollowPromptDialog', () => {
                             { name: 'impl', description: 'Implement changes.', timestamp: 1000 },
                         ],
                     }),
-                });
-            }
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [] }),
                 });
             }
             if (url.includes('/tasks/settings')) {
@@ -469,13 +437,8 @@ describe('FollowPromptDialog', () => {
     it('includes additionalInfo in the queued prompt when non-empty', async () => {
         const onClose = vi.fn();
 
+        mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implement changes.' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'impl', description: 'Implement changes.' }] }),
-                });
-            }
             if (url.includes('/tasks/settings')) {
                 return Promise.resolve({
                     ok: true,
@@ -527,13 +490,8 @@ describe('FollowPromptDialog', () => {
     it('does not include additionalInfo when textarea is empty', async () => {
         const onClose = vi.fn();
 
+        mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implement changes.' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'impl', description: 'Implement changes.' }] }),
-                });
-            }
             if (url.includes('/tasks/settings')) {
                 return Promise.resolve({
                     ok: true,
@@ -580,13 +538,8 @@ describe('FollowPromptDialog', () => {
         const onClose = vi.fn();
         let finishEnqueue!: () => void;
         const enqueuePending = new Promise<void>(resolve => { finishEnqueue = resolve; });
+        mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implement changes.' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'impl', description: 'Implement changes.' }] }),
-                });
-            }
             if (url.includes('/tasks/settings')) {
                 return Promise.resolve({
                     ok: true,
@@ -643,13 +596,8 @@ describe('FollowPromptDialog', () => {
         const workspaces = [{ id: 'ws-1', name: 'Test', rootPath: 'D:\\projects\\shortcuts' }];
         const absTaskPath = 'C:\\Users\\TestUser\\.copilot\\session-state\\abc-123\\plan.md';
 
+        mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implement changes.' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'impl', description: 'Implement changes.' }] }),
-                });
-            }
             if (opts?.method === 'POST' && url.includes('/queue')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 'q-1' }) });
             }
@@ -691,13 +639,8 @@ describe('FollowPromptDialog', () => {
     it('persists multi-skill combination via PATCH on submit', async () => {
         const onClose = vi.fn();
 
+        mockListSkills.mockResolvedValue([{ name: 'impl' }, { name: 'code-review' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'impl' }, { name: 'code-review' }] }),
-                });
-            }
             if (url.includes('/tasks/settings')) {
                 return Promise.resolve({
                     ok: true,
@@ -752,17 +695,12 @@ describe('FollowPromptDialog', () => {
     });
 
     it('pre-selects saved task skills when dialog opens', async () => {
+        mockListSkills.mockResolvedValue([{ name: 'impl' }, { name: 'code-review' }, { name: 'other' }]);
         mockFetch.mockImplementation((url: string) => {
             if (url.includes('/preferences')) {
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({ lastSkills: { task: ['impl', 'code-review'] } }),
-                });
-            }
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'impl' }, { name: 'code-review' }, { name: 'other' }] }),
                 });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
