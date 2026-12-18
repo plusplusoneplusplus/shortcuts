@@ -13,7 +13,7 @@ import {
     AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment, attachmentIdOf,
-    chatCompactionToProto, commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
+    chatCompactionToProto, chatDetailToProto, commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
     type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
     type ChatWatches, type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
@@ -103,7 +103,7 @@ export interface ChatServiceDeps {
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
 
-type Filter = { projectId: string; kinds: ChatKind[]; states?: ChatState[]; includeDone: boolean; allProjects: boolean; includeArchived?: boolean; pinnedOnly?: boolean };
+type Filter = { projectId: string; kinds: ChatKind[]; states?: ChatState[]; includeDone: boolean; allProjects: boolean; includeArchived?: boolean; pinnedOnly?: boolean; includeDetail?: boolean };
 
 const MODE_NAMES: Record<ChatMode, string | undefined> = {
     [ChatMode.UNSPECIFIED]: undefined, [ChatMode.ASK]: 'ask', [ChatMode.AUTOPILOT]: 'autopilot', [ChatMode.RALPH]: 'ralph',
@@ -653,11 +653,19 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }
         const groups = new Map<string, RepoGroupFile | undefined>();
         const seenMaps = new Map<string, Record<string, string> | undefined>();
-        const chats = entries.filter(e => (filter.includeArchived || !e.archived) && (!filter.pinnedOnly || !!e.pinnedAt)).map(e => {
+        const kept = entries.filter(e => (filter.includeArchived || !e.archived) && (!filter.pinnedOnly || !!e.pinnedAt));
+        const chats = kept.map(e => {
             if (!groups.has(e.workspaceId)) {groups.set(e.workspaceId, groupOf(e.workspaceId));}
-            return toChat(e, groups.get(e.workspaceId), undefined, { at: seenMapOf(e.workspaceId, seenMaps)?.[e.id] });
+            const chat = toChat(e, groups.get(e.workspaceId), undefined, { at: seenMapOf(e.workspaceId, seenMaps)?.[e.id] });
+            if (filter.includeDetail) {chat.detail = chatDetailToProto(e as unknown as Record<string, unknown>);}
+            return chat;
         }).filter(c => matches(c, filter));
         const time = (c: Chat) => Number(c.updatedAt?.seconds ?? 0n);
+        if (filter.pinnedOnly) {
+            // An app's Pinned list: newest pin first, so rows stay put while their chats run.
+            const pinnedAt = new Map(kept.map(e => [e.id, Date.parse(String(e.pinnedAt ?? '')) || 0]));
+            return chats.sort((a, b) => (pinnedAt.get(b.id) ?? 0) - (pinnedAt.get(a.id) ?? 0) || time(b) - time(a));
+        }
         return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || time(b) - time(a));
     }
 

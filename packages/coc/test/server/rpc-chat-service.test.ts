@@ -6,6 +6,7 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
@@ -468,6 +469,19 @@ describe('Connect RPC: ChatService', () => {
         expect(sidebar.chats.map(c => c.id)).toEqual(['g1']);
         const everywhere = await chats().listChats({ allProjects: true, pinnedOnly: true, includeDone: true });
         expect(everywhere.chats.map(c => c.id).sort()).toEqual(['g1', 't-pinned']);
+    });
+
+    it('lists pinned chats newest pin first, with each row\'s pin time when asked for detail', async () => {
+        addProcess({ id: 't-old-pin', workspaceId: PROJECT, title: 'Pinned long ago', parentProcessId: 'orch', pinnedAt: '2026-12-01T00:00:00Z', activityAt: '2026-12-13T00:00:00Z' });
+        addProcess({ id: 't-new-pin', workspaceId: PROJECT, title: 'Pinned just now', parentProcessId: 'orch', pinnedAt: '2026-12-13T00:00:00Z', activityAt: '2026-12-02T00:00:00Z' });
+        const { chats: rows } = await chats().listChats({ allProjects: true, pinnedOnly: true, includeDone: true, includeDetail: true });
+        expect(rows.map(c => c.id)).toEqual(['t-new-pin', 'g1', 't-old-pin']);
+        expect(rows.map(c => c.detail?.pinnedAt && timestampDate(c.detail.pinnedAt).toISOString())).toEqual([
+            '2026-12-13T00:00:00.000Z', '2026-12-12T21:00:00.000Z', '2026-12-01T00:00:00.000Z',
+        ]);
+        expect(rows[0].detail?.workspaceId).toBe(PROJECT);
+        // Without detail, rows stay light.
+        expect((await chats().listChats({ allProjects: true, pinnedOnly: true, includeDone: true })).chats[0].detail).toBeUndefined();
     });
 
     it.each([false, true])('reads completed pages once with the archive filter (includeArchived=%s)', async includeArchived => {

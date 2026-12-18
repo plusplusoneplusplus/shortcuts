@@ -1,7 +1,7 @@
 /**
  * ThreadPanelHeader — the one header row of a thread opened inside the
  * Projects panel's Threads tab, as in the Claude app: back to the list, the
- * thread's stage and title, the chat's "i" details, a way out to the full-width chat. The embedded chat hides its own header, so
+ * thread's stage and title, a pin toggle, the chat's "i" details, a way out to the full-width chat. The embedded chat hides its own header, so
  * the title is never shown twice. Under it, an outputs bar lists the thread's
  * artifacts (its pull requests stay on its row in the list).
  */
@@ -33,6 +33,9 @@ export interface ThreadPanelHeaderProps {
      * instead of drawing a second one.
      */
     actionsRef?: (element: HTMLDivElement | null) => void;
+    /** Whether the thread is pinned; the pin toggle shows only with {@link onTogglePin}. */
+    pinned?: boolean;
+    onTogglePin?: () => void;
 }
 
 const BACK_ICON = (
@@ -47,9 +50,17 @@ const OPEN_FULL_ICON = (
     </svg>
 );
 
+function PinIcon({ filled }: { filled: boolean }) {
+    return (
+        <svg width="13" height="13" viewBox="0 0 16 16" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden="true">
+            <path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14" />
+        </svg>
+    );
+}
+
 const ICON_BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-md text-[#616161] no-underline hover:bg-[#ececec] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e] dark:hover:text-white';
 
-export function ThreadPanelHeader({ title, stage, failed = false, href, meta, onBack, outputs, location, actionsRef }: ThreadPanelHeaderProps) {
+export function ThreadPanelHeader({ title, stage, failed = false, href, meta, onBack, outputs, location, actionsRef, pinned = false, onTogglePin }: ThreadPanelHeaderProps) {
     return (
         <div className="flex flex-none flex-col gap-0.5 border-b border-[#e0e0e0] px-1.5 py-1.5 dark:border-[#2b2b2b]" data-testid="projects-panel-thread-header">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -61,6 +72,12 @@ export function ThreadPanelHeader({ title, stage, failed = false, href, meta, on
                 {location && <RunLocationIcon location={location} focusable className="mx-0.5" testId="projects-panel-thread-location" />}
                 <ThreadStageBadge stage={stage} />
                 {actionsRef && <div ref={actionsRef} className="flex flex-none items-center gap-1.5 empty:hidden" data-testid="projects-panel-thread-actions" />}
+                {onTogglePin && (
+                    <button type="button" onClick={onTogglePin} aria-pressed={pinned} aria-label={pinned ? 'Unpin thread' : 'Pin thread'} title={pinned ? 'Unpin' : 'Pin'}
+                        data-testid="projects-panel-pin" className={ICON_BUTTON}>
+                        <PinIcon filled={pinned} />
+                    </button>
+                )}
                 {meta && <ChatMetadataButton {...meta} triggerClassName={ICON_BUTTON} />}
                 <a href={href} aria-label="Open full width" title="Open full width" data-testid="projects-panel-open-full" className={ICON_BUTTON}>
                     {OPEN_FULL_ICON}

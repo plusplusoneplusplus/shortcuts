@@ -1,6 +1,6 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { RepoSchema, ThreadMarkSchema, type Project, type Repo } from '../gen/coc/v1/project_pb';
+import { RepoSchema, ThreadMarkSchema, ThreadPinSchema, type Project, type Repo } from '../gen/coc/v1/project_pb';
 
 /**
  * The project settings the old repo-group REST routes carried, on the mock:
@@ -21,8 +21,8 @@ export function mockCreateProjectRepos(repoIds: readonly string[], patches: read
 }
 
 /**
- * Apply UpdateProject's repos, sandbox_setup, thread_marks, adopted_at and
- * member_chats_in_repos to `target` (`before` is the project as it was).
+ * Apply UpdateProject's repos, sandbox_setup, thread_marks, pinned_threads,
+ * adopted_at and member_chats_in_repos to `target` (`before` is the project as it was).
  * Returns the mask paths it handled.
  */
 export function applyMockProjectGroupMask(target: Project, before: Project, input: Project, paths: readonly string[], known: readonly Repo[]): string[] {
@@ -53,6 +53,14 @@ export function applyMockProjectGroupMask(target: Project, before: Project, inpu
             target.threadMarks[threadId] = create(ThreadMarkSchema, { resolved: mark.resolved, markedAt: now });
         }
         handled.push('thread_marks');
+    }
+    if (has('pinned_threads')) {
+        // A set pinned_at pins (keeping an earlier pin's time), an unset one unpins.
+        target.pinnedThreads = { ...before.pinnedThreads };
+        for (const [threadId, pin] of Object.entries(input.pinnedThreads)) {
+            if (!pin.pinnedAt) {delete target.pinnedThreads[threadId];} else if (!target.pinnedThreads[threadId]) {target.pinnedThreads[threadId] = create(ThreadPinSchema, { pinnedAt: now });}
+        }
+        handled.push('pinned_threads');
     }
     if (has('adopted_at') || (has('thread_marks') && Object.keys(input.threadMarks).length > 0)) {
         target.adoptedAt = before.adoptedAt ?? now;

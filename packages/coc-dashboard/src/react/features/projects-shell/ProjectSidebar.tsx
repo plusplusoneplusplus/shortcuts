@@ -24,6 +24,7 @@ import { RemoteSectionError } from './RemoteSectionError';
 import { RemoteSectionBoundary, ServerOfflineNote } from './RemoteSectionStatus';
 import { OFFLINE_SETTLE_MS } from '../remote-shell/useDelayedFlag';
 import { useProjectChats } from './useProjectChats';
+import type { PinnedThread } from './usePinnedThreads';
 import {
     GLOBAL_WORKSPACE_ID,
     ARTIFACTS_HASH,
@@ -34,6 +35,7 @@ import {
     SCHEDULED_HASH,
     SEARCH_HASH,
     chatHash,
+    panelThreadFromHash,
     pinKey,
     projectHash,
     reorderIds,
@@ -73,8 +75,14 @@ export interface ProjectSidebarProps {
     inboxCount: number;
     /** Unread Teams messages; `null` hides Messages (Teams chats not set up). */
     messagesUnread?: number | null;
-    /** Pin keys (see `pinKey`), newest pin first. */
+    /** Pin keys (see `pinKey`), newest pin first: projects (and chat keys an older browser kept, until moved to the server). */
     pinned: string[];
+    /** Pinned threads and chats, saved on the server, newest pin first (`usePinnedThreads`). */
+    pinnedThreads?: PinnedThread[];
+    /** Pin a chat from Recents (saved on the server). */
+    onPinChat?: (chatId: string) => void;
+    /** Unpin a thread from the Pinned list. */
+    onUnpinThread?: (thread: PinnedThread) => void;
     /** Selection ids of projects with chats running or queued. */
     runningProjects?: ReadonlySet<string>;
     onTogglePin: (key: string) => void;
@@ -227,7 +235,7 @@ function RepoChats({ repo, taskId }: { repo: ShellProject; taskId: string | null
 }
 
 export function ProjectSidebar({
-    projectSections, projectsState = 'ready', repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin, onReorderProjects,
+    projectSections, projectsState = 'ready', repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, pinnedThreads = [], onPinChat, onUnpinThread, runningProjects, onTogglePin, onReorderProjects,
     onNewProject, onRetryProjects, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
 }: ProjectSidebarProps) {
     const [reposOpen, setReposOpen] = useState(() => readOpen(REPOS_OPEN_KEY));
@@ -250,9 +258,18 @@ export function ProjectSidebar({
     const newGlobal = route.kind === 'new-chat' && route.selectionId === GLOBAL_WORKSPACE_ID;
     const showServerLabels = projectSections.length > 1;
     const projectCount = projectSections.reduce((n, s) => n + s.projects.length, 0);
-    const pinnedEntries = resolvePinned(pinned, projectSections.flatMap(s => s.projects), recents);
+    // Projects first (each server's pinned projects can be dragged into order), then pinned threads.
+    const pinnedEntries = resolvePinned(pinned, projectSections.flatMap(s => s.projects), [])
+        .flatMap(entry => (entry.kind === 'project' ? [entry] : []));
     const isPinned = (key: string) => pinned.includes(key);
-    const unpinnedRecents = recents.filter(chat => !isPinned(pinKey({ kind: 'chat', taskId: chat.summary.id })));
+    const pinnedChatIds = new Set(pinnedThreads.map(t => t.threadId));
+    // A pinned chat shows only under Pinned.
+    const unpinnedRecents = recents.filter(chat => !chat.summary.pinnedAt && !pinnedChatIds.has(chat.summary.id)
+        && !isPinned(pinKey({ kind: 'chat', taskId: chat.summary.id })));
+    const panelThread = panelThreadFromHash(typeof window === 'undefined' ? '' : window.location.hash);
+    const isActiveThread = (t: PinnedThread) => (t.project
+        ? activeSelectionId === t.project.selectionId && (panelThread === t.threadId || taskId === t.threadId)
+        : taskId === t.threadId);
     // A pinned project shows only under Pinned, as a single row.
     const unpinnedSections = projectSections.map(section => ({
         ...section, projects: section.projects.filter(project => !isPinned(pinKey({ kind: 'project', selectionId: project.selectionId }))),
@@ -408,29 +425,32 @@ export function ProjectSidebar({
             </div>
 
             <div className="mt-1 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-                {pinnedEntries.length > 0 && (
+                {(pinnedEntries.length > 0 || pinnedThreads.length > 0) && (
                     <div data-testid="projects-pinned">
                         <div className={HEADING}><span>Pinned</span></div>
                         {pinnedEntries.map(entry => {
-                            const listKey = entry.kind === 'project' ? `pinned:${entry.project.baseUrl ?? ''}` : '';
+                            const listKey = `pinned:${entry.project.baseUrl ?? ''}`;
                             const list = pinnedProjectLists.get(listKey);
                             return (
-                            <div key={entry.key} className={cn('group relative', entry.kind === 'project' && draggingClass(entry.project))}
-                                {...(entry.kind === 'project' && list ? reorderProps(listKey, list, entry.project) : {})}>
-                                {entry.kind === 'project' && dropLine(entry.project)}
-                                {entry.kind === 'project' ? projectRow(entry.project, 'projects-pinned-row') : (
-                                    <>
-                                        <a href={chatHash(GLOBAL_WORKSPACE_ID, entry.chat.summary.id)} data-testid="projects-pinned-row"
-                                            className={cn(ROW, 'pr-8', taskId === entry.chat.summary.id && ACTIVE)}>
-                                            <Icon name="chat" /><span className="min-w-0 flex-1 truncate">{entry.chat.title}</span>
-                                            {entry.chat.state !== 'done' && <ThreadStateDot state={entry.chat.state} />}
-                                        </a>
-                                        <PinButton pinned label={entry.chat.title} onClick={() => onTogglePin(entry.key)} />
-                                    </>
-                                )}
+                            <div key={entry.key} className={cn('group relative', draggingClass(entry.project))}
+                                {...(list ? reorderProps(listKey, list, entry.project) : {})}>
+                                {dropLine(entry.project)}
+                                {projectRow(entry.project, 'projects-pinned-row')}
                             </div>
                             );
                         })}
+                        {pinnedThreads.map(thread => (
+                            <div key={thread.key} className="group relative">
+                                <a href={thread.href} data-testid="projects-pinned-thread" data-thread-id={thread.threadId}
+                                    className={cn(ROW, 'pr-8', isActiveThread(thread) && ACTIVE)}>
+                                    <Icon name="chat" />
+                                    <span className="min-w-0 flex-1 truncate">{thread.title}</span>
+                                    {thread.project && <span data-testid="projects-pinned-thread-project" className="max-w-[40%] flex-none truncate text-[11px] text-[#8a8a8a]">{thread.project.name}</span>}
+                                    {thread.state !== 'done' && <ThreadStateDot state={thread.state} />}
+                                </a>
+                                {onUnpinThread && <PinButton pinned label={thread.title} onClick={() => onUnpinThread(thread)} />}
+                            </div>
+                        ))}
                     </div>
                 )}
                 <div className={HEADING}>
@@ -488,7 +508,7 @@ export function ProjectSidebar({
                                     <span className="min-w-0 flex-1 truncate">{chat.title}</span>
                                     {chat.state !== 'done' && <ThreadStateDot state={chat.state} />}
                                 </a>
-                                <PinButton pinned={false} label={chat.title} onClick={() => onTogglePin(pinKey({ kind: 'chat', taskId: chat.summary.id }))} />
+                                {onPinChat && <PinButton pinned={false} label={chat.title} onClick={() => onPinChat(chat.summary.id)} />}
                             </div>
                         ))}
                     </div>

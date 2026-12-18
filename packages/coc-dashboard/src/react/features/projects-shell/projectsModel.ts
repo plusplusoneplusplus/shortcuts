@@ -240,6 +240,8 @@ export interface ProcessSummaryLike {
     lastOutputAt?: string;
     /** When CoC retries a chat that hit a provider usage limit (set only while the retry is pending). */
     usageLimitRetryAt?: string;
+    /** When the user pinned the chat (ISO time); absent = not pinned. */
+    pinnedAt?: string;
 }
 
 /** A Resolve or Reopen mark: `at` is when it was set; later activity reopens a resolved chat. */
@@ -675,6 +677,13 @@ export function messagesChatHash(chatId: string): string {
 export const NEW_GLOBAL_CHAT_HASH = newChatHash(GLOBAL_WORKSPACE_ID);
 
 // ── Pinned ───────────────────────────────────────────────────────────────────
+
+/** A thread was pinned or unpinned in this window: the sidebar's Pinned list reads again. */
+export const THREAD_PINS_CHANGED_EVENT = 'coc-projects-thread-pins-changed';
+
+export function notifyThreadPinsChanged(): void {
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(THREAD_PINS_CHANGED_EVENT));
+}
 
 /**
  * Pinned chats, kept per browser. Projects pin on their server

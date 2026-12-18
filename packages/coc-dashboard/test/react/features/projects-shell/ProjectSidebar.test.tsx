@@ -9,6 +9,7 @@ import { OPEN_QUICK_SWITCHER_EVENT } from '../../../../src/react/layout/quick-sw
 import { ProjectSidebar, REPOS_OPEN_KEY, SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, SIDEBAR_WIDTH_KEY } from '../../../../src/react/features/projects-shell/ProjectSidebar';
 import { buildChats, buildProjectSections, splitProjects } from '../../../../src/react/features/projects-shell/projectsModel';
 import { panelFraction } from '../../../helpers/panelSize';
+import type { PinnedThread } from '../../../../src/react/features/projects-shell/usePinnedThreads';
 
 const { projectSections, repos } = splitProjects(buildProjectSections(
     [{ id: 'ws-a', name: 'alpha' }, { id: 'group-p', name: 'Empty project', virtual: true }],
@@ -119,24 +120,57 @@ describe('ProjectSidebar', () => {
         expect(onRetryProjects).toHaveBeenCalledOnce();
     });
 
-    it('links Artifacts and shows pinned projects and chats first, out of Recents', () => {
-        renderSidebar({ pinned: ['chat:p1', 'project:group-p', 'chat:gone'] });
+    const groupP = projectSections[0].projects.find(p => p.selectionId === 'group-p')!;
+    const pinnedChat: PinnedThread = { key: 'p1', threadId: 'p1', title: 'Plan the week', state: 'done', pinnedAt: '2026-12-11T10:00:00Z', project: null, href: '#repos/global-workspace-00/chats/p1' };
+    const pinnedSandbox: PinnedThread = {
+        key: 'group-p|sandbox:l1', threadId: 'sandbox:l1', title: 'Fix the build', state: 'working', pinnedAt: '2026-12-10T10:00:00Z', project: groupP,
+        href: '#repos/group-p/project?thread=sandbox%3Al1',
+    };
+
+    it('links Artifacts and shows pinned projects, then pinned threads, out of Recents', () => {
+        renderSidebar({ pinned: ['chat:p1', 'project:group-p', 'chat:gone'], pinnedThreads: [pinnedChat, pinnedSandbox] });
         expect(screen.getByTestId('projects-artifacts').getAttribute('href')).toBe('#artifacts');
         expect(screen.getByTestId('projects-scheduled').getAttribute('href')).toBe('#scheduled');
         const pinnedRows = screen.getAllByTestId('projects-pinned-row');
-        expect(pinnedRows.map(r => r.textContent)).toEqual(['Plan the week', 'Empty project']);
-        expect(pinnedRows[0].getAttribute('href')).toBe('#repos/global-workspace-00/chats/p1');
-        expect(pinnedRows[1].getAttribute('href')).toBe('#repos/group-p/project');
+        expect(pinnedRows.map(r => r.textContent)).toEqual(['Empty project']);
+        expect(pinnedRows[0].getAttribute('href')).toBe('#repos/group-p/project');
+        const threads = screen.getAllByTestId('projects-pinned-thread');
+        expect(threads.map(r => r.getAttribute('href'))).toEqual(['#repos/global-workspace-00/chats/p1', '#repos/group-p/project?thread=sandbox%3Al1']);
+        expect(threads[0].textContent).toBe('Plan the week');
+        expect(within(threads[1]).getByTestId('projects-pinned-thread-project').textContent).toBe('Empty project');
+        expect(screen.getAllByTestId('projects-recent-row').map(r => r.textContent)).toEqual(['Why is CI slow']);
+    });
+
+    it('keeps a chat the server says is pinned out of Recents', () => {
+        const pinnedRecents = buildChats([
+            { id: 'p1', title: 'Plan the week', status: 'completed', startTime: '2026-12-10T10:00:00Z', pinnedAt: '2026-12-11T10:00:00Z' },
+            { id: 'p2', title: 'Why is CI slow', status: 'running', startTime: '2026-12-10T11:00:00Z' },
+        ]);
+        renderSidebar({ recents: pinnedRecents });
         expect(screen.getAllByTestId('projects-recent-row').map(r => r.textContent)).toEqual(['Why is CI slow']);
     });
 
     it('pins and unpins from the row buttons', () => {
-        const props = renderSidebar({ pinned: ['project:group-p'] });
+        const onPinChat = vi.fn();
+        const onUnpinThread = vi.fn();
+        const props = renderSidebar({ pinned: ['project:group-p'], pinnedThreads: [pinnedSandbox], onPinChat, onUnpinThread });
         fireEvent.click(screen.getByRole('button', { name: 'Pin Why is CI slow' }));
-        expect(props.onTogglePin).toHaveBeenCalledWith('chat:p2');
+        expect(onPinChat).toHaveBeenCalledWith('p2');
+        fireEvent.click(within(screen.getByTestId('projects-pinned')).getByRole('button', { name: 'Unpin Fix the build' }));
+        expect(onUnpinThread).toHaveBeenCalledWith(pinnedSandbox);
         fireEvent.click(within(screen.getByTestId('projects-pinned')).getByRole('button', { name: 'Unpin Empty project' }));
         expect(props.onTogglePin).toHaveBeenLastCalledWith('project:group-p');
         expect(screen.getAllByRole('button', { name: 'Unpin Empty project' })).toHaveLength(1);
+    });
+
+    it('marks the pinned thread open in its project', () => {
+        window.location.hash = '#repos/group-p/project?thread=sandbox%3Al1';
+        try {
+            renderSidebar({ pinnedThreads: [pinnedSandbox], activeSelectionId: 'group-p', route: { kind: 'project', selectionId: 'group-p' } });
+            expect(screen.getByTestId('projects-pinned-thread').className).toContain('font-semibold');
+        } finally {
+            window.location.hash = '';
+        }
     });
 
     it('shows a pinned project only under Pinned, as a single row with no children', () => {

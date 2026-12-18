@@ -1,14 +1,14 @@
 /**
  * Tests for the Projects look's thread list: view options (group by status,
- * date or none; sort by updated or created), the row ⋯ menu, and selecting
- * several threads for a bulk Resolve or Archive.
+ * date or none; sort by updated or created), pinned threads on top, the
+ * row ⋯ menu, and selecting several threads for a bulk Resolve or Archive.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import {
     DEFAULT_THREAD_VIEW,
-    ProjectPinsContext,
+    PINNED_GROUP,
     ThreadList,
     dateGroup,
     groupThreads,
@@ -123,6 +123,40 @@ describe('groupThreads', () => {
     it('keeps status grouping by default and filters by the query', () => {
         expect(groupThreads(items, 'speed').map(g => g.label)).toEqual(['Working']);
     });
+
+    describe('pinned threads', () => {
+        const pinned: ThreadItem[] = [
+            { ...items[0], pinnedAt: '2026-12-10T10:00:00Z' },
+            items[1],
+            { ...items[2], pinnedAt: '2026-12-11T10:00:00Z' },
+            { ...items[3], pinnedAt: '2026-12-09T10:00:00Z' },
+        ];
+
+        it('lists them first under Pinned, newest pin first, and only there', () => {
+            expect(groupThreads(pinned, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+                [PINNED_GROUP, ['c', 'a', 'sandbox:s']], ['Working', ['b']],
+            ]);
+        });
+
+        it('keeps Pinned on top when grouped by date', () => {
+            expect(groupThreads(pinned, '', { groupBy: 'date', sortBy: 'updated' }, NOW).map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+                [PINNED_GROUP, ['c', 'a', 'sandbox:s']], ['Yesterday', ['b']],
+            ]);
+        });
+
+        it('leads the one list with no grouping', () => {
+            expect(groupThreads(pinned, '', { groupBy: 'none', sortBy: 'updated' }, NOW)[0].items.map(i => i.id)).toEqual(['c', 'a', 'sandbox:s', 'b']);
+        });
+
+        it('takes a set-aside thread out of Reminder set while pinned', () => {
+            const rows: ThreadItem[] = [{ ...items[0], remindAt: '2026-12-20T00:00:00Z', pinnedAt: '2026-12-10T10:00:00Z' }];
+            expect(groupThreads(rows, '').map(g => g.label)).toEqual([PINNED_GROUP]);
+        });
+
+        it('searches pinned threads too', () => {
+            expect(groupThreads(pinned, 'notes').map(g => [g.label, g.items.map(i => i.id)])).toEqual([[PINNED_GROUP, ['c']]]);
+        });
+    });
 });
 
 describe('thread view storage', () => {
@@ -140,27 +174,29 @@ describe('thread view storage', () => {
 });
 
 describe('threadMenuItems', () => {
-    const all: Omit<ThreadActions, 'onOpen'> = { onMark: vi.fn(), onPopOut: vi.fn(), onRename: vi.fn(), onArchive: vi.fn() };
+    const all: Omit<ThreadActions, 'onOpen'> = { onMark: vi.fn(), onPopOut: vi.fn(), onRename: vi.fn(), onArchive: vi.fn(), onPin: vi.fn() };
 
     it('offers every action on a finished local chat', () => {
-        expect(threadMenuItems(items[0], all, false).map(i => i.label)).toEqual(['Open in new window', 'Rename', 'Pin', 'Resolve', 'Archive']);
-        expect(threadMenuItems(items[2], all, true).map(i => i.label)).toEqual(['Open in new window', 'Rename', 'Unpin', 'Reopen', 'Archive']);
+        expect(threadMenuItems(items[0], all).map(i => i.label)).toEqual(['Open in new window', 'Rename', 'Pin', 'Resolve', 'Archive']);
+        expect(threadMenuItems({ ...items[2], pinnedAt: '2026-12-01T00:00:00Z' }, all).map(i => i.label)).toEqual(['Open in new window', 'Rename', 'Unpin', 'Reopen', 'Archive']);
     });
 
-    it('offers only Resolve on a sandbox thread, and nothing to resolve while working', () => {
-        expect(threadMenuItems(items[3], all, null).map(i => i.id)).toEqual(['resolve']);
-        expect(threadMenuItems(items[1], all, false).map(i => i.id)).not.toContain('resolve');
+    it('offers Pin and Resolve on a sandbox thread, and nothing to resolve while working', () => {
+        expect(threadMenuItems(items[3], all).map(i => i.id)).toEqual(['pin', 'resolve']);
+        expect(threadMenuItems({ ...items[3], pinnedAt: '2026-12-01T00:00:00Z' }, all).map(i => i.label)).toEqual(['Unpin', 'Resolve']);
+        expect(threadMenuItems(items[1], all).map(i => i.id)).not.toContain('resolve');
     });
 
     it('offers Mark as read or unread only where read state applies', () => {
         const withRead = { ...all, onMarkRead: vi.fn() };
-        expect(threadMenuItems({ ...items[0], unread: true }, withRead, false).map(i => i.label)).toContain('Mark as read');
-        expect(threadMenuItems({ ...items[0], unread: false }, withRead, false).map(i => i.label)).toContain('Mark as unread');
-        expect(threadMenuItems(items[1], withRead, false).map(i => i.id)).not.toContain('read');
+        expect(threadMenuItems({ ...items[0], unread: true }, withRead).map(i => i.label)).toContain('Mark as read');
+        expect(threadMenuItems({ ...items[0], unread: false }, withRead).map(i => i.label)).toContain('Mark as unread');
+        expect(threadMenuItems(items[1], withRead).map(i => i.id)).not.toContain('read');
     });
 
-    it('offers nothing for a remote project', () => {
-        expect(threadMenuItems(items[0], {}, null)).toEqual([]);
+    it('offers only Pin for a remote project', () => {
+        expect(threadMenuItems(items[0], { onPin: vi.fn() }).map(i => i.id)).toEqual(['pin']);
+        expect(threadMenuItems(items[0], {})).toEqual([]);
     });
 });
 
@@ -174,15 +210,11 @@ describe('ThreadList', () => {
             onPopOut: vi.fn(),
             onRename: vi.fn().mockResolvedValue(undefined),
             onArchive: vi.fn(),
+            onPin: vi.fn(),
             ...overrides,
         };
-        const togglePin = vi.fn();
-        render(
-            <ProjectPinsContext.Provider value={{ pinned: [], togglePin }}>
-                <ThreadList items={items} taskId={null} actions={actions} />
-            </ProjectPinsContext.Provider>,
-        );
-        return { actions, togglePin };
+        render(<ThreadList items={items} taskId={null} actions={actions} />);
+        return { actions };
     }
 
     const row = (title: string) => screen.getAllByTestId('projects-panel-thread-item').find(el => el.textContent?.includes(title))!;
@@ -194,11 +226,11 @@ describe('ThreadList', () => {
     });
 
     it('runs row menu actions', () => {
-        const { actions, togglePin } = setup();
+        const { actions } = setup();
         const open = () => fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-menu-btn'));
         open();
         fireEvent.click(screen.getByTestId('projects-thread-menu-pin'));
-        expect(togglePin).toHaveBeenCalledWith('chat:a');
+        expect(actions.onPin).toHaveBeenCalledWith('a', true);
         open();
         fireEvent.click(screen.getByTestId('projects-thread-menu-popout'));
         expect(actions.onPopOut).toHaveBeenCalledWith('a');
@@ -208,6 +240,27 @@ describe('ThreadList', () => {
         open();
         fireEvent.click(screen.getByTestId('projects-thread-menu-archive'));
         expect(actions.onArchive).toHaveBeenCalledWith(['a']);
+    });
+
+    it('pins a sandbox thread from its menu, and unpins a pinned one', () => {
+        const onPin = vi.fn();
+        render(<ThreadList items={[items[3], { ...items[0], pinnedAt: '2026-12-12T10:00:00Z' }]} taskId={null} actions={{ onOpen: vi.fn(), onPin }} />);
+        fireEvent.click(within(row('Sandbox job')).getByTestId('projects-thread-menu-btn'));
+        fireEvent.click(screen.getByTestId('projects-thread-menu-pin'));
+        expect(onPin).toHaveBeenCalledWith('sandbox:s', true);
+        fireEvent.click(within(row('Fix export')).getByTestId('projects-thread-menu-btn'));
+        expect(screen.getByTestId('projects-thread-menu-pin').textContent).toContain('Unpin');
+        fireEvent.click(screen.getByTestId('projects-thread-menu-pin'));
+        expect(onPin).toHaveBeenCalledWith('a', false);
+    });
+
+    it('shows pinned threads under Pinned, on top, with a pin mark', () => {
+        render(<ThreadList items={[items[1], { ...items[0], pinnedAt: '2026-12-12T10:00:00Z' }]} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        const groups = screen.getAllByTestId('projects-panel-group');
+        expect(groups[0].textContent).toContain(`${PINNED_GROUP} · 1`);
+        expect(within(groups[0]).getByText('Fix export')).toBeTruthy();
+        expect(within(row('Fix export')).getByTestId('projects-thread-pinned')).toBeTruthy();
+        expect(within(row('Speed up')).queryByTestId('projects-thread-pinned')).toBeNull();
     });
 
     it('renames inline: Enter saves, an unchanged title does nothing', async () => {

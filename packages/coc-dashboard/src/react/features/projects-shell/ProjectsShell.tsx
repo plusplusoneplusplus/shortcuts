@@ -43,7 +43,8 @@ import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, projectSources, unreachableServers, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats } from './useProjectChats';
 import { inboxReadSettled, mergeProjectStatuses, type ProjectStatus } from './projectStatus';
-import { ProjectPinsContext } from './ThreadList';
+import { usePinnedThreads, type PinnedThread } from './usePinnedThreads';
+import { setChatPinned } from '../../api/chatUpdates';
 import { ProjectActivityFeed } from './ProjectActivityFeed';
 import { DashboardChatReferenceRoute } from '../../layout/DashboardChatReferenceRoute';
 import { ProcessLinkRoute } from '../../layout/ProcessLinkRoute';
@@ -59,6 +60,7 @@ import {
     isGlobalSelection,
     isMarkedResolved,
     newChatHash,
+    notifyThreadPinsChanged,
     parseShellRoute,
     pinKey,
     projectHash,
@@ -225,7 +227,22 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             .catch(err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not save the project order.')))
             .finally(refreshProjectsRef.current);
     }, []);
-    const pinsValue = useMemo(() => ({ pinned, togglePin }), [pinned, togglePin]);
+    // Chat pins this browser kept before servers did: move them to this server once.
+    useEffect(() => {
+        const chatIds = localPinned.filter(key => key.startsWith('chat:')).map(key => key.slice('chat:'.length));
+        if (chatIds.length === 0) {return;}
+        let live = true;
+        void Promise.all(chatIds.map(id => setChatPinned(id, true).then(() => true, (err: { status?: number; message?: string }) =>
+            // A chat that is gone has nothing to pin.
+            /not found/i.test(err?.message ?? ''))))
+            .then(moved => {
+                const done = new Set(chatIds.filter((_, i) => moved[i]).map(id => pinKey({ kind: 'chat', taskId: id })));
+                if (done.size === 0) {return;}
+                setPinned(prev => { const next = prev.filter(k => !done.has(k)); writePinned(next); return next; });
+                if (live) {notifyThreadPinsChanged();}
+            });
+        return () => { live = false; };
+    }, [localPinned]);
     // Each project's chat-feed status (running, queued, waiting on you, latest
     // activity, repos). Sidebar rows say "Running" from it; Projects cards show it.
     const [feedStatuses, setFeedStatuses] = useState<ReadonlyMap<string, ProjectStatus>>(() => new Map());
@@ -292,6 +309,16 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const [inboxRead, setInboxRead] = useState<InboxReadState | undefined>(undefined);
     const inbox = useInbox(allProjects, route.kind === 'inbox', setInboxRead);
     const projectStatuses = useMemo(() => mergeProjectStatuses(feedStatuses, inbox, inboxRead?.activity), [feedStatuses, inbox, inboxRead?.activity]);
+    // Pinned threads (sidebar Pinned): chats pinned here, and pinned sandbox threads from the Inbox's listings.
+    const pinnedThreads = usePinnedThreads(allProjects, inboxRead?.sandboxes, inboxRead?.retry);
+    const unpinThread = useCallback((thread: PinnedThread) => {
+        setMenuError(null);
+        pinnedThreads.unpin(thread).catch(err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not unpin the thread.')));
+    }, [pinnedThreads.unpin]);
+    const pinChat = useCallback((chatId: string) => {
+        setMenuError(null);
+        setChatPinned(chatId, true).then(notifyThreadPinsChanged, err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not pin the chat.')));
+    }, []);
     // Projects with chats running or queued, on a server that answers.
     const running = useMemo(() => new Set(allProjects.filter(p => {
         const status = feedStatuses.get(p.selectionId);
@@ -359,8 +386,11 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             inboxCount={inboxCount}
             messagesUnread={messagesUnread}
             pinned={pinned}
+            pinnedThreads={pinnedThreads.threads}
             runningProjects={running}
             onTogglePin={togglePin}
+            onPinChat={pinChat}
+            onUnpinThread={unpinThread}
             onReorderProjects={onReorderProjects}
             onNewProject={() => setNewProjectOpen(true)}
             onRetryProjects={() => fetchRepos()}
@@ -378,7 +408,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
 
     return (
         <ProjectListStatusContext.Provider value={listStatus}>
-        <ProjectPinsContext.Provider value={pinsValue}>
         <ProjectsNavMenuContext.Provider value={navMenu}>
         <div className={cn('flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
             data-testid="projects-shell">
@@ -470,7 +499,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             />
         </div>
         </ProjectsNavMenuContext.Provider>
-        </ProjectPinsContext.Provider>
         </ProjectListStatusContext.Provider>
     );
 }
