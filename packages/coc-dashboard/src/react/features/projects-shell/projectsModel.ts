@@ -236,6 +236,8 @@ export interface ProcessSummaryLike {
     lastReplyPreview?: string;
     /** What a running chat is doing now: its intent or current todo step (summaries only). */
     liveStatus?: string;
+    /** Running chats: ISO time of the last stream output (now while a tool call is open). */
+    lastOutputAt?: string;
     /** When CoC retries a chat that hit a provider usage limit (set only while the retry is pending). */
     usageLimitRetryAt?: string;
 }

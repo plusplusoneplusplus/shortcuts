@@ -431,6 +431,7 @@ export function sandboxChildThreads(link: SandboxThread, project?: ShellProject 
             subtitle: threadStatusLine({ ...c, usageLimitRetryAt: isoTime(c.usageLimitRetryAt) }),
             ...accountsFixLink(host, c.needsYouNote),
             state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus, isoTime(c.usageLimitRetryAt)),
+            lastOutputAt: c.lastOutputAt,
             activityAt: isoTime(c.activityAt) ?? isoTime(link.updatedAt),
             ...(resolvedAt ? { resolution: { resolved: true, at: resolvedAt } } : {}),
             ...(artifacts.length ? { artifacts } : {}),
@@ -509,10 +510,10 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push(pausedItem({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost }, chat.summary.id));
+            items.push(pausedItem({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, lastOutputAt: chat.summary.lastOutputAt, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost }, chat.summary.id));
         }
         for (const t of chat.threads) {
-            items.push(pausedItem({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost }, t.summary.id));
+            items.push(pausedItem({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, lastOutputAt: t.summary.lastOutputAt, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost }, t.summary.id));
         }
     }
     if (group) {
@@ -526,6 +527,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 subtitle: notPushedLine(link) ?? remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt), needsYouNote: link.needsYouNote }),
                 ...accountsFixLink(host, link.needsYouNote),
                 state: sandboxThreadState(link),
+                lastOutputAt: link.lastOutputAt,
                 activityAt: isoTime(link.activityAt) ?? isoTime(link.updatedAt),
                 ...(link.pullRequests.length ? { pullRequests: threadPullRequests(link) } : {}),
                 ...(artifacts.length ? { artifacts } : {}),

@@ -12,6 +12,7 @@ import { ArtifactThumbnail } from './ArtifactThumbnail';
 import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
+import { ListStallHint } from '../chat/StreamStallNote';
 import { ThreadStageDot } from './ThreadStateDot';
 import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type ThreadHostState } from './threadConnection';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
@@ -29,6 +30,8 @@ export interface ThreadItem {
     /** Second line: the latest reply (the live status line), else the opening prompt or which chat started this thread. */
     subtitle: string;
     state: ShellChat['state'];
+    /** Running thread: last stream output, for the "No output for N min" hint. */
+    lastOutputAt?: string;
     activityAt?: string;
     /** When the thread started (Sort by: Date created). */
     startedAt?: string;
@@ -423,6 +426,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                                 <span className="flex min-w-0 flex-1 flex-col">
                                                     <span className={cn('truncate text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
                                                     {item.subtitle && <span data-testid="projects-thread-status" className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
+                                                    <ListStallHint status={item.state === 'working' ? 'running' : undefined} lastOutputAt={item.lastOutputAt} />
                                                 </span>
                                                 <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && 'group-hover/thread:invisible')}>
                                                     {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}

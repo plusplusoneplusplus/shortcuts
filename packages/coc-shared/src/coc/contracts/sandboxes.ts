@@ -250,6 +250,8 @@ export interface SandboxChat {
     lastReplyPreview?: string;
     /** What the running chat is doing now (its intent or current todo step). */
     liveStatus?: string;
+    /** ISO time of the running chat's last stream output (now while a tool call is open). */
+    lastOutputAt?: string;
     /** When the chat was resolved (closing its sandbox resolves it), if it has not run since. */
     resolvedAt?: string;
     /**
@@ -551,6 +553,7 @@ export interface RemoteProjectChat {
     /** The linked chat's latest reply and live status, for its thread row. */
     lastReplyPreview?: string;
     liveStatus?: string;
+    lastOutputAt?: string;
     /** Artifacts the linked chat saved, newest first. */
     artifacts?: SandboxChatArtifact[];
     /** When the linked chat was resolved on its server (e.g. its sandbox was closed), if it has not run since. */

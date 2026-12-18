@@ -490,6 +490,7 @@ export class RemoteProjectChats {
                         ...(chat.needsYouNote ? { needsYouNote: chat.needsYouNote } : {}),
                         ...(chat.lastReplyPreview ? { lastReplyPreview: chat.lastReplyPreview } : {}),
                         ...(chat.liveStatus ? { liveStatus: chat.liveStatus } : {}),
+                        ...(chat.lastOutputAt ? { lastOutputAt: chat.lastOutputAt } : {}),
                         ...(chat.resolvedAt ? { resolvedAt: chat.resolvedAt } : {}),
                         ...(chat.usageLimitRetryAt ? { usageLimitRetryAt: chat.usageLimitRetryAt } : {}),
                         ...(chat.artifacts?.length ? { artifacts: chat.artifacts } : {}),
