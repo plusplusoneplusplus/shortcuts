@@ -95,6 +95,14 @@ describe('sandbox thread messages', () => {
         expect(back.sandboxChats).toEqual([chat]);
     });
 
+    it('sends each pull request\'s number, read from its link', () => {
+        const prs = sandboxThreadMessage({ ...thread, pullRequests: [
+            { name: 'shortcuts', url: 'https://github.com/o/shortcuts/pull/1925', state: 'merged' },
+            { name: 'odd', url: 'https://example.com/not-a-pr' },
+        ] }).pullRequests;
+        expect(prs.map(p => p.number)).toEqual([1925n, 0n]);
+    });
+
     it('fills SandboxThread.run_location from the thread', () => {
         const local = sandboxThreadMessage({ ...thread, serverId: 'local', branch: 'coc/x', sandboxStatus: 'ready' }, 'box');
         expect(local.state).toBe(SandboxThreadState.STARTED);

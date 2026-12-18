@@ -25,6 +25,7 @@ import type {
     CreateSandboxRequest, RemoteProjectChat, SandboxApplyResult, SandboxChat, SandboxCloseCheck, SandboxInfo, SandboxManagerStatus,
     SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestResult, SandboxRepoRequest, SandboxStartup, SandboxStartupStepName,
 } from '@plusplusoneplusplus/coc-shared/coc';
+import { parsePullRequestUrl } from '@plusplusoneplusplus/coc-shared/coc';
 
 type SandboxArtifactJson = { id: string; title: string; kind: string; updatedAt?: string };
 
@@ -124,6 +125,11 @@ export function startupJson(s: SandboxStartupMessage | undefined): { startup?: S
     return { startup: { steps, ...(s.totalMs ? { totalMs: Number(s.totalMs) } : {}) } };
 }
 
+/** A pull request's number, read from its link (thread rows keep only the link). 0 when it isn't one. */
+function numberFromUrl(url: string): bigint {
+    return BigInt(parsePullRequestUrl(url)?.number ?? 0);
+}
+
 function pullRequestMessage(repo: string, pr: SandboxPullRequest): SandboxPullRequestMessage {
     return create(SandboxPullRequestSchema, {
         repo, url: pr.url, number: BigInt(pr.id ?? 0), state: pr.state ? PR_STATE[pr.state] : SandboxPullRequestState.UNSPECIFIED, stateAt: time(pr.stateAt),
@@ -175,7 +181,7 @@ export function sandboxOverviewMessage(row: SandboxOverviewRow): Sandbox {
         local: row.usedBy.local, serverId: row.usedBy.server ?? '', serverLabel: row.usedBy.serverLabel ?? '',
         projectId: row.usedBy.projectId ?? '', projectName: row.usedBy.projectName ?? '',
         chats: row.chats.map(sandboxChatMessage),
-        pullRequests: (row.pullRequests ?? []).map(p => create(SandboxPullRequestSchema, { repo: p.name, url: p.url })),
+        pullRequests: (row.pullRequests ?? []).map(p => create(SandboxPullRequestSchema, { repo: p.name, url: p.url, number: numberFromUrl(p.url) })),
         sizeBytes: bytes(row.sizeBytes), createdAt: time(row.createdAt), activityAt: time(row.activityAt),
         parkedAt: time(row.parkedAt), error: row.error ?? '',
         startup: startupMessage(row.startup),
@@ -231,7 +237,7 @@ export function sandboxThreadMessage(t: RemoteProjectChat, localMachine = ''): S
         error: t.error ?? '', createdAt: time(t.createdAt), updatedAt: time(t.updatedAt), online: t.online === true,
         baseUrl: t.baseUrl ?? '', branch: t.branch ?? '', keptBranches: t.keptBranches ?? [],
         pullRequests: (t.pullRequests ?? []).map(p => create(SandboxPullRequestSchema, {
-            repo: p.name, url: p.url, state: p.state ? PR_STATE[p.state] : SandboxPullRequestState.UNSPECIFIED,
+            repo: p.name, url: p.url, number: numberFromUrl(p.url), state: p.state ? PR_STATE[p.state] : SandboxPullRequestState.UNSPECIFIED,
         })),
         setupFailures: (t.setupFailures ?? []).map(f => create(SandboxSetupFailureSchema, { repo: f.name, output: f.output ?? '' })),
         availableRepos: t.availableRepos ?? [],
