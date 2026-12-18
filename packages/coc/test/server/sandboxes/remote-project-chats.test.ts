@@ -1209,6 +1209,20 @@ describe('remote project chats', () => {
             expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'failed', reason: 'Tool failed', summary: '' });
         });
 
+        it('reports a chat that failed before it started with its error at once', async () => {
+            const { sandbox } = await startThread();
+            const at = new Date('2026-12-14T01:00:00.000Z');
+            await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', promptPreview: 'Fix the login bug', startTime: at, endTime: at, lastEventAt: at,
+                status: 'failed', error: "Model 'gemini-neon' is not compatible with Auto-selected provider 'copilot'.", workingDirectory: tmp,
+                metadata: { workspaceId: sandbox.workspaceId, type: 'chat' },
+                conversationTurns: [{ role: 'user', content: 'Fix the login bug', timestamp: at, turnIndex: 0, timeline: [] }] } as any);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledOnce();
+            expect(reportRun.mock.calls[0][0]).toMatchObject({
+                outcome: 'failed', summary: '', reason: "Model 'gemini-neon' is not compatible with Auto-selected provider 'copilot'.",
+            });
+        });
+
         it.each(['running', 'completed'] as const)('waits when another run is %s between the listing and result read', async status => {
             const { sandbox } = await startThread();
             await finishRun(sandbox.workspaceId, 'Done', '2026-12-14T01:00:00.000Z');
