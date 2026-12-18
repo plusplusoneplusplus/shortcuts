@@ -170,9 +170,10 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // What the Artifacts and Scheduled pages read: this machine's global chats,
     // its projects and repos, and those on connected servers that answer.
     const pageSources = useMemo<ArtifactSource[]>(() => [GLOBAL_ARTIFACT_SOURCE, ...projectSources(allProjects)], [allProjects]);
-    // Connected servers those pages name as unreadable without trying: offline ones and ones whose project list failed.
-    const unreachable = useMemo(() => unreachableServers(allProjects, sections.filter(s => s.remote && s.error).map(s => s.label)),
+    // Connected servers those pages name without trying: offline ones, and online ones whose project list failed.
+    const unreachable = useMemo(() => unreachableServers(allProjects, sections.filter(s => s.remote && s.error?.unreachable).map(s => s.label)),
         [allProjects, sections]);
+    const unreadable = useMemo(() => sections.filter(s => s.remote && s.error && !s.error.unreachable).map(s => s.label), [sections]);
     // Where "New schedule" can add one: local, not archived projects and repos (the ones the Scheduled page lists).
     const scheduleTargets = useMemo<ScheduleTarget[]>(() => allProjects.filter(p => !p.baseUrl && !p.archived)
         .map(p => ({ workspaceId: p.workspaceId, name: p.name, kind: p.kind })), [allProjects]);
@@ -307,15 +308,15 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
 
     let main: JSX.Element;
     if (route.kind === 'inbox') {
-        main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={unreachable} />;
+        main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={[...unreachable, ...unreadable]} />;
     } else if (route.kind === 'messages') {
         main = <MessagesView chatId={route.chatId} isMobile={isMobile} />;
     } else if (route.kind === 'artifacts') {
-        main = <ArtifactsView sources={pageSources} unreachable={unreachable} open={route.open ?? null} />;
+        main = <ArtifactsView sources={pageSources} unreachable={unreachable} unreadable={unreadable} open={route.open ?? null} />;
     } else if (route.kind === 'search') {
         main = <SearchView />;
     } else if (route.kind === 'scheduled') {
-        main = <ScheduledView sources={pageSources} unreachable={unreachable} targets={scheduleTargets} />;
+        main = <ScheduledView sources={pageSources} unreachable={unreachable} unreadable={unreadable} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
         main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} statusesReady={inboxReadSettled(inboxRead, allProjects, reposLoading)} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
     } else if (route.kind === 'process-link') {

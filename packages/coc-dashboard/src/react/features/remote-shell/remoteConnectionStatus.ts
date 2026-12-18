@@ -28,6 +28,8 @@ export interface RemoteServerConnectionEntry {
     label: string;
     status: RemoteServerRuntimeStatus;
     baseUrl?: string;
+    /** When the registry last probed the server (ms since epoch). */
+    lastChecked?: number;
 }
 
 export interface RemoteConnectionInfo {
@@ -92,7 +94,7 @@ export function setRemoteServerStatuses(entries: readonly RemoteServerConnection
     for (const [id, entry] of next) {
         const prev = servers.get(id);
         if (!prev || prev.status !== entry.status) statusChanged = true;
-        if (!prev || prev.status !== entry.status || prev.label !== entry.label || prev.baseUrl !== entry.baseUrl) changed = true;
+        if (!prev || prev.status !== entry.status || prev.label !== entry.label || prev.baseUrl !== entry.baseUrl || prev.lastChecked !== entry.lastChecked) changed = true;
     }
     servers = next;
     for (const id of [...reachability.keys()]) {
@@ -142,6 +144,17 @@ export function remoteServerLabelForUrl(baseUrl: string | undefined): string | u
         if (normalizeUrl(entry.baseUrl) === wanted) return entry.label;
     }
     return undefined;
+}
+
+/** The registry's view of a server by display label: offline when its status is offline or failed. */
+export function remoteServerOfflineByLabel(label: string | undefined): { offline: boolean; lastChecked?: number } {
+    if (!label) return { offline: false };
+    for (const entry of servers.values()) {
+        if (entry.label === label) {
+            return { offline: entry.status === 'offline' || entry.status === 'failed', ...(entry.lastChecked ? { lastChecked: entry.lastChecked } : {}) };
+        }
+    }
+    return { offline: false };
 }
 
 function normalizeUrl(url: string | undefined): string | undefined {

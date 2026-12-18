@@ -25,8 +25,9 @@ import { timeAgo } from './ProjectView';
 import { ARTIFACTS_HASH, GLOBAL_WORKSPACE_ID, artifactHash, chatHash, type ArtifactRef, type ShellProject } from './projectsModel';
 import { listArtifactFiles } from '../canvas/canvasRecords';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
+import { remoteServerOfflineByLabel } from '../remote-shell/remoteConnectionStatus';
 import { listSandboxThreads } from '../../repos/repoGroupService';
-import { sandboxThreadArtifacts, unreadableSandboxHosts } from './threadArtifacts';
+import { offlineSandboxHosts, sandboxThreadArtifacts, unreadableSandboxHosts } from './threadArtifacts';
 
 /**
  * A workspace whose artifacts and schedules the pages list: Global, a local
@@ -48,10 +49,18 @@ export function projectSources(projects: readonly ShellProject[]): ArtifactSourc
     }));
 }
 
-/** Connected servers known to be unreadable before any read: offline ones, and ones whose project list failed. */
-export function unreachableServers(projects: readonly ShellProject[], failedSections: readonly string[] = []): string[] {
+/** Connected servers known to be offline before any read, plus the labels of sections whose server did not answer. */
+export function unreachableServers(projects: readonly ShellProject[], offlineSections: readonly string[] = []): string[] {
     const labels = projects.filter(p => p.serverLabel && (p.offline || !p.baseUrl)).map(p => p.serverLabel!);
-    return [...new Set([...labels, ...failedSections])].sort((a, b) => a.localeCompare(b));
+    return [...new Set([...labels, ...offlineSections])].sort((a, b) => a.localeCompare(b));
+}
+
+const byName = (a: string, b: string) => a.localeCompare(b);
+
+/** Split the names a page shows into offline servers and online ones that could not be read. */
+export function splitServerNames(offline: readonly string[], failed: readonly string[]): { offline: string[]; failed: string[] } {
+    const down = new Set([...offline, ...failed.filter(name => remoteServerOfflineByLabel(name).offline)]);
+    return { offline: [...down].sort(byName), failed: [...new Set(failed)].filter(name => !down.has(name)).sort(byName) };
 }
 
 /** How long a connected server may take to answer before the page names it unreadable. */
@@ -59,8 +68,10 @@ export const REMOTE_READ_TIMEOUT_MS = 15_000;
 
 export interface SourceReads<T> {
     items: T[];
-    /** Connected servers whose read failed or timed out. */
+    /** Online connected servers whose read failed or timed out. */
     failedServers: string[];
+    /** Connected servers known to be offline; they were not read. */
+    offlineServers: string[];
     /** Sources still being read. */
     pending: number;
 }
@@ -73,25 +84,38 @@ function withTimeout<T>(promise: Promise<T>, ms: number | undefined, timed: bool
 }
 
 /**
- * Read every source at once, each on its own. A source that fails is
+ * Read every source at once, each on its own. A source on a server the
+ * registry reports offline is not read; its server is named in
+ * `offlineServers`. A source that fails is
  * skipped; a connected server that fails or takes longer than `timeoutMs` is
  * named in `failedServers`, and never holds back the rest. `onProgress`
  * reports the results so far each time a source settles.
  */
 export async function readEverySource<T>(
     sources: readonly ArtifactSource[],
-    read: (source: ArtifactSource, fail: (server: string) => void) => Promise<T[]>,
+    read: (source: ArtifactSource, fail: (server: string, offline?: boolean) => void) => Promise<T[]>,
     onProgress?: (reads: SourceReads<T>) => void,
     timeoutMs = REMOTE_READ_TIMEOUT_MS,
     timed: (source: ArtifactSource) => boolean = source => !!source.baseUrl,
 ): Promise<SourceReads<T>> {
     const items: T[] = [];
     const failed = new Set<string>();
+    const offline = new Set<string>();
     let pending = sources.length;
-    const snapshot = (): SourceReads<T> => ({ items: [...items], failedServers: [...failed].sort((a, b) => a.localeCompare(b)), pending });
+    const snapshot = (): SourceReads<T> => ({ items: [...items], ...serverNames(), pending });
+    const serverNames = () => {
+        const names = splitServerNames([...offline], [...failed]);
+        return { failedServers: names.failed, offlineServers: names.offline };
+    };
     await Promise.all(sources.map(async source => {
+        if (source.serverLabel && remoteServerOfflineByLabel(source.serverLabel).offline) {
+            offline.add(source.serverLabel);
+            pending--;
+            onProgress?.(snapshot());
+            return;
+        }
         try {
-            items.push(...await withTimeout(Promise.resolve().then(() => read(source, server => failed.add(server))), timeoutMs, timed(source)));
+            items.push(...await withTimeout(Promise.resolve().then(() => read(source, (server, isOffline) => (isOffline ? offline : failed).add(server))), timeoutMs, timed(source)));
         } catch {
             if (source.serverLabel) failed.add(source.serverLabel);
         }
@@ -101,13 +125,34 @@ export async function readEverySource<T>(
     return snapshot();
 }
 
-/** One quiet line naming the connected servers that could not be read. */
-export function UnreadableServers({ servers }: { servers: readonly string[] }) {
-    if (servers.length === 0) return null;
+/**
+ * Quiet status lines for connected servers the page did not show: offline ones
+ * (with a link to the Servers page and the last check as a tooltip), and online
+ * ones whose read failed or timed out.
+ */
+export function UnreadableServers({ servers, offline = [] }: { servers: readonly string[]; offline?: readonly string[] }) {
+    if (servers.length === 0 && offline.length === 0) return null;
+    const checked = (label: string) => {
+        const at = remoteServerOfflineByLabel(label).lastChecked;
+        return at ? `Last checked ${new Date(at).toLocaleString()}` : undefined;
+    };
     return (
-        <div role="status" data-testid="projects-unreadable-servers" className="text-[12px] text-[#8a8a8a]">
-            Could not read {servers.join(', ')}. Showing the rest.
-        </div>
+        <>
+            {offline.length > 0 && (
+                <div role="status" data-testid="projects-offline-servers" className="text-[12px] text-[#8a8a8a]">
+                    {offline.map((label, i) => (
+                        <span key={label} title={checked(label)}>{i > 0 && ', '}{label}</span>
+                    ))}
+                    {offline.length === 1 ? ' is' : ' are'} offline. Showing the rest.{' '}
+                    <a href="#servers" data-testid="projects-offline-servers-link" className="underline hover:text-[#616161]">Servers</a>
+                </div>
+            )}
+            {servers.length > 0 && (
+                <div role="status" data-testid="projects-unreadable-servers" className="text-[12px] text-[#8a8a8a]">
+                    Could not read {servers.join(', ')}. Showing the rest.
+                </div>
+            )}
+        </>
     );
 }
 
@@ -127,10 +172,11 @@ export interface ListedArtifact {
 type ThreadsRead = ArtifactSource & { threads: true };
 
 /** A project's sandbox threads' artifacts: one thread listing from the project's server. Offline hosts are named. */
-async function readThreadArtifacts(source: ArtifactSource, fail: (server: string) => void): Promise<ListedArtifact[]> {
+async function readThreadArtifacts(source: ArtifactSource, fail: (server: string, offline?: boolean) => void): Promise<ListedArtifact[]> {
     const project = source.project!;
     const links = await listSandboxThreads(project.workspaceId, project.baseUrl);
-    unreadableSandboxHosts(links).forEach(fail);
+    const down = new Set(offlineSandboxHosts(links));
+    unreadableSandboxHosts(links).forEach(host => fail(host, down.has(host)));
     return sandboxThreadArtifacts(project, links).map(({ file, source: where, thread, serverLabel }) => ({
         artifact: file, thread,
         source: { workspaceId: where.workspaceId, selectionId: where.selectionId ?? where.workspaceId, name: source.name, ...(where.baseUrl ? { baseUrl: where.baseUrl } : {}),
@@ -153,9 +199,9 @@ export async function loadAllArtifacts(
     list: (source: ArtifactSource) => Promise<File[]> = readArtifacts,
     onProgress?: (reads: SourceReads<ListedArtifact>) => void,
     timeoutMs?: number,
-    listThreads: (source: ArtifactSource, fail: (server: string) => void) => Promise<ListedArtifact[]> = readThreadArtifacts,
+    listThreads: (source: ArtifactSource, fail: (server: string, offline?: boolean) => void) => Promise<ListedArtifact[]> = readThreadArtifacts,
 ): Promise<SourceReads<ListedArtifact>> {
-    const read = (source: ArtifactSource, fail: (server: string) => void) => 'threads' in source
+    const read = (source: ArtifactSource, fail: (server: string, offline?: boolean) => void) => 'threads' in source
         ? listThreads(source, fail)
         : list(source).then(items => items.map(artifact => ({ artifact, source })));
     const jobs: ArtifactSource[] = [...sources, ...sources.filter(s => s.project).map((s): ThreadsRead => ({ ...s, threads: true }))];
@@ -222,10 +268,12 @@ function sourceFor(selectionId: string, sources: readonly ArtifactSource[]): Art
     return remote ? { workspaceId: remote.workspaceId, selectionId, name: '' } : { workspaceId: selectionId, selectionId, name: '' };
 }
 
-export function ArtifactsView({ sources, unreachable = [], open = null }: {
+export function ArtifactsView({ sources, unreachable = [], unreadable = [], open = null }: {
     sources: ArtifactSource[];
-    /** Connected servers known to be unreadable before any read (offline, or their project list failed). */
+    /** Connected servers known to be offline before any read. */
     unreachable?: readonly string[];
+    /** Online connected servers whose project list failed to load. */
+    unreadable?: readonly string[];
     open?: ArtifactRef | null;
 }) {
     const [reads, setReads] = useState<SourceReads<ListedArtifact> | null>(null);
@@ -249,7 +297,8 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
 
     const items = reads?.items ?? null;
     const loading = !reads || (reads.pending > 0 && reads.items.length === 0);
-    const failed = useMemo(() => [...new Set([...unreachable, ...(reads?.failedServers ?? [])])].sort((a, b) => a.localeCompare(b)), [unreachable, reads?.failedServers]);
+    const names = useMemo(() => splitServerNames([...unreachable, ...(reads?.offlineServers ?? [])], [...unreadable, ...(reads?.failedServers ?? [])]),
+        [unreachable, unreadable, reads?.offlineServers, reads?.failedServers]);
     const shown = useMemo(() => filterArtifacts(items ?? [], query, type), [items, query, type]);
     const cards = useMemo(() => groupArtifactCards(shown), [shown]);
     // The open artifact comes from the URL. Before the list loads (a reload or
@@ -288,7 +337,7 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
                             </button>
                         ))}
                     </div>
-                    <UnreadableServers servers={failed} />
+                    <UnreadableServers servers={names.failed} offline={names.offline} />
                     {loading && <div className="text-[13px] text-[#616161]">Loading…</div>}
                     {!loading && shown.length === 0 && (
                         <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]">
