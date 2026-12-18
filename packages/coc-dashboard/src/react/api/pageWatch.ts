@@ -2,6 +2,7 @@ import { create, toJsonString, type MessageInitShape } from '@bufbuild/protobuf'
 import { SubscriptionSchema, type Subscription, type WatchResponse } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from './rpc';
 import { watchEvents } from './watchSocket';
+import { remoteServerStateForApiBase, subscribeRemoteStatus, subscribeRemoteWatchRetry } from '../features/remote-shell/remoteConnectionStatus';
 
 type Target = Parameters<typeof createRpcClient>[1];
 type Event = WatchResponse['event'];
@@ -28,6 +29,23 @@ export const HIDDEN_WATCH_GRACE_MS = 30_000;
  * still be on its way through the old stream; the new stream never sends it.
  */
 export const CHANGES_HANDOFF_DRAIN_MS = 1_500;
+/** Reconnect delay cap; after {@link SLOW_RETRY_AFTER} straight failures it rises to {@link SLOW_RETRY_MS}. */
+export const WATCH_RETRY_CAP_MS = 30_000;
+export const SLOW_RETRY_MS = 300_000;
+export const SLOW_RETRY_AFTER = 6;
+
+/** Next delay in the backoff: doubles, capped at 30 s, or 5 min after several straight failures. */
+export function nextWatchRetryMs(retryMs: number, failures: number): number {
+    return Math.min(retryMs * 2, failures >= SLOW_RETRY_AFTER ? SLOW_RETRY_MS : WATCH_RETRY_CAP_MS);
+}
+
+let storeListening = false;
+function listenToRegistry(): void {
+    if (storeListening) return;
+    storeListening = true;
+    subscribeRemoteStatus(() => { for (const server of servers) server.registryChanged(false); });
+    subscribeRemoteWatchRetry(() => { for (const server of servers) server.registryChanged(true); });
+}
 let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
 let suspended = false;
 let listening = false;
@@ -53,9 +71,23 @@ class PageWatch {
     private retry?: ReturnType<typeof setTimeout>;
     private scheduled = false;
     private retryMs = 3_000;
+    private failures = 0;
+    /** The registry says the server is down: no attempts until it is back or the user retries. */
+    private held = false;
+    private forced = false;
     /** Replaced streams kept open briefly so their `changes` signals still arrive. */
     private readonly draining = new Set<Attempt>();
     constructor(readonly target: NonNullable<Target>, readonly lane: 'lists' | 'chat') {}
+
+    registryChanged(forced: boolean): void {
+        if (!this.held) return;
+        if (forced) this.retryMs = 3_000;
+        if (forced || remoteServerStateForApiBase(this.target.apiBase) !== 'down') {
+            this.held = false;
+            this.forced = forced;
+            this.schedule();
+        }
+    }
 
     suspend(): void {
         if (![...this.slots.values()].some(slot => slot.target.case === 'notifications')) {
@@ -111,6 +143,10 @@ class PageWatch {
                 this.pending.abort.abort();
             }
             clearTimeout(this.retry);
+            const forced = this.forced;
+            this.forced = false;
+            if (!forced && !this.current && !this.held && remoteServerStateForApiBase(this.target.apiBase) === 'down') this.held = true;
+            if (this.held) return;
             void this.connect(slots);
         });
     }
@@ -128,6 +164,7 @@ class PageWatch {
             }, abort.signal)) {
                 if (abort.signal.aborted) return;
                 this.retryMs = 3_000;
+                this.failures = 0;
                 const slot = ids.get(response.subscriptionId);
                 for (const current of slot ? [slot] : response.event.case === 'heartbeat' ? slots : []) {
                     if (![...this.slots.values()].includes(current) || (suspended && current.target.case !== 'notifications')) continue;
@@ -197,8 +234,13 @@ class PageWatch {
                 }
             }
             if (this.slots.size) {
-                this.retry = setTimeout(() => this.schedule(), this.retryMs);
-                this.retryMs = Math.min(this.retryMs * 2, 30_000);
+                if (remoteServerStateForApiBase(this.target.apiBase) === 'down') {
+                    this.held = true;
+                } else {
+                    this.failures++;
+                    this.retry = setTimeout(() => this.schedule(), this.retryMs);
+                    this.retryMs = nextWatchRetryMs(this.retryMs, this.failures);
+                }
             }
         } finally {
             abort.abort();
@@ -220,6 +262,7 @@ export async function* watchPageEvents(
     if (!server) {
         server = new PageWatch(target, lane);
         servers.add(server);
+        listenToRegistry();
     }
     if (!listening && typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', visibilityChanged);

@@ -48,6 +48,8 @@ export function RemoteConnectionPoller({ onStatusChanged, refreshKey }: RemoteCo
                 label: server.label,
                 status: server.status ?? 'idle',
                 baseUrl: server.effectiveUrl ?? (server.kind === 'url' ? server.url : undefined),
+                // A down SSH server has no effectiveUrl, but its tunnel is always served here.
+                ...(server.kind === 'ssh' && server.localPort && !server.effectiveUrl ? { tunnelUrl: `http://127.0.0.1:${server.localPort}` } : {}),
                 lastChecked: server.lastChecked,
             })));
             if (changed && !first) onChangedRef.current?.();

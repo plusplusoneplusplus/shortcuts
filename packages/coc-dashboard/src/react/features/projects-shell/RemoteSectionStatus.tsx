@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useRemoteConnection } from '../remote-shell/remoteConnectionStatus';
+import { requestRemoteWatchRetry, useRemoteConnection } from '../remote-shell/remoteConnectionStatus';
 import { OFFLINE_SETTLE_MS, useDelayedFlag } from '../remote-shell/useDelayedFlag';
 import type { ProjectSection } from './projectsModel';
 
@@ -38,6 +38,7 @@ export function RemoteSectionBoundary({ section, onRetry, children }: {
     const retry = useCallback(() => {
         if (!onRetry || retrying) { return; }
         setRetrying(true);
+        requestRemoteWatchRetry();
         void Promise.resolve(onRetry()).catch(() => {}).finally(() => { if (mounted.current) { setRetrying(false); } });
     }, [onRetry, retrying]);
     return <>{children({ offline, retrying, retry })}</>;
@@ -73,6 +74,7 @@ export function ProjectServerOfflineBanner({ project, onRetry }: {
     const retry = () => {
         if (!onRetry || retrying) { return; }
         setRetrying(true);
+        requestRemoteWatchRetry();
         void Promise.resolve(onRetry()).catch(() => {}).finally(() => { if (mounted.current) { setRetrying(false); } });
     };
     return (
