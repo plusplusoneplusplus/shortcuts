@@ -652,11 +652,17 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }
         const groups = new Map<string, RepoGroupFile | undefined>();
         const seenMaps = new Map<string, Record<string, string> | undefined>();
-        const chats = entries.filter(e => (filter.includeArchived || !e.archived) && (!filter.pinnedOnly || !!e.pinnedAt)).map(e => {
+        const kept = entries.filter(e => (filter.includeArchived || !e.archived) && (!filter.pinnedOnly || !!e.pinnedAt));
+        const chats = kept.map(e => {
             if (!groups.has(e.workspaceId)) {groups.set(e.workspaceId, groupOf(e.workspaceId));}
             return toChat(e, groups.get(e.workspaceId), undefined, { at: seenMapOf(e.workspaceId, seenMaps)?.[e.id] });
         }).filter(c => matches(c, filter));
         const time = (c: Chat) => Number(c.updatedAt?.seconds ?? 0n);
+        if (filter.pinnedOnly) {
+            // An app's Pinned list: newest pin first, so rows stay put while their chats run.
+            const pinnedAt = new Map(kept.map(e => [e.id, Date.parse(String(e.pinnedAt ?? '')) || 0]));
+            return chats.sort((a, b) => (pinnedAt.get(b.id) ?? 0) - (pinnedAt.get(a.id) ?? 0) || time(b) - time(a));
+        }
         return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || time(b) - time(a));
     }
 

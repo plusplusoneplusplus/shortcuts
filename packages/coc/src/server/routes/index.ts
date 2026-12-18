@@ -1499,6 +1499,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             onLinksChanged: projectId => opts.changeFeed?.notifyIn(projectId, 'sandboxes'),
         });
         sandboxRpc.threads = remoteProjectChats;
+        sandboxRpc.pinnedThreads = projectId => readRepoGroup(dataDir, projectId)?.pinnedThreads;
         // A project orchestrator's new threads start in the project's sandboxes.
         sendToConversationRuntime.projectThreads = {
             start: ({ projectId, requireSandbox, ...request }) => remoteProjectChats.startThread(projectId, request, requireSandbox),
@@ -1706,6 +1707,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 usage: projectUsage,
                 notifier: projectNotifier,
                 activeRepos: activeWorkspaceTracker,
+                onThreadPinsChanged: projectId => opts.changeFeed?.notifyIn(projectId, 'sandboxes'),
                 onProjectChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                     void reconcileChats();

@@ -90,6 +90,8 @@ message SandboxChat {
   string needs_you_note = 19;
   // Last stream output of the running chat (now while a tool call is open).
   google.protobuf.Timestamp last_output_at = 20;
+  // When the user pinned it in the project (Project.pinned_threads); unset = not pinned.
+  google.protobuf.Timestamp pinned_at = 21;
 }
 
 // An artifact a sandbox chat saved.
@@ -519,6 +521,8 @@ message SandboxThread {
   int32 unpushed_commits = 39;
   // Last stream output of the running chat (now while a tool call is open).
   google.protobuf.Timestamp last_output_at = 40;
+  // When the user pinned it in the project (Project.pinned_threads); unset = not pinned.
+  google.protobuf.Timestamp pinned_at = 41;
 }
 
 // Where a chat runs, as the desktop's run-location icon shows it.
