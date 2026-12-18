@@ -18,6 +18,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setChatResolved } from '../../api/chatUpdates';
+import { UnreadableServers, splitServerNames } from './ArtifactsView';
 import { ThreadStateBadge } from './ThreadStateDot';
 import { getRepoGroup, listSandboxThreads, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
 import { notPushedLine, panelThreads, sandboxChatState, sandboxThreadState, threadStatusLine } from './ProjectView';
@@ -304,13 +305,16 @@ function resolveItem(item: InboxItem): Promise<unknown> {
     return setChatResolved(item.summary!.id, true);
 }
 
-export function InboxView({ items, projects, read, unreachable = [] }: {
+export function InboxView({ items, projects, read, unreachable = [], unreadable = [] }: {
     items: InboxItem[];
     projects: ShellProject[];
     read?: InboxReadState;
-    /** Servers whose threads could not be read. */
+    /** Servers the registry reports offline. */
     unreachable?: readonly string[];
+    /** Online servers whose threads could not be read. */
+    unreadable?: readonly string[];
 }) {
+    const split = useMemo(() => splitServerNames(unreachable, unreadable), [unreachable, unreadable]);
     const names = useMemo(() => new Map(projects.filter(p => !p.baseUrl).map(p => [p.workspaceId, p.name])), [projects]);
     // Rows resolved here leave at once; the next refresh drops them for good.
     const [resolved, setResolved] = useState<ReadonlySet<string>>(() => new Set());
@@ -330,11 +334,7 @@ export function InboxView({ items, projects, read, unreachable = [] }: {
                     <h1 className="m-0 max-md:sr-only text-[22px] font-bold">Inbox</h1>
                     <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed in the last day, are working now, or finished with commits not pushed, across every project on this computer, wherever its sandboxes run.</p>
                 </div>
-                {unreachable.map(label => (
-                    <div key={label} role="status" data-testid="projects-inbox-unreachable" className="text-[12px] text-[#8a8a8a]">
-                        Can't reach {label}, so its threads are not shown.
-                    </div>
-                ))}
+                <UnreadableServers servers={split.failed} offline={split.offline} />
                 {visible.length === 0 && read?.status === 'failed' && (
                     <div role="alert" data-testid="projects-inbox-error" className="flex items-center gap-2 text-[13px] text-[#616161]">
                         <span>Could not load your threads.</span>

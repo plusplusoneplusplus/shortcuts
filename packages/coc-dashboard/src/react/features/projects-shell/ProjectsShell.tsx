@@ -335,7 +335,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
 
     let main: JSX.Element;
     if (route.kind === 'inbox') {
-        main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={[...unreachable, ...unreadable]} />;
+        main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={unreachable} unreadable={unreadable} />;
     } else if (route.kind === 'messages') {
         main = <MessagesView chatId={route.chatId} isMobile={isMobile} />;
     } else if (route.kind === 'artifacts') {
