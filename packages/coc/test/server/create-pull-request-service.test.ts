@@ -321,7 +321,7 @@ describe('createPullRequest (typed git operations)', () => {
         git.pushBranch.mockRejectedValue(new Error('git push -u origin feature/x failed: denied'));
         await expect(submit()).rejects.toMatchObject({ code: 'command-failed', message: 'git push -u origin feature/x failed: denied' });
     });
-    it('reports a refused push as not-authorized with the permissions to fix and a no-handoff instruction', async () => {
+    it('reports a refused push as not-authorized with the permissions to fix and authorized fallback guidance', async () => {
         const refused = "git push -u origin feature/x failed: remote: Permission to example/repo.git denied to me.\n"
             + "fatal: unable to access 'https://github.com/example/repo.git/': The requested URL returned error: 403";
         git.pushBranch.mockRejectedValue(new Error(refused));
@@ -329,7 +329,9 @@ describe('createPullRequest (typed git operations)', () => {
         expect(err.code).toBe('not-authorized');
         expect(err.message).toContain(refused);
         expect(err.message).toContain('Contents and Pull requests set to Read and write');
-        expect(err.message).toContain('Do not hand the pull request to another chat');
+        expect(err.message).toContain('Do not hand the pull request to another chat to bypass access controls');
+        expect(err.message).toContain('An authorized CLI or API method in the same repository is allowed');
+        expect(err.message).toContain('do not silently switch accounts');
         expect(api.createPullRequest).not.toHaveBeenCalled();
     });
     it('reports a refused commits-mode push as not-authorized and cleans up the branch', async () => {

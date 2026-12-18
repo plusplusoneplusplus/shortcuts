@@ -11,6 +11,8 @@ import { createContext, useContext } from 'react';
 /** A chip's thread: its chat id and/or its link (a result names its thread only by link). */
 export interface RelayThreadRef {
     chatId?: string;
+    /** Project sandbox link id, distinct from the host's eventual chat id. */
+    threadId?: string;
     href?: string;
 }
 

@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildApiUrl } from '../../../src/react/api/coc-client';
+import { buildApiUrl, buildWebSocketUrl } from '../../../src/react/api/coc-client';
 import { getCocClientFor, getSpaCocClient, resetSpaCocClientForTests } from '../../../src/react/api/cocClient';
 import { cloneWsUrl } from '../../../src/react/api/wsUrl';
 
@@ -19,6 +19,24 @@ afterEach(() => {
 // ── getCocClientFor ───────────────────────────────────────────────────────────
 
 describe('getCocClientFor', () => {
+    it('routes a Tailscale viewer through the page origin without changing clone ownership', () => {
+        const original = window.location;
+        const page = new URL('http://100.64.0.2:4000/');
+        Object.defineProperty(window, 'location', { value: page, configurable: true, writable: true });
+        try {
+            const endpoint = 'http://127.0.0.1:4001';
+            const base = `${page.origin}/remote/${encodeURIComponent(endpoint)}`;
+            const client = getCocClientFor(endpoint);
+            expect(client.options.baseUrl).toBe(base);
+            expect(buildApiUrl(client.options.baseUrl, client.options.apiBasePath, '/raw')).toBe(`${base}/api/raw`);
+            expect(buildWebSocketUrl(client.options.baseUrl, '/ws')).toBe(`${base.replace('http:', 'ws:')}/ws`);
+            expect(cloneWsUrl('/ws?workspaceId=remote', endpoint)).toBe(`${base.replace('http:', 'ws:')}/ws?workspaceId=remote`);
+            expect(getSpaCocClient().options.baseUrl).toBe('');
+        } finally {
+            Object.defineProperty(window, 'location', { value: original, configurable: true, writable: true });
+        }
+    });
+
     it('returns the default singleton when baseUrl is undefined', () => {
         expect(getCocClientFor(undefined)).toBe(getSpaCocClient());
     });
@@ -127,5 +145,7 @@ describe('cloneWsUrl — remote (with baseUrl)', () => {
 
     it('ignores a trailing slash / path on the baseUrl (origin only)', () => {
         expect(cloneWsUrl('/ws', 'http://127.0.0.1:4000/')).toBe('ws://127.0.0.1:4000/ws');
+        expect(cloneWsUrl('/ws', 'http://127.0.0.1:4000/ignored')).toBe('ws://127.0.0.1:4000/ws');
+        expect(buildWebSocketUrl('http://127.0.0.1:4000/ignored', '/ws')).toBe('ws://127.0.0.1:4000/ws');
     });
 });

@@ -10,15 +10,24 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
+import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { SandboxThreadState } from '@plusplusoneplusplus/coc-api';
+import { sandboxThread } from '../../../helpers/sandbox-rpc';
+
+const newlyCreated = vi.hoisted(() => ({ active: false, links: [] as SandboxThread[] }));
 
 vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
     const { RelayRow } = await vi.importActual<typeof import('../../../../src/react/features/chat/conversation/RelayRow')>('../../../../src/react/features/chat/conversation/RelayRow');
+    const { relayItemFromToolCall } = await vi.importActual<typeof import('../../../../src/react/features/chat/conversation/relayMessages')>('../../../../src/react/features/chat/conversation/relayMessages');
     return {
     ChatDetail: (props: { taskId: string }) => (
         <div data-testid={`mock-chat-detail-${props.taskId}`}>
             {props.taskId === 'queue_o1' && <>
                 {/* A send to a sandbox thread whose result carried no title (it failed). */}
-                <RelayRow items={[{ key: 's', kind: 'sent', target: { orchestrator: false, chatId: 'queue_linked' }, content: 'Go.', error: 'HTTP 404' }]} />
+                <RelayRow items={[newlyCreated.active ? relayItemFromToolCall({
+                    id: 's', toolName: 'send_message', args: { title: 'New sandbox task', content: 'Go.' },
+                    result: JSON.stringify({ threadId: 'rc1', state: 'preparing' }),
+                })! : { key: 's', kind: 'sent', target: { orchestrator: false, chatId: 'queue_linked' }, content: 'Go.', error: 'HTTP 404' }]} />
                 <a data-testid="relay-view-link" href="#chat-references/srv/sandbox-sb1/queue_linked">View thread</a>
                 <a data-testid="relay-view-link" href="#chat-references/srv/sandbox-sb1/queue_unknown">View unknown</a>
                 <a data-testid="artifact-link" href="#chat-references/srv/sandbox-sb1/queue_linked/artifacts/a.md">Artifact</a>
@@ -45,7 +54,7 @@ vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', asyn
     return {
     ...(await importOriginal<object>()),
     useRemoteProjectChats: () => ({
-        chats,
+        chats: newlyCreated.active ? newlyCreated.links : chats,
         error: null,
         reload: vi.fn(),
     }),
@@ -78,6 +87,8 @@ function setWide(wide: boolean) {
 }
 
 beforeEach(() => {
+    newlyCreated.active = false;
+    newlyCreated.links = [];
     window.location.hash = '#repos/group-p/project';
     setWide(true);
 });
@@ -143,6 +154,35 @@ describe('Projects look — "View thread" in the orchestrator', () => {
         expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1');
         await waitFor(() => expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('link1:'));
         expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('false');
+    });
+});
+
+describe('newly created sandbox links', () => {
+    it.each(['local', 'remote'])('opens a %s thread before its chat exists, then stays open as it becomes ready and after reload', async serverId => {
+        newlyCreated.active = true;
+        newlyCreated.links = [sandboxThread({ id: 'rc1', projectId: 'group-p', serverId,
+            title: 'New sandbox task', state: SandboxThreadState.PREPARING })];
+        const view = renderProject();
+        const chip = await screen.findByRole('link', { name: 'New sandbox task' });
+        fireEvent.click(chip);
+        expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Arc1');
+        await waitFor(() => expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('rc1:'));
+        newlyCreated.links = [sandboxThread({ ...newlyCreated.links[0], state: SandboxThreadState.STARTED, chatId: 'queue_new' })];
+        view.rerender(<AppProvider><ProjectView scope={{ kind: 'project', project }} chats={[]} taskId={null} choices={[]} /></AppProvider>);
+        expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('rc1:');
+        view.unmount();
+        renderProject();
+        await waitFor(() => expect(screen.getByTestId('mock-remote-chat-pane').textContent).toBe('rc1:'));
+        fireEvent.keyDown(screen.getByRole('link', { name: 'New sandbox task' }), { key: 'Enter' });
+        expect(screen.getByTestId('relay-row-summary').getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('opens the project-owned thread route on narrow screens even before the listing arrives', async () => {
+        setWide(false);
+        newlyCreated.active = true;
+        renderProject();
+        fireEvent.click(await screen.findByRole('link', { name: 'New sandbox task' }));
+        expect(window.location.hash).toBe('#repos/group-p/remote-chats/rc1');
     });
 });
 

@@ -60,6 +60,7 @@ const THREAD = {
 const THREAD_JSON = flip(THREAD);
 const REPORT = {
     watching: SandboxThreadReportState.WATCHING, reported: SandboxThreadReportState.REPORTED,
+    suppressed: SandboxThreadReportState.SUPPRESSED,
     failed: SandboxThreadReportState.FAILED, stopped: SandboxThreadReportState.STOPPED,
 } as const;
 const REPORT_JSON = flip(REPORT);

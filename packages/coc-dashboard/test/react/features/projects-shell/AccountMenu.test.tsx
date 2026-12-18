@@ -89,12 +89,20 @@ describe('usageErrorDetail', () => {
 });
 
 describe('AccountMenuView', () => {
+    it('labels a different desktop app separately from the running server', () => {
+        renderMenu({ desktopVersion: '9.0.0' });
+        fireEvent.click(screen.getByTestId('projects-account-toggle'));
+        expect(screen.getByTestId('projects-account-version').textContent).toBe('Server v3.5.66');
+        expect(screen.getByTestId('projects-account-desktop-version').textContent).toBe('Desktop app v9.0.0');
+        expect(screen.getByTestId('projects-account-toggle').title).toContain('CoC server v3.5.66');
+        expect(screen.getByTestId('projects-account-toggle').title).toContain('Desktop app v9.0.0');
+    });
     it('shows the machine row closed, with version, connection and quota ring', () => {
         renderMenu();
         const toggle = screen.getByTestId('projects-account-toggle');
         expect(toggle.getAttribute('aria-expanded')).toBe('false');
         expect(screen.getByTestId('projects-account-name').textContent).toBe('devbox');
-        expect(toggle.getAttribute('title')).toBe('devbox · CoC v3.5.66 · Connected');
+        expect(toggle.getAttribute('title')).toBe('devbox · CoC server v3.5.66 (a1b2c3d) · Connected');
         expect(screen.getByTestId('projects-account-ring').getAttribute('title')).toBe('Claude 5h: 38% left');
         expect(screen.getByTestId('projects-account-gauge').getAttribute('data-used-percent')).toBe('62');
         expect(screen.queryByTestId('projects-account-menu')).toBeNull();
@@ -114,8 +122,8 @@ describe('AccountMenuView', () => {
         fireEvent.click(screen.getByTestId('projects-account-toggle'));
         const menu = screen.getByTestId('projects-account-menu');
         const versionEl = screen.getByTestId('projects-account-version');
-        expect(versionEl.textContent).toBe('v3.5.66');
-        expect(versionEl.getAttribute('title')).toBe('CoC v3.5.66 (a1b2c3d)');
+        expect(versionEl.textContent).toBe('Server v3.5.66');
+        expect(versionEl.getAttribute('title')).toBe('CoC server v3.5.66 (a1b2c3d)');
         // Connected shows only the dot; the label is its tooltip.
         const ws = screen.getByTestId('projects-account-ws');
         expect(ws.textContent).toBe('');
@@ -184,7 +192,7 @@ describe('AccountMenuView', () => {
 
     it('handles no version, a dropped connection and no quota yet', () => {
         renderMenu({ version: null, commit: null, wsStatus: 'closed', quota: null, quotaLoading: true });
-        expect(screen.getByTestId('projects-account-toggle').getAttribute('title')).toBe('devbox · CoC · Disconnected');
+        expect(screen.getByTestId('projects-account-toggle').getAttribute('title')).toBe('devbox · CoC server · Disconnected');
         expect(screen.getByTestId('projects-account-ring').getAttribute('title')).toBe('Provider quota');
         fireEvent.click(screen.getByTestId('projects-account-toggle'));
         expect(screen.getByTestId('projects-account-usage').textContent).toBe('Loading quota…');

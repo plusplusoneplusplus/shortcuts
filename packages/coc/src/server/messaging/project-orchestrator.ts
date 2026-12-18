@@ -8,8 +8,8 @@ import { isQueueProcessId, toTaskId, type ProcessStore, type TaskQueueManager } 
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
 
 /**
- * The id of a project's orchestrator chat when it is live: saved and not
- * failed or cancelled, or its first turn still queued or running.
+ * The id of a project's bound chat. Phone routing requires a live chat;
+ * explicit project messages resolve saved identity before delivery admission.
  */
 export type ProjectOrchestratorLookup = (workspaceId: string) => Promise<string | undefined>;
 
@@ -17,6 +17,7 @@ export function createProjectOrchestratorLookup(
     dataDir: string,
     store: Pick<ProcessStore, 'getProcess'>,
     queue?: Pick<TaskQueueManager, 'getTask'>,
+    purpose: 'phone' | 'project-message' = 'phone',
 ): ProjectOrchestratorLookup {
     return async workspaceId => {
         if (!isRepoGroupWorkspaceId(workspaceId)) return undefined;
@@ -24,7 +25,8 @@ export function createProjectOrchestratorLookup(
         if (!processId) return undefined;
         const process = await store.getProcess(processId, workspaceId);
         if (process) {
-            return process.metadata?.workspaceId === workspaceId && !['failed', 'cancelled'].includes(process.status)
+            return process.metadata?.workspaceId === workspaceId
+                && (purpose === 'project-message' || !['failed', 'cancelled'].includes(process.status))
                 ? processId : undefined;
         }
         const task = isQueueProcessId(processId) ? queue?.getTask(toTaskId(processId)) : undefined;

@@ -407,6 +407,20 @@ describe('GitInfoCacheService', () => {
 
     // ── Server-wide limit ────────────────────────────────────────────────────
 
+    it('starts later active repos as slots free up while the first repo is slow', async () => {
+        let finish!: (value: GitInfoResult) => void;
+        fetchFn.mockImplementation((id: string) => id === 'slow'
+            ? new Promise<GitInfoResult>(resolve => { finish = resolve; })
+            : Promise.resolve(RESULT_A));
+        cache.start(fetchFn, activeIds(['slow', 'b', 'c', 'd', 'e', 'f']));
+
+        await vi.advanceTimersByTimeAsync(REFRESH_PERIOD_MS);
+        expect(fetchFn.mock.calls.map(([id]) => id)).toEqual(['slow', 'b', 'c', 'd', 'e', 'f']);
+        expect(await cache.getOrFetch('f')).toEqual(RESULT_A);
+        finish(RESULT_B);
+        await vi.advanceTimersByTimeAsync(0);
+    });
+
     it('runs at most GIT_READ_CONCURRENCY git reads at once, over all callers', async () => {
         const limited = new GitInfoCacheService(2);
         let running = 0;

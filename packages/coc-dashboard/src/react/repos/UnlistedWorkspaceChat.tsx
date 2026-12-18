@@ -32,12 +32,19 @@ export function UnlistedWorkspaceChat({ selectionId }: { selectionId: string }) 
             <a className="text-[#5b4bdb] hover:underline" href="#repos">Back to the dashboard</a>
         </div>;
     }
+    return <WorkspaceChatView owner={owner} taskId={taskId} />;
+}
+
+/** Render an explicitly owned chat without requiring a listed checkout. */
+export function WorkspaceChatView({ owner, taskId, readOnly = false }: { owner: WorkspaceOwner; taskId: string; readOnly?: boolean }) {
+    const { workspaceId, selectionId, baseUrl } = owner;
     return (
         <WorkspaceOwnerContext.Provider value={owner}>
             <ChatPreferencesProvider workspaceId={workspaceId}>
                 <div className="flex-1 min-h-0 flex flex-col" data-testid="unlisted-workspace-chat">
                     <ChatDetail key={`${selectionId}|${taskId}`} taskId={taskId} workspaceId={workspaceId}
-                        sourceBaseUrl={baseUrl} sourceSelectionId={selectionId} />
+                        sourceBaseUrl={baseUrl} sourceSelectionId={selectionId}
+                        readOnly={readOnly} standalone={readOnly} workspaceClosed={readOnly} hidePlanBanners={readOnly} />
                 </div>
             </ChatPreferencesProvider>
         </WorkspaceOwnerContext.Provider>

@@ -60,6 +60,17 @@ transports run `streamChatActivity` (`streaming/sse-handler.ts`) through a sink,
 match; `rpc/chat-activity.ts` adapts the sink to the RPC stream. The SSE route stays until the
 chat REST reads are deleted.
 
+Native light-chat Watch subscriptions receive `Chat.pendingQuestions` independently of
+message parts, on initial connection and subsequent changes. Questions are actionable even
+when their assistant turn is not in the loaded page. Follow-up questions use the canonical
+running assistant turn index, not the number of retained turns. Light sensitive-input
+projections have no editable field and direct the user to the desktop app.
+
+Warm-only subscriptions with an explicit provider read only the process header
+and check workspace ownership before opening. Without a provider, a light history
+page supplies the latest accepted user attribution without the stored prompt/result.
+Neither path flushes or replays conversation content.
+
 `api/pageWatch.ts` owns page-local Watch connections: one list lane (changes,
 files, messaging and permitted browser notifications) and one chat lane (activity
 and warm status) per server/fetch scope, at most 32 distinct targets per lane.

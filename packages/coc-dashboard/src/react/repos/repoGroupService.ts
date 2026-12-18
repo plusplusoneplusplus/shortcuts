@@ -25,6 +25,7 @@ import {
     type CreateProjectRequestSchema, type Project, type ProjectSchema, type Repo, type RepoSchema, type SandboxApplyResult, type SandboxThread, type ThreadMark,
 } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetForBaseUrl, rpcTargetOf } from '../api/rpc';
+import type { AttachmentPayload } from '../types/attachments';
 
 /** Max length of a member description, mirrored from the server. */
 export const REPO_GROUP_DESCRIPTION_MAX_LENGTH = 280;
@@ -283,9 +284,16 @@ export function resetSandboxThreadReads(): void {
 }
 
 /** Ask the project's server to make a sandbox and start a thread in it. */
-export async function startSandboxThread(groupId: string, body: { content: string; mode?: 'ask' | 'autopilot' }): Promise<SandboxThread> {
+export async function startSandboxThread(groupId: string, body: { content: string; mode?: 'ask' | 'autopilot'; attachments?: AttachmentPayload[] }): Promise<SandboxThread> {
     try {
-        const { thread } = await sandboxRpc().createSandboxThread({ projectId: groupId, content: body.content, mode: body.mode ?? '' });
+        const attachments = body.attachments?.map(attachment => ({
+            name: attachment.name, mimeType: attachment.mimeType, sizeBytes: BigInt(attachment.size),
+            data: Uint8Array.from(atob(attachment.dataUrl.split(',')[1]), c => c.charCodeAt(0)),
+        }));
+        const { thread } = await sandboxRpc().createSandboxThread({
+            projectId: groupId, content: body.content, mode: body.mode ?? '',
+            ...(attachments?.length ? { attachments } : {}),
+        });
         return thread!;
     } finally {
         resetSandboxThreadReads();

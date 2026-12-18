@@ -300,6 +300,13 @@ re-encoded as JPEG **only when that reduces the payload**, before the wire
 `AttachmentPayload` / `images` data URLs reach the server. Smaller, unsupported, and failed
 conversions keep their original bytes.
 
+`RemoteComposer` uses the same hook and `AttachmentPreviews` for picked or pasted
+images. `NewThreadButton` keeps text and attachments in a per-project in-memory
+draft across dialog closes. `SandboxService.CreateSandboxThread` carries typed
+`Attachment` bytes; the server validates them with `attachmentsPayload` and keeps
+wire payloads until the local or remote sandbox queues its first message. Failed
+starts retain the draft; successful starts consume only the sent snapshot.
+
 `InitialChatComposer` persists pending attachments to a per-tab `sessionStorage` sidecar
 (`attachmentDraftStore`, key `coc.attachmentDraft.<draftKey>`) keyed by the same `draftKey`
 as the `useDraftStore` text draft, so pasted images survive in-SPA navigation. Only the wire

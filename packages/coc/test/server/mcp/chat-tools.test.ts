@@ -205,24 +205,24 @@ describe('CoC MCP chat tools', () => {
         expect(get).toHaveBeenCalledTimes(1);
     });
 
-    it('send_message with thread posts a follow-up as a steer', async () => {
+    it('send_message with an explicit mode requests a new turn', async () => {
         const api = makeClient();
         const { json } = await call(api, 'send_message', { thread: 'queue_t1', content: 'more', mode: 'autopilot' });
         expect(json).toEqual({ thread: 'queue_t1', delivery: 'queued' });
-        expect(api.chat.sendMessage).toHaveBeenCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, mode: ChatMode.AUTOPILOT });
+        expect(api.chat.sendMessage).toHaveBeenCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, mode: ChatMode.AUTOPILOT, options: { modeBoundary: true } });
         const wrong = await call(api, 'send_message', { thread: 'queue_t1', content: 'more', workspaceId: 'ws1' });
         expect(wrong).toMatchObject({ isError: true });
         expect(wrong.text).toContain('only apply to a new thread');
     });
 
-    it('send_message follow-ups always steer, also when they change a per-turn setting', async () => {
+    it('marks explicit modes while ordinary follow-ups can steer', async () => {
         const api = makeClient();
         await call(api, 'send_message', { thread: 'queue_t1', content: 'more' });
         expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER });
         await call(api, 'send_message', { thread: 'queue_t1', content: 'more', model: 'gpt-x' });
         expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, model: { model: 'gpt-x', effort: '' } });
         await call(api, 'send_message', { thread: 'queue_t1', content: 'more', mode: 'ask', delivery: 'queue' });
-        expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, mode: ChatMode.ASK });
+        expect(api.chat.sendMessage).toHaveBeenLastCalledWith({ chatId: 'queue_t1', text: 'more', delivery: DeliveryMode.STEER, mode: ChatMode.ASK, options: { modeBoundary: true } });
     });
 
     it('send_message reports a follow-up that joined the running turn as steered', async () => {
@@ -375,6 +375,17 @@ describe('CoC MCP chat tools on remote CoC servers', () => {
         expect(local.chat.getChat).not.toHaveBeenCalled();
         expect(local.chat.sendMessage).not.toHaveBeenCalled();
         expect(local.queue.cancel).not.toHaveBeenCalled();
+    });
+
+    it('requires safe mode-boundary support before posting an explicit mode remotely', async () => {
+        const { local, b, options } = setup();
+        const refused = await call(local, 'send_message', { thread: `${B}queue_t9`, content: 'fix', mode: 'autopilot' }, options);
+        expect(refused.isError).toBe(true);
+        expect(b.chat.sendMessage).not.toHaveBeenCalled();
+        b.supportsFollowUpModeBoundary = vi.fn().mockResolvedValue(true);
+        const sent = await call(local, 'send_message', { thread: `${B}queue_t9`, content: 'fix', mode: 'autopilot' }, options);
+        expect(sent.isError).not.toBe(true);
+        expect(b.chat.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ options: { modeBoundary: true }, mode: ChatMode.AUTOPILOT }));
     });
 
     it('search_chats on a remote workspace qualifies results', async () => {

@@ -60,14 +60,32 @@ export function findLocalAttachmentPaths(content: string, roots: string[] = atta
             if (!found.includes(candidate)) found.push(candidate);
         }
     }
-    return found.slice(0, MAX_FORWARDED);
+    return found;
 }
+
+export type AttachmentOmissions = Partial<Record<'missing' | 'too-large' | 'unreadable' | 'not-file' | 'limit', number>>;
 
 export interface ForwardedAttachments {
     /** The prompt with each forwarded path replaced by its file name. */
     content: string;
     /** Wire attachments for `payload.attachments`; empty when nothing was readable. */
     attachments: AttachmentPayload[];
+    /** Counts only: diagnostics never expose local paths, filenames or filesystem errors. */
+    omissions: AttachmentOmissions;
+}
+
+export function attachmentOmissionWarning(omissions: AttachmentOmissions): string | undefined {
+    const counts = Object.entries(omissions).map(([reason, count]) => `${reason}: ${count}`);
+    return counts.length ? `Optional attachments omitted (${counts.join(', ')}).` : undefined;
+}
+
+/** Callers resolve required chat-owned image ids before preparing optional file delivery. */
+export function prepareFirstMessageAttachments(
+    content: string,
+    sources: { paths?: readonly string[]; images: readonly AttachmentPayload[]; attachments?: readonly AttachmentPayload[] },
+): ForwardedAttachments {
+    const forwarded = forwardLocalAttachments(content, sources.paths ?? []);
+    return { ...forwarded, attachments: [...forwarded.attachments, ...sources.images, ...(sources.attachments ?? [])] };
 }
 
 function mimeTypeFor(name: string): string {
@@ -83,14 +101,19 @@ function mimeTypeFor(name: string): string {
  */
 export function forwardLocalAttachments(content: string, paths: readonly string[]): ForwardedAttachments {
     const attachments: AttachmentPayload[] = [];
+    const omissions: AttachmentOmissions = {};
+    const omit = (reason: keyof AttachmentOmissions) => { omissions[reason] = (omissions[reason] ?? 0) + 1; };
     let rewritten = content;
-    for (const filePath of paths.slice(0, MAX_FORWARDED)) {
+    for (const [index, filePath] of paths.entries()) {
+        if (index >= MAX_FORWARDED) {omit('limit'); continue;}
         let buffer: Buffer;
         try {
             const stat = fs.statSync(filePath);
-            if (!stat.isFile() || stat.size > MAX_ATTACHMENT_SIZE) continue;
+            if (!stat.isFile()) {omit('not-file'); continue;}
+            if (stat.size > MAX_ATTACHMENT_SIZE) {omit('too-large'); continue;}
             buffer = fs.readFileSync(filePath);
-        } catch {
+        } catch (error) {
+            omit((error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable');
             continue;
         }
         const name = path.basename(filePath);
@@ -98,5 +121,5 @@ export function forwardLocalAttachments(content: string, paths: readonly string[
         attachments.push({ name, mimeType, size: buffer.length, dataUrl: `data:${mimeType};base64,${buffer.toString('base64')}` });
         rewritten = rewritten.split(filePath).join(`${name} (attached to this message)`);
     }
-    return { content: rewritten, attachments };
+    return { content: rewritten, attachments, omissions };
 }

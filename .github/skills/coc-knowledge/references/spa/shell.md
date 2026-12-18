@@ -19,6 +19,15 @@ budget, feature flags, and coc-client integration.
 
 ### Build identity and the update notice
 
+Admin and the Projects sidebar read the selected running server's version/commit
+through `hooks/useRunningVersion.ts`, refreshing on connection changes and visibility.
+The version read mask avoids completed-read reuse; superseded owner/read replies
+cannot replace current identity, and failures clear it with an unavailable state.
+The server release comes from its loaded build metadata, independent of the SPA
+asset hash. Desktop `getAppVersion` reads Electron's running app identity through
+owner-checked IPC; UI labels it separately, including when attached to a different
+server. See [release provenance](../monorepo.md#runtime-release-identity).
+
 `getDashboardBuildId()` (`html-template.ts`) hashes the bundle CSS and JS content only, so
 it survives restarts and config revisions (unlike the SPA ETag, which mixes in a
 per-process nonce and the config revision). The page embeds it as
@@ -80,6 +89,11 @@ keep those pages and their Alt+N / Alt+C shortcuts.
 `Router` runs through `applyRouteEffects`. Parsers and hash builders sit on the
 per-segment encode/decode helpers in `layout/routePath.ts`, re-exported from
 `layout/Router`.
+
+On refresh, `ReposContext` validates removal and restores remembered selections
+only when the selection still matches the one at the start of its workspace read.
+A snapshot cannot clear or rewrite navigation made while that refresh was pending.
+The first load validates the initial route and restores remembered selections.
 
 `layout/quick-switcher/QuickSwitcher` (mounted in `App`) opens the shared Search CoC palette on Ctrl+K /
 Cmd+K or `OPEN_QUICK_SWITCHER_EVENT`. Search controls in the Projects sidebar
@@ -354,7 +368,10 @@ hidden. It is laid out like the Claude app and is UI only:
   `useGroupMembers`): name and icon, instructions (Save button, count to
   16,000), per-role default models (`ModalJobAiControls`; local projects only;
   `NewChatArea defaultAiSelection` preselects them for the orchestrator and the
-  project's new chats), the usage-limit retry override, Archive and Delete.
+  project's new chats), the usage-limit retry override, Archive and Delete. The
+  Restart orchestrator action uses ProjectService RestartProjectChat and retains
+  the project chat identity and threads. ResetProjectChat clears the idle
+  orchestrator’s transcript and provider binding in place; confirmation is required.
   Environment renders `ContextTab`; Advanced shows ids and the orchestrator link.
   The ⋯ menu's "Icon and color" keeps the small `ProjectAppearanceDialog`.
 - Sandboxes (`RemoteProjectChats.tsx`): Context's "Run chats on" picks this

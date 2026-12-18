@@ -73,6 +73,31 @@ export async function measurePhases<T>(work: () => Promise<T>): Promise<{ result
     }
 }
 
+/**
+ * Blocking ops since the last watchdog tick, whether or not a request made
+ * them. A stall with no request in flight (background jobs, timers, watchers)
+ * still shows which SQLite and sync fs calls held the thread.
+ */
+let tickOps = new Map<string, OpTime>();
+/** Distinct op names kept per tick; the rest are folded into `other`. */
+const MAX_TICK_OPS = 200;
+
+function addTickOp(key: string, ms: number): void {
+    if (tickOps.size >= MAX_TICK_OPS && !tickOps.has(key)) {key = 'other';}
+    add(tickOps, key, ms);
+}
+
+/**
+ * Returns the costliest blocking ops since the last call (as `op 12ms x3`) and
+ * starts a new tick. The watchdog calls it every tick and logs the result with
+ * a stall.
+ */
+export function takeTickOps(count = 5): string[] {
+    const ops = tickOps;
+    tickOps = new Map();
+    return ops.size ? top(ops, count) : [];
+}
+
 /** Called by the watchdog for every late tick: each request in flight waited that long. */
 export function chargeStall(ms: number): void {
     for (const phases of active) {phases.stalledMs += ms;}
@@ -118,13 +143,14 @@ let installed = false;
 
 /**
  * Starts attributing native store calls and sync fs calls to the request that
- * made them. Idempotent. Calls outside any request cost one AsyncLocalStorage
- * lookup each.
+ * made them, and to the current watchdog tick (see {@link takeTickOps}).
+ * Idempotent. Each call costs two clock reads and one AsyncLocalStorage lookup.
  */
 export function installRequestPhases(): void {
     if (installed) {return;}
     installed = true;
     setNativeCallObserver((kind, op, ms) => {
+        addTickOp(`${kind}:${op}`, ms);
         const phases = storage.getStore();
         if (!phases) {return;}
         phases.sqliteMs += ms;
@@ -137,16 +163,18 @@ export function installRequestPhases(): void {
         const original = target[name];
         if (typeof original !== 'function') {continue;}
         const timed = function timedFsSync(this: unknown, ...args: unknown[]) {
-            const phases = storage.getStore();
-            if (!phases) {return original.apply(this, args);}
             const start = performance.now();
             try {
                 return original.apply(this, args);
             } finally {
                 const ms = performance.now() - start;
-                phases.fsSyncMs += ms;
-                phases.fsSyncCalls++;
-                add(phases.fsOps, name, ms);
+                addTickOp(`fs:${name}`, ms);
+                const phases = storage.getStore();
+                if (phases) {
+                    phases.fsSyncMs += ms;
+                    phases.fsSyncCalls++;
+                    add(phases.fsOps, name, ms);
+                }
             }
         };
         // Keep the original's own properties, e.g. fs.realpathSync.native: code

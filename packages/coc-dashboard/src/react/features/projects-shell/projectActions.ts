@@ -128,6 +128,11 @@ export async function restartProjectChat(projectId: string, baseUrl?: string): P
     await projectRpc(baseUrl).restartProjectChat({ projectId });
 }
 
+/** Clear the orchestrator's conversation and provider session, retaining the chat identity. */
+export async function resetProjectChat(projectId: string, baseUrl?: string): Promise<void> {
+    await projectRpc(baseUrl).resetProjectChat({ projectId });
+}
+
 /** Move a project to a place in its server's project order (drag and drop); the ones between shift by one. */
 export async function moveProject(projectId: string, sortOrder: number, baseUrl?: string): Promise<void> {
     await projectRpc(baseUrl).updateProject({ project: { id: projectId, sortOrder }, updateMask: { paths: ['sort_order'] } });

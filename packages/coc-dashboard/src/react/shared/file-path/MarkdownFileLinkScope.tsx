@@ -13,7 +13,7 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import type { SourceCanvasFileRef } from '../../features/chat/source-canvas/types';
 import { isSourceCanvasDirectoryPath } from '../file-path-utils';
 import type { FileReference } from './file-path-preview';
-import { OPEN_CANVAS_REFERENCE_EVENT } from '../canvasLink';
+import { OPEN_CANVAS_REFERENCE_EVENT, type CanvasLink } from '../canvasLink';
 import { openCanvasLink } from '../../features/repo-detail/unified-right-panel/openCanvasLink';
 import { listWorkspaceRows } from '../../repos/projectRepos';
 
@@ -120,7 +120,7 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
         };
         const handleCanvas = (event: Event) => {
             if (event.defaultPrevented) return;
-            const detail = (event as CustomEvent<{ canvasId?: string; artifact?: boolean }>).detail;
+            const detail = (event as CustomEvent<CanvasLink>).detail;
             const canvasId = detail?.canvasId;
             if (!canvasId) return;
             event.preventDefault();
@@ -131,6 +131,7 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
             const result = openCanvasLink({
                 canvasId,
                 ...(detail?.artifact ? { artifact: true } : {}),
+                ...(detail?.owner ? { owner: detail.owner } : {}),
                 ownerWorkspaceId: parseRemoteCloneKey(ownerRoute) ? ownerRoute! : rawWorkspaceId,
                 host: canvasHost,
                 workspaces: workspacesRef.current,

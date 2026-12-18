@@ -88,7 +88,6 @@ export const STALE_THRESHOLD_MS = 600_000;
 export const ERROR_BACKOFF_BASE_MS = 30_000;
 export const ERROR_BACKOFF_MAX_MS = 300_000;
 
-const BACKGROUND_CONCURRENCY = 4;
 /** Most git reads running at once over the whole server, whoever asked. */
 export const GIT_READ_CONCURRENCY = 4;
 
@@ -283,16 +282,13 @@ export class GitInfoCacheService {
     // ──────────────────────────────────────────────────────────────────────────
 
     /**
-     * Background job: re-fetch only the currently-active workspaces, at most CONCURRENCY
-     * at a time. When the active set is empty (no connected client), this is a no-op.
+     * Re-fetch active workspaces through the shared priority limiter, without
+     * waiting for the slowest member of a fixed batch.
      */
     private async refreshAll(): Promise<void> {
         if (!this.getActiveWorkspaceIds) return;
         const ids = this.getActiveWorkspaceIds();
-        for (let i = 0; i < ids.length; i += BACKGROUND_CONCURRENCY) {
-            const batch = ids.slice(i, i + BACKGROUND_CONCURRENCY);
-            await Promise.all(batch.map((id: string) => this.triggerFetch(id, true).catch(() => { /* per-workspace errors are non-fatal */ })));
-        }
+        await Promise.all(ids.map(id => this.triggerFetch(id, true).catch(() => { /* per-workspace errors are non-fatal */ })));
     }
 
     /**

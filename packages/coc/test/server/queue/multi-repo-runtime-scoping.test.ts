@@ -1,7 +1,7 @@
 /**
  * Late-bound capabilities are operator-wide: one object is assembled in the
- * composition layer and shared by identity with every per-repo bridge. Repo
- * identity is NOT part of that object — the working directory and the
+ * composition layer, extended once by the router, and shared by identity with
+ * every per-repo bridge. Repo identity is NOT part of that object — the working directory and the
  * workspace-id lookup must stay explicit per bridge, or a task queued against
  * one clone would execute against another.
  *
@@ -85,7 +85,7 @@ describe('Multi-repo executor runtime scoping', () => {
     // Shared capabilities
     // ------------------------------------------------------------------
 
-    it('shares one capability object with both repos, by identity', () => {
+    it('shares one extended capability object with both repos, without mutating the caller', async () => {
         const runtime = makeRuntime();
         const router = makeRouter(makeStore(), runtime);
         const spy = vi.spyOn(bridgeMod, 'createQueueExecutorBridge');
@@ -95,8 +95,16 @@ describe('Multi-repo executor runtime scoping', () => {
 
         const optsA = spy.mock.calls[0][2] as { runtime?: ExecutorRuntimeCapabilities };
         const optsB = spy.mock.calls[1][2] as { runtime?: ExecutorRuntimeCapabilities };
-        expect(optsA.runtime).toBe(runtime);
-        expect(optsB.runtime).toBe(runtime);
+        expect(optsA.runtime).toBe(optsB.runtime);
+        expect(optsA.runtime).toMatchObject(runtime);
+        expect(runtime.prepareChatWorkspace).toBeUndefined();
+        const prepare = optsA.runtime!.prepareChatWorkspace!;
+        expect(prepare).toEqual(expect.any(Function));
+        const prepareWorkspace = vi.fn<NonNullable<ExecutorRuntimeCapabilities['prepareChatWorkspace']>>(async () => undefined);
+        router.setChatWorkspacePreparer(prepareWorkspace);
+        await prepare(WS_A);
+        await optsB.runtime!.prepareChatWorkspace!(WS_B);
+        expect(prepareWorkspace.mock.calls).toEqual([[WS_A], [WS_B]]);
 
         spy.mockRestore();
         router.dispose();

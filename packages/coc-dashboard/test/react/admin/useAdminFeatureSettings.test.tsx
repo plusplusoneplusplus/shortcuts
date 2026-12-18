@@ -63,6 +63,21 @@ beforeEach(() => {
 });
 
 describe('useAdminFeatureSettings', () => {
+    it('defaults the dedicated phone port on and saves the main-port opt-out only on Server', async () => {
+        const key = 'serve.devTunnelPhonePortEnabled';
+        const { view } = renderController();
+        act(() => view.result.current.hydrate({}));
+        expect(view.result.current.featureValues[key]).toBe(true);
+        act(() => view.result.current.setFeatureValues(prev => ({ ...prev, [key]: false })));
+        expect(view.result.current.isTabDirty('server')).toBe(true);
+        expect(view.result.current.isTabDirty('features')).toBe(false);
+        await act(async () => { await view.result.current.handleSaveTab('server'); });
+        expect(updateConfig).toHaveBeenCalledWith({ [key]: false });
+        expect(view.result.current.isTabDirty('server')).toBe(false);
+        act(() => view.result.current.hydrate({ serve: { devTunnelPhonePortEnabled: false } }));
+        expect(view.result.current.featureValues[key]).toBe(false);
+    });
+
     it('defaults canvas extensions off and saves the explicit opt-in on Features', async () => {
         const definition = FEATURES_CARD_SETTINGS.find(d => d.key === 'canvasExtensions.enabled');
         expect(definition?.ui?.hint).toContain('Allows Node code from opened repos');

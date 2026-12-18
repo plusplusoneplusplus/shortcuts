@@ -1,18 +1,13 @@
-# Memory System
+# Memory Primitives
 
-CoC no longer ships a fact store. The Memory V2 system (the `coc-memory` package, the
-`save_memory` / `recall_memory` tools, the per-turn memory snapshot, its REST routes and the
-dashboard Memory workbench) was removed. What remains is small:
+### Forge file-store helpers
 
-## Forge memory primitives
+`packages/forge/src/memory/` exports `BaseFileStore` for serialized atomic JSON
+writes, `computeRepoHash`, and the `RepoInfo`, `GitRemoteInfo` and `MemoryLevel`
+types. These are storage utilities, not a CoC fact-store pipeline.
 
-`packages/forge/src/memory/` exports:
+### Provider memory tools
 
-- `BaseFileStore`: serialized, atomic (tmp file + rename) JSON writes for file stores.
-- `computeRepoHash` and the `RepoInfo`, `GitRemoteInfo` and `MemoryLevel` types.
-
-## Built-in CLI memory tools
-
-Provider CLIs have their own memory tools (`store_memory`, `vote_memory`, `save_memory`).
-`chat-turn-context-builder.ts` excludes them, with the other mutating built-ins, from PR
-outcome review turns.
+Provider CLIs can supply memory tools such as `store_memory`, `vote_memory` and
+`save_memory`. `chat-turn-context-builder.ts` excludes mutating built-ins,
+including these tools, from PR outcome review turns.

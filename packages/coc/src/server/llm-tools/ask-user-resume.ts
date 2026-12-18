@@ -15,10 +15,10 @@ import type {
     PendingAskUserAnswerEntry,
     PendingAskUserQuestion,
 } from '@plusplusoneplusplus/forge';
-import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-shared/coc';
+import { isDraftEdited } from '@plusplusoneplusplus/coc-shared/coc';
 import { ASK_USER_RESUME_BLOCK_TAG } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import type { AskUserAnswerInput } from './ask-user-tool';
-import { buildSensitiveInputReceipt, parseSensitiveInputReceipt, SENSITIVE_INPUT_SINKS } from './ask-user-tool';
+import { validateAskUserAnswers } from './ask-user-answer-validation';
 
 /**
  * User-visible error recorded on the process when a post-restart resume can't
@@ -29,10 +29,6 @@ export const ASK_USER_RESUME_FAILED_MESSAGE =
 
 const NEEDS_CONTEXT_GUIDANCE =
     'the user needs more context before they can answer; provide the missing context and ask a revised version of that question again if the answer is still needed.';
-
-function isDeferred(answer: AskUserAnswerInput): boolean {
-    return answer.deferred === true || answer.reason === 'needs-context';
-}
 
 /**
  * Coerce a submitted ask_user answer value into the durable record's
@@ -67,9 +63,8 @@ function chosenOptionLabels(question: PendingAskUserQuestion, answer: string | s
  * skipped/deferred/answer semantics).
  *
  * Returns `null` when the submission does not validly answer the batch — the
- * caller treats `null` as "not found / already answered" (404), mirroring the
- * live `answerQuestions` validation in ask-user-tool.ts so the post-restart
- * path rejects malformed submissions the same way.
+ * caller treats `null` as "not found / already answered" (404). Batch semantics
+ * share the live resolver's validator; durable formatting stays here.
  */
 export function buildPendingAskUserAnswerRecord(
     pendingQuestions: PendingAskUserQuestion[],
@@ -77,47 +72,21 @@ export function buildPendingAskUserAnswerRecord(
     answers: AskUserAnswerInput[],
     submittedAt: string,
 ): PendingAskUserAnswer | null {
-    if (answers.length === 0) return null;
-
     const batchQuestions = pendingQuestions.filter(q => q.batchId === batchId);
-    if (batchQuestions.length === 0) return null;
-    if (answers.length !== batchQuestions.length) return null;
-
     const byId = new Map(batchQuestions.map(q => [q.questionId, q]));
-    const seen = new Set<string>();
+    const validated = validateAskUserAnswers(new Map(batchQuestions.map(q => [q.questionId, {
+        type: q.type,
+        ...(q.type === 'sensitive-input' ? { sensitive: { sink: q.sink, domain: q.sinkArgs?.domain } } : {}),
+    }])), answers);
+    if (!validated.valid) return null;
     const entries: PendingAskUserAnswerEntry[] = [];
 
-    for (const answer of answers) {
-        if (seen.has(answer.questionId)) return null;
-        seen.add(answer.questionId);
-
-        const question = byId.get(answer.questionId);
-        if (!question) return null;
-
-        const skipped = answer.skipped === true;
-        const deferred = isDeferred(answer);
-        if (skipped && deferred) return null;
-        if (answer.reason === 'unavailable' && !skipped) return null;
-        let durableAnswer: string | string[] | null = null;
-        if (question.type === 'sensitive-input') {
-            // Same rule as the live path: only a redacted receipt, never a value.
-            if (answer.answer !== undefined) return null;
-            if (skipped || deferred) {
-                if (answer.receipt !== undefined) return null;
-            } else {
-                const receipt = parseSensitiveInputReceipt(answer.receipt);
-                const sink = SENSITIVE_INPUT_SINKS.find(candidate => candidate === question.sink);
-                if (!receipt || !sink || !question.sinkArgs?.domain) return null;
-                durableAnswer = JSON.stringify(buildSensitiveInputReceipt(sink, question.sinkArgs.domain, receipt));
-            }
-        } else {
-            if (answer.receipt !== undefined || answer.reason === 'unavailable') return null;
-            if (!skipped && !deferred && answer.answer === undefined) return null;
-            if (!skipped && !deferred && question.type === 'textarea' && textareaAnswerError(answer.answer)) return null;
-            if (!skipped && !deferred) durableAnswer = coerceDurableAnswer(answer.answer);
-        }
-
-        const note = typeof answer.note === 'string' ? answer.note.trim() : '';
+    for (const answer of validated.answers) {
+        const question = byId.get(answer.questionId)!;
+        const skipped = answer.kind === 'skipped' || answer.kind === 'unavailable';
+        const deferred = answer.kind === 'deferred';
+        const durableAnswer = answer.kind === 'receipt' ? JSON.stringify(answer.answer)
+            : answer.kind === 'answered' ? coerceDurableAnswer(answer.answer) : null;
         const answerLabel = durableAnswer !== null && question.type !== 'sensitive-input'
             ? chosenOptionLabels(question, durableAnswer) : undefined;
         entries.push({
@@ -127,10 +96,10 @@ export function buildPendingAskUserAnswerRecord(
             ...(answerLabel !== undefined ? { answerLabel } : {}),
             skipped,
             deferred,
-            ...(question.type === 'textarea' && !skipped && !deferred
-                ? { edited: isDraftEdited(answer.answer as string, question.defaultValue) } : {}),
+            ...(question.type === 'textarea' && answer.kind === 'answered' && typeof answer.answer === 'string'
+                ? { edited: isDraftEdited(answer.answer, question.defaultValue) } : {}),
             ...(deferred ? { reason: 'needs-context' as const } : {}),
-            ...(note ? { note } : {}),
+            ...(answer.note ? { note: answer.note } : {}),
         });
     }
 

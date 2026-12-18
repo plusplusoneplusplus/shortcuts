@@ -10,6 +10,9 @@ import * as path from 'path';
 import * as os from 'os';
 import { createRepoGroup, readRepoGroup, setRepoGroupPaused } from '../../src/server/workspaces/repo-group-workspace';
 import { createProjectPauseOps, PROJECT_RESUME_MESSAGE, type ProjectPauseDeps } from '../../src/server/workspaces/project-pause';
+import { readActiveProviderSession } from '../../src/server/processes/active-provider-session';
+import { resolveContinuationMode } from '../../src/server/executors/continuation-mode';
+import { buildConversationHandoff } from '../../src/server/executors/conversation-handoff';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 describe('project pause', () => {
@@ -37,6 +40,7 @@ describe('project pause', () => {
             calls,
             dataDir: tmpDir,
             store: {
+                getProcess: id => store.getProcess(id),
                 getProcessSummaries: async filter => ({
                     entries: (running[filter?.workspaceId as string] ?? []).map(e => ({ ...e, workspaceId: filter?.workspaceId, type: 'chat', startTime: '' })) as never,
                     total: 0,
@@ -112,4 +116,77 @@ describe('project pause', () => {
     it('restart refuses a project whose chat has not started', async () => {
         await expect(createProjectPauseOps(fakeDeps({})).restartProjectChat(groupId)).rejects.toThrow('has not started');
     });
+    async function seedOrchestrator(status: 'completed' | 'running' = 'completed') {
+        const file = readRepoGroup(tmpDir, groupId)!;
+        fs.writeFileSync(path.join(tmpDir, 'repos', groupId, 'group.json'), JSON.stringify({ ...file, orchestratorProcessId: 'orch' }));
+        const now = new Date();
+        await store.addProcess({
+            id: 'orch', type: 'chat', status, startTime: now, endTime: now,
+            fullPrompt: 'old prompt', promptPreview: 'old prompt', result: 'old response',
+            sdkSessionId: 'old-session', activeProviderSession: { provider: 'claude', sessionId: 'old-session', segmentId: 'old', firstTurnIndex: 0 },
+            metadata: { type: 'chat', workspaceId: groupId, provider: 'copilot', orchestrator: true, stoppedChatResume: { sessionId: 'old-session' }, autoCompact: { enabled: true, thresholdTokens: 2000, lastEvaluatedTurnIndex: 1 } },
+            currentTokens: 1000,
+            conversationTurns: [{ role: 'user', turnIndex: 0, timestamp: now, content: 'old prompt' },
+                { role: 'assistant', turnIndex: 1, timestamp: now, content: 'old response' }],
+        });
+        await store.addProcess({
+            id: 'worker', type: 'chat', status: 'running', startTime: now,
+            fullPrompt: 'worker prompt', promptPreview: 'worker prompt',
+            parentProcessId: 'orch', metadata: { type: 'chat', workspaceId: groupId },
+            conversationTurns: [{ role: 'user', turnIndex: 0, timestamp: now, content: 'worker prompt' }],
+        });
+        return { ...fakeDeps({}), store };
+    }
+
+    it('clears only the orchestrator transcript and session while retaining worker identity and settings', async () => {
+        const deps = await seedOrchestrator();
+        const previousHistory = (await store.getProcessHistory('orch'))!.page;
+        expect((await store.searchConversations('old prompt')).total).toBeGreaterThan(0);
+        await createProjectPauseOps(deps).resetProjectChat(groupId);
+        expect(deps.calls).toEqual(['warm orch']);
+        const history = (await store.getProcessHistory('orch'))!.page;
+        expect(history.totalTurns).toBe(0);
+        expect(history.historyRevision).toBeGreaterThan(previousHistory.historyRevision);
+        expect((await store.searchConversations('old prompt')).total).toBe(0);
+        const chat = (await store.getProcess('orch'))!;
+        expect(chat.conversationTurns ?? []).toEqual([]);
+        expect(chat.fullPrompt).toBe('');
+        expect(chat.result).toBeUndefined();
+        expect(chat.currentTokens).toBeUndefined();
+        expect(chat.sdkSessionId).toBeUndefined();
+        expect(chat.metadata?.stoppedChatResume).toBeUndefined();
+        expect(chat.metadata?.orchestrator).toBe(true);
+        expect(chat.metadata?.autoCompact).toEqual({ enabled: true, thresholdTokens: 2000 });
+        expect(readRepoGroup(tmpDir, groupId)?.orchestratorProcessId).toBe('orch');
+        expect((await store.getProcess('worker'))?.parentProcessId).toBe('orch');
+        expect((await store.getProcess('worker'))?.conversationTurns?.[0].content).toBe('worker prompt');
+        expect((await store.getProcess('worker'))?.status).toBe('running');
+        const binding = readActiveProviderSession(chat);
+        expect(binding.provider).toBe('claude');
+        const continuation = resolveContinuationMode({ binding });
+        expect(continuation.resumeSessionId).toBeUndefined();
+        expect(buildConversationHandoff({ turns: chat.conversationTurns, targetProvider: continuation.provider })).toBeUndefined();
+        // Reset is idempotent; the chat remains ready for the next message.
+        await createProjectPauseOps(deps).resetProjectChat(groupId);
+        expect((await store.getProcess('orch'))?.conversationTurns ?? []).toEqual([]);
+    });
+
+    it('refuses running or queued orchestrator work without changing history', async () => {
+        const deps = await seedOrchestrator('running');
+        const ops = createProjectPauseOps(deps);
+        await expect(ops.resetProjectChat(groupId)).rejects.toThrow('must be idle');
+        await store.updateProcess('orch', { status: 'completed' });
+        await expect(createProjectPauseOps({ ...deps, hasActiveTask: () => true }).resetProjectChat(groupId)).rejects.toThrow('must be idle');
+        expect((await store.getProcess('orch'))?.sdkSessionId).toBe('old-session');
+        expect((await store.getProcess('orch'))?.conversationTurns).toHaveLength(2);
+        expect(deps.calls).toEqual([]);
+    });
+
+    it('refuses a reset while the project is paused', async () => {
+        const deps = await seedOrchestrator();
+        await setRepoGroupPaused(tmpDir, groupId, { pausedAt: new Date().toISOString(), pausedChats: ['orch'] });
+        await expect(createProjectPauseOps(deps).resetProjectChat(groupId)).rejects.toThrow('resume the project');
+        expect((await store.getProcess('orch'))?.conversationTurns).toHaveLength(2);
+    });
+
 });

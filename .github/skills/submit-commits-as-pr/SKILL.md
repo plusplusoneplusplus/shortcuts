@@ -1,11 +1,11 @@
 ---
 name: submit-commits-as-pr
-description: Submit existing commits as a GitHub or Azure DevOps pull request through CoC create_pull_request, with auto-merge on by default. Use when the user asks to open a PR for a commit, send a commit range as a PR, or submit outgoing commits. Conflicts abort submission; never resolve them.
+description: Submit existing commits as a GitHub or Azure DevOps pull request preferably through CoC create_pull_request, with auto-merge on by default. Use when the user asks to open a PR for a commit, send a commit range as a PR, or submit outgoing commits. Conflicts abort submission; never resolve them.
 ---
 
 # Submit Commits as a PR
 
-Use CoC's `create_pull_request` tool exclusively. Submit committed objects in an
+Prefer CoC's `create_pull_request` tool for its chat binding and automation. Submit committed objects in an
 isolated temporary linked worktree. Never switch the active worktree's branch or
 move its HEAD during submission. A dirty active worktree is fine. Use `impl` to
 change source code; this skill submits existing commits.
@@ -18,11 +18,12 @@ requested repository. For another workspace, use `list_workspaces` and delegate
 to a writable CoC chat in that workspace, carrying the exact commit selection
 and PR options. Confirm that the target has the committed objects.
 
-Discover CoC's native or MCP-qualified `create_pull_request` tool. If unavailable,
-explain that submission requires a writable CoC context (Autopilot or a Ralph
-write turn), with the tool enabled, and delegate when authorized and available.
-Otherwise report the blocker. Never substitute scripts, `gh pr create`,
-`az repos pr create`, or another PR creation path.
+Discover CoC's native or MCP-qualified `create_pull_request` tool. If unavailable
+or unsuccessful, an authorized `gh pr create`, `az repos pr create`, provider API,
+connector or other PR creation path in the owning writable repository is allowed.
+Do not bypass permissions or silently switch accounts. Before falling back from a
+failed tool call, follow the retry checks below; report any native binding or
+automation limitations.
 
 ## Select the exact commits
 
@@ -40,7 +41,7 @@ Otherwise report the blocker. Never substitute scripts, `gh pr create`,
    subset unless the request needs one. For an explicit selection, never replace
    it with the outgoing range.
 4. Inspect the selected commits and their diff. If the selection is empty or
-   invalid, report it and stop. **ALWAYS pass nonempty `commits`** as an explicit
+   invalid, report it and stop. When using the native tool, **ALWAYS pass nonempty `commits`** as an explicit
    array of resolved SHAs. Omitted or empty `commits` selects the tool's
    current-branch mode, which this skill must never use.
 
@@ -68,7 +69,12 @@ Call `create_pull_request` once. The tool orders selected commits oldest first,
 fetches `origin/<base>`, creates a fresh branch in a temporary linked worktree,
 cherry-picks and rebases there, pushes, opens the PR, and records its chat binding.
 The provider comes from `origin`; server-side GitHub/ADO credentials must work.
-Do not create branches, push, or open PRs yourself.
+For an authorized fallback, create a fresh submission branch in an isolated linked
+worktree from the fetched base, cherry-pick only the exact selected commits oldest
+first, and abort and clean up on conflict. Push and create the PR with the requested
+base, title, body and draft state. Preserve the active worktree and HEAD. Request the
+specified auto-merge when supported and verify its actual status; only claim chat
+binding or native auto-fix when verified. Report the PR URL and any limitations.
 
 ## Interpret results and retries
 
@@ -95,9 +101,8 @@ Do not create branches, push, or open PRs yourself.
   suffix on collisions. A fresh commits-mode call can create a different branch;
   the tool's existing-PR check alone does not make a blind retry safe.
   If a PR exists, report it and its incomplete steps. If the outcome remains
-  uncertain, stop and report the uncertainty. Retry only after proving no PR was
-  created and accounting for any pushed branch; never blindly rerun or fall back
-  to CLI creation. Do not claim an error rolled back remote state.
+  uncertain, stop and report the uncertainty. Retry or fall back only after proving no PR was
+  created and accounting for any pushed branch; never blindly rerun creation. Do not claim an error rolled back remote state.
 
 ## Native automation and explicit AI polling
 

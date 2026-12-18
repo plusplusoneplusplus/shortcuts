@@ -64,6 +64,7 @@ export function builtinRoutes(options: Pick<RouterOptions, 'store' | 'serverIden
                 sendJson(res, {
                     status: 'ok',
                     serverIdentity: options.serverIdentity,
+                    followUpModeBoundary: true,
                     uptime: process.uptime(),
                     processCount,
                     // Every capability is required, and each is surfaced so a

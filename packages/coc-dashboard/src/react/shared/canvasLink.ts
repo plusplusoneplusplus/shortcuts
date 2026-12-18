@@ -1,14 +1,11 @@
 import type { CanvasType } from '@plusplusoneplusplus/coc-shared/coc';
+import { parseCanvasReference, type CanvasReference } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Fired from a clicked `canvas://<id>` or `artifact://<id>` markdown link; `detail` is a `CanvasLink`. */
 export const OPEN_CANVAS_REFERENCE_EVENT = 'coc-open-canvas-reference';
 
 /** A parsed `canvas://<id>` or `artifact://<id>` marker. */
-export interface CanvasLink {
-    canvasId: string;
-    /** Written as `artifact://`: the record opens on an Artifact page. */
-    artifact: boolean;
-}
+export type CanvasLink = CanvasReference;
 
 /** Record types that are static Artifacts; the rest (Kusto, extensions) stay Canvas. */
 const ARTIFACT_CANVAS_TYPES: ReadonlySet<string> = new Set<CanvasType>(['markdown', 'code', 'excalidraw', 'html', 'image']);
@@ -29,10 +26,4 @@ export const CANVAS_LINK_PATTERN = /^(canvas|artifact):\/\/([a-z0-9][a-z0-9-]{0,
  * (`file-path-preview`, the Notes editor) use it without pulling in the chat
  * markdown renderer. Returns null if the marker doesn't match a valid id.
  */
-export function parseCanvasLink(href: string): CanvasLink | null {
-    const match = href.match(CANVAS_LINK_PATTERN);
-    if (!match || match[0].length !== href.length) {
-        return null;
-    }
-    return { canvasId: match[2], artifact: match[1].toLowerCase() === 'artifact' };
-}
+export const parseCanvasLink = parseCanvasReference;

@@ -44,8 +44,10 @@ import { environmentRepoKey, type EnvironmentStore } from '../environments/envir
 import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
 import { threadRunSummary } from './thread-final-reply';
 import { CanvasStore } from '../canvas/canvas-store';
+import type { CanvasDescriptor } from '../canvas/canvas-types';
 import { artifactKindOf } from '../artifacts/artifact-types';
 import { getServerLogger } from '../logging/server-logger';
+import { sandboxExecutionPath } from './sandbox-execution-path';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
@@ -113,6 +115,8 @@ const RUNNING_STATUSES = ['queued', 'running', 'cancelling'] as const;
 const FINISHED_STATUSES: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
 /** Finished-run previews kept between thread list reads (a finished run does not change). */
 const FINAL_PREVIEW_CACHE_MAX = 500;
+/** How long one artifact listing serves later sandbox lists for the same workspace. */
+const ARTIFACT_LIST_REUSE_MS = 2_000;
 /** Closing with stopChats waits up to STOP_CHATS_POLLS x STOP_CHATS_POLL_MS for stopped chats to settle. */
 const STOP_CHATS_POLLS = 50;
 const STOP_CHATS_POLL_MS = 200;
@@ -146,6 +150,8 @@ export class SandboxService {
     /** processId -> the latest finished run's preview, keyed by that run's end. */
     private readonly finalPreviews = new Map<string, { stamp: string; preview: string | undefined }>();
     private canvases?: CanvasStore;
+    /** Recent artifact listings per workspace, shared by calls close together. */
+    private readonly artifactLists = new Map<string, { at: number; read: Promise<CanvasDescriptor[]> }>();
 
     constructor(private readonly options: SandboxServiceOptions) {
         this.now = options.now ?? (() => new Date().toISOString());
@@ -595,17 +601,51 @@ export class SandboxService {
     }
 
     /**
-     * Before a turn in a chat whose workspace is a parked sandbox: bring the
-     * sandbox back so the turn has its folders. Anything else is left alone.
+     * Restore and validate the owned checkout before routing or executing a turn.
      */
-    async ensureReadyForWorkspace(workspaceId: string | undefined): Promise<void> {
+    async ensureReadyForWorkspace(workspaceId: string | undefined): Promise<SandboxInfo | undefined> {
         if (!workspaceId || !isSandboxWorkspaceId(workspaceId)) {return;}
-        const record = this.manager.get(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
-        if (record?.status === 'parked') {await this.restore(record.id);}
-        if (record?.status === 'removed') {
-            this.assertEnabled(record);
-            await this.manager.revive(record.id);
+        let record = this.manager.get(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
+        if (!record || record.workspaceId !== workspaceId) {throw new SandboxError(404, 'This chat has no matching sandbox record');}
+        if (record.status !== 'ready' || !fs.existsSync(record.rootPath)) {this.assertEnabled(record);}
+        if (record.status === 'preparing') {
+            await this.manager.waitForPrepared(record.id);
+            const prepared = this.manager.get(record.id);
+            if (!prepared) {throw new SandboxError(404, 'This chat has no matching sandbox record');}
+            record = prepared;
         }
+        record = await this.manager.ensureReady(record.id);
+        let pathsChanged = false;
+        try {
+            sandboxExecutionPath(record);
+            const ready = record;
+            const repos = ready.repos.map(repo => {
+                const repoPath = sandboxExecutionPath(ready, repo.path);
+                if (!fs.lstatSync(path.join(repoPath, '.git')).isFile()) {
+                    throw new Error('The sandbox repository is not a worktree');
+                }
+                return { ...repo, path: repoPath };
+            });
+            if (repos.some((repo, index) => repo.path !== ready.repos[index].path)) {
+                record = { ...record, repos };
+                pathsChanged = true;
+            }
+        } catch (error) {
+            throw new SandboxError(410, `This chat's sandbox checkout is missing or inaccessible: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        const processes = await this.options.store.getAllProcesses({ workspaceId, exclude: ['conversation', 'toolCalls'] });
+        const rebound = processes.map(proc => ({ proc, workingDirectory: sandboxExecutionPath(record, proc.workingDirectory) }));
+        const registered = (await this.options.store.getWorkspaces()).find(ws => ws.id === workspaceId);
+        if (pathsChanged) {this.manager.save(record);}
+        if (registered?.rootPath !== record.rootPath) {
+            await this.options.store.registerWorkspace({ id: workspaceId, name: record.title, rootPath: record.rootPath, virtual: true });
+        }
+        for (const { proc, workingDirectory } of rebound) {
+            if (workingDirectory !== proc.workingDirectory) {
+                await this.options.store.updateProcess(proc.id, { workingDirectory });
+            }
+        }
+        return record;
     }
 
     /**
@@ -924,12 +964,23 @@ export class SandboxService {
         const cached = this.finalPreviews.get(chat.processId);
         if (cached?.stamp === stamp) {return cached.preview;}
         const store = this.options.store;
-        const turns = await (store.getConversationTurns
-            ? store.getConversationTurns(chat.processId)
-            : store.getProcess(chat.processId, workspaceId).then(proc => proc?.conversationTurns ?? [])
-        ).catch(() => undefined);
-        if (!turns) {return undefined;}
-        const preview = computeReplyPreview(threadRunSummary({ conversationTurns: turns }));
+        const read = async () => {
+            let beforeTurnIndex: number | undefined;
+            for (;;) {
+                const history = await store.getProcessHistory(chat.processId, workspaceId, { limit: 4, light: true, beforeTurnIndex });
+                if (!history) {return undefined;}
+                const { page } = history;
+                const summary = threadRunSummary({ conversationTurns: page.turns });
+                if (summary !== undefined || page.turns.some(turn => turn.role === 'user') || !page.hasMore || page.oldestTurnIndex === null) {
+                    return { summary };
+                }
+                // Display-only and historical turns do not answer the latest request.
+                beforeTurnIndex = page.oldestTurnIndex;
+            }
+        };
+        const answer = await read().catch(() => undefined);
+        if (!answer) {return undefined;}
+        const preview = computeReplyPreview(answer.summary);
         this.finalPreviews.delete(chat.processId);
         this.finalPreviews.set(chat.processId, { stamp, preview });
         if (this.finalPreviews.size > FINAL_PREVIEW_CACHE_MAX) {
@@ -953,15 +1004,30 @@ export class SandboxService {
         const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] })
             .catch(() => []);
         const chats = await this.withStatusLines(record.workspaceId, processes.map(proc => toSandboxChat(proc)));
-        return { ...record, chats: this.withArtifacts(record.workspaceId, chats) };
+        return { ...record, chats: await this.withArtifacts(record.workspaceId, chats) };
+    }
+
+    /**
+     * A workspace's artifact descriptors, read without blocking the event loop.
+     * Calls within {@link ARTIFACT_LIST_REUSE_MS} share one read: the sandbox
+     * list asks for every sandbox at once, often from several pages together.
+     */
+    private artifactDescriptors(workspaceId: string): Promise<CanvasDescriptor[]> {
+        const now = Date.now();
+        const recent = this.artifactLists.get(workspaceId);
+        if (recent && now - recent.at < ARTIFACT_LIST_REUSE_MS) {return recent.read;}
+        const read = (this.canvases ??= new CanvasStore(this.options.dataDir)).listArtifactsAsync(workspaceId);
+        this.artifactLists.set(workspaceId, { at: now, read });
+        read.catch(() => { if (this.artifactLists.get(workspaceId)?.read === read) {this.artifactLists.delete(workspaceId);} });
+        return read;
     }
 
     /** Adds the artifacts each chat saved (newest first), for its thread row's outputs. */
-    private withArtifacts(workspaceId: string, chats: SandboxChat[]): SandboxChat[] {
+    private async withArtifacts(workspaceId: string, chats: SandboxChat[]): Promise<SandboxChat[]> {
         if (chats.length === 0) {return chats;}
         let descriptors;
         try {
-            descriptors = (this.canvases ??= new CanvasStore(this.options.dataDir)).listArtifacts(workspaceId);
+            descriptors = await this.artifactDescriptors(workspaceId);
         } catch {
             return chats;
         }

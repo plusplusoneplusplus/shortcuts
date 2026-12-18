@@ -493,12 +493,13 @@ export type RemoteProjectChatState = 'preparing' | 'started' | 'failed' | 'uncer
 /**
  * Reporting a thread's finished runs back to the chat that started it:
  * `watching` until its next run finishes, `reported` once that result reached
- * the chat, `failed` when it could not (with `reason`), `stopped` once the
- * thread is gone or resolved.
+ * the chat, `suppressed` when a routine empty follow-up had no user-facing
+ * update, `failed` when reporting could not complete (with `reason`), and
+ * `stopped` once the thread is gone or resolved.
  */
 export interface RemoteProjectChatReport {
-    state: 'watching' | 'reported' | 'failed' | 'stopped';
-    /** When the last result reached the chat. */
+    state: 'watching' | 'reported' | 'suppressed' | 'failed' | 'stopped';
+    /** When the last result was handled. */
     reportedAt?: string;
     reason?: string;
 }
@@ -518,6 +519,8 @@ export interface RemoteProjectChat {
     /** Remote process id once started. */
     processId?: string;
     error?: string;
+    /** Bounded first-message omission counts; never local file paths or read errors. */
+    attachmentWarning?: string;
     createdAt: string;
     updatedAt: string;
     /** Live fields from the remote when it answered the last listing. */
@@ -573,6 +576,8 @@ export interface RemoteProjectChat {
 export interface StartRemoteProjectChatRequest {
     autoCompact?: AutoCompactSettingsRequest;
     content: string;
+    /** Uploaded files carried to the first message on its execution host. */
+    attachments?: { name: string; mimeType: string; size: number; dataUrl: string }[];
     mode?: 'ask' | 'autopilot';
     provider?: string;
     model?: string;

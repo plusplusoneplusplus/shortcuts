@@ -2352,6 +2352,152 @@ describe('checks cache (PullRequestService checks action)', () => {
     });
 });
 
+// ── cache lifetime by pull request state ─────────────────────────────────────
+
+describe('cache lifetime by pull request state', () => {
+    const detail = async () => (await (await fetch(originPullRequestsUrl(`/42`, REPO_ID))).json()) as { title: string };
+    const getPr = () => mockSvc.getPullRequest as ReturnType<typeof vi.fn>;
+    const getChecks = () => mockSvc.getChecks as ReturnType<typeof vi.fn>;
+    const checksBody = async () => (await (await readSub('checks', REPO_ID)).json()) as { checks: Array<{ id: string }> };
+    const check = (id: string, status: string) => ({ ...mockCheck, id, status });
+    let offset = 0;
+    const realNow = Date.now;
+    const at = (seconds: number) => { offset = seconds * 1000; };
+    beforeEach(() => { offset = 0; Date.now = () => realNow() + offset; });
+    afterEach(() => { Date.now = realNow; });
+
+    it.each(['open', 'draft'])('re-reads a %s PR after 45 s and answers with the new result, not a stale one', async status => {
+        getPr().mockResolvedValue({ ...mockPr, status });
+        await detail();
+        at(44);
+        await detail();
+        expect(getPr()).toHaveBeenCalledTimes(1);
+
+        getPr().mockResolvedValue({ ...mockPr, status, title: 'new' });
+        at(46);
+        expect((await detail()).title).toBe('new');
+        expect(getPr()).toHaveBeenCalledTimes(2);
+    });
+
+    it('reaches the provider on the row\'s next 60 s poll even when the read took 0.5 s', async () => {
+        getPr().mockImplementation(async () => { offset += 500; return mockPr; });
+        getChecks().mockImplementation(async () => { offset += 500; return [check('c', 'running')]; });
+        await detail();
+        await readSub('checks', REPO_ID);
+        at(60);
+        await detail();
+        await readSub('checks', REPO_ID);
+        expect(getPr()).toHaveBeenCalledTimes(2);
+        expect(getChecks()).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['merged', 'closed'])('keeps a %s PR for ten minutes', async status => {
+        getPr().mockResolvedValue({ ...mockPr, status });
+        await detail();
+        await readSub('checks', REPO_ID);
+        at(9 * 60);
+        await detail();
+        await readSub('checks', REPO_ID);
+        expect(getPr()).toHaveBeenCalledTimes(1);
+        expect(getChecks()).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['an empty list', []],
+        ['a running check', [check('a', 'success'), check('b', 'running')]],
+        ['a pending check beside a failure', [check('a', 'failure'), check('b', 'pending')]],
+    ])('re-reads the checks of an open PR after 45 s with %s, without a stale answer', async (_name, checks) => {
+        getChecks().mockResolvedValue(checks);
+        await checksBody();
+        at(44);
+        await checksBody();
+        expect(getChecks()).toHaveBeenCalledTimes(1);
+
+        getChecks().mockResolvedValue([check('next', 'success')]);
+        at(46);
+        expect((await checksBody()).checks[0].id).toBe('next');
+        expect(getChecks()).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps finished checks with a failure for 3 minutes, then answers stale while it refreshes', async () => {
+        getChecks().mockResolvedValue([check('a', 'success'), check('b', 'failure')]);
+        await checksBody();
+        at(2 * 60 + 50);
+        await checksBody();
+        expect(getChecks()).toHaveBeenCalledTimes(1);
+
+        getChecks().mockResolvedValue([check('rerun', 'running')]);
+        at(3 * 60 + 5);
+        expect((await checksBody()).checks.map(c => c.id)).toEqual(['a', 'b']);
+        await vi.waitFor(() => expect(getChecks()).toHaveBeenCalledTimes(2));
+    });
+
+    it('keeps finished passing checks for 10 minutes, then answers stale while it refreshes', async () => {
+        getChecks().mockResolvedValue([check('a', 'success'), check('b', 'skipped')]);
+        await checksBody();
+        at(9 * 60);
+        await checksBody();
+        expect(getChecks()).toHaveBeenCalledTimes(1);
+
+        at(10 * 60 + 5);
+        expect((await checksBody()).checks.map(c => c.id)).toEqual(['a', 'b']);
+        await vi.waitFor(() => expect(getChecks()).toHaveBeenCalledTimes(2));
+    });
+
+    it('never shows the checks of the previous head commit after a new commit', async () => {
+        getPr().mockResolvedValue({ ...mockPr, headSha: 'a' });
+        getChecks().mockResolvedValue([check('check-a', 'success')]);
+        await detail();
+        at(30);
+        await checksBody();
+        expect(getChecks()).toHaveBeenCalledTimes(1);
+
+        getPr().mockResolvedValue({ ...mockPr, headSha: 'b' });
+        getChecks().mockResolvedValue([check('check-b', 'success')]);
+        at(50);
+        await detail();
+        at(55); // the passing checks from 30 s are still fresh for 10 minutes, but they belong to head a
+        expect((await checksBody()).checks[0].id).toBe('check-b');
+        expect(getChecks()).toHaveBeenCalledTimes(2);
+    });
+
+    it('shares one provider read between readers of the same open PR', async () => {
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        getChecks().mockImplementation(async () => { await gate; return [mockCheck]; });
+        const readers = [1, 2, 3].map(() => readSub('checks', REPO_ID));
+        await vi.waitFor(() => expect(getChecks()).toHaveBeenCalledTimes(1));
+        release();
+        await Promise.all(readers);
+        await detail();
+        expect(getChecks()).toHaveBeenCalledTimes(1);
+        expect(getPr()).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the last known detail and checks when a read fails, and does not retry before the next lifetime', async () => {
+        getPr().mockResolvedValue({ ...mockPr, title: 'known' });
+        getChecks().mockResolvedValue([check('a', 'running')]);
+        await detail();
+        await checksBody();
+
+        getPr().mockRejectedValue(new Error('rate limited'));
+        getChecks().mockRejectedValue(new Error('rate limited'));
+        at(50);
+        expect((await detail()).title).toBe('known');
+        expect((await checksBody()).checks[0].id).toBe('a');
+        const calls = [getPr().mock.calls.length, getChecks().mock.calls.length];
+
+        at(80);
+        await detail();
+        await checksBody();
+        expect([getPr().mock.calls.length, getChecks().mock.calls.length]).toEqual(calls);
+
+        at(100);
+        await detail();
+        expect(getPr().mock.calls.length).toBe(calls[0] + 1);
+    });
+});
+
 // ── PR detail cache tests ─────────────────────────────────────────────────────
 
 describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () => {
@@ -2417,11 +2563,12 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
         expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
     });
 
-    it('after TTL expiry answers with the stale entry at once and refreshes it in the background', async () => {
+    it('after TTL expiry answers a merged PR with the stale entry at once and refreshes it in the background', async () => {
+        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValue({ ...mockPr, status: 'merged' });
         // Warm the cache
         await fetch(originPullRequestsUrl(`/42`, REPO_ID));
         expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(1);
-        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValue({ ...mockPr, title: 'refreshed' });
+        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValue({ ...mockPr, status: 'merged', title: 'refreshed' });
 
         // Expire the cache by manipulating Date.now
         const realNow = Date.now;

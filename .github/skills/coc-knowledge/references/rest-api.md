@@ -12,8 +12,8 @@ CoC's API is a set of Protobuf services served with Connect RPC. A few REST rout
 | Server handlers (`ServiceImpl<typeof X>`, so every RPC is implemented) | `packages/coc/src/server/rpc/`; all services register in `rpc/register-services.ts` |
 | Handler dependencies | `RpcRouteDeps` in `packages/coc/src/server/routes/index.ts` (one line per area) |
 | Mock server (same protos, fixtures; `npm run mock-server`, `startMockCocServer`) | `packages/coc-api/src/mock/` |
-| Old-shape facades for dashboard callers (`create*Facade`, `*-compat.ts`) | `packages/coc-api/src/` |
-| Dashboard wrappers (`api/<area>.ts`) and the HTTP transport for kept REST | `packages/coc-dashboard/src/react/api/`, `.../api/coc-client/` |
+| Dashboard facades (`create*Facade`, `*-compat.ts`) | `packages/coc-api/src/` |
+| Dashboard wrappers and transport targeting | `packages/coc-dashboard/src/react/api/` |
 | Browser-safe contracts and helpers | `packages/coc-shared/src/coc/` |
 | Conformance suite (Node server and mock) | `packages/coc/test/conformance/` |
 
@@ -37,7 +37,7 @@ Errors use Connect codes. A not-found resource is `NOT_FOUND`; bad input is `INV
 
 ### Live updates
 
-`EventService.Watch` is the one live stream (see [EventService](#eventservice)). The old per-resource `ChatService.WatchChats`/`WatchChat` and `ProjectService.WatchProjects` RPCs are gone; their handlers (`ChatWatches`/`ProjectWatches` in `coc-api/src/events.ts`) only feed Watch subscriptions.
+`EventService.Watch` multiplexes resource subscriptions (see [EventService](#eventservice)). `ChatWatches` and `ProjectWatches` in `packages/coc-api/src/events.ts` feed those subscriptions internally.
 
 ### Tests
 
@@ -51,30 +51,34 @@ The dashboard loads per-area shims from `test/shims/*.ts`; a test's `client.<are
 | `ProjectService` | `project.proto` | `rpc/project-service.ts` | Projects (repo groups, `group-…` workspaces; pins, `sort_order`, `usage_limit_auto_retry`, `run_server_id`), repos (`ListRepos` with git summaries, `discover_path`, `access`, `badges`; `CreateRepo`/`UpdateRepo`/`DeleteRepo`), saved environments (`*SavedEnvironment*`), context items, chat folders, group placements, chat list state (pin order, read-at, unread counts) |
 | `ChatService` | `chat.proto` | `rpc/chat-service.ts` | Chats and messages (see [ChatService](#chatservice)), queue (`GetQueue`/`UpdateQueue`), Ralph sessions, side-notes and Quick Ask, slash commands, prompt completion and recent prompts, chat groups, terminals, attachments |
 | `EventService` | `event.proto` | `coc-api/src/events.ts` | `Watch`: one stream multiplexing subscriptions (see [EventService](#eventservice)) |
-| `FileService` | `file.proto` | `rpc/file-service.ts` | Files in a `Root`: `REPO`, `NOTES`, `PROJECT_FILES`, `TASKS` (see [FileService](#fileservice)); roots, previews, resolve, replace text, reveal |
+| `FileService` | `file.proto` | `rpc/file-service.ts` (+ `artifact-files.ts`, `task-files.ts`) | Files in roots (see [FileService](#fileservice)); roots, previews, text search/replace, reveal; artifact/canvas versions and `RunCanvas` |
 | `GitService` | `git.proto` | `rpc/git-service.ts` | Status, diff, commits, compare, blame, branches, worktrees, revisions, patches, long operations, `Run` (stage, commit, push, pull, rebase, cherry-pick...), notes mirror; repo id may be `sandbox-<id>/<repo>` |
 | `PullRequestService` | `pull_request.proto` | `rpc/pull-request-service.ts` | GitHub/ADO pull requests by repo id and number: list, detail, commits, checks and logs, reviewers, review threads and replies, reviews, diff (`full_context`, sides), auto-merge, merge, PR chats, review progress, recent PRs |
 | `CommentService` | `comment.proto` | `rpc/comment-service.ts` | Inline comments on files, diffs, notes, tasks and artifacts (opaque ids via `comment-ids.ts`); counts are `ListComments` views (`COUNTS`, `TOTALS`), Ask AI is `CreateComment` of an AI reply (`parent_id` + `ask_ai`), `ResolveComments` is the one action (starts a chat). Stays its own service: comments are not only pull request diff comments |
-| `DocumentService` | `document.proto` | `rpc/document-service.ts` | Artifacts, canvases (Kusto, Copilot extension) and notes as documents: versions, revisions, search, run (Kusto), open (extension canvases) |
 | `AutomationService` | `automation.proto` | `rpc/automation-service.ts` | Schedules, chat crons and CI triggers as automations (`encodeAutomationId`), runs (`ListAutomationRuns`), dream cards (`ListDreamCards`/`UpdateDreamCard`), prompt refinement (`CreateAutomation` with `validate_only` + `refine_prompt`) |
 | `WorkItemService` | `work_item.proto` | `rpc/work-item-service.ts` | Work items (`my_work` = My Work Today lists): views, plans, chat bindings, changes, `RunWorkItem` actions; calls the `work-items/work-item-*-ops.ts` functions |
 | `ExtensionService` | `extension.proto` | `rpc/extension-service.ts` | Plugins and marketplaces, skills and skill folders, MCP servers (see [mcp-settings.md](mcp-settings.md#api-extensionservice)) and MCP sign-in requests, prompts (read-only), LLM tool policy, canvas extensions, language servers, agent providers (`provider:<id>`, `rpc/provider-extensions.ts`, messages in `provider.proto`: status, quota with `provider_quota`, models, enabled models, efforts and effort tiers by Update mask, SDK install, one-off `QueryModel`) |
 | `SettingService` | `setting.proto` | `rpc/setting-service.ts` | Setting values by scope (server, user, workspace, project) through `GetSettings`/`UpdateSettings`, including typed keys kept outside the config files (`integrations.*`, `browser.approvedSites`, `accounts.rules`, `accounts.bindings.<host>`, `instructions.<mode>`, `tasks.*`; see `setting.proto`); accounts (`List`/`Create`/`Update` (`is_default`)/`DeleteAccount`) and their device-code sign-ins |
 | `SandboxService` | `sandbox.proto` | `rpc/sandbox-service.ts` | Sandboxes this server hosts (list, get, create, `UpdateSandbox` state park/restore and repos, delete, capacity, PRs) and project sandbox threads (list, create, apply, delete) |
-
 | `MessagingService` | `messaging.proto` | `rpc/messaging-service.ts` | Teams and WhatsApp: conversations, messages, reactions, connection and sign-in, groups, channel bindings, channels and posts |
 
 ### ChatService
 
-Chats are processes: global chats live in `global-workspace-00`, a project's chats in its group workspace (the orchestrator is the project chat, the rest are threads), sandbox chats in `sandbox-<id>`. Messages are conversation turns (`t<turnIndex>`); parts follow the turn timeline with stable ids. A `/compact` result turn is a message holding one `compaction` part; a provider's own compaction is a `compaction` part inside its turn. `Chat.run_location` says where a chat runs, and `Chat.compaction` holds the latest `/compact` run. Never read the summaries index unscoped, and never load a whole history for one page: reads use `getProcessHistory` pages.
+Chats are processes. Global chats use `global-workspace-00`; project chats and threads use the group workspace; sandbox chats use `sandbox-<id>`. `Chat.run_location` identifies execution location. Messages are conversation turns (`t<turnIndex>`), with stable part IDs along the turn timeline.
+
+A `/compact` result is a message with one `compaction` part; provider compaction is a part inside its turn. `Chat.compaction` holds the latest `/compact` run. Summary reads require scope, and conversation reads use `getProcessHistory` pages rather than loading the full transcript.
 
 ### EventService
 
-`Watch` takes 1-32 subscriptions, each with a client id and one target: `chats` (a list filter), `chat` (one chat), `projects`, `messages` (Teams), or `changes`. A `changes` subscription signals only: it sends `synced`, then `Changed{topic, workspace_ids}` for `chats`, `projects`, `sandboxes` or `servers`, at most once a second. Every event carries its subscription id. The stream sends a heartbeat first and every 15 s while quiet. When one subscription stops while the rest go on, it sends `ended` with the Connect code name. The dashboard keeps one `changes` stream per server (`api/serverChanges.ts`); `sandboxes/remote-change-relay.ts` relays remote chat changes.
+`Watch` accepts 1-32 subscriptions, each with a client ID and a `chats`, `chat`, `projects`, `messages`, `changes`, `notifications` or `files` target. `changes` sends workspace-qualified invalidations; `notifications` carries project notifications; `files` carries repo watcher changes. Read `event.proto` for target-specific filters and topics.
+
+Every event carries its subscription ID. The stream sends a heartbeat first and every 15 seconds while quiet. A single subscription can send `ended` with a Connect code while the others continue. The dashboard shares server change streams through `api/serverChanges.ts`; `sandboxes/remote-change-relay.ts` relays remote changes.
 
 ### FileService
 
-`REPO` roots read through the native file index (`RepoTreeService`); deleting needs `features.explorerDelete`. `NOTES` roots go through `notes/notes-file-ops.ts`; the revision is the note's mtime. `PROJECT_FILES` go through `workspaces/project-file-ops.ts`. `TASKS` go through `tasks/tasks-file-ops.ts` (`File.task`, masks `name`, `task.status`, `task.archived`). Highlights are code-point ranges (`codePointRange` in coc-api).
+`REPO` roots use the native file index (`RepoTreeService`); deletion requires `features.explorerDelete`. `NOTES` uses `notes/notes-file-ops.ts` with mtime revisions; `PROJECT_FILES` uses `workspaces/project-file-ops.ts`; `TASKS` uses `tasks/tasks-file-ops.ts`. Task masks include `name`, `task.status` and `task.archived`. Highlights are code-point ranges (`codePointRange` in coc-api).
+
+`ARTIFACTS` roots name the workspace/project and optional chat owner. `rpc/artifact-files.ts` handles artifacts, canvases, versions, revisions and `RunCanvas`. `SERVER` roots support trusted filesystem reads and folder picking; `PROJECT` roots aggregate member-repo search. Exact access checks, resource IDs and root-specific operations are defined in `file.proto` and the handler.
 
 ## REST routes
 

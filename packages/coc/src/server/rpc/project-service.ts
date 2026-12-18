@@ -397,6 +397,18 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             return {};
         },
 
+        async resetProjectChat(req) {
+            if (!req.projectId) {throw new ConnectError('project_id is required', Code.InvalidArgument);}
+            if (!deps.pause) {throw new ConnectError('resetting the project chat is not available on this server', Code.Unimplemented);}
+            if (!isRepoGroupWorkspaceId(req.projectId) || !readRepoGroup(dataDir, req.projectId)) {throw new ConnectError(`project ${req.projectId} not found`, Code.NotFound);}
+            try {
+                await deps.pause.resetProjectChat(req.projectId);
+            } catch (err) {
+                throw new ConnectError(err instanceof Error ? err.message : String(err), Code.FailedPrecondition);
+            }
+            return {};
+        },
+
         async getProjectUsage(req) {
             if (!deps.usage) {throw new ConnectError('project usage is not available on this server', Code.Unimplemented);}
             if (req.days < 0) {throw new ConnectError('days must be 0 or more', Code.InvalidArgument);}

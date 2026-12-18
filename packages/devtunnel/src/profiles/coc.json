@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "id": "coc",
+  "preferenceFileName": "desktop-devtunnel.json",
+  "defaultTunnelSuffix": "coc",
+  "cliFallbackDirectory": [".coc", "bin"],
+  "environment": {
+    "tunnelId": "COC_DEVTUNNEL_ID",
+    "tunnelUrl": "COC_DEVTUNNEL_URL",
+    "cliTimeout": "COC_DEVTUNNEL_CLI_TIMEOUT_SEC",
+    "urlTimeout": "COC_DEVTUNNEL_URL_TIMEOUT",
+    "restartInterval": "COC_DEVTUNNEL_RESTART_INTERVAL_HOURS",
+    "livenessInterval": "COC_DEVTUNNEL_LIVENESS_INTERVAL_SEC"
+  },
+  "pairing": { "capability": "coc" }
+}

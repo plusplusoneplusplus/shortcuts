@@ -15,7 +15,7 @@
  */
 
 import { getServerLogger } from './server-logger';
-import { chargeStall } from './request-phases';
+import { chargeStall, takeTickOps } from './request-phases';
 
 export interface EventLoopWatchdogOptions {
     /** How often to tick. Default 100 ms. */
@@ -40,6 +40,12 @@ export interface EventLoopStall {
     blockedMs: number;
     suspects: StallSuspect[];
     inFlight: number;
+    /**
+     * The costliest native SQLite and sync fs calls since the previous tick
+     * (`kind:op 120ms x3`), made by requests or by background work. Absent
+     * when none were timed: the stall was JS work (JSON, transforms) or GC.
+     */
+    blockingOps?: string[];
 }
 
 interface Tracked {
@@ -144,8 +150,14 @@ function runWatchdog(options: EventLoopWatchdogOptions): () => void {
         const blockedMs = now - last - intervalMs;
         // Every request in flight waited this long (small lags too: they add up).
         if (blockedMs >= 10) {chargeStall(blockedMs);}
+        const ops = takeTickOps();
         if (blockedMs >= stallMs) {
-            report({ blockedMs, suspects: collectSuspects(now, last), inFlight: inFlight.size });
+            report({
+                blockedMs,
+                suspects: collectSuspects(now, last),
+                inFlight: inFlight.size,
+                ...(ops.length ? { blockingOps: ops } : {}),
+            });
         }
         recentlyFinished = [];
         last = now;
@@ -155,6 +167,7 @@ function runWatchdog(options: EventLoopWatchdogOptions): () => void {
         clearInterval(timer);
         recentlyFinished = [];
         inFlight.clear();
+        takeTickOps();
         clock = Date.now;
     };
 }

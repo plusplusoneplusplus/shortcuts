@@ -41,6 +41,7 @@ describe('phone gate', () => {
             dataDir, getPort: () => (main.address() as AddressInfo).port, getServer: () => ({ name: 'box', identity: 'id-1' }),
             authorizedKeysPath: authorizedKeys, hostKeyDir: path.join(tmp, 'etc'),
             pairingPort: { ensure: () => pairingPort.ensure(), close: () => pairingPort.close() },
+            tailnet: { ensureListening: async () => ({ address: '100.64.0.2', port: (main.address() as AddressInfo).port }) },
         });
         dispose = created.dispose;
         const handleRpc = createRpcHandler(router => router.service(ServerService, created.methods));
@@ -109,6 +110,20 @@ describe('phone gate', () => {
         expect(await upgradeStatus((main.address() as AddressInfo).port)).toContain('101');
         expect((await client(mainUrl).listDevices({})).devices).toEqual([]);
     });
+
+    it('authenticates Tailscale relay reads and refuses pairing through the relay', async () => {
+        const payload = decodePairingQr((await client(mainUrl).createPairing({ mode: PairingMode.TAILSCALE })).qrText);
+        tailnetPeers = true;
+        const registered = await client(mainUrl).createDevice({ pairingSecret: payload.pairingSecret, name: 'phone' });
+        const headers = { 'X-Coc-Device': `${registered.device!.id} ${registered.deviceSecret}` };
+        const route = `${mainUrl}/remote/${encodeURIComponent('http://127.0.0.1:4001')}`;
+        expect((await fetch(`${route}/api/health`)).status).toBe(401);
+        expect((await fetch(`${route}/api/health`, { headers })).status).toBe(200);
+        for (const method of ['ListDevices', 'CreatePairing', 'DeletePairing', 'DeleteDevice', 'CreateDevice', 'RenewTunnelAccess']) {
+            expect((await fetch(`${route}/rpc/coc.v1.ServerService/${method}`, { method: 'POST', headers, body: '{}' })).status).toBe(403);
+        }
+        expect((await fetch(`${route}/api/%5c..%5crpc`, { headers })).status).toBe(403);
+    });
 });
 
 describe('Dev Tunnel phone port', () => {
@@ -160,6 +175,12 @@ describe('Dev Tunnel phone port', () => {
         const registered = await client(url).createDevice({ pairingSecret: payload.pairingSecret, name: 'iPhone' });
         const header = { 'X-Coc-Device': `${registered.device!.id} ${registered.deviceSecret}` };
         expect(await (await fetch(`${url}/`, { headers: header })).text()).toBe('dashboard');
+        const remote = `${url}/remote/${encodeURIComponent('http://127.0.0.1:4001')}`;
+        expect((await fetch(`${remote}/api/health`)).status).toBe(401);
+        expect(await (await fetch(`${remote}/api/health`, { headers: header })).text()).toBe('dashboard');
+        for (const method of ['ListDevices', 'CreatePairing', 'DeleteDevice', 'CreateDevice', 'RenewTunnelAccess']) {
+            expect((await fetch(`${remote}/rpc/coc.v1.ServerService/${method}`, { method: 'POST', headers: header, body: '{}' })).status).toBe(403);
+        }
         await expect(client(url, header).listDevices({})).rejects.toMatchObject({ code: Code.PermissionDenied });
         await expect(client(url, header).createPairing({ mode: PairingMode.DEV_TUNNEL })).rejects.toMatchObject({ code: Code.PermissionDenied });
 

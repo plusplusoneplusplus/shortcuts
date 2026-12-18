@@ -25,6 +25,7 @@ import type { ChatModeExecutorOptions } from './chat-base-executor';
 import type { DreamRuntime, ExecutorRuntimeCapabilities, LifecycleRuntime } from './executor-runtime-contracts';
 import type { QueueRuntimeConfig } from '../queue/queue-runtime-config';
 import type { OwnerScriptRunner } from './owner-script-runner';
+import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface ExecutorRegistryOptions {
     approvePermissions: boolean;
@@ -74,7 +75,7 @@ export class ExecutorRegistry {
 
     private readonly store: ProcessStore;
     private readonly approvePermissions: boolean;
-    private readonly defaultWorkingDirectory?: string;
+    private defaultWorkingDirectory?: string;
     private readonly dataDir?: string;
     private readonly aiService: ISDKService;
     private readonly resolveSkillConfigFn: ExecutorRegistryOptions['resolveSkillConfig'];
@@ -139,8 +140,18 @@ export class ExecutorRegistry {
 
     readonly runOwnerScript: OwnerScriptRunner = request => this.chatExecutor.runOwnerScript(request);
 
+    rebindWorkingDirectory(workingDirectory: string): void {
+        this.defaultWorkingDirectory = workingDirectory;
+        for (const executor of [
+            this.followUpExecutor, this.chatExecutor, this.autopilotExecutor, this.ralphExecutor,
+            this.taskGenerationExecutor, this.resolveCommentsExecutor, this.commitChatExecutor, this.noteChatExecutor,
+        ]) {
+            executor.rebindWorkingDirectory(workingDirectory);
+        }
+    }
+
     /** Dispatch a task to the appropriate executor based on its type and payload. */
-    async dispatch(task: QueuedTask, prompt: string): Promise<unknown> {
+    async dispatch(task: QueuedTask, prompt: string, preparedSandbox?: SandboxInfo): Promise<unknown> {
         if (isRunScriptPayload(task.payload)) return new ShellExecutor(this.store, this.dataDir, this.defaultWorkingDirectory).execute(task);
         if (isDreamRunPayload(task.payload)) return this.dreamTaskExecutor.execute(task);
         if (isChatPayload(task.payload) && !isChatFollowUp(task.payload)) {
@@ -154,10 +165,10 @@ export class ExecutorRegistry {
                     this.store,
                     hasSkillActions ? this.resolveSkillConfigFn : undefined,
                     hasSkillActions ? this.buildSkillExecuteFn() : undefined,
-                ).execute(task, prompt);
+                ).execute(task, prompt, preparedSandbox);
             }
 
-            return executor.execute(task, prompt);
+            return executor.execute(task, prompt, preparedSandbox);
         }
         return { status: 'completed', message: `Task type '${task.type}' executed (no-op in CLI mode)` };
     }
@@ -193,7 +204,7 @@ export class ExecutorRegistry {
     /** Resolve the chat-mode executor based on payload context and mode. */
     private resolveChatExecutor(task: QueuedTask, payload: ChatPayload): ITaskExecutor {
         if (hasTaskGenerationContext(task.payload)) return this.taskGenerationExecutor;
-        if (hasResolveCommentsContext(task.payload) || hasResolveDiffCommentsMultiContext(task.payload) || payload.tools?.includes('resolve-comments')) return { execute: (t: QueuedTask) => this.resolveCommentsExecutor.executeTask(t) };
+        if (hasResolveCommentsContext(task.payload) || hasResolveDiffCommentsMultiContext(task.payload) || payload.tools?.includes('resolve-comments')) return { execute: (t, _prompt, sandbox) => this.resolveCommentsExecutor.executeTask(t, sandbox) };
         if (hasCommitChatContext(task.payload)) return this.commitChatExecutor;
         if (hasNoteChatContext(task.payload)) return this.noteChatExecutor;
         const mode = normalizeChatModeOrDefault(payload.mode);

@@ -316,15 +316,16 @@ function modelOf(process: Pick<AIProcess, 'metadata' | 'conversationTurns'> | un
 }
 
 function questionOf(q: PendingAskUserQuestion): Question {
-    const options = q.type === 'yes-no' || q.type === 'confirm'
+    const sensitive = q.type === 'sensitive-input';
+    const options = sensitive ? [] : q.type === 'yes-no' || q.type === 'confirm'
         ? ['Yes', 'No']
         : (q.options ?? []).map(o => o.label || o.value);
     return create(QuestionSchema, {
         id: q.questionId,
-        text: q.question,
+        text: sensitive ? `${q.question}\n\nOpen this question in the desktop app.` : q.question,
         options,
         recommended: -1,
-        allowText: q.type === 'text' || q.type === 'textarea' || options.length === 0,
+        allowText: !sensitive && (q.type === 'text' || q.type === 'textarea' || options.length === 0),
         multiple: q.type === 'multi-select',
     });
 }
@@ -508,6 +509,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
      * (4,000+ on a big project) to show the few that aren't done.
      */
     async function listedSummaries(workspaceId: string, filter: Filter): Promise<ProcessIndexEntry[]> {
+        if (filter.includeDone && !filter.pinnedOnly && store.getProcessSummaries) {
+            return (await store.getProcessSummaries({
+                workspaceId,
+                ...(!filter.includeArchived ? { archived: false } : {}),
+            })).entries;
+        }
         if (!store.listProcessHeads || !store.getProcessSummaries) {return summaries(workspaceId);}
         const heads = await store.listProcessHeads({ workspaceId });
         const group = groupOf(workspaceId);
@@ -763,10 +770,15 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         };
     }
 
-    /** Every turn of a chat, oldest first. */
-    async function allTurns(process: AIProcess): Promise<ConversationTurn[]> {
-        const history = await store.getProcessHistory(process.id, undefined, { light: true });
-        return history?.page.turns ?? process.conversationTurns ?? [];
+    async function lastVisibleTurn(processId: string): Promise<ConversationTurn | undefined> {
+        let beforeTurnIndex: number | undefined;
+        while (true) {
+            const history = await store.getProcessHistory(processId, undefined, { limit: PAGE_SIZE, light: true, beforeTurnIndex });
+            if (!history) {throw new ConnectError(`chat ${processId} not found`, Code.NotFound);}
+            const last = history.page.turns.filter(t => !t.displayOnly).at(-1);
+            if (last || !history.page.hasMore || history.page.oldestTurnIndex === null) {return last;}
+            beforeTurnIndex = history.page.oldestTurnIndex;
+        }
     }
 
     const turnActions = (): TurnActions => {
@@ -1144,7 +1156,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
             // Read only the page: load() reads every turn, which made a long chat's
             // first page cost as much as its whole history.
-            const history = await store.getProcessHistory(req.chatId, undefined, {
+            const history = await store.getProcessHistory(req.chatId, req.workspaceId || undefined, {
                 light: true,
                 limit: Math.min(req.pageSize > 0 ? req.pageSize : PAGE_SIZE, MAX_PAGE_SIZE),
                 ...(before !== undefined && Number.isSafeInteger(before) && before >= 0 ? { beforeTurnIndex: before } : {}),
@@ -1268,7 +1280,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const unknown = paths.filter(p => p !== 'pinned' && p !== 'archived' && p !== 'text');
             if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
             const { process } = await load(message.chatId);
-            const turn = (await allTurns(process)).find(t => t.turnIndex === index);
+            const history = await store.getProcessHistory(process.id, undefined, {
+                limit: 1, beforeTurnIndex: index + 1, light: true,
+            });
+            const turn = history?.page.turns.find(t => t.turnIndex === index);
             if (!turn) {throw new ConnectError(`message ${message.id} not found`, Code.NotFound);}
             if (paths.includes('text')) {
                 // Edit, or retry with the same text: rewind to the user message and send in its place.
@@ -1328,8 +1343,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async forkChat(req) {
             const { process } = await load(req.chatId);
             if (req.messageId) {
-                const turns = (await allTurns(process)).filter(t => !t.displayOnly);
-                if (turnIndexOf(req.messageId) !== turns.at(-1)?.turnIndex) {
+                const index = turnIndexOf(req.messageId);
+                if (index === undefined || index !== (await lastVisibleTurn(process.id))?.turnIndex) {
                     throw new ConnectError('forking at an earlier message is not supported yet; fork the whole chat', Code.Unimplemented);
                 }
             }

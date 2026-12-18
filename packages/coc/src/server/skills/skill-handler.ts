@@ -195,11 +195,15 @@ interface SkillCacheEntry {
 /** How long (ms) a cached skill list is considered fresh before a background refresh is triggered. */
 export const SKILL_CACHE_TTL_MS = 60_000;
 
-/** Per-workspace skill list cache. Keyed by workspace id. Exported for testing and global invalidation. */
+/** Skill lists scoped by installation data directory, workspace id and repository root. */
 export const skillCache = new Map<string, SkillCacheEntry>();
 
-/** Cold loads in flight, by workspace id, so concurrent first requests share one scan. */
+/** Cold loads in flight with the same scope as resolved skill lists. */
 const skillLoads = new Map<string, Promise<SkillInfo[]>>();
+
+export function workspaceSkillCacheKey(ws: Pick<WorkspaceInfo, 'id' | 'rootPath'>, dataDir?: string): string {
+    return JSON.stringify([dataDir, ws.id, ws.rootPath]);
+}
 
 /**
  * A workspace's skills from {@link skillCache}: served at once when cached
@@ -212,23 +216,24 @@ export async function getCachedWorkspaceSkills(
     store: ProcessStore,
     options?: LoadSkillsOptions,
 ): Promise<SkillInfo[]> {
-    const cached = skillCache.get(ws.id);
+    const key = workspaceSkillCacheKey(ws, dataDir);
+    const cached = skillCache.get(key);
     if (cached) {
         if (Date.now() - cached.lastUpdated > SKILL_CACHE_TTL_MS && !cached.refreshing) {
             cached.refreshing = true;
             loadSkillsForWorkspace(ws, dataDir, store, options)
-                .then(skills => skillCache.set(ws.id, { skills, refreshing: false, lastUpdated: Date.now() }))
+                .then(skills => skillCache.set(key, { skills, refreshing: false, lastUpdated: Date.now() }))
                 .catch(() => { cached.refreshing = false; });
         }
         return cached.skills;
     }
-    let load = skillLoads.get(ws.id);
+    let load = skillLoads.get(key);
     if (!load) {
         load = loadSkillsForWorkspace(ws, dataDir, store, options);
-        skillLoads.set(ws.id, load);
+        skillLoads.set(key, load);
         load.then(skills => {
-            if (!skillCache.has(ws.id)) skillCache.set(ws.id, { skills, refreshing: false, lastUpdated: Date.now() });
-        }, () => { /* the caller sees the error */ }).finally(() => skillLoads.delete(ws.id));
+            if (!skillCache.has(key)) skillCache.set(key, { skills, refreshing: false, lastUpdated: Date.now() });
+        }, () => { /* the caller sees the error */ }).finally(() => skillLoads.delete(key));
     }
     return load;
 }

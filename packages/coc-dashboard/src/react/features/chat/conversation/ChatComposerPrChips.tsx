@@ -1,30 +1,8 @@
 /**
- * ChatComposerPrChips — connected wrapper that wires {@link usePrChatStatusItems}
- * (detect + persist + fetch) into a stack of presentational {@link ComposerPrChip}s
- * docked inside the composer (design 01·B). Mounted as the first child of the
- * follow-up input card via {@link FollowUpInputArea}.
- *
- * Renders nothing until at least one PR is associated and not yet dismissed, so
- * the composer keeps no PR chrome for chats that never created a pull request.
- * Dismiss hides the chip immediately *and* deletes the PR's chat binding, so a
- * PR the user says is not theirs does not come back on reload. Detection is the
- * other half of that promise: it only re-surfaces a PR this chat actually
- * created (see {@link detectPullRequestsInToolGroup}). The exception is a chip
- * sourced only from `authored` — a PR that ships this chat's commits but was
- * opened by another chat — where dismiss hides locally and deletes nothing.
- *
- * Settled PRs fold into a single {@link ComposerPrFoldRow} so a chat that shipped
- * five commits does not out-grow the textarea it sits above — see
- * {@link partitionComposerPrChips} for the rules. Fold state is local, defaults to
- * closed, and is deliberately not persisted: it is derived from PR state rather
- * than a user preference, and a merged PR will not un-merge, so recomputing it on
- * every load is always correct. It is also orthogonal to dismiss — folding hides,
- * dismissing unbinds, and dismiss keeps working on chips rendered inside an
- * expanded fold.
- *
- * The rounded top + clipped corners let whichever row lands first (chip or fold
- * row) sit flush with the composer card's `rounded-lg` border; each row's bottom
- * border doubles as the divider above the textarea.
+ * Connected PR banner above the conversation in ChatDetail, shared by classic,
+ * Projects and popout views. Renders nothing without visible associated PRs.
+ * Detection, status, actions, dismiss and folding share the existing PR hooks.
+ * Authored-only PRs dismiss locally; other dismissals also delete the binding.
  */
 import React, { useCallback, useRef, useState } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
@@ -108,7 +86,7 @@ export function ChatComposerPrChips(options: ChatComposerPrChipsProps) {
     );
 
     return (
-        <div className="composer-pr-container min-w-0 overflow-hidden rounded-t-lg" data-testid="composer-pr-chips">
+        <div className="composer-pr-container min-w-0 shrink-0 max-h-[35%] overflow-y-auto" role="region" aria-label="Pull requests" data-testid="composer-pr-chips">
             {head.map(renderChip)}
             {folded.length > 0 && (
                 <>

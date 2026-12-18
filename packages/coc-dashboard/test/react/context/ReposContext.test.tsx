@@ -8,6 +8,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { useRef, useLayoutEffect, type ReactNode } from 'react';
+import { create } from '@bufbuild/protobuf';
+import { RepoGitSchema } from '@plusplusoneplusplus/coc-api';
 import { groupKey, groupReposByRemote } from '../../../src/react/repos/repoGrouping';
 
 // Mock heavy dependencies before importing the context
@@ -44,7 +46,6 @@ vi.mock('../../../src/react/hooks/preferences/seenStateApi', async importOrigina
 
 const repositoryServiceMocks = vi.hoisted(() => ({
     getWorkspaceGitInfo: vi.fn(),
-    getWorkspaceGitInfoBatch: vi.fn(),
     getWorkspaceSummary: vi.fn(),
     listProcessSummaries: vi.fn(),
     listQueueRepos: vi.fn(),
@@ -205,6 +206,14 @@ function RepoStatsConsumer() {
     return <div data-testid="repo-stats">{repo.stats.running}/{repo.stats.success}/{repo.stats.failed}</div>;
 }
 
+function GitStatusConsumer() {
+    const { repos } = useRepos();
+    return <div data-testid="git-status">{JSON.stringify(Object.fromEntries(repos.map(repo => [
+        getWorkspaceSelectionId(repo.workspace),
+        { branch: repo.gitInfo?.branch, loading: repo.gitInfoLoading },
+    ])))}</div>;
+}
+
 function TaskCountConsumer() {
     const { repos, loading } = useRepos();
     if (loading || repos.length === 0) return <div data-testid="loading">Loading</div>;
@@ -279,6 +288,7 @@ function fakeRalphAttention(client: { workspaces: unknown }) {
 
 describe('ReposContext', () => {
     beforeEach(() => {
+        vi.mocked(listRepoGit).mockReset();
         groupBadgeMocks.enabled = false;
         groupBadgeMocks.getRepoGroupChats.mockReset();
         fakeGetServer();
@@ -289,7 +299,6 @@ describe('ReposContext', () => {
         repositoryServiceMocks.planCounts = {};
         repositoryServiceMocks.listProcessSummaries.mockResolvedValue({ summaries: [], total: 0, limit: 5000, offset: 0 });
         repositoryServiceMocks.getWorkspaceSummary.mockResolvedValue({ tasks: null });
-        repositoryServiceMocks.getWorkspaceGitInfoBatch.mockResolvedValue({ results: {} });
         repositoryServiceMocks.getWorkspaceGitInfo.mockResolvedValue({ branch: null, dirty: false, isGitRepo: false, remoteUrl: null });
         repositoryServiceMocks.listQueueRepos.mockResolvedValue({ repos: [] });
         // Default: no remote workspaces (classic flow). Overridden per AC-08 test.
@@ -610,20 +619,36 @@ describe('ReposContext', () => {
             await waitFor(() => expect(batch).toHaveBeenCalledTimes(1));
         });
 
-        it('refreshes git info in small groups, so one slow repo holds back only its own group', async () => {
+        it('publishes fast repo status before a slow repo on the same owner finishes', async () => {
             manyRepos();
             vi.mocked(fetchBadgeCounts).mockResolvedValueOnce(new Map());
-            const asked: string[][] = [];
-            vi.mocked(listRepoGit).mockImplementation(async (_client, ids) => {
-                asked.push(ids);
-                return Object.fromEntries(ids.map(id => [id, null]));
+            const info = create(RepoGitSchema, { isGitRepo: true, branch: 'main' });
+            vi.mocked(listRepoGit).mockImplementationOnce(async (_client, ids, options) => {
+                for (const id of ids) options?.onResult?.(id, info);
+                return Object.fromEntries(ids.map(id => [id, info]));
             });
-            render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
-            await waitFor(() => expect(fetchBadgeCounts).toHaveBeenCalled());
-            await act(async () => emitServerChange('git', [], [], remoteUrl));
-            await waitFor(() => expect(asked.length).toBe(3));
-            expect(asked.flat()).toEqual(names);
-            expect(Math.max(...asked.map(group => group.length))).toBeLessThanOrEqual(5);
+            render(<Wrapper><ReposProvider><GitStatusConsumer /></ReposProvider></Wrapper>);
+            const status = (id: string) => JSON.parse(screen.getByTestId('git-status').textContent!)[buildRemoteCloneKey('srv-13', id)];
+            await waitFor(() => expect(status('r12')).toEqual({ branch: 'main', loading: false }));
+            vi.mocked(listRepoGit).mockClear();
+            let finish!: () => void;
+            const next = create(RepoGitSchema, { isGitRepo: true, branch: 'updated' });
+            vi.mocked(listRepoGit).mockImplementationOnce(async (_client, ids, options) => {
+                for (const id of ids.slice(1)) options?.onResult?.(id, next);
+                await new Promise<void>(resolve => { finish = resolve; });
+                options?.onResult?.(ids[0], next);
+                return Object.fromEntries(ids.map(id => [id, next]));
+            });
+            try {
+                await act(async () => emitServerChange('git', [], [], remoteUrl));
+                await waitFor(() => expect(status('r12')).toEqual({ branch: 'updated', loading: false }));
+                expect(status('r0')).toEqual({ branch: 'main', loading: false });
+                expect(listRepoGit).toHaveBeenCalledTimes(1);
+                expect(listRepoGit).toHaveBeenCalledWith(getCocClientFor(remoteUrl), names, expect.objectContaining({ onResult: expect.any(Function) }));
+            } finally {
+                await act(async () => finish?.());
+            }
+            await waitFor(() => expect(status('r0')).toEqual({ branch: 'updated', loading: false }));
         });
     });
 
@@ -636,10 +661,13 @@ describe('ReposContext', () => {
             await waitFor(() => expect(repositoryServiceMocks.listProcessSummaries).toHaveBeenCalled());
             await new Promise(resolve => setTimeout(resolve, 50));
             expect(fetchBadgeCounts).not.toHaveBeenCalled();
-            expect(repositoryServiceMocks.getWorkspaceGitInfoBatch).not.toHaveBeenCalled();
+            expect(listRepoGit).not.toHaveBeenCalled();
             await act(async () => releaseBackgroundReads());
             await waitFor(() => expect(fetchBadgeCounts).toHaveBeenCalledTimes(1));
-            expect(repositoryServiceMocks.getWorkspaceGitInfoBatch).toHaveBeenCalledTimes(1);
+            await waitFor(() => expect(listRepoGit).toHaveBeenCalledTimes(1));
+            expect(listRepoGit).toHaveBeenCalledWith(getCocClientFor(), ['ws-1'], expect.objectContaining({
+                signal: expect.any(AbortSignal), onResult: expect.any(Function),
+            }));
         } finally {
             releaseBackgroundReads();
         }
@@ -779,8 +807,9 @@ describe('ReposContext', () => {
             </Wrapper>,
         );
         await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('0/0/0'));
+        await waitFor(() => expect(listRepoGit).toHaveBeenCalled());
         repositoryServiceMocks.listWorkspaces.mockClear();
-        repositoryServiceMocks.getWorkspaceGitInfoBatch.mockClear();
+        vi.mocked(listRepoGit).mockClear();
 
         act(() => {
             emitChatChange({ id: 'p-1', workspaceId: 'ws-1', status: 'running' }, '');
@@ -794,7 +823,7 @@ describe('ReposContext', () => {
         });
         await waitFor(() => expect(screen.getByTestId('repo-stats').textContent).toBe('0/1/0'));
         expect(repositoryServiceMocks.listWorkspaces).not.toHaveBeenCalled();
-        expect(repositoryServiceMocks.getWorkspaceGitInfoBatch).not.toHaveBeenCalled();
+        expect(listRepoGit).not.toHaveBeenCalled();
     });
 
     it('drops a removed chat and re-reads everything on a chats signal naming no chat', async () => {
@@ -1049,6 +1078,40 @@ describe('ReposContext', () => {
         expect(screen.getByTestId('repo-local-1')).toBeTruthy();
     });
 
+    it.each(['new-local', buildRemoteCloneKey('box-b', 'new-remote')])(
+        'preserves selection %s made while an older workspace read is pending',
+        async selectedId => {
+            repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('original')]);
+            aggregateRemoteWorkspacesMock.mockResolvedValue({ ...emptyAggregate(), groupWorkspaces: [] });
+            let refresh!: () => Promise<void>;
+            let select!: (id: string) => void;
+            function SelectionDuringRefresh() {
+                refresh = useRepos().fetchRepos;
+                const { dispatch } = useApp();
+                select = id => dispatch({ type: 'SET_SELECTED_REPO', id });
+                return <SelectedRepoConsumer />;
+            }
+            render(<Wrapper><ReposProvider><SelectionDuringRefresh /></ReposProvider></Wrapper>);
+            await waitFor(() => expect(screen.getByTestId('repo-loading').textContent).toBe('false'));
+            act(() => select('original'));
+
+            let release!: (workspaces: ReturnType<typeof makeWorkspace>[]) => void;
+            repositoryServiceMocks.listWorkspaces.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+            let pending!: Promise<void>;
+            act(() => { pending = refresh(); });
+            act(() => select(selectedId));
+            await act(async () => {
+                release([makeWorkspace('original')]);
+                await pending;
+            });
+            expect(screen.getByTestId('selected-repo').textContent).toBe(selectedId);
+
+            // A read begun after the selection can still confirm a removal.
+            await act(async () => { await refresh(); });
+            expect(screen.getByTestId('selected-repo').textContent).toBe('none');
+        },
+    );
+
     it('does not deselect a virtual workspace (e.g. my_work) on refresh', async () => {
         // Regression: fetchRepos() used to check the filtered `enriched` list
         // (which excludes virtual workspaces) to decide whether to clear selection.
@@ -1123,6 +1186,11 @@ describe('ReposContext', () => {
             const bKey = buildRemoteCloneKey('box-b', 'same');
             const aKey = buildRemoteCloneKey('box-a', 'same');
             const git = { isGitRepo: true, branch: 'main', dirty: false, remoteUrl: 'https://github.com/acme/b.git' };
+            vi.mocked(listRepoGit).mockImplementation(async (client, ids, options) => {
+                const info = client.options.baseUrl === 'https://box-b.example' ? create(RepoGitSchema, git) : null;
+                for (const id of ids) options?.onResult?.(id, info);
+                return Object.fromEntries(ids.map(id => [id, info]));
+            });
             aggregateRemoteWorkspacesMock.mockResolvedValueOnce({
                 ...a, workspaces: [...a.workspaces, ...b.workspaces],
                 gitInfo: { same: git, [bKey]: git, ...(unavailableGit === null ? { [aKey]: null } : {}) },
@@ -1132,10 +1200,11 @@ describe('ReposContext', () => {
                 return <>
                     <div data-testid="owner-groups">{groupReposByRemote(repos, {}).map(group =>
                         `${groupKey(group)}=${group.repos.map(repo => getWorkspaceSelectionId(repo.workspace)).join(',')}`).join('|')}</div>
+                    <div data-testid="git-loaded">{String(repos.length === 2 && repos.every(repo => !repo.gitInfoLoading))}</div>
                 </>;
             }
             render(<Wrapper><ReposProvider><GroupProbe /></ReposProvider></Wrapper>);
-            await waitFor(() => expect(screen.getByTestId('owner-groups')).toHaveTextContent(aKey));
+            await waitFor(() => expect(screen.getByTestId('git-loaded')).toHaveTextContent('true'));
             expect(screen.getByTestId('owner-groups').textContent).toBe(`github.com/acme/b=${bKey}|workspace:${aKey}=${aKey}`);
         });
     });

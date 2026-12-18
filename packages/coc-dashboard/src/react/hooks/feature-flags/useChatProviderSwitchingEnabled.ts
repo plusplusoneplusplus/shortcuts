@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { dashboardRemoteBaseUrl } from '@plusplusoneplusplus/coc-shared/coc';
 import { normalizeApiBasePath } from '../../api/coc-client';
 import { DASHBOARD_CONFIG_UPDATED_EVENT, isChatProviderSwitchingEnabled } from '../../utils/config';
 import { fetchRuntimeConfig } from '../../api/runtimeConfig';
@@ -8,7 +9,7 @@ const remoteFlagCache = new Map<string, boolean>();
 function remoteApiBase(baseUrl: string): string {
     const apiBasePath = (globalThis as { window?: { __DASHBOARD_CONFIG__?: { apiBasePath?: string } } })
         .window?.__DASHBOARD_CONFIG__?.apiBasePath;
-    return `${baseUrl.replace(/\/+$/, '')}${normalizeApiBasePath(apiBasePath)}`;
+    return `${dashboardRemoteBaseUrl(baseUrl, globalThis.location?.origin)}${normalizeApiBasePath(apiBasePath)}`;
 }
 
 /** Test seam: drop cached target-server capabilities between cases. */

@@ -22,6 +22,7 @@ async function tempDir(): Promise<string> {
     return dir;
 }
 afterEach(async () => {
+    vi.useRealTimers();
     await Promise.all(tempDirs.splice(0).map(dir => fs.rm(dir, { recursive: true, force: true })));
 });
 
@@ -39,6 +40,119 @@ function mockSession() {
 }
 
 describe('Copilot infinite-session compaction', () => {
+    it.each(['session.idle', 'grace'])('drains compaction before disconnecting after %s', async boundary => {
+        vi.useFakeTimers();
+        const { session, emit } = mockSession();
+        const events: ProviderCompactionEvent[] = [];
+        const chunks: string[] = [];
+        const onTokenUsage = vi.fn();
+        const run = new StreamingSession().run(session, {
+            prompt: 'hi', timeoutMs: 30_000, idleTimeoutMs: 1000,
+            onStreamingChunk: chunk => chunks.push(chunk), onCompaction: e => events.push(e), onTokenUsage,
+        });
+        const disconnect = run.then(() => session.disconnect());
+        emit({ type: 'session.usage_info', data: { currentTokens: 190_000, tokenLimit: 922_000 } });
+        emit({ type: 'assistant.usage', data: { inputTokens: 190_000, outputTokens: 10 } });
+        emit({ type: 'session.compaction_start', data: { compactionAttemptId: 'a1', trigger: 'threshold' } });
+        emit({ type: 'assistant.message', data: { content: 'done' } });
+        emit({ type: 'assistant.turn_end' });
+        if (boundary === 'session.idle') emit({ type: boundary });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(chunks).toEqual(['done']);
+        expect(session.disconnect).not.toHaveBeenCalled();
+        emit({ type: 'session.compaction_complete', data: {
+            compactionAttemptId: 'a1', trigger: 'threshold', success: true, preCompactionTokens: 190_000, postCompactionTokens: 40_000,
+            tokenLimit: 922_000, systemTokens: 1000, toolDefinitionsTokens: 2000, conversationTokens: 37_000,
+        } });
+        await disconnect;
+        expect((await run).tokenUsage).toMatchObject({ currentTokens: 40_000, inputTokens: 190_000 });
+        expect(onTokenUsage).toHaveBeenLastCalledWith({
+            currentTokens: 40_000, tokenLimit: 922_000, systemTokens: 1000, toolDefinitionsTokens: 2000, conversationTokens: 37_000,
+        });
+        expect(events.map(e => e.phase)).toEqual(['started', 'completed']);
+        expect(events[1].tokensAfter).toBe(40_000);
+        expect(session.disconnect).toHaveBeenCalledOnce();
+    });
+
+    it('records a failed compaction after idle without losing the answer', async () => {
+        const { session, emit } = mockSession();
+        const events: ProviderCompactionEvent[] = [];
+        const run = new StreamingSession().run(session, { prompt: 'hi', timeoutMs: 5000, onCompaction: e => events.push(e) });
+        emit({ type: 'session.compaction_start', data: { compactionAttemptId: 'a1', trigger: 'threshold' } });
+        emit({ type: 'assistant.message', data: { content: 'done' } });
+        emit({ type: 'session.idle' });
+        emit({ type: 'session.compaction_complete', data: {
+            compactionAttemptId: 'a1', trigger: 'threshold', success: false, error: 'summarizer failed',
+        } });
+        await expect(run).resolves.toMatchObject({ response: 'done' });
+        expect(events.at(-1)).toMatchObject({ id: 'a1', phase: 'failed', error: 'summarizer failed' });
+    });
+
+    it('does not settle a new steered turn when the earlier compaction completes', async () => {
+        const { session, emit } = mockSession();
+        const stream = new StreamingSession();
+        const run = stream.run(session, { prompt: 'hi', timeoutMs: 5000 });
+        const settled = vi.fn();
+        void run.then(settled);
+        emit({ type: 'user.message' });
+        emit({ type: 'session.compaction_start', data: { compactionAttemptId: 'a1', trigger: 'threshold' } });
+        emit({ type: 'assistant.message', data: { content: 'first' } });
+        emit({ type: 'session.idle' });
+        expect(await stream.steer('continue')).toBe(true);
+        emit({ type: 'user.message' });
+        emit({ type: 'assistant.turn_start' });
+        emit({ type: 'session.compaction_complete', data: { compactionAttemptId: 'a1', trigger: 'threshold', success: true } });
+        await Promise.resolve();
+        expect(settled).not.toHaveBeenCalled();
+        emit({ type: 'assistant.message', data: { content: 'second' } });
+        emit({ type: 'session.idle' });
+        await expect(run).resolves.toMatchObject({ response: 'first\n\nsecond' });
+    });
+
+    it('records an interrupted compaction before abort releases the subscription', async () => {
+        const { session, emit } = mockSession();
+        const events: ProviderCompactionEvent[] = [];
+        const run = new StreamingSession().run(session, { prompt: 'hi', timeoutMs: 5000, onCompaction: e => events.push(e) });
+        emit({ type: 'session.compaction_start', data: { compactionAttemptId: 'a1', trigger: 'threshold', currentTokens: 190_000 } });
+        emit({ type: 'assistant.message', data: { content: 'partial' } });
+        emit({ type: 'abort' });
+        await expect(run).resolves.toMatchObject({ response: 'partial' });
+        expect(events.at(-1)).toMatchObject({
+            id: 'a1', phase: 'failed', trigger: 'threshold', execution: 'background', tokensBefore: 190_000,
+            error: expect.stringContaining('ended before'),
+        });
+    });
+
+    it('settles when a steer fails after the deferred compaction completes', async () => {
+        const { session, emit } = mockSession();
+        const stream = new StreamingSession();
+        const run = stream.run(session, { prompt: 'hi', timeoutMs: 5000 });
+        emit({ type: 'user.message' });
+        emit({ type: 'session.compaction_start', data: { compactionAttemptId: 'a1', trigger: 'threshold' } });
+        emit({ type: 'assistant.message', data: { content: 'done' } });
+        emit({ type: 'session.idle' });
+        vi.mocked(session.send!).mockImplementationOnce(async () => {
+            emit({ type: 'session.compaction_complete', data: { compactionAttemptId: 'a1', trigger: 'threshold', success: true } });
+            throw new Error('steer rejected');
+        });
+        expect(await stream.steer('continue')).toBe(false);
+        await expect(run).resolves.toMatchObject({ response: 'done' });
+    });
+
+    it('keeps the request deadline and records its compaction failure', async () => {
+        vi.useFakeTimers();
+        const { session, emit } = mockSession();
+        const events: ProviderCompactionEvent[] = [];
+        const run = new StreamingSession().run(session, { prompt: 'hi', timeoutMs: 5000, onCompaction: e => events.push(e) });
+        const rejected = expect(run).rejects.toThrow('Request timed out after 5000ms');
+        emit({ type: 'session.compaction_start', data: { compactionAttemptId: 'a1', trigger: 'threshold' } });
+        emit({ type: 'session.idle' });
+        await vi.advanceTimersByTimeAsync(5000);
+        await rejected;
+        expect(events.at(-1)).toMatchObject({ id: 'a1', phase: 'failed', error: 'Request timed out after 5000ms' });
+        expect(session.disconnect).toHaveBeenCalledOnce();
+    });
+
     it('reports a background compaction from start to completion', async () => {
         const { session, emit } = mockSession();
         const events: ProviderCompactionEvent[] = [];

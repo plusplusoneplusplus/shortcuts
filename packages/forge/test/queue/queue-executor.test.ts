@@ -728,6 +728,31 @@ describe('QueueExecutor', () => {
     // ========================================================================
 
     describe('timeout', () => {
+        it.each(['completed', 'failed'] as const)('clears the deadline after a task has %s', async status => {
+            vi.useFakeTimers();
+            try {
+                taskExecutor = createSimpleTaskExecutor(async () => {
+                    if (status === 'failed') throw new Error('Task failed before its deadline');
+                    return 'done';
+                });
+                executor = new QueueExecutor(queueManager, taskExecutor, { autoStart: false });
+                const taskId = queueManager.enqueue(createTestTask({
+                    config: { timeoutMs: 60_000, retryOnFailure: false },
+                }));
+                executor.start();
+                await vi.advanceTimersByTimeAsync(0);
+                expect(queueManager.getTask(taskId)?.status).toBe(status);
+                executor.stop();
+                await vi.advanceTimersByTimeAsync(10);
+                await executor.waitForCompletion();
+                expect(vi.getTimerCount()).toBe(0);
+            } finally {
+                executor?.dispose();
+                vi.clearAllTimers();
+                vi.useRealTimers();
+            }
+        });
+
         it('fails task on timeout', async () => {
             taskExecutor = createSimpleTaskExecutor(async () => {
                 await delay(500);
@@ -1021,6 +1046,32 @@ describe('QueueExecutor', () => {
     // ========================================================================
 
     describe('drainAndDispose', () => {
+        it('clears the drain deadline when running work finishes early', async () => {
+            vi.useFakeTimers();
+            let finish!: () => void;
+            const work = new Promise<void>(resolve => { finish = resolve; });
+            try {
+                taskExecutor = createSimpleTaskExecutor(() => work);
+                executor = new QueueExecutor(queueManager, taskExecutor, { autoStart: false });
+                queueManager.enqueue(createTestTask({ config: { timeoutMs: 0 } }));
+                executor.start();
+                await vi.advanceTimersByTimeAsync(0);
+                expect(queueManager.getRunning()).toHaveLength(1);
+                const drained = executor.drainAndDispose(60_000);
+                finish();
+                await vi.advanceTimersByTimeAsync(0);
+                expect(await drained).toEqual({ outcome: 'completed' });
+                await vi.advanceTimersByTimeAsync(10);
+                await executor.waitForCompletion();
+                expect(vi.getTimerCount()).toBe(0);
+            } finally {
+                finish();
+                executor?.dispose();
+                vi.clearAllTimers();
+                vi.useRealTimers();
+            }
+        });
+
         it('completes immediately when queue is empty', async () => {
             executor = new QueueExecutor(queueManager, taskExecutor, { autoStart: true });
 

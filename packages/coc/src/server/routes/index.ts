@@ -665,7 +665,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         : resolvedAiService instanceof CodexSDKService ? createCodexMcpOAuthStore()
         : undefined;
     // Bound once the sandbox service exists (below): a parked sandbox is restored before a turn.
-    const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<void> } = {};
+    const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<unknown> } = {};
     const prepareChatWorkspace = async (workspaceId: string | undefined) => { await chatWorkspacePreparer.prepare?.(workspaceId); };
     registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, prepareChatWorkspace);
     // The follow-up message and note retarget ops ChatService calls.
@@ -741,7 +741,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
         projectMessages: {
-            orchestrator: createProjectOrchestratorLookup(dataDir, store, queueFacade),
+            orchestrator: createProjectOrchestratorLookup(dataDir, store, queueFacade, 'project-message'),
             register: job => { delegatedJobs.register(job); },
             abandon: (workspaceId, jobId, reason) => {
                 delegatedJobs.recordResult(workspaceId, jobId, {
@@ -1414,6 +1414,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             void sandboxService.refreshUnpushed(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length)).catch(() => undefined);
         };
         chatWorkspacePreparer.prepare = workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId);
+        bridge.setChatWorkspacePreparer(workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId));
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
@@ -1500,7 +1501,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         sandboxRpc.threads = remoteProjectChats;
         // A project orchestrator's new threads start in the project's sandboxes.
         sendToConversationRuntime.projectThreads = {
-            start: ({ projectId, ...request }) => remoteProjectChats.startThread(projectId, request),
+            start: ({ projectId, requireSandbox, ...request }) => remoteProjectChats.startThread(projectId, request, requireSandbox),
             list: projectId => remoteProjectChats.list(projectId),
             reportingThread: (projectId, target) => remoteProjectChats.reportingThread(projectId, target),
             remoteThread: (projectId, target) => remoteProjectChats.remoteThread(projectId, target),
@@ -1516,6 +1517,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         pauseQueue: workspaceId => queueOps.pause({ repoId: workspaceId }),
         resumeQueue: workspaceId => queueOps.resume({ repoId: workspaceId }),
         cancelChat: processId => chatSettings.cancel(processId),
+        hasActiveTask: processId => ['queued', 'running'].includes(bridge.findTaskByProcessId(processId)?.status ?? ''),
         sendMessage: (processId, content) => sendProjectMessage({ processId, content, deliveryMode: 'enqueue' }),
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
             .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)

@@ -70,6 +70,7 @@ interface CanvasPortal {
     mountEl: HTMLElement;
     workspaceId: string;
     canvasId: string;
+    reference?: string;
     key: string;
 }
 
@@ -268,6 +269,7 @@ export function MarkdownView({ html, sectionMarkdown, fullMarkdown, hideSectionC
             const el = placeholders[i];
             const wsId = el.dataset.wsId;
             const canvasId = el.dataset.canvasId;
+            const reference = el.dataset.canvasReference;
             if (!wsId || !canvasId) continue;
 
             const embedKey = `canvas-${wsId}-${canvasId}-${i}`;
@@ -279,6 +281,7 @@ export function MarkdownView({ html, sectionMarkdown, fullMarkdown, hideSectionC
                     mountEl: existingMount as HTMLElement,
                     workspaceId: wsId,
                     canvasId,
+                    reference,
                     key: embedKey,
                 });
                 continue;
@@ -288,7 +291,7 @@ export function MarkdownView({ html, sectionMarkdown, fullMarkdown, hideSectionC
             mountEl.className = 'canvas-embed-mount';
             el.appendChild(mountEl);
 
-            portals.push({ mountEl, workspaceId: wsId, canvasId, key: embedKey });
+            portals.push({ mountEl, workspaceId: wsId, canvasId, reference, key: embedKey });
         }
 
         setCanvasPortals(portals);
@@ -376,12 +379,13 @@ export function MarkdownView({ html, sectionMarkdown, fullMarkdown, hideSectionC
                     mountEl
                 )
             )}
-            {canvasPortals.map(({ mountEl, workspaceId, canvasId, key }) =>
+            {canvasPortals.map(({ mountEl, workspaceId, canvasId, reference, key }) =>
                 createPortal(
                     <CanvasEmbed
                         key={key}
                         workspaceId={workspaceId}
                         canvasId={canvasId}
+                        reference={reference}
                         disclosureState={disclosureState(workspaceId, canvasId, key)}
                     />,
                     mountEl

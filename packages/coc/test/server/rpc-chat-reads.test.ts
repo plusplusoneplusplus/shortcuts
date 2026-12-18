@@ -7,8 +7,9 @@
 
 import * as http from 'http';
 import type { AddressInfo } from 'net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Code } from '@connectrpc/connect';
+import { ChatService, MessageView, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createChatReadsFacade } from '../helpers/chat-reads-facade';
 import type { AIProcess, ConversationTurn, ProcessFilter, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
@@ -81,9 +82,9 @@ describe('ChatService full reads match the old process read routes', () => {
 
     const store = {
         getProcess: async (id: string) => processes.get(id),
-        getProcessHistory: async (id: string, _ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number } = {}) => {
+        getProcessHistory: async (id: string, workspaceId: string | undefined, options: { limit?: number; beforeTurnIndex?: number } = {}) => {
             const process = processes.get(id);
-            if (!process) {return undefined;}
+            if (!process || (workspaceId && process.metadata?.workspaceId !== workspaceId)) {return undefined;}
             const all = (turns.get(id) ?? []).filter(t => options.beforeTurnIndex === undefined || t.turnIndex < options.beforeTurnIndex);
             const page = options.limit ? all.slice(-options.limit) : all;
             // The real store returns the process with only the page's turns.
@@ -166,6 +167,23 @@ describe('ChatService full reads match the old process read routes', () => {
 
     it('a missing chat is not found', async () => {
         await expect(facade.get('nope')).rejects.toThrow(/not found/);
+    });
+
+    it.each([MessageView.UNSPECIFIED, MessageView.FULL])('scopes message pages to the requested workspace (view %i)', async view => {
+        const history = vi.spyOn(store, 'getProcessHistory');
+        try {
+            const page = await chatClient.listMessages({ chatId: 'p1', workspaceId: REPO, view, pageSize: 2 });
+            expect(page.messages.map(message => message.id)).toEqual(view === MessageView.FULL ? ['t1', 't2'] : ['t1']);
+            expect(page.nextPageToken).toBe('1');
+            const older = await chatClient.listMessages({ chatId: 'p1', workspaceId: REPO, view, pageSize: 1, pageToken: page.nextPageToken });
+            expect(older.messages.map(message => message.id)).toEqual(['t0']);
+            expect(history.mock.calls.every(([, workspaceId]) => workspaceId === REPO)).toBe(true);
+            await expect(chatClient.listMessages({ chatId: 'p1', workspaceId: 'ws-other', view }))
+                .rejects.toMatchObject({ code: Code.NotFound });
+            expect((await chatClient.listMessages({ chatId: 'p1', view })).messages).toHaveLength(view === MessageView.FULL ? 3 : 2);
+        } finally {
+            history.mockRestore();
+        }
     });
 
     it('listTurns pages older turns', async () => {

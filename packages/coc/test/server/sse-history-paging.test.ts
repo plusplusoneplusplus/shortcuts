@@ -280,9 +280,41 @@ describe('bounded SSE conversation history', () => {
             { event: 'heartbeat', data: {} },
         ]);
         expect(bridge.getCurrentStatus).toHaveBeenCalledWith('copilot', 'chat', undefined);
+        expect(store.getProcessHistory).toHaveBeenCalledExactlyOnceWith('chat', undefined, { limit: PAGE_TURNS, light: true });
         expect(store.requestFlush).not.toHaveBeenCalled();
         expect(res.end).not.toHaveBeenCalled();
         req.emit('close');
         expect(unregister).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not hydrate any turns for an explicitly scoped warm provider', async () => {
+        const process = createProcessFixture({
+            id: 'chat', status: 'completed', metadata: { workspaceId: 'owner' }, workingDirectory: '/fixture',
+            conversationTurns: turns(200),
+        });
+        const store = boundedStore(process);
+        store.getProcessInfo = vi.fn(async () => ({ ...process, conversationTurns: undefined }));
+        vi.mocked(store.getProcessHistory).mockRejectedValue(new Error('Warm status must not read history'));
+        const bridge = { register: vi.fn(() => vi.fn()), getCurrentStatus: vi.fn(() => 'warm') } as unknown as WarmStatusBridge;
+        const res = response();
+        await handleProcessStream(request('?workspace=owner&warm=1&provider=codex'), res as unknown as ServerResponse, 'chat', store, bridge);
+        expect(store.getProcessInfo).toHaveBeenCalledExactlyOnceWith('chat', 'owner');
+        expect(store.getProcessHistory).not.toHaveBeenCalled();
+        expect(store.getProcess).not.toHaveBeenCalled();
+        expect(bridge.getCurrentStatus).toHaveBeenCalledWith('codex', 'chat', '/fixture');
+        expect(parseSSEFrames(res.chunks)).toEqual([
+            { event: 'warm_status', data: { status: 'warm' } }, { event: 'heartbeat', data: {} },
+        ]);
+    });
+
+    it.each(['foreign', 'missing'])('rejects a %s header before opening an explicit warm stream', async reason => {
+        const store = boundedStore(createProcessFixture({ id: 'chat' }));
+        store.getProcessInfo = vi.fn(async () => reason === 'missing' ? undefined
+            : createProcessFixture({ id: 'chat', metadata: { workspaceId: 'other' } }));
+        const res = response();
+        await handleProcessStream(request('?workspace=owner&warm=1&provider=codex'), res as unknown as ServerResponse, 'chat', store);
+        expect(res.writeHead).toHaveBeenCalledExactlyOnceWith(404, { 'Content-Type': 'application/json' });
+        expect(store.getProcessHistory).not.toHaveBeenCalled();
+        expect(store.onProcessOutput).not.toHaveBeenCalled();
     });
 });

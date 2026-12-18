@@ -24,6 +24,7 @@ import {
     normalizeFollowUpInput,
     isIdleForProviderSwitch,
     FollowUpDeliveryError,
+    FollowUpModeTransitionError,
     ProviderSwitchRequiresIdleError,
     type FollowUpMessageInput,
 } from './process-message-delivery-service';
@@ -151,6 +152,9 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
                 : badRequest(normalized.error);
         }
         const fields = normalized.value;
+        if (body.modeBoundary === true && fields.mode === undefined) {
+            throw badRequest('A follow-up mode must be ask or autopilot.');
+        }
 
         if (fields.isProviderSwitch) {
             recordProviderSwitchServerTelemetry({
@@ -330,7 +334,8 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
             ...(fields.selectedSkillNames ? { selectedSkillNames: fields.selectedSkillNames } : {}),
             // Always populated — FollowUpExecutor treats a missing mode as
             // an enqueue-site bug.
-            mode: followUpMode,
+            mode: body.modeBoundary === true ? fields.mode : followUpMode,
+            ...(body.modeBoundary === true ? { modeBoundary: true } : {}),
             ...(fields.model ? { model: fields.model } : {}),
             ...(fields.effort ? { effort: fields.effort } : {}),
             deliveryMode: fields.deliveryMode,
@@ -349,6 +354,10 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         try {
             result = await deliveryService.deliver(proc, deliveryInput);
         } catch (err) {
+            if (err instanceof FollowUpModeTransitionError) {
+                fs.rmSync(tempDir, { recursive: true, force: true });
+                throw new APIError(400, err.message, 'UNSUPPORTED_MODE_TRANSITION');
+            }
             if (err instanceof ProviderSwitchRequiresIdleError) {
                 fs.rmSync(tempDir, { recursive: true, force: true });
                 recordProviderSwitchServerTelemetry({

@@ -932,6 +932,7 @@ describe('feature toggle settings-tab placement', () => {
         'pullRequests.enabled': 'features',
         'pullRequests.autoRepairProjectThreads': 'features',
         'servers.enabled': 'features',
+        'serve.devTunnelPhonePortEnabled': 'server',
         'showPlanDepTab': 'features',
         'workItems.hierarchy.enabled': 'features',
         'workItems.aiAuthoring.enabled': 'features',
