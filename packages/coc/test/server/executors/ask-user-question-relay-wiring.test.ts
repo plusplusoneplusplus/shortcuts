@@ -295,11 +295,28 @@ describe('ask_user question relay wiring', () => {
         });
     });
 
-    it('clears relayed questions when the turn ends', async () => {
-        const onCancel = vi.fn();
-        relay.relay = request => { request.control.onCancelAll(onCancel); relayed.push(request); return true; };
-        await new ChatExecutor(createMockProcessStore(), makeOptions()).execute(chatTask('ask', 't5', 'req-5'), 'Hello');
-        expect(onCancel).toHaveBeenCalledTimes(1);
-        expect(relayed[0].control.isPending(relayed[0].questions[0].questionId)).toBe(false);
+    it('relays a posted question with no turn control and keeps it open after the turn ends', async () => {
+        const store = createMockProcessStore({ initialProcesses: [existingProcess('queue_t5')] });
+        await new ChatExecutor(store, makeOptions()).execute(chatTask('ask', 't5', 'req-5'), 'Hello');
+        expect(relayed).toHaveLength(1);
+        expect(relayed[0].control).toBeUndefined();
+        const process = store.processes.get('queue_t5')!;
+        expect(process.pendingAskUser).toEqual([expect.objectContaining({
+            questionId: relayed[0].questions[0].questionId, detached: true,
+        })]);
+    });
+
+    it('keeps an earlier posted batch open beside a new one', async () => {
+        sdkMocks.mockSendMessage.mockImplementation(async (options: any) => {
+            const tool = options.tools.find((t: any) => t.name === 'ask_user');
+            await tool.handler({ questions: [{ question: 'First?', type: 'text' }] });
+            await tool.handler({ questions: [{ question: 'Second?', type: 'text' }] });
+            return { success: true, response: 'ok', sessionId: 's1' };
+        });
+        const store = createMockProcessStore({ initialProcesses: [existingProcess('queue_t6')] });
+        await new ChatExecutor(store, makeOptions()).execute(chatTask('ask', 't6'), 'Hello');
+        const process = store.processes.get('queue_t6')!;
+        expect(process.pendingAskUser?.map(q => [q.question, q.detached])).toEqual([['First?', true], ['Second?', true]]);
+        expect(new Set(process.pendingAskUser?.map(q => q.batchId)).size).toBe(2);
     });
 });

@@ -43,7 +43,7 @@ export function buildAskUserResumeTaskInput(proc: AIProcess): CreateTaskInput {
             ...(workspaceId ? { workspaceId } : {}),
         },
         config: {},
-        displayName: 'Resuming after restart…',
+        displayName: 'Answer received',
     };
 }
 

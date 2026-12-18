@@ -102,10 +102,10 @@ describe('relay model', () => {
         })}`;
         expect(parseDelegatedResultJson(content)).toEqual({
             title: 'Fix login', summary: 'Usage limit reached', outcome: 'failed', href: '#chat-references/remote-identity/sandbox-sb1/queue_thread',
-            serverIdentity: 'remote-identity',
+            serverIdentity: 'remote-identity', chatId: 'queue_thread', threadId: 'rc1',
         });
         expect(relayItemFromTurn({ role: 'user', content, turnIndex: 3 })).toMatchObject({
-            kind: 'result', target: { orchestrator: false, title: 'Fix login', href: '#chat-references/remote-identity/sandbox-sb1/queue_thread' },
+            kind: 'result', target: { orchestrator: false, title: 'Fix login', href: '#chat-references/remote-identity/sandbox-sb1/queue_thread', chatId: 'queue_thread', threadId: 'rc1' },
             content: 'Usage limit reached', error: 'Failed', fileServerIdentity: 'remote-identity',
         });
         // A completed run shows its summary; a thread on a server of unknown identity has no link to guess.

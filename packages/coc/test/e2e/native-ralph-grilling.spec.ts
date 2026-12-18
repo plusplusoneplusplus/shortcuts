@@ -22,11 +22,16 @@ test('delegated native questions and goal review survive refresh, with no execut
                 { sessionId: 'parent', toolCallId: 'native-delegate', toolName: 'send_message', arguments: {} }) as typeof child;
                 return { success: true, response: 'Interview created', sessionId: 'parent' };
             }
+            // ask_user posts the question and returns; the answer comes back as the interview's next turn.
+            const answered = opts.prompt?.match(/Answer: (\S+)/)?.[1];
+            if (opts.prompt?.includes('<coc-ask-user-resume>') && answered) {
+                return { success: true, sessionId: 'interview', response: `## Goal\nBuild the feature in ${answered}.\n\n## Acceptance Criteria\n- Tests pass.` };
+            }
             const ask = opts.tools?.find(tool => tool.name === 'ask_user');
             if (!ask?.handler) throw new Error('Native Ask User missing');
-            const answers = await ask.handler({ questions: [{ question: 'Which language should the feature use?', type: 'text' }] },
-                { sessionId: 'interview', toolCallId: 'native-question', toolName: 'ask_user', arguments: {} }) as Array<{ answer: string }>;
-            return { success: true, sessionId: 'interview', response: `## Goal\nBuild the feature in ${answers[0].answer}.\n\n## Acceptance Criteria\n- Tests pass.` };
+            await ask.handler({ questions: [{ question: 'Which language should the feature use?', type: 'text' }] },
+                { sessionId: 'interview', toolCallId: 'native-question', toolName: 'ask_user', arguments: {} });
+            return { success: true, sessionId: 'interview', response: 'Asked which language to use.' };
         });
         await seedQueueTask(serverUrl, { type: 'chat', repoId: workspaceId,
             payload: { kind: 'chat', workspaceId, mode: 'ask', prompt: 'Delegate this native interview' } });

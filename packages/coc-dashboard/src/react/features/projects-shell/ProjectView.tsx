@@ -23,7 +23,7 @@ import type { MouseEvent as ReactMouseEvent, MutableRefObject } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import { ChatDetail } from '../chat/ChatDetail';
 import { releaseBackgroundReads } from '../../api/backgroundReads';
-import { RelayThreadProvider, type RelayThreadHost } from '../chat/conversation/relayThreadContext';
+import { RelayThreadProvider, type RelayThreadHost, type RelayThreadQuestions, type RelayThreadRef } from '../chat/conversation/relayThreadContext';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
@@ -386,7 +386,7 @@ function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
  */
 export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string, usageLimitRetryAt?: string, lastReply?: string): ShellChat['state'] {
     if ((openDecisionCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
-    if ((status === 'running' || status === 'cancelling') && (pendingAskUserCount ?? 0) > 0) return 'needs-you';
+    if ((pendingAskUserCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
     if (status === 'running' && isResidualTasksStatus(liveStatus)) return 'residual';
     switch (status) {
         case 'queued': return 'queued';
@@ -454,6 +454,31 @@ export function sandboxArtifacts(project: ShellProject | null | undefined, link:
     if (!route) return [];
     const source = { workspaceId: link.workspaceId, ...(route.baseUrl ? { baseUrl: route.baseUrl, selectionId: route.selectionId ?? link.workspaceId } : {}) };
     return artifacts.map(a => ({ id: a.id, title: a.title, kind: a.kind, source }));
+}
+
+/**
+ * Where a relay row reads and answers a project thread's open questions: a
+ * sandbox thread on the server that hosts it, else a thread chat of the project.
+ */
+export function threadQuestionsSource(
+    project: Pick<ShellProject, 'baseUrl' | 'serverId' | 'workspaceId'>,
+    thread: RelayThreadRef,
+    chats: readonly ShellChat[],
+    links: readonly SandboxThread[],
+): RelayThreadQuestions | undefined {
+    const link = thread.threadId ? links.find(l => l.id === thread.threadId)
+        : thread.chatId ? links.find(l => l.chatId === thread.chatId || l.sandboxChats.some(c => c.chatId === thread.chatId)) : undefined;
+    if (link) {
+        const chatId = thread.chatId ?? link.chatId;
+        const route = chatId ? sandboxChatRoute(project, link) : null;
+        if (!chatId || !route) return undefined;
+        const listed = link.sandboxChats.find(c => c.chatId === chatId);
+        return { chatId, workspaceId: link.workspaceId, route: route.selectionId ?? link.workspaceId, open: listed?.pendingQuestions ?? link.pendingQuestions };
+    }
+    const found = thread.chatId ? findChatForTask(chats, thread.chatId) : undefined;
+    const summary = found ? (found.thread ?? found.chat).summary : undefined;
+    if (!summary) return undefined;
+    return { chatId: summary.id, workspaceId: summary.workspaceId ?? project.workspaceId, route: project.workspaceId, open: summary.pendingAskUserCount ?? 0 };
 }
 
 function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): string {
@@ -1530,6 +1555,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             const id = chatId ?? linkedChatProcessId(href);
             return !!id && openChatInPanel(id, href);
         },
+        questionsFor: thread => groupScope ? threadQuestionsSource(groupScope, thread, chats, sandboxLinks ?? []) : undefined,
     } : null;
     // Narrow screens hide the Threads panel: a `?thread=` link (a shared link, a
     // narrow Threads list row) opens that thread's full page instead.

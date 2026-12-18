@@ -121,6 +121,8 @@ describe('thread run reports', () => {
 
     it('does not invent an owner when the source identity is unknown', () => {
         expect(buildThreadResult(run({ serverIdentity: undefined, summary: 'artifact://recovery' })).summary).toBe('artifact://recovery');
+        expect(buildThreadResult(run({ outcome: 'waiting', askBatchId: 'b1' })).askBatchId).toBe('b1');
+        expect(buildThreadResult(run()).askBatchId).toBeUndefined();
     });
 
     let directory: string;

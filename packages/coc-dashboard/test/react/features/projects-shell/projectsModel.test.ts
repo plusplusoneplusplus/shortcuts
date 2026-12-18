@@ -109,8 +109,12 @@ describe('splitProjects', () => {
 });
 
 describe('threadState', () => {
-    it.each(['completed', 'failed', 'cancelled'] as const)('ignores stale pending questions after %s', status => {
-        expect(threadState({ id: 'chat', status, pendingAskUserCount: 2 })).toBe(status === 'completed' ? 'done' : status);
+    // The server counts only questions still open (a running turn's, or posted ones after it ended).
+    it.each(['completed', 'failed'] as const)('waits on the user for a posted question after %s', status => {
+        expect(threadState({ id: 'chat', status, pendingAskUserCount: 2 })).toBe('needs-you');
+    });
+    it('shows a cancelled chat as cancelled even with questions', () => {
+        expect(threadState({ id: 'chat', status: 'cancelled', pendingAskUserCount: 2 })).toBe('cancelled');
     });
     it('maps process status and pending questions', () => {
         expect(threadState({ id: '1', status: 'running' })).toBe('working');
