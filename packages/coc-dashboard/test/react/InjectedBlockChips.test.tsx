@@ -32,7 +32,7 @@ describe('InjectedBlockChips', () => {
         const block = '<coc-ask-user-resume>\nYour earlier turn ended.\n</coc-ask-user-resume>';
         const { container, getByTestId } = render(<InjectedBlockChips askUserResume={block} />);
 
-        expect(labels(container)).toEqual(['Late answer']);
+        expect(labels(container)).toEqual(['Your answer']);
         expect(container.querySelector('[data-testid="injected-block-body"]')).toBeNull();
         fireEvent.click(getByTestId('injected-block-chip'));
         expect(getByTestId('injected-block-body').textContent).toBe(block);
