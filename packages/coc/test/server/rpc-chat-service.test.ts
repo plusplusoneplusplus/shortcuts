@@ -1188,6 +1188,30 @@ describe('Connect RPC: ChatService', () => {
             await reading;
             expect(events.filter(e => e.startsWith('removed'))).toEqual(['removed:t1']);
         });
+
+        it('a chat still in the queue has no messages yet, and its subscription waits for it to start', async () => {
+            expect(await chats().listMessages({ chatId: 'queue_task-1' })).toMatchObject({ messages: [], nextPageToken: '' });
+            const controller = new AbortController();
+            const events: string[] = [];
+            const reading = (async () => {
+                try {
+                    for await (const res of watchOne(baseUrl, { case: 'chat', value: { chatId: 'queue_task-1' } }, controller.signal)) {
+                        const e = res.event;
+                        if (e.case === 'chat') {events.push(`chat:${ChatState[e.value.state]}`);}
+                        if (e.case === 'message') {events.push(`message:${e.value.id}`);}
+                    }
+                } catch (err) {
+                    if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
+                }
+            })();
+            await expect.poll(() => events[0]).toBe('chat:WORKING');
+            addProcess({ id: 'queue_task-1', workspaceId: GLOBAL, title: 'Started', status: 'running' }, {}, [turn(0, 'user', 'Go')]);
+            await expect.poll(() => events.length).toBeGreaterThan(1);
+            controller.abort();
+            await reading;
+            expect(events.filter(e => e === 'chat:WORKING').length).toBeGreaterThanOrEqual(1);
+            expect(events.slice(1).some(e => e.startsWith('chat:'))).toBe(true);
+        });
     });
 
     it('a chats subscription sends the list, synced, then changes and removals', async () => {
