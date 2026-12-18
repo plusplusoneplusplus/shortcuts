@@ -1077,6 +1077,7 @@ timeout: 300
                 '  maxPerRepo: 4',
                 '  repoLimits: "github.com/acme/big = 1"',
                 '  minFreeGb: 2',
+                '  prewarm: false',
                 'languageServers:',
                 '  maxSessions: 40',
                 '  maxSessionsPerWorkspace: 12',
@@ -1709,6 +1710,7 @@ timeout: 300
                     "maxPerRepo": 5,
                     "maxSandboxes": 10,
                     "minFreeGb": 5,
+                    "prewarm": true,
                     "repoLimits": "",
                   },
                   "serve": {
@@ -1901,6 +1903,7 @@ timeout: 300
                   "sandboxes.maxPerRepo": "default",
                   "sandboxes.maxSandboxes": "default",
                   "sandboxes.minFreeGb": "default",
+                  "sandboxes.prewarm": "default",
                   "sandboxes.repoLimits": "default",
                   "serve.dataDir": "file",
                   "serve.devTunnelPhonePortEnabled": "default",

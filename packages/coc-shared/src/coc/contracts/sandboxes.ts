@@ -90,9 +90,10 @@ export interface SandboxFirstChat {
  * makes the shared bare repo (first use) and `fetch` updates it, `base`
  * resolves the base commit and checkout size, `worktree` is `git worktree add`,
  * `copy` brings in ignored files, `setup` runs the repo's setup command and
- * `finish` is the host's own last step (Git credentials and the like).
+ * `finish` is the host's own last step (Git credentials and the like), and
+ * `warm` resets a prewarmed spare checkout in place of `worktree`.
  */
-export type SandboxStartupStepName = 'slot' | 'clone' | 'fetch' | 'base' | 'worktree' | 'copy' | 'setup' | 'finish';
+export type SandboxStartupStepName = 'slot' | 'clone' | 'fetch' | 'base' | 'worktree' | 'copy' | 'setup' | 'finish' | 'warm';
 
 export interface SandboxStartupStep {
     step: SandboxStartupStepName;

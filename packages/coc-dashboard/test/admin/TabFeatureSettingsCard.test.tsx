@@ -117,6 +117,7 @@ describe('TabFeatureSettingsCard', () => {
             'sandboxes.maxPerRepo': 5,
             'sandboxes.repoLimits': '',
             'sandboxes.minFreeGb': 5,
+            'sandboxes.prewarm': true,
         });
     });
 

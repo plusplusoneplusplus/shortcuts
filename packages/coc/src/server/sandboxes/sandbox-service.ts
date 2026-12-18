@@ -68,6 +68,8 @@ export interface SandboxServiceOptions {
     repoLimits?: () => string | undefined;
     /** Free space to keep on the sandbox disk, in bytes (`sandboxes.minFreeGb`). */
     minFreeBytes?: () => number;
+    /** Keep a set-up spare checkout per recently used repo (`sandboxes.prewarm`). */
+    prewarm?: () => boolean;
     /** Free bytes on the disk holding `dir` (tests replace it); undefined when unknown. */
     freeBytes?: (dir: string) => Promise<number | undefined>;
     /** `sandboxes.location` setting; empty means `<dataDir>/sandboxes`. Read for each new sandbox. */
@@ -192,6 +194,7 @@ export class SandboxService {
             maxPerRepo: options.maxPerRepo,
             repoLimits: options.repoLimits,
             minFreeBytes: options.minFreeBytes,
+            prewarm: options.prewarm,
             freeBytes: options.freeBytes,
             location: options.location,
             git: options.git,
@@ -712,6 +715,19 @@ export class SandboxService {
         if (!chat) {return record;}
         const { request: _request, sandboxId: _sandboxId, ...firstChat } = chat;
         return { ...record, firstChat };
+    }
+
+    /**
+     * Make missing spare checkouts for repos sandboxes used recently, and
+     * delete unwanted ones (`sandboxes.prewarm`). Runs at startup and hourly.
+     */
+    async prewarm(): Promise<void> {
+        await this.manager.prewarm();
+    }
+
+    /** Wait for spare checkouts being made (tests). */
+    async waitForWarm(): Promise<void> {
+        await this.manager.waitForWarm();
     }
 
     /**
