@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChatKind, ChatService, summaryFromChat, type Chat } from '@plusplusoneplusplus/coc-api';
+import { ChatKind, ChatService, type Chat } from '@plusplusoneplusplus/coc-api';
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { getSpaCocClient } from '../../api/cocClient';
@@ -25,6 +25,7 @@ import {
 } from './projectsModel';
 import { sandboxChatState, sandboxThreadState } from './ProjectView';
 import type { ProjectSandboxThreads } from './InboxView';
+import { summaryFromChat } from '../../api/chatRecords';
 
 /** Most pinned chats read at once. */
 export const PINNED_CHATS_LIMIT = 200;

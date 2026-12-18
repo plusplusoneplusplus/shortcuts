@@ -26,13 +26,12 @@ export * from './gen/coc/v1/side_note_pb';
 export * from './gen/coc/v1/turn_pb';
 export * from './gen/coc/v1/work_item_pb';
 
-// Hand-written helpers and REST-shape compat facades.
+// Hand-written helpers.
 export * from './api-version';
 export * from './attachments';
 export * from './automation-ids';
 export * from './base64url';
 export * from './batch-reads';
-export * from './chat-reads-compat';
 export * from './client';
 export * from './commands';
 export * from './comment-ids';

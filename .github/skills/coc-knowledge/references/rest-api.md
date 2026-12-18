@@ -12,7 +12,7 @@ CoC's API is a set of Protobuf services served with Connect RPC. A few REST rout
 | Server handlers (`ServiceImpl<typeof X>`, so every RPC is implemented) | `packages/coc/src/server/rpc/`; all services register in `rpc/register-services.ts` |
 | Handler dependencies | `RpcRouteDeps` in `packages/coc/src/server/routes/index.ts` (one line per area) |
 | Mock server (same protos, fixtures; `npm run mock-server`, `startMockCocServer`) | `packages/coc-api/src/mock/` |
-| Dashboard facades (`create*Facade`, `*-compat.ts`) | `packages/coc-api/src/` |
+| Shared id codecs and typed helpers (`automation-ids.ts`, `queue-ids.ts`, `comment-ids.ts`, `turns.ts`, ...) | `packages/coc-api/src/` |
 | Dashboard wrappers and transport targeting | `packages/coc-dashboard/src/react/api/` |
 | Browser-safe contracts and helpers | `packages/coc-shared/src/coc/` |
 | Conformance suite (Node server and mock) | `packages/coc/test/conformance/` |

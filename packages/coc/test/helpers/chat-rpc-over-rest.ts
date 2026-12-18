@@ -16,8 +16,9 @@ import { create, toJson } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
     ChatSchema, ChatView, GetChatResponseSchema, ListChatsResponseSchema, ListMessagesResponseSchema, MessageSchema, Role,
-    chatDetailToProto, chatMetadataToProto, turnToProto, type TurnInput,
+    turnToProto, type TurnInput,
 } from '@plusplusoneplusplus/coc-api';
+import { chatDetailToProto, chatMetadataToProto } from '../../src/server/rpc/chat-detail';
 
 type FetchLike = (input: any, init?: any) => Promise<any>;
 type Rec = Record<string, any>;

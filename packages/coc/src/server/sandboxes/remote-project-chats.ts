@@ -31,7 +31,7 @@ import { EnvironmentStore, environmentRepoKey } from '../environments/environmen
 import { resolveRelaySender } from '../processes/relay-sender';
 import { randomBytes } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import { ChatService, ChatView, MessageView, processFromChat, turnFromProto } from '@plusplusoneplusplus/coc-api';
+import { ChatService, ChatView, MessageView, turnFromProto } from '@plusplusoneplusplus/coc-api';
 import type { ApplySandboxRequest, CreateSandboxRequest, SandboxApplyResult, RemoteProjectChat, SandboxChat, SandboxInfo, SandboxRepoRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { DocumentCollection } from '../storage/document-collection';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
@@ -51,6 +51,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, SandboxService as SandboxRpc } from '@plusplusoneplusplus/coc-api';
 import { createSandboxRequestMessage, sandboxJson } from './sandbox-messages';
 import { threadParentKey, threadRunSummary } from './thread-run-reports';
+import { processFromChat } from '../rpc/chat-detail';
 
 const COLLECTION = 'remote-project-chats';
 const ADVANCE_JOB_ID = 'remote-project-chats:advance';
