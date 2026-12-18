@@ -171,6 +171,27 @@ describe('project pause', () => {
         expect((await store.getProcess('orch'))?.conversationTurns ?? []).toEqual([]);
     });
 
+    it('starts the reset orchestrator on the project orchestrator model', async () => {
+        const deps = await seedOrchestrator();
+        await store.updateProcess('orch', { metadata: { type: 'chat', workspaceId: groupId, provider: 'claude', orchestrator: true, model: 'claude-opus', reasoningEffort: 'max' } });
+        const file = readRepoGroup(tmpDir, groupId)!;
+        fs.writeFileSync(path.join(tmpDir, 'repos', groupId, 'group.json'), JSON.stringify({ ...file, models: { orchestrator: { provider: 'codex', model: 'gpt-5' } } }));
+        await createProjectPauseOps(deps).resetProjectChat(groupId);
+        const chat = (await store.getProcess('orch'))!;
+        expect(readActiveProviderSession(chat).provider).toBe('codex');
+        expect(chat.metadata?.model).toBe('gpt-5');
+        expect(chat.metadata?.reasoningEffort).toBeUndefined();
+        expect(chat.metadata?.orchestrator).toBe(true);
+    });
+
+    it('keeps the provider on reset when the project has no orchestrator pick or routes automatically', async () => {
+        const deps = await seedOrchestrator();
+        const file = readRepoGroup(tmpDir, groupId)!;
+        fs.writeFileSync(path.join(tmpDir, 'repos', groupId, 'group.json'), JSON.stringify({ ...file, models: { orchestrator: { autoProviderRouting: true } } }));
+        await createProjectPauseOps(deps).resetProjectChat(groupId);
+        expect(readActiveProviderSession((await store.getProcess('orch'))!).provider).toBe('claude');
+    });
+
     it('refuses running or queued orchestrator work without changing history', async () => {
         const deps = await seedOrchestrator('running');
         const ops = createProjectPauseOps(deps);

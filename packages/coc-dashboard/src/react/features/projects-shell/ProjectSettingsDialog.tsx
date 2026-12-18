@@ -274,7 +274,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
             <div className="pt-3 text-[13px] font-medium">Models</div>
             {local ? (
                 <>
-                    <ModelRow label="Orchestrator" sub={`New orchestrator chats start with this model. ${ORCHESTRATOR_EFFORT_NOTE}`} role="orchestrator"
+                    <ModelRow label="Orchestrator" sub={`New and reset orchestrator chats start with this model. ${ORCHESTRATOR_EFFORT_NOTE}`} role="orchestrator"
                         value={aiSelectionFromModelChoice(details.projectChatModel)} note={note('orchestrator')}
                         onChange={value => save('orchestrator', { projectChatModel: modelChoiceFromAiSelection(value) }, ['project_chat_model'])} />
                     <ModelRow label="Threads" sub="Threads the orchestrator starts, and new chats here, use this." role="threads"
@@ -358,7 +358,7 @@ function OrchestratorSessionRows({ project }: { project: ShellProject }) {
                     {busy === 'restart' ? 'Restarting…' : 'Restart'}
                 </button>
             </Row>
-            <Row label="Reset orchestrator conversation" sub="Deletes the orchestrator's chat history in CoC. Its next message starts a fresh session. Keeps project settings and worker threads. Requires an idle orchestrator."
+            <Row label="Reset orchestrator conversation" sub="Deletes the orchestrator's chat history in CoC. Its next message starts a fresh session, on the Orchestrator model above when one is chosen. Keeps project settings and worker threads. Requires an idle orchestrator."
                 testId="project-settings-orchestrator-reset-row">
                 {result?.action === 'reset' && <span role={result.error ? 'alert' : 'status'} className={cn('text-[11.5px]', result.error ? 'text-[#dc2626]' : 'text-[#8a8a8a]')}>{result.text}</span>}
                 {confirmReset ? <>
