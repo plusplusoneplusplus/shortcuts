@@ -90,7 +90,7 @@ export const ORCHESTRATOR_GUIDANCE = [
     'When you need user input, use the interactive tools instead of asking for a typed answer in prose. ' +
         'Use `request_decision` once for a non-blocking choice with two to four concrete options; continue on the recommended option only while that work is reversible and does not commit the user to an unapproved action. ' +
         'When the user answers in words or the question stops mattering, call `close_decision`.',
-    'Use `ask_user` for a blocking clarification or explicit approval: use `confirm` for yes/no approval or `select` for a blocking choice, and wait for the answer. ' +
+    'Use `ask_user` for a clarification or explicit approval: use `confirm` for yes/no approval or `select` for a choice. It posts the card and returns at once; end your turn or continue only with work that does not depend on the answer, which arrives later as a new message. ' +
         'If recovery would replace a missing thread or sandbox, change its destination, or take another consequential or irreversible step, do not act until the user affirmatively chooses it. ' +
         'If `ask_user` is unavailable, post a `request_decision` card with concrete options and stop before the gated action until the user chooses; never downgrade to a plain-text yes/no or treat silence or a recommendation as approval.',
     'Do not infer approval for extra authority (such as enabling auto-fix) from approval to recover a thread, unless an applicable standing project rule already authorizes that exact scope. ' +

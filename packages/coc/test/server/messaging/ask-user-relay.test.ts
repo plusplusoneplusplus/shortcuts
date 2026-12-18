@@ -3,7 +3,7 @@ import {
     AskUserQuestionRelayHub, QUESTION_RELAY_TEXT, buildQuestionLayout, parseQuestionReply,
     type QuestionLayout, type QuestionReplyInbound, type QuestionTransport,
 } from '../../../src/server/messaging/ask-user-relay';
-import { createAskUserTool, type AskUserQuestion, type AskUserResponse, type AskUserSSEPayload } from '../../../src/server/llm-tools/ask-user-tool';
+import { createAskUserTool, type AskUserAnswerInput, type AskUserQuestion, type AskUserSSEPayload } from '../../../src/server/llm-tools/ask-user-tool';
 
 const select = { type: 'select' as const, options: [{ value: 'pg', label: 'Postgres' }, { value: 'lite', label: 'SQLite' }] };
 const multi = { type: 'multi-select' as const, options: [
@@ -111,12 +111,21 @@ describe('buildQuestionLayout', () => {
 function setup(opts: { post?: QuestionTransport['post']; owned?: boolean } = {}) {
     const posted: Array<{ layout: QuestionLayout; id: string }> = [];
     let counter = 0;
+    let emitted: AskUserSSEPayload[] = [];
     const store = {
         getProcess: vi.fn(async () => ({ pendingAskUser: emitted })),
         updateProcess: vi.fn(async () => undefined),
     };
-    let emitted: AskUserSSEPayload[] = [];
-    const hub = new AskUserQuestionRelayHub({ store: store as any });
+    // Stands in for the bridge's process-level answer path: a whole open
+    // batch is accepted once, then cleared.
+    const submissions: Array<{ batchId: string; answers: AskUserAnswerInput[] }> = [];
+    const submitAnswers = vi.fn(async (_processId: string, batchId: string, answers: AskUserAnswerInput[]) => {
+        if (!emitted.some(q => q.batchId === batchId)) return false;
+        submissions.push({ batchId, answers });
+        emitted = emitted.filter(q => q.batchId !== batchId);
+        return true;
+    });
+    const hub = new AskUserQuestionRelayHub({ store: store as any, submitAnswers });
     const transport: QuestionTransport = {
         platform: 'whatsapp',
         locate: () => opts.owned === false ? undefined : { chatKey: 'group' },
@@ -132,12 +141,11 @@ function setup(opts: { post?: QuestionTransport['post']; owned?: boolean } = {})
     const tool = createAskUserTool({
         computeTurnIndex: () => 1,
         emitQuestions: (payloads, control) => {
-            emitted = payloads;
+            emitted = [...emitted, ...payloads];
             relayed(hub.relay({ processId: 'proc', requestId: 'req', questions: payloads.filter(p => !p.approval), control }));
         },
     });
-    const ask = (questions: AskUserQuestion[]) =>
-        (tool.tool.handler as (args: { questions: AskUserQuestion[] }) => Promise<AskUserResponse[]>)({ questions });
+    const ask = (questions: AskUserQuestion[]) => tool.tool.handler({ questions }) as Promise<unknown>;
     const replies: string[] = [];
     const acks: string[] = [];
     const inbound = (text: string, messageId: string, replyToId?: string): QuestionReplyInbound => ({
@@ -147,18 +155,24 @@ function setup(opts: { post?: QuestionTransport['post']; owned?: boolean } = {})
     });
     const answer = (text: string, messageId: string, replyToId?: string) =>
         hub.tryAnswer('whatsapp', inbound(text, messageId, replyToId));
-    return { hub, tool, ask, posted, replies, acks, answer, store, relayed, get emitted() { return emitted; } };
+    /** The dashboard answers every open batch. */
+    const answerInDashboard = () => { emitted = []; };
+    return {
+        hub, tool, ask, posted, replies, acks, answer, store, relayed, submissions, submitAnswers, answerInDashboard,
+        get emitted() { return emitted; },
+    };
 }
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe('AskUserQuestionRelayHub', () => {
-    it('sends a batch one question at a time and resolves each answer as it arrives', async () => {
+    it('sends a posted batch one question at a time and submits it whole once every question has a reply', async () => {
         const t = setup();
-        const result = t.ask([
+        await expect(t.ask([
             { question: 'Database?', type: 'select', options: select.options },
             { question: 'Name?', type: 'text' },
-        ]);
+        ])).resolves.toMatchObject({ status: 'posted' });
+        const [first, second] = t.emitted;
         await vi.waitFor(() => expect(t.posted).toHaveLength(1));
         await vi.waitFor(() => expect(t.hub.pendingCount()).toBe(1));
         expect(t.posted[0].layout.progress).toBe('(Question 1 of 2)');
@@ -168,15 +182,19 @@ describe('AskUserQuestionRelayHub', () => {
         expect(await t.answer('2', 'a1', 'question-1')).toBe(true);
         expect(t.acks).toEqual(['a1']);
         await vi.waitFor(() => expect(t.posted).toHaveLength(2));
-        await vi.waitFor(() => expect(t.hub.pendingCount()).toBe(1));
         expect(t.posted[1].layout.progress).toBe('(Question 2 of 2)');
-        expect(t.store.updateProcess).toHaveBeenCalledWith('proc', { pendingAskUser: [t.emitted[1]] });
+        // Nothing is submitted or trimmed until the batch is complete.
+        expect(t.submitAnswers).not.toHaveBeenCalled();
+        expect(t.store.updateProcess).not.toHaveBeenCalled();
 
         // Plain message answers the single pending question.
         expect(await t.answer('widget', 'a2')).toBe(true);
-        const responses = await result;
-        expect(responses.map(r => r.answer)).toEqual(['lite', 'widget']);
-        expect(t.store.updateProcess).toHaveBeenLastCalledWith('proc', { pendingAskUser: undefined });
+        await vi.waitFor(() => expect(t.submissions).toHaveLength(1));
+        expect(t.submissions[0]).toEqual({
+            batchId: first.batchId,
+            answers: [{ questionId: first.questionId, answer: 'lite' }, { questionId: second.questionId, answer: 'widget' }],
+        });
+        expect(t.submitAnswers).toHaveBeenCalledWith('proc', first.batchId, expect.any(Array));
     });
 
     it('ignores plain messages when no question is pending', async () => {
@@ -187,35 +205,34 @@ describe('AskUserQuestionRelayHub', () => {
 
     it('keeps the question pending and re-sends the hint on invalid input', async () => {
         const t = setup();
-        const result = t.ask([{ question: 'Ok?', type: 'yes-no' }]);
-        await vi.waitFor(() => expect(t.posted).toHaveLength(1));
+        await t.ask([{ question: 'Ok?', type: 'yes-no' }]);
         await vi.waitFor(() => expect(t.hub.pendingCount()).toBe(1));
         expect(await t.answer('   ', 'bad', 'question-1')).toBe(true);
         expect(t.replies).toEqual(['Please reply with your answer.\nReply: yes / no, your own answer, or "skip"']);
-        expect(t.tool.hasPending()).toBe(true);
+        expect(t.submitAnswers).not.toHaveBeenCalled();
         expect(await t.answer('skip', 'good', 'question-1')).toBe(true);
-        expect((await result)[0]).toMatchObject({ skipped: true, reason: 'user-skipped' });
+        await vi.waitFor(() => expect(t.submissions).toHaveLength(1));
+        expect(t.submissions[0].answers).toEqual([{ questionId: expect.any(String), skipped: true }]);
     });
 
-    it.each(ordinaryQuestions)('delivers clarification once for $type and lets messaging win', async question => {
+    it.each(ordinaryQuestions)('delivers clarification once for $type', async question => {
         const t = setup();
-        const result = t.ask([{ question: 'Please choose', ...question }]);
+        await t.ask([{ question: 'Please choose', ...question }]);
         await vi.waitFor(() => expect(t.hub.pendingCount()).toBe(1));
         expect(await t.answer(`  ${clarification}  `, 'reply', 'question-1')).toBe(true);
-        expect((await result)[0]).toMatchObject({ answer: clarification, skipped: false });
-        expect(t.tool.answerQuestion(t.emitted[0].questionId, true)).toBe(false);
+        await vi.waitFor(() => expect(t.submissions).toHaveLength(1));
+        expect(t.submissions[0].answers[0]).toMatchObject({ answer: clarification });
         expect(await t.answer(clarification, 'reply', 'question-1')).toBe(true);
         expect(t.acks).toEqual(['reply']);
         expect(t.replies).toEqual([]);
-        expect(t.store.updateProcess).toHaveBeenCalledTimes(1);
-        expect(t.store.updateProcess).toHaveBeenLastCalledWith('proc', { pendingAskUser: undefined });
         expect(await t.answer(clarification, 'late', 'question-1')).toBe(true);
         expect(t.replies).toEqual([QUESTION_RELAY_TEXT.alreadyAnswered]);
+        expect(t.submissions).toHaveLength(1);
     });
 
     it('does not apply a duplicate plain clarification to the next question in a batch', async () => {
         const t = setup();
-        const result = t.ask([
+        await t.ask([
             { question: 'Transcription?', ...transcription },
             { question: 'Proceed?', type: 'confirm' },
         ]);
@@ -227,7 +244,8 @@ describe('AskUserQuestionRelayHub', () => {
         expect(t.hub.pendingCount()).toBe(1);
         expect(t.acks).toEqual(['reply']);
         expect(await t.answer('yes', 'next')).toBe(true);
-        expect((await result).map(r => r.answer)).toEqual([clarification, true]);
+        await vi.waitFor(() => expect(t.submissions).toHaveLength(1));
+        expect(t.submissions[0].answers.map(a => a.answer)).toEqual([clarification, true]);
     });
 
     it.each(['dangerous-command', 'llm-tool'] as const)('keeps %s approvals dashboard-only and denies natural text', async kind => {
@@ -247,75 +265,64 @@ describe('AskUserQuestionRelayHub', () => {
 
     it('lets the dashboard win and tells a later connector reply it was already answered', async () => {
         const t = setup();
-        const result = t.ask([{ question: 'Ok?', type: 'confirm' }]);
-        await vi.waitFor(() => expect(t.posted).toHaveLength(1));
+        await t.ask([{ question: 'Ok?', type: 'confirm' }]);
         await vi.waitFor(() => expect(t.hub.pendingCount()).toBe(1));
-        t.tool.answerQuestion(t.emitted[0].questionId, true);
-        expect((await result)[0].answer).toBe(true);
-        await flush();
+        t.answerInDashboard();
         expect(await t.answer('no', 'late', 'question-1')).toBe(true);
         expect(t.replies).toEqual([QUESTION_RELAY_TEXT.alreadyAnswered]);
         expect(t.acks).toEqual([]);
+        expect(t.submitAnswers).not.toHaveBeenCalled();
+        expect(t.hub.pendingCount()).toBe(0);
     });
 
-    it('skips posting questions the dashboard already answered', async () => {
-        const t = setup();
-        const result = t.ask([{ question: 'A?', type: 'text' }, { question: 'B?', type: 'text' }]);
-        await vi.waitFor(() => expect(t.posted).toHaveLength(1));
-        await vi.waitFor(() => expect(t.hub.pendingCount()).toBe(1));
-        t.tool.answerQuestions([
-            { questionId: t.emitted[0].questionId, answer: 'x' },
-            { questionId: t.emitted[1].questionId, answer: 'y' },
-        ]);
-        await result;
+    it('leaves a batch it cannot post open in the dashboard', async () => {
+        const post = vi.fn(async () => { throw new Error('disconnected'); });
+        const t = setup({ post });
+        await t.ask([{ question: 'A?', type: 'yes-no' }, { question: 'B?', type: 'text' }]);
+        await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
         await flush();
-        expect(t.posted).toHaveLength(1);
-    });
-
-    it('resolves a question as unavailable when it cannot be posted', async () => {
-        const t = setup({ post: async () => { throw new Error('disconnected'); } });
-        const [response] = await t.ask([{ question: 'Ok?', type: 'yes-no' }]);
-        expect(response).toMatchObject({ skipped: true, reason: 'unavailable' });
+        expect(post).toHaveBeenCalledTimes(1);
+        expect(t.submitAnswers).not.toHaveBeenCalled();
+        expect(t.emitted).toHaveLength(2);
+        expect(t.hub.pendingCount()).toBe(0);
     });
 
     it('does not relay requests no connector owns', async () => {
         const t = setup({ owned: false });
-        void t.ask([{ question: 'Ok?', type: 'yes-no' }]);
-        await vi.waitFor(() => expect(t.relayed).toHaveBeenCalledWith(false));
+        await t.ask([{ question: 'Ok?', type: 'yes-no' }]);
+        expect(t.relayed).toHaveBeenCalledWith(false);
         expect(t.posted).toEqual([]);
-        t.tool.cancelAll();
     });
 
-    it('clears pending questions on cancel and answers late replies with "no longer active"', async () => {
+    it('answers late replies to questions from an earlier run with "no longer active"', async () => {
         const t = setup();
-        const result = t.ask([{ question: 'A?', type: 'text' }, { question: 'B?', type: 'text' }]);
-        await vi.waitFor(() => expect(t.posted).toHaveLength(1));
+        expect(await t.answer('late', 'l2', 'old-question')).toBe(true);
+        expect(t.replies).toEqual([QUESTION_RELAY_TEXT.inactive]);
+    });
+
+    it('keeps a posted question open after the turn that asked it ends', async () => {
+        const t = setup();
+        await t.ask([{ question: 'A?', type: 'text' }]);
         await vi.waitFor(() => expect(t.hub.pendingCount()).toBe(1));
         t.tool.cancelAll();
-        expect((await result).map(r => r.reason)).toEqual(['cancelled', 'cancelled']);
         await flush();
-        expect(t.posted).toHaveLength(1);
-        expect(t.hub.pendingCount()).toBe(0);
-        expect(await t.answer('late', 'l1', 'question-1')).toBe(true);
-        expect(await t.answer('late', 'l2', 'old-question')).toBe(true);
-        expect(t.replies).toEqual([QUESTION_RELAY_TEXT.inactive, QUESTION_RELAY_TEXT.inactive]);
-        expect(await t.answer('plain', 'l3')).toBe(false);
+        expect(t.hub.pendingCount()).toBe(1);
+        expect(await t.answer('done', 'a1', 'question-1')).toBe(true);
+        await vi.waitFor(() => expect(t.submissions).toHaveLength(1));
     });
 
     it('treats a plain message as a normal request when two questions are pending', async () => {
         const t = setup();
-        const a = setup();
-        // Two independent turns posting into the same chat.
-        const shared = new AskUserQuestionRelayHub({ store: t.store as any });
+        const shared = new AskUserQuestionRelayHub({ store: t.store as any, submitAnswers: t.submitAnswers });
         let n = 0;
         shared.register({ platform: 'whatsapp', locate: () => ({ chatKey: 'group' }), post: async () => `q${++n}` });
-        for (const s of [t, a]) {
-            const tool = createAskUserTool({
-                computeTurnIndex: () => 1,
-                emitQuestions: (payloads, control) => { shared.relay({ processId: 'p', requestId: 'r', questions: payloads, control }); },
-            });
-            void (tool.tool.handler as any)({ questions: [{ question: 'Q?', type: 'text' }] });
-        }
+        // Two posted batches in the same chat.
+        const tool = createAskUserTool({
+            computeTurnIndex: () => 1,
+            emitQuestions: (payloads, control) => { shared.relay({ processId: 'p', requestId: 'r', questions: payloads, control }); },
+        });
+        await tool.tool.handler({ questions: [{ question: 'Q1?', type: 'text' }] });
+        await tool.tool.handler({ questions: [{ question: 'Q2?', type: 'text' }] });
         await vi.waitFor(() => expect(shared.pendingCount('group')).toBe(2));
         const inbound = { chatKey: 'group', messageId: 'plain', text: 'hi', reply: vi.fn(), acknowledge: vi.fn() };
         expect(await shared.tryAnswer('whatsapp', inbound)).toBe(false);

@@ -861,14 +861,19 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     const relay = this.runtime.getAskUserQuestionRelay?.();
                     // A connector-started turn has nobody at the desktop
                     // dashboard, the only place a secret can be pasted.
-                    if (requestId && relay?.owns?.({ processId, requestId, origin })) {
+                    if (control && requestId && relay?.owns?.({ processId, requestId, origin })) {
                         for (const question of questionsToEmit) {
                             if (question.type === 'sensitive-input') control.resolveUnavailable(question.questionId);
                         }
                         questionsToEmit = questionsToEmit.filter(question => question.type !== 'sensitive-input');
                         if (questionsToEmit.length === 0) return;
                     }
-                    await this.store.updateProcess(processId, { pendingAskUser: questionsToEmit });
+                    // A posted ask_user batch (no control) is detached from the
+                    // start: no tool call waits on it, and its answer wakes the
+                    // chat. Earlier posted batches stay open beside it.
+                    const persisted = control ? questionsToEmit : questionsToEmit.map(question => ({ ...question, detached: true }));
+                    const earlier = (process?.pendingAskUser ?? []).filter(question => question.detached);
+                    await this.store.updateProcess(processId, { pendingAskUser: [...earlier, ...persisted] });
                     for (const questionPayload of questionsToEmit) {
                         this.store.emitProcessEvent(processId, {
                             type: 'ask-user',

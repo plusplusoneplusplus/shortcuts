@@ -823,11 +823,16 @@ leave both questions pending and ask for a specific question or dashboard answer
 yes/no to structured answers. Every other non-empty ordinary reply passes through
 as trimmed text, including clarifications and out-of-range numbers; only exact
 case-insensitive `skip` skips, and empty replies are rejected. Reply hints advertise
-structured choices, free text, and skip. The tool's pending map lets
-the first answer win; dashboard answers produce the existing already-answered
-reply on the phone. Disconnected job questions remain dashboard-only without
-re-posting; failed sends resolve `unavailable`; turn `cancelAll` clears pending
-questions. Pending state is in memory, so restart requires dashboard resolution.
+structured choices, free text, and skip. A posted `ask_user` batch (no turn
+control) collects replies per question in memory and, once every question has
+one, submits the whole batch through `submitAnswers` (the bridge's
+`answerAskUserQuestions`), so the answer wakes the chat like a dashboard answer
+and outlives the turn that asked. Before taking a reply the hub checks the
+process still holds the question; if the dashboard answered first the phone
+gets the already-answered reply. Disconnected or failed sends stop relaying the
+batch and leave it open in the dashboard. Blocking batches (with a turn
+control) still settle the turn's pending map and clear on its `cancelAll`.
+Relay state is in memory, so after a restart questions are answered in the dashboard.
 Direct request question IDs persist in WhatsApp receipt `questionIds` and Teams
 root receipt `sentMessageIds`. Approvals stay dashboard-only.
 

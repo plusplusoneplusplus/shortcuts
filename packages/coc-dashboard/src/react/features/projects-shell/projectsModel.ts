@@ -325,7 +325,8 @@ export function summaryStageInput(summary: ProcessSummaryLike): StageInput {
 
 export function threadState(summary: ProcessSummaryLike): ThreadState {
     if ((summary.openDecisionCount ?? 0) > 0 && summary.status !== 'cancelled') {return 'needs-you';}
-    if ((summary.status === 'running' || summary.status === 'cancelling') && (summary.pendingAskUserCount ?? 0) > 0) {return 'needs-you';}
+    // A posted ask_user question outlives its turn, so it needs the user whatever the status.
+    if ((summary.pendingAskUserCount ?? 0) > 0 && summary.status !== 'cancelled') {return 'needs-you';}
     if (summary.status === 'running' && isResidualTasksStatus(summary.liveStatus)) {return 'residual';}
     switch (summary.status) {
         case 'running': case 'cancelling': return 'working';

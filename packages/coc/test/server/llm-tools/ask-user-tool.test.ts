@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createAskUserTool, parseSensitiveInputReceipt, type AskUserToolDeps, type AskUserSSEPayload, type AskUserEmitControl } from '../../../src/server/llm-tools/ask-user-tool';
+import { ASK_USER_POSTED_GUIDANCE, createAskUserTool, parseSensitiveInputReceipt, type AskUserPostedResult, type AskUserToolDeps, type AskUserSSEPayload, type AskUserEmitControl } from '../../../src/server/llm-tools/ask-user-tool';
 
 describe('createAskUserTool', () => {
     let emitQuestions: ReturnType<typeof vi.fn>;
@@ -23,10 +23,10 @@ describe('createAskUserTool', () => {
         expect(params.properties.questions.items.required).toEqual(['question', 'type']);
     });
 
-    it('emits one SSE payload per question with a shared batchId', async () => {
-        const { tool, answerQuestions } = createAskUserTool(deps);
+    it('posts the batch and returns at once with its ids, emitting no turn control', async () => {
+        const { tool, hasPending } = createAskUserTool(deps);
 
-        const handlerPromise = tool.handler({
+        const result = await tool.handler({
             questions: [
                 { question: 'Pick a color', type: 'select', options: [{ value: 'r', label: 'Red' }] },
                 { question: 'Explain why', type: 'text' },
@@ -34,138 +34,39 @@ describe('createAskUserTool', () => {
         });
 
         expect(emitQuestions).toHaveBeenCalledTimes(1);
+        expect(emitQuestions.mock.calls[0]).toHaveLength(1);
         const payloads = emitQuestions.mock.calls[0][0] as AskUserSSEPayload[];
         expect(payloads).toHaveLength(2);
         expect(payloads[0].batchId).toBe(payloads[1].batchId);
         expect(payloads.map(p => p.index)).toEqual([0, 1]);
         expect(payloads.map(p => p.batchSize)).toEqual([2, 2]);
         expect(payloads.map(p => p.turnIndex)).toEqual([3, 3]);
-
-        expect(answerQuestions([
-            { questionId: payloads[0].questionId, answer: 'r' },
-            { questionId: payloads[1].questionId, skipped: true },
-        ])).toBe(true);
-
-        await expect(handlerPromise).resolves.toEqual([
-            { questionId: payloads[0].questionId, answer: 'r', skipped: false },
-            { questionId: payloads[1].questionId, answer: null, skipped: true, reason: 'user-skipped' },
-        ]);
-    });
-
-    it('handler blocks until every answer in the batch is resolved', async () => {
-        const { tool, answerQuestion } = createAskUserTool(deps);
-        let resolved = false;
-
-        const handlerPromise = tool.handler({
-            questions: [
-                { question: 'Q1', type: 'yes-no' },
-                { question: 'Q2', type: 'confirm' },
-            ],
+        expect(result).toEqual({
+            status: 'posted',
+            batchId: payloads[0].batchId,
+            questionIds: payloads.map(p => p.questionId),
+            guidance: ASK_USER_POSTED_GUIDANCE,
         });
-        handlerPromise.then(() => { resolved = true; });
-
-        await new Promise(r => setTimeout(r, 10));
-        expect(resolved).toBe(false);
-
-        const payloads = emitQuestions.mock.calls[0][0] as AskUserSSEPayload[];
-        expect(answerQuestion(payloads[0].questionId, true)).toBe(true);
-        await new Promise(r => setTimeout(r, 10));
-        expect(resolved).toBe(false);
-
-        expect(answerQuestion(payloads[1].questionId, false)).toBe(true);
-        const result = await handlerPromise;
-        expect(resolved).toBe(true);
-        expect(result.map(r => r.answer)).toEqual([true, false]);
-    });
-
-    it('answerQuestions is all-or-nothing for unknown questions or missing answers', async () => {
-        const { tool, answerQuestions, cancelAll } = createAskUserTool(deps);
-        const promise = tool.handler({ questions: [{ question: 'Q1', type: 'text' }, { question: 'Q2', type: 'text' }] });
-        const payloads = emitQuestions.mock.calls[0][0] as AskUserSSEPayload[];
-
-        expect(answerQuestions([{ questionId: payloads[0].questionId, answer: 'partial' }])).toBe(false);
-        expect(answerQuestions([
-            { questionId: payloads[0].questionId, answer: 'duplicate' },
-            { questionId: payloads[0].questionId, answer: 'duplicate' },
-        ])).toBe(false);
-        expect(answerQuestions([
-            { questionId: 'bogus', answer: 'nope' },
-            { questionId: payloads[1].questionId, answer: 'ok' },
-        ])).toBe(false);
-        expect(answerQuestions([
-            { questionId: payloads[0].questionId },
-            { questionId: payloads[1].questionId, answer: 'ok' },
-        ])).toBe(false);
-        expect(answerQuestions([
-            { questionId: payloads[0].questionId, answer: 'ok' },
-            { questionId: payloads[1].questionId, skipped: true },
-        ])).toBe(true);
-
-        await expect(promise).resolves.toEqual([
-            { questionId: payloads[0].questionId, answer: 'ok', skipped: false },
-            { questionId: payloads[1].questionId, answer: null, skipped: true, reason: 'user-skipped' },
-        ]);
-        expect(() => cancelAll()).not.toThrow();
-    });
-
-    it('resolves need-more-context responses as deferred instead of skipped', async () => {
-        const { tool, answerQuestions } = createAskUserTool(deps);
-        const promise = tool.handler({
-            questions: [
-                { question: 'Q1', type: 'text' },
-                { question: 'Q2', type: 'text' },
-            ],
-        });
-        const payloads = emitQuestions.mock.calls[0][0] as AskUserSSEPayload[];
-
-        expect(answerQuestions([
-            { questionId: payloads[0].questionId, answer: 'known' },
-            { questionId: payloads[1].questionId, deferred: true, reason: 'needs-context', note: ' Need the API boundary. ' },
-        ])).toBe(true);
-
-        await expect(promise).resolves.toEqual([
-            { questionId: payloads[0].questionId, answer: 'known', skipped: false },
-            {
-                questionId: payloads[1].questionId,
-                answer: null,
-                skipped: false,
-                deferred: true,
-                reason: 'needs-context',
-                note: 'Need the API boundary.',
-                guidance: expect.stringContaining('Provide the missing context'),
-            },
-        ]);
-    });
-
-    it('skipQuestion and cancelAll resolve pending questions as skipped', async () => {
-        const { tool, skipQuestion, cancelAll } = createAskUserTool(deps);
-
-        const skippedPromise = tool.handler({ questions: [{ question: 'Skip me', type: 'text' }] });
-        const skippedPayload = (emitQuestions.mock.calls[0][0] as AskUserSSEPayload[])[0];
-        expect(skipQuestion(skippedPayload.questionId)).toBe(true);
-        await expect(skippedPromise).resolves.toEqual([
-            { questionId: skippedPayload.questionId, answer: null, skipped: true, reason: 'user-skipped' },
-        ]);
-
-        const cancelledPromise = tool.handler({ questions: [{ question: 'Cancel me', type: 'confirm' }] });
-        const cancelledPayload = (emitQuestions.mock.calls[1][0] as AskUserSSEPayload[])[0];
-        cancelAll();
-        await expect(cancelledPromise).resolves.toEqual([
-            { questionId: cancelledPayload.questionId, answer: null, skipped: true, reason: 'cancelled' },
-        ]);
-    });
-
-    it('hasPending tracks all batched questions', async () => {
-        const { tool, hasPending, answerQuestions } = createAskUserTool(deps);
+        // Nothing waits on a posted batch, so the turn can end.
         expect(hasPending()).toBe(false);
+    });
 
-        const promise = tool.handler({ questions: [{ question: 'Q1', type: 'text' }, { question: 'Q2', type: 'text' }] });
-        expect(hasPending()).toBe(true);
+    it('gives each posted call its own batch', async () => {
+        const { tool } = createAskUserTool(deps);
+        const first = await tool.handler({ questions: [{ question: 'Q1', type: 'yes-no' }] }) as AskUserPostedResult;
+        const second = await tool.handler({ questions: [{ question: 'Q2', type: 'confirm' }] }) as AskUserPostedResult;
+        expect(first.batchId).not.toBe(second.batchId);
+    });
 
-        const payloads = emitQuestions.mock.calls[0][0] as AskUserSSEPayload[];
-        answerQuestions(payloads.map(payload => ({ questionId: payload.questionId, answer: 'done' })));
-        expect(hasPending()).toBe(false);
-        await promise;
+    it('surfaces an emit failure as a tool error', async () => {
+        const { tool } = createAskUserTool({ ...deps, emitQuestions: () => { throw new Error('store down'); } });
+        await expect(tool.handler({ questions: [{ question: 'Q1', type: 'text' }] })).rejects.toThrow('store down');
+    });
+
+    it('tells the model the call returns before the answers', () => {
+        const { tool } = createAskUserTool(deps);
+        expect(tool.description).toContain('returns at once without the answers');
+        expect(ASK_USER_POSTED_GUIDANCE).toMatch(/do not wait, poll, or ask the same question again/i);
     });
 
     it('rejects empty question lists', async () => {
@@ -216,30 +117,13 @@ describe('createAskUserTool', () => {
             expect(onUnavailable).toHaveBeenCalledWith(2);
         });
 
-        it('still blocks when isInteractive returns true', async () => {
-            const { tool, answerQuestion } = createAskUserTool({ ...deps, isInteractive: () => true });
-
-            const promise = tool.handler({ questions: [{ question: 'Pick', type: 'text' }] });
-            const payload = (emitQuestions.mock.calls[0][0] as AskUserSSEPayload[])[0];
-            answerQuestion(payload.questionId, 'yes');
-
-            await expect(promise).resolves.toEqual([
-                { questionId: payload.questionId, answer: 'yes', skipped: false },
-            ]);
-        });
-
-        it('blocks as before when isInteractive is omitted (existing call sites)', async () => {
-            const { tool, hasPending, answerQuestion } = createAskUserTool(deps);
-
-            const promise = tool.handler({ questions: [{ question: 'Pick', type: 'text' }] });
+        it.each([
+            ['true', () => true],
+            ['omitted', undefined],
+        ])('posts as usual when isInteractive is %s', async (_label, isInteractive) => {
+            const { tool } = createAskUserTool({ ...deps, ...(isInteractive ? { isInteractive } : {}) });
+            await expect(tool.handler({ questions: [{ question: 'Pick', type: 'text' }] })).resolves.toMatchObject({ status: 'posted' });
             expect(emitQuestions).toHaveBeenCalledTimes(1);
-            expect(hasPending()).toBe(true);
-
-            const payload = (emitQuestions.mock.calls[0][0] as AskUserSSEPayload[])[0];
-            answerQuestion(payload.questionId, 'ok');
-            await expect(promise).resolves.toEqual([
-                { questionId: payload.questionId, answer: 'ok', skipped: false },
-            ]);
         });
 
         it('keeps the tool description mode-neutral', () => {
@@ -424,6 +308,20 @@ describe('createAskUserTool sensitive-input', () => {
             expect((await deferred.result)[0]).toMatchObject({ deferred: true, reason: 'needs-context', answer: null });
         });
 
+        it('waits on a whole batch that mixes a secret with ordinary questions', async () => {
+            const { tool, emitQuestions, answerQuestions, hasPending } = setup();
+            const result = tool.handler({ questions: [{ question: 'Name?', type: 'text' }, cookieQuestion] });
+            await Promise.resolve();
+            const [payloads, control] = emitQuestions.mock.calls[0] as [AskUserSSEPayload[], AskUserEmitControl];
+            expect(control).toBeDefined();
+            expect(hasPending()).toBe(true);
+            expect(answerQuestions([
+                { questionId: payloads[0].questionId, answer: 'Ada' },
+                { questionId: payloads[1].questionId, skipped: true },
+            ])).toBe(true);
+            await expect(result).resolves.toMatchObject([{ answer: 'Ada' }, { skipped: true }]);
+        });
+
         it('answers unavailable with desktop guidance when the dashboard has no bridge', async () => {
             const { answerQuestions, result, questionId } = await ask();
             expect(answerQuestions([{ questionId, skipped: true, reason: 'unavailable' }])).toBe(true);
@@ -486,29 +384,8 @@ describe('textarea drafts', () => {
         await expect(tool.handler({ questions: [{ type: 'textarea', question: 'Draft', options: [] }] })).rejects.toThrow(/options/);
     });
 
-    it.each([
-        ['Hi\r\nAlex', 'Hi\nAlex', false],
-        ['Hi Alex', ' Hi Alex ', true],
-        [undefined, 'New\nmessage', true],
-        ['é'.repeat(16384), 'é'.repeat(16384), false],
-    ])('computes edited and preserves the returned text', async (defaultValue, answer, edited) => {
-        let questionId = '';
-        const instance = createAskUserTool({ computeTurnIndex: () => 0, emitQuestions: questions => { questionId = questions[0].questionId; } });
-        const result = instance.tool.handler({ questions: [{ type: 'textarea', question: 'Draft', defaultValue: defaultValue as string | undefined }] });
-        expect(instance.answerQuestion(questionId, answer as string)).toBe(true);
-        await expect(result).resolves.toEqual([{ questionId, answer, skipped: false, edited }]);
-    });
-
-    it('rejects empty, non-string and oversized answers without settling any batch question', async () => {
-        let ids: string[] = [];
-        const instance = createAskUserTool({ computeTurnIndex: () => 0, emitQuestions: questions => { ids = questions.map(q => q.questionId); } });
-        const result = instance.tool.handler({ questions: [{ type: 'text', question: 'Other' }, { type: 'textarea', question: 'Draft', defaultValue: 'Draft' }] });
-        for (const answer of ['', true, [], '😀'.repeat(8193)]) {
-            expect(instance.answerQuestion(ids[1], answer)).toBe(false);
-            expect(instance.answerQuestions([{ questionId: ids[0], answer: 'ok' }, { questionId: ids[1], answer }])).toBe(false);
-            expect(instance.hasPending()).toBe(true);
-        }
-        expect(instance.answerQuestions([{ questionId: ids[0], answer: 'ok' }, { questionId: ids[1], answer: 'Draft' }])).toBe(true);
-        expect((await result)[1]).toMatchObject({ edited: false });
+    it('posts a valid draft', async () => {
+        const { tool } = createAskUserTool({ emitQuestions: vi.fn(), computeTurnIndex: () => 0 });
+        await expect(tool.handler({ questions: [{ type: 'textarea', question: 'Draft', defaultValue: 'Hi' }] })).resolves.toMatchObject({ status: 'posted' });
     });
 });

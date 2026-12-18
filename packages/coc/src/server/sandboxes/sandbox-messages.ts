@@ -87,7 +87,7 @@ export function sandboxChatMessage(c: SandboxChat): SandboxChatMessage {
     return create(SandboxChatSchema, {
         chatId: c.processId, title: c.title ?? '', status: c.status, waitingOnYou: (c.pendingAskUserCount ?? 0) > 0,
         parentChatId: c.parentProcessId ?? '', activityAt: time(c.activityAt), promptPreview: c.promptPreview ?? '',
-        endTime: time(c.endTime), pendingQuestions: c.pendingAskUserCount ?? 0, openDecisions: c.openDecisionCount ?? 0, lastReplyPreview: c.lastReplyPreview ?? '',
+        endTime: time(c.endTime), pendingQuestions: c.pendingAskUserCount ?? 0, pendingQuestionBatch: c.pendingAskUserBatchId ?? '', openDecisions: c.openDecisionCount ?? 0, lastReplyPreview: c.lastReplyPreview ?? '',
         liveStatus: c.liveStatus ?? '', lastOutputAt: time(c.lastOutputAt), resolvedAt: time(c.resolvedAt), restartResumeAt: time(c.restartResumeAt), usageLimitRetryAt: time(c.usageLimitRetryAt),
         usageLimitProvider: c.usageLimitProvider ?? '', needsYouNote: c.needsYouNote ?? '',
         artifacts: (c.artifacts ?? []).map(artifactMessage),
@@ -304,7 +304,7 @@ export function sandboxChatJson(c: SandboxChatMessage): SandboxChat {
     return {
         processId: c.chatId, ...opt('title', c.title), status: c.status, ...opt('promptPreview', c.promptPreview),
         ...opt('parentProcessId', c.parentChatId), ...opt('activityAt', iso(c.activityAt)), ...opt('endTime', iso(c.endTime)),
-        ...(c.pendingQuestions ? { pendingAskUserCount: c.pendingQuestions } : {}),
+        ...(c.pendingQuestions ? { pendingAskUserCount: c.pendingQuestions } : {}), ...opt('pendingAskUserBatchId', c.pendingQuestionBatch),
         ...(c.openDecisions ? { openDecisionCount: c.openDecisions } : {}), ...opt('needsYouNote', c.needsYouNote),
         ...opt('lastReplyPreview', c.lastReplyPreview), ...opt('liveStatus', c.liveStatus), ...opt('lastOutputAt', iso(c.lastOutputAt)),
         ...opt('resolvedAt', iso(c.resolvedAt)), ...opt('restartResumeAt', iso(c.restartResumeAt)), ...opt('usageLimitRetryAt', iso(c.usageLimitRetryAt)),

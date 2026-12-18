@@ -99,6 +99,8 @@ interface StoredLink extends RemoteProjectChat {
     firstChatOnHost?: boolean;
     /** The last run handed back to the parent chat (or given up on); the same run is never reported twice. */
     reportKey?: string;
+    /** End time of the thread's latest run seen while its reported question set was open. */
+    reportedAskEnd?: string;
     /** Failed delivery attempts for the run being reported. */
     reportRetry?: { key: string; attempts: number };
     /** Failed result reads, scoped to one listed terminal run and durable across restarts. */
@@ -129,6 +131,8 @@ export interface ThreadRunReport {
     outcome: 'completed' | 'failed' | 'cancelled' | 'waiting';
     /** A display-only wait notice, not the run's final result. */
     usageLimitRetry?: { firesAt: string; provider?: string };
+    /** `waiting` on a question: the batch id of the question set (hosts that list it). */
+    askBatchId?: string;
     /** The run's final reply, else its latest reply preview or start error. */
     summary: string;
     /** True when this is the first result delivered for the thread. */
@@ -729,19 +733,31 @@ export class RemoteProjectChats {
         if (!chat) return 'running';
         this.noteRemoteChat(link, chat);
         if (chat.resolvedAt) return this.stopWatching(link, 'The thread was resolved.');
-        if (!TERMINAL_CHAT_STATUSES.has(chat.status)) {
-            // A thread waiting on the user's answer is reported once per question set,
-            // and does not hold back other threads' results.
-            const asked = chat.pendingAskUserCount ?? 0;
-            if (!asked) return 'running';
+        // A thread waiting on the user's answer is reported once per question set, and
+        // does not hold back other threads' results. ask_user posts its card and the
+        // run usually ends right after, so a finished run with open questions waits too.
+        const asked = chat.status === 'cancelled' ? 0 : chat.pendingAskUserCount ?? 0;
+        if (asked) {
+            // One report per question set: hosts before the batch id fall back to the run and count.
+            const key = chat.pendingAskUserBatchId ? `ask:${chat.pendingAskUserBatchId}` : `ask:${chat.endTime ?? ''}:${asked}`;
+            // Kept on the link (deliverRun keeps it), so the run that asked is not reported again once answered.
+            if (link.reportedAskEnd !== (chat.endTime ?? '')) {
+                link = { ...link, reportedAskEnd: chat.endTime ?? '' };
+                this.links.put(link.projectId, link.id, link);
+            }
             return this.deliverRun(link, {
-                key: `ask:${chat.endTime ?? ''}:${asked}`,
+                key,
                 outcome: 'waiting',
+                ...(chat.pendingAskUserBatchId ? { askBatchId: chat.pendingAskUserBatchId } : {}),
                 summary: chat.lastReplyPreview ?? '',
                 reason: `Waiting for the user's answer to ${asked === 1 ? 'a question' : `${asked} questions`} in the thread.`,
                 serverIdentity: host.serverIdentity,
             }, sandbox);
         }
+        if (!TERMINAL_CHAT_STATUSES.has(chat.status)) return 'running';
+        // The run that asked was reported as waiting: its answer starts the next run, and a
+        // set the user skipped adds nothing to tell. Older hosts' keys can't tell, so they report it.
+        if (chat.status === 'completed' && link.reportKey?.startsWith('ask:') && link.reportedAskEnd === (chat.endTime ?? '')) return;
         if (chat.status === 'failed' && chat.usageLimitRetryAt) {
             await this.deliverRun(link, {
                 key: `limit:${chat.endTime ?? chat.activityAt ?? chat.usageLimitRetryAt}`,
@@ -790,7 +806,7 @@ export class RemoteProjectChats {
 
     private async deliverRun(
         link: StoredLink,
-        run: Pick<ThreadRunReport, 'key' | 'outcome' | 'summary' | 'reason' | 'serverIdentity' | 'usageLimitRetry' | 'initial'>,
+        run: Pick<ThreadRunReport, 'key' | 'outcome' | 'summary' | 'reason' | 'serverIdentity' | 'usageLimitRetry' | 'initial' | 'askBatchId'>,
         sandbox?: SandboxInfo,
     ): Promise<void> {
         if (run.key === link.reportKey) return;

@@ -30,6 +30,7 @@ import {
     type RelayItem,
     type RelayTarget,
 } from './relayMessages';
+import { ThreadQuestionCard } from './ThreadQuestionCard';
 
 function ThreadIcon() {
     return (
@@ -242,9 +243,17 @@ export function RelayRow({ items, wsId, defaultOpen, hideSummary }: {
                     )}
                 </div>
             ) : summary}
+            <WaitingQuestions items={items} />
             {open && <RelayItems items={items} lone={lone} wsId={wsId} />}
         </div>
     );
+}
+
+/** The open questions of each thread that waits on the user, answerable here, whether or not the row is open. */
+export function WaitingQuestions({ items }: { items: RelayItem[] }) {
+    const waiting = items.filter(item => item.waiting && (item.target.chatId || item.target.threadId));
+    if (!waiting.length) return null;
+    return <>{waiting.map(item => <ThreadQuestionCard key={item.key} thread={item.target} batchId={item.askBatchId} />)}</>;
 }
 
 /** The messages hanging off the accent rail, each with its label (when several), text and thread link. */
