@@ -106,6 +106,14 @@ export async function updateProjectThreads(
     return { adoptedAt: project.adoptedAt, threadMarks: project.threadMarks };
 }
 
+/**
+ * Pin or unpin one of a project's sandbox threads (keyed by its Threads row
+ * id, as thread marks are). Chats on the project's server pin on the chat.
+ */
+export async function setProjectThreadPinned(groupId: string, threadId: string, pinned: boolean, baseUrl?: string): Promise<void> {
+    await updateProject(groupId, { pinnedThreads: { [threadId]: pinned ? { pinnedAt: timestampOf(new Date().toISOString()) } : {} } }, ['pinned_threads'], baseUrl);
+}
+
 function timestampOf(iso: string) {
     const ms = Date.parse(iso);
     return { seconds: BigInt(Math.floor(ms / 1000)), nanos: (ms % 1000) * 1_000_000 };

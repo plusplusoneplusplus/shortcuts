@@ -184,6 +184,8 @@ export interface InboxReadState {
     activity?: ReadonlyMap<string, string>;
     /** The projects (`inboxProjectsKey`) the read that ended covered; compare with the current list before trusting `activity`. */
     covered?: string;
+    /** The last read's sandbox thread listings, one per project (the sidebar's pinned sandbox threads come from them). */
+    sandboxes?: readonly ProjectSandboxThreads[];
 }
 
 export function useInbox(projects: readonly ShellProject[] = [], active = false, onState?: (state: InboxReadState) => void): InboxItem[] {
@@ -191,11 +193,12 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
     const [status, setStatus] = useState<InboxReadState['status']>('loading');
     const [activity, setActivity] = useState<ReadonlyMap<string, string> | undefined>(undefined);
     const [covered, setCovered] = useState<string | undefined>(undefined);
+    const [sandboxes, setSandboxes] = useState<readonly ProjectSandboxThreads[] | undefined>(undefined);
     const reloadRef = useRef<() => void>(() => {});
     const retry = useCallback(() => reloadRef.current(), []);
     const onStateRef = useRef(onState);
     onStateRef.current = onState;
-    useEffect(() => { onStateRef.current?.({ status, retry, activity, covered }); }, [status, retry, activity, covered]);
+    useEffect(() => { onStateRef.current?.({ status, retry, activity, covered, sandboxes }); }, [status, retry, activity, covered, sandboxes]);
     const owners = useMemo(() => inboxProjects(projects), [projects]);
     const ownersKey = inboxProjectsKey(projects);
     const ownersRef = useRef(owners);
@@ -227,6 +230,7 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false,
                 const listed = sandboxes.filter((s): s is ProjectSandboxThreads => s !== null);
                 setItems(buildInbox(summaries, Date.now(), listed));
                 setActivity(sandboxActivity(listed));
+                setSandboxes(listed);
                 setCovered(inboxProjectsKey(current));
                 setStatus('ready');
             } catch {
