@@ -9,6 +9,10 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { useTaskTree } from '../../src/react/tasks/hooks/useTaskTree';
 import type { TaskFolder } from '../../src/react/tasks/hooks/useTaskTree';
 
+/** CommentsApi.counts: the task comment counts by file. */
+const counts = vi.hoisted(() => vi.fn());
+vi.mock('../../src/react/api/comments', () => ({ commentsApi: () => ({ counts }) }));
+
 const mockFetch = vi.fn();
 
 function jsonResponse(data: unknown): Partial<Response> {
@@ -21,15 +25,12 @@ function jsonResponse(data: unknown): Partial<Response> {
     };
 }
 
-function mockTaskTreeApi(tree: unknown, counts: Record<string, number> | Error = {}): void {
-    mockFetch.mockImplementation((input: string | URL | Request) => {
-        const url = String(input);
-        if (url.includes('/comments/counts')) {
-            if (counts instanceof Error) return Promise.reject(counts);
-            return Promise.resolve(jsonResponse({ counts }));
-        }
-        return Promise.resolve(jsonResponse({ workflows: [], tasks: tree }));
+function mockTaskTreeApi(tree: unknown, commentCounts: Record<string, number> | Error = {}): void {
+    counts.mockImplementation(async () => {
+        if (commentCounts instanceof Error) throw commentCounts;
+        return commentCounts;
     });
+    mockFetch.mockImplementation(() => Promise.resolve(jsonResponse({ workflows: [], tasks: tree })));
 }
 
 function makeTree(overrides?: Partial<TaskFolder>): TaskFolder {

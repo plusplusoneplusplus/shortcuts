@@ -1,8 +1,8 @@
 /**
  * useCommitCommentTotals — fetch open and resolved comment counts per commit hash.
  *
- * Calls GET /api/workspaces/:ws/comments/totals?kind=diff&commits=hash1,hash2,... twice
- * (once for status=open, once for status=resolved) and returns a
+ * Reads the diff comment totals for the commits twice (CommentService
+ * ListComments, totals view: once for open, once for resolved) and returns a
  * Map<commitHash, { open: number; resolved: number }>.
  * Returns an empty Map while loading or on error — comment counts are
  * non-critical and should never break the UI.
