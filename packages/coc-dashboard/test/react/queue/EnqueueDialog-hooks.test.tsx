@@ -12,6 +12,13 @@ import { QueueProvider, useQueue } from '../../../src/react/contexts/QueueContex
 import { MinimizedDialogsProvider, MinimizedDialogsTray } from '../../../src/react/contexts/MinimizedDialogsContext';
 import { EnqueueDialog } from '../../../src/react/queue/EnqueueDialog';
 
+/** The skills the dialog lists (`listSkills`, by repo id). */
+const mockListSkills = vi.hoisted(() => vi.fn());
+vi.mock('../../../src/react/features/skills/skillExtensions', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../../src/react/features/skills/skillExtensions')>(),
+    listSkills: (_client: unknown, repoId: string) => mockListSkills(repoId),
+}));
+
 // jsdom doesn't implement scrollIntoView
 if (!Element.prototype.scrollIntoView) {
     Element.prototype.scrollIntoView = vi.fn();
@@ -23,14 +30,13 @@ const MODELS_RESPONSE = [
     { id: 'gpt-4', name: 'gpt-4', capabilities: { supports: { vision: false, reasoningEffort: false }, limits: { max_context_window_tokens: 128000 } } },
 ];
 
-const SKILLS_RESPONSE = {
-    merged: [
-        { name: 'code-review', description: 'Review code' },
-        { name: 'test-gen', description: 'Generate tests' },
-    ],
-};
+const SKILLS = [
+    { name: 'code-review', description: 'Review code' },
+    { name: 'test-gen', description: 'Generate tests' },
+];
 
 beforeEach(() => {
+    mockListSkills.mockResolvedValue([]);
     vi.restoreAllMocks();
     mockFetch.mockReset();
     vi.stubGlobal('fetch', mockFetch);
@@ -75,12 +81,10 @@ function DialogOpener({ mode, workspaceId }: { mode?: 'task' | 'ask' | 'resolve'
 }
 
 function setupFetchWithSkills() {
+    mockListSkills.mockResolvedValue(SKILLS);
     mockFetch.mockImplementation((url: string) => {
         if (typeof url === 'string' && url.includes('/models')) {
             return Promise.resolve({ ok: true, json: () => Promise.resolve(MODELS_RESPONSE) });
-        }
-        if (typeof url === 'string' && url.includes('/skills/all')) {
-            return Promise.resolve({ ok: true, json: () => Promise.resolve(SKILLS_RESPONSE) });
         }
         if (typeof url === 'string' && url.includes('/preferences')) {
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
@@ -432,12 +436,10 @@ describe('EnqueueDialog hooks — reset behavior', () => {
 describe('EnqueueDialog hooks — template integration', () => {
     it('saves postActions to template and restores hooks from template', async () => {
         const savedTemplates: any[] = [];
+        mockListSkills.mockResolvedValue(SKILLS);
         mockFetch.mockImplementation((url: string, opts?: any) => {
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve(MODELS_RESPONSE) });
-            }
-            if (typeof url === 'string' && url.includes('/skills/all')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve(SKILLS_RESPONSE) });
             }
             if (typeof url === 'string' && url.includes('/preferences')) {
                 if (opts?.method === 'PATCH') {
@@ -502,12 +504,10 @@ describe('EnqueueDialog hooks — template integration', () => {
     });
 
     it('clears hooks when selecting a template with no postActions', async () => {
+        mockListSkills.mockResolvedValue(SKILLS);
         mockFetch.mockImplementation((url: string) => {
             if (typeof url === 'string' && url.includes('/models')) {
                 return Promise.resolve({ ok: true, json: () => Promise.resolve(MODELS_RESPONSE) });
-            }
-            if (typeof url === 'string' && url.includes('/skills/all')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve(SKILLS_RESPONSE) });
             }
             if (typeof url === 'string' && url.includes('/preferences')) {
                 return Promise.resolve({
@@ -570,7 +570,7 @@ describe('EnqueueDialog hooks — skill type inputs', () => {
 
         // Wait for skills to load
         await waitFor(() => {
-            expect(mockFetch.mock.calls.some((c: any) => typeof c[0] === 'string' && c[0].includes('/skills/all'))).toBe(true);
+            expect(mockListSkills).toHaveBeenCalled();
         });
 
         await clickAddHook();
@@ -594,7 +594,7 @@ describe('EnqueueDialog hooks — skill type inputs', () => {
         await openAdvancedTab();
 
         await waitFor(() => {
-            expect(mockFetch.mock.calls.some((c: any) => typeof c[0] === 'string' && c[0].includes('/skills/all'))).toBe(true);
+            expect(mockListSkills).toHaveBeenCalled();
         });
 
         await clickAddHook();

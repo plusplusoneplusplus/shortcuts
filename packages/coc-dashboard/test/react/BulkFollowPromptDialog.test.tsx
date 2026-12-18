@@ -6,10 +6,18 @@ import { ToastProvider } from '../../src/react/contexts/ToastContext';
 import { BulkFollowPromptDialog } from '../../src/react/shared/BulkFollowPromptDialog';
 import type { TaskFolder } from '../../src/react/tasks/hooks/useTaskTree';
 
+/** The skills the dialog lists (`listSkills`, by repo id). */
+const mockListSkills = vi.hoisted(() => vi.fn());
+vi.mock('../../src/react/features/skills/skillExtensions', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../src/react/features/skills/skillExtensions')>(),
+    listSkills: (_client: unknown, repoId: string) => mockListSkills(repoId),
+}));
+
 const mockFetch = vi.fn();
 const mockAddToast = vi.fn();
 
 beforeEach(() => {
+    mockListSkills.mockResolvedValue([]);
     vi.restoreAllMocks();
     mockFetch.mockReset();
     mockAddToast.mockReset();
@@ -200,13 +208,8 @@ describe('BulkFollowPromptDialog', () => {
     it('submits one task per file for skills', async () => {
         const onClose = vi.fn();
 
+        mockListSkills.mockResolvedValue([{ name: 'draft', description: 'Draft a spec' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'draft', description: 'Draft a spec' }] }),
-                });
-            }
             if (url.includes('/tasks/settings')) {
                 return Promise.resolve({
                     ok: true,
@@ -258,13 +261,8 @@ describe('BulkFollowPromptDialog', () => {
         const onClose = vi.fn();
         let postCount = 0;
 
+        mockListSkills.mockResolvedValue([{ name: 'test', description: 'Run tests' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'test', description: 'Run tests' }] }),
-                });
-            }
             if (url.includes('/tasks/settings')) {
                 return Promise.resolve({
                     ok: true,
@@ -311,13 +309,8 @@ describe('BulkFollowPromptDialog', () => {
     });
 
     it('disables skill buttons when folder has no files', async () => {
+        mockListSkills.mockResolvedValue([{ name: 'review', description: 'Review code' }]);
         mockFetch.mockImplementation((url: string) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'review', description: 'Review code' }] }),
-                });
-            }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         });
 
@@ -337,17 +330,12 @@ describe('BulkFollowPromptDialog', () => {
     it('sends model inside config object', async () => {
         const onClose = vi.fn();
 
+        mockListSkills.mockResolvedValue([{ name: 'review', description: 'Review code' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
             if (url.includes('/models')) {
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({ provider: 'copilot', models: [{ id: 'gpt-4', name: 'gpt-4', capabilities: { supports: { vision: false, reasoningEffort: false }, limits: { max_context_window_tokens: 128000 } } }] }),
-                });
-            }
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'review', description: 'Review code' }] }),
                 });
             }
             if (url.includes('/tasks/settings')) {
@@ -421,6 +409,7 @@ describe('BulkFollowPromptDialog', () => {
     });
 
     it('renders Last Used section when recent items exist', async () => {
+        mockListSkills.mockResolvedValue([{ name: 'review' }, { name: 'draft', description: 'Draft a spec' }]);
         mockFetch.mockImplementation((url: string) => {
             if (url.includes('/preferences')) {
                 return Promise.resolve({
@@ -431,12 +420,6 @@ describe('BulkFollowPromptDialog', () => {
                             { name: 'draft', description: 'Draft a spec', timestamp: 900 },
                         ],
                     }),
-                });
-            }
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'review' }, { name: 'draft', description: 'Draft a spec' }] }),
                 });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
@@ -454,17 +437,12 @@ describe('BulkFollowPromptDialog', () => {
     });
 
     it('does not render Last Used section when no recent items', async () => {
+        mockListSkills.mockResolvedValue([{ name: 'review' }]);
         mockFetch.mockImplementation((url: string) => {
             if (url.includes('/preferences')) {
                 return Promise.resolve({
                     ok: true,
                     json: () => Promise.resolve({}),
-                });
-            }
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'review' }] }),
                 });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
@@ -482,6 +460,7 @@ describe('BulkFollowPromptDialog', () => {
     });
 
     it('disables recent item buttons when folder has no files', async () => {
+        mockListSkills.mockResolvedValue([{ name: 'review' }]);
         mockFetch.mockImplementation((url: string) => {
             if (url.includes('/preferences')) {
                 return Promise.resolve({
@@ -491,12 +470,6 @@ describe('BulkFollowPromptDialog', () => {
                             { name: 'review', timestamp: 1000 },
                         ],
                     }),
-                });
-            }
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'review' }] }),
                 });
             }
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
@@ -524,13 +497,8 @@ describe('BulkFollowPromptDialog', () => {
             ],
         });
 
+        mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implement code' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'impl', description: 'Implement code' }] }),
-                });
-            }
             if (url.includes('/tasks/settings')) {
                 return Promise.resolve({
                     ok: true,
@@ -586,13 +554,8 @@ describe('BulkFollowPromptDialog', () => {
     it('includes additionalInfo in each queued prompt when non-empty', async () => {
         const onClose = vi.fn();
 
+        mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implement code' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'impl', description: 'Implement code' }] }),
-                });
-            }
             if (url.includes('/tasks/settings')) {
                 return Promise.resolve({
                     ok: true,
@@ -642,13 +605,8 @@ describe('BulkFollowPromptDialog', () => {
     it('does not include additionalInfo when textarea is empty', async () => {
         const onClose = vi.fn();
 
+        mockListSkills.mockResolvedValue([{ name: 'impl', description: 'Implement code' }]);
         mockFetch.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/skills')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ skills: [{ name: 'impl', description: 'Implement code' }] }),
-                });
-            }
             if (url.includes('/tasks/settings')) {
                 return Promise.resolve({
                     ok: true,
