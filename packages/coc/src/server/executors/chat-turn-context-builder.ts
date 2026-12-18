@@ -13,7 +13,8 @@
 
 import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRATOR_EXCLUDED_LLM_TOOLS, ORCHESTRATOR_GUIDANCE } from './orchestrator-profile';
 import { createProjectThreadsTool } from '../llm-tools/project-threads-tool';
-import { createSetThreadReminderTool } from '../llm-tools/thread-reminder-tool';
+import { createResolveProjectThreadTool, createSetThreadReminderTool } from '../llm-tools/thread-reminder-tool';
+import { createSetThreadResolvedTool, SET_THREAD_RESOLVED_TOOL_NAME, THREAD_RESOLVE_GUIDANCE } from '../processes/thread-auto-resolve';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { createCloseDecisionTool, createRequestDecisionTool } from '../llm-tools/decision-tools';
@@ -292,7 +293,20 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
     }
 
     if (orchestrator && input.workspaceId && input.dataDir) {
-        toolBundle.tools.push(createSetThreadReminderTool({ dataDir: input.dataDir, projectId: input.workspaceId }));
+        const projectId = input.workspaceId;
+        const projectThreads = input.sendToConversationRuntime?.projectThreads;
+        toolBundle.tools.push(
+            createSetThreadReminderTool({ dataDir: input.dataDir, projectId }),
+            createResolveProjectThreadTool({
+                dataDir: input.dataDir, projectId,
+                ...(projectThreads ? { sandboxThreads: () => projectThreads.list(projectId) } : {}),
+            }),
+        );
+    }
+
+    // Project threads resolve themselves once their work is done and their PRs merge.
+    if (projectThread && input.processId) {
+        toolBundle.tools.push(createSetThreadResolvedTool({ processId: input.processId, store: input.store }));
     }
 
     if (orchestrator && input.workspaceId && input.sendToConversationRuntime?.projectInstructions) {
@@ -367,7 +381,8 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         browserPrompt,
         tools: toolBundle.tools,
         toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : '')
-            + (projectChat && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${PROJECT_ARTIFACT_GUIDANCE}` : ''),
+            + (projectChat && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${PROJECT_ARTIFACT_GUIDANCE}` : '')
+            + (projectThread && toolBundle.tools.some(tool => tool.name === SET_THREAD_RESOLVED_TOOL_NAME) ? `\n\n${THREAD_RESOLVE_GUIDANCE}` : ''),
         excludedTools,
         orchestrator,
         askUser: toolBundle.askUser,

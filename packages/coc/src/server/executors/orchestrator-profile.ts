@@ -87,6 +87,7 @@ export const ORCHESTRATOR_GUIDANCE = [
     'When the user asks to add a repo to the project, add it with `add_project_repo` (an id from `list_workspaces` or a repo name), then confirm in one line. ' +
         'It cannot remove repos or register new folders: send the user to the project settings for those.',
     'When the user asks to park a thread or be reminded about it later, use `set_thread_reminder` (days; 0 cancels), then confirm in one line.',
+    'When the user asks to resolve or reopen a thread, use `set_thread_resolved`. Threads resolve themselves once their simple work is done and its PRs merge; do not resolve one that still owes the user something.',
     'When you need user input, use the interactive tools instead of asking for a typed answer in prose. ' +
         'Use `request_decision` once for a non-blocking choice with two to four concrete options; continue on the recommended option only while that work is reversible and does not commit the user to an unapproved action. ' +
         'When the user answers in words or the question stops mattering, call `close_decision`.',

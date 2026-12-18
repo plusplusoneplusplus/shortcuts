@@ -22,6 +22,7 @@ import { connectCodeForStatus } from './api-error';
 import type { ChatMessageOps } from '../processes/chat-message-ops';
 import { plainChatFailure, readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { readAutoCompact } from '../processes/auto-compact';
+import { cancelThreadResolveRequest } from '../processes/thread-auto-resolve';
 import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import type { ChatPad as StoredPad } from '../pad/pad-store';
 import { APIError } from '../errors';
@@ -68,7 +69,7 @@ export interface ChatServiceDeps {
     /** Copilot extension slash commands (RunCommand); every command is unhandled without it. */
     canvasExtensions?: Pick<CanvasExtensionOps, 'runCommand'>;
     /** PR badges; chats carry none without it. */
-    pullRequests?: ChatPullRequests;
+    pullRequests?: Pick<ChatPullRequests, 'forChat' | 'refresh'>;
     /** Pin, archive, resolve, folder and move writes for UpdateChat; UpdateChat is Unimplemented without it. */
     chatUpdates?: ChatUpdates;
     /** Fork, queued-message delete and usage-limit retry; those RPCs are Unimplemented without it. */
@@ -1231,7 +1232,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 }
             }
             const answered = entry;
-            answered.response = await answerSend(req.chatId, req.text, await answered.accepted, req.deliveryOnly);
+            const accepted = await answered.accepted;
+            // The person asked for more: a thread's earlier "resolve when merged" no longer holds.
+            cancelThreadResolveRequest(deps.store, req.chatId);
+            answered.response = await answerSend(req.chatId, req.text, accepted, req.deliveryOnly);
             return answered.response;
         },
 

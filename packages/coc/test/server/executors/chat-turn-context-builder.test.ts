@@ -10,6 +10,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
+import { THREAD_RESOLVE_GUIDANCE } from '../../../src/server/processes/thread-auto-resolve';
 
 // ============================================================================
 // Mocks
@@ -97,6 +98,7 @@ describe('buildChatTurnContext', () => {
         expect(ctx.toolGuidance).toContain('project\'s orchestrator');
         expect(ctx.toolGuidance).toContain('add_project_repo');
         expect(ctx.toolGuidance).toContain('Use `ask_user` for a clarification or explicit approval');
+        expect(ctx.toolGuidance).not.toContain(THREAD_RESOLVE_GUIDANCE);
         expect(ctx.orchestrator).toBe(true);
     });
 
@@ -106,6 +108,9 @@ describe('buildChatTurnContext', () => {
         const ctx = await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't' });
         expect(mockBuildChatToolBundle.mock.calls[0][0].canvasToolsEnabled).toBe(true);
         expect(ctx.toolGuidance).toContain(PROJECT_ARTIFACT_GUIDANCE);
+        // ...and lets them resolve themselves once their work is done.
+        expect(ctx.tools.map(t => t.name)).toContain('set_thread_resolved');
+        expect(ctx.toolGuidance).toContain(THREAD_RESOLVE_GUIDANCE);
     });
 
     it('marks a project-folder thread so it reaches its project chat instead of starting threads', async () => {
