@@ -20,7 +20,7 @@ import {
 import { ERROR_CODE_HEADER, HTTP_STATUS_HEADER } from '@plusplusoneplusplus/coc-api';
 import { connectCodeForStatus } from './api-error';
 import type { ChatMessageOps } from '../processes/chat-message-ops';
-import { readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
+import { plainChatFailure, readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { readAutoCompact } from '../processes/auto-compact';
 import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import type { ChatPad as StoredPad } from '../pad/pad-store';
@@ -415,7 +415,7 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
     if (timeline.length > 0) {
         for (const item of timeline) {
             if (item.type === 'content' && item.content) {
-                addText(item.content);
+                addText(plainChatFailure(item.content));
             } else if (item.type === 'compaction' && item.compaction) {
                 const part = providerCompactionPart(item.compaction, item.timestamp);
                 const at = parts.findIndex(p => p.id === part.id);
@@ -439,7 +439,7 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
     } else if (isCompactionResultTurn(turn)) {
         parts.push(commandCompactionPart(turn));
     } else {
-        addText(turn.role === 'user' ? stripInjectedUserBlocks(turn.content ?? '') : turn.content ?? '');
+        addText(turn.role === 'user' ? stripInjectedUserBlocks(turn.content ?? '') : plainChatFailure(turn.content ?? ''));
     }
     for (const q of questions.filter(x => x.turnIndex === turn.turnIndex)) {
         parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: questionOf(q) } }));

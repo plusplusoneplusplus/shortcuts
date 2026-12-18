@@ -592,9 +592,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getGitWorktreeExecutionEnabled,
     }));
 
+    // Bound once the sandbox service exists (below): a parked sandbox is restored before a turn.
+    const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<unknown> } = {};
+    const prepareChatWorkspace = async (workspaceId: string | undefined) => { await chatWorkspacePreparer.prepare?.(workspaceId); };
     // Publish the bound follow-up delivery capability so executors can offer the
     // post mode of `send_message` (posting into an existing conversation).
-    opts.setSendMessage?.(createSendMessageCapability(store, bridge));
+    opts.setSendMessage?.(createSendMessageCapability(store, bridge, prepareChatWorkspace));
 
     // excalidrawEnabled uses a live getter via runtimeConfigService so admin
     // changes take effect without restart. cronEnabled stays startup-captured
@@ -664,9 +667,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const mcpTokenStore = resolvedAiService instanceof ClaudeSDKService ? createClaudeMcpOAuthStore()
         : resolvedAiService instanceof CodexSDKService ? createCodexMcpOAuthStore()
         : undefined;
-    // Bound once the sandbox service exists (below): a parked sandbox is restored before a turn.
-    const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<unknown> } = {};
-    const prepareChatWorkspace = async (workspaceId: string | undefined) => { await chatWorkspacePreparer.prepare?.(workspaceId); };
     registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, prepareChatWorkspace);
     // The follow-up message and note retarget ops ChatService calls.
     const chatMessages = createChatMessageOps({ store, bridge, dataDir, getLiveFeatureFlags, prepareChatWorkspace });

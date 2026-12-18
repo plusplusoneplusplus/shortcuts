@@ -10,6 +10,7 @@ import {
     type ChatListDetail,
 } from '@plusplusoneplusplus/coc-api';
 import type { BotControlPresentation } from '@plusplusoneplusplus/coc-shared/coc';
+import { plainChatFailure } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessHistoryItem } from '../shared/process-history-item';
 import type { PinnedChatEntry } from '../processes/repo-chat-history-ops';
 
@@ -31,7 +32,7 @@ export function historyItemDetail(item: ProcessHistoryItem): ChatListDetail {
         type: item.type,
         status: item.status,
         endedAt: ts(item.endTime),
-        error: item.error ?? '',
+        error: plainChatFailure(item.error) ?? '',
         turnCount: item.turnCount,
         workItemId: item.workItemId ?? '',
         planFilePath: item.planFilePath ?? '',
@@ -58,7 +59,7 @@ export function pinnedEntryDetail(entry: PinnedChatEntry): ChatListDetail {
         type: entry.type,
         status: entry.status,
         endedAt: ts(entry.endTime),
-        error: entry.error ?? '',
+        error: plainChatFailure(entry.error) ?? '',
         workItemId: entry.workItemId ?? '',
         pinnedAt: ts(entry.pinnedAt),
         botControl: botControlOf(entry.botControl),

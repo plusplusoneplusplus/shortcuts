@@ -3,7 +3,7 @@ import { isReactToolName } from './reactions';
 import { isProjectInstructionsUpdate, ProjectInstructionsLine, projectInstructionsCleared } from './tool-calls/ProjectInstructionsLine';
 import { DecisionCard, decisionFromToolCall, closedDecisionFromToolCall } from './tool-calls/DecisionCard';
 import { isChecklistToolName } from './checklist';
-import { isUsageLimitError, PROMPT_NOT_DELIVERED_REASON, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import { isUsageLimitError, plainChatFailure, PROMPT_NOT_DELIVERED_REASON, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
 import { CONTEXT_TRIGGER_CLASS, formatTokenCount } from '../../../ui/ContextUsagePopover';
 import type { ClientConversationTurn, ClientTokenUsage, ToolCallApprovalOutcome } from '../../../types/dashboard';
@@ -1133,7 +1133,7 @@ function buildAssistantRender(
     const answeredByTaskComplete = turn.content === NO_TEXT_RESPONSE
         && [...callsById.values()].some(call => !call.parentToolCallId && !!getInlineTaskCompleteSummary(call));
     if (!hasContent && !answeredByTaskComplete) {
-        const fallbackHtml = toContentHtml(turn.content || '', wsId, options);
+        const fallbackHtml = toContentHtml(plainChatFailure(turn.content) || '', wsId, options);
         if (fallbackHtml) {
             chunks.unshift({ kind: 'content', key: 'content-fallback', html: fallbackHtml });
         }

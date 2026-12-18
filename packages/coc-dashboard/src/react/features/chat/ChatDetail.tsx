@@ -20,7 +20,7 @@ import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { useChatStyleSelectorEnabled } from '../../hooks/feature-flags/useChatStyleSelectorEnabled';
 import { useChatProviderSwitchingEnabled } from '../../hooks/feature-flags/useChatProviderSwitchingEnabled';
 import { useBotControlUpdates } from './hooks/useBotControlUpdates';
-import { isChatStyle, type ChatStyle, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
+import { isChatStyle, plainChatFailure, type ChatStyle, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, lookupCloneBaseUrl, resolveCloneRoute } from '../../repos/cloneRegistry';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { answerDecision, chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow } from '../../api/chatUpdates';
@@ -2795,7 +2795,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const restartButton = (
         <RestartWithProviderButton
             currentProvider={conversationProvider}
-            error={processDetails?.error ?? null}
+            error={plainChatFailure(processDetails?.error) ?? null}
             laterMessageCount={laterUserMessageCount}
             baseUrl={owningServerBaseUrl}
             quotaTarget={owningServerBaseUrl ?? workspaceId}
@@ -3103,7 +3103,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         inputRef={richTextRef}
                         onSendInterruptedTurnFollowUp={sendInterruptedTurnFollowUp}
                         mcpOAuth={mcpOAuth}
-                        processError={processDetails?.error ?? null}
+                        processError={plainChatFailure(processDetails?.error) ?? null}
                         provider={sessionProvider}
                         rewindProvider={conversationProvider}
                         activeProviderSegment={activeProviderSegment}

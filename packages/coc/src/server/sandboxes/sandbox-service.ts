@@ -36,7 +36,7 @@ import {
     type SandboxSetupRunner,
 } from '@plusplusoneplusplus/coc-sandboxes';
 import type { SandboxApplyResult, SandboxCloseCheck, CreateSandboxPullRequestsRequest, CreateSandboxRequest, SandboxPullRequestResult, SandboxCapabilities, SandboxManagerStatus, SandboxChat, SandboxFirstChat, SandboxFirstChatRequest, SandboxInfo, SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestState, SandboxRepo, SandboxRepoRequest } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, readPendingRestartResume, readUsageLimitRetryState, usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
+import { SANDBOX_CLOSED_MESSAGE, isPullRequestSettled, readPendingRestartResume, readUsageLimitRetryState, usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
 import { DocumentCollection } from '../storage/document-collection';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
@@ -608,15 +608,21 @@ export class SandboxService {
     async ensureReadyForWorkspace(workspaceId: string | undefined): Promise<SandboxInfo | undefined> {
         if (!workspaceId || !isSandboxWorkspaceId(workspaceId)) {return;}
         let record = this.manager.get(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
-        if (!record || record.workspaceId !== workspaceId) {throw new SandboxError(404, 'This chat has no matching sandbox record');}
+        if (!record || record.workspaceId !== workspaceId) {throw new SandboxError(410, SANDBOX_CLOSED_MESSAGE);}
         if (record.status !== 'ready' || !fs.existsSync(record.rootPath)) {this.assertEnabled(record);}
         if (record.status === 'preparing') {
             await this.manager.waitForPrepared(record.id);
             const prepared = this.manager.get(record.id);
-            if (!prepared) {throw new SandboxError(404, 'This chat has no matching sandbox record');}
+            if (!prepared) {throw new SandboxError(410, SANDBOX_CLOSED_MESSAGE);}
             record = prepared;
         }
-        record = await this.manager.ensureReady(record.id);
+        try {
+            record = await this.manager.ensureReady(record.id);
+        } catch (error) {
+            // Gone for good: no record left, or its branch is on no clone and no remote.
+            if (error instanceof SandboxError && (error.status === 404 || error.status === 410)) {throw new SandboxError(410, SANDBOX_CLOSED_MESSAGE);}
+            throw error;
+        }
         let pathsChanged = false;
         try {
             sandboxExecutionPath(record);
