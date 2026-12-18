@@ -46,4 +46,16 @@ describe('chatListApi (chat list layout over ProjectService)', () => {
         expect(map).toEqual({});
         expect(await c.getUnseenCount('repo-z')).toEqual({ unseenCount: 0 });
     });
+
+    it('reads folders, group placements and read state with one GetChatList call', async () => {
+        const hits: string[] = [];
+        const fetchImpl: typeof fetch = (input, init) => {
+            hits.push(String(input instanceof Request ? input.url : input));
+            return fetch(input, init);
+        };
+        const c = chatListApi(new CocClient({ baseUrl: server.url, fetch: fetchImpl } as never));
+        await Promise.all([c.listChatFolders('repo-z'), c.listGroupFolders('repo-z'), c.listGroupPins('repo-z'), c.getMap('repo-z')]);
+        expect(hits.filter(u => u.endsWith('/GetChatList'))).toHaveLength(1);
+        expect(hits.filter(u => /ListChatFolders|ListChatGroupPlacements/.test(u))).toEqual([]);
+    });
 });

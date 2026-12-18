@@ -25,7 +25,7 @@ import { createArtifactFiles, type ArtifactFilesDeps } from './artifact-files';
 import { registerExtensionService } from './extension-service';
 import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerGitService, type GitServiceDeps } from './git-service';
-import { registerMessagingService, type MessagingServiceDeps } from './messaging-service';
+import { createMessagingWatchHandler, registerMessagingService, type MessagingServiceDeps } from './messaging-service';
 import type { MessagingChannelsDeps } from './messaging-channels';
 import { registerProjectService, watchProjectNotifications } from './project-service';
 import { registerPullRequestService } from './pull-request-service';
@@ -137,7 +137,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...deps.gitWrites,
     });
 
-    const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingConnections, { channels: ctx.teamsChannels });
+    registerMessagingService(router, ctx.teamsChats, deps.messagingConnections, { channels: ctx.teamsChannels });
 
     const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes, tasks: deps.tasks });
 
@@ -173,7 +173,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     router.service(EventService, createEventService({
         watchChat: chatRpc.watchChat,
         watchChats: chatRpc.watchChats,
-        watchMessages: messagingRpc.watchMessages,
+        watchMessages: createMessagingWatchHandler(ctx.teamsChats),
         watchProjects: projectRpc.watchProjects,
         ...(deps.projects.notifier ? { watchNotifications: (_req, context) => watchProjectNotifications(deps.projects.notifier!, context.signal) } : {}),
         ...(ctx.changes ? { watchChanges: (req, context) => watchChanges(ctx.changes!, req, context.signal) } : {}),

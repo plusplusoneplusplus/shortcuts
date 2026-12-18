@@ -10,7 +10,7 @@
 
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { Client } from '@connectrpc/connect';
-import { ChatService, ProjectService, type ChatFolder, type ChatGroupPlacement, type ChatList, type PinnedItem } from '@plusplusoneplusplus/coc-api';
+import { ChatService, ProjectService, type ChatFolder, type ChatGroupPlacement, type ChatList, type GetChatListResponse, type PinnedItem } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import { createRpcClient, rpcTargetOf } from './rpc';
 
@@ -46,10 +46,25 @@ function seenMap(list: ChatList | undefined): Record<string, string> {
     return Object.fromEntries(Object.entries(list?.readAt ?? {}).map(([id, at]) => [id, iso(at)]));
 }
 
+// One GetChatList carries folders, group placements and read state, so reads
+// that start together on one scope share a single call.
+const inFlight = new WeakMap<object, Map<string, Promise<GetChatListResponse>>>();
+
+function readChatList(projects: Client<typeof ProjectService>, scopeId: string): Promise<GetChatListResponse> {
+    const pending = inFlight.get(projects) ?? new Map<string, Promise<GetChatListResponse>>();
+    inFlight.set(projects, pending);
+    let call = pending.get(scopeId);
+    if (!call) {
+        call = projects.getChatList({ scopeId }).finally(() => pending.delete(scopeId));
+        pending.set(scopeId, call);
+    }
+    return call;
+}
+
 function chatListCalls(projects: Client<typeof ProjectService>, chats?: Pick<Client<typeof ChatService>, 'updateChat'>) {
     return {
         async listChatFolders(scopeId: string): Promise<{ folders: ChatFolderRecord[] }> {
-            return { folders: (await projects.listChatFolders({ scopeId })).folders.map(folderRecord) };
+            return { folders: (await readChatList(projects, scopeId)).folders.map(folderRecord) };
         },
         async createChatFolder(scopeId: string, body: { name: string; color?: string }): Promise<{ folder: ChatFolderRecord }> {
             const res = await projects.createChatFolder({ scopeId, folder: { name: body.name, color: body.color ?? '' } });
@@ -73,7 +88,7 @@ function chatListCalls(projects: Client<typeof ProjectService>, chats?: Pick<Cli
             return { deleted: true, unfiled: res.unfiledChatIds, unfiledGroups: res.unfiledGroups.map(g => chatGroupKey(g.type, g.id)) };
         },
         async listGroupFolders(scopeId: string): Promise<{ groups: Record<string, string>; assignments: GroupFolderRecord[] }> {
-            const filed = (await projects.listChatGroupPlacements({ scopeId })).groups.filter(g => g.folderId);
+            const filed = (await readChatList(projects, scopeId)).groups.filter(g => g.folderId);
             return {
                 groups: Object.fromEntries(filed.map(g => [chatGroupKey(g.type, g.id), g.folderId])),
                 assignments: filed.map(g => ({ type: g.type, groupId: g.id, folderId: g.folderId, updatedAt: '' })),
@@ -84,7 +99,7 @@ function chatListCalls(projects: Client<typeof ProjectService>, chats?: Pick<Cli
             return { type, groupId, folderId: res.group?.folderId || null };
         },
         async listGroupPins(scopeId: string): Promise<{ pins: GroupPinRecord[] }> {
-            return { pins: (await projects.listChatGroupPlacements({ scopeId })).groups.filter(g => g.pinnedAt).map(pinRecord) };
+            return { pins: (await readChatList(projects, scopeId)).groups.filter(g => g.pinnedAt).map(pinRecord) };
         },
         async pinGroup(scopeId: string, type: string, groupId: string, pinned: boolean): Promise<{ pin: GroupPinRecord | null }> {
             const res = await projects.updateChatGroupPlacement({
@@ -110,7 +125,7 @@ function chatListCalls(projects: Client<typeof ProjectService>, chats?: Pick<Cli
 
         // Seen state: chat id -> ISO time the user last read it.
         async getMap(scopeId: string): Promise<Record<string, string>> {
-            return seenMap((await projects.getChatList({ scopeId })).chatList);
+            return seenMap((await readChatList(projects, scopeId)).chatList);
         },
         async updateMany(scopeId: string, entries: readonly SeenEntryRecord[], options?: { signal?: AbortSignal }): Promise<Record<string, string>> {
             const readAt = Object.fromEntries(entries.map(e => [e.processId, ts(e.seenAt)]));

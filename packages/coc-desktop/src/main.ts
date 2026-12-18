@@ -934,7 +934,7 @@ function closeReportIssueModal(): void {
 
 /**
  * Teams message notifications and the unread badge, from the local server's
- * MessagingService stream. Off by itself when Teams chats are not set up.
+ * EventService messages stream. Off by itself when Teams chats are not set up.
  */
 function startTeamsNotifications(serverUrl: string): void {
     messagesNotifier?.stop();
