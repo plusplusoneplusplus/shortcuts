@@ -178,6 +178,15 @@ export function createMockSandboxService(sandboxes: Sandbox[], threads: SandboxT
             threads.push(t);
             return { thread: clone(SandboxThreadSchema, t) };
         },
+        restartSandboxThread: (req) => {
+            const at = threads.findIndex(x => x.projectId === req.projectId && x.id === req.id);
+            if (at < 0) {throw new ConnectError(`thread ${req.id} not found`, Code.NotFound);}
+            const [old] = threads.splice(at, 1);
+            const id = `thread${nextId++}`;
+            const t = clone(SandboxThreadSchema, { ...old, id, chatLost: false, chatStatus: 'running', chatId: `chat-${id}` });
+            threads.push(t);
+            return { thread: clone(SandboxThreadSchema, t) };
+        },
         applySandboxThread: (req) => {
             const t = threads.find(x => x.projectId === req.projectId && x.id === req.id);
             if (!t) {throw new ConnectError(`thread ${req.id} not found`, Code.NotFound);}

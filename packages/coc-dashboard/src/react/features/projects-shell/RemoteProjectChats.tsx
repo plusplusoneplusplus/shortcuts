@@ -31,6 +31,7 @@ import {
     listSandboxThreads,
     sandboxRpc,
     startSandboxThread,
+    restartSandboxThread,
     updateProjectThreads,
     updateProject,
 } from '../../repos/repoGroupService';
@@ -220,6 +221,7 @@ export function commitCountText(count: number): string {
 /** One line on a remote chat's progress, or null once it is plainly running. */
 export function remoteChatNote(chat: SandboxThread): string | null {
     const where = chat.serverLabel || chat.serverId;
+    if (chat.chatLost) return chat.error || `Its chat is not on ${where} any more.`;
     if (!chat.chatStatus && chat.state === SandboxThreadState.PREPARING) return `Making the sandbox on ${where}…`;
     if (!chat.chatStatus && chat.state === SandboxThreadState.FAILED) return chat.error ? `Could not start: ${chat.error}` : 'Could not start.';
     if (!chat.chatStatus && chat.state === SandboxThreadState.UNCERTAIN) return `${where} did not confirm the chat. Check it there before trying again.`;
@@ -925,6 +927,18 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
         );
     }
     const note = remoteChatNote(chat);
+    const startAgain = async () => {
+        setForgetError(null);
+        try {
+            await restartSandboxThread(project.workspaceId, chat.id);
+            notifyRemoteProjectChatsChanged(project.workspaceId);
+            if (onRemoved) onRemoved();
+            else window.location.hash = projectHash(project.selectionId);
+        } catch (err) {
+            setForgetError(getSpaCocClientErrorMessage(err, 'Could not start the thread again.'));
+            reload();
+        }
+    };
     const forget = async () => {
         setForgetError(null);
         try {
@@ -943,29 +957,39 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     const owned = !project.baseUrl;
     const shownId = processId || chat.chatId;
     const workspaceClosed = chat.sandboxState === SandboxState.PARKED;
-    const canShow = chat.state === SandboxThreadState.STARTED && shownId && reachable;
-    const showActions = owned && chat.state === SandboxThreadState.STARTED && chat.online && reachable && chat.sandboxState === SandboxState.READY;
+    const canShow = chat.state === SandboxThreadState.STARTED && shownId && reachable && !(chat.chatLost && !processId);
+    const showActions = owned && !chat.chatLost && chat.state === SandboxThreadState.STARTED && chat.online && reachable && chat.sandboxState === SandboxState.READY;
     const where = (
         <>
             <RunLocationIcon location={sandboxRunLocation(project, chat)} size={14} focusable testId="projects-remote-chat-location" />
         </>
     );
     const slot = embedded ? headerActions : undefined;
-    const canForget = owned && (chat.state === SandboxThreadState.FAILED || chat.sandboxState === SandboxState.REMOVED);
+    const canForget = owned && (chat.state === SandboxThreadState.FAILED || chat.chatLost || chat.sandboxState === SandboxState.REMOVED);
+    const canStartAgain = owned && chat.chatLost && !!chat.brief;
+    const startAgainButton = canStartAgain && (
+        <button type="button" onClick={() => void startAgain()} data-testid="projects-remote-start-again" className="flex-none whitespace-nowrap px-1 text-[12px] font-medium text-[#0078d4] hover:underline">Start again</button>
+    );
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-remote-chat-view">
             {showActions
                 ? <SandboxActions project={project} chat={chat} onChanged={reload} header={where} slot={slot} />
                 : slot
                 ? canForget && createPortal(
-                    <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap px-1 text-[12px] text-[#616161] hover:text-[#dc2626] dark:text-[#a0a0a0]">Remove from project</button>,
+                    <>
+                        {startAgainButton}
+                        <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap px-1 text-[12px] text-[#616161] hover:text-[#dc2626] dark:text-[#a0a0a0]">Remove from project</button>
+                    </>,
                     slot,
                 )
                 : (
                     <div className="flex min-w-0 flex-none items-center gap-2 border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
                         {where}
                         {canForget && (
-                            <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="ml-auto flex-none whitespace-nowrap hover:text-[#dc2626]">Remove from project</button>
+                            <span className="ml-auto flex flex-none items-center gap-3">
+                                {startAgainButton}
+                                <button type="button" onClick={() => void forget()} data-testid="projects-remote-forget" className="flex-none whitespace-nowrap hover:text-[#dc2626]">Remove from project</button>
+                            </span>
                         )}
                     </div>
                 )}

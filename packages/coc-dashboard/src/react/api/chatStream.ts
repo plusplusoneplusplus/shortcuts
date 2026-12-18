@@ -32,17 +32,23 @@ export interface ChatStream {
     removeEventListener(kind: string, listener: Listener): void;
     onerror: ((event: unknown) => void) | null;
     onopen: ((event: unknown) => void) | null;
+    /** True once the stream stopped reconnecting because the chat kept answering "not found". */
+    gaveUp?: boolean;
     close(): void;
 }
 
 /** Delay before reconnecting, like an EventSource's default retry. */
 export const CHAT_STREAM_RETRY_MS = 3000;
 
+/** Straight "chat not found" answers after which the stream stops reconnecting. */
+export const CHAT_STREAM_NOT_FOUND_LIMIT = 3;
+
 export function openChatStream(client: CocClient, processId: string, options: ChatStreamOptions = {}): ChatStream {
     const listeners = new Map<string, Set<Listener>>();
     let closed = false;
     let abort: AbortController | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let notFound = 0;
 
     const dispatch = (kind: string, data: unknown) => {
         const set = listeners.get(kind);
@@ -57,8 +63,13 @@ export function openChatStream(client: CocClient, processId: string, options: Ch
     const fail = (error: unknown) => {
         abort?.abort();
         if (closed) {return;}
+        notFound = error instanceof ConnectError && error.code === Code.NotFound ? notFound + 1 : 0;
+        // A chat the server says does not exist will not appear by asking again every few seconds.
+        const giveUp = notFound >= CHAT_STREAM_NOT_FOUND_LIMIT;
+        if (giveUp) {stream.gaveUp = true;}
         stream.onerror?.(error);
         dispatch('error', {});
+        if (giveUp) {closed = true;}
         if (!closed) {retry = setTimeout(connect, CHAT_STREAM_RETRY_MS);}
     };
 
@@ -90,17 +101,19 @@ export function openChatStream(client: CocClient, processId: string, options: Ch
                 });
                 for await (const response of responses) {
                     if (closed || signal.aborted) {return;}
-                    if (!opened) {
+                    const event = response.event;
+                    // An end answer is a refusal, not a stream coming up.
+                    if (!opened && event.case !== 'ended') {
                         opened = true;
+                        notFound = 0;
                         stream.onopen?.({});
                     }
-                    const event = response.event;
                     if (event.case === 'activity') {
                         dispatch(event.value.kind, event.value.data);
                     } else if (event.case === 'ended') {
                         // A chat stream ends on its own only after `done`, which the caller acts on.
                         if (event.value.code) {
-                            fail(new ConnectError(event.value.message, Code.Unknown));
+                            fail(new ConnectError(event.value.message, event.value.code === 'not_found' ? Code.NotFound : Code.Unknown));
                         } else if (!closed) {
                             fail(new Error('chat stream ended'));
                         }

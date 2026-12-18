@@ -242,7 +242,7 @@ export function sandboxThreadMessage(t: RemoteProjectChat, localMachine = ''): S
         setupFailures: (t.setupFailures ?? []).map(f => create(SandboxSetupFailureSchema, { repo: f.name, output: f.output ?? '' })),
         availableRepos: t.availableRepos ?? [],
         sandboxState: t.sandboxStatus === 'removed' ? SandboxState.REMOVED : t.sandboxStatus ? STATE[t.sandboxStatus] : SandboxState.UNSPECIFIED,
-        chatStatus: t.chatStatus ?? '', activityAt: time(t.activityAt), pendingQuestions: t.pendingAskUserCount ?? 0, openDecisions: t.openDecisionCount ?? 0, needsYouNote: t.needsYouNote ?? '',
+        chatStatus: t.chatStatus ?? '', chatLost: t.chatLost === true, brief: t.brief ?? '', activityAt: time(t.activityAt), pendingQuestions: t.pendingAskUserCount ?? 0, openDecisions: t.openDecisionCount ?? 0, needsYouNote: t.needsYouNote ?? '',
         lastReplyPreview: t.lastReplyPreview ?? '', liveStatus: t.liveStatus ?? '', lastOutputAt: time(t.lastOutputAt), resolvedAt: time(t.resolvedAt), usageLimitRetryAt: time(t.usageLimitRetryAt),
         sandboxChats: (t.sandboxChats ?? []).map(sandboxChatMessage), parentChatId: t.parentProcessId ?? '',
         artifacts: (t.artifacts ?? []).map(artifactMessage),
@@ -394,7 +394,7 @@ export function sandboxThreadJson(t: SandboxThread): RemoteProjectChat {
         ...(t.availableRepos.length ? { availableRepos: t.availableRepos } : {}),
         ...(t.sandboxState === SandboxState.REMOVED ? { sandboxStatus: 'removed' as const }
             : t.sandboxState ? { sandboxStatus: STATE_JSON[t.sandboxState as keyof typeof STATE_JSON] } : {}),
-        ...opt('chatStatus', t.chatStatus), ...opt('activityAt', iso(t.activityAt)),
+        ...opt('chatStatus', t.chatStatus), ...(t.chatLost ? { chatLost: true } : {}), ...opt('brief', t.brief), ...opt('activityAt', iso(t.activityAt)),
         ...(t.pendingQuestions ? { pendingAskUserCount: t.pendingQuestions } : {}),
         ...(t.openDecisions ? { openDecisionCount: t.openDecisions } : {}), ...opt('needsYouNote', t.needsYouNote),
         ...opt('lastReplyPreview', t.lastReplyPreview), ...opt('liveStatus', t.liveStatus), ...opt('lastOutputAt', iso(t.lastOutputAt)), ...opt('resolvedAt', iso(t.resolvedAt)), ...opt('usageLimitRetryAt', iso(t.usageLimitRetryAt)),

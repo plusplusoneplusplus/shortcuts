@@ -543,6 +543,10 @@ export interface RemoteProjectChat {
     availableRepos?: string[];
     sandboxStatus?: SandboxStatus;
     chatStatus?: string;
+    /** Its server answers that the chat does not exist (lost, for example in a restart). `chatStatus` is `failed` and `error` says why. */
+    chatLost?: boolean;
+    /** The thread's first message, sent again by "Start again"; set only while `chatLost`. */
+    brief?: string;
     /** The linked chat's last activity, from the remote's live listing. */
     activityAt?: string;
     /** The linked chat's unanswered ask-user questions (waiting on the user). */

@@ -158,6 +158,10 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
             return { thread: sandboxThreadMessage(await threads().start(projectId(req.projectId), body), machine()) };
         }),
 
+        restartSandboxThread: req => run(async () => ({
+            thread: sandboxThreadMessage(await threads().restart(projectId(req.projectId), sandboxId(req.id)), machine()),
+        })),
+
         applySandboxThread: req => run(async () => {
             const mode = applyModeJson(req.mode);
             const results = await threads().apply(projectId(req.projectId), sandboxId(req.id), mode ? { mode } : {});

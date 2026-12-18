@@ -308,6 +308,16 @@ export async function startSandboxThread(groupId: string, body: { content: strin
     }
 }
 
+/** Start a lost thread again with the provider, model, mode and parent chat it first had; the server forgets the lost link. */
+export async function restartSandboxThread(groupId: string, threadId: string): Promise<SandboxThread> {
+    try {
+        const { thread } = await sandboxRpc().restartSandboxThread({ projectId: groupId, id: threadId });
+        return thread!;
+    } finally {
+        resetSandboxThreadReads();
+    }
+}
+
 /** Forget a sandbox thread link (a deleted sandbox's chats are purged on its host). */
 export async function forgetSandboxThread(groupId: string, threadId: string): Promise<void> {
     try {

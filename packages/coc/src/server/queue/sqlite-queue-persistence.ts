@@ -450,7 +450,12 @@ export class SqliteQueuePersistence {
             return 0;
         }
         const policy = this.restartPolicy;
-        const shouldRequeue =
+        // A chat that never wrote its process row has nothing to resume from and nothing the user can
+        // open: dropping it loses the chat, so it always goes back in the queue.
+        const neverStarted = task.type === 'chat' && task.payload.kind === 'chat' && !task.payload.processId
+            && !this.isRetainedTerminal(task)
+            && !this.db.prepare('SELECT 1 FROM processes WHERE id = ?').get(toQueueProcessId(task.id));
+        const shouldRequeue = neverStarted ||
             policy === 'requeue' ||
             (policy === 'requeue-if-retriable' && (task.retryCount ?? 0) < (task.config?.retryAttempts ?? 0));
 
@@ -517,14 +522,18 @@ export class SqliteQueuePersistence {
         }
     }
 
-    private settleInterruptedTask(task: QueuedTask, status: 'failed' | 'cancelled'): void {
-        let retained = true;
+    /** Whether a remote request still needs this task's terminal row; true when the policy can't be read. */
+    private isRetainedTerminal(task: QueuedTask): boolean {
         try {
-            retained = this.retainedTerminalTaskIds(task.repoId ?? '').has(task.id);
+            return this.retainedTerminalTaskIds(task.repoId ?? '').has(task.id);
         } catch {
             console.error('[SqliteQueuePersistence] Could not read remote terminal retention policy.');
+            return true;
         }
-        if (retained) {
+    }
+
+    private settleInterruptedTask(task: QueuedTask, status: 'failed' | 'cancelled'): void {
+        if (this.isRetainedTerminal(task)) {
             this.store.upsertQueueTask({
                 ...task, status, completedAt: Date.now(),
                 error: status === 'cancelled' ? 'Task cancelled before server restart' : 'Task interrupted by server restart',
