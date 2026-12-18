@@ -155,7 +155,7 @@ export class SandboxService {
 
     constructor(private readonly options: SandboxServiceOptions) {
         this.now = options.now ?? (() => new Date().toISOString());
-        const records = new DocumentCollection<SandboxInfo>(options.store.getDatabase(), COLLECTION);
+        const records = sandboxRecords(options.store.getDatabase());
         this.firstChats = new DocumentCollection<FirstChatRecord>(options.store.getDatabase(), FIRST_CHATS);
         const store = options.store;
         this.activity = {
@@ -180,9 +180,11 @@ export class SandboxService {
         this.manager = new SandboxManager({
             dataDir: options.dataDir,
             records: {
-                get: id => records.get(RECORDS_KEY, id),
+                // Listed on every sandbox read and thread listing: kept in memory
+                // between writes, so a read never waits on SQLite.
+                get: id => records.getCached(RECORDS_KEY, id),
                 put: record => records.put(RECORDS_KEY, record.id, record),
-                list: () => records.list(RECORDS_KEY),
+                list: () => records.listCached(RECORDS_KEY),
             },
             activity: this.activity,
             maxSandboxes: options.maxSandboxes,
@@ -1126,13 +1128,25 @@ function sanitizeOrigin(origin: NonNullable<CreateSandboxRequest['origin']>): Sa
 }
 
 /** A sandbox's stored record by its hidden workspace id, without its chats. */
+type SandboxDatabase = NonNullable<ReturnType<ProcessStore['getDatabase']>>;
+const recordCollections = new WeakMap<SandboxDatabase, DocumentCollection<SandboxInfo>>();
+
+/** One sandbox record collection per database, so lookups share its statements and cache. */
+function sandboxRecords(db: SandboxDatabase): DocumentCollection<SandboxInfo> {
+    let records = recordCollections.get(db);
+    if (!records) {
+        records = new DocumentCollection<SandboxInfo>(db, COLLECTION);
+        recordCollections.set(db, records);
+    }
+    return records;
+}
+
 export function readSandboxRecordByWorkspace(store: { getDatabase?(): ReturnType<ProcessStore['getDatabase']> }, workspaceId: string): SandboxInfo | undefined {
     if (!isSandboxWorkspaceId(workspaceId)) {return undefined;}
     try {
         const db = store.getDatabase?.();
         if (!db) {return undefined;}
-        return new DocumentCollection<SandboxInfo>(db, COLLECTION)
-            .get(RECORDS_KEY, workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
+        return sandboxRecords(db).getCached(RECORDS_KEY, workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
     } catch {
         return undefined;
     }
@@ -1158,7 +1172,7 @@ export function updateSandboxRecordByWorkspace(
     if (!isSandboxWorkspaceId(workspaceId)) {return false;}
     const db = store.getDatabase?.();
     if (!db) {return false;}
-    const records = new DocumentCollection<SandboxInfo>(db, COLLECTION);
+    const records = sandboxRecords(db);
     const id = workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length);
     const record = records.get(RECORDS_KEY, id);
     if (!record || record.status === 'removed') {return false;}

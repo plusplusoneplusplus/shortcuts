@@ -28,6 +28,18 @@ const CREATE_TABLE = `
     )
 `;
 
+/**
+ * Bumped by every write to the `documents` table in this process, so
+ * {@link DocumentCollection.listCached} knows when its copy is stale. Code that
+ * writes the table with raw SQL calls {@link noteDocumentsWritten}.
+ */
+let writeGeneration = 0;
+
+/** Marks every cached `documents` listing stale. */
+export function noteDocumentsWritten(): void {
+    writeGeneration++;
+}
+
 /** Create the `documents` table if it is missing. Idempotent. */
 export function ensureDocumentsTable(db: NativeDatabase): void {
     db.exec(CREATE_TABLE);
@@ -40,6 +52,8 @@ export class DocumentCollection<T> {
     private readonly stmtPut: NativeStatement;
     private readonly stmtDelete: NativeStatement;
     private readonly stmtCount: NativeStatement;
+    /** Raw JSON rows per workspace, valid while no write happened since. */
+    private readonly cache = new Map<string, { generation: number; rows: Map<string, string> }>();
 
     constructor(
         private readonly db: NativeDatabase,
@@ -68,6 +82,32 @@ export class DocumentCollection<T> {
         return this.stmtList.all<{ json: string }>(this.collection, workspaceId).map(row => JSON.parse(row.json) as T);
     }
 
+    /**
+     * Same as {@link list}, from memory when nothing in this process wrote the
+     * `documents` table since the last read. For hot read paths (listed on every
+     * request) whose records are only written by this server. Each call returns
+     * fresh objects, so callers may change them.
+     */
+    listCached(workspaceId: string): T[] {
+        return [...this.cachedRows(workspaceId).values()].map(json => JSON.parse(json) as T);
+    }
+
+    /** Same as {@link get}, from the {@link listCached} copy. */
+    getCached(workspaceId: string, id: string): T | undefined {
+        const json = this.cachedRows(workspaceId).get(id);
+        return json === undefined ? undefined : JSON.parse(json) as T;
+    }
+
+    private cachedRows(workspaceId: string): Map<string, string> {
+        const hit = this.cache.get(workspaceId);
+        if (hit && hit.generation === writeGeneration) {return hit.rows;}
+        const generation = writeGeneration;
+        const rows = new Map(this.db.prepare(`SELECT id, json FROM ${DOCUMENTS_TABLE} WHERE collection = ? AND workspace_id = ? ORDER BY id`)
+            .all<{ id: string; json: string }>(this.collection, workspaceId).map(row => [row.id, row.json] as [string, string]));
+        this.cache.set(workspaceId, { generation, rows });
+        return rows;
+    }
+
     /** Every workspace id that holds at least one record, sorted. */
     listWorkspaceIds(): string[] {
         return this.db.prepare(`SELECT DISTINCT workspace_id FROM ${DOCUMENTS_TABLE} WHERE collection = ? ORDER BY workspace_id`)
@@ -80,11 +120,13 @@ export class DocumentCollection<T> {
     }
 
     put(workspaceId: string, id: string, value: T): void {
+        noteDocumentsWritten();
         this.stmtPut.run(this.collection, workspaceId, id, JSON.stringify(value), this.now());
     }
 
     /** Returns whether a record was removed. */
     delete(workspaceId: string, id: string): boolean {
+        noteDocumentsWritten();
         return this.stmtDelete.run(this.collection, workspaceId, id).changes > 0;
     }
 
@@ -100,6 +142,7 @@ export class DocumentCollection<T> {
 
     /** Delete records in every workspace last written before `cutoffMs`. Returns how many were removed. */
     deleteOlderThan(cutoffMs: number): number {
+        noteDocumentsWritten();
         return this.db.prepare(`DELETE FROM ${DOCUMENTS_TABLE} WHERE collection = ? AND updated_at < ?`)
             .run(this.collection, cutoffMs).changes;
     }
