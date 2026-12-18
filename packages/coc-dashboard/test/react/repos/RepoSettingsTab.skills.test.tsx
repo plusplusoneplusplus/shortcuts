@@ -25,11 +25,7 @@ const mockClient = vi.hoisted(() => ({
         patchRepo: vi.fn(),
         getTaskSettings: vi.fn(),
     },
-    // MCP policy goes through the typed workspaces domain, routed to the client
-    // that owns the workspace.
     workspaces: {
-        getMcpConfig: vi.fn(),
-        updateMcpConfig: vi.fn(),
         getInstructions: vi.fn(),
         updateInstruction: vi.fn(),
         gitInfo: vi.fn(),
@@ -182,7 +178,6 @@ describe('RepoSettingsTab skill expansion', () => {
         vi.resetAllMocks();
         location.hash = '';
         mockFetchApi.mockImplementation((url: string) => {
-            if (url.includes('/mcp-config')) return Promise.resolve({ availableServers: [], enabledMcpServers: null });
             if (url.includes('/processes')) return Promise.resolve({ processes: [] });
             if (url.includes('/workspaces/')) return Promise.resolve({});
             return Promise.resolve({});
@@ -199,9 +194,7 @@ describe('RepoSettingsTab skill expansion', () => {
         mockClient.preferences.getRepo.mockResolvedValue({});
         mockClient.preferences.patchRepo.mockResolvedValue({});
         mockClient.preferences.getTaskSettings.mockResolvedValue({});
-        mockClient.workspaces.getMcpConfig.mockResolvedValue({ availableServers: [], enabledMcpServers: null });
         mockClient.workspaces.getInstructions.mockResolvedValue({ base: null, ask: null, autopilot: null });
-        mockClient.workspaces.updateMcpConfig.mockResolvedValue({});
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
             ok: true,
             json: async () => ({ base: null, ask: null, plan: null, autopilot: null }),
@@ -263,7 +256,6 @@ describe('RepoSettingsTab redesigned sidebar', () => {
         capturedMcpPanelProps.length = 0;
         location.hash = '';
         mockFetchApi.mockImplementation((url: string) => {
-            if (url.includes('/mcp-config')) return Promise.resolve({ availableServers: [], enabledMcpServers: null });
             if (url.includes('/processes')) return Promise.resolve({ processes: [] });
             if (url.includes('/workspaces/')) return Promise.resolve({});
             return Promise.resolve({});
@@ -278,9 +270,7 @@ describe('RepoSettingsTab redesigned sidebar', () => {
         mockClient.preferences.getRepo.mockResolvedValue({});
         mockClient.preferences.patchRepo.mockResolvedValue({});
         mockClient.preferences.getTaskSettings.mockResolvedValue({});
-        mockClient.workspaces.getMcpConfig.mockResolvedValue({ availableServers: [], enabledMcpServers: null });
         mockClient.workspaces.getInstructions.mockResolvedValue({ base: null, ask: null, autopilot: null });
-        mockClient.workspaces.updateMcpConfig.mockResolvedValue({});
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
             ok: true,
             json: async () => ({ base: null, ask: null, plan: null, autopilot: null }),

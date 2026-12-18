@@ -14,8 +14,9 @@
  * LOCAL credential store.
  *
  * Fix: `getCocClientForWorkspace(workspaceId)` for the MCP calls (now
- * ExtensionService RPCs through `mcpApi(client)`) and `cloneApiBase(startedWs)`
- * for the OAuth sign-in RPCs (start + the status poller).
+ * ExtensionService RPCs through `mcpExtensions(client)`) and
+ * `cloneApiBase(startedWs)` for the OAuth sign-in RPCs (start + the status
+ * poller).
  *
  * These tests register a remote baseUrl via `registerCloneBaseUrls`, spy `fetch`,
  * and assert every URL carries that base; a local (unregistered) workspace keeps
@@ -23,9 +24,6 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-
-// The real ExtensionService client, so the URLs are the RPCs' own.
-vi.unmock('../../../../src/react/api/mcp');
 import { renderHook, act, waitFor, cleanup } from '@testing-library/react';
 import { useMcpServerInspectorController } from '../../../../src/react/features/skills/useMcpServerInspectorController';
 import { McpOAuthFlowController } from '../../../../src/react/features/skills/mcpOAuthFlowController';

@@ -97,3 +97,37 @@ export function mcpRpcOptions(handlers: Partial<Record<'ListExtensions' | 'GetEx
     const routes = Object.fromEntries(Object.entries(handlers).map(([m, h]) => [`ExtensionService/${m}`, h!]));
     return { baseUrl: '', apiBasePath: '/api', fetch: rpcFetch(routes, (url, init) => globalThis.fetch(url, init)) };
 }
+
+/** A GetExtension answer for an MCP server (proto JSON); `mcp` adds detail fields (`args`, `envKeys`, `toolScope`, `rawJson`, ...). */
+export function mcpDetailJson(name: string, description = '', mcp: Json = {}): Json {
+    return { extension: { id: `mcp:${name}`, kind: MCP_KIND, name, ...(description ? { description } : {}), mcp } };
+}
+
+/**
+ * A fake fetch for the MCP panel's ExtensionService calls. ListExtensions
+ * with `discoverTools` answers `discover(repoId, reload?)`'s `{ servers }`
+ * (tool results by server name); without it, `config(repoId, reload?)`'s
+ * ListExtensions answer. GetExtension answers `detail(repoId, name)`. The
+ * writes get the request JSON. Unset calls answer empty.
+ */
+export function mcpFetch(fakes: {
+    discover?: (repoId: string, reload?: { forceReload: true }) => Json;
+    config?: (repoId: string, reload?: { forceReload: true }) => Json;
+    detail?: (repoId: string, name: string) => Json;
+    update?: RpcHandler;
+    install?: RpcHandler;
+    remove?: RpcHandler;
+    startAuth?: RpcHandler;
+}, fallback?: (url: string, init?: RequestInit) => Promise<Response>) {
+    const reload = (req: Json) => (req.refresh ? { forceReload: true as const } : undefined);
+    return rpcFetch({
+        'ExtensionService/ListExtensions': async req => (req.discoverTools
+            ? mcpToolsJson((await fakes.discover?.(req.repoId, reload(req)))?.servers ?? {})
+            : (await fakes.config?.(req.repoId, reload(req))) ?? {}),
+        'ExtensionService/GetExtension': req => fakes.detail?.(req.repoId, String(req.id).replace(/^mcp:/, '')) ?? {},
+        'ExtensionService/UpdateExtension': (req, url) => fakes.update?.(req, url) ?? {},
+        'ExtensionService/InstallExtension': (req, url) => fakes.install?.(req, url) ?? {},
+        'ExtensionService/DeleteExtension': (req, url) => fakes.remove?.(req, url) ?? {},
+        'ExtensionService/CreateMcpAuthRequest': (req, url) => fakes.startAuth?.(req, url) ?? {},
+    }, fallback);
+}

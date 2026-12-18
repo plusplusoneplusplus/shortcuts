@@ -23,7 +23,7 @@ import type { Route } from '../../../src/server/types';
 type Rec = Record<string, unknown>;
 
 const MCP = [ExtensionKind.MCP_SERVER];
-const id = (name: string) => `mcp:${name}`;
+const extId = (name: string) => `mcp:${name}`;
 
 function member(m: McpMember | undefined): Rec | undefined {
     return m ? { workspaceId: m.workspaceId, ...(m.name ? { name: m.name } : {}) } : undefined;
@@ -137,7 +137,7 @@ function createMcpFacade(rpc: Client<typeof ExtensionService>) {
         },
 
         async detail(workspaceId: string, name: string) {
-            const x = (await rpc.getExtension({ id: id(name), repoId: workspaceId })).extension;
+            const x = (await rpc.getExtension({ id: extId(name), repoId: workspaceId })).extension;
             const m = x?.mcp;
             return {
                 description: x?.description ?? '',
@@ -176,19 +176,19 @@ function createMcpFacade(rpc: Client<typeof ExtensionService>) {
                 await rpc.updateExtension({
                     repoId: workspaceId,
                     updateMask: { paths },
-                    extension: { id: id(name), description: req.description ?? '', mcp: { args: req.args ?? [], env: req.env ?? {}, toolScope: req.toolScope ?? '' } },
+                    extension: { id: extId(name), description: req.description ?? '', mcp: { args: req.args ?? [], env: req.env ?? {}, toolScope: req.toolScope ?? '' } },
                 });
             }
             return { name, updated: true };
         },
 
         async migrate(workspaceId: string, name: string, targetScope: string) {
-            await rpc.updateExtension({ repoId: workspaceId, updateMask: { paths: ['mcp.source'] }, extension: { id: id(name), mcp: { source: targetScope } } });
+            await rpc.updateExtension({ repoId: workspaceId, updateMask: { paths: ['mcp.source'] }, extension: { id: extId(name), mcp: { source: targetScope } } });
             return { name, scope: targetScope };
         },
 
         async delete(workspaceId: string, name: string) {
-            await rpc.deleteExtension({ id: id(name), repoId: workspaceId });
+            await rpc.deleteExtension({ id: extId(name), repoId: workspaceId });
             return { name, deleted: true };
         },
     };
