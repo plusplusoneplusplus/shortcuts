@@ -14,7 +14,7 @@ import {
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment, attachmentIdOf,
     chatCompactionToProto, chatDetailToProto, commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
-    type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
+    type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type QueueTask, type UsageLimit,
     type ChatWatches, type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { ERROR_CODE_HEADER, HTTP_STATUS_HEADER } from '@plusplusoneplusplus/coc-api';
@@ -739,11 +739,17 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         } catch (error) {
             const queue = await chatQueueOf(deps.queue, id);
             if (!queue) {throw error;}
-            return create(ChatSchema, {
-                id, kind: ChatKind.CHAT, state: ChatState.WORKING, title: queue.displayName || 'Queued chat', repoId: queue.repoId,
-                createdAt: queue.createdAt, updatedAt: queue.createdAt, queue,
-            });
+            return queuedChat(id, queue);
         }
+    }
+
+    /** A chat that has no process yet: still waiting in the queue, or one that ended there (failed or cancelled before it ran). */
+    function queuedChat(id: string, queue: QueueTask): Chat {
+        const state = queue.status === 'failed' ? ChatState.FAILED : queue.status === 'cancelled' ? ChatState.IDLE : ChatState.WORKING;
+        return create(ChatSchema, {
+            id, kind: ChatKind.CHAT, state, title: queue.displayName || 'Queued chat', repoId: queue.repoId,
+            createdAt: queue.createdAt, updatedAt: queue.createdAt, queue,
+        });
     }
 
     /** The chat a queue op (retry, summarize) just started: its process when it has one, else the queued task. */
@@ -1171,7 +1177,11 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 limit: Math.min(req.pageSize > 0 ? req.pageSize : PAGE_SIZE, MAX_PAGE_SIZE),
                 ...(before !== undefined && Number.isSafeInteger(before) && before >= 0 ? { beforeTurnIndex: before } : {}),
             });
-            if (!history) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
+            if (!history) {
+                // A chat still in the queue, or one that ended there before it ran, has no messages yet.
+                if (await chatQueueOf(deps.queue, req.chatId)) {return { messages: [], nextPageToken: '' };}
+                throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);
+            }
             const questions = history.process.pendingAskUser ?? [];
             const messages = history.page.turns.filter(shownAsMessage).map(t => turnToMessage(req.chatId, t, questions));
             const next = history.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
@@ -1482,7 +1492,30 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                     : e.case === 'part' && e.value.part ? { case: 'part', value: { ...e.value, part: limitPartToolOutput(e.value.part, limit, req.keepToolNames) } }
                         : e,
             }) as WatchChatResponse;
-            const first = await load(req.chatId);
+            // A chat still in the queue has no process: send it as the queue has it until it starts.
+            let first: { chat: Chat; process: AIProcess } | undefined;
+            let waiting: Chat | undefined;
+            let waitingSent = Date.now();
+            while (!first) {
+                try {
+                    first = await load(req.chatId);
+                } catch (error) {
+                    if (!(error instanceof ConnectError && error.code === Code.NotFound)) {throw error;}
+                    const queue = await chatQueueOf(deps.queue, req.chatId);
+                    if (!queue) {throw error;}
+                    const queued = queuedChat(req.chatId, queue);
+                    if (!waiting || !equals(ChatSchema, waiting, queued)) {
+                        waiting = queued;
+                        waitingSent = Date.now();
+                        yield event({ case: 'chat', value: queued });
+                    } else if (Date.now() - waitingSent >= heartbeatMs) {
+                        waitingSent = Date.now();
+                        yield event({ case: 'heartbeat', value: true });
+                    }
+                    await sleep(pollMs, context.signal);
+                    if (context.signal.aborted) {return;}
+                }
+            }
             let chat = first.chat;
             const sentMessages = new Map<string, Message>();
             // Read the messages before the first event so every later change is seen as a change.
