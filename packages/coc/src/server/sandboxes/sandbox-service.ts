@@ -956,6 +956,7 @@ export class SandboxService {
                 ...chat,
                 ...(preview ? { lastReplyPreview: preview } : {}),
                 ...(entry?.liveStatus ? { liveStatus: entry.liveStatus } : {}),
+                ...(entry?.lastOutputAt ? { lastOutputAt: entry.lastOutputAt } : {}),
             };
         }));
     }

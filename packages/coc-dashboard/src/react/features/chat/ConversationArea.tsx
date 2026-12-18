@@ -22,6 +22,7 @@ import { ReportedCanvasOwnersContext, reportedCanvasOwners } from '../../shared/
 import { scanTurnsForArtifacts } from '../../utils/conversationScan';
 import { QueuedFollowUps } from './QueuedBubble';
 import { BackgroundTasksIndicator } from './BackgroundTasksIndicator';
+import { StreamStallNote } from './StreamStallNote';
 import { AskUserInline } from './AskUserInline';
 import { BrowserNavigationPrompts } from '../../shared/file-path/BrowserNavigationApprovalCard';
 import { McpOAuthPrompts } from './McpOAuthPrompt';
@@ -120,6 +121,8 @@ export interface ConversationAreaProps {
     backgroundTasks?: BackgroundTasksState | null;
     /** Stops the chat, ending its background tasks (shown while only they run). */
     onStopBackgroundTasks?: () => void;
+    /** Minutes a running reply has had no new output (null/undefined while it is moving). */
+    streamStallMinutes?: number | null;
     /** Pending ask-user question batch from the AI, if any. */
     pendingAskUserBatch?: AskUserBatch | null;
     /** Called when the user answers or skips the pending question batch. */
@@ -297,6 +300,7 @@ export function ConversationArea({
     pendingQueue,
     backgroundTasks,
     onStopBackgroundTasks,
+    streamStallMinutes,
     pendingAskUserBatch,
     onAskUserAnswered,
     workspaceId,
@@ -742,6 +746,9 @@ export function ConversationArea({
                         {mcpOAuth && <McpOAuthPrompts controls={mcpOAuth} />}
                         {pendingQueue.length > 0 && (
                             <QueuedFollowUps queue={pendingQueue} onCancel={onCancelPendingMessage} />
+                        )}
+                        {streamStallMinutes != null && (
+                            <StreamStallNote minutes={streamStallMinutes} onStop={onStopBackgroundTasks} />
                         )}
                         {backgroundTasks && backgroundTasks.backgroundTotalActive > 0 && (
                             <BackgroundTasksIndicator backgroundTasks={backgroundTasks} onStop={onStopBackgroundTasks} />

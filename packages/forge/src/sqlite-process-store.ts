@@ -1210,6 +1210,10 @@ export class SqliteProcessStore implements ProcessStore {
             }
             const liveStatus = typeof row.live_status === 'string' ? row.live_status.trim() : '';
             if (liveStatus) entry.liveStatus = liveStatus;
+            if (row.status === 'running') {
+                const outputAt = this.bus.getLastOutputAt(row.id);
+                if (outputAt !== undefined) entry.lastOutputAt = new Date(outputAt).toISOString();
+            }
             const usageLimitRetry = jsonParse<{ firesAt?: unknown; resetsAt?: unknown }>(row.usage_limit_retry_json ?? null);
             if (usageLimitRetry && typeof usageLimitRetry.firesAt === 'string') {
                 entry.usageLimitRetry = { firesAt: usageLimitRetry.firesAt, ...(typeof usageLimitRetry.resetsAt === 'string' ? { resetsAt: usageLimitRetry.resetsAt } : {}) };
@@ -1892,6 +1896,10 @@ export class SqliteProcessStore implements ProcessStore {
 
     emitProcessEvent(id: string, event: ProcessOutputEvent): void {
         this.bus.emitProcessEvent(id, event);
+    }
+
+    getLastOutputAt(id: string): number | undefined {
+        return this.bus.getLastOutputAt(id);
     }
 
     // ========================================================================

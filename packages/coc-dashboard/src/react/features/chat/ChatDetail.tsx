@@ -47,6 +47,7 @@ import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { getDraft, setDraft, pruneExpired } from './hooks/useDraftStore';
 import { takePendingAttachments, type ComposerAttachments } from './hooks/pendingSendStore';
+import { useStreamStall } from './streamStall';
 import { composerTextAfterStop, stopChatAndCollectRestored, stopRestoreNotice } from './stopRestore';
 import { observeChatRequest } from './observeChatRequest';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
@@ -2603,6 +2604,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     });
     // The list offers Archive and Delete only for finished chats, and the
     // server refuses to delete a running or queued one.
+    const streamStallMinutes = useStreamStall(turns, effectiveStatus === 'running');
     const cleanupBlocked = isActiveGeneration || effectiveStatus === 'queued';
     const [deleteDialog, setDeleteDialog] = useState<{ pending: boolean; error: string | null } | null>(null);
     const confirmDeleteConversation = useCallback(async () => {
@@ -3060,6 +3062,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         pendingQueue={pendingQueue}
                         backgroundTasks={backgroundTasks}
                         onStopBackgroundTasks={handleStop}
+                        streamStallMinutes={streamStallMinutes}
                         pendingAskUserBatch={pendingAskUserBatch}
                         onAskUserAnswered={() => {
                             // Clear the snapshot too (mirrors the server's clear); otherwise any

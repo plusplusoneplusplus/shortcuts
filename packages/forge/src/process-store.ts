@@ -364,6 +364,8 @@ export interface ProcessIndexEntry {
     lastReplyPreview?: string;
     /** What a running chat is doing now: its intent or current todo step (`metadata.liveStatus`). */
     liveStatus?: string;
+    /** Running chats only: ISO time of the last stream output (now while a tool call is open). */
+    lastOutputAt?: string;
     /** Chat mode used by list visibility filters. */
     mode?: string;
     /** Work-item owner used to keep work-item chats out of the Chats tab. */
@@ -553,6 +555,12 @@ export interface ProcessStore {
 
     /** Emit an arbitrary process output event (tool events, etc.). */
     emitProcessEvent(id: string, event: ProcessOutputEvent): void;
+
+    /**
+     * Epoch ms of the last output event of a running process, or now while one of
+     * its tool calls is still open. Undefined when none was seen since this server started.
+     */
+    getLastOutputAt?(id: string): number | undefined;
 
     /**
      * Request that any buffered output for the given process be flushed to disk.

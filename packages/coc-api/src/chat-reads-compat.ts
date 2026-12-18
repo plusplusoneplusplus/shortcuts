@@ -55,7 +55,7 @@ const TYPED_PROCESS_KEYS = new Set([
     'lastMessagePreview', 'conversationTurns', 'tokenLimit', 'currentTokens', 'systemTokens', 'toolDefinitionsTokens',
     'conversationTokens', 'cumulativeTokenUsage', 'lastEventAt', 'pinnedAt', 'archived', 'botControl', 'jobPreview',
     'workspaceId', 'duration', 'activityAt', 'resolution', 'lastReplyPreview', 'liveStatus', 'mode', 'workItemId',
-    'sessionCategory', 'folderId', 'pendingAskUserCount', 'compaction', 'openDecisionCount', 'decisions', 'usageLimitRetry',
+    'sessionCategory', 'folderId', 'pendingAskUserCount', 'compaction', 'openDecisionCount', 'decisions', 'usageLimitRetry', 'lastOutputAt',
 ]);
 
 export interface ChatDetailOptions {
@@ -108,6 +108,7 @@ export function chatDetailToProto(record: Rec, options: ChatDetailOptions = {}):
         activityAt: ts(record.activityAt),
         lastReplyPreview: str(record.lastReplyPreview),
         liveStatus: str(record.liveStatus) || str(meta.liveStatus),
+        lastOutputAt: ts(record.lastOutputAt),
         compaction: chatCompactionToProto(compaction),
         resolution: resolution ? { resolved: resolution.resolved === true, at: ts(resolution.at) } : undefined,
         pendingQuestionCount: pendingAsk ?? 0,
@@ -249,6 +250,7 @@ export function summaryFromChat(chat: Chat): Rec {
         resolution: d?.resolution ? { resolved: d.resolution.resolved, at: iso(d.resolution.at) ?? '' } : undefined,
         lastReplyPreview: d?.lastReplyPreview,
         liveStatus: d?.liveStatus,
+        lastOutputAt: iso(d?.lastOutputAt),
         mode: d?.mode,
         workItemId: d?.workItemId,
         sessionCategory: d?.sessionCategory,
