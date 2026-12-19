@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { createProjectThreadsTool, formatProjectThreadsDigest, isResolvedThread, listProjectThreads } from '../../../src/server/llm-tools/project-threads-tool';
+import {
+    createProjectThreadsTool, formatProjectThreadsDigest, formatProjectThreadsDigestDelta, isResolvedThread, listProjectThreads, projectThreadsDigestEntries,
+} from '../../../src/server/llm-tools/project-threads-tool';
 
 const ADOPTED = '2026-12-12T00:00:00.000Z';
 const BEFORE = '2026-12-11T00:00:00.000Z';
@@ -211,5 +213,37 @@ describe('formatProjectThreadsDigest', () => {
     it('caps the list', () => {
         const rows = Array.from({ length: 30 }, (_, i) => row(`t${i}`, i, false, 'running'));
         expect(formatProjectThreadsDigest(rows, now).split('\n')).toHaveLength(16);
+    });
+
+    it('sends only the threads that changed since the last list', () => {
+        const before = [row('a', 90, false, 'running'), row('b', 5, false, 'running'), row('c', 30, true)];
+        const previous = projectThreadsDigestEntries(before, now);
+        expect(previous).toEqual([
+            { id: 'p-b', title: 'b', state: 'running' },
+            { id: 'p-a', title: 'a', state: 'running' },
+            { id: 'p-c', title: 'c', state: 'resolved' },
+        ]);
+        // Only activity times moved: nothing to send.
+        expect(formatProjectThreadsDigestDelta([row('a', 1, false, 'running'), row('b', 2, false, 'running'), row('c', 3, true)], previous, now)).toBe('');
+        // b finished, d is new, c fell out of the 48-hour window.
+        const lines = formatProjectThreadsDigestDelta([
+            row('a', 90, false, 'running'), row('b', 1, false, 'waiting for the user'), row('c', 3 * 24 * 60, true), row('d', 0, false, 'running'),
+        ], previous, now).split('\n');
+        expect(lines[0]).toContain('changed since the last list');
+        expect(lines.slice(1)).toEqual([
+            '- "d" (thread: p-d; running, active 0m ago)',
+            '- "b" (thread: p-b; waiting for the user, active 1m ago)',
+            '- "c" (thread: p-c; no longer in the recent list)',
+        ]);
+    });
+
+    it('keeps a delta of one changed thread far smaller than the full list', () => {
+        const rows = Array.from({ length: 20 }, (_, i) => row(`Rust port layer 1: piece ${i} of the migration`, i * 10, false, 'running'));
+        const previous = projectThreadsDigestEntries(rows, now);
+        const next = rows.map((r, i) => i === 3 ? { ...r, status: 'idle' } : r);
+        const full = formatProjectThreadsDigest(next, now);
+        const delta = formatProjectThreadsDigestDelta(next, previous, now);
+        expect(delta.split('\n')).toHaveLength(2);
+        expect(delta.length).toBeLessThan(full.length / 5);
     });
 });

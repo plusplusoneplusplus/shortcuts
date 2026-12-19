@@ -97,7 +97,8 @@ describe('ORCHESTRATOR_GUIDANCE: thread reuse', () => {
     });
 
     it('checks the per-turn thread list before every new thread', () => {
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Each turn starts with a list of the project\'s threads');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Turns start with the project\'s threads');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('otherwise only the threads that changed since');
         expect(ORCHESTRATOR_GUIDANCE).toContain('before every new thread');
     });
 

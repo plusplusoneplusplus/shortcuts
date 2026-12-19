@@ -13,7 +13,7 @@ import { parseThreadResultPayload, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PRE
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import {
-    buildThreadResult, createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, threadBatchReceipt, threadParentKey, threadRunReceipt, threadRunSummary,
+    buildThreadResult, createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, MAX_THREAD_RESULT_SUMMARY, THREAD_RESULT_SUMMARY_CUT, threadResultContent, threadBatchReceipt, threadParentKey, threadRunReceipt, threadRunSummary,
     type ThreadResultBatching,
 } from '../../../src/server/sandboxes/thread-run-reports';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
@@ -117,6 +117,19 @@ describe('thread run reports', () => {
         expect(result.summary).toContain(qualified);
         expect(result.links).toContain(artifact);
         expect(result.links.some(link => link.includes(PROJECT) && link.startsWith('artifact://'))).toBe(false);
+    });
+
+    it('caps a long report and says the rest is in the thread, keeping its links and pull requests', () => {
+        const long = `${'Changed the parser. '.repeat(600)}END`;
+        const result = buildThreadResult(run({ summary: long }));
+        expect(result.summary.length).toBeLessThanOrEqual(MAX_THREAD_RESULT_SUMMARY + THREAD_RESULT_SUMMARY_CUT.length);
+        expect(result.summary.endsWith(THREAD_RESULT_SUMMARY_CUT)).toBe(true);
+        expect(result.summary).not.toContain('END');
+        expect(result.links.length).toBeGreaterThan(0);
+        // The whole parent turn stays small: instructions plus a bounded JSON result.
+        expect(threadResultContent(result).length).toBeLessThan(MAX_THREAD_RESULT_SUMMARY + 3_000);
+        const short = buildThreadResult(run({ summary: 'Done: fixed the parser.' }));
+        expect(short.summary).toBe('Done: fixed the parser.');
     });
 
     it('does not invent an owner when the source identity is unknown', () => {

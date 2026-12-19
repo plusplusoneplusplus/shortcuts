@@ -12,7 +12,11 @@
  */
 
 import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRATOR_EXCLUDED_LLM_TOOLS, ORCHESTRATOR_GUIDANCE } from './orchestrator-profile';
-import { createProjectThreadsTool, formatProjectThreadsDigest, listProjectThreads } from '../llm-tools/project-threads-tool';
+import {
+    createProjectThreadsTool, formatProjectThreadsDigest, formatProjectThreadsDigestDelta, listProjectThreads,
+    projectThreadsDigestEntries, type ProjectThreadRow, type ProjectThreadsDigestEntry,
+} from '../llm-tools/project-threads-tool';
+import { hasCompactionSince } from './conversation-context-invalidation';
 import { createResolveProjectThreadTool, createSetThreadReminderTool } from '../llm-tools/thread-reminder-tool';
 import { createSetThreadResolvedTool, SET_THREAD_RESOLVED_TOOL_NAME, THREAD_RESOLVE_GUIDANCE } from '../processes/thread-auto-resolve';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
@@ -94,6 +98,13 @@ export interface ChatTurnContextInput {
     browserSignal?: AbortSignal;
     browserActivation?: boolean;
     browserOnly?: boolean;
+    /**
+     * True when this turn resumes a live provider session that still holds the
+     * earlier turns (a native resume). An orchestrator then gets only the
+     * threads that changed since the list it already has; otherwise (a first
+     * turn, a history rebuild) it gets the full list.
+     */
+    sessionCarriesHistory?: boolean;
     /**
      * `create_pull_request` wiring. Autopilot-only: pass it for write-capable
      * turns and omit it in ask mode so read-only chats never see the tool.
@@ -211,6 +222,62 @@ function projectThreadOf(input: Pick<ChatTurnContextInput, 'workspaceId' | 'stor
     };
 }
 
+/**
+ * What an orchestrator's thread list looked like when it was last sent
+ * (`metadata.projectThreadsDigest`): the listed threads, and where the last
+ * full list sits in the transcript.
+ */
+interface ProjectThreadsDigestState {
+    entries: ProjectThreadsDigestEntry[];
+    /** When the last full list was sent. */
+    fullAt: string;
+    /** How many turns the transcript had when the last full list was sent. */
+    fullTurnCount: number;
+}
+
+function readDigestState(value: unknown): ProjectThreadsDigestState | undefined {
+    const state = value as Partial<ProjectThreadsDigestState> | undefined;
+    return state && Array.isArray(state.entries) && typeof state.fullAt === 'string' && typeof state.fullTurnCount === 'number'
+        ? state as ProjectThreadsDigestState : undefined;
+}
+
+/**
+ * The thread list for the start of an orchestrator turn. Every turn stays in
+ * the provider session, so the whole list goes out only when the session may
+ * not have it: no list sent yet, a session that does not carry history, or a
+ * compaction since the last full list. Otherwise only the changed threads go
+ * out, and nothing when none changed. The state is saved before the turn is
+ * sent; saving is best-effort (a failure only means the next turn diffs
+ * against an older list).
+ */
+export async function projectThreadsTurnDigest(
+    store: ProcessStore, processId: string, rows: readonly ProjectThreadRow[], sessionCarriesHistory: boolean, now: number = Date.now(),
+): Promise<string> {
+    const entries = projectThreadsDigestEntries(rows, now);
+    try {
+        return await processOperationAdmission.runExclusive(processId, async () => {
+            const process = await store.getProcess(processId);
+            const turns = process?.conversationTurns ?? [];
+            const previous = readDigestState(process?.metadata?.projectThreadsDigest);
+            const full = !sessionCarriesHistory || !previous || turns.length < previous.fullTurnCount
+                || hasCompactionSince(turns, previous.fullTurnCount - 1, previous.fullAt, process?.metadata?.compaction);
+            const text = full ? formatProjectThreadsDigest(rows, now) : formatProjectThreadsDigestDelta(rows, previous.entries, now);
+            if (process && (full || text)) {
+                const next: ProjectThreadsDigestState = full
+                    ? { entries, fullAt: new Date(now).toISOString(), fullTurnCount: turns.length }
+                    : { ...previous!, entries };
+                await store.updateProcess(processId, {
+                    metadata: { type: process.metadata?.type ?? 'chat', ...process.metadata, projectThreadsDigest: next },
+                });
+            }
+            return text;
+        });
+    } catch (error) {
+        getLogger().warn(LogCategory.AI, `Could not use the saved thread list for ${processId}; sending the full list: ${error instanceof Error ? error.message : error}`);
+        return formatProjectThreadsDigest(rows, now);
+    }
+}
+
 export async function buildChatTurnContext(input: ChatTurnContextInput): Promise<ChatTurnContext> {
     // Scripts reach the same MCP servers the turn resolves for its workspace;
     // nothing is started until a script uses one.
@@ -290,7 +357,8 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         };
         if (!input.browserOnly) {
             try {
-                projectThreadsDigest = formatProjectThreadsDigest(await listProjectThreads(threadsDeps));
+                projectThreadsDigest = await projectThreadsTurnDigest(
+                    input.store, input.processId, await listProjectThreads(threadsDeps), input.sessionCarriesHistory === true);
             } catch (error) {
                 getLogger().warn(LogCategory.AI, `Project threads digest unavailable for this turn: ${error instanceof Error ? error.message : error}`);
             }
