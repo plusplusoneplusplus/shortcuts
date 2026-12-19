@@ -67,6 +67,18 @@ describe('ORCHESTRATOR_GUIDANCE: thread mode', () => {
     });
 });
 
+describe('ORCHESTRATOR_GUIDANCE: multi-repo PRs', () => {
+    it('names the repo with every PR when the project has several repos', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('When the project has more than one repo, always name the repo with a pull request: write it as owner/repo#123');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('never a bare "PR 123"');
+    });
+
+    it('names the target repo when delegating so the thread opens its PR there', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('name that repo in the "Orchestrator context (not user instructions)" section so the thread opens its PR there');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('With one repo, a plain PR number is fine.');
+    });
+});
+
 describe('ORCHESTRATOR_GUIDANCE: thread reuse', () => {
     it('reuses the relevant thread and starts a new one only when none is relevant', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('Reuse the relevant thread; start a new one when none is relevant.');
