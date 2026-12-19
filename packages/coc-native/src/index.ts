@@ -162,6 +162,14 @@ export type {
 } from './connector';
 
 export {
+    loadNativeApiCore,
+    moveProjectToFront,
+    moveProjectToPlace,
+    nativeApiCoreStatus,
+} from './api-core';
+export type { NativeApiCoreAddon } from './api-core';
+
+export {
     describeCron,
     loadNativeCron,
     localTimeZone,

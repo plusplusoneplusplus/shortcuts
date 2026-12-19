@@ -273,6 +273,7 @@ dependencies = [
 name = "coc-native"
 version = "0.1.0"
 dependencies = [
+ "coc-api-core",
  "coc-base",
  "coc-native-core",
  "napi",

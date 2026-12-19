@@ -11,5 +11,7 @@
 //! A plain `cargo build` erases the specs and proofs.
 
 #![allow(unused_imports)]
+// Proved functions take `&Vec` because Verus specs read `Vec` views directly.
+#![allow(clippy::ptr_arg)]
 
 pub mod project_order;
