@@ -10,7 +10,7 @@
  * "Answered" once nothing is open.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { chatReads } from '../../../api/chatReads';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { AskUserInline } from '../AskUserInline';
@@ -28,13 +28,18 @@ export function ThreadQuestionCard({ thread, batchId }: { thread: RelayThreadRef
     return source ? <ThreadQuestions source={source} batchId={batchId} /> : null;
 }
 
-type CardState = { kind: 'loading' } | { kind: 'open'; batch: AskUserBatch } | { kind: 'answered' } | { kind: 'unreadable' };
+type CardState = { kind: 'loading' } | { kind: 'open'; batch: AskUserBatch } | { kind: 'answered'; dismissed?: boolean } | { kind: 'unreadable' };
 
 function ThreadQuestions({ source, batchId }: { source: RelayThreadQuestions; batchId?: string }) {
     const client = useCocClient(source.route);
     const [state, setState] = useState<CardState>({ kind: 'loading' });
     const [reads, setReads] = useState(0);
-    const reread = useCallback(() => setReads(n => n + 1), []);
+    // Set with each re-read this card asks for: whether it followed a Dismiss here.
+    const dismissed = useRef(false);
+    const reread = useCallback((wasDismissed?: boolean) => {
+        dismissed.current = wasDismissed === true;
+        setReads(n => n + 1);
+    }, []);
     const { chatId, workspaceId, open } = source;
 
     useEffect(() => {
@@ -46,7 +51,7 @@ function ThreadQuestions({ source, batchId }: { source: RelayThreadQuestions; ba
                 const batch = hydrateAskUserBatch(batchId ? pending.filter(q => q.batchId === batchId) : pending, null);
                 setState(prev => batch
                     ? { kind: 'open', batch: prev.kind === 'open' && prev.batch.batchId === batch.batchId ? prev.batch : batch }
-                    : { kind: 'answered' });
+                    : { kind: 'answered', dismissed: dismissed.current });
             })
             .catch(() => { if (!cancelled) setState(prev => prev.kind === 'loading' ? { kind: 'unreadable' } : prev); });
         return () => { cancelled = true; };
@@ -60,7 +65,7 @@ function ThreadQuestions({ source, batchId }: { source: RelayThreadQuestions; ba
         );
     }
     if (state.kind === 'answered') {
-        return <div className="mt-0.5 text-[12.5px] text-[#8a8a8a] dark:text-[#7d7d7d]" data-testid="thread-question-answered">Answered</div>;
+        return <div className="mt-0.5 text-[12.5px] text-[#8a8a8a] dark:text-[#7d7d7d]" data-testid="thread-question-answered">{state.dismissed ? 'Dismissed' : 'Answered'}</div>;
     }
     return null;
 }

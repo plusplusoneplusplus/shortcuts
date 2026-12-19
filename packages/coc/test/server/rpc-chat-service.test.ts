@@ -1143,6 +1143,21 @@ describe('Connect RPC: ChatService', () => {
             expect(turnCalls[0]).toEqual(['answer', 't1', 'b1', [{ questionId: 'q1', answer: 'a' }, { questionId: 'q2', answer: ['x', 'y'] }]]);
         });
 
+        it('dismisses a whole question set when every given answer is skipped', async () => {
+            processes.get('t1')!.pendingAskUser = [
+                { batchId: 'b1', questionId: 'q1', question: 'Which?', type: 'select', options: [{ value: 'a', label: 'Option A' }], turnIndex: 1, detached: true },
+                { batchId: 'b1', questionId: 'q2', question: 'Why?', type: 'text', turnIndex: 1, detached: true },
+                { batchId: 'b2', questionId: 'q3', question: 'Later?', type: 'text', turnIndex: 2, detached: true },
+            ] as AIProcess['pendingAskUser'];
+            await chats().answerQuestion({ chatId: 't1', answers: [{ questionId: 'q1', skipped: true }] });
+            expect(turnCalls).toEqual([['answer', 't1', 'b1', [{ questionId: 'q1', skipped: true }, { questionId: 'q2', skipped: true }]]]);
+            await expect(chats().answerQuestion({ chatId: 't1', answers: [{ questionId: 'q1', skipped: true }, { questionId: 'q3', skipped: true }] }))
+                .rejects.toMatchObject({ code: Code.InvalidArgument });
+            await expect(chats().answerQuestion({ chatId: 't1', answers: [{ questionId: 'gone', skipped: true }] }))
+                .rejects.toMatchObject({ code: Code.FailedPrecondition });
+            expect(turnCalls).toHaveLength(1);
+        });
+
         it('lists built-in commands then enabled skills of the chat\'s repo', async () => {
             addProcess({ id: 'r1', workspaceId: 'repo-x' });
             const skill = (name: string, enabled = true) => create(ExtensionSchema, { id: `skill:${name}`, kind: ExtensionKind.SKILL, name, enabled });

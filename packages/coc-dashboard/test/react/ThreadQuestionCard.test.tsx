@@ -16,6 +16,7 @@ vi.mock('../../src/react/features/chat/AskUserInline', () => ({
         <div data-testid="ask-card" data-batch={batch.batchId} data-chat={processId} data-route={workspaceId}>
             {batch.questions.map((q: any) => q.question).join(', ')}
             <button type="button" onClick={onAnswered}>Submit</button>
+            <button type="button" onClick={() => onAnswered(true)}>Dismiss</button>
         </div>
     ),
 }));
@@ -74,6 +75,15 @@ describe('ThreadQuestionCard', () => {
         get.mockResolvedValue({ process: { pendingAskUser: [] } });
         rerender(<RelayThreadProvider value={host({ open: 0 })}><RelayRow items={[waitingItem()]} /></RelayThreadProvider>);
         await screen.findByTestId('thread-question-answered');
+    });
+
+    it('says Dismissed once the set is dismissed here', async () => {
+        get.mockResolvedValueOnce({ process: { pendingAskUser: [question('b1', 'q1', 'Which?')] } });
+        render(<RelayThreadProvider value={host()}><RelayRow items={[waitingItem()]} /></RelayThreadProvider>);
+        await screen.findByTestId('ask-card');
+        get.mockResolvedValue({ process: { pendingAskUser: [] } });
+        await act(async () => { fireEvent.click(screen.getByText('Dismiss')); });
+        expect(await screen.findByTestId('thread-question-answered')).toHaveTextContent('Dismissed');
     });
 
     it('leaves a later question set to the result that reported it', async () => {
