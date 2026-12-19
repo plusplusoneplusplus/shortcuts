@@ -731,6 +731,19 @@ describe('RemoteChatPane in the thread panel header', () => {
         slot.parentElement?.remove();
     });
 
+    it('offers no Start again for a lost chat without a saved brief, and lets the user copy its title', async () => {
+        const error = "Its chat queue_1 is not on box any more (lost, for example in a server restart). Its brief was not saved, so it can't be started again from here. Use Remove from project.";
+        listed(chat({ chatLost: true, chatStatus: 'failed', error, title: 'Replace the adapters' }));
+        const writeText = vi.fn();
+        Object.assign(navigator, { clipboard: { writeText } });
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        expect(await screen.findByTestId('projects-remote-note')).toHaveTextContent("can't be started again from here");
+        expect(screen.getByTestId('projects-remote-forget')).toBeTruthy();
+        expect(screen.queryByTestId('projects-remote-start-again')).toBeNull();
+        fireEvent.click(screen.getByTestId('projects-remote-lost-brief-copy'));
+        expect(writeText).toHaveBeenCalledWith('Replace the adapters');
+    });
+
     it('puts Remove from project into the header row for a failed chat', async () => {
         listed(chat({ state: SandboxThreadState.FAILED, error: 'no access' }));
         const slot = headerSlot(800);

@@ -1247,7 +1247,7 @@ function withoutKnownChat(link: StoredLink): StoredLink {
 const CHAT_LOST_GRACE_MS = 60_000;
 
 function chatLostReason(link: StoredLink, serverLabel?: string): string {
-    return `Its chat ${link.processId ?? ''} is not on ${serverLabel ?? 'its server'} any more (lost, for example in a server restart). Start it again to re-send the brief.`;
+    return `Its chat ${link.processId ?? ''} is not on ${serverLabel ?? 'its server'} any more (lost, for example in a server restart). ${link.startRequest ? 'Start it again to re-send the brief.' : "Its brief was not saved, so it can't be started again from here. Use Remove from project."}`;
 }
 
 function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
