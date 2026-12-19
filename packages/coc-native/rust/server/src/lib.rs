@@ -1,0 +1,152 @@
+//! `coc-server`: the Rust front of the CoC server (strangler step 1).
+//!
+//! It owns the public HTTP port, starts the Node server (`coc serve`) on a
+//! free loopback port and reverse-proxies every request and WebSocket upgrade
+//! to it. It answers nothing itself yet; routes move here one by one later.
+
+pub mod child;
+pub mod cli;
+pub mod proxy;
+
+use std::net::SocketAddr;
+
+use tokio::net::TcpListener;
+use tokio::sync::watch;
+
+use crate::child::NodeCommand;
+use crate::proxy::Readiness;
+
+/// Run the front until the Node child exits; answers this process's exit code.
+pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
+    let listener = match TcpListener::bind((options.host.as_str(), options.port)).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            eprintln!("[coc-server] cannot listen on {}:{}: {error}", options.host, options.port);
+            return 1;
+        }
+    };
+    let public = listener.local_addr().ok();
+    if let Some(public) = public {
+        // Tests and wrappers read this line to learn a `--port 0` address.
+        eprintln!("[coc-server] listening on http://{public}");
+    }
+    let child_port = match child::free_loopback_port() {
+        Ok(port) => port,
+        Err(error) => {
+            eprintln!("[coc-server] no free loopback port for the Node server: {error}");
+            return 1;
+        }
+    };
+    let upstream = SocketAddr::from(([127, 0, 0, 1], child_port));
+    let command = NodeCommand { node: options.node, entry, extra: options.extra };
+    let mut node = match child::spawn(&command, child_port) {
+        Ok(node) => node,
+        Err(error) => {
+            eprintln!(
+                "[coc-server] cannot start {} {}: {error}",
+                command.node.to_string_lossy(),
+                command.entry.display()
+            );
+            return 1;
+        }
+    };
+
+    let (ready_tx, ready_rx) = watch::channel(Readiness::Starting);
+    let proxy = tokio::spawn(proxy::serve(listener, upstream, ready_rx));
+    let health = tokio::spawn(child::wait_healthy(upstream, options.ready_timeout));
+    tokio::pin!(health);
+    let mut health_done = false;
+    let mut signals = Signals::new();
+
+    let code = loop {
+        tokio::select! {
+            status = node.wait() => {
+                break match status {
+                    Ok(status) => child::exit_code(status),
+                    Err(error) => {
+                        eprintln!("[coc-server] lost the Node server: {error}");
+                        1
+                    }
+                };
+            }
+            healthy = &mut health, if !health_done => {
+                health_done = true;
+                if matches!(healthy, Ok(true)) {
+                    let _ = ready_tx.send(Readiness::Ready);
+                    eprintln!("[coc-server] ready: proxying to the Node server on {upstream}");
+                } else {
+                    let _ = ready_tx.send(Readiness::Failed);
+                    eprintln!(
+                        "[coc-server] the Node server did not answer /api/health within {}s; stopping it",
+                        options.ready_timeout.as_secs()
+                    );
+                    child::forward_signal(&mut node, child::SIGTERM);
+                }
+            }
+            signal = signals.recv() => {
+                child::forward_signal(&mut node, signal);
+            }
+        }
+    };
+    proxy.abort();
+    code
+}
+
+/// Termination requests to forward to the child: SIGINT, SIGTERM and SIGHUP
+/// on Unix, Ctrl+C on Windows.
+struct Signals {
+    #[cfg(unix)]
+    streams: Vec<(i32, tokio::signal::unix::Signal)>,
+}
+
+impl Signals {
+    fn new() -> Self {
+        #[cfg(unix)]
+        {
+            use tokio::signal::unix::{signal, SignalKind};
+            let streams = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP]
+                .into_iter()
+                .filter_map(|n| signal(SignalKind::from_raw(n)).ok().map(|s| (n, s)))
+                .collect();
+            Self { streams }
+        }
+        #[cfg(not(unix))]
+        Self {}
+    }
+
+    async fn recv(&mut self) -> i32 {
+        #[cfg(unix)]
+        {
+            let futures = self.streams.iter_mut().map(|(n, s)| {
+                let n = *n;
+                Box::pin(async move {
+                    s.recv().await;
+                    n
+                })
+            });
+            futures_select_all(futures).await
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = tokio::signal::ctrl_c().await;
+            child::SIGTERM
+        }
+    }
+}
+
+/// First of several futures to finish (pending forever when there are none).
+#[cfg(unix)]
+async fn futures_select_all<F: std::future::Future<Output = i32> + Unpin>(
+    futures: impl Iterator<Item = F>,
+) -> i32 {
+    let mut futures: Vec<F> = futures.collect();
+    std::future::poll_fn(move |cx| {
+        for future in futures.iter_mut() {
+            if let std::task::Poll::Ready(n) = std::pin::Pin::new(future).poll(cx) {
+                return std::task::Poll::Ready(n);
+            }
+        }
+        std::task::Poll::Pending
+    })
+    .await
+}

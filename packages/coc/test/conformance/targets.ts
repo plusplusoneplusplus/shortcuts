@@ -8,14 +8,18 @@
  * instead (for example the Rust server while it is being built); the tests
  * then only create state they clean up themselves.
  *
- * COC_CONFORMANCE_TARGET picks the in-process servers to check, as a comma
- * list: `node` (the default) and `mock`, the coc-api mock server that serves
- * every service from in-memory fixtures. Checks a target can't meet carry a
- * per-target skip with its reason (see {@link TargetGaps}).
+ * COC_CONFORMANCE_TARGET picks the servers the suite starts, as a comma
+ * list: `node` (the default), `mock`, the coc-api mock server that serves
+ * every service from in-memory fixtures, and `rust-front`, the Rust
+ * `coc-server` binary proxying to a `coc serve` child it spawns from
+ * packages/coc/dist (see packages/coc-native/rust/server). Checks a target
+ * can't meet carry a per-target skip with its reason (see {@link TargetGaps}).
  */
+import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { it } from 'vitest';
 import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ProjectService, startMockCocServer } from '@plusplusoneplusplus/coc-api';
@@ -117,6 +121,86 @@ const mockServer: TargetFactory = {
     },
 };
 
+const REPO_ROOT = path.resolve(__dirname, '../../../..');
+const EXE = process.platform === 'win32' ? '.exe' : '';
+
+/** `COC_SERVER_BIN`, else a debug or release build in the coc-native workspace. */
+function findCocServerBinary(): string | undefined {
+    const fromEnv = process.env.COC_SERVER_BIN?.trim();
+    if (fromEnv) {return fs.existsSync(fromEnv) ? fromEnv : undefined;}
+    return ['debug', 'release']
+        .map(profile => path.join(REPO_ROOT, 'packages', 'coc-native', 'rust', 'target', profile, `coc-server${EXE}`))
+        .find(candidate => fs.existsSync(candidate));
+}
+
+const COC_ENTRY = path.join(REPO_ROOT, 'packages', 'coc', 'dist', 'index.js');
+
+/** Why the rust-front target can't run here, or undefined when it can. */
+function rustFrontUnavailable(): string | undefined {
+    if (!findCocServerBinary()) {
+        return 'the coc-server binary is not built (cargo build --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server, or set COC_SERVER_BIN)';
+    }
+    if (!fs.existsSync(COC_ENTRY)) {return 'packages/coc/dist/index.js is not built (npm run build -w packages/coc)';}
+    return undefined;
+}
+
+/**
+ * The Rust front: `coc-server` on a free port, spawning `coc serve` from
+ * packages/coc/dist on a temporary data directory and proxying every call to
+ * it. The data directory's config.yaml turns off what the in-process Node
+ * target turns off through `fileConfig`.
+ */
+const rustFront: TargetFactory = {
+    name: 'rust front',
+    async start() {
+        const binary = findCocServerBinary();
+        if (!binary) {throw new Error(`rust-front: ${rustFrontUnavailable()}`);}
+        const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
+        fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
+            'terminal:',
+            '  enabled: false',
+            'skills:',
+            '  autoUpdate: false',
+            '  defaultSkills: []',
+            '',
+        ].join('\n'));
+        const child = spawn(binary, [
+            '--port', '0', '--host', '127.0.0.1', '--node', process.execPath, '--entry', COC_ENTRY,
+            '--', '-d', dataDir, '--no-drain', '--no-color',
+        ], { stdio: ['ignore', 'pipe', 'pipe'] });
+        let output = '';
+        let stderr = '';
+        const exited = new Promise<number | null>(resolve => child.once('exit', code => resolve(code)));
+        const baseUrl = await new Promise<string>((resolve, reject) => {
+            let url: string | undefined;
+            const timer = setTimeout(() => reject(new Error(`rust-front did not get ready in 60s:\n${output}`)), 60_000);
+            // coc-server's own lines are on stderr; match whole lines, since a
+            // chunk can end inside the port number.
+            child.stderr!.on('data', (chunk: Buffer) => {
+                output += chunk.toString();
+                stderr += chunk.toString();
+                url ??= /\[coc-server\] listening on (http:\/\/\S+)\r?\n/.exec(stderr)?.[1];
+                if (url && /\[coc-server\] ready\b/.test(stderr)) {
+                    clearTimeout(timer);
+                    resolve(url);
+                }
+            });
+            child.stdout!.on('data', (chunk: Buffer) => { output += chunk.toString(); });
+            void exited.then(code => {
+                clearTimeout(timer);
+                reject(new Error(`rust-front exited with ${code} before it was ready:\n${output}`));
+            });
+        });
+        return target('rust front', baseUrl, true, async () => {
+            // coc-server forwards SIGTERM to the Node child and exits with it.
+            child.kill('SIGTERM');
+            const timeout = new Promise<'timeout'>(resolve => setTimeout(() => resolve('timeout'), 15_000));
+            if (await Promise.race([exited, timeout]) === 'timeout') {child.kill('SIGKILL');}
+            fs.rmSync(dataDir, { recursive: true, force: true });
+        }, { addRepo: rpcAddRepo(baseUrl) });
+    },
+};
+
 function externalServer(url: string): TargetFactory {
     const baseUrl = url.replace(/\/+$/, '');
     return {
@@ -125,21 +209,27 @@ function externalServer(url: string): TargetFactory {
     };
 }
 
-const IN_PROCESS: Record<string, TargetFactory> = { node: nodeServer, mock: mockServer };
+const IN_PROCESS = new Map<string, TargetFactory>([['node', nodeServer], ['mock', mockServer], ['rust-front', rustFront]]);
 
 /**
  * The servers to check: COC_CONFORMANCE_URL if set; else the in-process
- * servers COC_CONFORMANCE_TARGET names (`node`, `mock`, or `node,mock`);
- * else a fresh Node server.
+ * servers COC_CONFORMANCE_TARGET names (`node`, `mock`, `rust-front`, or a
+ * comma list); else a fresh Node server. A `rust-front` that is not built is
+ * left out, with one skipped test per suite saying why.
  */
 export function conformanceTargets(): TargetFactory[] {
     const url = process.env.COC_CONFORMANCE_URL?.trim();
     if (url) {return [externalServer(url)];}
     const names = (process.env.COC_CONFORMANCE_TARGET ?? 'node').split(',').map(n => n.trim().toLowerCase()).filter(Boolean);
-    return names.map(name => {
-        const factory = IN_PROCESS[name];
-        if (!factory) {throw new Error(`COC_CONFORMANCE_TARGET: unknown target "${name}" (known: ${Object.keys(IN_PROCESS).join(', ')})`);}
-        return factory;
+    return names.flatMap(name => {
+        const factory = IN_PROCESS.get(name);
+        if (!factory) {throw new Error(`COC_CONFORMANCE_TARGET: unknown target "${name}" (known: ${[...IN_PROCESS.keys()].join(', ')})`);}
+        const unavailable = factory === rustFront ? rustFrontUnavailable() : undefined;
+        if (unavailable) {
+            it.skip(`rust front [skipped: ${unavailable}]`, () => {});
+            return [];
+        }
+        return [factory];
     });
 }
 

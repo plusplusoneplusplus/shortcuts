@@ -1,0 +1,29 @@
+[package]
+name = "coc-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Rust front for the CoC server: owns the HTTP port and reverse-proxies to the Node server it spawns"
+
+[[bin]]
+name = "coc-server"
+path = "src/main.rs"
+
+# hyper, hyper-util and tokio are already in the workspace lockfile (napi's
+# `tokio_rt`, and reqwest's hyper stack in core); the server and signal
+# features add only `httpdate` and `signal-hook-registry`.
+# It does not depend on coc-native-core: its child-process helper is sync
+# std::process with a polling thread, and linking gix, tree-sitter and SQLite
+# into a reverse proxy would only slow its build.
+[dependencies]
+bytes = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "server", "http1"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+# `kill(2)` to forward signals to the child's process group, and Linux's
+# `prctl(PR_SET_PDEATHSIG)`.
+libc = "0.2"

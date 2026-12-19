@@ -1,0 +1,191 @@
+//! `coc-server --port <p> --host <h> [--node <path>] [--entry <index.js>]
+//! [--ready-timeout <secs>] -- <extra serve args>`.
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+pub const USAGE: &str = "\
+Usage: coc-server [options] [-- <extra args for `coc serve`>]
+
+Owns the HTTP port and proxies every request to a `coc serve` child on a
+loopback port.
+
+Options:
+  -p, --port <port>          Port to listen on (default 4000; 0 picks one)
+  -H, --host <host>          Address to bind (default 127.0.0.1)
+      --node <path>          Node executable (env COC_SERVER_NODE, default `node`)
+      --entry <path>         CoC CLI entry, packages/coc/dist/index.js
+                             (env COC_SERVER_ENTRY; default: found next to this binary)
+      --ready-timeout <s>    Seconds to wait for the child's /api/health (default 120)
+  -h, --help                 Show this help
+";
+
+#[derive(Debug, PartialEq)]
+pub struct Options {
+    pub port: u16,
+    pub host: String,
+    pub node: OsString,
+    pub entry: Option<PathBuf>,
+    pub ready_timeout: Duration,
+    pub extra: Vec<OsString>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Parsed {
+    Run(Options),
+    Help,
+}
+
+/// Parse `args` (without the program name). `env` reads the fallbacks.
+pub fn parse(
+    args: impl IntoIterator<Item = OsString>,
+    env: impl Fn(&str) -> Option<OsString>,
+) -> Result<Parsed, String> {
+    let mut options = Options {
+        port: 4000,
+        host: "127.0.0.1".into(),
+        node: env("COC_SERVER_NODE").filter(|v| !v.is_empty()).unwrap_or_else(|| "node".into()),
+        entry: env("COC_SERVER_ENTRY").filter(|v| !v.is_empty()).map(PathBuf::from),
+        ready_timeout: Duration::from_secs(120),
+        extra: Vec::new(),
+    };
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        let text = arg.to_string_lossy().into_owned();
+        let (flag, inline) = match text.split_once('=') {
+            Some((flag, value)) if flag.starts_with("--") => {
+                (flag.to_owned(), Some(value.to_owned()))
+            }
+            _ => (text.clone(), None),
+        };
+        let mut value = |name: &str| -> Result<OsString, String> {
+            match inline.clone() {
+                Some(v) => Ok(v.into()),
+                None => args.next().ok_or_else(|| format!("{name} needs a value")),
+            }
+        };
+        match flag.as_str() {
+            "--" => {
+                options.extra.extend(args.by_ref());
+                break;
+            }
+            "-h" | "--help" => return Ok(Parsed::Help),
+            "-p" | "--port" => {
+                let raw = value("--port")?;
+                options.port = raw
+                    .to_str()
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| format!("invalid --port {}", raw.to_string_lossy()))?;
+            }
+            "-H" | "--host" => {
+                options.host = value("--host")?.to_string_lossy().into_owned();
+            }
+            "--node" => options.node = value("--node")?,
+            "--entry" => options.entry = Some(value("--entry")?.into()),
+            "--ready-timeout" => {
+                let raw = value("--ready-timeout")?;
+                let secs: u64 = raw
+                    .to_str()
+                    .and_then(|s| s.parse().ok())
+                    .ok_or_else(|| format!("invalid --ready-timeout {}", raw.to_string_lossy()))?;
+                options.ready_timeout = Duration::from_secs(secs);
+            }
+            _ => return Err(format!("unknown option {text} (pass `coc serve` options after --)")),
+        }
+    }
+    Ok(Parsed::Run(options))
+}
+
+/// The CoC CLI entry: `packages/coc/dist/index.js` under the nearest ancestor
+/// of `exe` (the binary sits in `packages/coc-native/rust/target/<profile>/`),
+/// else of `cwd`.
+pub fn find_entry(exe: Option<&Path>, cwd: Option<&Path>) -> Option<PathBuf> {
+    let relative = Path::new("packages").join("coc").join("dist").join("index.js");
+    [exe, cwd]
+        .into_iter()
+        .flatten()
+        .flat_map(Path::ancestors)
+        .map(|dir| dir.join(&relative))
+        .find(|candidate| candidate.is_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(args: &[&str], env: &[(&str, &str)]) -> Result<Parsed, String> {
+        let env: Vec<(String, OsString)> =
+            env.iter().map(|(k, v)| (k.to_string(), OsString::from(v))).collect();
+        parse(args.iter().map(OsString::from), move |key| {
+            env.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
+        })
+    }
+
+    fn options(args: &[&str], env: &[(&str, &str)]) -> Options {
+        match run(args, env).unwrap() {
+            Parsed::Run(options) => options,
+            Parsed::Help => panic!("help"),
+        }
+    }
+
+    #[test]
+    fn defaults() {
+        let o = options(&[], &[]);
+        assert_eq!(o.port, 4000);
+        assert_eq!(o.host, "127.0.0.1");
+        assert_eq!(o.node, "node");
+        assert_eq!(o.entry, None);
+        assert_eq!(o.ready_timeout, Duration::from_secs(120));
+        assert!(o.extra.is_empty());
+    }
+
+    #[test]
+    fn flags_env_and_passthrough() {
+        let o = options(
+            &[
+                "-p",
+                "0",
+                "--host=::1",
+                "--entry",
+                "e.js",
+                "--ready-timeout",
+                "5",
+                "--",
+                "-d",
+                "x",
+                "--mcp",
+            ],
+            &[("COC_SERVER_NODE", "/opt/node"), ("COC_SERVER_ENTRY", "ignored.js")],
+        );
+        assert_eq!(o.port, 0);
+        assert_eq!(o.host, "::1");
+        assert_eq!(o.node, "/opt/node");
+        assert_eq!(o.entry, Some(PathBuf::from("e.js")));
+        assert_eq!(o.ready_timeout, Duration::from_secs(5));
+        assert_eq!(o.extra, vec![OsString::from("-d"), "x".into(), "--mcp".into()]);
+        assert_eq!(options(&["--node", "n"], &[("COC_SERVER_NODE", "env")]).node, "n");
+        assert_eq!(options(&[], &[("COC_SERVER_ENTRY", "env.js")]).entry, Some("env.js".into()));
+    }
+
+    #[test]
+    fn errors_and_help() {
+        assert_eq!(run(&["--help"], &[]), Ok(Parsed::Help));
+        assert!(run(&["--port"], &[]).unwrap_err().contains("needs a value"));
+        assert!(run(&["--port", "x"], &[]).unwrap_err().contains("invalid --port"));
+        assert!(run(&["-d", "x"], &[]).unwrap_err().contains("after --"));
+    }
+
+    #[test]
+    fn finds_the_entry_above_the_binary() {
+        let root = std::env::temp_dir().join(format!("coc-server-entry-{}", std::process::id()));
+        let dist = root.join("packages/coc/dist");
+        std::fs::create_dir_all(&dist).unwrap();
+        std::fs::write(dist.join("index.js"), "").unwrap();
+        let exe = root.join("packages/coc-native/rust/target/debug/coc-server");
+        assert_eq!(find_entry(Some(&exe), None), Some(dist.join("index.js")));
+        assert_eq!(find_entry(None, Some(&root)), Some(dist.join("index.js")));
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(find_entry(Some(&exe), None), None);
+    }
+}

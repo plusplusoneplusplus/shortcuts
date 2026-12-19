@@ -772,7 +772,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
     needs: [native-ready, changes, build-server]
-    timeout-minutes: 10
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -805,6 +805,22 @@ jobs:
           bash scripts/ci/wait-for-health.sh http://127.0.0.1:4111/api/health 60 native || status=$?
           kill "$server" 2>/dev/null || true
           exit "$status"
+
+      # The Rust front (packages/coc-native/rust/server): coc-server spawns the
+      # built `coc serve` above and proxies to it, and the Connect conformance
+      # suite runs through it. A debug build is enough and needs no cache: the
+      # crate's dependencies are tokio and hyper only.
+      - uses: dtolnay/rust-toolchain@stable
+        if: runner.os == 'Linux'
+      - name: Compile the coc-server Rust front
+        if: runner.os == 'Linux'
+        run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server
+      - name: Run the conformance suite through the Rust front
+        if: runner.os == 'Linux'
+        working-directory: packages/coc
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+        run: npx vitest run test/conformance
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}

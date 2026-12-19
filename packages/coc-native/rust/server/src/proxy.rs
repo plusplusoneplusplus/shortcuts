@@ -1,0 +1,340 @@
+//! The reverse proxy: every request and WebSocket upgrade on the public port
+//! goes to the Node server on its loopback port, bodies streamed both ways.
+
+use std::convert::Infallible;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+
+use bytes::Bytes;
+use http_body_util::{combinators::BoxBody, BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
+use hyper::{Request, Response, StatusCode};
+use hyper_util::client::legacy::{connect::HttpConnector, Client};
+use hyper_util::rt::{TokioExecutor, TokioIo};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
+
+/// Response body: the upstream's streamed body, or a short local error.
+pub type ProxyBody = BoxBody<Bytes, hyper::Error>;
+
+/// Where the upstream is in its start-up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Readiness {
+    Starting,
+    Ready,
+    Failed,
+}
+
+/// How long a request that arrives during start-up waits for the upstream.
+pub const READY_WAIT: Duration = Duration::from_secs(60);
+/// Below Node's default `keepAliveTimeout` (5 s), so a pooled upstream
+/// connection is never reused just as Node closes it.
+const POOL_IDLE: Duration = Duration::from_secs(4);
+
+/// Hop-by-hop headers (RFC 9110 §7.6.1) a proxy never forwards.
+const HOP_BY_HOP: [&str; 8] = [
+    "connection",
+    "keep-alive",
+    "proxy-connection",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailer",
+    "transfer-encoding",
+];
+
+struct Shared {
+    upstream: SocketAddr,
+    client: Client<HttpConnector, Incoming>,
+    ready: watch::Receiver<Readiness>,
+}
+
+/// Accept connections on `listener` until the task is dropped, proxying each
+/// to `upstream` once `ready` says so.
+pub async fn serve(listener: TcpListener, upstream: SocketAddr, ready: watch::Receiver<Readiness>) {
+    let mut connector = HttpConnector::new();
+    connector.set_nodelay(true);
+    let client =
+        Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
+    let shared = Arc::new(Shared { upstream, client, ready });
+    loop {
+        let (stream, peer) = match listener.accept().await {
+            Ok(accepted) => accepted,
+            Err(error) => {
+                // EMFILE and friends: back off instead of spinning.
+                eprintln!("[coc-server] accept failed: {error}");
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                continue;
+            }
+        };
+        let _ = stream.set_nodelay(true);
+        let shared = Arc::clone(&shared);
+        tokio::spawn(async move {
+            let service = hyper::service::service_fn(move |req| {
+                let shared = Arc::clone(&shared);
+                async move { Ok::<_, Infallible>(handle(&shared, req, peer).await) }
+            });
+            let _ = hyper::server::conn::http1::Builder::new()
+                .serve_connection(TokioIo::new(stream), service)
+                .with_upgrades()
+                .await;
+        });
+    }
+}
+
+async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Response<ProxyBody> {
+    // The Node server trusts loopback peers (the MCP endpoint, the phone gate
+    // for tailnet addresses). Behind this proxy every request reaches it from
+    // loopback, so a remote peer would pass as local: refuse remote peers
+    // until those checks read X-Forwarded-For.
+    if !is_loopback(peer.ip()) {
+        eprintln!("[coc-server] refused a request from non-loopback peer {peer}");
+        return local_error(
+            StatusCode::FORBIDDEN,
+            "coc-server only accepts loopback clients for now",
+        );
+    }
+    match wait_ready(shared.ready.clone()).await {
+        Readiness::Ready => {}
+        Readiness::Starting => {
+            let mut res =
+                local_error(StatusCode::SERVICE_UNAVAILABLE, "the CoC server is still starting");
+            res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            return res;
+        }
+        Readiness::Failed => {
+            return local_error(StatusCode::SERVICE_UNAVAILABLE, "the CoC server failed to start")
+        }
+    }
+    if is_upgrade(req.headers()) {
+        return upgrade(shared.upstream, req, peer).await;
+    }
+    let (mut parts, body) = req.into_parts();
+    let original_host = parts.headers.get(header::HOST).cloned();
+    strip_hop_by_hop(&mut parts.headers);
+    add_forwarded(&mut parts.headers, peer, original_host);
+    parts.uri = match upstream_uri(shared.upstream, &parts.uri) {
+        Ok(uri) => uri,
+        Err(_) => return local_error(StatusCode::BAD_REQUEST, "invalid request target"),
+    };
+    match shared.client.request(Request::from_parts(parts, body)).await {
+        Ok(res) => {
+            let (mut parts, body) = res.into_parts();
+            strip_hop_by_hop(&mut parts.headers);
+            Response::from_parts(parts, body.boxed())
+        }
+        Err(error) => {
+            eprintln!("[coc-server] upstream request failed: {error}");
+            local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable")
+        }
+    }
+}
+
+/// A WebSocket (or any HTTP/1.1 Upgrade) request: its own upstream connection,
+/// the upstream's answer passed back, and on `101` the two upgraded streams
+/// copied into each other until either side closes.
+async fn upgrade(
+    upstream: SocketAddr,
+    mut req: Request<Incoming>,
+    peer: SocketAddr,
+) -> Response<ProxyBody> {
+    let downstream_upgrade = hyper::upgrade::on(&mut req);
+    let (mut parts, _body) = req.into_parts();
+    let protocol = parts.headers.get(header::UPGRADE).cloned();
+    let original_host = parts.headers.get(header::HOST).cloned();
+    strip_hop_by_hop(&mut parts.headers);
+    add_forwarded(&mut parts.headers, peer, original_host);
+    restore_upgrade(&mut parts.headers, protocol);
+    parts.uri = match parts.uri.path_and_query() {
+        Some(pq) => pq.as_str().parse().unwrap_or_else(|_| hyper::Uri::from_static("/")),
+        None => hyper::Uri::from_static("/"),
+    };
+    let request = Request::from_parts(parts, http_body_util::Empty::<Bytes>::new());
+
+    let stream = match TcpStream::connect(upstream).await {
+        Ok(stream) => stream,
+        Err(error) => {
+            eprintln!("[coc-server] upstream connect failed: {error}");
+            return local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable");
+        }
+    };
+    let _ = stream.set_nodelay(true);
+    let (mut sender, conn) = match hyper::client::conn::http1::handshake(TokioIo::new(stream)).await
+    {
+        Ok(pair) => pair,
+        Err(_) => return local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable"),
+    };
+    tokio::spawn(conn.with_upgrades());
+    let mut res = match sender.send_request(request).await {
+        Ok(res) => res,
+        Err(error) => {
+            eprintln!("[coc-server] upstream upgrade failed: {error}");
+            return local_error(StatusCode::BAD_GATEWAY, "the CoC server is not reachable");
+        }
+    };
+    if res.status() != StatusCode::SWITCHING_PROTOCOLS {
+        let (mut parts, body) = res.into_parts();
+        strip_hop_by_hop(&mut parts.headers);
+        return Response::from_parts(parts, body.boxed());
+    }
+    let upstream_upgrade = hyper::upgrade::on(&mut res);
+    let (mut parts, _) = res.into_parts();
+    let protocol = parts.headers.get(header::UPGRADE).cloned();
+    strip_hop_by_hop(&mut parts.headers);
+    restore_upgrade(&mut parts.headers, protocol);
+    tokio::spawn(async move {
+        let (Ok(down), Ok(up)) = tokio::join!(downstream_upgrade, upstream_upgrade) else {
+            return;
+        };
+        let _ = tokio::io::copy_bidirectional(&mut TokioIo::new(down), &mut TokioIo::new(up)).await;
+    });
+    Response::from_parts(parts, empty())
+}
+
+async fn wait_ready(mut ready: watch::Receiver<Readiness>) -> Readiness {
+    let state =
+        tokio::time::timeout(READY_WAIT, ready.wait_for(|s| *s != Readiness::Starting)).await;
+    match state {
+        Ok(Ok(state)) => *state,
+        Ok(Err(_)) => Readiness::Failed,
+        Err(_) => Readiness::Starting,
+    }
+}
+
+pub fn is_loopback(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_loopback(),
+        IpAddr::V6(v6) => {
+            v6.is_loopback() || v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback())
+        }
+    }
+}
+
+fn is_upgrade(headers: &HeaderMap) -> bool {
+    headers.contains_key(header::UPGRADE)
+        && headers.get_all(header::CONNECTION).iter().any(|value| {
+            value.to_str().is_ok_and(|v| {
+                v.split(',').any(|token| token.trim().eq_ignore_ascii_case("upgrade"))
+            })
+        })
+}
+
+/// Drop hop-by-hop headers, including any the `Connection` header names.
+/// `Upgrade` is one too; the upgrade path puts it back.
+pub fn strip_hop_by_hop(headers: &mut HeaderMap) {
+    let named: Vec<HeaderName> = headers
+        .get_all(header::CONNECTION)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .filter_map(|token| HeaderName::from_bytes(token.trim().as_bytes()).ok())
+        .collect();
+    for name in named {
+        headers.remove(name);
+    }
+    for name in HOP_BY_HOP {
+        headers.remove(name);
+    }
+    headers.remove(header::UPGRADE);
+}
+
+fn restore_upgrade(headers: &mut HeaderMap, protocol: Option<HeaderValue>) {
+    if let Some(protocol) = protocol {
+        headers.insert(header::CONNECTION, HeaderValue::from_static("upgrade"));
+        headers.insert(header::UPGRADE, protocol);
+    }
+}
+
+/// Keep the client's `Host` (the Node server compares `Origin` with it and
+/// builds URLs from it) and say who asked: `X-Forwarded-For` gains the peer,
+/// `X-Forwarded-Proto` and `X-Forwarded-Host` describe this hop.
+pub fn add_forwarded(headers: &mut HeaderMap, peer: SocketAddr, host: Option<HeaderValue>) {
+    let peer_ip = peer.ip().to_string();
+    let forwarded_for = match headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+        Some(previous) if !previous.trim().is_empty() => format!("{previous}, {peer_ip}"),
+        _ => peer_ip,
+    };
+    if let Ok(value) = HeaderValue::from_str(&forwarded_for) {
+        headers.insert("x-forwarded-for", value);
+    }
+    headers.insert("x-forwarded-proto", HeaderValue::from_static("http"));
+    match host {
+        Some(host) => {
+            headers.insert("x-forwarded-host", host);
+        }
+        None => {
+            headers.remove("x-forwarded-host");
+        }
+    }
+}
+
+fn upstream_uri(upstream: SocketAddr, uri: &hyper::Uri) -> Result<hyper::Uri, hyper::http::Error> {
+    let path = uri.path_and_query().map_or("/", |pq| pq.as_str());
+    hyper::Uri::builder()
+        .scheme("http")
+        .authority(upstream.to_string())
+        .path_and_query(path)
+        .build()
+}
+
+fn empty() -> ProxyBody {
+    Full::new(Bytes::new()).map_err(|never: Infallible| match never {}).boxed()
+}
+
+fn local_error(status: StatusCode, message: &str) -> Response<ProxyBody> {
+    let body = format!("{{\"error\":\"{message}\"}}");
+    let mut res = Response::new(Full::new(Bytes::from(body)).map_err(|n| match n {}).boxed());
+    *res.status_mut() = status;
+    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    res
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strips_hop_by_hop_and_connection_named_headers() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::CONNECTION, HeaderValue::from_static("keep-alive, x-private"));
+        headers.insert("keep-alive", HeaderValue::from_static("timeout=5"));
+        headers.insert("x-private", HeaderValue::from_static("1"));
+        headers.insert(header::TRANSFER_ENCODING, HeaderValue::from_static("chunked"));
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain"));
+        strip_hop_by_hop(&mut headers);
+        assert_eq!(headers.len(), 1);
+        assert!(headers.contains_key(header::CONTENT_TYPE));
+    }
+
+    #[test]
+    fn appends_the_peer_to_x_forwarded_for() {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-for", HeaderValue::from_static("10.0.0.1"));
+        headers.insert("x-forwarded-host", HeaderValue::from_static("spoofed"));
+        add_forwarded(&mut headers, "127.0.0.1:5000".parse().unwrap(), None);
+        assert_eq!(headers["x-forwarded-for"], "10.0.0.1, 127.0.0.1");
+        assert_eq!(headers["x-forwarded-proto"], "http");
+        assert!(!headers.contains_key("x-forwarded-host"));
+    }
+
+    #[test]
+    fn loopback_peers() {
+        assert!(is_loopback("127.0.0.1".parse().unwrap()));
+        assert!(is_loopback("127.4.5.6".parse().unwrap()));
+        assert!(is_loopback("::1".parse().unwrap()));
+        assert!(is_loopback("::ffff:127.0.0.1".parse().unwrap()));
+        assert!(!is_loopback("192.168.1.10".parse().unwrap()));
+        assert!(!is_loopback("100.64.0.1".parse().unwrap()));
+    }
+
+    #[test]
+    fn detects_upgrade_requests() {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::UPGRADE, HeaderValue::from_static("websocket"));
+        assert!(!is_upgrade(&headers));
+        headers.insert(header::CONNECTION, HeaderValue::from_static("keep-alive, Upgrade"));
+        assert!(is_upgrade(&headers));
+    }
+}

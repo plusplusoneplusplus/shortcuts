@@ -1,0 +1,172 @@
+//! The binary end to end, with `tests/fixtures/fake-coc.cjs` as the Node
+//! child: argument passing, waiting for /api/health, exit-code propagation
+//! and signal forwarding. Skipped when no `node` is on PATH (or in
+//! COC_SERVER_NODE).
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+const BIN: &str = env!("CARGO_BIN_EXE_coc-server");
+const WAIT: Duration = Duration::from_secs(30);
+
+fn node() -> Option<String> {
+    let node = std::env::var("COC_SERVER_NODE").unwrap_or_else(|_| "node".into());
+    let ok = Command::new(&node).arg("--version").stdout(Stdio::null()).status();
+    if matches!(ok, Ok(status) if status.success()) {
+        Some(node)
+    } else {
+        eprintln!("skipped: no node executable for the fake CoC server");
+        None
+    }
+}
+
+fn fixture() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-coc.cjs")
+}
+
+struct Front {
+    child: Child,
+    lines: mpsc::Receiver<String>,
+}
+
+impl Front {
+    fn start(node: &str, extra: &[&str], flags: &[&str]) -> Self {
+        let mut child = Command::new(BIN)
+            .args(["--port", "0", "--node", node])
+            .arg("--entry")
+            .arg(fixture())
+            .args(flags)
+            .arg("--")
+            .args(extra)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (tx, lines) = mpsc::channel();
+        let stderr = child.stderr.take().unwrap();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                let _ = tx.send(line);
+            }
+        });
+        Self { child, lines }
+    }
+
+    /// Waits for the stderr line starting with `prefix` and answers the rest.
+    fn line(&self, prefix: &str) -> String {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let line =
+                self.lines.recv_timeout(left).unwrap_or_else(|_| panic!("no {prefix:?} line"));
+            if let Some(rest) = line.strip_prefix(prefix) {
+                return rest.to_owned();
+            }
+        }
+    }
+
+    fn port(&self) -> u16 {
+        let url = self.line("[coc-server] listening on http://");
+        url.rsplit(':').next().unwrap().parse().unwrap()
+    }
+
+    fn wait(&mut self) -> ExitStatus {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            if let Some(status) = self.child.try_wait().unwrap() {
+                return status;
+            }
+            assert!(Instant::now() < deadline, "coc-server did not exit");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+impl Drop for Front {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A plain HTTP/1.1 GET with `Connection: close`; answers (status, body).
+fn get(port: u16, path: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.set_read_timeout(Some(WAIT)).unwrap();
+    write!(stream, "GET {path} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    let status = response[9..12].parse().unwrap();
+    let body = response.split_once("\r\n\r\n").map(|(_, b)| b.to_owned()).unwrap_or_default();
+    (status, body)
+}
+
+#[test]
+fn proxies_to_the_child_and_exits_with_its_code() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start(&node, &["-d", "some dir", "--mcp"], &[]);
+    let port = front.port();
+    front.line("[coc-server] ready");
+    let (status, body) = get(port, "/argv");
+    assert_eq!(status, 200);
+    assert!(body.contains(r#""args":["serve","-p","#), "{body}");
+    assert!(body.contains(r#""-H","127.0.0.1","--no-open","-d","some dir","--mcp"]"#), "{body}");
+    assert!(body.contains(&format!(r#""host":"localhost:{port}""#)), "Host is kept: {body}");
+    assert!(body.contains(r#""forwardedFor":"127.0.0.1""#), "{body}");
+    assert_eq!(get(port, "/exit?code=7").0, 200);
+    assert_eq!(front.wait().code(), Some(7));
+}
+
+#[test]
+fn requests_during_start_up_wait_for_health() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start(&node, &["--health-delay-ms", "1500"], &[]);
+    let port = front.port();
+    let started = Instant::now();
+    let (status, body) = get(port, "/api/health");
+    assert_eq!(status, 200, "{body}");
+    assert!(started.elapsed() >= Duration::from_millis(500), "held until the child was healthy");
+    // Stop the child through the proxy: on Windows, killing coc-server would
+    // leave it running.
+    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(front.wait().code(), Some(0));
+}
+
+#[test]
+fn a_child_that_dies_at_start_ends_the_front_with_its_code() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start(&node, &["--exit-now", "3"], &[]);
+    assert_eq!(front.wait().code(), Some(3));
+}
+
+#[test]
+fn a_child_that_never_gets_healthy_is_stopped() {
+    let Some(node) = node() else { return };
+    let mut front =
+        Front::start(&node, &["--health-delay-ms", "600000"], &["--ready-timeout", "1"]);
+    front.line("[coc-server] the Node server did not answer /api/health");
+    let status = front.wait();
+    assert!(!status.success());
+    #[cfg(unix)]
+    assert_eq!(status.code(), Some(43), "the child got SIGTERM");
+}
+
+#[cfg(unix)]
+#[test]
+fn sigterm_and_sigint_are_forwarded_to_the_child() {
+    let Some(node) = node() else { return };
+    for (signal, code) in [(libc::SIGTERM, 43), (libc::SIGINT, 42)] {
+        let mut front = Front::start(&node, &[], &[]);
+        front.port();
+        front.line("[coc-server] ready");
+        // SAFETY: kill(2) on our own unreaped child.
+        assert_eq!(unsafe { libc::kill(front.child.id() as libc::pid_t, signal) }, 0);
+        assert_eq!(front.wait().code(), Some(code), "signal {signal}");
+    }
+}
