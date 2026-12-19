@@ -189,6 +189,11 @@ export const PROJECT_ARTIFACT_GUIDANCE = 'Artifacts: when you write a plan, desi
     + 'Keep updating that same artifact (pass its artifactId) as it changes, and name it in one line in your reply: '
     + 'it shows on this thread\'s row in the project\'s Threads list. Code changes still go in the repo.';
 
+/** Project threads show what a user-visible change looks like (desktop, web or iOS alike). */
+export const UI_SCREENSHOT_GUIDANCE = 'Screenshots: when you change something a user sees (UI or feature behavior), show it. '
+    + 'Screenshot the real app if you can and save the image with `save_artifact_file`; if you can\'t run it '
+    + '(e.g. no simulator here), make a quick mock of the new look as an html artifact and call it a mock. Name it in your reply.';
+
 /**
  * A project thread's way back to its project chat, the one chat that starts
  * threads. A thread in the project folder belongs to that project; a sandbox
@@ -396,6 +401,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         tools: toolBundle.tools,
         toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : '')
             + (projectChat && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${PROJECT_ARTIFACT_GUIDANCE}` : '')
+            + (projectThread && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${UI_SCREENSHOT_GUIDANCE}` : '')
             + (projectThread && toolBundle.tools.some(tool => tool.name === SET_THREAD_RESOLVED_TOOL_NAME) ? `\n\n${THREAD_RESOLVE_GUIDANCE}` : ''),
         excludedTools,
         orchestrator,
