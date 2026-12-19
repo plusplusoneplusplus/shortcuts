@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach } from 'vitest';
 import { renderMarkdown } from '../../../../src/shared/markdown/renderMarkdown';
-import { applyCommentMarks, selectionToSource, type CommentMark } from '../../../../src/react/shared/markdown-document/sourceAnchors';
+import { applyCommentMarks, markQuotedText, selectionToSource, type CommentMark } from '../../../../src/react/shared/markdown-document/sourceAnchors';
 
 const DOC = [
     '---',                                   // 1
@@ -164,5 +164,25 @@ describe('applyCommentMarks', () => {
         const selection = selectionToSource(DOC, root, range)!;
         applyCommentMarks(root, DOC, [mark({ id: 'c6', selection, selectedText: range.toString() })]);
         expect(root.querySelector('[data-comment-id="c6"]')?.textContent).toBe('beta item');
+    });
+});
+
+describe('markQuotedText', () => {
+    it('wraps the first match of each quote across inline markup and undoes it', () => {
+        const el = mount('Some **bold words** and more\n\nAnother paragraph.');
+        const before = el.innerHTML;
+        const undo = markQuotedText(el, [
+            { id: 'q1', selectedText: 'bold words and', status: 'open' },
+            { id: 'q2', selectedText: 'Another  paragraph', status: 'resolved' },
+            { id: 'q3', selectedText: '', status: 'open' },
+            { id: 'q4', selectedText: 'not in the document', status: 'open' },
+        ]);
+        expect(Array.from(el.querySelectorAll('[data-comment-id="q1"]')).map(n => n.textContent).join('')).toBe('bold words and');
+        const q2 = el.querySelector('[data-comment-id="q2"]')!;
+        expect(q2.textContent).toBe('Another paragraph');
+        expect(q2.className).toBe('commented-text resolved');
+        expect(el.querySelector('[data-comment-id="q3"], [data-comment-id="q4"]')).toBeNull();
+        undo();
+        expect(el.innerHTML).toBe(before);
     });
 });

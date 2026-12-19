@@ -184,6 +184,12 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         enabledByDefault: true,
     },
     {
+        name: 'reply_artifact_comment',
+        label: 'Reply to Artifact Comment',
+        description: 'Answers (and optionally resolves) a comment the user left on an artifact.',
+        enabledByDefault: true,
+    },
+    {
         name: 'read_canvas',
         label: 'Read Canvas',
         description: 'Reads a canvas: Kusto query state or owner-scoped generated extension paths.',
@@ -280,7 +286,7 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
 ] as const;
 
 /** Artifact and canvas-read tools (gated by `canvas.enabled`). */
-export const CANVAS_LLM_TOOL_NAMES = ['write_artifact', 'save_artifact_file', 'read_artifact', 'read_canvas'] as const;
+export const CANVAS_LLM_TOOL_NAMES = ['write_artifact', 'save_artifact_file', 'read_artifact', 'reply_artifact_comment', 'read_canvas'] as const;
 
 /** Installed-extension tools, independently gated by `canvasExtensions.enabled`. */
 export const CANVAS_EXTENSION_LLM_TOOL_NAMES = [

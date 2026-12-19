@@ -1,8 +1,8 @@
 /**
  * CanvasPanelHeader — the panel's top chrome: title (with the multi-canvas
  * switcher), type badge, version stepper, save status, Preview/Edit toggle,
- * Export menu, "New Kusto query" (Kusto canvases only), pop-out, fullscreen,
- * and close.
+ * Export menu, "New Kusto query" (Kusto canvases only), the Comments toggle,
+ * pop-out, fullscreen, and close.
  *
  * Presentational: every action is a prop. The only local state is the
  * open/closed state of the two menus it owns.
@@ -14,7 +14,7 @@ import { canvasIdOf, canvasLanguageOf, canvasTypeOf, type CanvasDoc } from '../c
 import type { CanvasKind, SaveState, ViewMode } from '../canvas-panel-model';
 import type { CanvasExport } from '../hooks/useCanvasExport';
 import type { CanvasVersions } from '../hooks/useCanvasVersions';
-import { ChevronDownIcon, CloseIcon, CollapseIcon, ExpandIcon, ICON_BTN_CLASS, PopOutIcon } from './icons';
+import { ChevronDownIcon, CloseIcon, CollapseIcon, CommentIcon, ExpandIcon, ICON_BTN_CLASS, PopOutIcon } from './icons';
 
 export interface CanvasPanelHeaderProps {
     canvas: CanvasDoc | null;
@@ -37,6 +37,8 @@ export interface CanvasPanelHeaderProps {
     onPopOut?: () => void;
     onReloadExtension?: () => void;
     reloadExtensionDisabled?: boolean;
+    /** Comments rail toggle; omitted where the record takes no comments. */
+    comments?: { open: boolean; unresolved: number; onToggle: () => void };
     isFullscreen: boolean;
     onToggleFullscreen: () => void;
     onClose?: () => void;
@@ -45,7 +47,7 @@ export interface CanvasPanelHeaderProps {
 export function CanvasPanelHeader({
     canvas, canvasId, title, kind, availableCanvases, onSelectCanvas, titleAccessory, versions, exporter,
     saveState, statusLabel, mode, onModeChange, kustoEnabled, creatingKusto, onCreateKusto,
-    onPopOut, onReloadExtension, reloadExtensionDisabled, isFullscreen, onToggleFullscreen, onClose,
+    onPopOut, onReloadExtension, reloadExtensionDisabled, comments, isFullscreen, onToggleFullscreen, onClose,
 }: CanvasPanelHeaderProps) {
     const [titleSwitcherOpen, setTitleSwitcherOpen] = useState(false);
     const titleSwitcherButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -285,6 +287,20 @@ export function CanvasPanelHeader({
                     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                         <path d="M13 6a5 5 0 10.1 4M13 2v4H9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
+                </button>
+            )}
+            {comments && (
+                <button
+                    type="button"
+                    className={`${ICON_BTN_CLASS} w-auto px-1 gap-0.5 ${comments.open ? 'text-[#5b4bdb] dark:text-[#8577f5] bg-[#efedfc] dark:bg-[#2d2a45]' : ''}`}
+                    onClick={comments.onToggle}
+                    aria-label={comments.open ? 'Hide comments' : 'Show comments'}
+                    aria-pressed={comments.open}
+                    title="Comments"
+                    data-testid="canvas-panel-comments-toggle"
+                >
+                    <CommentIcon />
+                    {comments.unresolved > 0 && <span className="text-[11px] font-semibold tabular-nums">{comments.unresolved}</span>}
                 </button>
             )}
             {onPopOut && !isFullscreen && !isCopilotExtension && (

@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useRef } from 'react';
 
-import { useCanvasComments } from '../../../../src/react/features/canvas/hooks/useCanvasComments';
+import { SENT_COMMENTS_POLL_MS, useCanvasComments } from '../../../../src/react/features/canvas/hooks/useCanvasComments';
 
 // Comments: the CommentsApi fake on the client each call was made through.
 vi.mock('../../../../src/react/api/comments', () => ({ commentsApi: (client: { comments: unknown }) => client.comments }));
@@ -170,8 +170,8 @@ describe('useCanvasComments', () => {
         await act(async () => { await result.current.sendComments(); });
 
         const message = onSendToAi.mock.calls[0][0];
-        expect(message).toContain('1. On "anchor-c1": body-c1');
-        expect(message).toContain('2. On "anchor-c2": body-c2');
+        expect(message).toContain('1. [c1] On "anchor-c1": body-c1');
+        expect(message).toContain('2. [c2] On "anchor-c2": body-c2');
         expect(message).not.toContain('c3');
         expect(setCommentStatus).toHaveBeenCalledTimes(2);
         expect(result.current.comments.map(c => c.status)).toEqual(['sent', 'sent', 'resolved']);
@@ -278,4 +278,34 @@ describe('useCanvasComments', () => {
         expect(result.current.sendingComments).toBe(false);
     });
 
+    it('starts and submits a whole-document comment with an empty quote', async () => {
+        const { result } = mount();
+        act(() => result.current.startDocumentComment());
+        expect(result.current.commentAnchor).toBe('');
+        act(() => result.current.setCommentDraft('add a summary'));
+        await act(async () => { await result.current.submitComment(); });
+        expect(addComment).toHaveBeenCalledWith('ws-1', 'artifact', 'doc-abc123', { selectedText: '', comment: 'add a summary' });
+        expect(result.current.commentAnchor).toBeNull();
+    });
+
+    it('re-reads the list while the AI holds sent comments, and stops once none are sent', async () => {
+        vi.useFakeTimers();
+        try {
+            listComments.mockResolvedValue([comment('c1', { status: 'sent' })]);
+            const { result } = mount();
+            await act(async () => { await Promise.resolve(); });
+            expect(result.current.comments[0].status).toBe('sent');
+            expect(listComments).toHaveBeenCalledTimes(1);
+
+            listComments.mockResolvedValue([comment('c1', { status: 'resolved', replies: [{ id: 'r1', author: 'AI', text: 'done' }] })]);
+            await act(async () => { await vi.advanceTimersByTimeAsync(SENT_COMMENTS_POLL_MS); });
+            expect(listComments).toHaveBeenCalledTimes(2);
+            expect(result.current.comments[0].status).toBe('resolved');
+
+            await act(async () => { await vi.advanceTimersByTimeAsync(SENT_COMMENTS_POLL_MS * 3); });
+            expect(listComments).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });

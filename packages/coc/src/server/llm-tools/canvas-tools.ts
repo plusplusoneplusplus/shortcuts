@@ -5,6 +5,7 @@
  * `read_canvas` reads Canvas records (Kusto, extension runtimes). Interactive
  * content is published with `extension_canvas`, Kusto results with `kusto_query`.
  */
+import * as crypto from 'crypto';
 import * as os from 'os';
 import * as path from 'path';
 import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -19,6 +20,7 @@ import { emitCanvasUpdated } from '../streaming/sse-handler';
 import { listGeneratedPackages, readSource } from '../canvas-extensions/generated-packages';
 import { resolveRepoGroupReadRoots } from '../tasks/tasks-handler-utils';
 import { readCanvasExtensionInstance } from '../canvas-extensions/instance-records';
+import { MAX_COMMENT_BODY_LENGTH } from '../canvas/canvas-types';
 
 export interface CanvasToolsDeps {
     dataDir: string;
@@ -42,6 +44,14 @@ export interface WriteArtifactArgs {
 
 export interface ReadArtifactArgs {
     artifactId: string;
+}
+
+/** Answer a comment the user left on an artifact. */
+export interface ReplyArtifactCommentArgs {
+    artifactId: string;
+    commentId: string;
+    text: string;
+    resolve?: boolean;
 }
 
 export interface ReadCanvasArgs {
@@ -93,6 +103,7 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
     read: Tool<unknown>;
     readCanvas: Tool<unknown>;
     saveFile: Tool<unknown>;
+    replyComment: Tool<unknown>;
 } {
     const store = deps.canvasStore ?? new CanvasStore(deps.dataDir);
 
@@ -316,12 +327,65 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
                 ...(kind === 'image'
                     ? { mimeType: artifact.mimeType, byteSize: Buffer.byteLength(artifact.content, 'base64') }
                     : { content: artifact.content }),
+                ...unresolvedComments(artifact.id),
                 ...(kind === 'excalidraw' ? {
                     note: 'Excalidraw artifact: content is the scene JSON ({ elements, appState }). To change it, write_artifact with the full scene as content — targeted edits are not supported.',
                 } : {}),
             };
         },
     });
+
+    // ------------------------------------------------------------------
+    // reply_artifact_comment — answer (and optionally resolve) a user comment
+    // ------------------------------------------------------------------
+    const replyComment = defineTool<ReplyArtifactCommentArgs>('reply_artifact_comment', {
+        description:
+            'Reply to a comment the user left on an artifact; the reply shows under the comment. '
+            + 'Set resolve when you have addressed it (after any write_artifact change it asked for).',
+        parameters: {
+            type: 'object',
+            properties: {
+                artifactId: { type: 'string', description: 'Artifact ID.' },
+                commentId: { type: 'string', description: 'Comment ID (from the comments message or read_artifact).' },
+                text: { type: 'string', description: 'Your reply, short.' },
+                resolve: { type: 'boolean', description: 'Mark the comment resolved.' },
+            },
+            required: ['artifactId', 'commentId', 'text'],
+        },
+        handler: async (args) => {
+            const text = args?.text?.trim();
+            if (!args?.artifactId || !args.commentId || !text) {
+                return { success: false, error: 'artifactId, commentId and text are required' };
+            }
+            const artifact = store.getCanvas(deps.workspaceId, args.artifactId);
+            if (!artifact || !artifactKindOf(artifact)) {
+                return { success: false, error: `Artifact not found: ${args.artifactId}` };
+            }
+            let found = false;
+            store.updateComments(deps.workspaceId, args.artifactId, comments => {
+                const target = comments.find(c => c.id === args.commentId);
+                if (!target) return null;
+                found = true;
+                const now = new Date().toISOString();
+                const reply = { id: crypto.randomUUID(), author: 'AI', isAI: true, text: text.slice(0, MAX_COMMENT_BODY_LENGTH), createdAt: now };
+                return comments.map(c => c === target
+                    ? { ...c, replies: [...(c.replies ?? []), reply], ...(args.resolve ? { status: 'resolved' as const } : {}), updatedAt: now }
+                    : c);
+            });
+            if (!found) {
+                return { success: false, error: `Comment not found: ${args.commentId}. read_artifact lists the open comments.` };
+            }
+            return { success: true, artifactId: artifact.id, commentId: args.commentId, resolved: !!args.resolve };
+        },
+    });
+
+    /** Comments still waiting on the AI, so read_artifact shows what to answer. */
+    function unresolvedComments(artifactId: string): { comments?: Array<{ id: string; on: string; comment: string }> } {
+        const comments = (store.readComments(deps.workspaceId, artifactId) ?? []).filter(c => c.status !== 'resolved');
+        return comments.length === 0 ? {} : {
+            comments: comments.map(c => ({ id: c.id, on: c.selectedText || '(whole artifact)', comment: c.comment })),
+        };
+    }
 
     // ------------------------------------------------------------------
     // read_canvas — read a Canvas record (Kusto state, extension metadata)
@@ -486,5 +550,6 @@ export function createCanvasTools(deps: CanvasToolsDeps): {
         read: read as Tool<unknown>,
         readCanvas: readCanvas as Tool<unknown>,
         saveFile: saveFile as Tool<unknown>,
+        replyComment: replyComment as Tool<unknown>,
     };
 }

@@ -67,14 +67,17 @@ describe('canvas-panel-model', () => {
     });
 
     describe('buildCommentsMessage', () => {
-        it('numbers each comment with its anchor and points the AI at write_artifact', () => {
+        it('numbers each comment with its id and anchor and points the AI at write_artifact', () => {
             const message = buildCommentsMessage(makeCanvas(), [
                 { id: 'c1', selectedText: 'intro', comment: 'too long', status: 'open' } as any,
                 { id: 'c2', selectedText: 'risks', comment: 'add mitigation', status: 'open' } as any,
+                { id: 'c3', selectedText: '', comment: 'add a summary', status: 'open' } as any,
             ]);
-            expect(message).toContain('1. On "intro": too long');
-            expect(message).toContain('2. On "risks": add mitigation');
+            expect(message).toContain('1. [c1] On "intro": too long');
+            expect(message).toContain('2. [c2] On "risks": add mitigation');
+            expect(message).toContain('3. [c3] On the whole document: add a summary');
             expect(message).toContain('write_artifact');
+            expect(message).toContain('reply_artifact_comment');
             expect(message).toContain('read_artifact');
             expect(message).not.toContain('write_canvas');
         });
@@ -86,6 +89,7 @@ describe('canvas-panel-model', () => {
             expect(message).toContain('Kusto canvas "My Plan"');
             expect(message).toContain('kusto_query');
             expect(message).not.toContain('write_artifact');
+            expect(message).not.toContain('reply_artifact_comment');
         });
 
         it('renders an empty batch without a stray list', () => {

@@ -28,7 +28,7 @@
  * clone workspaces keep hitting the workspace-owning server (AC-07).
  */
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { File } from '@plusplusoneplusplus/coc-api';
 import { canvasIdOf, canvasTypeOf, chatIdOf, revisionOf, type CanvasDoc } from './canvasRecords';
 import { useCocClient, useUnresolvedRemoteServer } from '../../repos/cloneRouting';
@@ -49,6 +49,7 @@ import { CanvasPanelBanners } from './components/CanvasPanelBanners';
 import { CanvasSelectionToolbar } from './components/CanvasSelectionToolbar';
 import { CanvasBodyRenderer } from './components/CanvasBodyRenderer';
 import { CanvasCommentsPanel } from './components/CanvasCommentsPanel';
+import { markQuotedText } from '../../shared/markdown-document/sourceAnchors';
 import type { CanvasUpdatedEvent } from '../chat/hooks/useChatSSE';
 
 export interface CanvasPanelProps {
@@ -206,6 +207,41 @@ function CanvasPanelBody({
         onComment: comments.startComment, onAttach: comments.askAi,
     });
 
+    // Comments rail: toggled from the header, opened by writing a comment or
+    // clicking a highlight. Highlights mark the quoted text in the preview.
+    const commentsEnabled = !isCopilotExtension && !record.loading && !record.loadError;
+    const [commentsOpen, setCommentsOpen] = useState(false);
+    const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+    const [hoveredCommentId, setHoveredCommentId] = useState<string | null>(null);
+    useEffect(() => {
+        if (comments.commentAnchor !== null) setCommentsOpen(true);
+    }, [comments.commentAnchor]);
+    useEffect(() => { setActiveCommentId(null); setHoveredCommentId(null); }, [workspaceId, canvasId]);
+
+    const showHighlights = commentsEnabled && canvasType === 'markdown' && mode === 'preview';
+    useEffect(() => {
+        const root = selectionContentRef.current?.querySelector<HTMLElement>('[data-testid="canvas-panel-preview"]');
+        if (!showHighlights || !root) return;
+        return markQuotedText(root, comments.comments.map(c => ({
+            id: c.id, selectedText: c.selectedText, status: c.status === 'resolved' ? 'resolved' : 'open',
+        })));
+    }, [showHighlights, comments.comments, displayedContent]);
+    useEffect(() => {
+        const root = selectionContentRef.current;
+        if (!root) return;
+        const lit = [activeCommentId, hoveredCommentId].filter((id): id is string => !!id);
+        const spans = lit.flatMap(id => Array.from(root.querySelectorAll(`.commented-text[data-comment-id="${CSS.escape(id)}"]`)));
+        spans.forEach(span => span.classList.add('active'));
+        return () => spans.forEach(span => span.classList.remove('active'));
+    }, [activeCommentId, hoveredCommentId, comments.comments, displayedContent]);
+
+    const handleContentClick = useCallback((e: ReactMouseEvent) => {
+        const mark = (e.target as Element | null)?.closest?.('.commented-text[data-comment-id]');
+        if (!mark || window.getSelection()?.toString()) return;
+        setActiveCommentId(mark.getAttribute('data-comment-id'));
+        setCommentsOpen(true);
+    }, []);
+
     const handleCanvasSaved = useCallback((saved: CanvasDoc) => adoptSaved(saved), [adoptSaved]);
 
     const imageMenuItems = useMemo((): ContextMenuItem[] => [{
@@ -249,6 +285,11 @@ function CanvasPanelBody({
                 onReloadExtension={isCopilotExtension ? extensionReload?.run : undefined}
                 reloadExtensionDisabled={extensionReload?.disabled}
                 onPopOut={onPopOut}
+                comments={commentsEnabled ? {
+                    open: commentsOpen,
+                    unresolved: comments.comments.filter(c => c.status !== 'resolved').length,
+                    onToggle: () => setCommentsOpen(open => !open),
+                } : undefined}
                 isFullscreen={isFullscreen}
                 onToggleFullscreen={toggleFullscreen}
                 onClose={onClose && (() => {
@@ -271,59 +312,66 @@ function CanvasPanelBody({
 
             {/* Body — relative wrapper so the selection/comment overlays float
                 above the content instead of pushing it and shifting the text. */}
-            <div ref={selectionContainerRef} className="relative flex-1 min-h-0">
-                <CanvasSelectionToolbar
-                    selection={comments.selection}
-                    visible={!viewingVersion && !isCopilotExtension}
-                    actionsRef={selectionActionsRef}
-                    floating={canvasType === 'markdown'}
-                    position={markdownSelection.position}
-                    onDismiss={markdownSelection.dismiss}
-                    onAskAi={(onAskAi || onAttachToChat) && (canvasType === 'markdown' ? markdownSelection.attach : () => comments.askAi())}
-                    onStartComment={canvasType === 'markdown' ? markdownSelection.comment : () => comments.startComment()}
-                    commentAnchor={comments.commentAnchor}
-                    commentDraft={comments.commentDraft}
-                    onCommentDraftChange={comments.setCommentDraft}
-                    onSubmitComment={() => void comments.submitComment()}
-                    onCancelComment={comments.cancelComment}
-                />
-
-                <div ref={selectionContentRef} className="h-full overflow-y-auto">
-                    <CanvasBodyRenderer
-                        allowDesktopGuest={allowDesktopGuest}
-                        onRegisterExtensionReload={registerExtensionReload}
-                        routingRef={routingRef}
-                        workspaceId={workspaceId}
-                        canvasId={canvasId}
-                        loading={record.loading}
-                        loadError={record.loadError}
-                        canvas={canvas}
-                        kind={kind}
-                        viewingVersion={viewingVersion}
-                        viewingRevision={versions.viewingRevision}
-                        displayedContent={displayedContent}
-                        mode={mode}
-                        draft={record.draft}
-                        onDraftChange={record.editDraft}
-                        onCanvasSaved={handleCanvasSaved}
-                        onSelectionChange={canvasType === 'markdown' ? undefined : comments.setSelection}
-                        onImageMenu={setImageMenu}
-                        notify={notify}
+            <div className="flex flex-1 min-h-0">
+                <div ref={selectionContainerRef} className="relative flex-1 min-w-0 min-h-0">
+                    <CanvasSelectionToolbar
+                        selection={comments.selection}
+                        visible={!viewingVersion && !isCopilotExtension}
+                        actionsRef={selectionActionsRef}
+                        floating={canvasType === 'markdown'}
+                        position={markdownSelection.position}
+                        onDismiss={markdownSelection.dismiss}
+                        onAskAi={(onAskAi || onAttachToChat) && (canvasType === 'markdown' ? markdownSelection.attach : () => comments.askAi())}
+                        onStartComment={canvasType === 'markdown' ? markdownSelection.comment : () => comments.startComment()}
                     />
-                </div>
-            </div>
 
-            {!viewingVersion && !isCopilotExtension && (
-                <CanvasCommentsPanel
-                    comments={comments.comments}
-                    openComments={comments.openComments}
-                    sending={comments.sendingComments}
-                    onSend={onSendToAi && (() => void comments.sendComments())}
-                    onDelete={id => void comments.deleteComment(id)}
-                    onUpdate={(id, request) => void comments.updateComment(id, request)}
-                    onReply={(id, text) => void comments.replyToComment(id, text)}
-                />
-            )}
+                    <div ref={selectionContentRef} className="h-full overflow-y-auto" onClick={handleContentClick}>
+                        <CanvasBodyRenderer
+                            allowDesktopGuest={allowDesktopGuest}
+                            onRegisterExtensionReload={registerExtensionReload}
+                            routingRef={routingRef}
+                            workspaceId={workspaceId}
+                            canvasId={canvasId}
+                            loading={record.loading}
+                            loadError={record.loadError}
+                            canvas={canvas}
+                            kind={kind}
+                            viewingVersion={viewingVersion}
+                            viewingRevision={versions.viewingRevision}
+                            displayedContent={displayedContent}
+                            mode={mode}
+                            draft={record.draft}
+                            onDraftChange={record.editDraft}
+                            onCanvasSaved={handleCanvasSaved}
+                            onSelectionChange={canvasType === 'markdown' ? undefined : comments.setSelection}
+                            onImageMenu={setImageMenu}
+                            notify={notify}
+                        />
+                    </div>
+                </div>
+
+                {commentsEnabled && commentsOpen && (
+                    <CanvasCommentsPanel
+                        comments={comments.comments}
+                        openComments={comments.openComments}
+                        sending={comments.sendingComments}
+                        onSend={onSendToAi && !viewingVersion ? () => void comments.sendComments() : undefined}
+                        onDelete={id => void comments.deleteComment(id)}
+                        onUpdate={(id, request) => void comments.updateComment(id, request)}
+                        onReply={(id, text) => void comments.replyToComment(id, text)}
+                        commentAnchor={comments.commentAnchor}
+                        commentDraft={comments.commentDraft}
+                        onCommentDraftChange={comments.setCommentDraft}
+                        onSubmitComment={() => void comments.submitComment()}
+                        onCancelComment={comments.cancelComment}
+                        onStartDocumentComment={viewingVersion ? undefined : comments.startDocumentComment}
+                        activeId={activeCommentId}
+                        onActivate={setActiveCommentId}
+                        onHover={setHoveredCommentId}
+                        onClose={() => { comments.cancelComment(); setCommentsOpen(false); }}
+                    />
+                )}
+            </div>
 
             {/* Right-click "Copy image" menu for inline preview images. */}
             {imageMenu && (

@@ -21,6 +21,19 @@ route, tool, or storage location. Comment and Ask AI prompts name a static recor
 as an artifact (`artifactId`, `write_artifact`) and a Kusto record as a canvas
 (`kusto_query`).
 
+## Comments
+
+`CanvasPanel` comments (`kind=artifact` on CommentService, stored in the record's
+`comments.json`) live in a right-hand Comments rail (`components/CanvasCommentsPanel.tsx`)
+toggled by the header comment button, which shows the unresolved count. Selecting text
+and choosing Add comment opens the rail with the quote; "+" writes a whole-document
+comment (empty `selectedText`). Resolved comments fold under "Resolved (N)". In the
+Markdown preview `markQuotedText` (`shared/markdown-document/sourceAnchors.ts`) wraps the
+first match of each quote in `span.commented-text`; clicking one opens the rail on its
+card, and hovering a card adds `.active` to its text. "Send N to AI" sends the open
+comments (with ids) to the owning chat and marks them `sent`; while any comment is `sent`,
+`useCanvasComments` re-reads the list every 15 s so `reply_artifact_comment` replies appear.
+
 ## Chat cards and header menu
 
 `scanTurnsForArtifacts` (`utils/conversationScan.ts`) reads successful
