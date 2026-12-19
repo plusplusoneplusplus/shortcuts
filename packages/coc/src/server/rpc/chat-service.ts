@@ -7,7 +7,7 @@ import type { CopilotCliSessionOps } from '../copilot-cli-sessions';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { attachedFileBlocks, chatDisplayTitle, stripAttachedFileBlocks, type AttachedFileBlock } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     commandsFor, MessageView,
@@ -405,28 +405,75 @@ function shownAsMessage(turn: ConversationTurn): boolean {
     return !turn.displayOnly || isCompactionResultTurn(turn);
 }
 
-/** A conversation turn as a message: text and tool calls in timeline order, with stable part ids. */
-export function turnToMessage(chatId: string, turn: ConversationTurn, questions: PendingAskUserQuestion[] = []): Message {
+/** A timeline time as a part's `createdAt`; unset for missing times, which older rows store as the epoch. */
+function producedAt(value: Date | string | undefined): Timestamp | undefined {
+    const at = ts(value);
+    return at && at.seconds > 0n ? at : undefined;
+}
+
+/**
+ * When an assistant reply started: its first timeline entry's time. A stored
+ * turn's own `timestamp` is when it was last written (the end of the reply, or
+ * the latest streaming flush), so it is only the last resort; a turn without
+ * a timeline falls back to `startHint` (the prompt it answers) first.
+ */
+function replyStartedAt(turn: ConversationTurn, startHint?: Date | string): Date | string | undefined {
+    let earliest: number | undefined;
+    let earliestValue: Date | string | undefined;
+    for (const item of turn.timeline ?? []) {
+        const ms = item.timestamp ? new Date(item.timestamp).getTime() : NaN;
+        if (Number.isFinite(ms) && ms > 0 && (earliest === undefined || ms < earliest)) {
+            earliest = ms;
+            earliestValue = item.timestamp;
+        }
+    }
+    return earliestValue ?? startHint ?? turn.timestamp;
+}
+
+/**
+ * The turns as messages, in order. An assistant turn without a timeline (older
+ * stored replies) takes the user turn before it as its start time.
+ */
+export function turnsToMessages(
+    chatId: string, turns: ConversationTurn[], questions: PendingAskUserQuestion[] = [], shown: (turn: ConversationTurn) => boolean = () => true,
+): Message[] {
+    const messages: Message[] = [];
+    turns.forEach((turn, i) => {
+        if (!shown(turn)) {return;}
+        const previous = i > 0 ? turns[i - 1] : undefined;
+        messages.push(turnToMessage(chatId, turn, questions, previous?.role === 'user' ? previous.timestamp : undefined));
+    });
+    return messages;
+}
+
+/**
+ * A conversation turn as a message: text and tool calls in timeline order, with stable part ids.
+ * An assistant message's `createdAt` is when the reply started and each part's
+ * `createdAt` when that part was produced (its first chunk, a tool call's start).
+ */
+export function turnToMessage(chatId: string, turn: ConversationTurn, questions: PendingAskUserQuestion[] = [], startHint?: Date | string): Message {
     const parts: Part[] = [];
     const toolIndex = new Map<string, number>();
     const callArgs = new Map<string, Record<string, unknown>>();
     let textCount = 0;
-    const addText = (text: string) => {
+    const addText = (text: string, at?: Date | string) => {
         const last = parts[parts.length - 1];
         if (last?.kind.case === 'text') {
             last.kind.value += text;
         } else if (text) {
-            parts.push(create(PartSchema, { id: `text-${++textCount}`, kind: { case: 'text', value: text } }));
+            parts.push(create(PartSchema, { id: `text-${++textCount}`, kind: { case: 'text', value: text }, createdAt: producedAt(at) }));
         }
     };
     const timeline = turn.role === 'assistant' ? turn.timeline ?? [] : [];
     if (timeline.length > 0) {
         for (const item of timeline) {
             if (item.type === 'content' && item.content) {
-                addText(plainChatFailure(item.content));
+                addText(plainChatFailure(item.content), item.timestamp);
             } else if (item.type === 'compaction' && item.compaction) {
                 const part = providerCompactionPart(item.compaction, item.timestamp);
                 const at = parts.findIndex(p => p.id === part.id);
+                // The compaction keeps the time it started; later phases update it in place.
+                part.createdAt = (at < 0 ? undefined : parts[at].createdAt) ?? producedAt(item.timestamp);
                 if (at < 0) {parts.push(part);} else {parts[at] = part;}
             } else if (item.toolCall && (item.type === 'tool-start' || item.type === 'tool-complete' || item.type === 'tool-failed')) {
                 const at = toolIndex.get(item.toolCall.id);
@@ -437,9 +484,12 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
                 if (!empty) {callArgs.set(item.toolCall.id, item.toolCall.args);}
                 const part = toolPart(call);
                 if (at === undefined) {
+                    // A call's time is when it started, kept when its finished row replaces it.
+                    part.createdAt = producedAt(item.toolCall.startTime) ?? producedAt(item.timestamp);
                     toolIndex.set(item.toolCall.id, parts.length);
                     parts.push(part);
                 } else {
+                    part.createdAt = parts[at].createdAt ?? producedAt(item.toolCall.startTime) ?? producedAt(item.timestamp);
                     parts[at] = part;
                 }
             }
@@ -461,7 +511,7 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
         chatId,
         role: turn.role === 'user' ? Role.USER : Role.ASSISTANT,
         parts,
-        createdAt: ts(turn.timestamp),
+        createdAt: ts(turn.role === 'assistant' ? replyStartedAt(turn, startHint) : turn.timestamp),
         streaming: turn.streaming === true,
         attachments: turnAttachments(turn),
         usage,
@@ -675,7 +725,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 return toChat(entry, groups.get(entry.workspaceId), undefined, { at: seenMapOf(entry.workspaceId, seenMaps)?.[entry.id] });
             });
         },
-        toMessage: (chatId, turn, process) => turnToMessage(chatId, turn, process.pendingAskUser ?? []),
+        toMessage: (chatId, turn, process, startHint) => turnToMessage(chatId, turn, process.pendingAskUser ?? [], startHint),
     }) : undefined;
     function needFullReads() {
         if (!fullReads) {throw new ConnectError('full chat reads are not available on this server', Code.Unimplemented);}
@@ -817,7 +867,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const history = await store.getProcessHistory(process.id, undefined, { limit, light: true, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
         const turns = history?.page.turns ?? process.conversationTurns ?? [];
         const questions = process.pendingAskUser ?? [];
-        const messages = turns.filter(shownAsMessage).map(t => turnToMessage(process.id, t, questions));
+        const messages = turnsToMessages(process.id, turns, questions, shownAsMessage);
         const next = history?.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
         return { messages, next };
     }
@@ -1248,7 +1298,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);
             }
             const questions = history.process.pendingAskUser ?? [];
-            const messages = history.page.turns.filter(shownAsMessage).map(t => turnToMessage(req.chatId, t, questions));
+            const messages = turnsToMessages(req.chatId, history.page.turns, questions, shownAsMessage);
             const next = history.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
             return { messages: messages.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
         },

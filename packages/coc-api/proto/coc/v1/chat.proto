@@ -501,6 +501,10 @@ message Part {
     // part inside the assistant message whose turn it happened in.
     Compaction compaction = 8;
   }
+  // When the part was produced: a text part's first chunk, a tool call's
+  // start. Unset when the server has no time for it (older stored replies,
+  // questions); fall back to the message's created_at.
+  google.protobuf.Timestamp created_at = 9;
 }
 
 // A context compaction, for drawing an "Earlier messages summarized" divider.
