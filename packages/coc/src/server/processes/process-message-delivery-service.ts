@@ -51,6 +51,7 @@ import { cleanupChatAttachmentTempDir } from '../executors/chat-image-policy';
 import type { FileAttachmentMeta } from '../core/attachment-utils';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import { hasLiveAskUser } from '../llm-tools/ask-user-resume';
+import { routeFollowUp } from '@plusplusoneplusplus/coc-native';
 import { isOrchestratorMetadata } from './relay-sender';
 
 /** Non-terminal statuses where a task may still be executing (mirrors the route). */
@@ -760,93 +761,103 @@ export class ProcessMessageDeliveryService {
                     chatStyleContext: proc.metadata?.chatStyleContext,
                     ...(proc.metadata?.compaction ? { compaction: proc.metadata.compaction } : {}) } });
             }
-            if (this.bridge.enqueue) {
-                const displayName = truncateDisplayName(input.content.trim());
-                const parentTask = this.bridge.findTaskByProcessId?.(id);
-                // Only a real mode change needs its own turn. A follow-up that
-                // names the mode the chat is already in (an orchestrator passing
-                // `mode: "autopilot"` to an autopilot thread) steers like one
-                // that names none; the running turn's mode is the chat's mode.
-                const changesMode = !!input.modeBoundary
-                    && normalizeChatModeOrDefault(input.mode) !== normalizeChatModeOrDefault(proc.metadata?.mode);
-                if (compactionPending) {
-                    await bufferAsPendingMessage();
-                } else if (parentTask && parentTask.status === 'running' && !changesMode && !input.browserDemo && this.bridge.steerProcess
-                    && (input.deliveryMode === 'immediate' || (!reviewReceiptId && !input.images?.length && !input.attachments?.length
-                        && !input.selectedSkillNames?.length && !input.resumeSessionId && !scheduling.queuePriority
-                        && !scheduling.respectQueueBarriers && (!input.provider || input.provider === activeBinding.provider)
-                        && agentIdleOnBackgroundTasks(id)))) {
-                    // A queued (not steered) message also goes in now when the
-                    // agent's reply is done and only background tasks keep the
-                    // turn open: the agent is idle, so waiting gains nothing.
-                    // A steer joins the running turn and carries no style block;
-                    // the selection rides metadataUpdate, so the next real turn
-                    // applies it.
-                    steeringId = input.optimisticId ?? this.newId();
-                    const steered = await this.bridge.steerProcess(id, input.content, steeringId);
-                    if (!steered) {
-                        // No live turn accepted it (ended, settling, or provider
-                        // cannot steer); buffer for server-side drain.
-                        await bufferAsPendingMessage();
-                    } else {
-                        steerSucceeded = true;
-                        if (typeof steered === 'object') steeringBoundary = steered;
-                        path = 'steered';
-                    }
-                } else if (
-                    (parentTask && (parentTask.status === 'running' || parentTask.status === 'queued')) ||
-                    (reviewReceiptId && (hasLiveAskUser(proc.pendingAskUser) || proc.pendingMessages?.length)) ||
-                    (!parentTask && NONTERMINAL_STATUSES.has(priorStatus))
-                ) {
-                    // Task running/queued, or task not found but process was non-terminal:
-                    // buffer as pending message — server drains on task completion.
+            const parentTask = this.bridge.findTaskByProcessId?.(id);
+            // Only a real mode change needs its own turn. A follow-up that
+            // names the mode the chat is already in (an orchestrator passing
+            // `mode: "autopilot"` to an autopilot thread) steers like one
+            // that names none; the running turn's mode is the chat's mode.
+            const changesMode = !!input.modeBoundary
+                && normalizeChatModeOrDefault(input.mode) !== normalizeChatModeOrDefault(proc.metadata?.mode);
+            const taskRunning = parentTask?.status === 'running';
+            // The decision is proved with Verus (coc-native rust/api-core,
+            // chat_delivery.rs): a new turn never starts while one is live or a
+            // compaction is pending, and a steer only joins a running turn.
+            const route = routeFollowUp({
+                hasQueue: !!this.bridge.enqueue,
+                compactionPending,
+                taskExists: !!parentTask,
+                taskRunning,
+                taskQueued: parentTask?.status === 'queued',
+                processLive: NONTERMINAL_STATUSES.has(priorStatus),
+                changesMode,
+                browserDemo: !!input.browserDemo,
+                canSteer: !!this.bridge.steerProcess,
+                immediate: input.deliveryMode === 'immediate',
+                // A queued (not steered) message also goes in now when the
+                // agent's reply is done and only background tasks keep the
+                // turn open: the agent is idle, so waiting gains nothing.
+                plainWhileIdle: taskRunning && !reviewReceiptId && !input.images?.length && !input.attachments?.length
+                    && !input.selectedSkillNames?.length && !input.resumeSessionId && !scheduling.queuePriority
+                    && !scheduling.respectQueueBarriers && (!input.provider || input.provider === activeBinding.provider)
+                    && agentIdleOnBackgroundTasks(id),
+                review: !!reviewReceiptId,
+                waitingInput: hasLiveAskUser(proc.pendingAskUser) || !!proc.pendingMessages?.length,
+            });
+            if (route === 'direct') {
+                path = 'direct-executed';
+            } else if (route === 'buffer') {
+                // Task running/queued, compaction pending, or task not found
+                // but process was non-terminal: the server drains on completion.
+                await bufferAsPendingMessage();
+            } else if (route === 'steer') {
+                // A steer joins the running turn and carries no style block;
+                // the selection rides metadataUpdate, so the next real turn
+                // applies it.
+                steeringId = input.optimisticId ?? this.newId();
+                const steered = await this.bridge.steerProcess!(id, input.content, steeringId);
+                if (!steered) {
+                    // No live turn accepted it (ended, settling, or provider
+                    // cannot steer); buffer for server-side drain.
                     await bufferAsPendingMessage();
                 } else {
-                    // Terminal status (failed or resumable cancelled) or restart fallback → enqueue.
-                    const enqueueWsId = (proc.metadata?.workspaceId as string) ?? undefined;
-                    taskId = await (this.bridge.enqueueAdmitted ?? this.bridge.enqueue).call(this.bridge, {
-                        ...(reviewReceiptId || input.requestReceiptId
-                            ? { id: reviewReceiptId ?? input.requestReceiptId }
-                            : isQueueProcessId(id) ? { id: toTaskId(id) } : {}),
-                        processId: id,
-                        type: 'chat',
-                        priority: scheduling.queuePriority ?? 'normal',
-                        payload: {
-                            kind: 'chat',
-                            prompt: input.contentWithContext ?? input.content,
-                            ...requestCorrelation,
-                            processId: id,
-                            ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
-                            attachments: input.attachments,
-                            imageTempDir: input.imageTempDir,
-                            images: input.images,
-                            ...(input.fileAttachmentMeta ? { fileAttachmentMeta: input.fileAttachmentMeta } : {}),
-                            workingDirectory: proc.workingDirectory,
-                            ...(enqueueWsId ? { workspaceId: enqueueWsId } : {}),
-                            readonly: (proc as { payload?: { readonly?: boolean } }).payload?.readonly,
-                            ...(input.turnSource || Object.keys(reviewContext).length || input.selectedSkillNames?.length ? { context: {
-                                ...input.turnSource,
-                                ...reviewContext,
-                                ...(input.selectedSkillNames?.length ? { skills: input.selectedSkillNames } : {}),
-                            } } : {}),
-                            ...(input.mode ? { mode: input.mode } : {}),
-                            ...(input.model ? { model: input.model } : {}),
-                            ...(input.provider ? { provider: input.provider } : {}),
-                            ...(input.chatStyle ? { chatStyle: input.chatStyle } : {}),
-                            historyCutoffTurnIndex,
-                            ...(input.effort ? { reasoningEffort: input.effort } : {}),
-                            deliveryMode: input.deliveryMode,
-                        },
-                        // Mirror the per-turn reasoning-effort into config so executors
-                        // that inspect `task.config.reasoningEffort` also see it.
-                        config: { ...(input.effort ? { reasoningEffort: input.effort } : {}),
-                            ...(scheduling.respectQueueBarriers ? { respectQueueBarriers: true } : {}) },
-                        displayName,
-                    }, ...(validateAdmission ? [validateAdmission] as const : []));
-                    path = 'enqueued';
+                    steerSucceeded = true;
+                    if (typeof steered === 'object') steeringBoundary = steered;
+                    path = 'steered';
                 }
             } else {
-                path = 'direct-executed';
+                const displayName = truncateDisplayName(input.content.trim());
+                // Terminal status (failed or resumable cancelled) or restart fallback → enqueue.
+                const enqueueWsId = (proc.metadata?.workspaceId as string) ?? undefined;
+                taskId = await (this.bridge.enqueueAdmitted ?? this.bridge.enqueue)!.call(this.bridge, {
+                    ...(reviewReceiptId || input.requestReceiptId
+                        ? { id: reviewReceiptId ?? input.requestReceiptId }
+                        : isQueueProcessId(id) ? { id: toTaskId(id) } : {}),
+                    processId: id,
+                    type: 'chat',
+                    priority: scheduling.queuePriority ?? 'normal',
+                    payload: {
+                        kind: 'chat',
+                        prompt: input.contentWithContext ?? input.content,
+                        ...requestCorrelation,
+                        processId: id,
+                        ...(input.resumeSessionId ? { resumeSessionId: input.resumeSessionId } : {}),
+                        attachments: input.attachments,
+                        imageTempDir: input.imageTempDir,
+                        images: input.images,
+                        ...(input.fileAttachmentMeta ? { fileAttachmentMeta: input.fileAttachmentMeta } : {}),
+                        workingDirectory: proc.workingDirectory,
+                        ...(enqueueWsId ? { workspaceId: enqueueWsId } : {}),
+                        readonly: (proc as { payload?: { readonly?: boolean } }).payload?.readonly,
+                        ...(input.turnSource || Object.keys(reviewContext).length || input.selectedSkillNames?.length ? { context: {
+                            ...input.turnSource,
+                            ...reviewContext,
+                            ...(input.selectedSkillNames?.length ? { skills: input.selectedSkillNames } : {}),
+                        } } : {}),
+                        ...(input.mode ? { mode: input.mode } : {}),
+                        ...(input.model ? { model: input.model } : {}),
+                        ...(input.provider ? { provider: input.provider } : {}),
+                        ...(input.chatStyle ? { chatStyle: input.chatStyle } : {}),
+                        historyCutoffTurnIndex,
+                        ...(input.effort ? { reasoningEffort: input.effort } : {}),
+                        deliveryMode: input.deliveryMode,
+                    },
+                    // Mirror the per-turn reasoning-effort into config so executors
+                    // that inspect `task.config.reasoningEffort` also see it.
+                    config: { ...(input.effort ? { reasoningEffort: input.effort } : {}),
+                        ...(scheduling.respectQueueBarriers ? { respectQueueBarriers: true } : {}) },
+                    displayName,
+                }, ...(validateAdmission ? [validateAdmission] as const : []));
+                path = 'enqueued';
             }
         } catch (err) {
             // taskAdded observers may throw after durable admission. Retain that

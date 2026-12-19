@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { moveProjectToFront, moveProjectToPlace, nativeApiCoreStatus } from '../src/api-core';
+import { moveProjectToFront, moveProjectToPlace, nativeApiCoreStatus, nextPendingToDrain, routeFollowUp, type FollowUpFacts } from '../src/api-core';
 
 function referencePlace(current: readonly string[], id: string, place: number): string[] {
     if (!current.includes(id)) {return [...current];}
@@ -60,5 +60,24 @@ describe('API core capability', () => {
             expect(moveProjectToPlace(current, id, place)).toEqual(referencePlace(current, id, place));
             expect(moveProjectToFront(current, id)).toEqual(referenceFront(current, id));
         }
+    });
+
+    it('routes follow-ups across the boundary', () => {
+        const idle: FollowUpFacts = {
+            hasQueue: true, compactionPending: false, taskExists: false, taskRunning: false, taskQueued: false,
+            processLive: false, changesMode: false, browserDemo: false, canSteer: true, immediate: false,
+            plainWhileIdle: false, review: false, waitingInput: false,
+        };
+        expect(routeFollowUp(idle)).toBe('enqueue');
+        expect(routeFollowUp({ ...idle, hasQueue: false })).toBe('direct');
+        expect(routeFollowUp({ ...idle, taskExists: true, taskRunning: true })).toBe('buffer');
+        expect(routeFollowUp({ ...idle, taskExists: true, taskRunning: true, immediate: true })).toBe('steer');
+        expect(routeFollowUp({ ...idle, compactionPending: true })).toBe('buffer');
+    });
+
+    it('picks the first buffered message that is not obsolete', () => {
+        expect(nextPendingToDrain([true, false, false], false)).toBe(1);
+        expect(nextPendingToDrain([true], false)).toBeUndefined();
+        expect(nextPendingToDrain([false], true)).toBeUndefined();
     });
 });

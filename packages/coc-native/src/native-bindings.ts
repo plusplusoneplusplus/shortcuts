@@ -1826,6 +1826,26 @@ export interface NativeDatabaseOptions {
   readonly?: boolean
 }
 
+/**
+ * What the server knows when a follow-up message arrives for a chat; see
+ * `FollowUpFacts` in coc-api-core for each field.
+ */
+export interface NativeFollowUpFacts {
+  hasQueue: boolean
+  compactionPending: boolean
+  taskExists: boolean
+  taskRunning: boolean
+  taskQueued: boolean
+  processLive: boolean
+  changesMode: boolean
+  browserDemo: boolean
+  canSteer: boolean
+  immediate: boolean
+  plainWhileIdle: boolean
+  review: boolean
+  waitingInput: boolean
+}
+
 /** A help entry supplied by a consumer with its own grammar. */
 export interface NativeHelpCommandSpec {
   group: string
@@ -2097,6 +2117,13 @@ export interface NativeWhatsAppQuestion {
  * nothing matches within 366 days. Throws as `validateCronExpression` does.
  */
 export declare function nextCronTimeMs(expr: string, afterMs: number, timeZone: string): number | null
+
+/**
+ * The index of the buffered message a finished turn starts (the first one
+ * not obsolete; the obsolete ones before it are dropped), or `null` when
+ * none remains or the chat was cancelled. Proved in coc-api-core.
+ */
+export declare function nextPendingToDrain(obsolete: Array<boolean>, cancelled: boolean): number | null
 
 /** `normalizeExecutionPath`. */
 export declare function normalizeExecutionPath(pathLike: string, win32: boolean, defaultDistro?: string | undefined | null): string
@@ -2659,6 +2686,14 @@ export declare function resolveWorkspaceExecutionContext(workingDirectory: strin
 
 /** `resolveWorkspaceExecutionContextAsync`. */
 export declare function resolveWorkspaceExecutionContextAsync(workingDirectory: string | undefined | null, win32: boolean): Promise<WorkspaceExecutionContext>
+
+/**
+ * Where a follow-up goes: `direct`, `buffer`, `steer` or `enqueue`. Proved in
+ * coc-api-core: a new turn never starts while one is live for the chat or a
+ * compaction is pending, and a steer only joins a running turn in the same
+ * mode. A running task implies `taskExists`.
+ */
+export declare function routeFollowUp(facts: NativeFollowUpFacts): string
 
 /**
  * Run `devtunnel args…`, killing its tree after `timeoutMs`. Never rejects:

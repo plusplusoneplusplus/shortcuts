@@ -14,4 +14,5 @@
 // Proved functions take `&Vec` because Verus specs read `Vec` views directly.
 #![allow(clippy::ptr_arg)]
 
+pub mod chat_delivery;
 pub mod project_order;
