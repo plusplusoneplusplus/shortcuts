@@ -57,30 +57,61 @@ export function finalReplyText(turns: readonly FinalReplyTurn[]): string | undef
     return undefined;
 }
 
+/** Whitespace- and punctuation-insensitive form, to compare a note with a tool's description. */
+function comparable(text: string): string {
+    return text.replace(/\s+/g, ' ').replace(/[.;:!]+$/, '').trim().toLowerCase();
+}
+
+/** The short description or intent a tool call carries, if any. */
+function toolBlurb(item: { toolCall?: { args?: Record<string, unknown> } }): string {
+    const args = item.toolCall?.args;
+    const value = args?.description ?? args?.intent;
+    return typeof value === 'string' ? comparable(value) : '';
+}
+
 /**
- * What a running chat just said: the newest non-empty text between tool calls
- * in its latest response, so a row shows one progress note, not the notes of
- * the whole run glued together. Undefined when `turns` holds no response to
- * the latest request, or it has no text yet.
+ * What a running chat last said: the newest FINISHED note of its latest
+ * response, so a row shows one progress note, not the notes of the whole run
+ * glued together. A note is finished once a tool call or steer follows it, or
+ * the response stopped streaming. The note still streaming is never used (it
+ * is cut off mid-sentence), nor is a note that only repeats the description
+ * of the tool call right after it (narration of the call, not a reply). With
+ * no finished note yet, it is the previous request's final answer, so the row
+ * keeps the last reply instead of going blank. '' when there is none.
  */
-export function latestNoteText(turns: readonly FinalReplyTurn[]): string | undefined {
+export function latestNoteText(turns: readonly FinalReplyTurn[]): string {
     for (let i = turns.length - 1; i >= 0; i--) {
         const turn = turns[i];
-        if (turn.role === 'user') break;
+        if (turn.role === 'user') return previousReply(turns.slice(0, i));
         if (turn.role !== 'assistant' || turn.displayOnly || turn.historical) continue;
+        let latest: string | undefined;
         if (!turn.timeline?.length) {
             const paragraphs = (turn.content ?? '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
-            return paragraphs[paragraphs.length - 1];
+            // While streaming, the last paragraph may still be growing.
+            latest = paragraphs[paragraphs.length - (turn.streaming ? 2 : 1)];
+        } else {
+            let note = '';
+            const close = (blurb?: string) => {
+                const text = note.trim();
+                note = '';
+                if (text && (!blurb || comparable(text) !== blurb)) latest = text;
+            };
+            for (const item of turn.timeline) {
+                if (item.type === 'content') note += item.content ?? '';
+                else if (item.type === 'tool-start' || item.type === 'tool-complete' || item.type === 'tool-failed' || item.type === 'steering') close(toolBlurb(item));
+            }
+            if (!turn.streaming) close();
         }
-        let note = '';
-        let latest: string | undefined;
-        const close = () => { if (note.trim()) latest = note.trim(); note = ''; };
-        for (const item of turn.timeline) {
-            if (item.type === 'content') note += item.content ?? '';
-            else if (item.type === 'tool-start' || item.type === 'tool-complete' || item.type === 'tool-failed' || item.type === 'steering') close();
-        }
-        close();
-        return latest;
+        return latest ?? previousReply(turns.slice(0, i));
     }
-    return undefined;
+    return '';
+}
+
+/** Final answer of the request before the one now running ('' when none is in `turns`). */
+function previousReply(turns: readonly FinalReplyTurn[]): string {
+    for (let i = turns.length - 1; i >= 0; i--) {
+        if (turns[i].role === 'user') continue;
+        return finalReplyText(turns.slice(0, i + 1)) ?? '';
+    }
+    return '';
 }

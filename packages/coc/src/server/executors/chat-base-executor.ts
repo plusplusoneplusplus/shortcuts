@@ -334,9 +334,10 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      */
     protected registerTurnAbortController(processId: string, provider: ChatProvider): AbortController {
         const controller = new AbortController();
-        // A new turn is active work: drop any "reply finished, still running"
-        // line an earlier turn (or a server restart) left behind.
-        this.writeResidualLiveStatus(processId, undefined, true);
+        // A new turn is new work: drop any status line (intent, todo step,
+        // tool activity, "reply finished, still running") an earlier turn or
+        // a server restart left behind.
+        this.clearLiveStatus(processId, true);
         this.runtime.inFlightTurns?.set(processId, {
             provider,
             controller,
@@ -768,7 +769,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 // Non-fatal
             }
         }
-        this.writeResidualLiveStatus(processId, undefined);
+        // An idle chat is doing nothing: its intent or tool line is stale.
+        this.clearLiveStatus(processId);
         // Rejected images never reached the provider, so no child can need them.
         if (opts.imagesAccepted) cleanupChatAttachmentTempDir(opts.imageTempDir, opts.attachments, opts.images);
         else if (opts.imageTempDir) cleanupTempDir(opts.imageTempDir);

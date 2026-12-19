@@ -45,6 +45,7 @@ class TestExecutor extends BaseExecutor {
     public async persistOutputPublic(processId: string, content: string, workspaceId?: string): Promise<void> {
         return this.persistOutput(processId, content, workspaceId);
     }
+    public clearLiveStatusPublic(processId: string, force = false) { this.clearLiveStatus(processId, force); }
     public buildToolEventHandlerPublic(processId: string, computeTurnIndex: () => number) {
         return this.buildToolEventHandler(processId, computeTurnIndex);
     }
@@ -593,6 +594,64 @@ describe('BaseExecutor', () => {
                 const buffer = executor.getStreamingStatePublic('proc-copilot').timelineBuffer;
                 expect(buffer.map(i => [i.type, i.toolCall?.args])).toEqual([['tool-start', { todos }], ['tool-complete', { todos }]]);
                 await vi.waitFor(() => expect(liveStatus('proc-copilot')).toBe('Draft the lines'));
+            });
+
+            it('shows the latest tool activity when the provider reports no intent (Copilot GPT regression)', async () => {
+                store.processes.set('proc-act', createTestProcess('proc-act'));
+                const handler = executor.buildToolEventHandlerPublic('proc-act', () => 0);
+                handler({ type: 'tool-start', toolCallId: 'b1', toolName: 'bash', parameters: { command: 'npm run build', description: 'Run the native build (debug) in the background; heavy.' } });
+                await vi.waitFor(() => expect(liveStatus('proc-act')).toBe('Running: Run the native build (debug) in the background; heavy'));
+                expect((store.processes.get('proc-act')!.metadata as any).liveStatus.source).toBe('activity');
+                handler({ type: 'tool-start', toolCallId: 'v1', toolName: 'view', parameters: { path: 'src/a.ts' } });
+                await vi.waitFor(() => expect(liveStatus('proc-act')).toBe('Reading a.ts'));
+                // A subagent's inner calls do not move the parent's line.
+                handler({ type: 'tool-start', toolCallId: 'n1', toolName: 'view', parentToolCallId: 'v1', parameters: { path: 'src/b.ts' } });
+                await new Promise(resolve => setTimeout(resolve, 10));
+                expect(liveStatus('proc-act')).toBe('Reading a.ts');
+            });
+
+            it('never lets tool activity replace an intent, while an intent replaces tool activity', async () => {
+                store.processes.set('proc-mix', createTestProcess('proc-mix'));
+                const handler = executor.buildToolEventHandlerPublic('proc-mix', () => 0);
+                handler({ type: 'tool-start', toolCallId: 'g1', toolName: 'grep', parameters: { pattern: 'x' } });
+                await vi.waitFor(() => expect(liveStatus('proc-mix')).toBe('Searching: x'));
+                handler({ type: 'tool-start', toolCallId: 'i1', toolName: 'report_intent', parameters: { intent: 'Fixing the store' } });
+                await vi.waitFor(() => expect(liveStatus('proc-mix')).toBe('Fixing the store'));
+                expect((store.processes.get('proc-mix')!.metadata as any).liveStatus.source).toBeUndefined();
+                handler({ type: 'tool-start', toolCallId: 'b1', toolName: 'bash', parameters: { command: 'npm test' } });
+                await new Promise(resolve => setTimeout(resolve, 10));
+                expect(liveStatus('proc-mix')).toBe('Fixing the store');
+            });
+
+            it('coalesces a burst of tool calls into writes of the newest one', async () => {
+                store.processes.set('proc-burst', createTestProcess('proc-burst'));
+                const update = vi.spyOn(store, 'updateProcess');
+                const handler = executor.buildToolEventHandlerPublic('proc-burst', () => 0);
+                for (let i = 0; i < 20; i++) handler({ type: 'tool-start', toolCallId: `r${i}`, toolName: 'view', parameters: { path: `f${i}.ts` } });
+                await vi.waitFor(() => expect(liveStatus('proc-burst')).toBe('Reading f19.ts'));
+                const writes = update.mock.calls.filter(([id, u]) => id === 'proc-burst' && (u as any).metadata?.liveStatus);
+                expect(writes.length).toBeLessThanOrEqual(2);
+                update.mockRestore();
+            });
+
+            it('clears any status line at turn end and, forced, at turn start', async () => {
+                store.processes.set('proc-clear', createTestProcess('proc-clear'));
+                const handler = executor.buildToolEventHandlerPublic('proc-clear', () => 0);
+                handler({ type: 'tool-start', toolCallId: 'i1', toolName: 'report_intent', parameters: { intent: 'Reading the logs' } });
+                await vi.waitFor(() => expect(liveStatus('proc-clear')).toBe('Reading the logs'));
+                executor.clearLiveStatusPublic('proc-clear');
+                await vi.waitFor(() => expect(liveStatus('proc-clear')).toBeUndefined());
+                expect((store.processes.get('proc-clear')!.metadata as any).type).toBeDefined();
+
+                // A line left by a server restart is only cleared by a forced clear (turn start).
+                const stale = createTestProcess('proc-stale');
+                stale.metadata = { ...(stale.metadata ?? {}), type: 'chat', liveStatus: { text: 'Old intent', at: new Date().toISOString() } } as any;
+                store.processes.set('proc-stale', stale);
+                executor.clearLiveStatusPublic('proc-stale');
+                await new Promise(resolve => setTimeout(resolve, 10));
+                expect(liveStatus('proc-stale')).toBe('Old intent');
+                executor.clearLiveStatusPublic('proc-stale', true);
+                await vi.waitFor(() => expect(liveStatus('proc-stale')).toBeUndefined());
             });
 
             it('leaves the live status alone for other tools', async () => {

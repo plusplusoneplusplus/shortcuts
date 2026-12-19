@@ -772,8 +772,8 @@ function processUpdateAssignments(
 
 /** A chat in one of these is done with its latest run, so its row shows that run's final answer. */
 const FINISHED_PREVIEW_STATUSES: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
-/** Latest turns read for a finished chat's final answer: its reply, plus room for display-only rows after it. */
-const FINAL_PREVIEW_TURNS = 4;
+/** Latest turns read for a row preview: the reply (or a running chat's current and previous request), plus room for display-only rows. */
+const FINAL_PREVIEW_TURNS = 8;
 /**
  * Finished-chat previews kept between summary reads (a finished run does not change).
  * Must exceed the finished chats one list can hold: the cache evicts oldest first, so a
@@ -1205,7 +1205,8 @@ export class SqliteProcessStore implements ProcessStore {
                 } else {
                     // Hold the key's place so entries keep their field order once the preview lands.
                     entry.lastReplyPreview = undefined;
-                    misses.push({ entry, id: row.id, stamp, opening: row.last_reply_preview ?? '', read });
+                    // A running chat's newest turn may be mid-stream, so its opening is no fallback.
+                    misses.push({ entry, id: row.id, stamp, opening: read === latestNoteText ? '' : row.last_reply_preview ?? '', read });
                 }
             } else {
                 const lastReplyPreview = computeReplyPreview(row.last_reply_preview);

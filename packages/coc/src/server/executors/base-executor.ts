@@ -18,7 +18,7 @@ import type { ConversationTurn, GenericProcessMetadata, ProcessStore, TimelineIt
 import type { ToolEvent, BackgroundTasksInfo, ProviderCompactionEvent } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { MidTurnTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
-import { currentChecklistStep, formatResidualTasksStatus, isChecklistToolName, isResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { currentChecklistStep, formatResidualTasksStatus, isChecklistToolName, isResidualTasksStatus, toolActivityStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { mergeConsecutiveContentItems, getProcessInfo, type LiveStreamingTurn } from '@plusplusoneplusplus/forge';
 import { OutputFileManager } from '../processes/output-file-manager';
@@ -296,48 +296,117 @@ export abstract class BaseExecutor {
     private readonly liveStatusWrites = new Map<string, Promise<void>>();
     /** Processes whose live status currently shows residual background tasks. */
     private readonly residualStatusProcesses = new Set<string>();
+    /** Processes this executor wrote a live status for (cleared at turn end). */
+    private readonly liveStatusProcesses = new Set<string>();
+    /** Newest tool-activity line per process, written by one queued write (coalesced). */
+    private readonly pendingActivityStatus = new Map<string, string>();
+
+    /** Queue a live-status write after the earlier ones for the process. */
+    private queueLiveStatusWrite(processId: string, write: () => Promise<void>, what: string): void {
+        const previous = this.liveStatusWrites.get(processId) ?? Promise.resolve();
+        const next = previous.then(async () => {
+            try {
+                await write();
+            } catch (err) {
+                getLogger().debug(
+                    LogCategory.AI,
+                    `[BaseExecutor] Failed to update the ${what} for ${processId}: ${err instanceof Error ? err.message : String(err)}`,
+                );
+            }
+        });
+        this.liveStatusWrites.set(processId, next);
+        void next.finally(() => { if (this.liveStatusWrites.get(processId) === next) this.liveStatusWrites.delete(processId); });
+    }
 
     /**
      * Keep `metadata.liveStatus` (what a running chat is doing now, shown as
      * its thread row's status line) current from the turn's tool calls: a
      * `report_intent` sets it directly, and a todo update sets it to the
-     * current step of the chat's latest checklist.
+     * current step of the chat's latest checklist. Without either (GPT models
+     * on Copilot rarely report an intent), the latest top-level tool call
+     * sets a short activity line ("Running: …"); it never replaces an intent
+     * or todo step.
      */
     protected noteLiveStatus(processId: string, event: ToolEvent): void {
         const intent = event.type === 'tool-start' && event.toolName === 'report_intent' && typeof event.parameters?.intent === 'string'
             ? event.parameters.intent.trim()
             : undefined;
         const todos = event.type === 'tool-complete' && isChecklistToolName(event.toolName);
-        if (!intent && !todos) return;
-        const previous = this.liveStatusWrites.get(processId) ?? Promise.resolve();
-        const next = previous.then(async () => {
-            try {
-                // Header only: a report_intent needs no turns, and a todo
-                // update reads just the turns (task-style checklists build up
-                // across the whole transcript).
-                const proc = await getProcessInfo(this.store, processId);
-                if (!proc) return;
-                const text = intent ?? currentChecklistStep([
-                    ...(await this.readTurnsForChecklist(processId)),
-                    { role: 'assistant', timeline: this.getTimelineBuffer(processId) ?? [] },
-                ] as Parameters<typeof currentChecklistStep>[0]);
-                const current = (proc.metadata as { liveStatus?: { text?: string } } | undefined)?.liveStatus?.text;
-                if (!text || text === current) return;
-                const metadata: GenericProcessMetadata = {
-                    type: proc.metadata?.type ?? 'chat',
-                    ...(proc.metadata ?? {}),
-                    liveStatus: { text: text.slice(0, 200), at: new Date().toISOString() },
-                };
-                await this.store.updateProcess(processId, { metadata });
-            } catch (err) {
-                getLogger().debug(
-                    LogCategory.AI,
-                    `[BaseExecutor] Failed to update the live status for ${processId}: ${err instanceof Error ? err.message : String(err)}`,
-                );
-            }
-        });
-        this.liveStatusWrites.set(processId, next);
-        void next.finally(() => { if (this.liveStatusWrites.get(processId) === next) this.liveStatusWrites.delete(processId); });
+        if (!intent && !todos) {
+            if (event.type === 'tool-start' && !event.parentToolCallId) this.noteToolActivity(processId, event);
+            return;
+        }
+        this.queueLiveStatusWrite(processId, async () => {
+            // Header only: a report_intent needs no turns, and a todo
+            // update reads just the turns (task-style checklists build up
+            // across the whole transcript).
+            const proc = await getProcessInfo(this.store, processId);
+            if (!proc) return;
+            const text = intent ?? currentChecklistStep([
+                ...(await this.readTurnsForChecklist(processId)),
+                { role: 'assistant', timeline: this.getTimelineBuffer(processId) ?? [] },
+            ] as Parameters<typeof currentChecklistStep>[0]);
+            const current = (proc.metadata as { liveStatus?: { text?: string; source?: string } } | undefined)?.liveStatus;
+            if (!text || (text === current?.text && !current?.source)) return;
+            this.liveStatusProcesses.add(processId);
+            const metadata: GenericProcessMetadata = {
+                type: proc.metadata?.type ?? 'chat',
+                ...(proc.metadata ?? {}),
+                liveStatus: { text: text.slice(0, 200), at: new Date().toISOString() },
+            };
+            await this.store.updateProcess(processId, { metadata });
+        }, 'live status');
+    }
+
+    /**
+     * Fallback status from tool activity. Bursts of calls coalesce: one queued
+     * write stores whatever call is newest when it runs.
+     */
+    private noteToolActivity(processId: string, event: ToolEvent): void {
+        const text = toolActivityStatus(event.toolName, event.parameters);
+        if (!text) return;
+        const queued = this.pendingActivityStatus.has(processId);
+        this.pendingActivityStatus.set(processId, text);
+        if (queued) return;
+        this.queueLiveStatusWrite(processId, async () => {
+            const latest = this.pendingActivityStatus.get(processId);
+            this.pendingActivityStatus.delete(processId);
+            if (!latest) return;
+            const proc = await getProcessInfo(this.store, processId);
+            if (!proc) return;
+            const current = (proc.metadata as { liveStatus?: { text?: string; source?: string } } | undefined)?.liveStatus;
+            // An intent or todo step says more than the tool being run.
+            if (current?.text && current.source !== 'activity' && !isResidualTasksStatus(current.text)) return;
+            if (current?.text === latest) return;
+            this.residualStatusProcesses.delete(processId);
+            this.liveStatusProcesses.add(processId);
+            const metadata: GenericProcessMetadata = {
+                type: proc.metadata?.type ?? 'chat',
+                ...(proc.metadata ?? {}),
+                liveStatus: { text: latest.slice(0, 200), at: new Date().toISOString(), source: 'activity' },
+            };
+            await this.store.updateProcess(processId, { metadata });
+        }, 'tool activity status');
+    }
+
+    /**
+     * Drop the live status: a turn's intent, todo step or tool activity says
+     * nothing about the next turn, and an idle chat is doing nothing. Skips
+     * the read unless this executor set a line, or `force` (a turn start,
+     * which also covers a line left by a server restart).
+     */
+    protected clearLiveStatus(processId: string, force = false): void {
+        this.pendingActivityStatus.delete(processId);
+        if (!force && !this.liveStatusProcesses.has(processId) && !this.residualStatusProcesses.has(processId)) return;
+        this.liveStatusProcesses.delete(processId);
+        this.residualStatusProcesses.delete(processId);
+        this.queueLiveStatusWrite(processId, async () => {
+            const proc = await getProcessInfo(this.store, processId);
+            if (!proc) return;
+            const { liveStatus, ...rest } = (proc.metadata ?? {}) as GenericProcessMetadata & { liveStatus?: unknown };
+            if (liveStatus === undefined) return;
+            await this.store.updateProcess(processId, { metadata: { ...rest, type: proc.metadata?.type ?? 'chat' } });
+        }, 'live status');
     }
 
     // ========================================================================
@@ -773,29 +842,19 @@ export abstract class BaseExecutor {
         if (text === undefined && !force && !this.residualStatusProcesses.has(processId)) return;
         if (text === undefined) this.residualStatusProcesses.delete(processId);
         else this.residualStatusProcesses.add(processId);
-        const previous = this.liveStatusWrites.get(processId) ?? Promise.resolve();
-        const next = previous.then(async () => {
-            try {
-                const proc = await getProcessInfo(this.store, processId);
-                if (!proc) return;
-                const current = (proc.metadata as { liveStatus?: { text?: string } } | undefined)?.liveStatus?.text;
-                if (text === undefined ? !isResidualTasksStatus(current) : text === current) return;
-                const { liveStatus: _cleared, ...rest } = (proc.metadata ?? {}) as GenericProcessMetadata & { liveStatus?: unknown };
-                const metadata: GenericProcessMetadata = {
-                    ...rest,
-                    type: proc.metadata?.type ?? 'chat',
-                    ...(text !== undefined ? { liveStatus: { text, at: new Date().toISOString() } } : {}),
-                };
-                await this.store.updateProcess(processId, { metadata });
-            } catch (err) {
-                getLogger().debug(
-                    LogCategory.AI,
-                    `[BaseExecutor] Failed to update the residual-tasks status for ${processId}: ${err instanceof Error ? err.message : String(err)}`,
-                );
-            }
-        });
-        this.liveStatusWrites.set(processId, next);
-        void next.finally(() => { if (this.liveStatusWrites.get(processId) === next) this.liveStatusWrites.delete(processId); });
+        this.queueLiveStatusWrite(processId, async () => {
+            const proc = await getProcessInfo(this.store, processId);
+            if (!proc) return;
+            const current = (proc.metadata as { liveStatus?: { text?: string } } | undefined)?.liveStatus?.text;
+            if (text === undefined ? !isResidualTasksStatus(current) : text === current) return;
+            const { liveStatus: _cleared, ...rest } = (proc.metadata ?? {}) as GenericProcessMetadata & { liveStatus?: unknown };
+            const metadata: GenericProcessMetadata = {
+                ...rest,
+                type: proc.metadata?.type ?? 'chat',
+                ...(text !== undefined ? { liveStatus: { text, at: new Date().toISOString() } } : {}),
+            };
+            await this.store.updateProcess(processId, { metadata });
+        }, 'residual-tasks status');
     }
 
     /**
