@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { graphHtmlToText, graphHttpFailure } from '../src/teams-graph-policy';
 import { teamsValidateAction } from '../src/teams-action-policy';
 import {
     ic3DirectTargetValid, ic3FailureMapping, ic3OneOnOneVerified, ic3RequestWrites, ic3SourceChatValid, ic3SourceReaction, ic3ThreadRootValid,
@@ -41,5 +42,10 @@ describe('teams IC3 policy (real addon)', () => {
         expect(teamsValidateAction({ kind: 'send', destination: { kind: 'self' }, body }, 'c')).toBeNull();
         expect(teamsValidateAction({ kind: 'send', destination: { kind: 'chat', chatId: '48:notes' }, body }, 'c'))
             .toEqual({ message: 'Invalid Teams destination', code: 'invalid-target' });
+    });
+
+    it('applies Graph rules through the addon', () => {
+        expect(graphHtmlToText('<p>a<br/>b</p>')).toBe('a\nb\n');
+        expect(graphHttpFailure(429)).toEqual({ code: 'rate-limited', outcome: 'rejected' });
     });
 });

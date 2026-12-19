@@ -5,7 +5,7 @@
 
 import type { TeamsTransport, InboundTeamsMessage, TeamsChannel, TransportSendOptions } from './types';
 import { McpClient } from './mcp/mcp-client';
-import type { TeamsReadHints } from '@plusplusoneplusplus/coc-native';
+import { graphHtmlToText, type TeamsReadHints } from '@plusplusoneplusplus/coc-native';
 import { randomUUID } from 'node:crypto';
 import type { Ic3DirectMessageOptions } from './ic3/ic3-direct-message-config';
 import { Ic3Operations } from './ic3/operations-ic3';
@@ -609,11 +609,7 @@ export class ChannelTransport implements TeamsTransport {
         const messages: InboundTeamsMessage[] = rawMessages.map(msg => {
             const rawText = msg.body?.content ?? msg.text ?? msg.content ?? '';
             // Strip HTML tags
-            const text = rawText
-                .replace(/<br\s*\/?>/gi, '\n')
-                .replace(/<\/(p|div|li)>/gi, '\n')
-                .replace(/<[^>]*>/g, '')
-                .trim();
+            const text = graphHtmlToText(rawText).trim();
             return {
                 channelId: targetId,
                 messageId: msg.id,

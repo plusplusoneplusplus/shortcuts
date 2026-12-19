@@ -349,3 +349,5 @@ export { loadNativeWorkspaceExecution, nativeWorkspaceExecutionStatus } from './
 export type { NativeWorkspaceExecutionAddon } from './workspace-execution';
 export { teamsValidateAction } from './teams-action-policy';
 export type { TeamsActionFailure } from './teams-action-policy';
+export { graphActionSupported, graphHtmlToText, graphHttpFailure } from './teams-graph-policy';
+export type { GraphHttpFailure } from './teams-graph-policy';
