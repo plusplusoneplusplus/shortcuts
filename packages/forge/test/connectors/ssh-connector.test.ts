@@ -316,7 +316,8 @@ describe('SshConnector', () => {
             initialReconnectBackoffMs: 10,
         });
 
-        const errorSpy = vi.spyOn(loggerModule.getLogger(), 'error');
+        const warnSpy = vi.spyOn(loggerModule.getLogger(), 'warn');
+        const debugSpy = vi.spyOn(loggerModule.getLogger(), 'debug');
 
         const server = makeServer();
         await connector.connect(server);
@@ -324,13 +325,19 @@ describe('SshConnector', () => {
 
         child1.emit('exit', 1, null);
         expect(connector.getState('srv-1')?.status).toBe('failed');
+        expect(warnSpy).toHaveBeenCalledWith(
+            loggerModule.LogCategory.GENERAL,
+            expect.stringContaining('SSH tunnel to srv-1 (ubuntu-arm) failed'),
+        );
 
         await vi.waitFor(() => {
-            expect(errorSpy).toHaveBeenCalledWith(
+            expect(debugSpy).toHaveBeenCalledWith(
                 loggerModule.LogCategory.GENERAL,
-                expect.stringContaining('SSH reconnect failed for srv-1'),
+                expect.stringContaining('SSH reconnect attempt 2 for srv-1'),
             );
         }, { timeout: 500, interval: 20 });
+        warnSpy.mockRestore();
+        debugSpy.mockRestore();
 
         await vi.waitFor(() => {
             expect(connector.getState('srv-1')?.status).toBe('failed');
@@ -383,7 +390,7 @@ describe('SshConnector retry state machine', () => {
     });
 
     /** Spawns a fresh FakeChild per attempt and records when each attempt started. */
-    function setup(options: { healthy: () => boolean; readinessTimeoutMs?: number }) {
+    function setup(options: { healthy: () => boolean; readinessTimeoutMs?: number; jitterRatio?: number; random?: () => number }) {
         vi.useFakeTimers();
         const children: FakeChild[] = [];
         const spawnTimes: number[] = [];
@@ -403,6 +410,8 @@ describe('SshConnector retry state machine', () => {
             readinessPollMs: 50,
             initialReconnectBackoffMs: 1_000,
             maxReconnectBackoffMs: 4_000,
+            reconnectJitterRatio: options.jitterRatio ?? 0,
+            random: options.random,
         });
         return { connector, processStarter, children, spawnTimes };
     }
@@ -602,5 +611,129 @@ describe('SshConnector retry state machine', () => {
         await vi.advanceTimersByTimeAsync(60_000);
         expect(processStarter).toHaveBeenCalledTimes(1);
         await expect(connector.connect(server)).rejects.toThrow('SSH connector is disposed');
+    });
+
+    /** Fail the first connect and return once its rejection has settled. */
+    async function failFirstConnect(connector: SshConnector, server = makeServer()): Promise<void> {
+        const first = expect(connector.connect(server)).rejects.toThrow();
+        await vi.advanceTimersByTimeAsync(100);
+        await first;
+    }
+
+    it('defaults: backs off from 2s doubling up to a 30 minute cap', async () => {
+        vi.useFakeTimers();
+        const spawnTimes: number[] = [];
+        const connector = new SshConnector({
+            processStarter: () => { spawnTimes.push(Date.now()); return new FakeChild(); },
+            healthChecker: async () => { throw new Error('fetch failed'); },
+            readinessTimeoutMs: 100,
+            readinessPollMs: 50,
+            reconnectJitterRatio: 0,
+        });
+        await failFirstConnect(connector);
+        // 2s, 4s, ... 1024s, then capped at 1800s.
+        await vi.advanceTimersByTimeAsync(4 * 60 * 60_000);
+        const gaps = spawnTimes.slice(1).map((t, i) => t - spawnTimes[i] - 100);
+        expect(gaps.slice(0, 12)).toEqual([2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 1800, 1800].map(s => s * 1000));
+        expect(new Set(gaps.slice(10))).toEqual(new Set([1_800_000]));
+        // About 15 attempts in 4 hours instead of one every 45 seconds.
+        expect(spawnTimes.length).toBeLessThan(20);
+        connector.dispose();
+    });
+
+    it('spreads each retry delay by the jitter ratio, without exceeding the cap', async () => {
+        let r = 0;
+        const { connector, spawnTimes } = setup({ healthy: () => false, jitterRatio: 0.2, random: () => r });
+        await failFirstConnect(connector); // scheduled with random 0: 0.8 × 1s
+        r = 0.999999; // later delays: ~1.2 × 2s, then 1.2 × 4s clamped to the 4s cap
+        await vi.advanceTimersByTimeAsync(800 + 100 + 2_400 + 100 + 4_000 + 100);
+        const gaps = spawnTimes.slice(1).map((t, i) => t - spawnTimes[i] - 100);
+        expect(gaps).toEqual([800, 2_400, 4_000]);
+        connector.dispose();
+    });
+
+    it('marks the remote unreachable: background retries keep the failed status and last error', async () => {
+        const { connector, processStarter } = setup({ healthy: () => false });
+        const server = makeServer();
+        await failFirstConnect(connector, server);
+        expect(connector.getState('srv-1')).toMatchObject({ status: 'failed', consecutiveFailures: 1, nextRetryAt: Date.now() + 1_000 });
+
+        // Retries before the threshold still show "connecting".
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(connector.getState('srv-1')?.status).toBe('connecting');
+        await vi.advanceTimersByTimeAsync(100 + 2_000 + 100);
+        expect(connector.getState('srv-1')).toMatchObject({ status: 'failed', consecutiveFailures: 3 });
+
+        // Unreachable now: a background attempt in flight does not flip the status.
+        await vi.advanceTimersByTimeAsync(4_000);
+        expect(processStarter).toHaveBeenCalledTimes(4);
+        expect(connector.getState('srv-1')).toMatchObject({
+            status: 'failed',
+            lastError: expect.stringContaining('fetch failed'),
+            consecutiveFailures: 3,
+        });
+        expect(connector.getState('srv-1')?.nextRetryAt).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(connector.getState('srv-1')).toMatchObject({ status: 'failed', consecutiveFailures: 4 });
+
+        // A manual connect shows "connecting" again and starts a fresh count.
+        const manual = expect(connector.connect(server)).rejects.toThrow();
+        expect(connector.getState('srv-1')?.status).toBe('connecting');
+        await vi.advanceTimersByTimeAsync(100);
+        await manual;
+        expect(connector.getState('srv-1')).toMatchObject({ status: 'failed', consecutiveFailures: 1, nextRetryAt: Date.now() + 1_000 });
+        connector.dispose();
+    });
+
+    it('bounds log volume while a remote stays down, and never logs at error level', async () => {
+        const logger = loggerModule.getLogger();
+        const warn = vi.spyOn(logger, 'warn');
+        const error = vi.spyOn(logger, 'error');
+        const info = vi.spyOn(logger, 'info');
+        try {
+            let healthy = false;
+            const { connector, processStarter } = setup({ healthy: () => healthy });
+            await failFirstConnect(connector);
+            // Capped at 4s + 100ms per attempt: 39 more failures.
+            await vi.advanceTimersByTimeAsync(1_100 + 2_100 + 37 * 4_100);
+            expect(processStarter).toHaveBeenCalledTimes(40);
+            expect(connector.getState('srv-1')?.consecutiveFailures).toBe(40);
+
+            const sshWarnings = warn.mock.calls.map(c => c[1]).filter(m => m.includes('SSH tunnel to srv-1'));
+            // Failure 1, failure 3 (unreachable), then every 10th: 10, 20, 30, 40.
+            expect(sshWarnings).toHaveLength(6);
+            expect(sshWarnings[0]).toMatch(/failed: .*fetch failed; next retry in 1s/);
+            expect(sshWarnings[1]).toMatch(/unreachable after 3 attempts.*press Reconnect/);
+            expect(sshWarnings[5]).toMatch(/still unreachable after 40 attempts/);
+            expect(error).not.toHaveBeenCalled();
+
+            healthy = true;
+            await vi.advanceTimersByTimeAsync(4_000);
+            expect(connector.getState('srv-1')).toMatchObject({ status: 'online' });
+            expect(connector.getState('srv-1')?.consecutiveFailures).toBeUndefined();
+            expect(info).toHaveBeenCalledWith(loggerModule.LogCategory.GENERAL, expect.stringContaining('back online after 40 failed attempts'));
+            connector.dispose();
+        } finally {
+            warn.mockRestore();
+            error.mockRestore();
+            info.mockRestore();
+        }
+    });
+
+    it('manual reconnect at the cap retries after the initial delay again', async () => {
+        const { connector, spawnTimes } = setup({ healthy: () => false });
+        const server = makeServer();
+        await failFirstConnect(connector, server);
+        await vi.advanceTimersByTimeAsync(1_100 + 2_100 + 4_100 + 4_100);
+        expect(connector.getState('srv-1')?.consecutiveFailures).toBe(5);
+
+        const manual = expect(connector.reconnect(server)).rejects.toThrow();
+        await vi.advanceTimersByTimeAsync(100);
+        await manual;
+        expect(connector.getState('srv-1')?.consecutiveFailures).toBe(1);
+        const before = spawnTimes.length;
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(spawnTimes.length).toBe(before + 1);
+        connector.dispose();
     });
 });

@@ -9,7 +9,7 @@
  * runs its own forked server.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -18,6 +18,7 @@ import { getServerLogger } from '../../src/server/logging/server-logger';
 import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
 import { getLogger, LogCategory, resetLogger } from '@plusplusoneplusplus/coc-core';
 import { getSDKLogger, resetSDKLogger } from '@plusplusoneplusplus/coc-agent-sdk';
+import { getAIServiceLogger } from '@plusplusoneplusplus/forge';
 
 function makeTempLogDir(): string {
     return fs.mkdtempSync(path.join(os.tmpdir(), 'coc-setup-logging-'));
@@ -133,6 +134,45 @@ describe('setupServerLogging', () => {
 
         const ndjson = fs.readdirSync(logDir).filter(f => f.endsWith('.ndjson'));
         expect(ndjson).toEqual([]);
+    });
+
+    it('writes server logs only to coc-service.ndjson and AI logs only to ai-service.ndjson, each with one store key', async () => {
+        // Files on: wait until every write has landed so no SonicBoom fd is
+        // still opening when the worker exits.
+        const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+        try {
+            setupServerLogging({ logLevel: 'debug', logDir });
+            getServerLogger().child({ component: 'http' }).info('server line');
+            getLogger().warn(LogCategory.GENERAL, 'core getLogger line');
+            getSDKLogger().info('sdk line');
+            getAIServiceLogger().info('ai service line');
+
+            const aiFile = path.join(logDir, 'ai-service.ndjson');
+            const cocFile = path.join(logDir, 'coc-service.ndjson');
+            const read = (file: string) => fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+            await vi.waitFor(() => {
+                expect(read(cocFile)).toContain('server line');
+                for (const msg of ['core getLogger line', 'sdk line', 'ai service line']) {
+                    expect(read(aiFile)).toContain(msg);
+                }
+            }, { timeout: 10_000, interval: 20 });
+
+            const cocLines = read(cocFile).trim().split('\n');
+            const aiLines = read(aiFile).trim().split('\n');
+            expect(cocLines.map(l => JSON.parse(l).msg)).toEqual(['server line']);
+            expect(aiLines.map(l => JSON.parse(l).msg).sort()).toEqual(['ai service line', 'core getLogger line', 'sdk line']);
+            for (const line of [...cocLines, ...aiLines]) {
+                expect(line.match(/"store":/g)).toHaveLength(1);
+            }
+            expect(JSON.parse(cocLines[0]).store).toBe('coc-service');
+            expect(aiLines.every(l => JSON.parse(l).store === 'ai-service')).toBe(true);
+
+            // AI logs still reach the WatchLogs ring buffer.
+            const msgs = getLogHistory({}).map(e => e.msg);
+            expect(msgs).toEqual(expect.arrayContaining(['server line', 'core getLogger line', 'sdk line', 'ai service line']));
+        } finally {
+            stderrSpy.mockRestore();
+        }
     });
 
     it('honors fileConfig.logging level over the default', () => {
