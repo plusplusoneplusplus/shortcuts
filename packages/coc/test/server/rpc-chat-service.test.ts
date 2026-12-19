@@ -8,10 +8,10 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
-import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
+import { createProcessEventBus, type AIProcess, type ConversationTurn, type LiveStreamingTurn, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { watchOne } from '../helpers/rpc-watch';
-import { headIsListedOut, registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
+import { headIsListedOut, liveOutputWaker, registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
 import type { ChatActions } from '../../src/server/processes/chat-actions';
 import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
 import { PadConflictError, type ChatSettingsOps } from '../../src/server/processes/chat-settings-ops';
@@ -119,6 +119,34 @@ describe('turnToMessage: compactions', () => {
     });
 });
 
+describe('liveOutputWaker', () => {
+    it('wakes on streamed chunks, keeps following after a run completes, and stops when closed', async () => {
+        const bus = createProcessEventBus();
+        const waker = liveOutputWaker(bus, 'p1', new AbortController().signal);
+        const timed = async (fn: () => Promise<void>) => { const at = Date.now(); await fn(); return Date.now() - at; };
+
+        bus.emitProcessOutput('p1', 'a');
+        expect(await timed(() => waker.wait(5_000))).toBeLessThan(1_000);
+        const waiting = waker.wait(5_000);
+        bus.emitProcessOutput('p1', 'b');
+        expect(await timed(() => waiting)).toBeLessThan(1_000);
+
+        // A completed run drops its emitter; the next turn's chunks still wake the waker.
+        bus.emitProcessComplete('p1', 'completed', 10);
+        await waker.wait(1);
+        const next = waker.wait(5_000);
+        bus.emitProcessOutput('p1', 'c');
+        expect(await timed(() => next)).toBeLessThan(1_000);
+
+        // Other output kinds don't wake it; closing stops chunks from waking it.
+        bus.emitProcessEvent('p1', { type: 'tool-start', toolCallId: 'x' } as never);
+        expect(await timed(() => waker.wait(30))).toBeGreaterThanOrEqual(25);
+        waker.close();
+        bus.emitProcessOutput('p1', 'd');
+        expect(await timed(() => waker.wait(30))).toBeGreaterThanOrEqual(25);
+    });
+});
+
 describe('headIsListedOut', () => {
     const head = (over: Record<string, unknown> = {}) => ({
         id: 'c', type: 'chat', status: 'completed', archived: false, startTime: new Date('2026-12-01T00:00:00Z'),
@@ -201,6 +229,10 @@ describe('Connect RPC: ChatService', () => {
     const summaryScopes: string[] = [];
     /** Ids summaries reads were narrowed to. */
     const summaryIds: string[] = [];
+    /** Streamed output, as the executor emits it while a turn runs. */
+    const outputBus = createProcessEventBus();
+    /** Turns in progress as the executor holds them, ahead of the stored streaming turn. */
+    const liveTurns = new Map<string, LiveStreamingTurn>();
     const store = {
         getWorkspaces: async () => [...new Set(entries.map(e => e.workspaceId))].map(id => ({ id })),
         getProcessSummaries: async (filter?: { workspaceId?: string; ids?: string[]; archived?: boolean }) => {
@@ -229,6 +261,8 @@ describe('Connect RPC: ChatService', () => {
                 .map(t => ({ processId, turnIndex: t.turnIndex, role: t.role, snippet: t.content.replace(new RegExp(query, 'i'), m => `<mark>${m}</mark>`), rank: 0 })));
             return { results, total: results.length };
         },
+        ...outputBus,
+        getLiveStreamingTurn: (id: string) => liveTurns.get(id),
     } as unknown as ProcessStore;
 
     let settingsCalls: unknown[][] = [];
@@ -237,6 +271,7 @@ describe('Connect RPC: ChatService', () => {
     beforeEach(async () => {
         searchedFor = [];
         seenMap = {};
+        liveTurns.clear();
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-chats-'));
         entries = [];
         processes = new Map();
@@ -1299,6 +1334,57 @@ describe('Connect RPC: ChatService', () => {
         list[3] = turn(3, 'assistant', 'Day one done');
         await reading;
         expect(events).toEqual(['chat', 'message:t2:Next?:false', 'message:t3:Day:true', 'part:t3:Day one', 'message:t3:Day one done:false']);
+    });
+
+    it('a chat subscription sends streamed text live, ahead of the stored streaming turn', async () => {
+        const controller = new AbortController();
+        const events: string[] = [];
+        const reading = (async () => {
+            try {
+                for await (const res of watchOne(baseUrl, { case: 'chat', value: { chatId: 'g1' } }, controller.signal)) {
+                    const e = res.event;
+                    if (e.case === 'heartbeat') {continue;}
+                    events.push(e.case === 'message' ? `message:${e.value.id}:${e.value.parts.map(p => p.kind.case === 'text' ? p.kind.value : p.id).join('|')}:${e.value.streaming}`
+                        : e.case === 'part' ? `part:${e.value.messageId}:${e.value.part?.kind.value}` : String(e.case));
+                    if (e.case === 'message' && e.value.id === 't3' && !e.value.streaming) {controller.abort();}
+                }
+            } catch (err) {
+                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
+            }
+        })();
+        await expect.poll(() => events.length).toBe(1);
+        const list = turns.get('g1')!;
+        list.push(turn(2, 'user', 'Next?'), turn(3, 'assistant', 'Day', { streaming: true }));
+        liveTurns.set('g1', { content: 'Day', timeline: [{ type: 'content', timestamp: new Date(), content: 'Day' }] });
+        await expect.poll(() => events.some(e => e.startsWith('message:t3'))).toBe(true);
+
+        // A chunk arrives: the live text goes out although the stored turn still says "Day".
+        liveTurns.set('g1', { content: 'Day one', timeline: [{ type: 'content', timestamp: new Date(), content: 'Day one' }] });
+        outputBus.emitProcessOutput('g1', ' one');
+        await expect.poll(() => events.includes('part:t3:Day one')).toBe(true);
+
+        // A tool call then more text: a new text part after the tool.
+        const toolCall = { id: 'c1', name: 'view', status: 'completed', args: {}, startTime: new Date() } as unknown as ToolCall;
+        liveTurns.set('g1', { content: 'Day one two', timeline: [
+            { type: 'content', timestamp: new Date(), content: 'Day one' },
+            { type: 'tool-complete', timestamp: new Date(), toolCall },
+            { type: 'content', timestamp: new Date(), content: 'two' },
+        ] });
+        outputBus.emitProcessOutput('g1', 'two');
+        await expect.poll(() => events.includes('message:t3:Day one|tool-c1|two:true')).toBe(true);
+
+        // The stored turn lags; reads of it don't send older text over the live one.
+        list[3] = turn(3, 'assistant', 'Day one', { streaming: true });
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        // Finished: the live turn is gone and the stored final turn goes out whole.
+        liveTurns.delete('g1');
+        list[3] = turn(3, 'assistant', 'Day one two done');
+        await reading;
+        expect(events).toEqual([
+            'chat', 'message:t2:Next?:false', 'message:t3:Day:true', 'part:t3:Day one',
+            'message:t3:Day one|tool-c1|two:true', 'message:t3:Day one two done:false',
+        ]);
     });
 
     it('EventService.Watch carries the chat list and an open chat on one stream', async () => {

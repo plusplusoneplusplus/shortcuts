@@ -67,6 +67,8 @@ export interface ChatServiceDeps {
     changes?: ChangeFeed;
     /** Idle time before a stream sends a heartbeat, ms. Default 15000. */
     heartbeatMs?: number;
+    /** Shortest gap between WatchChat's live-text updates while a reply streams (default 100 ms). */
+    liveIntervalMs?: number;
     /** Copilot extension slash commands (RunCommand); every command is unhandled without it. */
     canvasExtensions?: Pick<CanvasExtensionOps, 'runCommand'>;
     /** PR badges; chats carry none without it. */
@@ -471,6 +473,45 @@ const sleep = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => 
     signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
 });
 
+/**
+ * Wakes a watch loop when the process streams output. `wait(ms)` resolves after
+ * `ms`, on abort, or at once if output arrived since the last wait.
+ */
+export function liveOutputWaker(store: Pick<ProcessStore, 'onProcessOutput'>, processId: string, signal: AbortSignal) {
+    let pending = false;
+    let wake: (() => void) | undefined;
+    // A completed run drops the process's emitter, so the next turn's output goes
+    // to a new one: subscribe again before the next wait.
+    let stale = false;
+    // Stores without an output bus (test doubles) just fall back to the timer.
+    const subscribe = () => typeof store.onProcessOutput !== 'function' ? () => {} : store.onProcessOutput(processId, event => {
+        if (event.type === 'complete') {stale = true;}
+        if (event.type !== 'chunk') {return;}
+        pending = true;
+        wake?.();
+    });
+    let unsubscribe = subscribe();
+    return {
+        async wait(ms: number): Promise<void> {
+            if (stale) {
+                stale = false;
+                unsubscribe();
+                unsubscribe = subscribe();
+            }
+            if (!pending && ms > 0) {
+                await new Promise<void>(resolve => {
+                    const done = () => { clearTimeout(timer); signal.removeEventListener('abort', done); wake = undefined; resolve(); };
+                    const timer = setTimeout(done, ms);
+                    wake = done;
+                    signal.addEventListener('abort', done, { once: true });
+                });
+            }
+            pending = false;
+        },
+        close: () => unsubscribe(),
+    };
+}
+
 /** A process as the summaries index would list it, built from the process itself. */
 export function entryOf(p: AIProcess): ProcessIndexEntry {
     const meta = (p.metadata ?? {}) as { workspaceId?: string; threadResolution?: { resolved: boolean; at: string } };
@@ -495,6 +536,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     const { dataDir, store } = deps;
     const pollMs = deps.pollMs ?? 1000;
     const heartbeatMs = deps.heartbeatMs ?? 15_000;
+    const liveIntervalMs = deps.liveIntervalMs ?? 100;
     /** A send the server accepted; its answer is built apart from it. */
     interface AcceptedSend { delivery: JsonObject; turnIndex?: number; before: Set<string> }
     /**
@@ -775,6 +817,25 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const messages = turns.filter(shownAsMessage).map(t => turnToMessage(process.id, t, questions));
         const next = history?.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
         return { messages, next };
+    }
+
+    /**
+     * `messages` with a streaming last message swapped for the turn as the
+     * executor holds it now. The stored streaming turn is only rewritten every
+     * few seconds; the live one has every chunk so far. Same id and createdAt,
+     * so a client sees the text grow rather than a new message.
+     */
+    function withLiveTurn(process: AIProcess, messages: Message[]): Message[] {
+        const last = messages.at(-1);
+        if (!last?.streaming || last.role !== Role.ASSISTANT) {return messages;}
+        const turnIndex = turnIndexOf(last.id);
+        const live = turnIndex === undefined ? undefined : store.getLiveStreamingTurn?.(process.id);
+        if (!live || turnIndex === undefined) {return messages;}
+        const message = turnToMessage(process.id, {
+            role: 'assistant', content: live.content, timeline: live.timeline, turnIndex, timestamp: new Date(), streaming: true,
+        }, process.pendingAskUser ?? []);
+        message.createdAt = last.createdAt;
+        return [...messages.slice(0, -1), message];
     }
 
     function choiceToPayload(model: ModelChoice | undefined): Record<string, unknown> {
@@ -1518,9 +1579,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 }
             }
             let chat = first.chat;
+            let process = first.process;
             const sentMessages = new Map<string, Message>();
             // Read the messages before the first event so every later change is seen as a change.
-            const { messages: initial } = await messagesPage(first.process, PAGE_SIZE);
+            const initial = withLiveTurn(process, (await messagesPage(process, PAGE_SIZE)).messages);
             yield event({ case: 'chat', value: chat });
             const afterIndex = initial.findIndex(m => m.id === req.afterMessageId);
             for (const m of initial) {
@@ -1532,49 +1594,72 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 }
             }
             let lastSent = Date.now();
-            while (!context.signal.aborted) {
-                await sleep(pollMs, context.signal);
-                if (context.signal.aborted) {break;}
-                let next: { chat: Chat; process: AIProcess };
-                try {
-                    next = await load(req.chatId);
-                } catch (err) {
-                    if (err instanceof ConnectError && err.code === Code.NotFound) {return;}
-                    throw err;
-                }
-                if (!equals(ChatSchema, chat, next.chat)) {
-                    chat = next.chat;
-                    lastSent = Date.now();
-                    yield event({ case: 'chat', value: chat });
-                }
-                const { messages } = await messagesPage(next.process, 4);
-                // A rewind drops turns: anything sent at or after this page's oldest turn that isn't in it is gone.
-                const oldest = Math.min(...messages.map(m => turnIndexOf(m.id) ?? Infinity));
-                const present = new Set(messages.map(m => m.id));
-                for (const id of [...sentMessages.keys()]) {
-                    const index = turnIndexOf(id);
-                    if (present.has(id) || index === undefined || (messages.length > 0 && index < oldest)) {continue;}
-                    sentMessages.delete(id);
-                    lastSent = Date.now();
-                    yield event({ case: 'removedMessageId', value: id });
-                }
-                for (const m of messages) {
-                    const before = sentMessages.get(m.id);
-                    if (before && equals(MessageSchema, before, m)) {continue;}
-                    sentMessages.set(m.id, m);
-                    lastSent = Date.now();
-                    const onlyTextGrew = before && m.streaming && before.parts.length === m.parts.length
-                        && before.parts.slice(0, -1).every((p, i) => equals(PartSchema, p, m.parts[i]));
-                    if (onlyTextGrew) {
-                        yield event({ case: 'part', value: create(PartUpdateSchema, { messageId: m.id, part: m.parts[m.parts.length - 1] }) });
-                    } else {
-                        yield event({ case: 'message', value: m });
+            /** The message for `m` as a change event, or undefined when the client already has it. */
+            const changeOf = (m: Message): WatchChatResponse['event'] | undefined => {
+                const before = sentMessages.get(m.id);
+                if (before && equals(MessageSchema, before, m)) {return undefined;}
+                sentMessages.set(m.id, m);
+                lastSent = Date.now();
+                const onlyTextGrew = before && m.streaming && before.parts.length === m.parts.length
+                    && before.parts.slice(0, -1).every((p, i) => equals(PartSchema, p, m.parts[i]));
+                return onlyTextGrew
+                    ? { case: 'part', value: create(PartUpdateSchema, { messageId: m.id, part: m.parts[m.parts.length - 1] }) }
+                    : { case: 'message', value: m };
+            };
+            // Streamed chunks wake the loop between store reads: the reply's text is
+            // read from the executor's live buffers and sent as it grows.
+            const output = liveOutputWaker(store, process.id, context.signal);
+            let nextRead = Date.now() + pollMs;
+            try {
+                while (!context.signal.aborted) {
+                    await output.wait(nextRead - Date.now());
+                    if (context.signal.aborted) {break;}
+                    if (Date.now() < nextRead) {
+                        // Woken by streamed output: send the streaming message's live text.
+                        const last = [...sentMessages.values()].at(-1);
+                        const live = last ? withLiveTurn(process, [last])[0] : undefined;
+                        const change = live && live !== last ? changeOf(live) : undefined;
+                        if (change) {yield event(change);}
+                        await sleep(liveIntervalMs, context.signal);
+                        continue;
+                    }
+                    nextRead = Date.now() + pollMs;
+                    let next: { chat: Chat; process: AIProcess };
+                    try {
+                        next = await load(req.chatId);
+                    } catch (err) {
+                        if (err instanceof ConnectError && err.code === Code.NotFound) {return;}
+                        throw err;
+                    }
+                    process = next.process;
+                    if (!equals(ChatSchema, chat, next.chat)) {
+                        chat = next.chat;
+                        lastSent = Date.now();
+                        yield event({ case: 'chat', value: chat });
+                    }
+                    // The stored streaming turn lags the live one: never send it over newer live text.
+                    const messages = withLiveTurn(process, (await messagesPage(process, 4)).messages);
+                    // A rewind drops turns: anything sent at or after this page's oldest turn that isn't in it is gone.
+                    const oldest = Math.min(...messages.map(m => turnIndexOf(m.id) ?? Infinity));
+                    const present = new Set(messages.map(m => m.id));
+                    for (const id of [...sentMessages.keys()]) {
+                        const index = turnIndexOf(id);
+                        if (present.has(id) || index === undefined || (messages.length > 0 && index < oldest)) {continue;}
+                        sentMessages.delete(id);
+                        lastSent = Date.now();
+                        yield event({ case: 'removedMessageId', value: id });
+                    }
+                    for (const m of messages) {
+                        const change = changeOf(m);
+                        if (change) {yield event(change);}
+                    }
+                    if (Date.now() - lastSent >= heartbeatMs) {
+                        lastSent = Date.now();
+                        yield event({ case: 'heartbeat', value: true });
                     }
                 }
-                if (Date.now() - lastSent >= heartbeatMs) {
-                    lastSent = Date.now();
-                    yield event({ case: 'heartbeat', value: true });
-                }
+            } finally {
+                output.close();
             }
         },
     };

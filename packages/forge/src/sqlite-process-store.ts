@@ -26,6 +26,7 @@ import {
     ConversationTurnsPage,
     ForkProcessOptions,
     ProcessHead,
+    LiveStreamingTurn,
     ConversationResetStart,
 } from './process-store';
 import { validateProcessHistoryOptions } from './process-history';
@@ -788,6 +789,7 @@ export class SqliteProcessStore implements ProcessStore {
     private readonly dbPath: string;
     private readonly bus = createProcessEventBus();
     private readonly flushHandlers = new Map<string, () => Promise<void>>();
+    private readonly liveTurnReaders = new Map<string, () => LiveStreamingTurn | undefined>();
 
     /** Process row queries, in Rust over {@link db}. */
     private readonly native: NativeProcessStore;
@@ -1913,12 +1915,18 @@ export class SqliteProcessStore implements ProcessStore {
     // Flush Handlers
     // ========================================================================
 
-    registerFlushHandler(id: string, handler: () => Promise<void>): void {
+    registerFlushHandler(id: string, handler: () => Promise<void>, live?: () => LiveStreamingTurn | undefined): void {
         this.flushHandlers.set(id, handler);
+        if (live) { this.liveTurnReaders.set(id, live); } else { this.liveTurnReaders.delete(id); }
     }
 
     unregisterFlushHandler(id: string): void {
         this.flushHandlers.delete(id);
+        this.liveTurnReaders.delete(id);
+    }
+
+    getLiveStreamingTurn(id: string): LiveStreamingTurn | undefined {
+        return this.liveTurnReaders.get(id)?.();
     }
 
     async requestFlush(id: string): Promise<void> {
