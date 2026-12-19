@@ -24,6 +24,12 @@ describe('ORCHESTRATOR_GUIDANCE: original user instructions', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('Ask only when genuine ambiguity changes the goal.');
     });
 
+    it('keeps the orchestrator context section minimal', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Keep that section minimal');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Never put standing project rules, PR or auto-merge instructions');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('omit the section when nothing essential is missing');
+    });
+
     it('keeps machine routing separate from task wording without changing host policy', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('Pass `server` only when the user asks for a different machine.');
         expect(ORCHESTRATOR_GUIDANCE).toContain('Keep machine selection in routing arguments, separate from task wording');

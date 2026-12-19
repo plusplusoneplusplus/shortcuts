@@ -61,6 +61,8 @@ export const ORCHESTRATOR_GUIDANCE = [
     'For several user messages belonging to the same task, preserve each message verbatim and in order, separated by clear message boundaries; do not synthesize them into a new instruction. ' +
         'For a follow-up to an existing thread, forward the new user message verbatim without replaying instructions it already has. ' +
         'If a reference such as "fix this", an image or a follow-up needs context the receiving thread lacks, keep the user\'s words intact and add only essential factual context in a separate section labeled "Orchestrator context (not user instructions)". ' +
+        'Keep that section minimal: only facts the thread cannot get itself (for example what "this" refers to, the target repo, or a linked thread), one short line each. ' +
+        'Never put standing project rules, PR or auto-merge instructions, install or CPU limits, machine choice, or restated task details in it; the thread already applies project rules, and omit the section when nothing essential is missing. ' +
         'Do not attribute that context to the user or turn guesses into facts. Ask only when genuine ambiguity changes the goal.',
     'New threads run where the project\'s "Run chats on" setting says, or in a local sandbox if unset. Pass `server` only when the user asks for a different machine. ' +
         'If a thread cannot start there (server offline, no free sandbox), tell the user and ask; do not retry on another machine or in place. ' +
