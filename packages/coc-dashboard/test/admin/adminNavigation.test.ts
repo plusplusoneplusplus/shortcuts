@@ -89,19 +89,19 @@ describe('buildAdminNavGroups', () => {
         const connections = groups.find(g => g.label === 'Connections')?.items ?? [];
         expect(connections.map(i => i.label)).toEqual(['Teams', 'WhatsApp']);
         expect(connections[1].testId).toBe('admin-tab-whatsapp');
-        expect(keys(groups, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'admin:sandboxes', 'admin:voice', 'admin:plugins']);
+        expect(keys(groups, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'admin:sandboxes', 'admin:voice']);
         expect(keys(groups, 'Configure')).not.toContain('tool:servers');
     });
 
     it('servers enabled: adds the servers tool row to Configure', () => {
         const groups = buildAdminNavGroups({ serversEnabled: true });
-        expect(keys(groups, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'admin:sandboxes', 'admin:voice', 'admin:plugins', 'tool:servers']);
+        expect(keys(groups, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'admin:sandboxes', 'admin:voice', 'tool:servers']);
     });
 
     it('Browser row follows AI Provider with its own label, icon, and test id', () => {
         const configure = buildAdminNavGroups({ serversEnabled: true }).find(g => g.label === 'Configure')?.items ?? [];
         const browser = configure.find(i => i.key === 'admin:browser');
-        expect(configure.map(i => i.label)).toEqual(['Configure', 'AI Provider', 'Browser', 'Sandboxes', 'Voice', 'Plugins', 'Servers']);
+        expect(configure.map(i => i.label)).toEqual(['Configure', 'AI Provider', 'Browser', 'Sandboxes', 'Voice', 'Servers']);
         expect(browser).toMatchObject({ label: 'Browser', icon: '◎', testId: 'admin-tab-browser', action: { kind: 'admin', tab: 'browser' } });
     });
 
@@ -116,13 +116,13 @@ describe('buildAdminNavGroups', () => {
     // the web dashboard, not just the desktop shell.
     it('always shows the Browser row, including the web dashboard', () => {
         const web = buildAdminNavGroups({ serversEnabled: true });
-        expect(keys(web, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'admin:sandboxes', 'admin:voice', 'admin:plugins', 'tool:servers']);
+        expect(keys(web, 'Configure')).toEqual(['settings:configure', 'admin:agents', 'admin:browser', 'admin:sandboxes', 'admin:voice', 'tool:servers']);
         expect(web.flatMap(g => g.items).filter(i => i.key === 'admin:browser')).toHaveLength(1);
     });
 
     it('Knowledge group always lists skills and dreams in order', () => {
         const groups = buildAdminNavGroups({ serversEnabled: false });
-        expect(keys(groups, 'Knowledge')).toEqual(['tool:skills', 'tool:dreams-admin']);
+        expect(keys(groups, 'Knowledge')).toEqual(['tool:skills', 'tool:dreams-admin', 'admin:plugins']);
     });
 });
 
