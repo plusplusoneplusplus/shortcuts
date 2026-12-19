@@ -168,7 +168,7 @@ describe('send_message', () => {
             id, metadata: { workspaceId: id === PARENT ? 'group-p' : 'sandbox-sb', provider: 'copilot' },
         }) as never);
         expect(await sendMessage.handler!({ thread: 'rc1', content: 'Also this' }, invocation))
-            .toMatchObject({ thread: 'queue_sandbox', turnIndex: 3, openLink: '#chat-references/local-installation/sandbox-sb/queue_sandbox' });
+            .toMatchObject({ thread: 'queue_sandbox', threadId: 'rc1', turnIndex: 3, openLink: '#chat-references/local-installation/sandbox-sb/queue_sandbox' });
         expect(list).toHaveBeenLastCalledWith('group-p');
         expect(deliver).toHaveBeenCalledTimes(1);
         expect(deliver).toHaveBeenCalledWith(expect.objectContaining({ processId: 'queue_sandbox', content: 'Also this', deliveryMode: 'steer' }));
@@ -184,7 +184,7 @@ describe('send_message', () => {
             workspaceDirectory: { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), postRemoteChat },
         } });
         expect(await sendMessage.handler!({ thread: 'rc1', content: 'See this', attachments: [PNG_ID] }, invocation))
-            .toMatchObject({ thread: 'queue_remote', openLink: '#chat-references/remote-owner/sandbox-sb/queue_remote', delivery: 'steered' });
+            .toMatchObject({ thread: 'queue_remote', threadId: 'rc1', openLink: '#chat-references/remote-owner/sandbox-sb/queue_remote', delivery: 'steered' });
         expect(postRemoteChat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
             serverId: 'devbox', workspaceId: 'sandbox-sb', processId: 'queue_remote', deliveryMode: 'steer',
             attachments: [expect.objectContaining({ dataUrl: PNG })],

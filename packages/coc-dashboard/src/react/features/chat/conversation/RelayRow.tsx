@@ -62,7 +62,7 @@ function KindMark({ item }: { item: RelayItem }) {
     if (item.waiting) {
         return <span className="relay-mark h-[7px] w-[7px] flex-shrink-0 rounded-full bg-[#d97706] dark:bg-[#f0a43a]" data-mark="waiting" aria-hidden="true" />;
     }
-    if (item.kind === 'result' || item.error) {
+    if (item.kind === 'result' || (item.error && !item.retried)) {
         const failed = !!item.error;
         return <span className={`relay-mark h-[7px] w-[7px] flex-shrink-0 rounded-full ${failed ? 'bg-[#c4314b] dark:bg-[#f48771]' : 'bg-[#2f9e5b] dark:bg-[#4cc27e]'}`}
             data-mark={failed ? 'failed' : 'done'} aria-hidden="true" />;
@@ -117,7 +117,7 @@ function TargetName({ target, pr }: { target: RelayTarget; pr?: boolean }) {
 function ItemLabel({ item, first, separator }: { item: RelayItem; first: boolean; separator?: string }) {
     return (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap align-bottom">
-            <span className="flex-shrink-0">{item.verb ?? relayVerb(item.kind, first)}</span>{' '}
+            <span className="flex-shrink-0">{item.retried ? (first ? 'Sent on retry to' : 'sent on retry to') : item.verb ?? relayVerb(item.kind, first)}</span>{' '}
             <TargetName target={item.target} pr={item.kind === 'autofix'} />
             {/* The comma between folded targets rides on the label it follows, so a wrap never leaves it alone on a line. */}
             {separator && <span className="-ml-1 flex-shrink-0" data-testid="relay-separator">{separator}</span>}
@@ -211,7 +211,7 @@ export function RelayRow({ items, wsId, defaultOpen, hideSummary }: {
                     <span aria-hidden="true">· </span>{WAITING_LABEL}
                 </span>
             )}
-            {lone && items[0].error && (
+            {lone && items[0].error && !items[0].retried && (
                 // The error gives way (truncates, full text on hover) instead of widening the row past the chat column.
                 <span className="min-w-0 truncate text-[#c4314b] dark:text-[#f48771]" title={items[0].error} data-testid="relay-row-error">
                     <span aria-hidden="true">· </span>{items[0].error}
@@ -269,10 +269,11 @@ function RelayItems({ items, lone, wsId }: { items: RelayItem[]; lone: boolean; 
                             {!lone && <KindMark item={item} />}
                             {!lone && <ItemLabel item={item} first />}
                             {item.running && <span className="text-[#848484]">{!lone ? '· ' : ''}sending…</span>}
-                            {!lone && item.error && <span className="text-[#c4314b] dark:text-[#f48771]">· {item.error}</span>}
+                            {!lone && item.error && !item.retried && <span className="text-[#c4314b] dark:text-[#f48771]">· {item.error}</span>}
                             {!lone && item.waiting && <span className="text-[#b45309] dark:text-[#f0a43a]">· {WAITING_LABEL}</span>}
                         </div>
                     )}
+                    {item.retried && item.error && <p className="mb-1 text-[#616161] dark:text-[#9a9a9a]">Earlier attempt: {item.error}</p>}
                     {item.content && <RelayBody item={item} wsId={wsId} />}
                     {!!item.images?.length && <ImageGallery images={item.images} />}
                     {item.target.href && item.kind !== 'autofix' && (

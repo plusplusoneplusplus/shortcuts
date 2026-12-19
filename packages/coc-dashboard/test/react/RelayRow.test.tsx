@@ -11,6 +11,7 @@ import {
     isRelayToolName,
     parseDelegatedResultJson,
     relayItemFromToolCall,
+    relayItemsFromToolCalls,
     relayItemFromTurn,
     relayItemsFromTurn,
     relayPreview,
@@ -27,6 +28,49 @@ afterEach(cleanup);
 const review = (json: string) => `Rules for the reviewer.\n\n${SENTINEL_JOB_REVIEW_PREFIX}\n${json}`;
 
 describe('relay model', () => {
+    const failedSend = {
+        id: 'failed', toolName: 'send_message', status: 'completed',
+        args: { thread: 'rc1', content: 'This should be a code change', attachments: ['img_1'] },
+        result: { error: 'The sandbox chat is preparing. No follow-up was sent.', dispatchState: 'not-started' },
+    };
+    const retry = {
+        id: 'retry', toolName: 'send_message', status: 'completed',
+        args: { ...failedSend.args },
+        result: { thread: 'queue_chat', threadId: 'rc1', turnIndex: 2, delivery: 'steered' },
+    };
+
+    it('marks a confirmed retry and preserves the earlier failure for inspection', () => {
+        const items = relayItemsFromToolCalls([failedSend, retry]);
+        expect(items.get('failed')).toMatchObject({ retried: true, error: failedSend.result.error });
+        expect(items.get('retry')?.retried).toBeUndefined();
+        render(<RelayRow items={[items.get('failed')!]} defaultOpen />);
+        expect(screen.getByTestId('relay-row-summary').textContent).toContain('Sent on retry to');
+        expect(screen.queryByTestId('relay-row-error')).toBeNull();
+        expect(document.querySelector('[data-mark]')?.getAttribute('data-mark')).toBe('sent');
+        expect(screen.getByTestId('relay-item').textContent).toContain(`Earlier attempt: ${failedSend.result.error}`);
+    });
+
+    it.each([
+        { ...retry, status: 'running' },
+        { ...retry, result: { error: 'Still preparing' } },
+        { ...retry, args: { ...retry.args, thread: 'rc2' }, result: { thread: 'other', turnIndex: 2 } },
+        { ...retry, args: { ...retry.args, content: 'A different change' } },
+        { ...retry, args: { ...retry.args, attachments: ['img_2'] } },
+        { ...retry, args: { ...retry.args, mode: 'ask' } },
+        { ...retry, args: { ...retry.args, workspaceId: 'another-owner' } },
+        { ...retry, result: { threadId: 'rc1', state: 'preparing' } },
+    ])('keeps an unresolved or different send failed: %j', later => {
+        expect(relayItemsFromToolCalls([failedSend, later]).get('failed')?.retried).toBeUndefined();
+    });
+
+    it('requires a later confirmed send and never reconciles an uncertain dispatch', () => {
+        expect(relayItemsFromToolCalls([retry, failedSend]).get('failed')?.retried).toBeUndefined();
+        expect(relayItemsFromToolCalls([{ ...failedSend, result: { ...failedSend.result, dispatchState: 'uncertain' } }, retry])
+            .get('failed')?.retried).toBeUndefined();
+        expect(relayItemsFromToolCalls([failedSend, { ...retry, args: { ...retry.args, thread: 'queue_chat' } }])
+            .get('failed')?.retried).toBe(true);
+    });
+
     it('recognises send_message, cancel_thread and the legacy tool, MCP-qualified too', () => {
         expect(isRelayToolName('send_message')).toBe(true);
         expect(isRelayToolName('mcp__coc_llm_tools__send_message')).toBe(true);
@@ -239,6 +283,28 @@ describe('RelayRow', () => {
 });
 
 describe('ConversationTurnBubble with relay turns', () => {
+    it('updates a rejected receipt when a later send in the reply is confirmed', () => {
+        const args = { thread: 'rc1', content: 'This should be a code change' };
+        const failed = { id: 'failed', toolName: 'send_message', args, status: 'completed',
+            result: { error: 'The sandbox chat is preparing.', dispatchState: 'not-started' } };
+        const retry = { id: 'retry', toolName: 'send_message', args, status: 'completed',
+            result: { thread: 'queue_chat', threadId: 'rc1', turnIndex: 2 } };
+        const timeline = [
+            { type: 'tool-complete', timestamp: '2026-12-14T00:00:01Z', toolCall: failed },
+            { type: 'content', timestamp: '2026-12-14T00:00:02Z', content: 'Trying again.' },
+        ];
+        const { rerender } = render(<ConversationTurnBubble turn={{ role: 'assistant', content: 'Trying again.', timeline }} />);
+        expect(screen.getByTestId('relay-row-error').textContent).toContain('preparing');
+        rerender(<ConversationTurnBubble turn={{ role: 'assistant', content: 'Trying again.', timeline: [
+            ...timeline, { type: 'tool-complete', timestamp: '2026-12-14T00:00:03Z', toolCall: retry },
+        ] }} />);
+        expect(screen.queryByTestId('relay-row-error')).toBeNull();
+        const summaries = screen.getAllByTestId('relay-row-summary');
+        expect(summaries[0].textContent).toContain('Sent on retry to');
+        fireEvent.click(summaries[0]);
+        expect(screen.getAllByTestId('relay-item')[0].textContent).toContain('Earlier attempt: The sandbox chat is preparing.');
+    });
+
     it('shows a message from another chat as a From row, not a user bubble', () => {
         render(<ConversationTurnBubble turn={{ role: 'user', content: 'Yes, open it now.', timeline: [],
             turnSource: { source: 'chat', chatId: 'queue_o', role: 'orchestrator' } } as any} />);

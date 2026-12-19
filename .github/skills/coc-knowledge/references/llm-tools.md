@@ -345,6 +345,8 @@ Host selection stays in routing arguments. Both content schemas follow this cont
   assertions must match that owner (`local` is a server selector, not a workspace ID).
   Setup without a chat ID, unknown links and owner mismatches reject with
   `dispatchState: not-started`; they never create a replacement thread or fall back locally.
+  Successful posts addressed by a sandbox link retain `threadId` alongside the host
+  chat ID so clients can correlate delivery attempts without guessing from titles.
 - `attachments: ["img_…"]` sends images the user attached to the invoking chat with a new
   thread or a follow-up, local or remote, as real image attachments (ids, resolution and
   delivery: [server-architecture.md](server-architecture.md#temporary-chat-image-lifetime)).

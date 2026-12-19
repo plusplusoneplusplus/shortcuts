@@ -279,6 +279,8 @@ export interface SendToConversationSuccess {
     owner?: { workspaceId: string; serverId?: string };
     /** Conversation process id. */
     processId: string;
+    /** Post mode: the project link used to address a sandbox chat. */
+    threadId?: string;
     /** Canonical chat link; cancellation without a recorded owner omits it. */
     openLink?: string;
     /** Post mode only: appended user-turn index. */
@@ -626,6 +628,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 }
                 let postWorkspaceId = typeof args.workspaceId === 'string' ? args.workspaceId.trim() : undefined;
                 let expectedWorkspaceId: string | undefined;
+                let threadId: string | undefined;
                 if (args.workspaceId !== undefined && (!postWorkspaceId || (!postWorkspaceId.startsWith('remote:') && postWorkspaceId.includes('@')))) {
                     return { error: 'Post workspaceId must be an exact workspace ID or remote clone key; repo names are create-only. No follow-up was sent.' };
                 }
@@ -653,6 +656,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     targetProcessId = thread.processId;
                     postWorkspaceId = owner;
                     expectedWorkspaceId = thread.workspaceId;
+                    threadId = thread.id;
                 }
                 if (postWorkspaceId?.startsWith('remote:')) {
                     const target = parseRemoteCloneKey(postWorkspaceId);
@@ -684,6 +688,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                         });
                         return {
                             processId: result.processId,
+                            ...(threadId ? { threadId } : {}),
                             turnIndex: result.turnIndex,
                             ...(result.delivery ? { delivery: result.delivery } : {}),
                             openLink: buildDashboardChatReference(result.serverIdentity, target.workspaceId, result.processId),
@@ -695,7 +700,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                             ...(error instanceof RemoteChatAdmissionError ? { dispatchState: error.dispatchState } : {}) };
                     }
                 }
-                return postToExistingConversation({
+                const result = await postToExistingConversation({
                     serverIdentity: runtime?.serverIdentity,
                     store,
                     sendMessage,
@@ -713,6 +718,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     messagingOrigin: runtime?.messagingOrigin?.(),
                     attachments: images.attachments,
                 });
+                return 'processId' in result && threadId ? { ...result, threadId } : result;
             }
 
             // --- create mode: start a brand-new conversation ------------------

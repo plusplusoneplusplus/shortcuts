@@ -44,6 +44,8 @@ export interface RelayItem {
     running?: boolean;
     /** Failure text for a call that did not go through. */
     error?: string;
+    /** This rejected attempt was followed by a confirmed send of the same message. */
+    retried?: boolean;
     /** Durable identity of the server whose files the content names (a thread result's thread server). */
     fileServerIdentity?: string;
     /** `autofix` only: the label before the PR, e.g. "Auto-fix: merge conflict on". */
@@ -132,6 +134,36 @@ export function relayItemFromToolCall(call: RelayToolCallLike): RelayItem | null
         ...(running ? { running: true } : {}),
         ...(error ? { error } : {}),
     };
+}
+
+/** Reconcile only confirmed retries within one assistant turn; keep the earlier error for inspection. */
+export function relayItemsFromToolCalls(calls: readonly RelayToolCallLike[]): Map<string, RelayItem> {
+    const items = new Map<string, RelayItem>();
+    const delivered: { ids: string[]; payload: string }[] = [];
+    for (const call of [...calls].reverse()) {
+        const item = relayItemFromToolCall(call);
+        if (!item || !call.id) continue;
+        const args = parseObject(call.args) ?? {};
+        const result = parseObject(call.result) ?? {};
+        const addressed = str(args.thread) ?? str(args.processId);
+        const ids = [addressed, item.target.chatId, item.target.threadId].filter((id): id is string => !!id);
+        const payload = JSON.stringify([
+            args.content ?? args.message, args.attachments ?? [], args.workspaceId,
+            args.mode, args.model, args.effortTier, args.deliveryMode,
+        ]);
+        if (addressed && item.kind === 'sent') {
+            if (item.error && result.dispatchState === 'not-started'
+                && delivered.some(sent => sent.payload === payload && sent.ids.some(id => ids.includes(id)))) {
+                item.retried = true;
+            }
+            if (!item.error && !item.running && (call.status === 'completed' || call.status === 'succeeded')
+                && typeof result.turnIndex === 'number') {
+                delivered.push({ ids, payload });
+            }
+        }
+        items.set(call.id, item);
+    }
+    return items;
 }
 
 interface RelayTurnLike {

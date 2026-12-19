@@ -68,6 +68,10 @@ results keep their project-scoped `threadId` separately from the eventual host c
 and after startup. Incoming relay turns retain their persisted `images` data URLs and
 render `ImageGallery` with its shared lightbox, opening image-bearing messages by default.
 Images come from the receiving chat's owner-scoped history, never sender-local paths.
+Within one assistant turn, a `not-started` send followed by a confirmed send with the
+same target, content, attachments and delivery settings is marked as retried. The
+earlier error remains inspectable; different messages and uncertain dispatches stay
+unresolved.
 
 Pin, archive and edit mutations resolve the exact requested turn through an
 index-addressed bounded read, independently of the latest loaded page.
