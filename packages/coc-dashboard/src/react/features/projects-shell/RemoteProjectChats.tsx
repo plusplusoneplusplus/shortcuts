@@ -997,7 +997,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
             {note && <div role="status" data-testid="projects-remote-note" className="flex-none border-b border-[#e0e0e0] bg-[#f7f7f7] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:bg-[#1f1f1f] dark:text-[#a0a0a0]">{note}</div>}
             {owned && chat.chatLost && !chat.brief && chat.title && (
                 <details data-testid="projects-remote-lost-brief" className="flex-none border-b border-[#e0e0e0] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:text-[#a0a0a0]">
-                    <summary className="cursor-pointer">What it was asked</summary>
+                    <summary className="cursor-pointer">Thread title</summary>
                     <p className="mt-1 whitespace-pre-wrap break-words">{chat.title}</p>
                     <button type="button" onClick={() => void navigator.clipboard?.writeText(chat.title)} data-testid="projects-remote-lost-brief-copy" className="mt-1 text-[#0078d4] hover:underline">Copy</button>
                 </details>
