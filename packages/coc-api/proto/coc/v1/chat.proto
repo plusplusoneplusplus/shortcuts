@@ -81,6 +81,15 @@ service ChatService {
   // default provider's CLI (the desktop's Launch CLI button). Nothing is
   // tracked as a chat.
   rpc LaunchTerminal(LaunchTerminalRequest) returns (LaunchTerminalResponse);
+  // Copilot CLI sessions on the server's machine (~/.copilot/session-state),
+  // newest first. Only sessions the Copilot CLI itself started, with at least
+  // one user message, and not yet imported into the repo. Read-only.
+  rpc ListCopilotCliSessions(ListCopilotCliSessionsRequest) returns (ListCopilotCliSessionsResponse);
+  // Copies a Copilot CLI session's history into a new chat in the repo, bound
+  // to the same Copilot session so follow-ups continue it. Returns the
+  // existing chat when the session was already imported into the repo.
+  // NOT_FOUND when the session has no readable history.
+  rpc ImportCopilotCliSession(ImportCopilotCliSessionRequest) returns (ImportCopilotCliSessionResponse);
 }
 
 enum ChatKind {
@@ -1367,4 +1376,45 @@ message ChatDecision {
 message ChatDecisionOption {
   string label = 1;
   string consequence = 2;
+}
+
+message ListCopilotCliSessionsRequest {
+  // The repo whose chat list the sessions are for.
+  string repo_id = 1;
+  // Only sessions whose folder is the repo's folder or inside it. False =
+  // every session on the machine.
+  bool repo_folder_only = 2;
+  // Case-insensitive filter on title and folder.
+  string query = 3;
+  // Default 50, at most 200.
+  int32 page_size = 4;
+  int32 offset = 5;
+}
+
+message CopilotCliSession {
+  string session_id = 1;
+  // The CLI's summary, else the first user message.
+  string title = 2;
+  // Folder the session started in.
+  string folder = 3;
+  string branch = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message ListCopilotCliSessionsResponse {
+  repeated CopilotCliSession sessions = 1;
+  // Matching sessions before paging.
+  int32 total = 2;
+}
+
+message ImportCopilotCliSessionRequest {
+  string repo_id = 1;
+  string session_id = 2;
+}
+
+message ImportCopilotCliSessionResponse {
+  string chat_id = 1;
+  // False when the session was already imported and chat_id is that chat.
+  bool created = 2;
 }

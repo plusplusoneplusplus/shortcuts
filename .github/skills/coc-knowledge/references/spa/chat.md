@@ -153,6 +153,8 @@ pagination apply to the resulting chat projection.
 
 Grouped expansion state is local to the mounted view; Ralph sessions and plan-file/history groups start collapsed on mount and on workspace switch.
 
+A repo (not a project) chat list ends with a Copilot CLI section (`CopilotCliSessionsSection`): the server's CLI sessions started in the repo folder, or every folder with its toggle; hidden during search and when empty. Clicking a row imports it and opens the new chat. It re-reads on mount and window focus.
+
 Chat row titles resolve `customTitle`, AI `title`, `lastMessagePreview`, then prompt fallback.
 Queue list serializers project a queued chat's `payload.customTitle` into the top-level
 `customTitle` field consumed by the list, while process summaries supply that field directly.
