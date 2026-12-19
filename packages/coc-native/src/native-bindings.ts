@@ -152,6 +152,23 @@ export declare class NativeAcpConnection {
   dispose(): void
 }
 
+/**
+ * One `EventService.Watch` changes subscription's pending scopes, a pair per
+ * topic (by index). Each signal merges in with the proved `merge_scope`: no
+ * workspace or item is lost or repeated, and a signal that names none widens
+ * the topic to "any" until it is taken.
+ */
+export declare class NativeChangeScopes {
+  constructor(topics: number)
+  /**
+   * One signal of `topic`: its workspace (none = any) and the items it
+   * names (none = none named). An unknown topic index is ignored.
+   */
+  record(topic: number, workspaceId?: string | undefined | null, ids?: Array<string> | undefined | null): void
+  /** The topic's pending scope, cleared (empty for an unknown topic index). */
+  take(topic: number): NativeChangeScope
+}
+
 /** A `codex app-server --listen stdio://` child speaking JSON-RPC on stdio. */
 export declare class NativeCodexAppServerConnection {
   /**
@@ -803,6 +820,13 @@ export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Pro
 export declare function buildWslCommandArgs(linuxWorkingDirectory: string, distro: string | undefined | null, argv: Array<string>): Array<string>
 
 export declare function canonicalDevTunnelPublicUrl(url: string): string | null
+
+/**
+ * The topics (by index) whose feed version moved since a subscription last
+ * sent them, in order. Proved: exactly those. Extra entries of the longer
+ * list are ignored.
+ */
+export declare function changedFeedTopics(seen: Array<number>, versions: Array<number>): Array<number>
 
 /**
  * Split into chunks of at most `limit` UTF-16 code units on natural
@@ -1792,6 +1816,15 @@ export declare function moveProjectToFront(current: Array<string>, id: string): 
  */
 export declare function moveProjectToPlace(current: Array<string>, id: string, place: number): Array<string>
 
+/**
+ * The workspaces and items one topic changed in since the subscription last
+ * sent it. Empty when a change named none (meaning any).
+ */
+export interface NativeChangeScope {
+  workspaceIds: Array<string>
+  ids: Array<string>
+}
+
 export interface NativeConversationSearchFilter {
   workspaceId?: string
   statuses?: Array<string>
@@ -2080,6 +2113,16 @@ export interface NativeTaskGroupMembership {
 export interface NativeTaskGroupRows {
   group: Record<string, number | string | Buffer | null>
   members: Array<Record<string, number | string | Buffer | null>>
+}
+
+/** What a feed-driven Watch stream does next. */
+export interface NativeWatchStep {
+  /**
+   * `delay` (sleep `ms`, then ask again), `read`, or `wait` (wait for the
+   * topic at most `ms`, then ask again).
+   */
+  kind: string
+  ms: number
 }
 
 export interface NativeWatchSubscriptionOptions {
@@ -2897,6 +2940,14 @@ export declare function validateCronExpression(expr: string): void
  * sent, `null` when it may be.
  */
 export declare function validateWhatsAppMedia(bytes: Buffer, filename: string, mimeType: string): string | null
+
+/**
+ * The next step of a Watch stream that last read at `readAt` (ms since the
+ * epoch). Proved: never reads sooner than `minIntervalMs` after the last
+ * read; reads once the topic moved or `resyncMs` passed; never waits past
+ * the resync or `idleMs`. Without a feed it polls every `minIntervalMs`.
+ */
+export declare function watchStep(now: number, readAt: number, minIntervalMs: number, resyncMs: number, idleMs: number, hasFeed: boolean, moved: boolean): NativeWatchStep
 
 /** The WhatsApp bot status for a connector status. */
 export declare function whatsAppBotStatus(status: string): string

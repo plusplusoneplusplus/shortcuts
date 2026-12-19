@@ -12,6 +12,7 @@
  */
 
 import type { ChangeFeed, ChangeTopic } from '@plusplusoneplusplus/coc-api';
+import { watchStep } from '@plusplusoneplusplus/coc-native';
 
 export { ServerChangeFeed, notifyOnWrites, type ChangeFeed, type ChangeTopic } from '@plusplusoneplusplus/coc-api';
 
@@ -144,16 +145,25 @@ export class WatchReads {
      * returns for a heartbeat check or on abort.
      */
     async next(signal: AbortSignal): Promise<boolean> {
-        const { minIntervalMs, resyncMs, idleMs } = this.pacing;
-        const gap = this.readAt + minIntervalMs - Date.now();
-        if (gap > 0) await delay(gap, signal);
-        if (signal.aborted) return false;
-        if (!this.feed) return true;
-        const resyncIn = this.readAt + resyncMs - Date.now();
-        if (resyncIn <= 0) return true;
-        const changed = await this.feed.wait(this.topic, this.seen, signal, Math.min(resyncIn, idleMs));
-        if (signal.aborted) return false;
-        return changed || Date.now() >= this.readAt + resyncMs;
+        let waited = false;
+        while (!signal.aborted) {
+            const step = watchStep({
+                ...this.pacing,
+                now: Date.now(),
+                readAt: this.readAt,
+                hasFeed: !!this.feed,
+                moved: !!this.feed && this.feed.version(this.topic) > this.seen,
+            });
+            if (step.kind === 'read') return true;
+            // One wait per call, so the stream can send a heartbeat in between.
+            if (step.kind === 'wait' && waited) return false;
+            if (step.kind === 'delay') await delay(step.ms, signal);
+            else {
+                waited = true;
+                await this.feed!.wait(this.topic, this.seen, signal, step.ms);
+            }
+        }
+        return false;
     }
 }
 

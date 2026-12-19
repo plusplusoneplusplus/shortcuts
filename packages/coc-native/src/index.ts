@@ -162,14 +162,17 @@ export type {
 } from './connector';
 
 export {
+    changedFeedTopics,
+    createChangeScopes,
     loadNativeApiCore,
     moveProjectToFront,
     moveProjectToPlace,
     nativeApiCoreStatus,
     nextPendingToDrain,
     routeFollowUp,
+    watchStep,
 } from './api-core';
-export type { FollowUpFacts, FollowUpRoute, NativeApiCoreAddon } from './api-core';
+export type { ChangeScope, ChangeScopes, FollowUpFacts, FollowUpRoute, NativeApiCoreAddon, WatchStep } from './api-core';
 
 export {
     describeCron,

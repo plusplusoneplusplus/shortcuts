@@ -9,7 +9,10 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { moveProjectToFront, moveProjectToPlace, nativeApiCoreStatus, nextPendingToDrain, routeFollowUp, type FollowUpFacts } from '../src/api-core';
+import {
+    changedFeedTopics, createChangeScopes, moveProjectToFront, moveProjectToPlace, nativeApiCoreStatus, nextPendingToDrain, routeFollowUp,
+    watchStep, type FollowUpFacts,
+} from '../src/api-core';
 
 function referencePlace(current: readonly string[], id: string, place: number): string[] {
     if (!current.includes(id)) {return [...current];}
@@ -79,5 +82,44 @@ describe('API core capability', () => {
         expect(nextPendingToDrain([true, false, false], false)).toBe(1);
         expect(nextPendingToDrain([true], false)).toBeUndefined();
         expect(nextPendingToDrain([false], true)).toBeUndefined();
+    });
+
+    it('keeps every signalled workspace and item once, widening to any', () => {
+        const next = rng(11);
+        const pool = ['w1', 'w2', 'chat-é', 'x'];
+        for (let n = 0; n < 300; n++) {
+            const scopes = createChangeScopes(3);
+            const ref = Array.from({ length: 3 }, () => ({ ws: new Set<string>() as Set<string> | null, ids: new Set<string>() as Set<string> | null }));
+            for (let step = 0; step < 12; step++) {
+                const topic = Math.floor(next() * 3);
+                if (next() < 0.25) {
+                    const r = ref[topic];
+                    ref[topic] = { ws: new Set(), ids: new Set() };
+                    expect(scopes.take(topic)).toEqual({ workspaceIds: r.ws ? [...r.ws] : [], ids: r.ids ? [...r.ids] : [] });
+                    continue;
+                }
+                const ws = next() < 0.2 ? undefined : pool[Math.floor(next() * pool.length)];
+                const ids = next() < 0.3 ? undefined : Array.from({ length: Math.floor(next() * 3) }, () => pool[Math.floor(next() * pool.length)]);
+                scopes.record(topic, ws, ids);
+                const r = ref[topic];
+                r.ws = ws === undefined || r.ws === null ? null : r.ws.add(ws);
+                r.ids = ids === undefined || ids.length === 0 || r.ids === null ? null : new Set([...r.ids, ...ids]);
+            }
+        }
+    });
+
+    it('lists the topics whose version moved', () => {
+        expect(changedFeedTopics([1, 2, 3], [1, 4, 5])).toEqual([1, 2]);
+        expect(changedFeedTopics([], [])).toEqual([]);
+    });
+
+    it('paces watch reads', () => {
+        const base = { now: 1_000, readAt: 900, minIntervalMs: 500, resyncMs: 60_000, idleMs: 15_000, hasFeed: true, moved: true };
+        expect(watchStep(base)).toEqual({ kind: 'delay', ms: 400 });
+        expect(watchStep({ ...base, now: 1_400 })).toEqual({ kind: 'read' });
+        expect(watchStep({ ...base, now: 1_400, moved: false })).toEqual({ kind: 'wait', ms: 15_000 });
+        expect(watchStep({ ...base, now: 60_000, moved: false })).toEqual({ kind: 'wait', ms: 900 });
+        expect(watchStep({ ...base, now: 60_900, moved: false })).toEqual({ kind: 'read' });
+        expect(watchStep({ ...base, now: 1_400, moved: false, hasFeed: false })).toEqual({ kind: 'read' });
     });
 });
