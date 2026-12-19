@@ -362,6 +362,38 @@ describe('repo-group-chat-context', () => {
         expect(await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbprep')).toBeUndefined();
     });
 
+    it('tells a sandbox thread to branch fresh from the latest base while its PR has merged, until it opens another', async () => {
+        const records = new DocumentCollection<Record<string, unknown>>(store.getDatabase(), 'sandboxes');
+        const repo = (pullRequest: Record<string, unknown> | undefined, extra: Record<string, unknown> = {}) => ({
+            name: 'shortcuts', url: 'https://github.com/o/shortcuts.git', path: path.join('sb', 'shortcuts'), readOnly: false,
+            ...(pullRequest ? { pullRequest } : {}), ...extra,
+        });
+        const sandbox = (repos: unknown[]) => records.put('_server', 'sbpr', { id: 'sbpr', status: 'ready', branch: 'coc/layer-1', origin: { server: 'other' }, repos });
+        const block = async () => (await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbpr'))!.promptBlock;
+
+        sandbox([repo({ url: 'https://github.com/o/shortcuts/pull/7', id: 7, state: 'open' })]);
+        const open = await block();
+        expect(open).not.toContain('have merged');
+
+        sandbox([
+            repo({ url: 'https://github.com/o/shortcuts/pull/7', id: 7, state: 'merged' }),
+            repo({ url: 'https://github.com/o/docs/pull/3', id: 3, state: 'merged' }, { name: 'docs', path: path.join('sb', 'docs'), baseRef: 'release' }),
+            repo({ url: 'https://github.com/o/ro/pull/1', id: 1, state: 'merged' }, { name: 'ro', readOnly: true }),
+        ]);
+        const merged = await block();
+        // The block changes, so the thread's next turn carries it.
+        expect(merged).not.toBe(open);
+        expect(merged).toContain('Pull requests from this sandbox\'s branch `coc/layer-1` have merged.');
+        expect(merged).toContain('never add commits to `coc/layer-1`');
+        expect(merged).toContain(`- shortcuts: https://github.com/o/shortcuts/pull/7 merged. Before any new change, run \`git fetch origin\` and \`git switch -c <new-branch> origin/HEAD\` in ${path.join('sb', 'shortcuts')}.`);
+        expect(merged).toContain(`\`git switch -c <new-branch> origin/release\` in ${path.join('sb', 'docs')}.`);
+        expect(merged).not.toContain('ro/pull/1');
+
+        // A new PR from the fresh branch replaces the merged one: the note goes.
+        sandbox([repo({ url: 'https://github.com/o/shortcuts/pull/9', id: 9, state: 'open' })]);
+        expect(await block()).not.toContain('have merged');
+    });
+
     it('appendRepoGroupContext appends the block after a blank line, and is identity without context', async () => {
         const ws = await createRepoGroup(tmpDir, store, { name: 'G', members: ['ws-v2-aaa'] });
         const ctx = await resolveRepoGroupChatContext(store, tmpDir, ws.id);

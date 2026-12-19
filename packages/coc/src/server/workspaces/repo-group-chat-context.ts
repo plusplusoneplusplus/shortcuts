@@ -83,6 +83,7 @@ export async function resolveRepoGroupChatContext(
         const sections = [
             ...(available ? [available] : []),
             ...(sandboxHasWritableRepo(store, workspaceId) ? [SANDBOX_PULL_REQUESTS_SECTION] : []),
+            ...sandboxMergedPullRequestsSection(store, workspaceId),
             ...(instructions ? [instructionsSection(instructions)] : []),
             ...(files ? [files.section] : []),
         ];
@@ -151,6 +152,23 @@ export const SANDBOX_PULL_REQUESTS_SECTION = 'This chat runs in a sandbox. Befor
 
 function sandboxHasWritableRepo(store: ProcessStore, workspaceId: string): boolean {
     return (readSandboxRecordByWorkspace(store, workspaceId)?.repos ?? []).some(repo => !repo.readOnly);
+}
+
+/**
+ * New work after a sandbox PR merged goes on a fresh branch from the latest
+ * base: the merged branch's old commits would show up again in a new PR, or
+ * conflict with their squashed copies. Listed while the repo's recorded PR is
+ * the merged one, so it reaches the thread's next turn and leaves once it opens
+ * another PR.
+ */
+function sandboxMergedPullRequestsSection(store: ProcessStore, workspaceId: string): string[] {
+    const record = readSandboxRecordByWorkspace(store, workspaceId);
+    const merged = (record?.repos ?? []).filter(repo => !repo.readOnly && repo.pullRequest?.state === 'merged');
+    if (!record || merged.length === 0) return [];
+    const rows = merged.map(repo => `- ${repo.name}: ${repo.pullRequest!.url} merged. Before any new change, run \`git fetch origin\` `
+        + `and \`git switch -c <new-branch> origin/${repo.baseRef ?? 'HEAD'}\` in ${repo.path}.`);
+    return [`Pull requests from this sandbox's branch \`${record.branch}\` have merged. Start new work on a fresh branch from the latest base; `
+        + `never add commits to \`${record.branch}\` or reopen its PR:\n${rows.join('\n')}`];
 }
 
 /** The project repos a sandbox has not checked out yet, and how to add one. */
