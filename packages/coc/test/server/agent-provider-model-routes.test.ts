@@ -181,7 +181,7 @@ describe('GET /api/agent-providers/:provider/models', () => {
         expect(stdModel?.billing).toBeUndefined();
     });
 
-    it('falls back to static models when store is empty', async () => {
+    it('does not invent selectable models when discovery is unavailable', async () => {
         mockGetAll.mockReturnValue([]);
         const ctx = makeCtx();
         server = makeServer(ctx);
@@ -191,10 +191,7 @@ describe('GET /api/agent-providers/:provider/models', () => {
         expect(status).toBe(200);
         const data = body as { provider: string; models: ModelInfo[] };
         expect(data.provider).toBe('copilot');
-        expect(data.models.length).toBeGreaterThan(0);
-        // Should contain known static models
-        const ids = data.models.map(m => m.id);
-        expect(ids).toContain('claude-sonnet-4.6');
+        expect(data.models).toEqual([]);
     });
 
     it('returns 400 for invalid provider', async () => {

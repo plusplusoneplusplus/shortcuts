@@ -7,11 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
 import { EventService, ExtensionKind, ExtensionService, ProjectService, createCocClient, createCocTransport, createEventService, type Project } from '@plusplusoneplusplus/coc-api';
+import { CopilotSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService, type ProjectServiceDeps } from '../../src/server/rpc/project-service';
 import { createProviderExtensions } from '../../src/server/rpc/provider-extensions';
+import { clearProviderModelCache } from '../../src/server/agent-providers/agent-providers-routes';
 import type { ServiceImpl } from '@connectrpc/connect';
 import { readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { watchOne } from '../helpers/rpc-watch';
@@ -39,6 +41,7 @@ describe('Connect RPC: ProjectService and ExtensionService providers', () => {
     let server: http.Server;
     let baseUrl: string;
     let deps: ProjectServiceDeps;
+    let copilotService: CopilotSDKService;
     let codexChecks = 0;
 
     async function addRepo(id: string, name: string, remoteUrl?: string) {
@@ -78,6 +81,11 @@ describe('Connect RPC: ProjectService and ExtensionService providers', () => {
             ] as unknown as ReturnType<NonNullable<ProjectServiceDeps['remoteServers']>['list']> },
         };
         codexChecks = 0;
+        copilotService = new CopilotSDKService();
+        vi.spyOn(copilotService, 'listModels').mockResolvedValue([{
+            id: 'test-model', name: 'Test model',
+            capabilities: { supports: { vision: false, reasoningEffort: false }, limits: {} },
+        }]);
         const runtimeConfigService = new RuntimeConfigService({ fileConfig: { codex: { enabled: true }, claude: { enabled: false } } });
         const handleRpc = createRpcHandler(router => {
             const projectRpc = registerProjectService(router, deps);
@@ -88,6 +96,7 @@ describe('Connect RPC: ProjectService and ExtensionService providers', () => {
                     getCodexAvailability: async () => { codexChecks++; return { available: false, error: 'Codex SDK is not installed.' }; },
                     getClaudeAvailability: async () => ({ available: false }),
                     getOpenCodeAvailability: async () => ({ available: false }),
+                    getCopilotSdkService: () => copilotService,
                     loadConfigFile: () => undefined, writeConfigFile: () => undefined, getConfigFilePath: () => '',
                 },
                 getDefaultProvider: () => 'copilot',
@@ -101,6 +110,8 @@ describe('Connect RPC: ProjectService and ExtensionService providers', () => {
     });
 
     afterEach(async () => {
+        clearProviderModelCache();
+        copilotService.dispose();
         server.closeAllConnections();
         await new Promise<void>(resolve => server.close(() => resolve()));
         fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -347,8 +358,7 @@ describe('Connect RPC: ProjectService and ExtensionService providers', () => {
         expect(extensions.filter(p => p.enabled).map(p => idOf(p.id))).toEqual(['copilot', 'codex']);
         const copilot = extensions[0].agentProvider!;
         expect(copilot.available).toBe(true);
-        expect(copilot.models.length).toBeGreaterThan(0);
-        expect(copilot.models.every(m => m.id && m.name)).toBe(true);
+        expect(copilot.models.map(m => [m.id, m.name])).toEqual([['test-model', 'Test model']]);
         expect(extensions[1].agentProvider).toMatchObject({ available: false, unavailableReason: 'Codex SDK is not installed.', models: [] });
     });
 

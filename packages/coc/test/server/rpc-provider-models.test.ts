@@ -9,7 +9,7 @@ import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerExtensionService } from '../../src/server/rpc/extension-service';
 import { toModel } from '../../src/server/rpc/provider-extensions';
-import type { AgentProvidersRouteContext } from '../../src/server/agent-providers/agent-providers-routes';
+import { clearProviderModelCache, type AgentProvidersRouteContext } from '../../src/server/agent-providers/agent-providers-routes';
 
 const catalog: ModelInfo[] = [];
 vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
@@ -23,6 +23,8 @@ describe('Connect RPC: ExtensionService agent providers', () => {
     let config: CLIConfig;
     let sendMessage: ReturnType<typeof vi.fn>;
     let getAccountQuota: ReturnType<typeof vi.fn>;
+    let listModels: ReturnType<typeof vi.fn>;
+    let sdkCatalog: ModelInfo[];
     let runtimeConfig: Record<string, unknown>;
 
     beforeEach(async () => {
@@ -37,6 +39,8 @@ describe('Connect RPC: ExtensionService agent providers', () => {
             { id: 'mini', name: 'mini', capabilities: { supports: { vision: false, reasoningEffort: false }, limits: {} } } as ModelInfo,
         );
         sendMessage = vi.fn(async () => ({ success: true, response: 'pong', sessionId: 's-1' }));
+        sdkCatalog = [...catalog];
+        listModels = vi.fn(async () => sdkCatalog);
         getAccountQuota = vi.fn(async () => ({ quotaSnapshots: { premium_interactions: {
             isUnlimitedEntitlement: false, usedRequests: 30, entitlementRequests: 300, remainingPercentage: 0.9,
             usageAllowedWithExhaustedQuota: true, overage: 0, resetDate: '2027-01-01T00:00:00Z',
@@ -46,7 +50,7 @@ describe('Connect RPC: ExtensionService agent providers', () => {
             getCodexAvailability: async () => ({ available: false, error: 'not signed in' }),
             getClaudeAvailability: async () => ({ available: false }),
             getOpenCodeAvailability: async () => ({ available: false }),
-            getCopilotSdkService: () => ({ sendMessage, getAccountQuota }) as never,
+            getCopilotSdkService: () => ({ sendMessage, getAccountQuota, listModels }) as never,
             loadConfigFile: () => config,
             writeConfigFile: (_p, c) => { config = c; },
             getConfigFilePath: () => '/fake/config.yaml',
@@ -61,6 +65,7 @@ describe('Connect RPC: ExtensionService agent providers', () => {
     });
 
     afterEach(async () => {
+        clearProviderModelCache();
         rpc.closeAllConnections();
         await new Promise<void>(resolve => rpc.close(() => resolve()));
     });
@@ -120,6 +125,22 @@ describe('Connect RPC: ExtensionService agent providers', () => {
 
         const withModels = await list({ providerModels: true });
         expect(withModels.extensions[0].agentProvider!.models.map(m => m.id)).toEqual(['gpt-5', 'mini']);
+    });
+
+    it('serves the current Copilot catalog to the phone and discovers updates on refresh', async () => {
+        sdkCatalog = [
+            { ...catalog[0], id: 'claude-opus-5.5', name: 'Claude Opus 5.5' },
+            { ...catalog[0], id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol' },
+            { ...catalog[0], id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+        ];
+        const first = await list({ providerModels: true });
+        expect(first.extensions[0].agentProvider!.models.map(m => [m.id, m.name])).toEqual(
+            sdkCatalog.map(m => [m.id, m.name]),
+        );
+        sdkCatalog = [{ ...catalog[0], id: 'future-model', name: 'Future model' }];
+        const refreshed = await list({ providerModels: true, refresh: true });
+        expect(refreshed.extensions[0].agentProvider!.models.map(m => [m.id, m.name])).toEqual([['future-model', 'Future model']]);
+        expect(listModels).toHaveBeenCalledTimes(2);
     });
 
     it('reads default effort tiers and replaces the saved ones', async () => {
