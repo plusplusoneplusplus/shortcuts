@@ -22,6 +22,7 @@ import {
     SENSITIVE_INPUT_SINKS, validateAskUserAnswers,
     type SensitiveInputSink, type SensitiveInputReceipt, type SensitiveInputReceiptInput,
 } from './ask-user-answer-validation';
+import type { AskUserCloseRequest, AskUserCloseResult } from './ask-user-close';
 export {
     SENSITIVE_INPUT_SINKS, SENSITIVE_INPUT_FAILURE_REASONS, parseSensitiveInputReceipt, buildSensitiveInputReceipt,
     type SensitiveInputSink, type SensitiveInputFailureReason, type SensitiveInputReceiptInput, type SensitiveInputReceipt,
@@ -48,7 +49,10 @@ export interface AskUserOption {
 }
 
 export interface AskUserArgs {
-    questions: AskUserQuestion[];
+    /** Questions to post. Required unless `close` is given. */
+    questions?: AskUserQuestion[];
+    /** Posted questions to close because the user answered them in chat (or they no longer matter). */
+    close?: AskUserCloseRequest[];
 }
 
 export interface AskUserQuestion {
@@ -222,6 +226,12 @@ export interface AskUserToolDeps {
      * of that type is refused once the flag is turned off. Defaults to off.
      */
     isSensitiveInputEnabled?: () => boolean;
+    /**
+     * Close posted questions the user answered in the composer instead of on
+     * the card: drop them from the chat's open questions, with no resume turn.
+     * When omitted, a `close` call is refused.
+     */
+    closeQuestions?: (requests: AskUserCloseRequest[]) => Promise<AskUserCloseResult>;
 }
 
 const NEEDS_CONTEXT_GUIDANCE =
@@ -345,6 +355,9 @@ export function createAskUserTool(deps: AskUserToolDeps) {
             'clarification, confirmation, or choices. After asking, continue with work that does not depend on the answer, or end your turn. ' +
             'Use textarea for multi-line drafts the user may edit; use the returned answer as the final text, not the original draft. Drafts and answers are limited to 32 KiB UTF-8. ' +
             'Do NOT use it for a simple yes/no that can be inferred from context. ' +
+            'If the user answers an open question by typing in the chat instead of on the card (or it no longer matters), close it: ' +
+            'call ask_user with only `close`: [{ questionId, answer }] (the user\'s answer in their words; omit answer when it no longer matters), so the card stops waiting. ' +
+            'Do not close a question the message did not answer. ' +
             'If an answer is marked as needing more context, explain and re-ask the question if still needed instead of treating it as skipped. ' +
             'Only use when a human is present to answer; never in unattended or automated runs (cron ticks, headless queue runs, background loops).' +
             (sensitiveInputInSchema
@@ -405,16 +418,42 @@ export function createAskUserTool(deps: AskUserToolDeps) {
                         },
                         required: ['question', 'type'],
                     },
-                    description: 'Questions to ask together — batch related ones in one call.',
+                    description: 'Questions to ask together — batch related ones in one call. Omit when closing questions.',
+                },
+                close: {
+                    type: 'array',
+                    minItems: 1,
+                    items: {
+                        type: 'object',
+                        properties: {
+                            questionId: { type: 'string', description: 'Id of an open question (from the posted result or the open-questions note).' },
+                            answer: { type: 'string', description: 'The answer the user gave in chat, in their words. Omit when the question no longer matters.' },
+                        },
+                        required: ['questionId'],
+                    },
+                    description: 'Close open questions the user answered in chat instead of on the card. Use without `questions`.',
                 },
             },
-            required: ['questions'],
         },
-        handler: async (args: AskUserArgs): Promise<AskUserResponse[] | AskUserPostedResult> => {
+        handler: async (args: AskUserArgs): Promise<AskUserResponse[] | AskUserPostedResult | AskUserCloseResult> => {
+            if (args.close !== undefined) {
+                if (args.questions !== undefined) throw new Error('ask_user takes either questions or close, not both');
+                if (!Array.isArray(args.close) || args.close.length === 0
+                    || args.close.some(item => typeof item?.questionId !== 'string' || !item.questionId.trim()
+                        || (item.answer !== undefined && typeof item.answer !== 'string'))) {
+                    throw new Error('ask_user close requires a list of { questionId, answer? }');
+                }
+                if (!deps.closeQuestions) throw new Error('ask_user close is not available in this chat');
+                return deps.closeQuestions(args.close.map(item => ({
+                    questionId: item.questionId.trim(),
+                    ...(item.answer !== undefined ? { answer: item.answer } : {}),
+                })));
+            }
             if (!Array.isArray(args.questions) || args.questions.length === 0) {
                 throw new Error('ask_user requires at least one question');
             }
-            for (const question of args.questions) {
+            const questions = args.questions;
+            for (const question of questions) {
                 if (question?.type === 'textarea') {
                     if (question.options !== undefined) throw new Error('ask_user textarea does not accept options');
                     if (question.defaultValue !== undefined) {
@@ -433,13 +472,13 @@ export function createAskUserTool(deps: AskUserToolDeps) {
             // that can never be resolved — the turn-cleanup cancelAll only runs
             // after the turn ends, so a blocked handler would deadlock the turn.
             if (deps.isInteractive?.() === false) {
-                deps.onUnavailable?.(args.questions.length);
-                return args.questions.map(question => unavailableResponse(randomUUID(), question.type));
+                deps.onUnavailable?.(questions.length);
+                return questions.map(question => unavailableResponse(randomUUID(), question.type));
             }
 
             const batchId = randomUUID();
             const turnIndex = deps.computeTurnIndex();
-            const payloads = args.questions.map((question, index): AskUserSSEPayload => ({
+            const payloads = questions.map((question, index): AskUserSSEPayload => ({
                 batchId,
                 questionId: randomUUID(),
                 question: question.question,
@@ -455,7 +494,7 @@ export function createAskUserTool(deps: AskUserToolDeps) {
                     : { options: question.options, defaultValue: question.defaultValue }),
                 turnIndex,
                 index,
-                batchSize: args.questions.length,
+                batchSize: questions.length,
             }));
             // A plain question batch is posted, not awaited: the answer wakes
             // the chat later. Only a secret's receipt is waited for.

@@ -75,6 +75,7 @@ import { isMessagingJobOrigin } from '../messaging/job-notices';
 import { sandboxExecutionPaths, executionSandbox } from '../sandboxes/sandbox-execution-path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
+import { closeAskUserQuestions } from '../llm-tools/ask-user-close';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
 import { buildChatModeDirective, loadChatModeInstructions, persistChatModeContextOnUserTurn, prependChatModeDirective } from './chat-mode-directive';
@@ -877,6 +878,23 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     if (requestId && questions.length > 0) {
                         relay?.relay({ processId, requestId, origin, questions, control });
                     }
+                },
+                closeQuestions: async (requests) => {
+                    const process = await getProcessInfo(this.store, processId);
+                    const { remaining, result } = closeAskUserQuestions(process?.pendingAskUser, requests);
+                    if (result.closed.length === 0) return result;
+                    // The model already has the answer in the conversation, so
+                    // closing needs no resume turn: just stop waiting on the card.
+                    await this.store.updateProcess(processId, { pendingAskUser: remaining });
+                    if (!remaining) {
+                        this.store.emitProcessEvent(processId, { type: 'ask-user-cleared' });
+                    } else {
+                        const next = remaining[0].batchId;
+                        for (const question of remaining.filter(q => q.batchId === next)) {
+                            this.store.emitProcessEvent(processId, { type: 'ask-user', askUser: question });
+                        }
+                    }
+                    return result;
                 },
                 computeTurnIndex: opts.computeTurnIndex,
                 ...(opts.isInteractive ? { isInteractive: opts.isInteractive } : {}),

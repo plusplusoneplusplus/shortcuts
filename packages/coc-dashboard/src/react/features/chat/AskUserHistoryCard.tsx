@@ -125,9 +125,36 @@ function isPostedResult(result: unknown): boolean {
     return isRecord(parsed) && parsed.status === 'posted';
 }
 
+interface AskUserClosedQuestion {
+    questionId: string;
+    question: string;
+    answer?: string;
+}
+
+/**
+ * What an `ask_user` `close` call settled: questions the user answered in the
+ * chat instead of on the card (with their answer), or that no longer matter.
+ * Null for any other call or before the result arrives.
+ */
+export function getAskUserClosedQuestions(toolCall: AskUserHistoryToolCall): AskUserClosedQuestion[] | null {
+    let parsed = toolCall.result;
+    if (typeof parsed === 'string') {
+        try { parsed = JSON.parse(parsed); } catch { return null; }
+    }
+    if (!isRecord(parsed) || parsed.status !== 'closed' || !Array.isArray(parsed.closed)) return null;
+    return parsed.closed.filter(isRecord).flatMap(item => typeof item.questionId === 'string' && typeof item.question === 'string'
+        ? [{
+            questionId: item.questionId,
+            question: item.question,
+            ...(typeof item.answer === 'string' && item.answer ? { answer: item.answer } : {}),
+        }]
+        : []);
+}
+
 export function hasAskUserHistory(toolCall: AskUserHistoryToolCall): boolean {
     const name = toolCall.toolName ?? toolCall.name;
     if (name !== 'ask_user') return false;
+    if (getAskUserClosedQuestions(toolCall)?.length) return true;
     if (getAskUserHistoryQuestions(toolCall).length === 0) return false;
     return toolCall.status === 'completed' || toolCall.result !== undefined;
 }
@@ -175,7 +202,48 @@ function DraftAnswer({ text }: { text: string }) {
     </>;
 }
 
+function AskUserClosedCard({ closed }: { closed: AskUserClosedQuestion[] }) {
+    const allAnswered = closed.every(item => item.answer !== undefined);
+    return (
+        <div
+            className="mx-0 my-1.5 rounded-md border border-[#5b4bdb]/25 bg-[#f8fbff] dark:bg-[#17202b] px-2.5 py-2 shadow-sm"
+            data-testid="ask-user-closed-card"
+        >
+            <div className="flex items-center gap-2 mb-1.5">
+                <span className="text-xs font-semibold text-[#5b4bdb] dark:text-[#79c0ff]" aria-hidden="true">Q</span>
+                <p className="text-xs font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">{closed.length === 1 ? 'Closed question' : 'Closed questions'}</p>
+                <span
+                    className="rounded-full bg-[#e5e2fb] dark:bg-[#17324d] px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-[#5b4bdb] dark:text-[#79c0ff]"
+                    data-testid="ask-user-history-status"
+                >
+                    {allAnswered ? 'Answered in chat' : 'Closed'}
+                </span>
+            </div>
+            <div className="space-y-1.5">
+                {closed.map(item => (
+                    <div key={item.questionId} data-testid="ask-user-closed-question">
+                        <AskUserMarkdown
+                            markdown={item.question}
+                            className="markdown-body ask-user-markdown min-w-0 text-[13px] leading-5 text-[#1e1e1e] dark:text-[#e0e0e0]"
+                        />
+                        <div className="mt-1 flex items-start gap-2 rounded-md bg-[#f3f4f6] dark:bg-[#252526] px-2 py-1 text-[13px]">
+                            <span className="shrink-0 text-[10px] leading-5 font-semibold uppercase tracking-wide text-[#6b7280] dark:text-[#9aa0a6]">
+                                {item.answer !== undefined ? 'Answered in chat' : 'Closed'}
+                            </span>
+                            <span className="min-w-0 whitespace-pre-wrap break-words text-[#1e1e1e] dark:text-[#cccccc]">
+                                {item.answer ?? 'No longer needed'}
+                            </span>
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 export function AskUserHistoryCard({ toolCall }: { toolCall: AskUserHistoryToolCall }) {
+    const closed = getAskUserClosedQuestions(toolCall);
+    if (closed?.length) return <AskUserClosedCard closed={closed} />;
     const questions = getAskUserHistoryQuestions(toolCall);
     if (questions.length === 0) return null;
 

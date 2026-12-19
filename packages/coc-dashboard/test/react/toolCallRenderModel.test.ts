@@ -105,6 +105,7 @@ describe('getToolSummary', () => {
         expect(getToolSummary('ask_user', { questions: [{ question: 'One?' }, { question: 'Two?' }] }))
             .toBe('One? (+1 more)');
         expect(getToolSummary('ask_user', {})).toBe('Ask user');
+        expect(getToolSummary('ask_user', { close: [{ questionId: 'q1', answer: 'Ubuntu' }] })).toBe('Close answered question');
     });
 
     it('summarizes apply_patch codex changes (single path vs count)', () => {
