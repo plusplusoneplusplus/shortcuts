@@ -1939,6 +1939,21 @@ export interface NativePinOrderEntry {
   pinnedAt: string
 }
 
+/** The preparation semaphore's counts. */
+export interface NativePrepareSlots {
+  running: number
+  waiting: number
+}
+
+/**
+ * The semaphore after a step, and whether the caller runs (take) or wakes
+ * the oldest waiter (release).
+ */
+export interface NativePrepareSlotStep {
+  slots: NativePrepareSlots
+  granted: boolean
+}
+
 export interface NativeProcessHistoryPage {
   process: Record<string, number | string | Buffer | null>
   /** Oldest first. */
@@ -2061,6 +2076,14 @@ export interface NativeRelayProjection {
 export interface NativeRunResult {
   changes: number
   lastInsertRowid: number
+}
+
+/** Whether one more sandbox may start; see `admit` in coc-api-core. */
+export interface NativeSandboxAdmission {
+  /** `admit`, `server-full` or `repo-full`. */
+  kind: string
+  /** For `repo-full`: the index in `requested` of the first full repository. */
+  index?: number
 }
 
 export interface NativeSeenEntry {
@@ -2629,6 +2652,12 @@ export declare function readSkillDirectory(skillDir: string, name: string): Prom
 export declare function readSkillFolder(installPath: string): Promise<string>
 
 /**
+ * A preparation finished: granted = its slot goes to the oldest waiter,
+ * else the slot is freed. Proved: a waiter is woken whenever there is one.
+ */
+export declare function releasePrepareSlot(slots: NativePrepareSlots, max: number): NativePrepareSlotStep
+
+/**
  * Rename or move an entry, carrying its `.comments.json` sidecar and its place
  * in the parent's `.order.json` with it.
  */
@@ -2743,6 +2772,22 @@ export declare function routeFollowUp(facts: NativeFollowUpFacts): string
  * a missing binary, a timeout or a non-zero exit is in the result.
  */
 export declare function runDevTunnelCli(cliPath: string, args: Array<string>, timeoutMs: number): Promise<DevTunnelCliResult>
+
+/**
+ * May a sandbox holding the `requested` repository keys start, given the
+ * `active` sandboxes' keys, the server cap and `limits[i]` for
+ * `requested[i]`? Proved: admitted only when the server is below its cap
+ * and every requested repository below its own (each active sandbox counts
+ * once per repository it holds); a refusal names the server cap first, then
+ * the first full repository. Missing limits count as 0.
+ */
+export declare function sandboxAdmission(active: Array<Array<string>>, maxTotal: number, requested: Array<string>, limits: Array<number>): NativeSandboxAdmission
+
+/**
+ * Whether writing `bytes` leaves at least `reserve` free on a disk with
+ * `free` bytes, `held` of which other preparations hold. Proved exact.
+ */
+export declare function sandboxFitsDisk(free: number, held: number, bytes: number, reserve: number): boolean
 
 /**
  * Query modes, scoping and caps for one content search.
@@ -2876,6 +2921,14 @@ export interface SyncTreeFile {
   path: string
   bytes: Buffer
 }
+
+/**
+ * A preparation asks for a slot (`maxPreparing`, at least 1): granted =
+ * run now, else it waits. With `wait` false (prewarming) it never waits.
+ * Proved: never more running than the cap, and a wait only while every slot
+ * is taken.
+ */
+export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, wait: boolean): NativePrepareSlotStep
 
 /** Which files one `list` call walks. */
 export interface TranscriptListOptions {

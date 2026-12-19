@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use coc_api_core::change_feed::{self, Scope, WatchStep};
 use coc_api_core::chat_delivery::{self, FollowUpFacts, Route};
 use coc_api_core::project_order;
+use coc_api_core::sandbox_capacity::{self, Admission, PrepareSlots};
 use napi_derive::napi;
 
 /// Keys for `ids` and `id`, plus the table to map keys back.
@@ -253,6 +254,114 @@ pub fn watch_step(
     NativeWatchStep { kind: kind.to_owned(), ms: ms as f64 }
 }
 
+/// Whether one more sandbox may start; see `admit` in coc-api-core.
+#[napi(object)]
+pub struct NativeSandboxAdmission {
+    /// `admit`, `server-full` or `repo-full`.
+    pub kind: String,
+    /// For `repo-full`: the index in `requested` of the first full repository.
+    pub index: Option<u32>,
+}
+
+/// May a sandbox holding the `requested` repository keys start, given the
+/// `active` sandboxes' keys, the server cap and `limits[i]` for
+/// `requested[i]`? Proved: admitted only when the server is below its cap
+/// and every requested repository below its own (each active sandbox counts
+/// once per repository it holds); a refusal names the server cap first, then
+/// the first full repository. Missing limits count as 0.
+#[napi]
+pub fn sandbox_admission(
+    active: Vec<Vec<String>>,
+    max_total: f64,
+    requested: Vec<String>,
+    limits: Vec<f64>,
+) -> NativeSandboxAdmission {
+    let mut keys: HashMap<String, u64> = HashMap::new();
+    let mut key_of = |s: &str| -> u64 {
+        let next = keys.len() as u64;
+        *keys.entry(s.to_owned()).or_insert(next)
+    };
+    let active: Vec<Vec<u64>> =
+        active.iter().map(|record| record.iter().map(|k| key_of(k)).collect()).collect();
+    let requested_keys: Vec<u64> = requested.iter().map(|k| key_of(k)).collect();
+    let limits: Vec<u64> =
+        (0..requested_keys.len()).map(|i| whole(limits.get(i).copied().unwrap_or(0.0))).collect();
+    match sandbox_capacity::admit(&active, whole(max_total), &requested_keys, &limits) {
+        Admission::Admit => NativeSandboxAdmission { kind: "admit".to_owned(), index: None },
+        Admission::ServerFull => {
+            NativeSandboxAdmission { kind: "server-full".to_owned(), index: None }
+        }
+        Admission::RepoFull(i) => {
+            NativeSandboxAdmission { kind: "repo-full".to_owned(), index: Some(i as u32) }
+        }
+    }
+}
+
+/// The preparation semaphore's counts.
+#[napi(object)]
+pub struct NativePrepareSlots {
+    pub running: u32,
+    pub waiting: u32,
+}
+
+/// The semaphore after a step, and whether the caller runs (take) or wakes
+/// the oldest waiter (release).
+#[napi(object)]
+pub struct NativePrepareSlotStep {
+    pub slots: NativePrepareSlots,
+    pub granted: bool,
+}
+
+fn slots_in(s: &NativePrepareSlots, max: u32) -> PrepareSlots {
+    // Counts from the caller are clamped into the proved invariant.
+    let cap = max.max(1) as u64;
+    let running = (s.running as u64).min(cap);
+    let waiting = if running == cap { s.waiting as u64 } else { 0 };
+    PrepareSlots { running, waiting }
+}
+
+fn slot_step((s, granted): (PrepareSlots, bool)) -> NativePrepareSlotStep {
+    NativePrepareSlotStep {
+        slots: NativePrepareSlots {
+            running: s.running as u32,
+            waiting: s.waiting.min(u32::MAX as u64) as u32,
+        },
+        granted,
+    }
+}
+
+/// A preparation asks for a slot (`maxPreparing`, at least 1): granted =
+/// run now, else it waits. With `wait` false (prewarming) it never waits.
+/// Proved: never more running than the cap, and a wait only while every slot
+/// is taken.
+#[napi]
+pub fn take_prepare_slot(slots: NativePrepareSlots, max: u32, wait: bool) -> NativePrepareSlotStep {
+    let s = slots_in(&slots, max);
+    if wait && s.waiting < u64::MAX {
+        slot_step(sandbox_capacity::take_slot(s, max as u64))
+    } else {
+        slot_step(sandbox_capacity::try_take_slot(s, max as u64))
+    }
+}
+
+/// A preparation finished: granted = its slot goes to the oldest waiter,
+/// else the slot is freed. Proved: a waiter is woken whenever there is one.
+#[napi]
+pub fn release_prepare_slot(slots: NativePrepareSlots, max: u32) -> NativePrepareSlotStep {
+    let s = slots_in(&slots, max);
+    if s.running == 0 {
+        return slot_step((s, false));
+    }
+    slot_step(sandbox_capacity::release_slot(s, max as u64))
+}
+
+/// Whether writing `bytes` leaves at least `reserve` free on a disk with
+/// `free` bytes, `held` of which other preparations hold. Proved exact.
+#[napi]
+pub fn sandbox_fits_disk(free: f64, held: f64, bytes: f64, reserve: f64) -> bool {
+    sandbox_capacity::fits_disk(whole(free), whole(held), whole(bytes), whole(reserve))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,6 +377,28 @@ mod tests {
         assert_eq!(move_project_to_place(v(&["a", "b"]), "z".into(), 0), v(&["a", "b"]));
         assert_eq!(move_project_to_place(v(&["a", "b"]), "b".into(), -3), v(&["b", "a"]));
         assert_eq!(move_project_to_front(v(&["a", "b"]), "z".into()), v(&["z", "a", "b"]));
+    }
+
+    #[test]
+    fn sandbox_capacity_maps_keys() {
+        let active = vec![v(&["a", "b"]), v(&["a"])];
+        assert_eq!(
+            sandbox_admission(active.clone(), 5.0, v(&["b", "a"]), vec![3.0, 2.0]).index,
+            Some(1)
+        );
+        assert_eq!(
+            sandbox_admission(active.clone(), 2.0, v(&["c"]), vec![3.0]).kind,
+            "server-full"
+        );
+        assert_eq!(sandbox_admission(active, 5.0, v(&["c"]), vec![1.0]).kind, "admit");
+        let s = take_prepare_slot(NativePrepareSlots { running: 1, waiting: 0 }, 1, false);
+        assert!(!s.granted && s.slots.waiting == 0);
+        let s = take_prepare_slot(NativePrepareSlots { running: 1, waiting: 0 }, 1, true);
+        assert!(!s.granted && s.slots.waiting == 1);
+        let s = release_prepare_slot(s.slots, 1);
+        assert!(s.granted && s.slots.running == 1 && s.slots.waiting == 0);
+        assert!(sandbox_fits_disk(100.0, 10.0, 40.0, 50.0));
+        assert!(!sandbox_fits_disk(100.0, 10.0, 41.0, 50.0));
     }
 
     #[test]

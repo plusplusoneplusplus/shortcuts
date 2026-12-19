@@ -17,3 +17,4 @@
 pub mod change_feed;
 pub mod chat_delivery;
 pub mod project_order;
+pub mod sandbox_capacity;

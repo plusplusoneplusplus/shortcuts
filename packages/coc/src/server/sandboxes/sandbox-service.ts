@@ -22,6 +22,7 @@ import { parseAutoCompactSettings } from '../processes/auto-compact';
 import * as fs from 'fs';
 import * as path from 'path';
 import { computeReplyPreview, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { nativeSandboxCapacityRules } from '@plusplusoneplusplus/coc-native';
 import {
     SandboxError,
     SandboxManager,
@@ -212,6 +213,8 @@ export class SandboxService {
             setupEnv: async sandbox => sandbox.environmentId ? options.environments?.processEnv(sandbox.environmentId) : undefined,
             credentials: options.credentials,
             authHosts: ['github.com', 'dev.azure.com'],
+            // Admission, preparation slots and the disk reserve, proved in coc-api-core.
+            capacity: nativeSandboxCapacityRules,
             now: options.now,
             ...(options.branchMerged ? { branchMerged: (repo: SandboxRepo, branch: string) => options.branchMerged!(repo.url, branch) } : {}),
             onPrepared: async sandbox => {
