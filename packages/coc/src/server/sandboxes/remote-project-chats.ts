@@ -74,6 +74,8 @@ export const LISTING_WAIT_MS = 1_500;
 const PENDING = Symbol('listing pending');
 /** A sandbox still preparing after this long is marked failed. */
 const PREPARE_DEADLINE_MS = 60 * 60 * 1000;
+/** Why reporting stops once a thread is resolved; a follow-up from its parent chat starts it again. */
+const RESOLVED_REASON = 'The thread was resolved.';
 
 interface PendingStart {
     autoCompact?: StartRemoteProjectChatRequest['autoCompact'];
@@ -117,6 +119,11 @@ interface StoredLink extends RemoteProjectChat {
      * until the sandbox comes back (a new message revives it).
      */
     removedAt?: string;
+    /**
+     * When a follow-up from the parent chat reopened the thread after it was
+     * resolved: a resolve mark on its chat from before then no longer stops reporting.
+     */
+    reopenedAt?: string;
 }
 
 /**
@@ -586,13 +593,22 @@ export class RemoteProjectChats {
 
     /**
      * The project thread whose finished runs go back to `parentProcessId`, when
-     * the chat `processId` in `workspaceId` on `serverId` is one. Reads stored
-     * links only, so it never waits on a host.
+     * the chat `processId` in `workspaceId` on `serverId` is one. Called as
+     * that chat sends the thread a follow-up: a thread that stopped reporting
+     * because it was resolved is reopened by it, so it is watched again. Reads
+     * stored links only, so it never waits on a host.
      */
     reportingThread(projectId: string, target: { serverId: string; workspaceId: string; processId: string; parentProcessId: string }): string | undefined {
         const link = this.links.list(projectId).find(l => l.serverId === target.serverId && l.workspaceId === target.workspaceId
             && l.processId === target.processId && l.parentProcessId === target.parentProcessId);
-        return link && isWatched(link) ? link.id : undefined;
+        if (!link) return undefined;
+        if (link.report?.state === 'stopped' && link.report.reason === RESOLVED_REASON && !link.removedAt) {
+            const { reportRetry: _retry, reportReadRetry: _readRetry, ...rest } = link;
+            this.links.put(projectId, link.id, { ...rest, report: { state: 'watching' }, reopenedAt: this.now().toISOString() });
+            this.linksChanged(projectId);
+            return link.id;
+        }
+        return isWatched(link) ? link.id : undefined;
     }
 
     /** A thread of `projectId` on another server, by its chat id there. Reads stored links only. */
@@ -784,10 +800,11 @@ export class RemoteProjectChats {
             }, sandbox);
         }
         this.noteRemoteChat(link, chat);
-        if (chat.resolvedAt) {
+        // A resolve mark from before a follow-up reopened the thread lasts only until that follow-up runs.
+        if (chat.resolvedAt && !(link.reopenedAt && Date.parse(chat.resolvedAt) <= Date.parse(link.reopenedAt))) {
             // A thread resolves once its PRs merge: say so before letting it go.
             if (TERMINAL_CHAT_STATUSES.has(chat.status) && await this.reportPullRequestEvent(link, sandbox, host.serverIdentity) === 'pending') return;
-            return this.stopWatching(link, 'The thread was resolved.');
+            return this.stopWatching(link, RESOLVED_REASON);
         }
         // A thread waiting on the user's answer is reported once per question set, and
         // does not hold back other threads' results. ask_user posts its card and the
@@ -1349,7 +1366,7 @@ function chatLostReason(link: StoredLink, serverLabel?: string): string {
 
 function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
     const { pending: _pending, firstChatOnHost: _firstChatOnHost, reportKey: _reportKey, reportRetry: _reportRetry,
-        reportReadRetry: _readRetry, reportPullRequests: _reportPullRequests, startRequest: _startRequest, removedAt, ...rest } = link;
+        reportReadRetry: _readRetry, reportPullRequests: _reportPullRequests, startRequest: _startRequest, reopenedAt: _reopenedAt, removedAt, ...rest } = link;
     // A deleted sandbox's thread is resolved from its removal (its chat's own mark is gone with the sandbox).
     return { ...rest, ...(removedAt ? { sandboxStatus: 'removed' as const, resolvedAt: removedAt } : {}), ...(serverLabel ? { serverLabel } : {}) };
 }

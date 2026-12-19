@@ -718,7 +718,16 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     messagingOrigin: runtime?.messagingOrigin?.(),
                     attachments: images.attachments,
                 });
-                return 'processId' in result && threadId ? { ...result, threadId } : result;
+                if (!('processId' in result)) return result;
+                // A local sandbox thread this chat started reports its runs here again, even once resolved.
+                if (parentProcessId && callerWorkspaceId && runtime?.projectThreads?.reportingThread) {
+                    const workspaceId = expectedWorkspaceId ?? (await resolveProcessForTool(store, targetProcessId).catch(() => undefined))?.metadata?.workspaceId;
+                    if (workspaceId) {
+                        runtime.projectThreads.reportingThread(callerWorkspaceId,
+                            { serverId: LOCAL_SANDBOX_SERVER_ID, workspaceId, processId: targetProcessId, parentProcessId });
+                    }
+                }
+                return threadId ? { ...result, threadId } : result;
             }
 
             // --- create mode: start a brand-new conversation ------------------

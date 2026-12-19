@@ -176,6 +176,26 @@ describe('send_message', () => {
         expect(start).toHaveBeenCalledTimes(1);
     });
 
+    it('reopens reporting of a local sandbox thread once a follow-up is delivered, by threadId or chat id', async () => {
+        const list = vi.fn().mockResolvedValue([{ ...thread, serverId: 'local', state: 'started', processId: 'queue_sandbox' }]);
+        const reportingThread = vi.fn().mockReturnValue('rc1');
+        const { sendMessage, deliver, store } = makeTools({ workspaceId: 'group-p', runtime: { projectThreads: { start: vi.fn(), list, reportingThread } } });
+        vi.mocked(store.getProcess).mockImplementation(async id => ({
+            id, metadata: { workspaceId: id === PARENT ? 'group-p' : 'sandbox-sb', provider: 'copilot' },
+        }) as never);
+        const target = { serverId: 'local', workspaceId: 'sandbox-sb', processId: 'queue_sandbox', parentProcessId: PARENT };
+        expect(await sendMessage.handler!({ thread: 'rc1', content: 'More work' }, invocation)).toMatchObject({ threadId: 'rc1' });
+        expect(reportingThread).toHaveBeenCalledExactlyOnceWith('group-p', target);
+        expect(await sendMessage.handler!({ thread: 'queue_sandbox', content: 'And this' }, invocation)).toMatchObject({ thread: 'queue_sandbox' });
+        expect(reportingThread).toHaveBeenLastCalledWith('group-p', target);
+
+        // Nothing was delivered: the thread is left as it was.
+        reportingThread.mockClear();
+        deliver.mockRejectedValueOnce(new Error('busy'));
+        expect(await sendMessage.handler!({ thread: 'rc1', content: 'Again' }, invocation)).toHaveProperty('error');
+        expect(reportingThread).not.toHaveBeenCalled();
+    });
+
     it('resolves a returned remote sandbox threadId to its exact owner and forwards images', async () => {
         const postRemoteChat = vi.fn().mockResolvedValue({ processId: 'queue_remote', serverIdentity: 'remote-owner', turnIndex: 2, delivery: 'steered' });
         const list = vi.fn().mockResolvedValue([{ ...thread, state: 'started', processId: 'queue_remote' }]);

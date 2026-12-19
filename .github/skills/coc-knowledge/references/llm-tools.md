@@ -315,7 +315,12 @@ Host selection stays in routing arguments. Both content schemas follow this cont
   Cancelled runs and stopped parents get a display-only notice; a busy parent defers a notice;
   another project's, archived or missing parent fails the run. Transient errors retry 30 times,
   then `report.state` is `failed` with a reason (also on `project_threads` rows); a removed
-  sandbox or resolved thread stops watching. In-place threads are not reported.
+  sandbox or resolved thread stops watching. A follow-up from the parent chat to a resolved thread
+  (`send_message` → `reportingThread`, before a remote post, after a local one) watches it again:
+  `reopenedAt` makes the host's older resolve mark no longer stop it, a newer one does. While a
+  sandbox repo's recorded PR is `merged`, the sandbox context block names it and tells the thread
+  to start new work on a fresh branch from `origin/<baseRef|HEAD>`, never on the merged sandbox
+  branch; the block change carries it into the next turn. In-place threads are not reported.
 - Project threads (chats in a project's folder or sandbox other than the project chat) follow
   the Claude app rule: they never start threads. The context builder passes `projectThread`
   (`chat-turn-context-builder.ts` `projectThreadOf`) and the addon then gives them a

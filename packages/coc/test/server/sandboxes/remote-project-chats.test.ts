@@ -1204,6 +1204,37 @@ describe('remote project chats', () => {
                 expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({ state: 'stopped' });
             });
 
+            it('watches a resolved thread again once its parent chat sends a follow-up, and reports the new run', async () => {
+                const { created, sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+                prState = 'merged';
+                resolvedAt = '2026-12-14T02:00:00.000Z';
+                await reporting.report();
+                const target = { serverId: 'devbox', workspaceId: sandbox.workspaceId, processId: 'queue_task-1', parentProcessId: ORCHESTRATOR };
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({ state: 'stopped' });
+                expect(reporting.reportingThread(groupId, { ...target, parentProcessId: 'queue_other' })).toBeUndefined();
+
+                expect(reporting.reportingThread(groupId, target)).toBe(created.id);
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toEqual({ state: 'watching' });
+                // The host still lists the old resolve mark until the follow-up runs: reporting carries on.
+                await reporting.report();
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toEqual({ state: 'watching' });
+                expect(reportRun).toHaveBeenCalledTimes(2);
+
+                resolvedAt = undefined;
+                await finishRun(sandbox.workspaceId, 'Did the follow-up.', '2026-12-14T03:00:00.000Z');
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(3);
+                expect(reportRun.mock.calls[2][0]).toMatchObject({ outcome: 'completed', summary: 'Did the follow-up.' });
+
+                // Resolved again after the follow-up: reporting stops again.
+                resolvedAt = new Date(Date.now() + 60_000).toISOString();
+                await reporting.report();
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({ state: 'stopped' });
+            });
+
             it('offers a held PR event again until the parent chat has it', async () => {
                 await runningThread();
                 prState = 'open';
