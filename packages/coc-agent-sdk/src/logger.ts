@@ -5,7 +5,10 @@ let sdkLogger: pino.Logger | null = null;
 export function initSDKLogger(loggerOrOptions: pino.Logger | pino.LoggerOptions): void {
     if (loggerOrOptions && typeof (loggerOrOptions as pino.Logger).child === 'function') {
         const l = loggerOrOptions as pino.Logger;
-        sdkLogger = l.child({ store: 'coc-agent-sdk' });
+        // Keep a store the caller already bound: Pino does not replace child
+        // bindings, so a second `store` would be written as a duplicate key.
+        const bound = typeof l.bindings === 'function' && l.bindings().store !== undefined;
+        sdkLogger = bound ? l : l.child({ store: 'coc-agent-sdk' });
     } else {
         sdkLogger = pino(loggerOrOptions as pino.LoggerOptions);
     }

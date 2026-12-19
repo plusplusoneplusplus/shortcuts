@@ -25,7 +25,7 @@ import type { LoggingConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { setLogger } from '@plusplusoneplusplus/coc-core';
 import { initAIServiceLogger } from '@plusplusoneplusplus/forge';
 import { initSDKLogger } from '@plusplusoneplusplus/coc-agent-sdk';
-import { setServerLogger, getServerLogger } from './server-logger';
+import { setServerLogger, withLogCapture } from './server-logger';
 
 export interface SetupServerLoggingOptions {
     /** Minimum log level (CLI `--log-level`), overrides config-file level. */
@@ -52,16 +52,21 @@ export function setupServerLogging(
             opts.fileConfig?.logging,
         ),
     );
-    // Wire the server capture proxy first so that subsequent child loggers
-    // derived from getServerLogger() are also routed through the ring buffer.
+    // Server logs (http, websocket, queue, …) go to the coc-service store;
+    // the capture proxy also feeds them to the WatchLogs ring buffer.
     setServerLogger(coc);
-    initAIServiceLogger(getServerLogger().child({ component: 'ai-service' }));
+    // AI-domain logs go to the ai-service store, through the same capture
+    // buffer. Derive them from `ai`, not from getServerLogger(): a child of the
+    // coc-service logger would write to coc-service.ndjson with a second
+    // "store" key.
+    const aiCaptured = withLogCapture(ai);
+    initAIServiceLogger(aiCaptured.child({ component: 'ai-service' }));
     // Route coc-agent-sdk getSDKLogger() through the same capture chain so
     // Claude SDK debug logs appear in the dashboard log stream.
-    initSDKLogger(getServerLogger().child({ component: 'claude-sdk' }));
+    initSDKLogger(aiCaptured.child({ component: 'claude-sdk' }));
     // Route forge getLogger() through the same capture chain so MCP/AI debug
     // logs (LogCategory.MCP, LogCategory.AI) appear in the WatchLogs stream
     // dashboard view.
-    setLogger(pinoAdapterForPipelineCore(getServerLogger().child({ store: 'ai-service' })));
+    setLogger(pinoAdapterForPipelineCore(aiCaptured));
     return { ai, coc };
 }
