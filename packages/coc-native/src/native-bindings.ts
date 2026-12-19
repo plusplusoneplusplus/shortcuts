@@ -1711,12 +1711,21 @@ export interface GitUpstreamConfig {
  */
 export declare function gitValidateRef(repoRoot: string, rev: string): Promise<string | null>
 
+/** Whether the bytes start with the signature of the declared raster type. */
+export declare function hasRasterImageSignature(mimeType: string, data: Buffer): boolean
+
+/** The user-safe text of an image download error code, or `null`. */
+export declare function imageDownloadErrorMessage(code: string): string | null
+
 /**
  * Apply the process database schema and migrations, then stamp the current
  * `user_version`. A database below the supported floor is refused, before
  * anything is written, with a `[sqlite-schema:too-old:<version>]` error.
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
+
+/** Whether the MIME type names a PNG, JPEG, GIF or WebP image (lowercase). */
+export declare function isRasterImageMimeType(mimeType: string): boolean
 
 /** `isWithinDirectory`. */
 export declare function isWithinDirectory(target: string, base: string, win32: boolean, defaultDistro?: string | undefined | null): boolean
@@ -2834,6 +2843,18 @@ export declare function translatePathForHostFilesystemAsync(targetPath: string, 
  * TypeScript never returned from.
  */
 export declare function validateCronExpression(expr: string): void
+
+/**
+ * `invalid` or `size-limit` for an outbound attachment that must not be
+ * sent, `null` when it may be.
+ */
+export declare function validateWhatsAppMedia(bytes: Buffer, filename: string, mimeType: string): string | null
+
+/** The WhatsApp bot status for a connector status. */
+export declare function whatsAppBotStatus(status: string): string
+
+/** The user-safe text of a WhatsApp attachment error code, or `null`. */
+export declare function whatsAppMediaErrorMessage(code: string): string | null
 
 /**
  * An execution context. `kind` is `windows` or `wsl`; the other fields are
