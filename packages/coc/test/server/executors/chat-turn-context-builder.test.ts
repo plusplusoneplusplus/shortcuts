@@ -9,7 +9,7 @@
  * - excludeTools context exclusion respected
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, projectThreadsTurnDigest, THREAD_REPLY_GUIDANCE, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
+import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, projectThreadsTurnDigest, THREAD_REPLY_GUIDANCE, THREAD_SLICES_GUIDANCE, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { THREAD_RESOLVE_GUIDANCE } from '../../../src/server/processes/thread-auto-resolve';
 
@@ -227,9 +227,27 @@ describe('buildChatTurnContext', () => {
         expect(THREAD_REPLY_GUIDANCE).toContain('PR link');
         expect(THREAD_REPLY_GUIDANCE).toMatch(/No headings or long bullet lists/);
         expect(THREAD_REPLY_GUIDANCE).toMatch(/asked for short updates/);
+        expect(THREAD_REPLY_GUIDANCE).toContain('Say each thing once: never repeat what is done or what is left');
         // Chats outside projects keep their usual style.
         const plain = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
         expect(plain.toolGuidance).not.toContain(THREAD_REPLY_GUIDANCE);
+    });
+
+    it('tells project threads to work through a large task in slices until the user\'s done criteria are met', async () => {
+        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [], toolGuidance: '' }));
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
+        const sandbox = await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't' });
+        expect(sandbox.toolGuidance).toContain(THREAD_SLICES_GUIDANCE);
+        const folder = await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 't' });
+        expect(folder.toolGuidance).toContain(THREAD_SLICES_GUIDANCE);
+        expect(THREAD_SLICES_GUIDANCE).toContain('keep going until the user\'s own done criteria are met');
+        expect(THREAD_SLICES_GUIDANCE).toContain('one slice is not the result');
+        expect(THREAD_SLICES_GUIDANCE).toContain('do not wait for its CI or merge: start the next slice');
+        expect(THREAD_SLICES_GUIDANCE).toContain('always fresh from the latest base once the previous PR merged');
+        expect(THREAD_SLICES_GUIDANCE).toContain('A small machine, slow builds or a long session are not reasons to stop');
+        expect(THREAD_SLICES_GUIDANCE).toContain('only when you are truly blocked or the user must decide something');
+        const plain = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
+        expect(plain.toolGuidance).not.toContain(THREAD_SLICES_GUIDANCE);
     });
 
     it('marks a project-folder thread so it reaches its project chat instead of starting threads', async () => {

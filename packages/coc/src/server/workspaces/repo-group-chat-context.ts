@@ -50,7 +50,7 @@ export const REPO_GROUP_CONTEXT_TAG = 'repo_group_context';
 
 /** After a PR is open, CoC's Auto-fix monitor waits for CI, so the thread must not. */
 export const SANDBOX_PR_WATCH_SENTENCE = 'When create_pull_request reports Auto-fix enabled, CoC watches the PR and wakes this thread if a CI check fails '
-    + 'or it gets a merge conflict (not when CI passes or it merges), so end your turn once the PR is open; never sleep or poll `gh pr checks` to wait for CI.';
+    + 'or it gets a merge conflict (not when CI passes or it merges), so do not wait for CI once the PR is open: go on with any remaining work for the task, or end your turn; never sleep or poll `gh pr checks` to wait for CI.';
 
 export interface RepoGroupChatContext {
     /** Tagged prompt section mapping live member IDs to names, roots and descriptions. */
