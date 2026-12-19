@@ -208,7 +208,10 @@ impl WorkItemsHandle {
 /// Stateless functions: account resolution, remote parsing, GitHub sign-in,
 /// the Azure CLI account list. `fetch` (HTTP) and `az` (run `az`) are host
 /// callbacks the functions that need them use.
-#[napi]
+#[napi(
+    ts_args_type = "name: string, argsJson: string, fetch?: ((request: string) => Promise<string>) | undefined | null, az?: ((request: string) => Promise<string>) | undefined | null",
+    ts_return_type = "Promise<string>"
+)]
 pub fn providers_call<'env>(
     env: &'env Env,
     name: String,
@@ -249,7 +252,7 @@ fn services() -> ProviderResult<Arc<ProviderServices>> {
 /// Register the Azure DevOps token callback (once per process). It receives
 /// `{op:'get', namespace, account, resource, expiryMarginSeconds}` and answers
 /// `{accessToken, expiresAt, accountId}`, or `{op:'dispose', namespace}`.
-#[napi]
+#[napi(ts_args_type = "token: (request: string) => Promise<string>")]
 pub fn providers_configure(token: HostFunction<'_>) -> Result<()> {
     if SERVICES.get().is_some() {
         return Ok(());

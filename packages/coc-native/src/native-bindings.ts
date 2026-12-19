@@ -2394,14 +2394,20 @@ export declare function processSchemaInfo(): NativeProcessSchemaInfo
  * the Azure CLI account list. `fetch` (HTTP) and `az` (run `az`) are host
  * callbacks the functions that need them use.
  */
-export declare function providersCall(name: string, argsJson: string, fetch?: HostFunction | undefined | null, az?: HostFunction | undefined | null): Promise<string>
+export declare function providersCall(name: string, argsJson: string, fetch?: ((request: string) => Promise<string>) | undefined | null, az?: ((request: string) => Promise<string>) | undefined | null): Promise<string>
+
+/**
+ * The pure functions of [`providers_call`] (remote parsing, account rules,
+ * `githubApiBase`, ...), synchronously: they never wait on a host callback.
+ */
+export declare function providersCallSync(name: string, argsJson: string): string
 
 /**
  * Register the Azure DevOps token callback (once per process). It receives
  * `{op:'get', namespace, account, resource, expiryMarginSeconds}` and answers
  * `{accessToken, expiresAt, accountId}`, or `{op:'dispose', namespace}`.
  */
-export declare function providersConfigure(token: HostFunction): void
+export declare function providersConfigure(token: (request: string) => Promise<string>): void
 
 /**
  * `ProviderFactory.createPullRequestsService`: the service for a remote, or
@@ -2411,10 +2417,16 @@ export declare function providersConfigure(token: HostFunction): void
 export declare function providersCreateService(remoteUrl: string, credentialsJson: string, optionsJson: string): Promise<ProviderServiceHandle>
 
 /**
- * The Azure DevOps token resolver: `resolve`, `resolveValue`, `warm`,
- * `invalidate(dataDir?, account?)`, `dispose(dataDir?)`, `reset`.
+ * The Azure DevOps token resolver, the calls that wait: `resolve(options)` and
+ * `resolveValue(options)`.
  */
 export declare function providersTokenCall(op: string, argsJson: string): Promise<string>
+
+/**
+ * The token resolver calls that return at once: `warm(options)`,
+ * `invalidate(dataDir?, account?)`, `dispose(dataDir?)`, `reset`.
+ */
+export declare function providersTokenSync(op: string, argsJson: string): string
 
 /**
  * What adding a finished task did: its key, and the keys trimmed off the

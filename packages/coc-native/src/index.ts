@@ -328,3 +328,4 @@ export type {
 
 export { loadNativeWorkspaceExecution, nativeWorkspaceExecutionStatus } from './workspace-execution';
 export type { NativeWorkspaceExecutionAddon } from './workspace-execution';
+export * from './providers';
