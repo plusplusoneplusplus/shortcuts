@@ -64,7 +64,7 @@ The dashboard loads per-area shims from `test/shims/*.ts`; a test's `client.<are
 
 ### ChatService
 
-Chats are processes. Global chats use `global-workspace-00`; project chats and threads use the group workspace; sandbox chats use `sandbox-<id>`. `Chat.run_location` identifies execution location. Messages are conversation turns (`t<turnIndex>`), with stable part IDs along the turn timeline.
+Chats are processes. Global chats use `global-workspace-00`; project chats and threads use the group workspace; sandbox chats use `sandbox-<id>`. `Chat.run_location` identifies execution location. Messages are conversation turns (`t<turnIndex>`), with stable part IDs along the turn timeline. A message steered into a running reply sits where it arrived: the light ListMessages and WatchChat views split the reply at its steering markers (`rpc/steer-sections.ts`, the dashboard's `projectSteeringSections` rule), so the output after the steer is its own message `t<turnIndex>.<n>` after the steered user message, and a page is read back far enough to hold the reply its steered messages went into. Empty assistant messages (left-behind placeholders) are not listed. MESSAGE_VIEW_FULL stays one message per turn for the dashboard, which splits on its own.
 
 A `/compact` result is a message with one `compaction` part; provider compaction is a part inside its turn. `Chat.compaction` holds the latest `/compact` run. Summary reads require scope, and conversation reads use `getProcessHistory` pages rather than loading the full transcript.
 
