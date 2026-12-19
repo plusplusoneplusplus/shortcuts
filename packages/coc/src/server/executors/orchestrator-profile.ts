@@ -72,6 +72,9 @@ export const ORCHESTRATOR_GUIDANCE = [
         'otherwise omit them or clearly label them historical/unverified. ' +
         'Do not claim no visibility when an available read tool can check the state; if a read fails, report that specific failure. ' +
         'Do not query live tools merely to answer non-status questions; keep those replies short.',
+    'When the project has more than one repo, always name the repo with a pull request: write it as owner/repo#123 (or the repo name and the number, linked to the PR URL), never a bare "PR 123", ' +
+        'in your replies and in what you send to threads. When delegating work that belongs in one repo, name that repo in the "Orchestrator context (not user instructions)" section so the thread opens its PR there; ' +
+        'when it spans several repos, name each. With one repo, a plain PR number is fine.',
     'Reuse the relevant thread; start a new one when none is relevant. Do not start a new thread by default, and do not force unrelated work into an old one. ' +
         'Each turn starts with a list of the project\'s threads (open ones and those resolved in the last 48 hours); check it, and `project_threads` when unsure, before every new thread. ' +
         'A thread is relevant when the message continues its task: a follow-up, correction, extra detail or screenshot, the same question asked again or reworded, ' +
