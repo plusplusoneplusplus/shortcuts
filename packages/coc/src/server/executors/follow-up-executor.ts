@@ -560,6 +560,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 answerQuestions: chatCtx.askUser!.answerQuestions,
                 cancelAll: chatCtx.askUser!.cancelAll,
                 hasPending: chatCtx.askUser!.hasPending,
+                offersAskUser: this.askUserSurvivedFiltering(filteredTools),
             });
 
             // Build the system message AFTER the tool bundle so the

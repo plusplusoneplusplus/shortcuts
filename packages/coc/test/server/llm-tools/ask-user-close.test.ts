@@ -58,7 +58,11 @@ describe('buildOpenQuestionsBlock', () => {
         expect(block.startsWith('<coc-open-questions>')).toBe(true);
         expect(block).toContain('- q-os: "Which OS?"');
         expect(block).toContain('"close"');
-        expect(block).toContain('Leave a question open if the message is about something else.');
+        // Answers given before this turn count too: an answer typed while the
+        // model was busy, or before the card could be closed, must not leave
+        // the chat waiting on the user forever.
+        expect(block).toContain('in the message below or in an earlier message');
+        expect(block).toContain('keeps this chat marked as waiting on the user');
     });
 
     it('is omitted when nothing is open', () => {

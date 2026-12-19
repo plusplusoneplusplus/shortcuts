@@ -35,6 +35,12 @@ export interface InteractiveAskUserHandles {
     answerQuestions: (responses: AskUserAnswerInput[]) => boolean;
     cancelAll: () => void;
     hasPending: () => boolean;
+    /**
+     * Whether the running turn offers the `ask_user` tool (and so its `close`
+     * action). A message steered into the turn lists the open posted
+     * questions only when it does.
+     */
+    offersAskUser?: boolean;
 }
 
 export interface InteractiveAskUserState {

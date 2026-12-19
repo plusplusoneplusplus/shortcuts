@@ -1089,6 +1089,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             answerQuestions: ctx.askUser!.answerQuestions,
             cancelAll: ctx.askUser!.cancelAll,
             hasPending: ctx.askUser!.hasPending,
+            offersAskUser: this.askUserSurvivedFiltering(ctx.tools),
         });
 
         // Grilling is an ask-mode contract (it produces a `.goal.md` spec for a
