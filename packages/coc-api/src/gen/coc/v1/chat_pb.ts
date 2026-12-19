@@ -2993,7 +2993,9 @@ export type Answer = Message$1<"coc.v1.Answer"> & {
   text: string;
 
   /**
-   * Left unanswered on purpose.
+   * Left unanswered on purpose. Without batch_id, skipping every question given
+   * dismisses the whole set they belong to: a posted ask_user set closes
+   * without waking the chat.
    *
    * @generated from field: bool skipped = 4;
    */

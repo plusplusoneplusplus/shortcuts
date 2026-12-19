@@ -1361,9 +1361,22 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 await settingsOrThrow(() => turnActions().answerQuestions(process.id, req.batchId, req.answers.map(a => rawAnswer(a, process.pendingAskUser?.find(q => q.questionId === a.questionId)))));
                 return { chat: (await load(req.chatId)).chat };
             }
-            const given: Pick<Answer, 'questionId' | 'options' | 'text'>[] = req.answers.length > 0
+            const given: Pick<Answer, 'questionId' | 'options' | 'text' | 'skipped'>[] = req.answers.length > 0
                 ? req.answers
-                : [{ questionId: req.questionId, options: [], text: req.answer }];
+                : [{ questionId: req.questionId, options: [], text: req.answer, skipped: false }];
+            if (given.every(a => a.skipped)) {
+                // Dismiss: skip the whole set the questions belong to. A posted set closes without waking the chat.
+                const batchIds = new Set(given.map(a => {
+                    const question = process.pendingAskUser?.find(q => q.questionId === a.questionId);
+                    if (!question) {throw new ConnectError(`question ${a.questionId} is not waiting`, Code.FailedPrecondition);}
+                    return question.batchId;
+                }));
+                if (batchIds.size > 1) {throw new ConnectError('dismiss one batch of questions at a time', Code.InvalidArgument);}
+                const [batchId] = batchIds;
+                const skipped = (process.pendingAskUser ?? []).filter(q => q.batchId === batchId).map(q => ({ questionId: q.questionId, skipped: true }));
+                await settingsOrThrow(() => turnActions().answerQuestions(req.chatId, batchId, skipped));
+                return { chat: (await load(req.chatId)).chat };
+            }
             const answers = given.map(a => {
                 const question = process.pendingAskUser?.find(q => q.questionId === a.questionId);
                 if (!question) {throw new ConnectError(`question ${a.questionId} is not waiting`, Code.FailedPrecondition);}

@@ -1016,7 +1016,9 @@ message Answer {
   repeated string options = 2;
   // Typed text, for questions that allow it.
   string text = 3;
-  // Left unanswered on purpose.
+  // Left unanswered on purpose. Without batch_id, skipping every question given
+  // dismisses the whole set they belong to: a posted ask_user set closes
+  // without waking the chat.
   bool skipped = 4;
   // Put off until the asker gives more context (reason "needs-context").
   bool deferred = 5;

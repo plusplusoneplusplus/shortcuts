@@ -27,7 +27,8 @@ import {
 export interface AskUserInlineProps {
     batch: AskUserBatch;
     processId: string;
-    onAnswered: () => void;
+    /** `dismissed`: closed with Dismiss rather than answered. */
+    onAnswered: (dismissed?: boolean) => void;
     /** Owning workspace, so the ask_user reply routes to the chat's clone (AC-07). */
     workspaceId?: string;
 }
@@ -166,6 +167,8 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
     }, [answers, batch.batchId, processId]);
 
     const submissionDisabled = submitting || responseAcceptedRef.current;
+    // A posted question set blocks nothing, so skipping all of it just closes the card.
+    const dismissible = batch.questions.every(question => question.type !== 'sensitive-input');
     const canSubmitAll = batch.questions.every(question => question.type === 'sensitive-input'
         // Without the desktop bridge the question is reported unavailable.
         ? answers[question.questionId].disposition !== 'answer' || !canRunSensitiveInputSink(question) || !!secrets[question.questionId]
@@ -196,7 +199,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
             await chatRpc(cloneClient).answerQuestion({ chatId: processId, batchId: batch.batchId, answers: responses });
             responseAcceptedRef.current = true;
             clearAskUserDraft(processId, batch.batchId);
-            onAnswered();
+            onAnswered(skipAll);
         } catch (err) {
             // 404: nothing waits for this batch any more (answered elsewhere or
             // cancelled), so close the card. Other failures keep it for a retry.
@@ -246,8 +249,9 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                     disabled={submissionDisabled}
                     className="px-1.5 py-1 text-xs text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] transition-colors"
                     data-testid="ask-user-skip-all-btn"
+                    title={dismissible ? 'Close these questions without answering. The chat is not woken.' : undefined}
                 >
-                    {batch.questions.length === 1 ? 'Skip' : 'Skip all'}
+                    {dismissible ? 'Dismiss' : batch.questions.length === 1 ? 'Skip' : 'Skip all'}
                 </button>
             </div>
 

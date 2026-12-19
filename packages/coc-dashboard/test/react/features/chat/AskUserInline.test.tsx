@@ -115,6 +115,7 @@ describe('AskUserInline', () => {
     });
 
     it('submits skip-all for every question', async () => {
+        const onAnswered = vi.fn();
         render(
             <AskUserInline
                 batch={makeBatch([
@@ -122,7 +123,7 @@ describe('AskUserInline', () => {
                     makeQuestion({ questionId: 'q-2', question: 'Continue?', type: 'confirm', options: undefined, index: 1, batchSize: 2 }),
                 ])}
                 processId="proc-1"
-                onAnswered={vi.fn()}
+                onAnswered={onAnswered}
             />,
         );
 
@@ -140,6 +141,8 @@ describe('AskUserInline', () => {
                 },
             );
         });
+        // Reported as dismissed, so a mirrored card can say so.
+        await waitFor(() => expect(onAnswered).toHaveBeenCalledWith(true));
     });
 
     it('closes the card when nothing waits for the batch any more (404)', async () => {
@@ -756,7 +759,7 @@ describe('AskUserInline', () => {
             );
             expect(screen.getByTestId('ask-user-submit-all-btn')).toHaveTextContent('Submit');
             expect(screen.getByTestId('ask-user-submit-all-btn')).not.toHaveTextContent('Submit all');
-            expect(screen.getByTestId('ask-user-skip-all-btn')).toHaveTextContent('Skip');
+            expect(screen.getByTestId('ask-user-skip-all-btn')).toHaveTextContent('Dismiss');
             expect(screen.getByTestId('ask-user-inline')).toHaveTextContent('1 question');
             unmount();
 
@@ -771,8 +774,20 @@ describe('AskUserInline', () => {
                 />,
             );
             expect(screen.getByTestId('ask-user-submit-all-btn')).toHaveTextContent('Submit all');
-            expect(screen.getByTestId('ask-user-skip-all-btn')).toHaveTextContent('Skip all');
+            expect(screen.getByTestId('ask-user-skip-all-btn')).toHaveTextContent('Dismiss');
             expect(screen.getByTestId('ask-user-inline')).toHaveTextContent('2 questions');
+        });
+
+        it('keeps Skip for a set with a sensitive input, which a tool call waits on', () => {
+            render(
+                <AskUserInline
+                    batch={makeBatch([makeQuestion({ type: 'sensitive-input', options: undefined, sink: 'browser.cookies', sinkArgs: { domain: 'example.com' } })])}
+                    processId="proc-3"
+                    onAnswered={vi.fn()}
+                />,
+            );
+            expect(screen.getByTestId('ask-user-skip-all-btn')).toHaveTextContent('Skip');
+            expect(screen.getByTestId('ask-user-skip-all-btn')).not.toHaveTextContent('Dismiss');
         });
 
         it('drops the nested question card for a single question but keeps it for a batch', () => {
