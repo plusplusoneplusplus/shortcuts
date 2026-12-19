@@ -55,6 +55,7 @@ import type { ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { projectChatFeedAnswer } from './project-chat-feed';
 import { openAskUserCount } from '../llm-tools/ask-user-resume';
 import { chatDetailToProto, chatCompactionToProto } from './chat-detail';
+import { hasStrayedSteer, steerSections } from './steer-sections';
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
     searchWarmupMs?: number;
@@ -177,9 +178,9 @@ function attachedFilesTail(content: string): string {
 
 const textParts = (text: string) => text ? [{ id: 'text-1', kind: { case: 'text' as const, value: text } }] : [];
 
-/** Message ids are `t<turnIndex>`. */
+/** The turn a message comes from; `t<n>.<k>` is a later section of turn n's reply (split at a steer). */
 function turnIndexOf(messageId: string): number | undefined {
-    const match = /^t(\d+)$/.exec(messageId);
+    const match = /^t(\d+)(?:\.\d+)?$/.exec(messageId);
     return match ? Number(match[1]) : undefined;
 }
 
@@ -268,6 +269,8 @@ const PAGE_SIZE = 20;
 const SUMMARY_ID_CHUNK = 500;
 /** The store pages at most 200 turns; bigger asks are clamped, not refused. */
 const MAX_PAGE_SIZE = 200;
+/** How many turns past a page ListMessages reads back to find the reply a steered message on it went into. */
+const STEER_LOOKBACK = 64;
 
 const ts = (value: string | Date | undefined) => {
     if (!value) {return undefined;}
@@ -431,18 +434,28 @@ function replyStartedAt(turn: ConversationTurn, startHint?: Date | string): Date
 }
 
 /**
- * The turns as messages, in order. An assistant turn without a timeline (older
- * stored replies) takes the user turn before it as its start time.
+ * The turns as messages, in order. A message steered into a running reply sits
+ * where it arrived: the reply is split around it (see `steerSections`). An
+ * assistant turn without a timeline (older stored replies) takes the user turn
+ * before it as its start time. Assistant messages with nothing in them (an
+ * empty streaming placeholder left behind) are left out.
  */
 export function turnsToMessages(
     chatId: string, turns: ConversationTurn[], questions: PendingAskUserQuestion[] = [], shown: (turn: ConversationTurn) => boolean = () => true,
 ): Message[] {
+    const previous = new Map(turns.map((turn, i) => [turn.turnIndex, i > 0 ? turns[i - 1] : undefined]));
     const messages: Message[] = [];
-    turns.forEach((turn, i) => {
-        if (!shown(turn)) {return;}
-        const previous = i > 0 ? turns[i - 1] : undefined;
-        messages.push(turnToMessage(chatId, turn, questions, previous?.role === 'user' ? previous.timestamp : undefined));
-    });
+    let before: ConversationTurn | undefined;
+    for (const section of steerSections(turns.filter(shown))) {
+        const { turn } = section;
+        // A section after a steer starts from the steered message; otherwise from the turn before.
+        const prompt = section.continued ? before : previous.get(turn.turnIndex);
+        before = turn;
+        const message = turnToMessage(chatId, turn, section.last ? questions : [], prompt?.role === 'user' ? prompt.timestamp : undefined);
+        message.id = section.id;
+        if (message.role === Role.ASSISTANT && message.parts.length === 0 && !message.streaming) {continue;}
+        messages.push(message);
+    }
     return messages;
 }
 
@@ -863,32 +876,41 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return deps.queue;
     };
 
-    async function messagesPage(process: AIProcess, limit: number, before?: number): Promise<{ messages: Message[]; next: string }> {
-        const history = await store.getProcessHistory(process.id, undefined, { limit, light: true, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
-        const turns = history?.page.turns ?? process.conversationTurns ?? [];
-        const questions = process.pendingAskUser ?? [];
-        const messages = turnsToMessages(process.id, turns, questions, shownAsMessage);
-        const next = history?.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
-        return { messages, next };
+    /**
+     * A page of a chat's turns, read back far enough to hold the reply each
+     * steered message on it went into, so the message shows inside that reply
+     * (see `steerSections`) and the next page starts before it.
+     */
+    async function readTurns(chatId: string, workspaceId: string | undefined, limit: number, before?: number) {
+        const read = (n: number) => store.getProcessHistory(chatId, workspaceId, { limit: n, light: true, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
+        let history = await read(limit);
+        for (let extra = 8, n = limit; history?.page.hasMore && hasStrayedSteer(history.page.turns) && extra <= STEER_LOOKBACK; extra *= 2) {
+            const wider = Math.min(limit + extra, MAX_PAGE_SIZE);
+            if (wider === n) {break;}
+            n = wider;
+            history = await read(n);
+        }
+        return history && { process: history.process, turns: history.page.turns,
+            next: history.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '' };
+    }
+
+    async function messagesPage(process: AIProcess, limit: number, before?: number): Promise<{ messages: Message[]; turns: ConversationTurn[]; next: string }> {
+        const page = await readTurns(process.id, undefined, limit, before);
+        const turns = page?.turns ?? process.conversationTurns ?? [];
+        return { messages: liveMessages(process, turns), turns, next: page?.next ?? '' };
     }
 
     /**
-     * `messages` with a streaming last message swapped for the turn as the
-     * executor holds it now. The stored streaming turn is only rewritten every
-     * few seconds; the live one has every chunk so far. Same id and createdAt,
-     * so a client sees the text grow rather than a new message.
+     * `turns` as messages, with the streaming reply as the executor holds it
+     * now. The stored streaming turn is only rewritten every few seconds; the
+     * live one has every chunk so far. Same ids and times, so a client sees the
+     * text grow rather than a new message.
      */
-    function withLiveTurn(process: AIProcess, messages: Message[]): Message[] {
-        const last = messages.at(-1);
-        if (!last?.streaming || last.role !== Role.ASSISTANT) {return messages;}
-        const turnIndex = turnIndexOf(last.id);
-        const live = turnIndex === undefined ? undefined : store.getLiveStreamingTurn?.(process.id);
-        if (!live || turnIndex === undefined) {return messages;}
-        const message = turnToMessage(process.id, {
-            role: 'assistant', content: live.content, timeline: live.timeline, turnIndex, timestamp: new Date(), streaming: true,
-        }, process.pendingAskUser ?? []);
-        message.createdAt = last.createdAt;
-        return [...messages.slice(0, -1), message];
+    function liveMessages(process: AIProcess, turns: ConversationTurn[]): Message[] {
+        const live = store.getLiveStreamingTurn?.(process.id);
+        const streaming = live ? turns.filter(t => t.role === 'assistant' && t.streaming).at(-1) : undefined;
+        const shown = !streaming || !live ? turns : turns.map(t => t === streaming ? { ...t, content: live.content, timeline: live.timeline } : t);
+        return turnsToMessages(process.id, shown, process.pendingAskUser ?? [], shownAsMessage);
     }
 
     function choiceToPayload(model: ModelChoice | undefined): Record<string, unknown> {
@@ -1287,20 +1309,17 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
             // Read only the page: load() reads every turn, which made a long chat's
             // first page cost as much as its whole history.
-            const history = await store.getProcessHistory(req.chatId, req.workspaceId || undefined, {
-                light: true,
-                limit: Math.min(req.pageSize > 0 ? req.pageSize : PAGE_SIZE, MAX_PAGE_SIZE),
-                ...(before !== undefined && Number.isSafeInteger(before) && before >= 0 ? { beforeTurnIndex: before } : {}),
-            });
+            const history = await readTurns(req.chatId, req.workspaceId || undefined,
+                Math.min(req.pageSize > 0 ? req.pageSize : PAGE_SIZE, MAX_PAGE_SIZE),
+                before !== undefined && Number.isSafeInteger(before) && before >= 0 ? before : undefined);
             if (!history) {
                 // A chat still in the queue, or one that ended there before it ran, has no messages yet.
                 if (await chatQueueOf(deps.queue, req.chatId)) {return { messages: [], nextPageToken: '' };}
                 throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);
             }
             const questions = history.process.pendingAskUser ?? [];
-            const messages = turnsToMessages(req.chatId, history.page.turns, questions, shownAsMessage);
-            const next = history.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
-            return { messages: messages.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
+            const messages = turnsToMessages(req.chatId, history.turns, questions, shownAsMessage);
+            return { messages: messages.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: history.next };
         },
 
         async launchTerminal(req) {
@@ -1669,7 +1688,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             let process = first.process;
             const sentMessages = new Map<string, Message>();
             // Read the messages before the first event so every later change is seen as a change.
-            const initial = withLiveTurn(process, (await messagesPage(process, PAGE_SIZE)).messages);
+            const firstPage = await messagesPage(process, PAGE_SIZE);
+            const initial = firstPage.messages;
+            // The turns behind the latest page read, for rebuilding the streaming reply between reads.
+            let pageTurns = firstPage.turns;
             yield event({ case: 'chat', value: chat });
             const afterIndex = initial.findIndex(m => m.id === req.afterMessageId);
             for (const m of initial) {
@@ -1702,11 +1724,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                     await output.wait(nextRead - Date.now());
                     if (context.signal.aborted) {break;}
                     if (Date.now() < nextRead) {
-                        // Woken by streamed output: send the streaming message's live text.
-                        const last = [...sentMessages.values()].at(-1);
-                        const live = last ? withLiveTurn(process, [last])[0] : undefined;
-                        const change = live && live !== last ? changeOf(live) : undefined;
-                        if (change) {yield event(change);}
+                        // Woken by streamed output: send the streaming reply's live text. Once the
+                        // turn has ended only a store read has its final form.
+                        for (const m of store.getLiveStreamingTurn?.(process.id) ? liveMessages(process, pageTurns) : []) {
+                            const change = changeOf(m);
+                            if (change) {yield event(change);}
+                        }
                         await sleep(liveIntervalMs, context.signal);
                         continue;
                     }
@@ -1725,7 +1748,9 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                         yield event({ case: 'chat', value: chat });
                     }
                     // The stored streaming turn lags the live one: never send it over newer live text.
-                    const messages = withLiveTurn(process, (await messagesPage(process, 4)).messages);
+                    const page = await messagesPage(process, 4);
+                    const messages = page.messages;
+                    pageTurns = page.turns;
                     // A rewind drops turns: anything sent at or after this page's oldest turn that isn't in it is gone.
                     const oldest = Math.min(...messages.map(m => turnIndexOf(m.id) ?? Infinity));
                     const present = new Set(messages.map(m => m.id));

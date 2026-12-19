@@ -175,6 +175,93 @@ describe('turnToMessage: times', () => {
     });
 });
 
+describe('turnsToMessages: steered messages', () => {
+    const at = (h: number, m: number) => new Date(Date.UTC(2026, 11, 19, h, m));
+    const iso = (t: { seconds: bigint } | undefined) => t ? timestampDate(t as Parameters<typeof timestampDate>[0]).toISOString() : undefined;
+    const call = { id: 'c1', name: 'bash', status: 'running' as const, startTime: at(15, 30), args: { command: 'npm test' } };
+    const steered = (turnIndex: number, id: string, time: Date, content: string) => turn(turnIndex, 'user', content, {
+        timestamp: time, optimisticId: id, steered: true, timeline: [{ type: 'steering', steeringId: id, timestamp: time }],
+    });
+    /** One long reply with two messages steered into it (an 80-minute turn). */
+    const reply = (turnIndex: number, extra: Partial<ConversationTurn> = {}) => turn(turnIndex, 'assistant', 'abc', {
+        timestamp: at(16, 48),
+        tokenUsage: { inputTokens: 10, outputTokens: 5 } as ConversationTurn['tokenUsage'],
+        timeline: [
+            { type: 'content', timestamp: at(15, 29), content: 'a' },
+            { type: 'tool-start', timestamp: at(15, 30), toolCall: call },
+            { type: 'steering', steeringId: 's1', timestamp: at(16, 31) },
+            // The call started before the steer: it finishes in its own message.
+            { type: 'tool-complete', timestamp: at(16, 32), toolCall: { ...call, status: 'completed', result: 'ok' } },
+            { type: 'content', timestamp: at(16, 33), content: 'b' },
+            { type: 'steering', steeringId: 's2', timestamp: at(16, 40) },
+            { type: 'content', timestamp: at(16, 41), content: 'c' },
+        ],
+        ...extra,
+    });
+    const text = (m: { parts: { kind: { case?: string; value?: unknown } }[] }) => m.parts.map(p => p.kind.case === 'text' ? p.kind.value : p.kind.case).join('|');
+
+    it('shows each steered message where it arrived, with the reply after it as a new message', () => {
+        const messages = turnsToMessages('p1', [
+            turn(0, 'user', 'go', { timestamp: at(15, 28) }),
+            reply(1),
+            steered(2, 's1', at(16, 31), 'also check lint'),
+            steered(3, 's2', at(16, 40), 'CI failed'),
+        ]);
+        expect(messages.map(m => [m.id, m.role, text(m)])).toEqual([
+            ['t0', Role.USER, 'go'],
+            ['t1', Role.ASSISTANT, 'a|toolCall'],
+            ['t2', Role.USER, 'also check lint'],
+            ['t1.1', Role.ASSISTANT, 'b'],
+            ['t3', Role.USER, 'CI failed'],
+            ['t1.2', Role.ASSISTANT, 'c'],
+        ]);
+        const times = messages.map(m => iso(m.createdAt));
+        expect(times).toEqual([at(15, 28), at(15, 29), at(16, 31), at(16, 33), at(16, 40), at(16, 41)].map(d => d.toISOString()));
+        expect(messages[1].parts[1].kind.value).toMatchObject({ status: ToolCallStatus.SUCCEEDED, output: 'ok' });
+        // The reply's usage goes with its last message only.
+        expect(messages.map(m => !!m.usage)).toEqual([false, false, false, false, false, true]);
+    });
+
+    it('splits a reply stored after the messages steered into it the same way', () => {
+        const messages = turnsToMessages('p1', [
+            turn(0, 'user', 'go', { timestamp: at(15, 28) }),
+            steered(1, 's1', at(16, 31), 'also check lint'),
+            steered(2, 's2', at(16, 40), 'CI failed'),
+            reply(3),
+        ]);
+        expect(messages.map(m => m.id)).toEqual(['t0', 't3', 't1', 't3.1', 't2', 't3.2']);
+    });
+
+    it('keeps the streaming message at the end of a running reply, even before it has output', () => {
+        const messages = turnsToMessages('p1', [
+            turn(0, 'user', 'go', { timestamp: at(15, 28) }),
+            reply(1, { streaming: true, timeline: [{ type: 'content', timestamp: at(15, 29), content: 'a' }, { type: 'steering', steeringId: 's1', timestamp: at(16, 31) }] }),
+            steered(2, 's1', at(16, 31), 'also check lint'),
+        ]);
+        expect(messages.map(m => [m.id, m.streaming])).toEqual([['t0', false], ['t1', false], ['t2', false], ['t1.1', true]]);
+    });
+
+    it('leaves a steered message whose reply is not in the page, and ordinary messages, as they are', () => {
+        const messages = turnsToMessages('p1', [
+            steered(2, 's1', at(16, 31), 'also check lint'),
+            turn(3, 'user', 'typed', { optimisticId: 'o3' }),
+            turn(4, 'assistant', 'ok', { timeline: [{ type: 'content', timestamp: at(17, 0), content: 'ok' }] }),
+        ]);
+        expect(messages.map(m => m.id)).toEqual(['t2', 't3', 't4']);
+    });
+
+    it('leaves out an empty assistant message (a placeholder left behind) but keeps one that is streaming', () => {
+        const messages = turnsToMessages('p1', [
+            turn(0, 'user', 'go', { timestamp: at(15, 28) }),
+            turn(1, 'assistant', 'done', { timeline: [{ type: 'content', timestamp: at(15, 29), content: 'done' }] }),
+            turn(2, 'assistant', '', { timestamp: at(16, 54) }),
+            turn(3, 'user', 'next', { timestamp: at(16, 31) }),
+            turn(4, 'assistant', '', { streaming: true }),
+        ]);
+        expect(messages.map(m => m.id)).toEqual(['t0', 't1', 't3', 't4']);
+    });
+});
+
 describe('turnToMessage: compactions', () => {
     it('puts a provider compaction inside its turn, updated in place as it settles', () => {
         const message = turnToMessage('p1', turn(4, 'assistant', '', {
@@ -671,6 +758,31 @@ describe('Connect RPC: ChatService', () => {
         await expect(chats().getChat({ id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
         // Opening a chat reads only that chat, never the summaries index (a full read took ~35 s on a big server).
         expect(summaryScopes).toEqual([]);
+    });
+
+    it('reads a page back to the reply its steered messages went into, so pages never split them', async () => {
+        const at = (m: number) => new Date(Date.UTC(2026, 11, 19, 16, m));
+        const steer = (turnIndex: number, id: string, minute: number) => turn(turnIndex, 'user', id, {
+            timestamp: at(minute), optimisticId: id, steered: true, timeline: [{ type: 'steering', steeringId: id, timestamp: at(minute) }],
+        });
+        // Twelve earlier turns, so the widened read stops short of the start.
+        const earlier = Array.from({ length: 12 }, (_, i) => turn(i, i % 2 ? 'assistant' : 'user', `m${i}`, { timestamp: at(0) }));
+        addProcess({ id: 'steered', workspaceId: GLOBAL }, {}, [
+            ...earlier,
+            turn(12, 'assistant', 'abc', { timeline: [
+                { type: 'content', timestamp: at(1), content: 'a' },
+                { type: 'steering', steeringId: 's1', timestamp: at(2) },
+                { type: 'content', timestamp: at(3), content: 'b' },
+                { type: 'steering', steeringId: 's2', timestamp: at(4) },
+                { type: 'content', timestamp: at(5), content: 'c' },
+            ] }),
+            steer(13, 's1', 2),
+            steer(14, 's2', 4),
+        ]);
+        const page = await chats().listMessages({ chatId: 'steered', pageSize: 2 });
+        expect(page.messages.map(m => m.id)).toEqual(['t5', 't6', 't7', 't8', 't9', 't10', 't11', 't12', 't13', 't12.1', 't14', 't12.2']);
+        const older = await chats().listMessages({ chatId: 'steered', pageSize: 2, pageToken: page.nextPageToken });
+        expect(older.messages.map(m => m.id)).toEqual(['t3', 't4']);
     });
 
     it('lists messages from one history page only, clamping big page sizes', async () => {
@@ -1476,6 +1588,47 @@ describe('Connect RPC: ChatService', () => {
         expect(events).toEqual([
             'chat', 'message:t2:Next?:false', 'message:t3:Day:true', 'part:t3:Day one',
             'message:t3:Day one|tool-c1|two:true', 'message:t3:Day one two done:false',
+        ]);
+    });
+
+    it('a chat subscription streams the reply after a steered message as a new message after it', async () => {
+        const controller = new AbortController();
+        const events: string[] = [];
+        const reading = (async () => {
+            try {
+                for await (const res of watchOne(baseUrl, { case: 'chat', value: { chatId: 'g1' } }, controller.signal)) {
+                    const e = res.event;
+                    if (e.case === 'heartbeat') {continue;}
+                    events.push(e.case === 'message' ? `message:${e.value.id}:${e.value.parts.map(p => p.kind.value).join('|')}:${e.value.streaming}`
+                        : e.case === 'part' ? `part:${e.value.messageId}:${e.value.part?.kind.value}` : String(e.case));
+                    if (e.case === 'part' && e.value.messageId === 't3.1' && e.value.part?.kind.value === 'Sure, two') {controller.abort();}
+                }
+            } catch (err) {
+                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
+            }
+        })();
+        await expect.poll(() => events.length).toBe(1);
+        const list = turns.get('g1')!;
+        const at = (s: number) => new Date(Date.UTC(2026, 11, 19, 16, 0, s));
+        const marker = { type: 'steering' as const, steeringId: 's1', timestamp: at(2) };
+        const live = (after: string) => ({ content: `One${after}`, timeline: [
+            { type: 'content' as const, timestamp: at(1), content: 'One' }, marker,
+            ...(after ? [{ type: 'content' as const, timestamp: at(3), content: after }] : []),
+        ] });
+        list.push(turn(2, 'user', 'Next?'), turn(3, 'assistant', 'One', { streaming: true }),
+            turn(4, 'user', 'Also two', { optimisticId: 's1', steered: true, timeline: [marker] }));
+        liveTurns.set('g1', live(''));
+        await expect.poll(() => events.includes('message:t3.1::true')).toBe(true);
+        liveTurns.set('g1', live('Sure'));
+        outputBus.emitProcessOutput('g1', 'Sure');
+        await expect.poll(() => events.includes('message:t3.1:Sure:true')).toBe(true);
+        liveTurns.set('g1', live('Sure, two'));
+        outputBus.emitProcessOutput('g1', ', two');
+        await reading;
+        liveTurns.delete('g1');
+        expect(events).toEqual([
+            'chat', 'message:t2:Next?:false', 'message:t3:One:false', 'message:t4:Also two:false', 'message:t3.1::true',
+            'message:t3.1:Sure:true', 'part:t3.1:Sure, two',
         ]);
     });
 
