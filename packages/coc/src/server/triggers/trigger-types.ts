@@ -69,6 +69,11 @@ export interface ConditionMonitorEvent {
         id: string; prompt: string; state: 'pending' | 'admitted' | 'blocked'; attempts: number; retryAt?: number;
         /** Stored on the repair turn's `turnSource`; never part of the prompt. */
         prAutoFix?: PrAutoFixSource;
+        /**
+         * PR head the failure was seen on. A request still waiting when the
+         * head has moved on is outdated: the newer push gets its own CI verdict.
+         */
+        headSha?: string;
     };
     /**
      * Head commit SHA the retry counter is currently keyed to (AC-05). The empty
