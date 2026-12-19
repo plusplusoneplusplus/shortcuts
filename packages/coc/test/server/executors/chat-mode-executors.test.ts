@@ -240,6 +240,28 @@ describe('ChatBaseExecutor provider routing', () => {
         expect(result).toMatchObject({ response: 'partial', provider: 'copilot' });
     });
 
+    it('registers a live reader that returns the turn as streamed so far, then nothing once finalized', async () => {
+        let live: (() => { content: string; timeline: { type: string; content?: string }[] } | undefined) | undefined;
+        store.registerFlushHandler = vi.fn((_id, _flush, reader) => { live = reader; });
+        store.unregisterFlushHandler = vi.fn();
+        const executor = new ChatExecutor(store, makeOptions(store, {
+            provider: 'copilot',
+            resolveAiServiceForProvider: () => sdkMocks.service as any,
+        }));
+        sdkMocks.mockSendMessage.mockImplementation(async (options: any) => {
+            expect(live?.()).toBeUndefined();
+            options.onStreamingChunk('Hel');
+            options.onStreamingChunk('lo');
+            const turn = live?.();
+            expect(turn?.content).toBe('Hello');
+            expect(turn?.timeline.filter(i => i.type === 'content').map(i => i.content)).toEqual(['Hello']);
+            return { success: true, response: 'Hello', sessionId: 'live-reader', toolCalls: [] };
+        });
+        await executor.execute(makeChatTask('ask', 'live-reader'), 'Hello');
+        expect(live).toBeDefined();
+        expect(live!()).toBeUndefined();
+    });
+
     it('records the live session on the in-flight turn so an early steer can reach it', async () => {
         const inFlightTurns = new Map<string, InFlightTurn>();
         const executor = new ChatExecutor(store, makeOptions(store, {

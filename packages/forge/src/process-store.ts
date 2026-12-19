@@ -415,6 +415,12 @@ export interface StoredProcessEntry {
  * Process persistence. `SqliteProcessStore` is the only production
  * implementation; test doubles back `getDatabase()` with an in-memory database.
  */
+/** An in-progress assistant turn read from the executor's buffers, not the store. */
+export interface LiveStreamingTurn {
+    content: string;
+    timeline: TimelineItem[];
+}
+
 export interface ProcessStore {
     /**
      * The SQLite database the store lives in. Server subsystems (queue,
@@ -565,11 +571,21 @@ export interface ProcessStore {
      * Register a flush handler for a process. Called by the execution engine
      * when streaming starts so that external code (SSE handler) can trigger
      * an immediate flush of buffered content.
+     *
+     * `live`, when given, returns the in-progress turn as the executor holds it
+     * right now (ahead of the throttled store writes), or undefined once the
+     * turn is finalized. Readers get it through `getLiveStreamingTurn`.
      */
-    registerFlushHandler?(id: string, handler: () => Promise<void>): void;
+    registerFlushHandler?(id: string, handler: () => Promise<void>, live?: () => LiveStreamingTurn | undefined): void;
 
-    /** Unregister a previously registered flush handler. */
+    /** Unregister a previously registered flush handler (and its live reader). */
     unregisterFlushHandler?(id: string): void;
+
+    /**
+     * The process's in-progress streaming turn as the executor holds it now,
+     * newer than the stored streaming turn. Undefined when no turn is streaming.
+     */
+    getLiveStreamingTurn?(id: string): LiveStreamingTurn | undefined;
 
 
     /**

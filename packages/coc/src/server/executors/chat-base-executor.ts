@@ -725,7 +725,11 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      */
     protected beginChatTurn(processId: string, opts: { enqueuedAt?: number } = {}): void {
         this.resetSessionStreamingState(processId);
-        this.store.registerFlushHandler?.(processId, () => this.flushConversationTurn(processId, true));
+        this.store.registerFlushHandler?.(
+            processId,
+            () => this.flushConversationTurn(processId, true),
+            () => this.liveStreamingTurn(processId),
+        );
         this.turnPerformance.begin(processId, opts);
     }
 

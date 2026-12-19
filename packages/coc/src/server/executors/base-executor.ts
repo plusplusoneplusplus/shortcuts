@@ -20,7 +20,7 @@ import type { MidTurnTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import { currentChecklistStep, formatResidualTasksStatus, isChecklistToolName, isResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { mergeConsecutiveContentItems, getProcessInfo } from '@plusplusoneplusplus/forge';
+import { mergeConsecutiveContentItems, getProcessInfo, type LiveStreamingTurn } from '@plusplusoneplusplus/forge';
 import { OutputFileManager } from '../processes/output-file-manager';
 import { detachOpenAskUserQuestions, hasLiveAskUser } from '../llm-tools/ask-user-resume';
 import type { LlmToolApprovalRecord } from './llm-tool-approval-gate';
@@ -445,6 +445,23 @@ export abstract class BaseExecutor {
                 // Non-fatal: don't fail the task because of flush
             }
         });
+    }
+
+    /**
+     * The in-progress turn as it stands now, from the same buffers a flush
+     * writes, without writing it. Lets live readers (ChatService.WatchChat)
+     * follow the reply chunk by chunk instead of waiting for the throttled
+     * flush. Undefined once the turn is finalized or before it has output.
+     */
+    protected liveStreamingTurn(processId: string): LiveStreamingTurn | undefined {
+        const streamingState = this.sessions.getStreamingIfPresent(processId);
+        if (!streamingState || streamingState.turnFinalized) return undefined;
+        const timeline = this.getTimelineBuffer(processId) ?? [];
+        if (!streamingState.outputBuffer && timeline.length === 0) return undefined;
+        return {
+            content: streamingState.outputBuffer ?? '',
+            timeline: mergeConsecutiveContentItems(timeline.map(item => ({ ...item }))),
+        };
     }
 
     /**

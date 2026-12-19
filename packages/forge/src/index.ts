@@ -158,6 +158,7 @@ export type { AIInvoker, AIInvokerOptions, AIInvokerResult, ProcessTracker, Sess
 export {
     HookStepEvent,
     ProcessOutputEvent,
+    LiveStreamingTurn,
     WorkspaceInfo,
     ProcessFilter,
     ProcessChangeCallback,

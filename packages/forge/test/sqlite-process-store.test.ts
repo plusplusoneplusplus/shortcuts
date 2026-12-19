@@ -840,6 +840,17 @@ describe('SqliteProcessStore — Flush handlers', () => {
     it('requestFlush on unregistered ID is a no-op', async () => {
         await expect(store.requestFlush!('no-such')).resolves.not.toThrow();
     });
+
+    it('reads the live streaming turn the flush handler registered, until unregistered', () => {
+        const turn = { content: 'Hello wor', timeline: [] };
+        store.registerFlushHandler!('fl-3', async () => {}, () => turn);
+        expect(store.getLiveStreamingTurn!('fl-3')).toBe(turn);
+        store.registerFlushHandler!('fl-3', async () => {});
+        expect(store.getLiveStreamingTurn!('fl-3')).toBeUndefined();
+        store.registerFlushHandler!('fl-3', async () => {}, () => turn);
+        store.unregisterFlushHandler!('fl-3');
+        expect(store.getLiveStreamingTurn!('fl-3')).toBeUndefined();
+    });
 });
 
 // ============================================================================
