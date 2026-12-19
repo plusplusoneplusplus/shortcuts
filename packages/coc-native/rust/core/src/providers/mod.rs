@@ -12,10 +12,15 @@
 //! - `accounts`, `factory`, `token`: account resolution, remote parsing and
 //!   service reuse, Azure CLI token reuse.
 
+pub mod accounts;
+pub mod ado;
 pub mod error;
+pub mod github;
+pub mod service;
 pub mod types;
 pub mod util;
 
 pub use coc_base::CancellationToken;
 pub use error::{ProviderError, ProviderResult};
+pub use service::{Capabilities, PullRequestsService, WorkItemsService};
 pub use types::*;
