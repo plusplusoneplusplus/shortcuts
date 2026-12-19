@@ -128,6 +128,8 @@ export {
 } from './symbols-lsp';
 
 export { ImageDownloadError, WhatsAppBot, WhatsAppMediaError } from './whatsapp-bot';
+export { teamsGraphCheck, teamsIc3Claims } from './teams-credentials';
+export type { TeamsGraphCheck, TeamsIc3Claims } from './teams-credentials';
 export { TeamsNotificationScheduler } from './teams-notification-scheduler';
 export type { TeamsReadHints, TeamsWake } from './teams-notification-scheduler';
 export type {

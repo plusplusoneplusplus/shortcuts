@@ -1,5 +1,5 @@
 import { TeamsAzureCliCredential } from '../azure-cli-credential';
-import { AuthError, NativeAddonLoadError, NativeTeamsError, TeamsIc3Session, type TeamsIc3Request } from '@plusplusoneplusplus/coc-native';
+import { AuthError, NativeAddonLoadError, NativeTeamsError, teamsIc3Claims, TeamsIc3Session, type TeamsIc3Request } from '@plusplusoneplusplus/coc-native';
 import {
     IC3_CREDENTIAL_EXPIRY_MARGIN_MS, IC3_DIRECT_MESSAGE_TIMEOUT_MS, IC3_RESOURCE,
     isIc3DirectMessageRegion,
@@ -207,22 +207,13 @@ export class Ic3CredentialStore {
                     'ic3', 'authentication', 'not-attempted', undefined,
                     error instanceof AuthError && ['TimedOut', 'TokenExpired', 'LoginRequired', 'StorageLocked'].includes(error.code));
             }
-            let claims: { aud?: unknown; exp?: unknown; oid?: unknown; tid?: unknown; name?: unknown };
-            try {
-                claims = JSON.parse(Buffer.from(value.split('.')[1], 'base64url').toString('utf8'));
-            } catch {
-                throw this.invalidCredential();
-            }
-            if (!claims || claims.aud !== IC3_RESOURCE || typeof claims.exp !== 'number'
-                || !Number.isFinite(claims.exp)
-                || claims.exp * 1000 <= Date.now() + IC3_CREDENTIAL_EXPIRY_MARGIN_MS) {
-                throw this.invalidCredential();
-            }
+            const claims = teamsIc3Claims(value);
+            if (!claims) throw this.invalidCredential();
             credential = {
-                value, expiresAt: claims.exp * 1000,
-                objectId: typeof claims.oid === 'string' && guid.test(claims.oid) ? claims.oid : undefined,
-                tenantId: typeof claims.tid === 'string' && guid.test(claims.tid) ? claims.tid : undefined,
-                displayName: typeof claims.name === 'string' && claims.name.trim() ? claims.name : undefined,
+                value, expiresAt: claims.expiresAtMs,
+                objectId: claims.objectId ?? undefined,
+                tenantId: claims.tenantId ?? undefined,
+                displayName: claims.displayName ?? undefined,
             };
         }
         if (requireSender && (!credential.objectId || !credential.displayName)) throw this.invalidCredential();
