@@ -68,6 +68,8 @@ Chats are processes. Global chats use `global-workspace-00`; project chats and t
 
 A `/compact` result is a message with one `compaction` part; provider compaction is a part inside its turn. `Chat.compaction` holds the latest `/compact` run. Summary reads require scope, and conversation reads use `getProcessHistory` pages rather than loading the full transcript.
 
+`ListCopilotCliSessions` / `ImportCopilotCliSession` (`copilot-cli-sessions/`) read the server machine's `~/.copilot/session-state` (honouring `COPILOT_HOME`), never writing it. Listing keeps only sessions with `client_name: github/cli` and a user message (CoC's own SDK sessions share the folder), minus sessions the repo already imported or ran; metadata is cached per session by file stamps. Import copies coc-native's `readCopilotSessionState` turns into an idle Copilot chat with `sdkSessionId` and `metadata.importedFrom`, so follow-ups resume the CLI session; one chat per repo and session.
+
 ### EventService
 
 `Watch` accepts 1-32 subscriptions, each with a client ID and a `chats`, `chat`, `projects`, `messages`, `changes`, `notifications` or `files` target. The `messages` target carries Teams events used by the dashboard and desktop notifier. `changes` sends workspace-qualified invalidations; `notifications` carries project notifications; `files` carries repo watcher changes. Read `event.proto` for target-specific filters and topics.

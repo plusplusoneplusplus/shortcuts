@@ -36,6 +36,7 @@ import { registerSettingService, type SettingServiceDeps } from './setting-servi
 import { registerWorkItemService } from './work-item-service';
 import { createMyWorkOps } from '../workspaces/my-work-ops';
 import { createProjectSearchOps } from '../workspaces/project-search-ops';
+import { createCopilotCliSessionOps } from '../copilot-cli-sessions';
 
 /** What `server/index.ts` hands over besides the REST route deps. One field per line. */
 export interface RpcServerContext {
@@ -88,6 +89,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         chatGroups: deps.chatGroups,
         chatSettings: deps.chatSettings,
         chatTerminal: deps.chatTerminal,
+        copilotCliSessions: createCopilotCliSessionOps({ store: ctx.store }),
         chatUpdates: deps.chatUpdates,
         messages: deps.chatMessages,
         projectActivity: deps.projectActivity,
