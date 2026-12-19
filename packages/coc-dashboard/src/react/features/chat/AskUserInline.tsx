@@ -57,6 +57,17 @@ const OPTION_TEXT_CLASS = 'min-w-0 flex-1 [overflow-wrap:anywhere]';
 const OPTION_LABEL_CLASS = 'min-w-0 text-[13px] leading-5 text-[#1e1e1e] dark:text-[#cccccc] group-hover:text-[#5b4bdb]';
 const OPTION_DESCRIPTION_CLASS = 'min-w-0 ml-2 text-[11px] leading-5 text-[#848484] ask-user-markdown ask-user-markdown--description';
 
+function RecommendedBadge() {
+    return (
+        <span
+            className="ml-2 rounded bg-[#5b4bdb]/10 px-1.5 py-px text-[10px] font-medium text-[#5b4bdb] dark:text-[#a99cff]"
+            data-testid="ask-user-option-recommended"
+        >
+            Recommended
+        </span>
+    );
+}
+
 function optionRowClass(selected: boolean): string {
     return selected ? `${OPTION_ROW_CLASS} ${OPTION_ROW_SELECTED_CLASS}` : OPTION_ROW_CLASS;
 }
@@ -338,7 +349,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                         <>
                             {question.type === 'select' && question.options && (
                                 <div className="mt-1 ml-4 min-w-0">
-                                    {question.options.map(opt => (
+                                    {question.options.map((opt, i) => (
                                         <label
                                             key={opt.value}
                                             title={opt.description}
@@ -360,6 +371,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                                     className={OPTION_LABEL_CLASS}
                                                     data-testid="ask-user-option-label"
                                                 />
+                                                {i === question.recommended && <RecommendedBadge />}
                                                 {opt.description && (
                                                     <AskUserMarkdown
                                                         inline
@@ -412,7 +424,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
 
                             {question.type === 'multi-select' && question.options && (
                                 <div className="mt-1 ml-4 min-w-0">
-                                    {question.options.map(opt => (
+                                    {question.options.map((opt, i) => (
                                         <label
                                             key={opt.value}
                                             title={opt.description}
@@ -441,6 +453,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                                                     className={OPTION_LABEL_CLASS}
                                                     data-testid="ask-user-option-label"
                                                 />
+                                                {i === question.recommended && <RecommendedBadge />}
                                                 {opt.description && (
                                                     <AskUserMarkdown
                                                         inline

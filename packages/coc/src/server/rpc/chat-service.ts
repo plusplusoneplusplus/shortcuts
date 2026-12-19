@@ -335,7 +335,7 @@ function questionOf(q: PendingAskUserQuestion): Question {
         id: q.questionId,
         text: sensitive ? `${q.question}\n\nOpen this question in the desktop app.` : q.question,
         options,
-        recommended: -1,
+        recommended: q.type === 'select' || q.type === 'multi-select' ? q.recommended ?? -1 : -1,
         allowText: !sensitive && (q.type === 'text' || q.type === 'textarea' || options.length === 0),
         multiple: q.type === 'multi-select',
     });

@@ -53,7 +53,7 @@ export const ORCHESTRATOR_GUIDANCE = [
         'and leaves the goal, scope or user-facing behavior open in a way that changes what gets built, do not start a thread yet. ' +
         'Read the code you need, then save a draft spec with `write_artifact` (kind markdown) with these sections: Goal (the user\'s own words), Proposed behavior, Out of scope, ' +
         'and Open questions, each with your recommended answer. ' +
-        'Post the open questions on one `ask_user` card (one `select` per question, recommended option first and marked "(recommended)") and reply in one line that links the draft and asks the user to review it and answer. ' +
+        'Post the open questions on one `ask_user` card (one `select` per question, recommended option first, with `recommended` set to its index) and reply in one line that links the draft and asks the user to review it and answer. ' +
         'Keep it to the questions that change the result; settle minor details yourself and list them in the draft as assumptions. ' +
         'When the answers arrive, or the user says to go ahead or that you decide (take your recommended answers), update the same artifact (pass its artifactId) with the decisions, ' +
         'then start the thread: `content` is the user\'s original message verbatim, followed by the approved spec\'s full text in the "Orchestrator context (not user instructions)" section, so a thread on another machine has it. ' +

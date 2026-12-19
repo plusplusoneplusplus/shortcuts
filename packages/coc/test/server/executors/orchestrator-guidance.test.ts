@@ -165,6 +165,8 @@ describe('ORCHESTRATOR_GUIDANCE: spec first for ambiguous new requirements', () 
         expect(ORCHESTRATOR_GUIDANCE).toContain('save a draft spec with `write_artifact` (kind markdown)');
         expect(ORCHESTRATOR_GUIDANCE).toContain('Open questions, each with your recommended answer');
         expect(ORCHESTRATOR_GUIDANCE).toContain('Post the open questions on one `ask_user` card');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('with `recommended` set to its index');
+        expect(ORCHESTRATOR_GUIDANCE).not.toContain('marked "(recommended)"');
     });
 
     it('updates the draft with the answers and hands the thread the verbatim ask plus the spec', () => {

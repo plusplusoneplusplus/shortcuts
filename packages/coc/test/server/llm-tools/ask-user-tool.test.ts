@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ASK_USER_POSTED_GUIDANCE, createAskUserTool, parseSensitiveInputReceipt, type AskUserPostedResult, type AskUserToolDeps, type AskUserSSEPayload, type AskUserEmitControl } from '../../../src/server/llm-tools/ask-user-tool';
+import { ASK_USER_POSTED_GUIDANCE, createAskUserTool, normalizeRecommendedOption, parseSensitiveInputReceipt, type AskUserPostedResult, type AskUserToolDeps, type AskUserSSEPayload, type AskUserEmitControl } from '../../../src/server/llm-tools/ask-user-tool';
 
 describe('createAskUserTool', () => {
     let emitQuestions: ReturnType<typeof vi.fn>;
@@ -416,5 +416,83 @@ describe('textarea drafts', () => {
     it('posts a valid draft', async () => {
         const { tool } = createAskUserTool({ emitQuestions: vi.fn(), computeTurnIndex: () => 0 });
         await expect(tool.handler({ questions: [{ type: 'textarea', question: 'Draft', defaultValue: 'Hi' }] })).resolves.toMatchObject({ status: 'posted' });
+    });
+});
+
+describe('recommended option', () => {
+    const opts = (...labels: string[]) => labels.map((label, i) => ({ value: `v${i}`, label }));
+
+    it('tells the model to set recommended instead of a label marker', () => {
+        const { tool } = createAskUserTool({ emitQuestions: vi.fn(), computeTurnIndex: () => 0 });
+        const params = tool.parameters as any;
+        expect(params.properties.questions.items.properties.recommended.type).toBe('number');
+        expect(params.properties.questions.items.properties.recommended.description).toContain('never by writing "(recommended)"');
+        expect(tool.description).toContain('set `recommended` to its index');
+    });
+
+    it('turns a single label marker into the recommended index and strips it', () => {
+        expect(normalizeRecommendedOption(opts('Open to Ubuntu', 'Slide into the project chat (recommended)'), undefined)).toEqual({
+            options: opts('Open to Ubuntu', 'Slide into the project chat'),
+            recommended: 1,
+        });
+    });
+
+    it.each([
+        ['Postgres (Recommended)', 'Postgres'],
+        ['Postgres [recommended]', 'Postgres'],
+        ['Postgres — recommended', 'Postgres'],
+        ['Postgres - Recommended', 'Postgres'],
+        ['Postgres – recommended', 'Postgres'],
+        ['(recommended) Postgres', 'Postgres'],
+        ['Postgres ( RECOMMENDED ) for prod', 'Postgres for prod'],
+    ])('recognises the marker in %s', (label, stripped) => {
+        expect(normalizeRecommendedOption(opts('SQLite', label), -1)).toEqual({ options: opts('SQLite', stripped), recommended: 1 });
+    });
+
+    it('leaves labels that only mention the word alone', () => {
+        const options = opts('Not recommended for prod', 'Use the non-recommended path', 'Recommended defaults');
+        expect(normalizeRecommendedOption(options, undefined)).toEqual({ options });
+    });
+
+    it('keeps an explicit index and still strips markers from labels', () => {
+        expect(normalizeRecommendedOption(opts('A (recommended)', 'B'), 1)).toEqual({ options: opts('A', 'B'), recommended: 1 });
+        expect(normalizeRecommendedOption(opts('A', 'B'), 0)).toEqual({ options: opts('A', 'B'), recommended: 0 });
+    });
+
+    it('does not guess when several labels carry the marker', () => {
+        const options = opts('A (recommended)', 'B (recommended)');
+        expect(normalizeRecommendedOption(options, undefined)).toEqual({ options });
+    });
+
+    it('keeps a label that is only the marker', () => {
+        expect(normalizeRecommendedOption(opts('(recommended)', 'B'), undefined)).toEqual({ options: opts('(recommended)', 'B'), recommended: 0 });
+    });
+
+    it('rejects an index that is not an option', () => {
+        for (const bad of [2, -2, 0.5, '0']) {
+            expect(() => normalizeRecommendedOption(opts('A', 'B'), bad)).toThrow('recommended must be an option index from 0 to 1');
+        }
+    });
+
+    it('posts the normalised options and index on the card', async () => {
+        const emitQuestions = vi.fn();
+        const { tool } = createAskUserTool({ emitQuestions, computeTurnIndex: () => 0 });
+        await tool.handler({ questions: [
+            { question: 'Where?', type: 'select', options: opts('Ubuntu', 'Slide into the project chat (recommended)') },
+            { question: 'Which?', type: 'multi-select', options: opts('A', 'B'), recommended: 0 },
+            { question: 'Why?', type: 'text' },
+        ] });
+        const [first, second, third] = emitQuestions.mock.calls[0][0] as AskUserSSEPayload[];
+        expect(first).toMatchObject({ options: opts('Ubuntu', 'Slide into the project chat'), recommended: 1 });
+        expect(second).toMatchObject({ options: opts('A', 'B'), recommended: 0 });
+        expect(third).not.toHaveProperty('recommended');
+    });
+
+    it('refuses a bad index as a tool error without posting', async () => {
+        const emitQuestions = vi.fn();
+        const { tool } = createAskUserTool({ emitQuestions, computeTurnIndex: () => 0 });
+        await expect(tool.handler({ questions: [{ question: 'Where?', type: 'select', options: opts('A'), recommended: 3 }] }))
+            .rejects.toThrow('recommended must be an option index');
+        expect(emitQuestions).not.toHaveBeenCalled();
     });
 });
