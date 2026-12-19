@@ -315,6 +315,24 @@ message GetSandboxCapacityResponse {
   int64 cache_bytes = 12;
   repeated SandboxCachedRepo cached_repos = 13;
   repeated SandboxHostSignIn sign_ins = 14;
+  // The machine's live load; unset from older servers.
+  SandboxHostLoad host_load = 15;
+}
+
+// How loaded the machine is, so a caller can avoid stacking heavy threads on it.
+message SandboxHostLoad {
+  int32 cpus = 1;
+  // 1-minute load average; 0 where the OS has none (Windows).
+  double load_avg_1m = 2;
+  int64 total_memory_bytes = 3;
+  // Memory available to new work; 0 when unknown (macOS reports no usable figure).
+  int64 available_memory_bytes = 4;
+  // Sandboxes preparing, or with a chat queued or running.
+  int32 busy_sandboxes = 5;
+  // Busy sandboxes at which the machine has no room for another heavy thread.
+  int32 max_busy = 6;
+  // Available memory below which it has no room; 0 = no memory check.
+  int64 min_available_memory_bytes = 7;
 }
 
 message SandboxRepoUsage {

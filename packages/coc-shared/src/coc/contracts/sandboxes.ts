@@ -409,6 +409,29 @@ export interface SandboxManagerStatus {
     cachedRepos: Array<{ repo: string; lastFetchAt?: string }>;
     /** Sign-in state for each host in the cache, plus github.com and dev.azure.com. */
     auth: SandboxHostAuth[];
+    /** The machine's live load; absent from older servers. */
+    host?: SandboxHostLoad;
+}
+
+/**
+ * How loaded the machine running the sandboxes is, so a caller does not stack
+ * heavy (build/compile) threads on a small machine. It has no room for
+ * another when `busySandboxes >= maxBusy`, or when `availableMemBytes` is
+ * known and below `minAvailableMemBytes`.
+ */
+export interface SandboxHostLoad {
+    cpus: number;
+    /** 1-minute load average; 0 where the OS has none (Windows). */
+    loadAvg1m: number;
+    totalMemBytes: number;
+    /** Memory available to new work; absent where the OS reports no usable figure (macOS). */
+    availableMemBytes?: number;
+    /** Sandboxes preparing, or with a chat queued or running. */
+    busySandboxes: number;
+    /** Busy sandboxes at which there is no room for another (`sandboxes.maxBusy`, 0 = half the CPUs, at least 1). */
+    maxBusy: number;
+    /** Available memory below which there is no room (`sandboxes.minFreeMemoryGb`); 0 = no memory check. */
+    minAvailableMemBytes: number;
 }
 
 /** One sandbox on a machine as the Admin > Sandboxes table shows it: what made it and what runs in it. */

@@ -11,7 +11,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, SandboxService } from '@plusplusoneplusplus/coc-api';
 import { capacityJson } from '../sandboxes/sandbox-messages';
-import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import type { SandboxHostLoad, SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RemoteServerSource } from './workspace-directory';
 
 export const LOCAL_SERVER_ROW_ID = 'local';
@@ -28,6 +28,19 @@ export interface ServerSandboxSummary {
     cachedRepos: SandboxManagerStatus['cachedRepos'];
     /** Git sign-in per host; a server that can't sign in to a repo's host can't clone it. */
     signIns: SandboxManagerStatus['auth'];
+    /** The machine's live load; absent from older servers. */
+    machine?: ServerMachineSummary;
+}
+
+export interface ServerMachineSummary {
+    cpus: number;
+    loadAvg1m: number;
+    memGb: { total: number; available?: number };
+    /** Sandboxes preparing or running a chat, and how many fit before the machine is busy. */
+    busySandboxes: number;
+    maxBusy: number;
+    /** Why a new thread should not go here now; absent when it has room. */
+    busy?: string;
 }
 
 export interface ServerListRow {
@@ -59,6 +72,33 @@ function toGb(bytes: number): number {
     return Math.round((bytes / GB) * 10) / 10;
 }
 
+/**
+ * Why a machine has no room for another thread now, or undefined when it has:
+ * as many busy sandboxes as its `maxBusy`, or less available memory than its
+ * `minAvailableMemBytes` (when the machine reports available memory).
+ */
+export function hostBusyReason(load: SandboxHostLoad): string | undefined {
+    if (load.busySandboxes >= load.maxBusy) {
+        return `${load.busySandboxes} sandbox${load.busySandboxes === 1 ? ' is' : 'es are'} already working there (limit ${load.maxBusy} on ${load.cpus} CPU${load.cpus === 1 ? '' : 's'})`;
+    }
+    if (load.minAvailableMemBytes > 0 && load.availableMemBytes !== undefined && load.availableMemBytes < load.minAvailableMemBytes) {
+        return `only ${toGb(load.availableMemBytes)} GB of memory is available (keeps ${toGb(load.minAvailableMemBytes)} GB free)`;
+    }
+    return undefined;
+}
+
+function summarizeMachine(load: SandboxHostLoad): ServerMachineSummary {
+    const busy = hostBusyReason(load);
+    return {
+        cpus: load.cpus,
+        loadAvg1m: load.loadAvg1m,
+        memGb: { total: toGb(load.totalMemBytes), ...(load.availableMemBytes === undefined ? {} : { available: toGb(load.availableMemBytes) }) },
+        busySandboxes: load.busySandboxes,
+        maxBusy: load.maxBusy,
+        ...(busy ? { busy } : {}),
+    };
+}
+
 export function summarizeSandboxStatus(status: SandboxManagerStatus): ServerSandboxSummary {
     return {
         state: status.state,
@@ -71,6 +111,7 @@ export function summarizeSandboxStatus(status: SandboxManagerStatus): ServerSand
         },
         cachedRepos: status.cachedRepos,
         signIns: status.auth,
+        ...(status.host ? { machine: summarizeMachine(status.host) } : {}),
     };
 }
 
@@ -133,6 +174,8 @@ export const LIST_REMOTE_SERVERS_DESCRIPTION =
     + 'Each row has `id`, `name`, `kind`, `connection` (`online` | `connecting` | `not-connected` | `offline`) and, when the server answered, '
     + '`sandboxes`: `state` (`ok`, or why a new sandbox would be refused: `full`, `low-disk`, `hosting-off`), `slots` (max, active, preparing, parked), '
     + '`perRepo` limits and usage, `disk` in GB, `cachedRepos` (repos already cloned there start faster) and `signIns` per Git host '
-    + '(a server that is not signed in to a repo\'s host cannot clone it). `error` says why `sandboxes` is missing. '
+    + '(a server that is not signed in to a repo\'s host cannot clone it), and `machine`: `cpus`, `loadAvg1m`, `memGb`, `busySandboxes` (preparing or running a chat) of `maxBusy`, '
+    + 'and `busy` when it has no room for another thread now. Prefer a machine without `busy` and with spare CPUs and memory for heavy (build/compile) work; '
+    + 'do not stack heavy threads on a small machine. `error` says why `sandboxes` is missing. '
     + 'From a project chat, `projectDefault: true` marks the server the project\'s threads run on by default. '
     + 'A remote that is `offline` or `not-connected` can be reconnected with update_remote_server. Read-only.';

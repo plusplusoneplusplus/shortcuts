@@ -37,11 +37,12 @@
  */
 
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { createHash, randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, worktreeExecutionPath, WORKTREE_TIMEOUT, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
-import { isPullRequestSettled, type CreateSandboxRequest, type SandboxAvailableRepo, type SandboxCapabilities, type SandboxHostAuth, type SandboxInfo, type SandboxManagerStatus, type SandboxRepo, type SandboxStartupStep, type SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
+import { isPullRequestSettled, type CreateSandboxRequest, type SandboxAvailableRepo, type SandboxCapabilities, type SandboxHostAuth, type SandboxHostLoad, type SandboxInfo, type SandboxManagerStatus, type SandboxRepo, type SandboxStartupStep, type SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
 import { baseRefError, buildWorktreeBranch } from './refs';
@@ -108,6 +109,12 @@ export interface SandboxManagerOptions {
     minFreeBytes?: () => number;
     /** Free bytes on the disk holding `dir` (tests replace it); undefined when unknown. */
     freeBytes?: (dir: string) => Promise<number | undefined>;
+    /** Busy sandboxes at which the machine has no room for another (`sandboxes.maxBusy`); 0 = half the CPUs, at least 1. */
+    maxBusy?: () => number;
+    /** Available memory below which the machine has no room, in bytes (`sandboxes.minFreeMemoryGb`); 0 = no check. */
+    minAvailableMemBytes?: () => number;
+    /** CPUs, load and memory of this machine (tests replace it). Default {@link readMachineLoad}. */
+    machine?: () => MachineLoad;
     /** `sandboxes.location` setting; empty means `<dataDir>/sandboxes`. Read for each new sandbox. */
     location?: () => string | undefined;
     git?: SandboxGitRunner;
@@ -151,6 +158,23 @@ interface WarmSpare {
     environmentId?: string;
     setup?: SandboxRepo['setup'];
     createdAt: string;
+}
+
+/** What {@link readMachineLoad} measures. */
+export type MachineLoad = Pick<SandboxHostLoad, 'cpus' | 'loadAvg1m' | 'totalMemBytes' | 'availableMemBytes'>;
+
+/**
+ * This machine's CPUs, 1-minute load and memory. Available memory is left out
+ * on macOS, where `os.freemem()` counts only free pages and reads low on a
+ * machine with plenty to spare.
+ */
+export function readMachineLoad(platform: NodeJS.Platform = process.platform): MachineLoad {
+    return {
+        cpus: os.availableParallelism(),
+        loadAvg1m: Math.round(os.loadavg()[0] * 100) / 100,
+        totalMemBytes: os.totalmem(),
+        ...(platform === 'darwin' ? {} : { availableMemBytes: os.freemem() }),
+    };
 }
 
 /** Folder (under a sandbox location) holding the spare checkouts' state files. */
@@ -355,6 +379,21 @@ export class SandboxManager {
             disk: { location, ...(freeBytes !== undefined ? { freeBytes } : {}), minFreeBytes, cacheBytes },
             cachedRepos: cachedRepos.sort((a, b) => a.repo.localeCompare(b.repo)),
             auth,
+            host: await this.hostLoad(records),
+        };
+    }
+
+    /** The machine's load and how many sandboxes are working on it (preparing, or a chat queued or running). */
+    private async hostLoad(records: SandboxInfo[]): Promise<SandboxHostLoad> {
+        const machine = (this.options.machine ?? readMachineLoad)();
+        const busy = await Promise.all(records.map(record => record.status === 'preparing'
+            || (record.status === 'ready' && this.options.activity.isBusy(record).catch(() => false))));
+        const maxBusy = Math.floor(this.options.maxBusy?.() ?? 0);
+        return {
+            ...machine,
+            busySandboxes: busy.filter(Boolean).length,
+            maxBusy: maxBusy > 0 ? maxBusy : Math.max(1, Math.floor(machine.cpus / 2)),
+            minAvailableMemBytes: Math.max(0, this.options.minAvailableMemBytes?.() ?? 0),
         };
     }
 
