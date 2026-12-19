@@ -1,6 +1,7 @@
 import * as http from 'http';
 import { connectNodeAdapter } from '@connectrpc/connect-node';
 import { RPC_PATH_PREFIX } from '../client';
+import { typescriptMockCore, type MockApiCore } from './mock-core';
 import { createMockServices, type MockServiceOptions } from './mock-services';
 
 export interface MockCocServerOptions extends MockServiceOptions {
@@ -23,7 +24,7 @@ export interface MockCocServer {
  * stops compiling when a proto changes until it catches up.
  */
 export async function startMockCocServer(options: MockCocServerOptions = {}): Promise<MockCocServer> {
-    const { routes, store } = createMockServices(options);
+    const { routes, store } = createMockServices({ ...options, core: options.core ?? await nativeMockCore() });
     const adapter = connectNodeAdapter({ routes, requestPathPrefix: RPC_PATH_PREFIX });
     const server = http.createServer((req, res) => {
         // Any origin: the mock holds no real data, and simulators and dev pages call it cross-origin.
@@ -47,4 +48,46 @@ export async function startMockCocServer(options: MockCocServerOptions = {}): Pr
         store,
         close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }),
     };
+}
+
+/** The coc-native exports the mock uses, typed here so this package builds without coc-native's types. */
+interface NativeCoreModule {
+    moveProjectToFront: MockApiCore['moveProjectToFront'];
+    moveProjectToPlace: MockApiCore['moveProjectToPlace'];
+    routeFollowUp: MockApiCore['routeFollowUp'];
+    createChangeScopes: MockApiCore['changeCursor']['scopes'];
+    changedFeedTopics: MockApiCore['changeCursor']['changedTopics'];
+    nativeSandboxCapacityRules: { admit: MockApiCore['sandboxAdmission'] };
+    nativeApiCoreStatus(): { loaded: boolean; reason?: string };
+}
+
+let nativeCore: Promise<MockApiCore> | undefined;
+
+/**
+ * The Verus-proved decisions from coc-native (`coc-api-core`), the ones the
+ * real server runs. A checkout with only `npm ci` (no built addon, as the iOS
+ * app's live tests use) gets the TypeScript reference instead, said once on
+ * stderr.
+ */
+export function nativeMockCore(): Promise<MockApiCore> {
+    nativeCore ??= (async () => {
+        const specifier: string = '@plusplusoneplusplus/coc-native';
+        try {
+            const native = await import(specifier) as NativeCoreModule;
+            const status = native.nativeApiCoreStatus();
+            if (!status.loaded) {throw new Error(status.reason ?? 'not loaded');}
+            return {
+                moveProjectToFront: native.moveProjectToFront,
+                moveProjectToPlace: native.moveProjectToPlace,
+                routeFollowUp: native.routeFollowUp,
+                changeCursor: { scopes: native.createChangeScopes, changedTopics: native.changedFeedTopics },
+                sandboxAdmission: native.nativeSandboxCapacityRules.admit,
+            };
+        } catch (error) {
+            const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
+            process.stderr.write(`[coc-api mock] coc-native API core unavailable (${reason}); using the TypeScript reference rules\n`);
+            return typescriptMockCore;
+        }
+    })();
+    return nativeCore;
 }

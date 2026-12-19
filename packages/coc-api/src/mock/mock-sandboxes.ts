@@ -22,6 +22,7 @@ import {
 } from '../gen/coc/v1/sandbox_pb';
 import { sandboxRunLocation } from '../run-location';
 import { MOCK_MACHINE } from './fixtures';
+import { typescriptMockCore, type MockApiCore } from './mock-core';
 
 const MAX_SANDBOXES = 4;
 
@@ -48,7 +49,11 @@ let nextId = 1;
 const invalid = (message: string): never => { throw new ConnectError(message, Code.InvalidArgument); };
 const repoName = (url: string) => url.replace(/\.git$/, '').split(/[/:]/).filter(Boolean).pop() ?? 'repo';
 
-export function createMockSandboxService(sandboxes: Sandbox[], threads: SandboxThread[] = []): ServiceImpl<typeof SandboxService> {
+export function createMockSandboxService(
+    sandboxes: Sandbox[],
+    threads: SandboxThread[] = [],
+    admit: MockApiCore['sandboxAdmission'] = typescriptMockCore.sandboxAdmission,
+): ServiceImpl<typeof SandboxService> {
     const find = (id: string) => {
         if (!/^[A-Za-z0-9-]+$/.test(id)) {throw new ConnectError('a sandbox id is required', Code.InvalidArgument);}
         const found = sandboxes.find(s => s.id === id);
@@ -67,8 +72,10 @@ export function createMockSandboxService(sandboxes: Sandbox[], threads: SandboxT
             const count = (state: SandboxState) => sandboxes.filter(s => s.state === state).length;
             const active = count(SandboxState.READY);
             const preparing = count(SandboxState.PREPARING);
+            // Full when one more sandbox would be refused, by the server's admission rule.
+            const holding = sandboxes.filter(s => s.state === SandboxState.READY || s.state === SandboxState.PREPARING).map(() => []);
             return {
-                state: active + preparing >= MAX_SANDBOXES ? SandboxCapacityState.FULL : SandboxCapacityState.OK,
+                state: admit(holding, MAX_SANDBOXES, [], []).kind === 'server-full' ? SandboxCapacityState.FULL : SandboxCapacityState.OK,
                 max: MAX_SANDBOXES, active, preparing, parked: count(SandboxState.PARKED), maxPerRepo: 2,
                 location: '~/.coc/sandboxes', freeBytes: BigInt(80_000_000_000), minFreeBytes: BigInt(5_000_000_000),
                 enabled: true, repoUsage: [], cacheBytes: BigInt(0), cachedRepos: [], signIns: [],
