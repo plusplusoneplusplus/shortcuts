@@ -134,6 +134,11 @@ export async function createTriggerInfrastructure(
         // deferred while that chat is running, so the next tick retries.
         notify: async (trigger, receiptId, text) => await messageDelivery.deliverNoticeOnce(
             trigger.workspaceId, trigger.action.processId, receiptId, text) === 'delivered',
+        // Re-check a waiting fix request's PR before it runs (outdated → dropped).
+        readPrHead: async trigger => {
+            if (trigger.event.monitor !== 'ci-failure') throw new Error('Not a CI monitor');
+            return ciChecksFetcher({ workspaceId: trigger.workspaceId, originId: trigger.event.originId, prId: trigger.event.prId });
+        },
         ...(now ? { now } : {}),
     });
     // A completed persisted turn can outlive its in-memory completion callback.
