@@ -137,6 +137,46 @@ describe('CLITaskExecutor.steerProcess()', () => {
         expect(sdkMocks.mockSteerSession).not.toHaveBeenCalled();
     });
 
+    describe('open posted ask_user questions', () => {
+        const posted = {
+            batchId: 'b1', questionId: 'q-os', question: 'Which OS?', type: 'select' as const,
+            turnIndex: 1, index: 0, batchSize: 1, detached: true,
+        };
+        const handles = (offersAskUser: boolean) => ({
+            answerQuestion: () => false, skipQuestion: () => false, answerQuestions: () => false,
+            cancelAll: () => {}, hasPending: () => false, offersAskUser,
+        });
+
+        function setUp(pendingAskUser: unknown[], offersAskUser: boolean) {
+            const proc = createCompletedProcessWithSession('proc-q', 'sess-q');
+            (proc as any).pendingAskUser = pendingAskUser;
+            store.processes.set('proc-q', proc);
+            sdkMocks.mockSteerSession.mockResolvedValue(true);
+            vi.spyOn((executor as any).executors, 'getAskUserHandles').mockReturnValue(handles(offersAskUser));
+        }
+
+        it('lists them on a steered message so the model can close one the user answered', async () => {
+            setUp([posted], true);
+            await executor.steerProcess!('proc-q', 'ubuntu please');
+            const sent = sdkMocks.mockSteerSession.mock.calls[0][1] as string;
+            expect(sent.startsWith('<coc-open-questions>')).toBe(true);
+            expect(sent).toContain('- q-os: "Which OS?"');
+            expect(sent.endsWith('\n\nubuntu please')).toBe(true);
+        });
+
+        it('sends the plain message when the running turn does not offer ask_user', async () => {
+            setUp([posted], false);
+            await executor.steerProcess!('proc-q', 'ubuntu please');
+            expect(sdkMocks.mockSteerSession).toHaveBeenCalledWith('sess-q', 'ubuntu please');
+        });
+
+        it('sends the plain message when only a waiting (not posted) question is open', async () => {
+            setUp([{ ...posted, detached: false }], true);
+            await executor.steerProcess!('proc-q', 'ubuntu please');
+            expect(sdkMocks.mockSteerSession).toHaveBeenCalledWith('sess-q', 'ubuntu please');
+        });
+    });
+
     it('returns false when steerSession throws', async () => {
         store.processes.set('proc-3', createCompletedProcessWithSession('proc-3', 'sess-3'));
         sdkMocks.mockSteerSession.mockRejectedValue(new Error('boom'));

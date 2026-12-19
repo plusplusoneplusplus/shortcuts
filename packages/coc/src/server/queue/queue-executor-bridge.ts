@@ -45,6 +45,7 @@ import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shar
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import { ASK_USER_RESUME_FAILED_MESSAGE, buildAskUserResumeMessage, buildPendingAskUserAnswerRecord, hasLiveAskUser } from '../llm-tools/ask-user-resume';
 import { buildAskUserResumeTaskInput, collectInFlightAskUserResumeProcessIds } from '../processes/resume-pending-ask-user-answers';
+import { buildOpenQuestionsBlock } from '../llm-tools/ask-user-close';
 import type { DreamRunExecutor } from '../dreams/dream-runner';
 import { EMPTY_EXECUTOR_RUNTIME } from '../executors/executor-runtime-contracts';
 import type { ExecutorRuntimeCapabilities, InFlightTurn } from '../executors/executor-runtime-contracts';
@@ -998,7 +999,13 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 ?? (!inFlight || inFlight.provider === binding.provider ? binding.sessionId : undefined);
             if (!sessionId) return false;
             const provider = inFlight?.provider ?? resolveRecordedProvider(proc);
-            const dispatch = () => this.getAiServiceForProvider(provider).steerSession(sessionId, message);
+            // A steered message never starts a turn, so it carries the open
+            // posted questions itself, as a new turn's prompt does: the user
+            // may be answering one of them here. Outgoing message only.
+            const openQuestions = this.executors.getAskUserHandles(processId)?.offersAskUser
+                ? buildOpenQuestionsBlock(proc.pendingAskUser) : undefined;
+            const outgoing = openQuestions ? `${openQuestions}\n\n${message}` : message;
+            const dispatch = () => this.getAiServiceForProvider(provider).steerSession(sessionId, outgoing);
             if (steeringId !== undefined) {
                 return await inFlight?.steer?.(steeringId, dispatch) ?? false;
             }

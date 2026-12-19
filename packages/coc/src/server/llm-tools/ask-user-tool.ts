@@ -357,7 +357,7 @@ export function createAskUserTool(deps: AskUserToolDeps) {
             'Do NOT use it for a simple yes/no that can be inferred from context. ' +
             'If the user answers an open question by typing in the chat instead of on the card (or it no longer matters), close it: ' +
             'call ask_user with only `close`: [{ questionId, answer }] (the user\'s answer in their words; omit answer when it no longer matters), so the card stops waiting. ' +
-            'Do not close a question the message did not answer. ' +
+            'Do not close a question the user has not answered and that still matters. ' +
             'If an answer is marked as needing more context, explain and re-ask the question if still needed instead of treating it as skipped. ' +
             'Only use when a human is present to answer; never in unattended or automated runs (cron ticks, headless queue runs, background loops).' +
             (sensitiveInputInSchema

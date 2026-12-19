@@ -3,10 +3,12 @@
  *
  * A posted question card stays open until it is answered through the card
  * (`AnswerQuestion`). When the user ignores the card and types the answer in
- * the composer instead, the chat would show "needs you" forever. So a turn
- * that starts while posted questions are open tells the model which ones
+ * the composer instead, the chat would show "needs you" forever. So every
+ * message that reaches the model while posted questions are open — a new
+ * turn, or a message steered into a running one — tells the model which ones
  * (an `<coc-open-questions>` block on the outgoing prompt only), and the
- * model closes the ones the message answered with `ask_user`'s `close` field.
+ * model closes the ones the conversation answered (this message or an
+ * earlier one) with `ask_user`'s `close` field.
  *
  * Closing only removes the questions from the process's `pendingAskUser`:
  * the model already has the answer in the conversation, so no resume turn is
@@ -97,9 +99,10 @@ export function buildOpenQuestionsBlock(pending: readonly PendingAskUserQuestion
         `<${OPEN_QUESTIONS_BLOCK_TAG}>`,
         'These questions you asked with ask_user are still open on the question card:',
         ...lines,
-        'If the message below answers one of them in words, or makes it moot, close it with ask_user ' +
+        'If the user has already answered one of them in chat (in the message below or in an earlier message), ' +
+        'or it no longer matters, close it now with ask_user ' +
         '{ "close": [{ "questionId": "...", "answer": "<the user\'s answer>" }] } (omit answer when it no longer matters), then continue. ' +
-        'Leave a question open if the message is about something else.',
+        'An open question keeps this chat marked as waiting on the user. Leave it open only while it is still unanswered and still matters.',
         `</${OPEN_QUESTIONS_BLOCK_TAG}>`,
     ].join('\n');
 }

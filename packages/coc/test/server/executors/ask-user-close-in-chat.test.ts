@@ -123,6 +123,29 @@ describe('closing an ask_user question answered in chat', () => {
         expect((await store.getProcess('p1'))?.pendingAskUser).toEqual([OPEN_QUESTION]);
     });
 
+    it('reaches a project orchestrator chat on copilot, and marks the turn as offering ask_user for steered messages', async () => {
+        const orchestrator = waitingProcess([OPEN_QUESTION]);
+        orchestrator.metadata = { ...orchestrator.metadata, orchestrator: true, provider: 'copilot' } as AIProcess['metadata'];
+        const store = createMockProcessStore({ initialProcesses: [orchestrator] });
+        let closeResult: any;
+        let offersAskUser: boolean | undefined;
+        const executor = new FollowUpExecutor(store, makeOptions());
+        sdkMocks.mockSendMessage.mockImplementation(async (options: any) => {
+            expect(options.prompt).toContain('<coc-open-questions>');
+            offersAskUser = executor.getAskUserHandles('p1')?.offersAskUser;
+            const tool = options.tools.find((t: any) => t.name === 'ask_user');
+            expect(tool.parameters.properties.close).toBeDefined();
+            closeResult = await tool.handler({ close: [{ questionId: 'q-os', answer: 'Ubuntu' }] });
+            return { success: true, response: 'ok', sessionId: 's1' };
+        });
+
+        await executor.executeFollowUp('p1', 'Something else, but I said Ubuntu earlier', undefined, 'ask');
+
+        expect(closeResult.closed.map((c: any) => c.questionId)).toEqual(['q-os']);
+        expect((await store.getProcess('p1'))?.pendingAskUser).toBeUndefined();
+        expect(offersAskUser).toBe(true);
+    });
+
     it('adds no open-questions block when nothing is open', async () => {
         const store = createMockProcessStore({ initialProcesses: [waitingProcess(undefined)] });
         sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 's1' });
