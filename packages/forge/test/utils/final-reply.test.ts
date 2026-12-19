@@ -129,7 +129,37 @@ describe('latestNoteText', () => {
 
     it('takes the newest paragraph when the reply has no timeline, and nothing without a reply', () => {
         expect(latestNoteText([user('x'), { role: 'assistant', content: 'One.\n\nTwo.', timestamp: at, turnIndex: 1, timeline: [] }])).toBe('Two.');
-        expect(latestNoteText([user('x')])).toBeUndefined();
-        expect(latestNoteText([user('x'), reply([tool('tool-start', 'Bash')])])).toBeUndefined();
+        expect(latestNoteText([user('x')])).toBe('');
+        expect(latestNoteText([user('x'), reply([tool('tool-start', 'Bash')])])).toBe('');
+    });
+
+    it('never uses the note still streaming, which is cut off mid-sentence (regression: "PR is")', () => {
+        const turns = [user('Open the PR'), reply([
+            content('Tests pass.'),
+            tool('tool-start', 'bash'), tool('tool-complete', 'bash'),
+            content('PR is'),
+        ], { streaming: true })];
+        expect(latestNoteText(turns)).toBe('Tests pass.');
+        // The same note counts once the response stops streaming.
+        expect(latestNoteText([turns[0], { ...turns[1], streaming: false }])).toBe('PR is');
+        // Without a timeline, the growing last paragraph is skipped too.
+        expect(latestNoteText([user('x'), { role: 'assistant', content: 'Done one.\n\nPR is', timestamp: at, turnIndex: 1, timeline: [], streaming: true }])).toBe('Done one.');
+    });
+
+    it('skips a note that only repeats the next tool call\'s description (regression)', () => {
+        const turns = [user('Build it'), reply([
+            content('Golden tests added.'),
+            tool('tool-start', 'bash'), tool('tool-complete', 'bash'),
+            content('Run the native build (debug) in the background; heavy.'),
+            tool('tool-start', 'bash', { status: 'running', args: { command: 'npm run build:native', description: 'Run the native build (debug) in the background; heavy' } }),
+        ], { streaming: true })];
+        expect(latestNoteText(turns)).toBe('Golden tests added.');
+    });
+
+    it('keeps the previous request\'s final answer until the running one has a finished note', () => {
+        const done = reply([content('Working.'), tool('tool-complete', 'Read'), content('All three bugs are fixed.')]);
+        expect(latestNoteText([user('old'), done, user('new')])).toBe('All three bugs are fixed.');
+        expect(latestNoteText([user('old'), done, user('new'), reply([content('Half a sen')], { streaming: true })])).toBe('All three bugs are fixed.');
+        expect(latestNoteText([user('old'), done, user('new'), reply([content('Looking.'), tool('tool-start', 'Read')], { streaming: true })])).toBe('Looking.');
     });
 });

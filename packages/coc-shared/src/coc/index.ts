@@ -6,6 +6,7 @@ export * from './sandbox-closed';
 export * from './restart-resume';
 export * from './agent-checklist';
 export * from './residual-tasks';
+export * from './tool-activity-status';
 export * from './browser-control';
 export * from './pull-request-url';
 export * from './dashboard-discovery';
