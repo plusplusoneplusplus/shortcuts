@@ -103,7 +103,10 @@ pub fn merge_scope(scope: Scope, add: Option<&Vec<u64>>) -> (r: Scope)
                     invariant
                         i <= a.len(),
                         no_dups(out@),
-                        forall|x: u64| out@.contains(x) <==> (s0.contains(x) || a@.subrange(0, i as int).contains(x)),
+                        forall|x: u64|
+                            #![trigger out@.contains(x)]
+                            #![trigger a@.subrange(0, i as int).contains(x)]
+                            out@.contains(x) <==> (s0.contains(x) || a@.subrange(0, i as int).contains(x)),
                     decreases a.len() - i,
                 {
                     let x = a[i];
@@ -128,11 +131,18 @@ pub fn merge_scope(scope: Scope, add: Option<&Vec<u64>>) -> (r: Scope)
                     }
                     assert forall|y: u64| out@.contains(y) <==> (s0.contains(y) || a@.subrange(0, i as int + 1).contains(y)) by {
                         assert(sub.push(x).contains(y) <==> (sub.contains(y) || y == x));
+                        assert(before.contains(y) <==> (s0.contains(y) || a@.subrange(0, i as int).contains(y)));
                         assert(before.contains(y) <==> (s0.contains(y) || sub.contains(y)));
+                        if y == x {
+                            assert(out@.contains(x));
+                        }
                     }
                     i += 1;
                 }
                 assert(a@.subrange(0, a.len() as int) =~= a@);
+                assert forall|y: u64| out@.contains(y) <==> (s0.contains(y) || a@.contains(y)) by {
+                    assert(out@.contains(y) <==> (s0.contains(y) || a@.subrange(0, a.len() as int).contains(y)));
+                }
                 Scope::Keys(out)
             },
         },
