@@ -9,7 +9,7 @@
  * - excludeTools context exclusion respected
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, projectThreadsTurnDigest, THREAD_REPLY_GUIDANCE, THREAD_SLICES_GUIDANCE, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
+import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, projectThreadsTurnDigest, THREAD_BLOCKED_GUIDANCE, THREAD_REPLY_GUIDANCE, THREAD_SLICES_GUIDANCE, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { THREAD_RESOLVE_GUIDANCE } from '../../../src/server/processes/thread-auto-resolve';
 
@@ -228,6 +228,10 @@ describe('buildChatTurnContext', () => {
         expect(THREAD_REPLY_GUIDANCE).toMatch(/No headings or long bullet lists/);
         expect(THREAD_REPLY_GUIDANCE).toMatch(/asked for short updates/);
         expect(THREAD_REPLY_GUIDANCE).toContain('Say each thing once: never repeat what is done or what is left');
+        // A blocker only in prose leaves the thread Idle; threads post it so the list shows Needs you.
+        expect(sandbox.toolGuidance).toContain(THREAD_BLOCKED_GUIDANCE);
+        expect(THREAD_BLOCKED_GUIDANCE).toContain('`ask_user`');
+        expect(THREAD_BLOCKED_GUIDANCE).toContain('Needs you');
         // Chats outside projects keep their usual style.
         const plain = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
         expect(plain.toolGuidance).not.toContain(THREAD_REPLY_GUIDANCE);

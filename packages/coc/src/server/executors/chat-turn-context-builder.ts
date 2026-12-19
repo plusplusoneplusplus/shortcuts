@@ -206,6 +206,16 @@ export const UI_SCREENSHOT_GUIDANCE = 'Screenshots: when you change something a 
     + '(e.g. no simulator here), make a quick mock of the new look as an html artifact and call it a mock. Name it in your reply.';
 
 /**
+ * The thread list shows a thread as Needs you only while it has an open
+ * question or decision card. A blocker written only in the final reply
+ * leaves the thread Idle, so the user never sees it waits on them.
+ */
+export const THREAD_BLOCKED_GUIDANCE = 'Blocked on the user: when you stop because only the user can unblock you '
+    + '(an approval, access, a credential, a machine or tool you cannot reach, or a choice that is theirs), '
+    + 'post that need with `ask_user` (or `request_decision` for a choice between options) before you end the turn, so the thread shows as Needs you. '
+    + 'A need written only in your reply leaves the thread Idle and the user will not see that it waits on them.';
+
+/**
  * A project thread's final reply goes back to the project chat as its result,
  * and the orchestrator relays it to the user: short by default, like the
  * orchestrator's own replies.
@@ -214,7 +224,8 @@ export const THREAD_REPLY_GUIDANCE = 'Final reply: your last reply goes back to 
     + 'Keep it short by default: 2-4 plain sentences on what changed, the PR link and its state (for example auto-merge on), and anything the user must do. '
     + 'No headings or long bullet lists; detail belongs in the PR description or an artifact. '
     + 'If the user asked for short updates, keep it shorter still; write a longer report only when the user asks for one. '
-    + 'Say each thing once: never repeat what is done or what is left in a second paragraph.';
+    + 'Say each thing once: never repeat what is done or what is left in a second paragraph. '
+    + THREAD_BLOCKED_GUIDANCE;
 
 /**
  * A project thread given a task too big for one PR works through it in
