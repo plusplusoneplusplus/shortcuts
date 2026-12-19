@@ -151,3 +151,12 @@ describe('ORCHESTRATOR_GUIDANCE: spec first for ambiguous new requirements', () 
         expect(ORCHESTRATOR_GUIDANCE).toContain('Clear requests skip this step and go straight to a thread.');
     });
 });
+
+describe('ORCHESTRATOR_GUIDANCE: grouped multi-thread updates', () => {
+    it('groups several threads under Done / Still working / Needs you', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('when a reply covers several threads');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('**Done**, **Still working** and **Needs you**');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('leaving out empty groups');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('A reply about one thread stays a short plain answer.');
+    });
+});
