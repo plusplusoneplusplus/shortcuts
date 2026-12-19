@@ -207,6 +207,8 @@ describe('createCopilotCliSessionOps', () => {
     it('imports a session once per repo and returns the same chat afterwards', async () => {
         writeSession({ id: 'cli1', summary: 'Build fix' });
         const store = storeWithRepo();
+        const markManySeen = vi.fn();
+        Object.assign(store, { markManySeen });
         const readHistory = vi.fn(async () => conversation);
         const ops = createCopilotCliSessionOps({ store, sessionStateDir: stateDir, readHistory });
         const [first, concurrent] = await Promise.all([ops.import('ws1', 'cli1'), ops.import('ws1', 'cli1')]);
@@ -217,6 +219,8 @@ describe('createCopilotCliSessionOps', () => {
         expect(saved.title).toBe('Build fix');
         expect(saved.workingDirectory).toBe(repoRoot);
         expect(await ops.import('ws1', 'cli1')).toEqual({ chatId: first.chatId, created: false });
+        expect(markManySeen).toHaveBeenCalledTimes(1);
+        expect(markManySeen).toHaveBeenCalledWith([{ processId: first.chatId, seenAt: new Date('2026-12-01T10:00:05.000Z').toISOString() }]);
         expect((await ops.list('ws1')).sessions).toEqual([]);
     });
 

@@ -85,6 +85,10 @@ export function createCopilotCliSessionOps(options: CopilotCliSessionOpsOptions)
                     conversation,
                 });
                 await store.addProcess(process);
+                // The user opened it to import it: not an unread completion.
+                const seen = (store as { markManySeen?: (entries: Array<{ processId: string; seenAt: string }>) => void }).markManySeen;
+                const endTime = process.endTime instanceof Date ? process.endTime : new Date(process.endTime ?? Date.now());
+                try { seen?.call(store, [{ processId: process.id, seenAt: endTime.toISOString() }]); } catch { /* read state is best effort */ }
                 return { chatId: process.id, created: true };
             })().finally(() => importsInFlight.delete(key));
             importsInFlight.set(key, run);
