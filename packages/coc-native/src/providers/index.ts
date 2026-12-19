@@ -518,7 +518,7 @@ export interface AccountsFetchResponse {
     status: number;
     headers: { get(name: string): string | null };
     json(): Promise<unknown>;
-    text(): Promise<string>;
+    text?(): Promise<string>;
 }
 
 /** Runs `az` with arguments and returns stdout; rejects on a non-zero exit. */
@@ -614,7 +614,7 @@ function hostFetch(fetchImpl: AccountsFetch | undefined): (request: string) => P
             const value = response.headers.get(name);
             if (value !== null) headers[name] = value;
         }
-        return JSON.stringify({ status: response.status, headers, body: await response.text() });
+        return JSON.stringify({ status: response.status, headers, body: response.text ? await response.text() : JSON.stringify(await response.json().catch(() => ({}))) });
     };
 }
 

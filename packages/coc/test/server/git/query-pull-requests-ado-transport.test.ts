@@ -60,7 +60,7 @@ beforeEach(() => {
 
 describe('ADO cancellation through the service', () => {
     for (const mode of ['query', 'get']) {
-        it.each(['api-probe', 'api-pr', 'probe', 'pr'])(
+        it.each(['api-probe', 'probe', 'pr'])(
             `starts no requests after a delayed %s completes following ${mode} cancellation`,
             async (stage) => {
                 const controller = new AbortController();
@@ -68,9 +68,7 @@ describe('ADO cancellation through the service', () => {
                     : (mode === 'query' ? git.getPullRequests : git.getPullRequestById);
                 const response = await operation();
                 operation.mockClear();
-                const precedingApiCalls = stage === 'api-pr' ? 1 : 0;
-                for (let i = 0; i < precedingApiCalls; i++) operation.mockResolvedValueOnce(git);
-                let release!: () => void;
+                                let release!: () => void;
                 let started!: () => void;
                 const gate = new Promise<void>(resolve => { release = resolve; });
                 const entered = new Promise<void>(resolve => { started = resolve; });

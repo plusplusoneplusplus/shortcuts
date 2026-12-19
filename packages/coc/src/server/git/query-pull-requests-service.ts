@@ -817,19 +817,24 @@ interface GitPullRequest {
     createdBy?: { id?: string; uniqueName?: string; displayName?: string };
     lastMergeSourceCommit?: { commitId?: string };
     repository?: { id?: string; name?: string; project?: { id?: string; name?: string } };
-    reviewers?: unknown[];
+    description?: string;
+    reviewers?: Array<{ id?: string; uniqueName?: string; displayName?: string; vote?: number; isRequired?: boolean }>;
     [key: string]: unknown;
 }
 
 const ADO_GIT_AREA_ID = '4e080c62-fa21-4fbc-8fef-2a10a2b38049';
 
 /** The three Git calls the query service makes, on the native Azure DevOps client. */
-function adoGitApi(orgUrl: string, token: string) {
+function adoGitApi(orgUrl: string, token: string, signal?: AbortSignal) {
     const web = new NativeAdoRestClient({ baseUrl: orgUrl, token });
     let area: Promise<NativeAdoRestClient> | undefined;
     const git = () => (area ??= web.resourceAreaUrl(ADO_GIT_AREA_ID).then(baseUrl => new NativeAdoRestClient({ baseUrl, token })));
     const call = async <T>(method: string, params: Record<string, unknown>): Promise<T | null> =>
-        (await (await git()).request<T>(method, params)).result;
+    {
+        const client = await git();
+        throwIfAborted(signal);
+        return (await client.request<T>(method, params)).result;
+    };
     return {
         getRepository: (repositoryId: string, project: string) =>
             call<{ id?: string; project?: { id?: string } }>('git.getRepository', { project, repositoryId }),
@@ -916,7 +921,7 @@ async function createAdoClient(
         throw new PrQueryError('credentials-missing', 'Azure DevOps is not signed in on this server (no Azure CLI account).');
     }
     const orgUrl = `https://dev.azure.com/${encodeURIComponent(identity.organization)}`;
-    const git = adoGitApi(orgUrl, token);
+    const git = adoGitApi(orgUrl, token, signal);
     const webRepoUrl = `${orgUrl}/${encodeURIComponent(identity.project)}/_git/${encodeURIComponent(identity.repo)}`;
     let adapter: ReturnType<typeof createAdoPullRequestsAdapter> | undefined;
     let probed: { id?: string; projectId?: string } = {};

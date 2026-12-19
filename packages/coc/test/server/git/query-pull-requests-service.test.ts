@@ -678,7 +678,7 @@ describe('Azure DevOps client', () => {
         adoMocks.resolveUserId.mockResolvedValueOnce(GUID).mockResolvedValueOnce(null);
         const c = await client();
         expect(await c.resolveCurrentUser()).toBe(GUID);
-        expect(adoMocks.resolveUserId).toHaveBeenCalledWith('https://dev.azure.com/My%20Org', 'ado-token', undefined);
+        expect(adoMocks.resolveUserId).toHaveBeenCalledWith('https://dev.azure.com/My%20Org', 'ado-token');
         await expect(c.resolveCurrentUser()).rejects.toThrow();
     });
 
