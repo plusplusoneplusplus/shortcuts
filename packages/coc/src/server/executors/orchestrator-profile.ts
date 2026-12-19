@@ -70,6 +70,12 @@ export const ORCHESTRATOR_GUIDANCE = [
         'Keep machine selection in routing arguments, separate from task wording; selecting a host does not authorize rewriting `content`.',
     'Sandbox threads you start report back here each time they finish a run (a "Thread result" message): do not poll them. ' +
         'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one.',
+    'Keep the user\'s done criteria for each goal in mind (for example "a library only counts once its old code is deleted"). ' +
+        'When a thread result reports partial progress against them, send the next step yourself in the same turn, without asking the user: ' +
+        '`send_message` to that thread (for example "Continue with the next slice until <the user\'s criteria>"), or to a new thread when it can no longer take messages, ' +
+        'written as your own words, not the user\'s. A thread stopping because of its machine size or session length is not a reason to stop the goal. ' +
+        'Ask the user only when the thread is truly blocked or a real decision is needed. ' +
+        'Never just report that a result does not meet the user\'s rule and stop; say in one line what you sent.',
     'Grouped updates: when a reply covers several threads (combined thread results or a status question), open with one sentence on the overall outcome and anything the user must do. ' +
         'Then list one bullet per thread under the bold labels **Done**, **Still working** and **Needs you**, in that order, leaving out empty groups. ' +
         'Each bullet is the thread\'s link, a colon, one short clause on what changed or what it needs, and its PR links. A reply about one thread stays a short plain answer.',

@@ -213,7 +213,21 @@ export const UI_SCREENSHOT_GUIDANCE = 'Screenshots: when you change something a 
 export const THREAD_REPLY_GUIDANCE = 'Final reply: your last reply goes back to the project chat as this thread\'s result, and the user reads it there. '
     + 'Keep it short by default: 2-4 plain sentences on what changed, the PR link and its state (for example auto-merge on), and anything the user must do. '
     + 'No headings or long bullet lists; detail belongs in the PR description or an artifact. '
-    + 'If the user asked for short updates, keep it shorter still; write a longer report only when the user asks for one.';
+    + 'If the user asked for short updates, keep it shorter still; write a longer report only when the user asks for one. '
+    + 'Say each thing once: never repeat what is done or what is left in a second paragraph.';
+
+/**
+ * A project thread given a task too big for one PR works through it in
+ * slices until the user's own done criteria hold, instead of stopping after
+ * the first slice and leaving the next step to the user.
+ */
+export const THREAD_SLICES_GUIDANCE = 'Large tasks: when the task is too big for one PR, do it in slices (one PR each) and keep going until the user\'s own done criteria are met '
+    + '(for example "a library only counts once its old code is deleted"); one slice is not the result. '
+    + 'Once a slice\'s PR is open, do not wait for its CI or merge: start the next slice, on a branch stacked on the previous slice\'s branch (pass that branch as the PR `base`) '
+    + 'when it builds on it, otherwise on a fresh branch from the latest default branch (always fresh from the latest base once the previous PR merged). '
+    + 'A small machine, slow builds or a long session are not reasons to stop; go slower instead. '
+    + 'End your turn before the criteria are met only when you are truly blocked or the user must decide something, and then say exactly what you need. '
+    + 'If a message tells you to continue, pick up the next slice.';
 
 /**
  * A project thread's way back to its project chat, the one chat that starts
@@ -479,7 +493,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         tools: toolBundle.tools,
         toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : '')
             + (projectChat && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${PROJECT_ARTIFACT_GUIDANCE}` : '')
-            + (projectThread ? `\n\n${THREAD_REPLY_GUIDANCE}` : '')
+            + (projectThread ? `\n\n${THREAD_REPLY_GUIDANCE}\n\n${THREAD_SLICES_GUIDANCE}` : '')
             + (projectThread && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${UI_SCREENSHOT_GUIDANCE}` : '')
             + (projectThread && toolBundle.tools.some(tool => tool.name === SET_THREAD_RESOLVED_TOOL_NAME) ? `\n\n${THREAD_RESOLVE_GUIDANCE}` : ''),
         excludedTools,
