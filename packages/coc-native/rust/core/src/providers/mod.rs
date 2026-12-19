@@ -14,6 +14,7 @@
 
 pub mod accounts;
 pub mod ado;
+pub mod dispatch;
 pub mod error;
 pub mod factory;
 pub mod github;
