@@ -485,6 +485,7 @@ describe('remote project chats', () => {
         const [chat] = await later.list(groupId);
         expect(chat).toMatchObject({ id: created.id, state: 'started', chatStatus: 'failed', chatLost: true, brief: 'Replace the adapters' });
         expect(chat.error).toContain('queue_task-1');
+        expect(chat.error).toContain('Start it again to re-send the brief.');
         expect(sandboxThreadJson(sandboxThreadMessage(chat))).toMatchObject({ chatStatus: 'failed', chatLost: true, brief: 'Replace the adapters' });
 
         // The chat listing again clears it.
@@ -495,6 +496,26 @@ describe('remote project chats', () => {
         expect(back).toMatchObject({ chatStatus: 'running' });
         expect(back.chatLost).toBeUndefined();
         expect(back.brief).toBeUndefined();
+    });
+
+    it('says the brief was not saved for a lost thread without a saved start request', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Replace the adapters' })).json().chat;
+        await settle(created.sandboxId);
+        const later = new RemoteProjectChats({
+            dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', fetchImpl: remoteFetch,
+            now: () => new Date(Date.now() + 10 * 60_000),
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
+        });
+        const links = (later as any).links;
+        const stored = links.get(groupId, created.id);
+        const { startRequest: _dropped, ...legacy } = stored;
+        links.put(groupId, created.id, legacy);
+
+        const [chat] = await later.list(groupId);
+        expect(chat).toMatchObject({ chatLost: true });
+        expect(chat.error).toContain('Its brief was not saved');
+        expect(chat.error).not.toContain('Start it again');
+        expect(chat.brief).toBeUndefined();
     });
 
     it('starts a lost thread again with the provider, model, mode and parent it first had, and forgets the old link', async () => {
