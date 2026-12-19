@@ -33,13 +33,32 @@ export interface NativeWorkspaceExecution {
 
 let cached: NativeWorkspaceExecution | undefined;
 
-export function nativeWorkspace(): NativeWorkspaceExecution {
-    if (!cached) {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const native = require('@plusplusoneplusplus/coc-native') as {
-            loadNativeWorkspaceExecution(): NativeWorkspaceExecution;
-        };
-        cached = native.loadNativeWorkspaceExecution();
+const realPlatform = process.platform;
+
+// The loader picks its binary from `process.platform`; callers that fake the
+// platform (tests) must not change which addon loads.
+function loadWithRealPlatform(): NativeWorkspaceExecution {
+    const descriptor = Object.getOwnPropertyDescriptor(process, 'platform');
+    if (process.platform === realPlatform || !descriptor) {
+        return load();
     }
+    Object.defineProperty(process, 'platform', { ...descriptor, value: realPlatform });
+    try {
+        return load();
+    } finally {
+        Object.defineProperty(process, 'platform', descriptor);
+    }
+}
+
+function load(): NativeWorkspaceExecution {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const native = require('@plusplusoneplusplus/coc-native') as {
+        loadNativeWorkspaceExecution(): NativeWorkspaceExecution;
+    };
+    return native.loadNativeWorkspaceExecution();
+}
+
+export function nativeWorkspace(): NativeWorkspaceExecution {
+    cached ??= loadWithRealPlatform();
     return cached;
 }
