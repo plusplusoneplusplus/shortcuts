@@ -475,8 +475,13 @@ dispatch returns `status: 'unavailable'` with a reason (`code: 'unsupported'` fo
 destinations); inspect its link without promising
 automatic return or repeating work. See [receipt recovery](server-architecture.md#remote-delegation-admission).
 Remote post mode uses the destination's exact raw `processId` and an explicit
-`workspaceId: remote:<serverId>:<workspaceId>` clone key. `WorkspaceDirectory.postRemoteChat`
-verifies health identity and exact chat/workspace metadata before one scoped
+`workspaceId: remote:<serverId>:<workspaceId>` clone key, except for the invoking project's own
+remote threads: a chat id with no local chat resolves its clone key from the project's stored
+link (`projectThreads.remoteThread`), and a given `workspaceId` that does not match that owner
+is refused with the real owner (`dispatchState: not-started`). `WorkspaceDirectory.postRemoteChat`
+and `startRemoteChat` name an unknown server id as unknown, with the closest registered id
+(edit distance or prefix) and the registered ids, and a registered server without an endpoint
+as offline. `postRemoteChat` verifies health identity and exact chat/workspace metadata before one scoped
 `POST /api/processes/:id/message?workspace=...`, then verifies the acknowledgment's owner.
 Remote-prefixed process IDs are ambiguous and rejected; repo names are create-only.
 The destination preserves its current provider and mode rules. Explicit effort tiers read
