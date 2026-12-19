@@ -5,6 +5,7 @@
 #![deny(clippy::all)]
 #![cfg_attr(test, allow(dead_code))]
 
+mod action_policy;
 mod credentials;
 mod ic3_policy;
 mod notification_scheduler;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { teamsValidateAction } from '../src/teams-action-policy';
 import {
     ic3DirectTargetValid, ic3FailureMapping, ic3OneOnOneVerified, ic3RequestWrites, ic3SourceChatValid, ic3SourceReaction, ic3ThreadRootValid,
 } from '../src/teams-ic3-policy';
@@ -33,5 +34,12 @@ describe('teams IC3 policy (real addon)', () => {
     it('maps reactions', () => {
         expect(ic3SourceReaction('checkmark')).toBe('2714_heavycheckmark');
         expect(ic3SourceReaction('toString')).toBeNull();
+    });
+
+    it('validates Teams actions through the addon', () => {
+        const body = { content: 'hi', contentType: 'text' };
+        expect(teamsValidateAction({ kind: 'send', destination: { kind: 'self' }, body }, 'c')).toBeNull();
+        expect(teamsValidateAction({ kind: 'send', destination: { kind: 'chat', chatId: '48:notes' }, body }, 'c'))
+            .toEqual({ message: 'Invalid Teams destination', code: 'invalid-target' });
     });
 });

@@ -347,3 +347,5 @@ export type {
 
 export { loadNativeWorkspaceExecution, nativeWorkspaceExecutionStatus } from './workspace-execution';
 export type { NativeWorkspaceExecutionAddon } from './workspace-execution';
+export { teamsValidateAction } from './teams-action-policy';
+export type { TeamsActionFailure } from './teams-action-policy';
