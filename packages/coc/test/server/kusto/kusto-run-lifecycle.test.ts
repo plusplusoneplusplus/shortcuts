@@ -76,6 +76,27 @@ describe('Kusto Run production lifecycle', () => {
         });
     }
 
+    it('reads model catalogs from the injected Copilot service without starting the global SDK', async () => {
+        const globalModels = vi.spyOn(CopilotSDKService.getInstance(), 'listModels')
+            .mockRejectedValue(new Error('The global SDK must not discover models'));
+        vi.mocked(service.listModels).mockResolvedValue([{
+            id: 'injected-model', name: 'Injected model',
+            capabilities: { supports: { vision: false, reasoningEffort: false }, limits: {} },
+        }]);
+        const response = await fetch(`${server!.url}/rpc/coc.v1.ExtensionService/ListExtensions`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kinds: ['EXTENSION_KIND_PROVIDER'], providerModels: true, refresh: true }),
+        });
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({
+            extensions: expect.arrayContaining([expect.objectContaining({
+                id: 'provider:copilot',
+                agentProvider: expect.objectContaining({ models: [expect.objectContaining({ id: 'injected-model' })] }),
+            })]),
+        });
+        expect(globalModels).not.toHaveBeenCalled();
+    });
+
     it.each(['archive', 'remove', 'clear'] as const)('cancels on owner %s while another workspace finishes normally', async action => {
         const first = seed('ws-1');
         const second = seed('ws-2');

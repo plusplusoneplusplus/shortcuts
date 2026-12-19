@@ -74,7 +74,9 @@ vision support for the explicit selected model.
 ### Selectable model catalogs
 
 `server/agent-providers/agent-providers-routes.ts` reads each provider's SDK catalog,
-including Copilot, through a single-flight cache. Successful lists refresh after five
+including Copilot, through a single-flight cache. Routes use the server's resolved
+Copilot service when supplied, preserving its configuration and test injection.
+Successful lists refresh after five
 minutes; failed or empty discovery retries after thirty seconds and retains the last
 successful list. ExtensionService's explicit model refresh clears the cache. A host
 without a Copilot service can read the startup metadata snapshot; the static registry

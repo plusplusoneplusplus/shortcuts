@@ -948,7 +948,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 if (!svc) return { available: false, error: 'OpenCode SDK service not registered. Restart the server to enable OpenCode.' };
                 return svc.isAvailable();
             },
-            getCopilotSdkService: () => CopilotSDKService.getInstance(),
+            getCopilotSdkService: () => resolvedAiService instanceof CopilotSDKService ? resolvedAiService : CopilotSDKService.getInstance(),
             getCodexSdkService: () => {
                 const svc = sdkServiceRegistry.get(SDK_PROVIDER_CODEX);
                 return svc instanceof CodexSDKService ? svc : undefined;
