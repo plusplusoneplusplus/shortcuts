@@ -432,7 +432,7 @@ fn win32_split_root(p: &str) -> (String, &str) {
     let is_sep = |c: u8| c == b'\\' || c == b'/';
     if b.len() >= 2 && is_sep(b[0]) && is_sep(b[1]) {
         let rest = &p[2..];
-        let mut parts = rest.splitn(3, |c| c == '\\' || c == '/');
+        let mut parts = rest.splitn(3, ['\\', '/']);
         if let (Some(server), Some(share)) = (parts.next(), parts.next()) {
             if !server.is_empty() && !share.is_empty() {
                 let consumed = 2 + server.len() + 1 + share.len();

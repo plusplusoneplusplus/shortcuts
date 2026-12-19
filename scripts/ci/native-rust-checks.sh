@@ -25,13 +25,13 @@ cargo fmt --manifest-path packages/coc-native/sdks/addon/Cargo.toml -- --check
 
 # The addon links against Node's symbols, so it gets no --all-targets.
 step "Lint"
-cargo clippy --locked --manifest-path "$manifest" -p coc-base --all-targets -- -D warnings
+cargo clippy --locked --manifest-path "$manifest" -p coc-base -p coc-api --all-targets -- -D warnings
 cargo clippy --manifest-path "$manifest" -p coc-native-core --all-targets -- -D warnings
 cargo clippy --manifest-path "$manifest" -p coc-native -- -D warnings
 cargo clippy --manifest-path "$manifest" -p coc-server --all-targets -- -D warnings
 
 step "Rust unit tests"
-cargo test --no-fail-fast --locked --manifest-path "$manifest" -p coc-base
+cargo test --no-fail-fast --locked --manifest-path "$manifest" -p coc-base -p coc-api
 cargo test --no-fail-fast --manifest-path "$manifest" -p coc-native-core
 # The Rust front's lifecycle tests run a node fixture; they skip without node.
 cargo test --no-fail-fast --manifest-path "$manifest" -p coc-server

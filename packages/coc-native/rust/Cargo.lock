@@ -244,6 +244,7 @@ dependencies = [
  "prost-build",
  "prost-types",
  "protox",
+ "serde_json",
 ]
 
 [[package]]
