@@ -26,7 +26,7 @@ import type {
     ISDKService,
 } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
-import { getAllModels, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '@plusplusoneplusplus/coc-agent-sdk';
+import { getSDKLogger, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getResolvedInstallState } from '../providers/provider-install';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AgentProvidersQuotaCache, AgentProvidersQuotaContext } from './quota-cache';
@@ -267,17 +267,6 @@ function getProviderSdkService(ctx: AgentProvidersRouteContext, provider: string
     return undefined;
 }
 
-function getStaticFallbackModels(): ModelInfo[] {
-    return getAllModels().map(m => ({
-        id: m.id,
-        name: m.label,
-        capabilities: {
-            supports: { vision: false, reasoningEffort: false },
-            limits: { max_context_window_tokens: m.contextWindow ?? 128_000 },
-        },
-    }));
-}
-
 function getModelQueryError(error: string | undefined): string {
     if (!error) return 'Model query failed';
     try {
@@ -318,13 +307,19 @@ export function clearProviderModelCache(provider?: string): void {
     else providerModelCache.clear();
 }
 
-function loadProviderModels(entry: ProviderModelEntry, sdkService: ISDKService): Promise<ModelInfo[]> {
+function loadProviderModels(entry: ProviderModelEntry, sdkService: ISDKService, provider: string): Promise<ModelInfo[]> {
     const loading: Promise<ModelInfo[]> = (async () => {
         let list: ModelInfo[] = [];
         try {
             list = await sdkService.listModels() as unknown as ModelInfo[];
-        } catch {
-            // An error counts as an empty answer.
+            if (list.length === 0) {
+                getSDKLogger().warn({ module: 'ProviderModels', provider }, 'SDK returned an empty model catalog; retrying after the model retry interval.');
+            }
+        } catch (err) {
+            getSDKLogger().warn(
+                { module: 'ProviderModels', provider },
+                `Failed to fetch model catalog; retrying after the model retry interval. ${err instanceof Error ? err.message : String(err)}`,
+            );
         }
         entry.loading = undefined;
         // A cleared entry is gone from the map, so its late answer is not kept.
@@ -341,14 +336,10 @@ function loadProviderModels(entry: ProviderModelEntry, sdkService: ISDKService):
     return loading;
 }
 
-/** The models a provider offers right now, as the models route lists them (Copilot falls back to the static list). */
+/** The models a provider offers, refreshed from its SDK without inventing selectable models. */
 export async function listProviderModels(ctx: AgentProvidersRouteContext, provider: string): Promise<ModelInfo[]> {
-    if (provider === 'copilot') {
-        const storeModels = modelMetadataStore.getAll();
-        return storeModels.length > 0 ? storeModels : getStaticFallbackModels();
-    }
     const sdkService = getProviderSdkService(ctx, provider);
-    if (!sdkService) return [];
+    if (!sdkService) return provider === 'copilot' ? modelMetadataStore.getAll() : [];
     // Asking the SDK starts the provider's CLI (0.3-0.7 s for Claude, seconds on a
     // slow host), and the dashboard asks several times per page load. Concurrent
     // callers share one request. An expired list is still answered right away while
@@ -363,20 +354,19 @@ export async function listProviderModels(ctx: AgentProvidersRouteContext, provid
     const now = Date.now();
     if (entry.models) {
         if (now - entry.at >= PROVIDER_MODELS_TTL_MS && !entry.loading && now >= entry.retryAt) {
-            void loadProviderModels(entry, sdkService);
+            void loadProviderModels(entry, sdkService, provider);
         }
         return entry.models;
     }
     if (entry.loading) return entry.loading;
     if (now < entry.retryAt) return [];
-    return loadProviderModels(entry, sdkService);
+    return loadProviderModels(entry, sdkService, provider);
 }
 
 /** Resolve the model catalog for a provider for write-time validation. Returns [] when unavailable — callers must skip validation when empty. */
 async function getProviderCatalog(ctx: AgentProvidersRouteContext, provider: string): Promise<ModelInfo[]> {
     if (provider === 'copilot') {
-        // Only use the live metadata store; if it hasn't been populated yet, return [] to skip validation.
-        return modelMetadataStore.getAll();
+        return listProviderModels(ctx, provider);
     }
     const sdkService = getProviderSdkService(ctx, provider);
     if (!sdkService) return [];

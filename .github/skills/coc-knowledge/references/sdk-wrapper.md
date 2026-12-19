@@ -35,9 +35,9 @@ Forge imports directly from this package.
 | `sdk-loader.ts` | SDK binary discovery + ESM import workaround |
 | `sdk-esm-loader.ts` | Dynamic ESM import helper (webpack-safe `new Function` indirection) |
 | `types.ts` | `SendMessageOptions`, MCP configs, permissions, tool contract, token usage |
-| `model-registry.ts` | Single source of truth for supported (user-selectable) AI models |
+| `model-registry.ts` | Static model definitions and context-window fallbacks; SDK model-list client helper |
 | `provider-model-resolver.ts` | `resolveModelForProvider` — provider-aware override validation/coercion |
-| `model-metadata-store.ts` | Runtime model metadata cache with SDK polling |
+| `model-metadata-store.ts` | Runtime model metadata snapshot initialized from the SDK |
 | `model-reasoning.ts` | Shared SDK-aware reasoning capability and selection helpers; browser-safe `./model-reasoning` subpath |
 | `model-context-tier.ts` | `getCopilotContextTierForModel` / `getCopilotLongContextPromptLimit` |
 | `claude-model-catalog.ts` | `findClaudeCatalogModel` — maps configured Claude ids (CLI aliases, dotted, dashed, provider-default sentinels) to CLI catalog entries via exact, dashed-normalized, and family (id/name/description) matching |
@@ -70,6 +70,15 @@ vision support for the explicit selected model.
 ## SDKServiceRegistry
 
 `sdkServiceRegistry` registers `ISDKService` instances under `copilot`, `codex`, `claude`, `opencode`, or `freehand`; callers use `getOrThrow(provider)`. Each key has `<NAME>_PROVIDER` and `SDK_PROVIDER_<NAME>` constants. `CopilotSDKService.getInstance()` re-registers the singleton when absent. Hosts can register explicitly constructed providers, including a typed-configured Copilot instance.
+
+### Selectable model catalogs
+
+`server/agent-providers/agent-providers-routes.ts` reads each provider's SDK catalog,
+including Copilot, through a single-flight cache. Successful lists refresh after five
+minutes; failed or empty discovery retries after thirty seconds and retains the last
+successful list. ExtensionService's explicit model refresh clears the cache. A host
+without a Copilot service can read the startup metadata snapshot; the static registry
+supplies context-window fallbacks, not selectable models.
 
 ## CopilotSDKService Architecture
 

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { modelMetadataStore } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     clearProviderModelCache,
     listProviderModels,
@@ -8,13 +9,65 @@ import {
 } from '../../src/server/agent-providers/agent-providers-routes';
 
 function ctxWith(listModels: () => Promise<unknown[]>): AgentProvidersRouteContext {
-    return { getClaudeSdkService: () => ({ listModels }) } as unknown as AgentProvidersRouteContext;
+    return {
+        getClaudeSdkService: () => ({ listModels }),
+        getCopilotSdkService: () => ({ listModels }),
+    } as unknown as AgentProvidersRouteContext;
 }
 
 describe('provider SDK model list cache', () => {
     afterEach(() => {
         clearProviderModelCache();
+        vi.restoreAllMocks();
         vi.useRealTimers();
+    });
+
+    it('discovers Copilot models from the SDK rather than an old startup snapshot', async () => {
+        vi.spyOn(modelMetadataStore, 'getAll').mockReturnValue([{
+            id: 'claude-sonnet-4.6', name: 'Claude Sonnet 4.6',
+            capabilities: { supports: { vision: false, reasoningEffort: false }, limits: {} },
+        }]);
+        const models = [
+            { id: 'claude-opus-5.5', name: 'Claude Opus 5.5' },
+            { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol' },
+            { id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+        ];
+        const listModels = vi.fn(async () => models);
+        const ctx = ctxWith(listModels);
+        const [a, b] = await Promise.all([listProviderModels(ctx, 'copilot'), listProviderModels(ctx, 'copilot')]);
+        expect(a).toEqual(models);
+        expect(b).toEqual(models);
+        await listProviderModels(ctx, 'copilot');
+        expect(listModels).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries Copilot discovery after startup failed without serving static models', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const listModels = vi.fn()
+            .mockRejectedValueOnce(new Error('CLI not signed in'))
+            .mockResolvedValue([{ id: 'new-model', name: 'New model' }]);
+        const ctx = ctxWith(listModels);
+        expect(await listProviderModels(ctx, 'copilot')).toEqual([]);
+        expect(await listProviderModels(ctx, 'copilot')).toEqual([]);
+        expect(listModels).toHaveBeenCalledTimes(1);
+        vi.setSystemTime(Date.now() + PROVIDER_MODELS_RETRY_MS + 1);
+        expect(await listProviderModels(ctx, 'copilot')).toEqual([{ id: 'new-model', name: 'New model' }]);
+    });
+
+    it('refreshes Copilot catalogs automatically and when explicitly cleared', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const listModels = vi.fn()
+            .mockResolvedValueOnce([{ id: 'old' }])
+            .mockResolvedValueOnce([{ id: 'current' }])
+            .mockResolvedValue([{ id: 'latest' }]);
+        const ctx = ctxWith(listModels);
+        await listProviderModels(ctx, 'copilot');
+        vi.setSystemTime(Date.now() + PROVIDER_MODELS_TTL_MS + 1);
+        expect(await listProviderModels(ctx, 'copilot')).toEqual([{ id: 'old' }]);
+        await vi.waitFor(async () => expect(await listProviderModels(ctx, 'copilot')).toEqual([{ id: 'current' }]));
+        clearProviderModelCache('copilot');
+        expect(await listProviderModels(ctx, 'copilot')).toEqual([{ id: 'latest' }]);
+        expect(listModels).toHaveBeenCalledTimes(3);
     });
 
     it('asks the SDK once for concurrent and repeated fresh reads', async () => {
@@ -56,7 +109,7 @@ describe('provider SDK model list cache', () => {
         expect(listModels).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps the last good list when a refresh fails, and retries after the wait', async () => {
+    it.each(['claude', 'copilot'])('keeps %s\'s last good list when a refresh fails, and retries after the wait', async provider => {
         vi.useFakeTimers({ toFake: ['Date'] });
         let calls = 0;
         const ctx = ctxWith(async () => {
@@ -64,16 +117,16 @@ describe('provider SDK model list cache', () => {
             if (calls === 2) throw new Error('CLI not signed in');
             return [{ id: 'better' }];
         });
-        await listProviderModels(ctx, 'claude');
+        await listProviderModels(ctx, provider);
         vi.setSystemTime(Date.now() + PROVIDER_MODELS_TTL_MS + 1);
-        expect(await listProviderModels(ctx, 'claude')).toEqual([{ id: 'good' }]);
+        expect(await listProviderModels(ctx, provider)).toEqual([{ id: 'good' }]);
         await vi.waitFor(() => expect(calls).toBe(2));
         await Promise.resolve();
-        expect(await listProviderModels(ctx, 'claude')).toEqual([{ id: 'good' }]);
+        expect(await listProviderModels(ctx, provider)).toEqual([{ id: 'good' }]);
         expect(calls).toBe(2);
         vi.setSystemTime(Date.now() + PROVIDER_MODELS_RETRY_MS + 1);
-        await listProviderModels(ctx, 'claude');
-        await vi.waitFor(async () => expect(await listProviderModels(ctx, 'claude')).toEqual([{ id: 'better' }]));
+        await listProviderModels(ctx, provider);
+        await vi.waitFor(async () => expect(await listProviderModels(ctx, provider)).toEqual([{ id: 'better' }]));
     });
 
     it('does not keep an empty or failed answer, and asks a failing provider only after the retry wait', async () => {
