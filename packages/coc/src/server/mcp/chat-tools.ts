@@ -114,7 +114,7 @@ const ACTIVE_STATUSES = new Set(['queued', 'running', 'cancelling']);
 const CHAT_STATUSES = ['queued', 'running', 'completed', 'failed', 'cancelled'] as const;
 
 const chatTuning = {
-    mode: z.enum(['ask', 'autopilot']).optional().describe('ask answers only; autopilot may edit and run. New threads default to autopilot; follow-ups retain their mode when omitted. Explicit follow-up modes start a new turn.'),
+    mode: z.enum(['ask', 'autopilot']).optional().describe('ask answers only; autopilot may edit and run. New threads default to autopilot; follow-ups retain their mode when omitted. A follow-up mode that differs from the current one starts a new turn.'),
     provider: z.enum(['copilot', 'codex', 'claude', 'opencode', 'freehand']).optional().describe('Agent provider. Defaults to the workspace default.'),
     model: z.string().optional().describe('Explicit model id.'),
     effortTier: z.enum(['low', 'medium', 'high']).optional(),
@@ -191,7 +191,7 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
     const startProjectThread = options.startProjectThread;
     server.registerTool('send_message', {
         title: 'Send message',
-        description: 'Start a thread or continue one. With `thread`, posts a follow-up that steers into the running turn, or queues a new turn when a mode is supplied. '
+        description: 'Start a thread or continue one. With `thread`, posts a follow-up that steers into the running turn, or queues a new turn when it switches the thread to another mode. '
             + 'Without it, starts a new thread: in `workspaceId` (in place, local or remote), in a fresh sandbox of `project` (its repos, or `repos`; '
             + 'on `server` or the project\'s "Run chats on"), or, with `repos` alone, in a fresh sandbox on this server. '
             + 'New threads return right away; use get_chat with waitSeconds to wait for the reply. A sandbox start retried with the same `requestId` within 24 hours returns the same thread.',

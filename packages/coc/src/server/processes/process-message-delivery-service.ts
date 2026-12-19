@@ -763,9 +763,15 @@ export class ProcessMessageDeliveryService {
             if (this.bridge.enqueue) {
                 const displayName = truncateDisplayName(input.content.trim());
                 const parentTask = this.bridge.findTaskByProcessId?.(id);
+                // Only a real mode change needs its own turn. A follow-up that
+                // names the mode the chat is already in (an orchestrator passing
+                // `mode: "autopilot"` to an autopilot thread) steers like one
+                // that names none; the running turn's mode is the chat's mode.
+                const changesMode = !!input.modeBoundary
+                    && normalizeChatModeOrDefault(input.mode) !== normalizeChatModeOrDefault(proc.metadata?.mode);
                 if (compactionPending) {
                     await bufferAsPendingMessage();
-                } else if (parentTask && parentTask.status === 'running' && !input.modeBoundary && !input.browserDemo && this.bridge.steerProcess
+                } else if (parentTask && parentTask.status === 'running' && !changesMode && !input.browserDemo && this.bridge.steerProcess
                     && (input.deliveryMode === 'immediate' || (!reviewReceiptId && !input.images?.length && !input.attachments?.length
                         && !input.selectedSkillNames?.length && !input.resumeSessionId && !scheduling.queuePriority
                         && !scheduling.respectQueueBarriers && (!input.provider || input.provider === activeBinding.provider)
