@@ -804,6 +804,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
             workingDirectory: req.workingDirectory || '/', provider: 'copilot', launched: false, terminal: '',
             reason: 'The mock server has no terminal.', command: 'copilot --yolo',
         }),
+        // The mock machine has no Copilot CLI sessions.
+        listCopilotCliSessions: () => ({ sessions: [], total: 0 }),
+        importCopilotCliSession: (req) => {
+            throw new ConnectError(`Copilot CLI session ${req.sessionId} has no readable history`, Code.NotFound);
+        },
         completePrompt: (req) => {
             const prefix = req.prefix;
             if (prefix.trim().length < 2) {return { completion: '', source: '', historySource: '' };}

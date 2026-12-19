@@ -34,6 +34,8 @@ import { useDisplaySettings } from '../../hooks/preferences/useDisplaySettings';
 import { useScopedFindShortcut, isWithinDetailPane } from '../../hooks/useScopedFindShortcut';
 import { SwipeableHistoryItem } from './SwipeableHistoryItem';
 import { SummarizeChatDialog } from './SummarizeChatDialog';
+import { CopilotCliSessionsSection } from './CopilotCliSessionsSection';
+import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { groupHistoryByPlanFile, type HistoryGroup } from '../git/history-grouping';
 import { HistoryGroupHeader, computeAggregateMode } from '../git/commits/HistoryGroupHeader';
 import { groupByRalphSession, type RalphHistoryEntry, type RalphSession } from './ralph-session-grouping';
@@ -2879,6 +2881,15 @@ export function ChatListPane({
                                     </div>
                                 )}
 
+                                {workspaceId && !isRepoGroupWorkspaceId(workspaceId) && !searchQuery && (
+                                    <CopilotCliSessionsSection
+                                        client={cloneClient}
+                                        repoId={workspaceId}
+                                        onOpenChat={chatId => onSelectTask(chatId)}
+                                        onImported={onRefresh}
+                                    />
+                                )}
+
                                 {(chatGroups.archivedChats.length > 0 || chatGroups.archivedSpawnedTrees.length > 0) && (
                                     <div data-section="archived">
                                         <button
@@ -3678,6 +3689,14 @@ export function ChatListPane({
                         )}
                     </div>
                 )}
+            {workspaceId && !isRepoGroupWorkspaceId(workspaceId) && !searchQuery && (
+                <CopilotCliSessionsSection
+                    client={cloneClient}
+                    repoId={workspaceId}
+                    onOpenChat={chatId => onSelectTask(chatId)}
+                    onImported={onRefresh}
+                />
+            )}
             {(visibleFilteredArchived.length > 0 || archivedSpawnedTreeGroups.length > 0) && (
                 <div data-section="archived" className="-mx-2 md:-mx-4">
                     <div className="sticky top-0 z-[2] flex flex-wrap items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80">

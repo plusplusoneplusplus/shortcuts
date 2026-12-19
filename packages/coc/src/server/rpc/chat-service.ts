@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
+import type { CopilotCliSessionOps } from '../copilot-cli-sessions';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { attachedFileBlocks, chatDisplayTitle, stripAttachedFileBlocks, type AttachedFileBlock } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
@@ -97,6 +98,8 @@ export interface ChatServiceDeps {
     activity?: ChatActivityWatch;
     /** Fresh CLI sessions in a terminal (LaunchTerminal); Unimplemented without it. */
     chatTerminal?: LaunchChatTerminal;
+    /** Copilot CLI session list and import; those RPCs are Unimplemented without it. */
+    copilotCliSessions?: CopilotCliSessionOps;
     /** Quick Ask side-notes and answers; the RPCs answer Unimplemented without it. */
     sideNotes?: SideNoteOps;
     /** Follow-up message and note retarget ops; SendMessage and UpdateChat "note" are Unimplemented without it. */
@@ -1256,6 +1259,27 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 throw new ConnectError(error instanceof Error ? error.message : 'Failed to launch chat terminal', Code.Internal);
             });
             return { ...result, terminal: result.terminal ?? '', reason: result.reason ?? '' };
+        },
+
+        async listCopilotCliSessions(req) {
+            if (!deps.copilotCliSessions) {throw new ConnectError('this server can\'t list Copilot CLI sessions', Code.Unimplemented);}
+            if (!req.repoId) {throw new ConnectError('repo_id is required', Code.InvalidArgument);}
+            const { sessions, total } = await deps.copilotCliSessions.list(req.repoId, {
+                repoFolderOnly: req.repoFolderOnly, query: req.query, offset: req.offset, limit: req.pageSize,
+            });
+            return {
+                sessions: sessions.map(s => ({
+                    sessionId: s.id, title: s.title, folder: s.folder, branch: s.branch ?? '',
+                    createdAt: s.createdAt ? timestampFromDate(s.createdAt) : undefined, updatedAt: timestampFromDate(s.updatedAt),
+                })),
+                total,
+            };
+        },
+
+        async importCopilotCliSession(req) {
+            if (!deps.copilotCliSessions) {throw new ConnectError('this server can\'t import Copilot CLI sessions', Code.Unimplemented);}
+            if (!req.repoId || !req.sessionId) {throw new ConnectError('repo_id and session_id are required', Code.InvalidArgument);}
+            return deps.copilotCliSessions.import(req.repoId, req.sessionId);
         },
 
         async getAttachment(req) {
