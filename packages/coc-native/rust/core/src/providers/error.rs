@@ -29,6 +29,8 @@ pub enum ProviderError {
     Graphql { message: String, errors: Vec<Value> },
     /// The caller's `AbortSignal` fired.
     Aborted,
+    /// The host's Azure authentication failed; `code` is the `AuthError` code.
+    Auth { message: String, code: String },
     /// Anything else: a plain `Error` with this message.
     Other { message: String },
 }
@@ -68,6 +70,7 @@ impl ProviderError {
             | ProviderError::AutoMergeRefused { message, .. }
             | ProviderError::Http { message, .. }
             | ProviderError::Graphql { message, .. }
+            | ProviderError::Auth { message, .. }
             | ProviderError::Other { message } => message.clone(),
             ProviderError::Aborted => "This operation was aborted".to_string(),
         }

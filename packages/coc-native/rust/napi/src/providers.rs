@@ -258,7 +258,10 @@ pub fn providers_configure(token: HostFunction<'_>) -> Result<()> {
             let text = promise.await.map_err(|e| ProviderError::other(e.reason.to_string()))?;
             let reply: Value = serde_json::from_str(&text).map_err(|e| ProviderError::other(e.to_string()))?;
             if let Some(message) = reply.get("error").and_then(Value::as_str) {
-                return Err(ProviderError::other(message));
+                return Err(match reply.get("code").and_then(Value::as_str) {
+                    Some(code) => ProviderError::Auth { message: message.into(), code: code.into() },
+                    None => ProviderError::other(message),
+                });
             }
             Ok(AccessToken {
                 access_token: reply.get("accessToken").and_then(Value::as_str).unwrap_or_default().into(),
