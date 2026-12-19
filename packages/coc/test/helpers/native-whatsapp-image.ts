@@ -1,9 +1,8 @@
 import { Readable } from 'node:stream';
 import { MessagingError, type MessagingInboundImage } from '@plusplusoneplusplus/coc-native';
-import { downloadInboundImage, ImageDownloadError } from '../core';
-import type { InboundImage } from '../core';
+import { downloadInboundImage, ImageDownloadError, type InboundImage } from '@plusplusoneplusplus/coc-connector';
 
-/** Preserve the shared safe image API while Rust owns media acquisition/decryption. */
+/** Test stand-in for the image the native WhatsApp bot hands to consumers. */
 export function createNativeWhatsAppImage(image: MessagingInboundImage, lifetime: AbortSignal): InboundImage {
     const mimeType = image.mimeType.split(';')[0].trim().toLowerCase();
     return {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chunkWhatsAppText } from '@plusplusoneplusplus/coc-connector/whatsapp';
+import { chunkWhatsAppText } from '@plusplusoneplusplus/coc-native';
 import { formatWhatsAppAnswer } from '../../../src/server/messaging/whatsapp-answer-format';
 
 describe('WhatsApp Markdown tables', () => {

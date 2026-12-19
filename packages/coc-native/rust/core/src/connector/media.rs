@@ -1,6 +1,5 @@
 //! WhatsApp media and inbound-image rules: raster signatures, outbound
-//! attachment validation, the user-safe image error texts and the bot's
-//! status vocabulary.
+//! attachment validation and the user-safe image and attachment error texts.
 
 /// 10 MiB, WhatsApp's practical limit for one attachment.
 pub const WHATSAPP_MEDIA_MAX_BYTES: usize = 10 * 1024 * 1024;
@@ -82,17 +81,6 @@ pub fn whatsapp_media_error_message(code: &str) -> Option<&'static str> {
     })
 }
 
-/// The bot's status for a connector status; unknown values pass through.
-pub fn bot_status(status: &str) -> &str {
-    match status {
-        "pairing" => "qr-pending",
-        "busy" => "creating-group",
-        "authenticating" => "connecting",
-        "error" => "disconnected",
-        other => other,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,12 +116,7 @@ mod tests {
     }
 
     #[test]
-    fn statuses_and_messages() {
-        assert_eq!(bot_status("pairing"), "qr-pending");
-        assert_eq!(bot_status("busy"), "creating-group");
-        assert_eq!(bot_status("authenticating"), "connecting");
-        assert_eq!(bot_status("error"), "disconnected");
-        assert_eq!(bot_status("connected"), "connected");
+    fn error_messages() {
         assert!(image_download_error_message("timeout").is_some());
         assert!(image_download_error_message("nope").is_none());
         assert_eq!(whatsapp_media_error_message("invalid"), Some("Invalid WhatsApp attachment."));

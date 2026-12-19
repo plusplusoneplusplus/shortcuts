@@ -100,14 +100,13 @@ export interface NativeConnectorAddon {
     validateWhatsAppMedia: typeof Bindings.validateWhatsAppMedia;
     imageDownloadErrorMessage: typeof Bindings.imageDownloadErrorMessage;
     whatsAppMediaErrorMessage: typeof Bindings.whatsAppMediaErrorMessage;
-    whatsAppBotStatus: typeof Bindings.whatsAppBotStatus;
 }
 
 const FUNCTIONS = [
     'parseMessagingCommand', 'messagingCommandSpecs', 'messagingModeSpecs', 'messagingHelpSegments',
     'messagingHelpCommandSegments', 'formatWhatsAppOutbound', 'formatWhatsAppQuestion', 'chunkWhatsAppText',
     'stripWhatsAppGlobalPrefix', 'isRasterImageMimeType', 'hasRasterImageSignature', 'validateWhatsAppMedia',
-    'imageDownloadErrorMessage', 'whatsAppMediaErrorMessage', 'whatsAppBotStatus',
+    'imageDownloadErrorMessage', 'whatsAppMediaErrorMessage',
 ] as const;
 
 function isConnectorAddon(addon: unknown): addon is NativeConnectorAddon {
@@ -260,9 +259,4 @@ export function imageDownloadErrorMessage(code: string): string {
 /** User-safe text of a WhatsApp attachment error code. */
 export function whatsAppMediaErrorMessage(code: string): string {
     return loadNativeConnector().whatsAppMediaErrorMessage(code) ?? 'WhatsApp attachment send failed; delivery is unknown.';
-}
-
-/** The WhatsApp bot status for a connector status. */
-export function whatsAppBotStatus(status: string): string {
-    return loadNativeConnector().whatsAppBotStatus(status);
 }

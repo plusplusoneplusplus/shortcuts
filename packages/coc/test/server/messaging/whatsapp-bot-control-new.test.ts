@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RepoQueueRegistry, SqliteProcessStore, SqliteQueueStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
-import type { InboundWAMessage } from '@plusplusoneplusplus/coc-connector/whatsapp';
+import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
 import { WhatsAppBindings } from '../../../src/server/messaging/whatsapp-bindings';
 import { WhatsAppCommandRouter, type WhatsAppRouterDeps } from '../../../src/server/messaging/whatsapp-command-router';
 import { createBotControlMetadata } from '../../../src/server/messaging/bot-control-metadata';

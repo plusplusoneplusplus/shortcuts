@@ -9,7 +9,7 @@
 
 import { isQueueProcessId, toQueueProcessId, toTaskId, type ProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
-import { chunkWhatsAppText } from '@plusplusoneplusplus/coc-connector/whatsapp';
+import { chunkWhatsAppText } from '@plusplusoneplusplus/coc-native';
 import type { MessagingGitStatusReader } from './git-status';
 import {
     ImageDownloadError, formatMessagingHelp, isMessagingControlCommand, parseMessagingCommand,

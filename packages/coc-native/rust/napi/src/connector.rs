@@ -260,9 +260,3 @@ pub fn image_download_error_message(code: String) -> Option<String> {
 pub fn whats_app_media_error_message(code: String) -> Option<String> {
     media::whatsapp_media_error_message(&code).map(Into::into)
 }
-
-/// The WhatsApp bot status for a connector status.
-#[napi]
-pub fn whats_app_bot_status(status: String) -> String {
-    media::bot_status(&status).into()
-}

@@ -127,13 +127,18 @@ export {
     SymbolsLspBinaryError,
 } from './symbols-lsp';
 
+export { ImageDownloadError, WhatsAppBot, WhatsAppMediaError } from './whatsapp-bot';
+export type {
+    BotOptions, BotStatus, ImageDownloadErrorCode, InboundImage, InboundWAMessage, WhatsAppMediaErrorCode,
+    WhatsAppOutboundMedia,
+} from './whatsapp-bot';
+
 export {
     chunkWhatsAppText,
     hasRasterImageSignature,
     imageDownloadErrorMessage,
     isRasterImageMimeType,
     validateWhatsAppMedia,
-    whatsAppBotStatus,
     whatsAppMediaErrorMessage,
     formatMessagingHelp,
     formatMessagingHelpCommands,

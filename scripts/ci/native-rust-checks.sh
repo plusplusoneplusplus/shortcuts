@@ -22,6 +22,7 @@ step() { echo "::endgroup::"; echo "::group::$*"; }
 echo "::group::Check formatting"
 cargo fmt --manifest-path "$manifest" --all -- --check
 cargo fmt --manifest-path packages/coc-native/sdks/addon/Cargo.toml -- --check
+cargo fmt --manifest-path packages/coc-native/sdks/connector/Cargo.toml -- --check
 
 # The addon links against Node's symbols, so it gets no --all-targets.
 step "Lint"
@@ -29,11 +30,14 @@ cargo clippy --locked --manifest-path "$manifest" -p coc-base -p coc-api --all-t
 cargo clippy --manifest-path "$manifest" -p coc-native-core --all-targets -- -D warnings
 cargo clippy --manifest-path "$manifest" -p coc-native -- -D warnings
 cargo clippy --manifest-path "$manifest" -p coc-server --all-targets -- -D warnings
+cargo clippy --manifest-path packages/coc-native/sdks/connector/Cargo.toml --all-targets -- -D warnings
 
 step "Rust unit tests"
 cargo test --no-fail-fast --locked --manifest-path "$manifest" -p coc-base -p coc-api
 cargo test --no-fail-fast --manifest-path "$manifest" -p coc-native-core
 # The Rust front's lifecycle tests run a node fixture; they skip without node.
 cargo test --no-fail-fast --manifest-path "$manifest" -p coc-server
+# The WhatsApp bot crate (sdks/connector) links into the SDK addon.
+cargo test --no-fail-fast --manifest-path packages/coc-native/sdks/connector/Cargo.toml
 
 echo "::endgroup::"

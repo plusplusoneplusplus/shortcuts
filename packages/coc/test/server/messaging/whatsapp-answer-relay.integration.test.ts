@@ -8,7 +8,7 @@ import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue
 import { WhatsAppBindings } from '../../../src/server/messaging/whatsapp-bindings';
 import { WhatsAppCommandRouter } from '../../../src/server/messaging/whatsapp-command-router';
 import { WhatsAppAnswerRelay } from '../../../src/server/messaging/whatsapp-answer-relay';
-import type { InboundWAMessage } from '@plusplusoneplusplus/coc-connector/whatsapp';
+import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
 import { createBotControlMetadata } from '../../../src/server/messaging/bot-control-metadata';
 
 async function until(predicate: () => boolean | Promise<boolean>): Promise<void> {

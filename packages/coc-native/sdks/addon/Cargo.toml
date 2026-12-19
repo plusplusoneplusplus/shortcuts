@@ -19,6 +19,7 @@ crate-type = ["cdylib"]
 [dependencies]
 auth-node = { path = "../auth-sdk/node" }
 messaging-node = { path = "../messaging-sdk/node" }
+coc-connector = { path = "../connector" }
 
 [build-dependencies]
 napi-build = "2"

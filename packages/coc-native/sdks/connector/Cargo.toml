@@ -1,0 +1,24 @@
+# CoC's own messaging bots, over the SDKs' connectors. Linked into
+# `sdks/addon` beside the SDKs' bindings; the SDK crates stay untouched.
+[package]
+name = "coc-connector"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "CoC's messaging bots (WhatsApp) over the messaging SDK connectors"
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+messaging-connector = { path = "../messaging-sdk/crates/messaging-connector", features = ["napi"] }
+whatsapp = { path = "../messaging-sdk/crates/whatsapp" }
+napi = { version = "3", default-features = false, features = ["napi5", "tokio_rt"] }
+napi-derive = "3"
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+
+[dev-dependencies]
+# A test binary has no Node process to resolve napi_* against.
+napi = { version = "3", default-features = false, features = ["napi5", "tokio_rt", "dyn-symbols"] }

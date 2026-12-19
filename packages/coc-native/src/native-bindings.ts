@@ -2850,9 +2850,6 @@ export declare function validateCronExpression(expr: string): void
  */
 export declare function validateWhatsAppMedia(bytes: Buffer, filename: string, mimeType: string): string | null
 
-/** The WhatsApp bot status for a connector status. */
-export declare function whatsAppBotStatus(status: string): string
-
 /** The user-safe text of a WhatsApp attachment error code, or `null`. */
 export declare function whatsAppMediaErrorMessage(code: string): string | null
 
