@@ -116,6 +116,15 @@ export function StatusActions({ variant = 'topbar', onAdminOpen }: StatusActions
                     >
                         &#9881;
                     </button>
+                    <button
+                        className="h-7 w-7 inline-flex items-center justify-center rounded hover:bg-black/[0.05] dark:hover:bg-white/[0.08] touch-target text-base leading-none"
+                        aria-label="Plugins"
+                        title="Plugins"
+                        data-testid="sidebar-plugins-toggle"
+                        onClick={() => { location.hash = '#admin/plugins'; }}
+                    >
+                        &#10952;
+                    </button>
                     <NotificationBell placement="up" />
                     <AgentProviderQuotaIndicator placement="up" routingTarget={quotaRoutingTarget} railContainer={railSlot} />
                     {railSlot && ReactDOM.createPortal(

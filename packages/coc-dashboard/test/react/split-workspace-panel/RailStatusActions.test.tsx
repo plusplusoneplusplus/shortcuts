@@ -128,7 +128,7 @@ describe('collapsed-rail Admin and quota shortcuts', () => {
         renderPanel({ collapsed: false });
         const footerLabels = () => within(screen.getByTestId('sidebar-status-actions'))
             .getAllByRole('button').map(b => b.getAttribute('aria-label'));
-        const expectedFooter = ['Admin', 'Notifications', 'Agent provider quota', 'Dev tools', 'Toggle theme'];
+        const expectedFooter = ['Admin', 'Plugins', 'Notifications', 'Agent provider quota', 'Dev tools', 'Toggle theme'];
         expect(footerLabels()).toEqual(expectedFooter);
 
         for (let cycle = 0; cycle < 2; cycle++) {
