@@ -642,32 +642,32 @@ describe('mock CoC server', () => {
             .rejects.toMatchObject({ code: Code.InvalidArgument });
 
         // A general comment is a conversation comment: no replies, no resolving (GitHub's rules).
-        const { thread: general } = await prs.createReviewThread({ repoId, number: 1316, body: 'General note' });
+        const { thread: general } = await prs.createReviewComment({ repoId, number: 1316, body: 'General note' });
         expect([general?.path, general?.kind, general?.canReply, general?.canResolve]).toEqual(['', ReviewThreadKind.COMMENT, false, false]);
-        await expect(prs.replyToReviewThread({ repoId, number: 1316, threadId: general!.id, body: 'x' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        await expect(prs.resolveReviewThread({ repoId, number: 1316, threadId: general!.id, resolved: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(prs.createReviewComment({ repoId, number: 1316, parentId: general!.id, body: 'x' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(prs.updateReviewThread({ repoId, number: 1316, thread: { id: general!.id, resolved: true }, updateMask: { paths: ['resolved'] } })).rejects.toMatchObject({ code: Code.FailedPrecondition });
 
-        const { thread } = await prs.createReviewThread({ repoId, number: 1316, body: 'Line note', position: { path: 'packages/coc-api/src/index.ts', endLine: 1 } });
+        const { thread } = await prs.createReviewComment({ repoId, number: 1316, body: 'Line note', position: { path: 'packages/coc-api/src/index.ts', endLine: 1 } });
         expect([thread?.kind, thread?.canReply, thread?.canResolve]).toEqual([ReviewThreadKind.DISCUSSION, true, true]);
-        const { comment } = await prs.replyToReviewThread({ repoId, number: 1316, threadId: thread!.id, body: 'Agreed' });
+        const { comment } = await prs.createReviewComment({ repoId, number: 1316, parentId: thread!.id, body: 'Agreed' });
         expect(comment?.author?.login).toBe('mock-user');
-        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, resolved: true });
+        await prs.updateReviewThread({ repoId, number: 1316, thread: { id: thread!.id, resolved: true }, updateMask: { paths: ['resolved'] } });
         const threads = (await prs.listReviewThreads({ repoId, number: 1316 })).threads;
         expect(threads.find(t => t.id === thread!.id)?.comments.map(c => c.body)).toEqual(['Line note', 'Agreed']);
         expect(threads.find(t => t.id === thread!.id)?.resolved).toBe(true);
         // Azure DevOps states: won't fix counts as resolved, pending does not.
-        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, status: 'wont-fix' });
+        await prs.updateReviewThread({ repoId, number: 1316, thread: { id: thread!.id, status: 'wont-fix' }, updateMask: { paths: ['status'] } });
         let after = (await prs.listReviewThreads({ repoId, number: 1316 })).threads.find(t => t.id === thread!.id);
         expect([after?.status, after?.resolved]).toEqual(['wont-fix', true]);
-        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, status: 'pending' });
+        await prs.updateReviewThread({ repoId, number: 1316, thread: { id: thread!.id, status: 'pending' }, updateMask: { paths: ['status'] } });
         after = (await prs.listReviewThreads({ repoId, number: 1316 })).threads.find(t => t.id === thread!.id);
         expect([after?.status, after?.resolved]).toEqual(['pending', false]);
-        await expect(prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, status: 'done' })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, resolved: true });
+        await expect(prs.updateReviewThread({ repoId, number: 1316, thread: { id: thread!.id, status: 'done' }, updateMask: { paths: ['status'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await prs.updateReviewThread({ repoId, number: 1316, thread: { id: thread!.id, resolved: true }, updateMask: { paths: ['resolved'] } });
         expect(threads.some(t => t.comments[0]?.body === 'Why 6?' && t.startLine === 2 && t.canReply)).toBe(true);
         // The review's body shows up as a review summary that takes no replies.
         expect(threads.filter(t => t.kind === ReviewThreadKind.REVIEW_SUMMARY).map(t => [t.comments[0]?.body, t.canReply])).toEqual([['Two things', false]]);
-        await expect(prs.replyToReviewThread({ repoId, number: 1316, threadId: 'nope', body: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(prs.createReviewComment({ repoId, number: 1316, parentId: 'nope', body: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
 
         const log = await prs.getCheckLog({ repoId, number: 1310, checkId: 'ck3', tailLines: 3 });
         expect(log.lines).toHaveLength(3);

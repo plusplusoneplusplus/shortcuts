@@ -9,7 +9,7 @@ import {
     type Person, type ReviewCommentPosition,
 } from '../gen/coc/v1/pull_request_pb';
 import {
-    checkLogTailLines, validateCreateReviewThread, validateReplyToReviewThread, validateResolveReviewThread, validateSubmitReview,
+    checkLogTailLines, validateCreateReviewComment, validateUpdateReviewThread, validateSubmitReview,
     validateUpdateReviewer, isResolvedThreadStatus, requestedThreadStatus,
 } from '../pull-request-reviews';
 
@@ -380,21 +380,20 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             const reviewId = `review-${++seq}`;
             return { reviewId, url: `${found.pullRequest.url}#pullrequestreview-${seq}` };
         },
-        createReviewThread(req) {
-            validateCreateReviewThread(req);
-            const thread = newThread(req.body, req.position);
-            one(req.repoId, req.number).threads.push(thread);
-            return { thread };
+        createReviewComment(req) {
+            validateCreateReviewComment(req);
+            if (req.parentId) {
+                const comment = newComment(req.body);
+                thread(req.repoId, req.number, req.parentId, 'reply to').comments.push(comment);
+                return { comment };
+            }
+            const created = newThread(req.body, req.position);
+            one(req.repoId, req.number).threads.push(created);
+            return { comment: created.comments[0], thread: created };
         },
-        replyToReviewThread(req) {
-            validateReplyToReviewThread(req);
-            const comment = newComment(req.body);
-            thread(req.repoId, req.number, req.threadId, 'reply to').comments.push(comment);
-            return { comment };
-        },
-        resolveReviewThread(req) {
-            validateResolveReviewThread(req);
-            const t = thread(req.repoId, req.number, req.threadId, 'resolve');
+        updateReviewThread(req) {
+            validateUpdateReviewThread(req);
+            const t = thread(req.repoId, req.number, req.thread!.id, 'resolve');
             const status = requestedThreadStatus(req);
             t.resolved = isResolvedThreadStatus(status);
             t.status = status;

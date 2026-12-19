@@ -1,11 +1,11 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
     ReviewEvent,
-    type CreateReviewThreadRequest, type GetCheckLogRequest, type ReplyToReviewThreadRequest, type ResolveReviewThreadRequest,
+    type CreateReviewCommentRequest, type GetCheckLogRequest, type UpdateReviewThreadRequest,
     type ReviewCommentPosition, type SubmitReviewRequest, type UpdateReviewerRequest,
 } from './gen/coc/v1/pull_request_pb';
 
-/** The thread states ResolveReviewThread's `status` takes (Azure DevOps has all of them). */
+/** The thread states UpdateReviewThread's `status` takes (Azure DevOps has all of them). */
 export const REVIEW_THREAD_STATUSES = ['active', 'resolved', 'wont-fix', 'closed', 'by-design', 'pending'] as const;
 export type ReviewThreadStatus = typeof REVIEW_THREAD_STATUSES[number];
 
@@ -14,9 +14,11 @@ export function isResolvedThreadStatus(status: string | undefined): boolean {
     return status === 'resolved' || status === 'closed' || status === 'wont-fix' || status === 'by-design';
 }
 
-/** The state ResolveReviewThread sets: `status` when given, else from `resolved`. */
-export function requestedThreadStatus(req: ResolveReviewThreadRequest): ReviewThreadStatus {
-    return (req.status || (req.resolved ? 'resolved' : 'active')) as ReviewThreadStatus;
+/** The state UpdateReviewThread sets: `status` when masked, else from `resolved`. */
+export function requestedThreadStatus(req: UpdateReviewThreadRequest): ReviewThreadStatus {
+    const paths = req.updateMask?.paths ?? [];
+    if (paths.includes('status')) {return req.thread!.status as ReviewThreadStatus;}
+    return req.thread!.resolved ? 'resolved' : 'active';
 }
 
 /** GetCheckLog's default and largest tail_lines. */
@@ -64,26 +66,26 @@ export function validateSubmitReview(req: SubmitReviewRequest, options: { reques
     });
 }
 
-export function validateCreateReviewThread(req: CreateReviewThreadRequest): void {
+/** InvalidArgument unless this is a well-formed new thread or reply. */
+export function validateCreateReviewComment(req: CreateReviewCommentRequest): void {
     need(req.repoId, 'repo_id');
     needNumber(req.number);
     need(req.body, 'body');
-    if (req.position) {validateReviewCommentPosition(req.position);}
+    if (!req.parentId && req.position) {validateReviewCommentPosition(req.position);}
 }
 
-export function validateReplyToReviewThread(req: ReplyToReviewThreadRequest): void {
-    need(req.repoId, 'repo_id');
-    needNumber(req.number);
-    need(req.threadId, 'thread_id');
-    need(req.body, 'body');
-}
+const THREAD_MASK_PATHS = ['resolved', 'status'];
 
-export function validateResolveReviewThread(req: ResolveReviewThreadRequest): void {
+export function validateUpdateReviewThread(req: UpdateReviewThreadRequest): void {
     need(req.repoId, 'repo_id');
     needNumber(req.number);
-    need(req.threadId, 'thread_id');
-    if (req.status && !(REVIEW_THREAD_STATUSES as readonly string[]).includes(req.status)) {
-        throw invalid(`status must be one of ${REVIEW_THREAD_STATUSES.join(', ')}`);
+    need(req.thread?.id ?? '', 'thread.id');
+    const paths = req.updateMask?.paths ?? [];
+    if (paths.length === 0) {throw invalid('update_mask is required');}
+    const bad = paths.find(p => !THREAD_MASK_PATHS.includes(p));
+    if (bad) {throw invalid(`update_mask path ${bad} is not supported; use ${THREAD_MASK_PATHS.join(' or ')}`);}
+    if (paths.includes('status') && !(REVIEW_THREAD_STATUSES as readonly string[]).includes(req.thread!.status)) {
+        throw invalid(`thread.status must be one of ${REVIEW_THREAD_STATUSES.join(', ')}`);
     }
 }
 
