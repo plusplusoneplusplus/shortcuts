@@ -1,0 +1,114 @@
+//! `rpc::get_server` against a stand-in Node server: the request is a
+//! `coc.v1.GetServerRequest` on the Connect path, the answer a
+//! `coc.v1.GetServerResponse`.
+
+use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+
+use bytes::Bytes;
+use coc_api::v1::{GetServerRequest, GetServerResponse, Server};
+use coc_api::Message;
+use coc_server::rpc::{get_server, RpcError};
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::service::service_fn;
+use hyper::{Request, Response, StatusCode};
+use hyper_util::rt::TokioIo;
+use tokio::net::TcpListener;
+
+#[derive(Default)]
+struct Seen {
+    path: String,
+    content_type: String,
+    request: Option<GetServerRequest>,
+}
+
+async fn fake_node(status: StatusCode, body: Vec<u8>) -> (SocketAddr, Arc<Mutex<Seen>>) {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let seen = Arc::new(Mutex::new(Seen::default()));
+    let record = seen.clone();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let record = record.clone();
+            let body = body.clone();
+            let service = service_fn(move |req: Request<Incoming>| {
+                let record = record.clone();
+                let body = body.clone();
+                async move {
+                    let path = req.uri().path().to_owned();
+                    let content_type = req
+                        .headers()
+                        .get("content-type")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or_default()
+                        .to_owned();
+                    let bytes = req.into_body().collect().await.unwrap().to_bytes();
+                    *record.lock().unwrap() =
+                        Seen { path, content_type, request: GetServerRequest::decode(bytes).ok() };
+                    Ok::<_, Infallible>(
+                        Response::builder()
+                            .status(status)
+                            .body(Full::new(Bytes::from(body)))
+                            .unwrap(),
+                    )
+                }
+            });
+            tokio::spawn(
+                hyper::server::conn::http1::Builder::new()
+                    .serve_connection(TokioIo::new(stream), service),
+            );
+        }
+    });
+    (addr, seen)
+}
+
+#[tokio::test]
+async fn reads_the_server_from_a_typed_get_server_call() {
+    let reply = GetServerResponse {
+        server: Some(Server {
+            name: "dev-box".into(),
+            version: "3.5.2".into(),
+            identity: "0f2a9c1e-0000-4000-8000-000000000001".into(),
+            api_version: 50,
+            ..Default::default()
+        }),
+    };
+    let (addr, seen) = fake_node(StatusCode::OK, reply.encode_to_vec()).await;
+
+    let server = get_server(addr).await.unwrap();
+
+    assert_eq!(server.name, "dev-box");
+    assert_eq!(server.version, "3.5.2");
+    assert_eq!(server.api_version, 50);
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.path, "/rpc/coc.v1.ServerService/GetServer");
+    assert_eq!(seen.content_type, "application/proto");
+    assert_eq!(seen.request, Some(GetServerRequest::default()));
+}
+
+#[tokio::test]
+async fn a_connect_error_comes_back_as_a_status() {
+    let (addr, _) = fake_node(StatusCode::NOT_FOUND, br#"{"code":"not_found"}"#.to_vec()).await;
+    match get_server(addr).await {
+        Err(RpcError::Status(status, body)) => {
+            assert_eq!(status, StatusCode::NOT_FOUND);
+            assert!(body.contains("not_found"));
+        }
+        other => panic!("expected a status error, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn an_answer_without_a_server_is_rejected() {
+    let (addr, _) = fake_node(StatusCode::OK, GetServerResponse::default().encode_to_vec()).await;
+    assert!(matches!(get_server(addr).await, Err(RpcError::Decode(_))));
+}
+
+#[tokio::test]
+async fn garbage_is_a_decode_error() {
+    let (addr, _) = fake_node(StatusCode::OK, vec![0xff, 0xff, 0xff]).await;
+    assert!(matches!(get_server(addr).await, Err(RpcError::Decode(_))));
+}
