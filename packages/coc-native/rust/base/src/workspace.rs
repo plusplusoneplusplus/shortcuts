@@ -1,0 +1,507 @@
+//! Workspace execution contexts: routing a path to the Windows host or to WSL.
+//! Port of `coc-core/src/platform/workspace-execution.ts` and
+//! `path-security.ts` (`isWithinDirectory`).
+//!
+//! The TypeScript code reads `process.platform` and a module-level cache of the
+//! default WSL distro. Here both are explicit: a [`Host`] says whether the host
+//! is Windows and which default distro is known, so every function is pure and
+//! testable on any OS. [`Host::current`] gives the real host with the distro
+//! cache from [`default_wsl_distro_async`].
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use crate::paths::{
+    is_linux_absolute_path, is_windows_drive_path, is_wsl_unc_path, normalize_lexical,
+    parse_wsl_unc_path, to_forward_slashes, trim_trailing_path_separators,
+    windows_path_to_wsl_path,
+};
+
+/// Where a workspace operation runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExecutionContext {
+    /// The host itself; `working_directory` is `None` when none was given.
+    Windows { working_directory: Option<String> },
+    /// A WSL distro, with the working directory as a Linux path.
+    Wsl {
+        linux_working_directory: String,
+        distro: Option<String>,
+        original_working_directory: String,
+    },
+}
+
+/// A failed translation; the message matches the TypeScript `Error`.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct WorkspaceError(pub String);
+
+/// The host facts the TypeScript code reads from `process.platform` and its
+/// distro cache.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Host {
+    pub win32: bool,
+    /// The default WSL distro when already resolved.
+    pub default_distro: Option<String>,
+}
+
+impl Host {
+    /// This machine, with the cached default distro (a cache read, no spawn).
+    pub fn current() -> Host {
+        Host { win32: cfg!(windows), default_distro: default_wsl_distro() }
+    }
+
+    /// `resolveWorkspaceExecutionContext`.
+    pub fn resolve_context(&self, working_directory: Option<&str>) -> ExecutionContext {
+        let Some(dir) = working_directory.filter(|d| !d.is_empty()) else {
+            return ExecutionContext::Windows { working_directory: None };
+        };
+        if let Some(unc) = parse_wsl_unc_path(dir) {
+            return ExecutionContext::Wsl {
+                distro: Some(unc.distro),
+                linux_working_directory: normalize_linux_path(&unc.linux_path),
+                original_working_directory: dir.to_owned(),
+            };
+        }
+        if self.win32 && is_linux_absolute_path(dir) {
+            return ExecutionContext::Wsl {
+                distro: self.default_distro.clone(),
+                linux_working_directory: normalize_linux_path(dir),
+                original_working_directory: dir.to_owned(),
+            };
+        }
+        ExecutionContext::Windows { working_directory: Some(dir.to_owned()) }
+    }
+
+    /// `translatePathForHostFilesystem`.
+    pub fn translate_for_host_filesystem(
+        &self,
+        target: &str,
+        context: Option<&ExecutionContext>,
+    ) -> Result<String, WorkspaceError> {
+        if !self.win32 {
+            return Ok(target.to_owned());
+        }
+        let resolved;
+        let effective = match context {
+            Some(c) => c,
+            None => {
+                resolved = self.resolve_context(Some(target));
+                &resolved
+            }
+        };
+        let ExecutionContext::Wsl { distro, .. } = effective else {
+            return Ok(target.to_owned());
+        };
+        if let Some(unc) = parse_wsl_unc_path(target) {
+            return Ok(linux_path_to_wsl_unc_path(&unc.linux_path, &unc.distro));
+        }
+        if is_linux_absolute_path(target) {
+            let distro = distro.clone().or_else(|| self.default_distro.clone());
+            let Some(distro) = distro else {
+                return Err(WorkspaceError(format!(
+                    "Cannot translate Linux path to Windows filesystem path without a WSL distro: {target}"
+                )));
+            };
+            return Ok(linux_path_to_wsl_unc_path(target, &distro));
+        }
+        Ok(target.to_owned())
+    }
+
+    /// `resolvePathInExecutionContext`.
+    pub fn resolve_path_in_context(&self, base: &str, segments: &[&str]) -> String {
+        if let ExecutionContext::Wsl { linux_working_directory, .. } =
+            self.resolve_context(Some(base))
+        {
+            let mut current = linux_working_directory;
+            for segment in segments {
+                let forward = to_forward_slashes(segment);
+                let normalized = forward.trim_start_matches('/');
+                current = if current == "/" {
+                    format!("/{normalized}")
+                } else {
+                    format!("{current}/{normalized}")
+                };
+            }
+            return normalize_linux_path(&current);
+        }
+        self.host_resolve(base, segments)
+    }
+
+    /// `resolvePathForHostFilesystem`.
+    pub fn resolve_path_for_host_filesystem(
+        &self,
+        base: &str,
+        segments: &[&str],
+    ) -> Result<String, WorkspaceError> {
+        let base_context = self.resolve_context(Some(base));
+        let source = if segments.is_empty() {
+            base.to_owned()
+        } else {
+            self.resolve_path_in_context(base, segments)
+        };
+        let wsl = matches!(base_context, ExecutionContext::Wsl { .. });
+        self.translate_for_host_filesystem(&source, wsl.then_some(&base_context))
+    }
+
+    /// `normalizeExecutionPath`.
+    pub fn normalize_execution_path(&self, path_like: &str) -> String {
+        match self.resolve_context(Some(path_like)) {
+            ExecutionContext::Wsl { linux_working_directory, distro, .. } => {
+                normalize_wsl_execution_path(&linux_working_directory, distro.as_deref())
+            }
+            ExecutionContext::Windows { .. } => self.normalize_host_execution_path(path_like),
+        }
+    }
+
+    /// `isWslPath`.
+    pub fn is_wsl_path(&self, path_like: &str) -> bool {
+        is_wsl_unc_path(path_like) || (self.win32 && is_linux_absolute_path(path_like))
+    }
+
+    /// `isWithinDirectory`: `target` equals or sits below `base` after both
+    /// resolve to absolute paths. Paths in different WSL distros, or one in WSL
+    /// and one not, are never within each other.
+    pub fn is_within_directory(&self, target: &str, base: &str) -> bool {
+        let base_context = self.resolve_context(Some(base));
+        let target_context = self.resolve_context(Some(target));
+
+        let (base_distro, target_distro) = match (&base_context, &target_context) {
+            (ExecutionContext::Wsl { distro: b, .. }, ExecutionContext::Wsl { distro: t, .. }) => {
+                (b, t)
+            }
+            (ExecutionContext::Windows { .. }, ExecutionContext::Windows { .. }) => {
+                let (mut rb, mut rt) =
+                    (self.host_resolve(base, &[]), self.host_resolve(target, &[]));
+                if self.win32 {
+                    rb = rb.to_lowercase();
+                    rt = rt.to_lowercase();
+                }
+                let sep = if self.win32 { "\\" } else { "/" };
+                return is_within_normalized(&rt, &rb, sep);
+            }
+            _ => return false,
+        };
+        let lower = |d: &Option<String>| d.clone().unwrap_or_default().to_lowercase();
+        if lower(base_distro) != lower(target_distro) {
+            return false;
+        }
+        let (Ok(nb), Ok(nt)) = (
+            translate_for_execution(base, &base_context),
+            translate_for_execution(target, &base_context),
+        ) else {
+            return false;
+        };
+        let nb = trim_trailing_path_separators(&nb);
+        let nt = trim_trailing_path_separators(&nt);
+        is_within_normalized(nt, nb, if nb == "/" { "" } else { "/" })
+    }
+
+    fn normalize_host_execution_path(&self, path_like: &str) -> String {
+        let mut normalized = to_forward_slashes(&self.host_resolve(path_like, &[]));
+        if self.win32 {
+            normalized = normalized.to_lowercase();
+        }
+        trim_trailing_path_separators(&normalized).to_owned()
+    }
+
+    /// Node's `path.resolve(base, ...segments)` for this host's flavour.
+    fn host_resolve(&self, base: &str, segments: &[&str]) -> String {
+        if self.win32 {
+            win32_resolve(base, segments)
+        } else {
+            posix_resolve(base, segments)
+        }
+    }
+}
+
+fn is_within_normalized(target: &str, base: &str, separator: &str) -> bool {
+    target == base || target.starts_with(&format!("{base}{separator}"))
+}
+
+fn normalize_linux_path(input: &str) -> String {
+    let forward = to_forward_slashes(input);
+    let normalized = trim_trailing_path_separators(&forward);
+    if normalized.is_empty() {
+        "/".to_owned()
+    } else {
+        normalized.to_owned()
+    }
+}
+
+fn linux_path_to_wsl_unc_path(linux_path: &str, distro: &str) -> String {
+    let normalized = normalize_linux_path(linux_path);
+    let suffix = if normalized == "/" { String::new() } else { normalized.replace('/', "\\") };
+    win32_normalize(&format!("\\\\wsl$\\{distro}{suffix}"))
+}
+
+/// `translatePathForExecution`: the path as the WSL side sees it.
+pub fn translate_for_execution(
+    target: &str,
+    context: &ExecutionContext,
+) -> Result<String, WorkspaceError> {
+    let ExecutionContext::Wsl { distro, .. } = context else {
+        return Ok(target.to_owned());
+    };
+    if let Some(unc) = parse_wsl_unc_path(target) {
+        if let Some(expected) = distro.as_deref().filter(|d| !d.is_empty()) {
+            if unc.distro.to_lowercase() != expected.to_lowercase() {
+                return Err(WorkspaceError(format!(
+                    "WSL path belongs to distro \"{}\", expected \"{}\"",
+                    unc.distro, expected
+                )));
+            }
+        }
+        return Ok(normalize_linux_path(&unc.linux_path));
+    }
+    if is_linux_absolute_path(target) {
+        return Ok(normalize_linux_path(target));
+    }
+    if is_windows_drive_path(target) {
+        if let Some(translated) = windows_path_to_wsl_path(target) {
+            return Ok(normalize_linux_path(&translated));
+        }
+    }
+    Err(WorkspaceError(format!(
+        "Path is not accessible from the active WSL execution context: {target}"
+    )))
+}
+
+/// `buildWslCommandArgs`: the `wsl.exe` argument list for running `argv`.
+pub fn build_wsl_command_args(
+    linux_working_directory: &str,
+    distro: Option<&str>,
+    argv: &[&str],
+) -> Vec<String> {
+    let mut args = Vec::new();
+    if let Some(distro) = distro.filter(|d| !d.is_empty()) {
+        args.push("-d".to_owned());
+        args.push(distro.to_owned());
+    }
+    args.push("--cd".to_owned());
+    args.push(linux_working_directory.to_owned());
+    args.push("--".to_owned());
+    args.extend(argv.iter().map(|a| (*a).to_owned()));
+    args
+}
+
+/// `normalizeWslExecutionPath`: `wsl://<distro>/<linux path>`.
+pub fn normalize_wsl_execution_path(linux_path: &str, distro: Option<&str>) -> String {
+    let distro = distro.unwrap_or("default").to_lowercase();
+    format!("wsl://{distro}{}", normalize_linux_path(linux_path))
+}
+
+/// `getWslExecutablePath`: `<SystemRoot>\System32\wsl.exe`.
+pub fn wsl_executable_path(system_root: Option<&str>) -> Result<String, WorkspaceError> {
+    match system_root.filter(|s| !s.is_empty()) {
+        Some(root) => Ok(win32_normalize(&format!("{root}\\System32\\wsl.exe"))),
+        None => Err(WorkspaceError(
+            "SystemRoot environment variable is not set. Cannot locate wsl.exe.".to_owned(),
+        )),
+    }
+}
+
+/// The default distro from `wsl.exe -l -v` output: the row starred with `*`.
+/// Accepts the BOM and NUL padding Windows adds to UTF-16 output.
+pub fn parse_default_wsl_distro(output: &str) -> Option<String> {
+    let cleaned: String = output.trim_start_matches('\u{FEFF}').replace('\0', "");
+    for raw in cleaned.split('\n') {
+        let line = raw.trim_end();
+        let Some(rest) = line.trim_start().strip_prefix('*') else { continue };
+        if !rest.starts_with(char::is_whitespace) {
+            continue;
+        }
+        // `NAME  STATE  VERSION`: peel version, then state, from the right.
+        let rest = rest.trim_start();
+        let without_version = rest.trim_end_matches(|c: char| c.is_ascii_digit());
+        if without_version.len() == rest.len() || !without_version.ends_with(char::is_whitespace) {
+            continue;
+        }
+        let without_ws = without_version.trim_end();
+        let without_state = without_ws.trim_end_matches(|c: char| !c.is_whitespace());
+        if without_state.len() == without_ws.len() {
+            continue;
+        }
+        let name_part = without_state;
+        let spaces = name_part.len() - name_part.trim_end().len();
+        if spaces < 2 {
+            continue;
+        }
+        let name = name_part.trim();
+        if !name.is_empty() {
+            return Some(name.to_owned());
+        }
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------
+// Default distro cache
+// ---------------------------------------------------------------------------
+
+/// `Unknown` until a definitive answer: a transient failure must not be cached.
+#[derive(Clone)]
+enum DistroCache {
+    Unknown,
+    Absent,
+    Found(String),
+}
+
+static DISTRO_CACHE: Mutex<DistroCache> = Mutex::new(DistroCache::Unknown);
+
+/// The default distro if already resolved; never spawns.
+pub fn default_wsl_distro() -> Option<String> {
+    if !cfg!(windows) {
+        return None;
+    }
+    match &*DISTRO_CACHE.lock().unwrap() {
+        DistroCache::Found(name) => Some(name.clone()),
+        _ => None,
+    }
+}
+
+/// `clearWorkspaceExecutionCaches`.
+pub fn clear_workspace_execution_caches() {
+    *DISTRO_CACHE.lock().unwrap() = DistroCache::Unknown;
+}
+
+/// Resolve the default distro by running `wsl.exe -l -v`, at most once per
+/// definitive answer. No `SystemRoot`, a missing `wsl.exe` or no installed
+/// distro is cached as absent; any other spawn failure is retried next call.
+pub async fn default_wsl_distro_async() -> Option<String> {
+    if !cfg!(windows) {
+        *DISTRO_CACHE.lock().unwrap() = DistroCache::Absent;
+        return None;
+    }
+    match DISTRO_CACHE.lock().unwrap().clone() {
+        DistroCache::Found(name) => return Some(name),
+        DistroCache::Absent => return None,
+        DistroCache::Unknown => {}
+    }
+    let Ok(exe) = wsl_executable_path(std::env::var("SystemRoot").ok().as_deref()) else {
+        *DISTRO_CACHE.lock().unwrap() = DistroCache::Absent;
+        return None;
+    };
+    match tokio::process::Command::new(&exe).args(["-l", "-v"]).output().await {
+        Ok(out) if out.status.success() => {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let found = parse_default_wsl_distro(&text);
+            *DISTRO_CACHE.lock().unwrap() =
+                found.clone().map_or(DistroCache::Absent, DistroCache::Found);
+            found
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            *DISTRO_CACHE.lock().unwrap() = DistroCache::Absent;
+            None
+        }
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Node `path.resolve` / `path.win32.normalize`
+// ---------------------------------------------------------------------------
+
+fn posix_resolve(base: &str, segments: &[&str]) -> String {
+    let mut resolved = String::new();
+    for part in std::iter::once(base).chain(segments.iter().copied()).rev() {
+        if part.is_empty() {
+            continue;
+        }
+        resolved = if resolved.is_empty() { part.to_owned() } else { format!("{part}/{resolved}") };
+        if part.starts_with('/') {
+            break;
+        }
+    }
+    if !resolved.starts_with('/') {
+        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+        resolved = format!("{}/{resolved}", cwd.display());
+    }
+    let normalized = normalize_lexical(Path::new(&resolved));
+    let text = normalized.to_string_lossy().into_owned();
+    if text.len() > 1 {
+        text.trim_end_matches('/').to_owned()
+    } else {
+        text
+    }
+}
+
+/// Split a Windows path into its root (`C:\`, `\\server\share\`, `\`, `C:`) and
+/// the rest.
+fn win32_split_root(p: &str) -> (String, &str) {
+    let b = p.as_bytes();
+    let is_sep = |c: u8| c == b'\\' || c == b'/';
+    if b.len() >= 2 && is_sep(b[0]) && is_sep(b[1]) {
+        let rest = &p[2..];
+        let mut parts = rest.splitn(3, |c| c == '\\' || c == '/');
+        if let (Some(server), Some(share)) = (parts.next(), parts.next()) {
+            if !server.is_empty() && !share.is_empty() {
+                let consumed = 2 + server.len() + 1 + share.len();
+                let tail = p[consumed..].trim_start_matches(['\\', '/']);
+                return (format!("\\\\{server}\\{share}\\"), tail);
+            }
+        }
+    }
+    if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+        if b.len() >= 3 && is_sep(b[2]) {
+            return (format!("{}:\\", &p[..1]), p[3..].trim_start_matches(['\\', '/']));
+        }
+        return (format!("{}:", &p[..1]), &p[2..]);
+    }
+    if !b.is_empty() && is_sep(b[0]) {
+        return ("\\".to_owned(), p.trim_start_matches(['\\', '/']));
+    }
+    (String::new(), p)
+}
+
+fn win32_normalize(p: &str) -> String {
+    let (root, tail) = win32_split_root(p);
+    let absolute = root.ends_with('\\');
+    let trailing_sep = tail.ends_with(['\\', '/']);
+    let mut out: Vec<&str> = Vec::new();
+    for seg in tail.split(['\\', '/']) {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                if matches!(out.last(), Some(last) if *last != "..") {
+                    out.pop();
+                } else if !absolute {
+                    out.push("..");
+                }
+            }
+            s => out.push(s),
+        }
+    }
+    let mut body = out.join("\\");
+    if body.is_empty() && root.is_empty() {
+        return ".".to_owned();
+    }
+    if trailing_sep && !body.is_empty() {
+        body.push('\\');
+    }
+    format!("{root}{body}")
+}
+
+fn win32_resolve(base: &str, segments: &[&str]) -> String {
+    let mut resolved = String::new();
+    for part in std::iter::once(base).chain(segments.iter().copied()).rev() {
+        if part.is_empty() {
+            continue;
+        }
+        resolved =
+            if resolved.is_empty() { part.to_owned() } else { format!("{part}\\{resolved}") };
+        let (root, _) = win32_split_root(part);
+        if root.ends_with('\\') && root != "\\" {
+            break;
+        }
+    }
+    if !win32_split_root(&resolved).0.ends_with('\\') {
+        let cwd = std::env::current_dir().map(|c| c.display().to_string()).unwrap_or_default();
+        resolved = format!("{cwd}\\{resolved}");
+    }
+    let normalized = win32_normalize(&resolved);
+    let (root, tail) = win32_split_root(&normalized);
+    if tail.is_empty() {
+        return normalized;
+    }
+    format!("{root}{}", tail.trim_end_matches('\\'))
+}

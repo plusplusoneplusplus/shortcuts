@@ -1,0 +1,1706 @@
+{
+ "pathUtils": {
+  "toForwardSlashes": [
+   {
+    "input": "",
+    "expect": ""
+   },
+   {
+    "input": "/",
+    "expect": "/"
+   },
+   {
+    "input": "C:\\repo",
+    "expect": "C:/repo"
+   },
+   {
+    "input": "C:/repo/",
+    "expect": "C:/repo/"
+   },
+   {
+    "input": "c:\\",
+    "expect": "c:/"
+   },
+   {
+    "input": "C:",
+    "expect": "C:"
+   },
+   {
+    "input": "D:\\a\\b\\",
+    "expect": "D:/a/b/"
+   },
+   {
+    "input": "/home/user/repo",
+    "expect": "/home/user/repo"
+   },
+   {
+    "input": "/home/user/repo///",
+    "expect": "/home/user/repo///"
+   },
+   {
+    "input": "a\\b/c",
+    "expect": "a/b/c"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu",
+    "expect": "//wsl$/Ubuntu"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\",
+    "expect": "//wsl$/Ubuntu/"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\repo",
+    "expect": "//wsl$/Ubuntu/home/user/repo"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\",
+    "expect": "//wsl$/Ubuntu/home/user/"
+   },
+   {
+    "input": "\\\\wsl.localhost\\Debian\\tmp",
+    "expect": "//wsl.localhost/Debian/tmp"
+   },
+   {
+    "input": "\\\\WSL$\\Ubuntu-24.04\\a b\\c",
+    "expect": "//WSL$/Ubuntu-24.04/a b/c"
+   },
+   {
+    "input": "//wsl$/Ubuntu/home/x",
+    "expect": "//wsl$/Ubuntu/home/x"
+   },
+   {
+    "input": "//wsl.localhost/Debian",
+    "expect": "//wsl.localhost/Debian"
+   },
+   {
+    "input": "\\\\server\\share",
+    "expect": "//server/share"
+   },
+   {
+    "input": "\\\\server\\share\\dir\\",
+    "expect": "//server/share/dir/"
+   },
+   {
+    "input": "\\\\wsl$\\",
+    "expect": "//wsl$/"
+   },
+   {
+    "input": "\\\\wsl$",
+    "expect": "//wsl$"
+   }
+  ],
+  "isWindowsDrivePath": [
+   {
+    "input": "",
+    "expect": false
+   },
+   {
+    "input": "/",
+    "expect": false
+   },
+   {
+    "input": "C:\\repo",
+    "expect": true
+   },
+   {
+    "input": "C:/repo/",
+    "expect": true
+   },
+   {
+    "input": "c:\\",
+    "expect": true
+   },
+   {
+    "input": "C:",
+    "expect": false
+   },
+   {
+    "input": "D:\\a\\b\\",
+    "expect": true
+   },
+   {
+    "input": "/home/user/repo",
+    "expect": false
+   },
+   {
+    "input": "/home/user/repo///",
+    "expect": false
+   },
+   {
+    "input": "a\\b/c",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\repo",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl.localhost\\Debian\\tmp",
+    "expect": false
+   },
+   {
+    "input": "\\\\WSL$\\Ubuntu-24.04\\a b\\c",
+    "expect": false
+   },
+   {
+    "input": "//wsl$/Ubuntu/home/x",
+    "expect": false
+   },
+   {
+    "input": "//wsl.localhost/Debian",
+    "expect": false
+   },
+   {
+    "input": "\\\\server\\share",
+    "expect": false
+   },
+   {
+    "input": "\\\\server\\share\\dir\\",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$\\",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$",
+    "expect": false
+   }
+  ],
+  "isLinuxAbsolutePath": [
+   {
+    "input": "",
+    "expect": false
+   },
+   {
+    "input": "/",
+    "expect": true
+   },
+   {
+    "input": "C:\\repo",
+    "expect": false
+   },
+   {
+    "input": "C:/repo/",
+    "expect": false
+   },
+   {
+    "input": "c:\\",
+    "expect": false
+   },
+   {
+    "input": "C:",
+    "expect": false
+   },
+   {
+    "input": "D:\\a\\b\\",
+    "expect": false
+   },
+   {
+    "input": "/home/user/repo",
+    "expect": true
+   },
+   {
+    "input": "/home/user/repo///",
+    "expect": true
+   },
+   {
+    "input": "a\\b/c",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\repo",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl.localhost\\Debian\\tmp",
+    "expect": false
+   },
+   {
+    "input": "\\\\WSL$\\Ubuntu-24.04\\a b\\c",
+    "expect": false
+   },
+   {
+    "input": "//wsl$/Ubuntu/home/x",
+    "expect": true
+   },
+   {
+    "input": "//wsl.localhost/Debian",
+    "expect": true
+   },
+   {
+    "input": "\\\\server\\share",
+    "expect": false
+   },
+   {
+    "input": "\\\\server\\share\\dir\\",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$\\",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$",
+    "expect": false
+   }
+  ],
+  "isWslUncPath": [
+   {
+    "input": "",
+    "expect": false
+   },
+   {
+    "input": "/",
+    "expect": false
+   },
+   {
+    "input": "C:\\repo",
+    "expect": false
+   },
+   {
+    "input": "C:/repo/",
+    "expect": false
+   },
+   {
+    "input": "c:\\",
+    "expect": false
+   },
+   {
+    "input": "C:",
+    "expect": false
+   },
+   {
+    "input": "D:\\a\\b\\",
+    "expect": false
+   },
+   {
+    "input": "/home/user/repo",
+    "expect": false
+   },
+   {
+    "input": "/home/user/repo///",
+    "expect": false
+   },
+   {
+    "input": "a\\b/c",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu",
+    "expect": true
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\",
+    "expect": true
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\repo",
+    "expect": true
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\",
+    "expect": true
+   },
+   {
+    "input": "\\\\wsl.localhost\\Debian\\tmp",
+    "expect": true
+   },
+   {
+    "input": "\\\\WSL$\\Ubuntu-24.04\\a b\\c",
+    "expect": true
+   },
+   {
+    "input": "//wsl$/Ubuntu/home/x",
+    "expect": false
+   },
+   {
+    "input": "//wsl.localhost/Debian",
+    "expect": false
+   },
+   {
+    "input": "\\\\server\\share",
+    "expect": false
+   },
+   {
+    "input": "\\\\server\\share\\dir\\",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$\\",
+    "expect": false
+   },
+   {
+    "input": "\\\\wsl$",
+    "expect": false
+   }
+  ],
+  "getWslUncRoot": [
+   {
+    "input": "",
+    "expect": null
+   },
+   {
+    "input": "/",
+    "expect": null
+   },
+   {
+    "input": "C:\\repo",
+    "expect": null
+   },
+   {
+    "input": "C:/repo/",
+    "expect": null
+   },
+   {
+    "input": "c:\\",
+    "expect": null
+   },
+   {
+    "input": "C:",
+    "expect": null
+   },
+   {
+    "input": "D:\\a\\b\\",
+    "expect": null
+   },
+   {
+    "input": "/home/user/repo",
+    "expect": null
+   },
+   {
+    "input": "/home/user/repo///",
+    "expect": null
+   },
+   {
+    "input": "a\\b/c",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu",
+    "expect": "//wsl$/Ubuntu"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\",
+    "expect": "//wsl$/Ubuntu"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\repo",
+    "expect": "//wsl$/Ubuntu"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\",
+    "expect": "//wsl$/Ubuntu"
+   },
+   {
+    "input": "\\\\wsl.localhost\\Debian\\tmp",
+    "expect": "//wsl.localhost/Debian"
+   },
+   {
+    "input": "\\\\WSL$\\Ubuntu-24.04\\a b\\c",
+    "expect": "//WSL$/Ubuntu-24.04"
+   },
+   {
+    "input": "//wsl$/Ubuntu/home/x",
+    "expect": "//wsl$/Ubuntu"
+   },
+   {
+    "input": "//wsl.localhost/Debian",
+    "expect": "//wsl.localhost/Debian"
+   },
+   {
+    "input": "\\\\server\\share",
+    "expect": null
+   },
+   {
+    "input": "\\\\server\\share\\dir\\",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl$\\",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl$",
+    "expect": null
+   }
+  ],
+  "parseWslUncPath": [
+   {
+    "input": "",
+    "expect": null
+   },
+   {
+    "input": "/",
+    "expect": null
+   },
+   {
+    "input": "C:\\repo",
+    "expect": null
+   },
+   {
+    "input": "C:/repo/",
+    "expect": null
+   },
+   {
+    "input": "c:\\",
+    "expect": null
+   },
+   {
+    "input": "C:",
+    "expect": null
+   },
+   {
+    "input": "D:\\a\\b\\",
+    "expect": null
+   },
+   {
+    "input": "/home/user/repo",
+    "expect": null
+   },
+   {
+    "input": "/home/user/repo///",
+    "expect": null
+   },
+   {
+    "input": "a\\b/c",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu",
+    "expect": {
+     "distro": "Ubuntu",
+     "linuxPath": "/"
+    }
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\",
+    "expect": {
+     "distro": "Ubuntu",
+     "linuxPath": "/"
+    }
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\repo",
+    "expect": {
+     "distro": "Ubuntu",
+     "linuxPath": "/home/user/repo"
+    }
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\",
+    "expect": {
+     "distro": "Ubuntu",
+     "linuxPath": "/home/user/"
+    }
+   },
+   {
+    "input": "\\\\wsl.localhost\\Debian\\tmp",
+    "expect": {
+     "distro": "Debian",
+     "linuxPath": "/tmp"
+    }
+   },
+   {
+    "input": "\\\\WSL$\\Ubuntu-24.04\\a b\\c",
+    "expect": {
+     "distro": "Ubuntu-24.04",
+     "linuxPath": "/a b/c"
+    }
+   },
+   {
+    "input": "//wsl$/Ubuntu/home/x",
+    "expect": null
+   },
+   {
+    "input": "//wsl.localhost/Debian",
+    "expect": null
+   },
+   {
+    "input": "\\\\server\\share",
+    "expect": null
+   },
+   {
+    "input": "\\\\server\\share\\dir\\",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl$\\",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl$",
+    "expect": null
+   }
+  ],
+  "trimTrailingPathSeparators": [
+   {
+    "input": "",
+    "expect": ""
+   },
+   {
+    "input": "/",
+    "expect": "/"
+   },
+   {
+    "input": "C:\\repo",
+    "expect": "C:\\repo"
+   },
+   {
+    "input": "C:/repo/",
+    "expect": "C:/repo"
+   },
+   {
+    "input": "c:\\",
+    "expect": "c:\\"
+   },
+   {
+    "input": "C:",
+    "expect": "C:"
+   },
+   {
+    "input": "D:\\a\\b\\",
+    "expect": "D:\\a\\b"
+   },
+   {
+    "input": "/home/user/repo",
+    "expect": "/home/user/repo"
+   },
+   {
+    "input": "/home/user/repo///",
+    "expect": "/home/user/repo"
+   },
+   {
+    "input": "a\\b/c",
+    "expect": "a\\b/c"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu",
+    "expect": "\\\\wsl$\\Ubuntu"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\",
+    "expect": "\\\\wsl$\\Ubuntu\\"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\repo",
+    "expect": "\\\\wsl$\\Ubuntu\\home\\user\\repo"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\",
+    "expect": "\\\\wsl$\\Ubuntu\\home\\user"
+   },
+   {
+    "input": "\\\\wsl.localhost\\Debian\\tmp",
+    "expect": "\\\\wsl.localhost\\Debian\\tmp"
+   },
+   {
+    "input": "\\\\WSL$\\Ubuntu-24.04\\a b\\c",
+    "expect": "\\\\WSL$\\Ubuntu-24.04\\a b\\c"
+   },
+   {
+    "input": "//wsl$/Ubuntu/home/x",
+    "expect": "//wsl$/Ubuntu/home/x"
+   },
+   {
+    "input": "//wsl.localhost/Debian",
+    "expect": "//wsl.localhost/Debian"
+   },
+   {
+    "input": "\\\\server\\share",
+    "expect": "\\\\server\\share"
+   },
+   {
+    "input": "\\\\server\\share\\dir\\",
+    "expect": "\\\\server\\share\\dir"
+   },
+   {
+    "input": "\\\\wsl$\\",
+    "expect": "\\\\wsl$"
+   },
+   {
+    "input": "\\\\wsl$",
+    "expect": "\\\\wsl$"
+   }
+  ],
+  "windowsPathToWslPath": [
+   {
+    "input": "",
+    "expect": null
+   },
+   {
+    "input": "/",
+    "expect": null
+   },
+   {
+    "input": "C:\\repo",
+    "expect": "/mnt/c/repo"
+   },
+   {
+    "input": "C:/repo/",
+    "expect": "/mnt/c/repo/"
+   },
+   {
+    "input": "c:\\",
+    "expect": "/mnt/c"
+   },
+   {
+    "input": "C:",
+    "expect": null
+   },
+   {
+    "input": "D:\\a\\b\\",
+    "expect": "/mnt/d/a/b/"
+   },
+   {
+    "input": "/home/user/repo",
+    "expect": null
+   },
+   {
+    "input": "/home/user/repo///",
+    "expect": null
+   },
+   {
+    "input": "a\\b/c",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\repo",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl.localhost\\Debian\\tmp",
+    "expect": null
+   },
+   {
+    "input": "\\\\WSL$\\Ubuntu-24.04\\a b\\c",
+    "expect": null
+   },
+   {
+    "input": "//wsl$/Ubuntu/home/x",
+    "expect": null
+   },
+   {
+    "input": "//wsl.localhost/Debian",
+    "expect": null
+   },
+   {
+    "input": "\\\\server\\share",
+    "expect": null
+   },
+   {
+    "input": "\\\\server\\share\\dir\\",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl$\\",
+    "expect": null
+   },
+   {
+    "input": "\\\\wsl$",
+    "expect": null
+   }
+  ],
+  "toNativePath": [
+   {
+    "input": "",
+    "expect": ""
+   },
+   {
+    "input": "/",
+    "expect": "/"
+   },
+   {
+    "input": "C:\\repo",
+    "expect": "C:\\repo"
+   },
+   {
+    "input": "C:/repo/",
+    "expect": "C:\\repo\\"
+   },
+   {
+    "input": "c:\\",
+    "expect": "c:\\"
+   },
+   {
+    "input": "C:",
+    "expect": "C:"
+   },
+   {
+    "input": "D:\\a\\b\\",
+    "expect": "D:\\a\\b\\"
+   },
+   {
+    "input": "/home/user/repo",
+    "expect": "/home/user/repo"
+   },
+   {
+    "input": "/home/user/repo///",
+    "expect": "/home/user/repo///"
+   },
+   {
+    "input": "a\\b/c",
+    "expect": "a/b/c"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu",
+    "expect": "\\\\wsl$\\Ubuntu"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\",
+    "expect": "\\\\wsl$\\Ubuntu\\"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\repo",
+    "expect": "\\\\wsl$\\Ubuntu\\home\\user\\repo"
+   },
+   {
+    "input": "\\\\wsl$\\Ubuntu\\home\\user\\",
+    "expect": "\\\\wsl$\\Ubuntu\\home\\user\\"
+   },
+   {
+    "input": "\\\\wsl.localhost\\Debian\\tmp",
+    "expect": "\\\\wsl.localhost\\Debian\\tmp"
+   },
+   {
+    "input": "\\\\WSL$\\Ubuntu-24.04\\a b\\c",
+    "expect": "\\\\WSL$\\Ubuntu-24.04\\a b\\c"
+   },
+   {
+    "input": "//wsl$/Ubuntu/home/x",
+    "expect": "//wsl$/Ubuntu/home/x"
+   },
+   {
+    "input": "//wsl.localhost/Debian",
+    "expect": "//wsl.localhost/Debian"
+   },
+   {
+    "input": "\\\\server\\share",
+    "expect": "//server/share"
+   },
+   {
+    "input": "\\\\server\\share\\dir\\",
+    "expect": "//server/share/dir/"
+   },
+   {
+    "input": "\\\\wsl$\\",
+    "expect": "//wsl$/"
+   },
+   {
+    "input": "\\\\wsl$",
+    "expect": "//wsl$"
+   }
+  ],
+  "toWslUncPath": [
+   {
+    "input": [
+     "/home/user",
+     "Ubuntu"
+    ],
+    "expect": "\\\\wsl.localhost\\Ubuntu\\home\\user"
+   },
+   {
+    "input": [
+     "/home/user/",
+     " Ubuntu "
+    ],
+    "expect": "\\\\wsl.localhost\\Ubuntu\\home\\user"
+   },
+   {
+    "input": [
+     "/",
+     "Ubuntu"
+    ],
+    "expect": "\\\\wsl.localhost\\Ubuntu"
+   },
+   {
+    "input": [
+     "/home",
+     ""
+    ],
+    "expect": "/home"
+   },
+   {
+    "input": [
+     "/home",
+     null
+    ],
+    "expect": "/home"
+   },
+   {
+    "input": [
+     "C:\\x",
+     "Ubuntu"
+    ],
+    "expect": "C:\\x"
+   },
+   {
+    "input": [
+     "rel/path",
+     "Ubuntu"
+    ],
+    "expect": "rel/path"
+   },
+   {
+    "input": [
+     "\\\\wsl$\\Ubuntu\\x",
+     "Debian"
+    ],
+    "expect": "\\\\wsl$\\Ubuntu\\x"
+   },
+   {
+    "input": [
+     "//wsl$/Ubuntu/x",
+     "Debian"
+    ],
+    "expect": "//wsl$/Ubuntu/x"
+   },
+   {
+    "input": [
+     "",
+     "Ubuntu"
+    ],
+    "expect": ""
+   }
+  ]
+ },
+ "resolveContext": [
+  {
+   "input": {
+    "win32": false,
+    "path": null
+   },
+   "expect": {
+    "kind": "windows"
+   }
+  },
+  {
+   "input": {
+    "win32": false,
+    "path": ""
+   },
+   "expect": {
+    "kind": "windows"
+   }
+  },
+  {
+   "input": {
+    "win32": false,
+    "path": "C:\\Users\\test\\repo"
+   },
+   "expect": {
+    "kind": "windows",
+    "workingDirectory": "C:\\Users\\test\\repo"
+   }
+  },
+  {
+   "input": {
+    "win32": false,
+    "path": "/home/user/repo",
+    "hostPaths": true
+   },
+   "expect": {
+    "kind": "windows",
+    "workingDirectory": "/home/user/repo"
+   }
+  },
+  {
+   "input": {
+    "win32": false,
+    "path": "\\\\wsl$\\Ubuntu\\home\\user\\repo"
+   },
+   "expect": {
+    "kind": "wsl",
+    "distro": "Ubuntu",
+    "linuxWorkingDirectory": "/home/user/repo",
+    "originalWorkingDirectory": "\\\\wsl$\\Ubuntu\\home\\user\\repo"
+   }
+  },
+  {
+   "input": {
+    "win32": false,
+    "path": "\\\\wsl.localhost\\Debian\\tmp"
+   },
+   "expect": {
+    "kind": "wsl",
+    "distro": "Debian",
+    "linuxWorkingDirectory": "/tmp",
+    "originalWorkingDirectory": "\\\\wsl.localhost\\Debian\\tmp"
+   }
+  },
+  {
+   "input": {
+    "win32": false,
+    "path": "\\\\wsl$\\Ubuntu\\home\\user\\"
+   },
+   "expect": {
+    "kind": "wsl",
+    "distro": "Ubuntu",
+    "linuxWorkingDirectory": "/home/user",
+    "originalWorkingDirectory": "\\\\wsl$\\Ubuntu\\home\\user\\"
+   }
+  },
+  {
+   "input": {
+    "win32": false,
+    "path": "\\\\wsl$\\Ubuntu"
+   },
+   "expect": {
+    "kind": "wsl",
+    "distro": "Ubuntu",
+    "linuxWorkingDirectory": "/",
+    "originalWorkingDirectory": "\\\\wsl$\\Ubuntu"
+   }
+  },
+  {
+   "input": {
+    "win32": true,
+    "path": "/home/user/repo"
+   },
+   "expect": {
+    "kind": "wsl",
+    "linuxWorkingDirectory": "/home/user/repo",
+    "originalWorkingDirectory": "/home/user/repo"
+   }
+  },
+  {
+   "input": {
+    "win32": true,
+    "path": "/"
+   },
+   "expect": {
+    "kind": "wsl",
+    "linuxWorkingDirectory": "/",
+    "originalWorkingDirectory": "/"
+   }
+  },
+  {
+   "input": {
+    "win32": true,
+    "path": "\\\\wsl$\\Ubuntu\\home"
+   },
+   "expect": {
+    "kind": "wsl",
+    "distro": "Ubuntu",
+    "linuxWorkingDirectory": "/home",
+    "originalWorkingDirectory": "\\\\wsl$\\Ubuntu\\home"
+   }
+  },
+  {
+   "input": {
+    "win32": true,
+    "path": "relative/dir"
+   },
+   "expect": {
+    "kind": "windows",
+    "workingDirectory": "relative/dir"
+   }
+  }
+ ],
+ "translateForExecution": [
+  {
+   "input": {
+    "ctx": "\\\\wsl$\\Ubuntu\\home\\user",
+    "target": "\\\\wsl$\\Ubuntu\\home\\user\\repo\\"
+   },
+   "expect": "/home/user/repo"
+  },
+  {
+   "input": {
+    "ctx": "\\\\wsl$\\Ubuntu\\home\\user",
+    "target": "\\\\wsl$\\ubuntu"
+   },
+   "expect": "/"
+  },
+  {
+   "input": {
+    "ctx": "\\\\wsl$\\Ubuntu\\home\\user",
+    "target": "\\\\wsl$\\Debian\\tmp"
+   },
+   "error": "WSL path belongs to distro \"Debian\", expected \"Ubuntu\""
+  },
+  {
+   "input": {
+    "ctx": "\\\\wsl$\\Ubuntu\\home\\user",
+    "target": "/opt/tool/"
+   },
+   "expect": "/opt/tool"
+  },
+  {
+   "input": {
+    "ctx": "\\\\wsl$\\Ubuntu\\home\\user",
+    "target": "C:\\Users\\me\\proj"
+   },
+   "expect": "/mnt/c/Users/me/proj"
+  },
+  {
+   "input": {
+    "ctx": "\\\\wsl$\\Ubuntu\\home\\user",
+    "target": "C:\\"
+   },
+   "expect": "/mnt/c"
+  },
+  {
+   "input": {
+    "ctx": "\\\\wsl$\\Ubuntu\\home\\user",
+    "target": "relative"
+   },
+   "error": "Path is not accessible from the active WSL execution context: relative"
+  },
+  {
+   "input": {
+    "ctx": "C:\\repo",
+    "target": "anything\\goes"
+   },
+   "expect": "anything\\goes"
+  }
+ ],
+ "hostFilesystem": [
+  {
+   "input": {
+    "win32": false,
+    "target": "/home/user",
+    "ctx": "\\\\wsl$\\Ubuntu\\x"
+   },
+   "expect": "/home/user"
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "\\\\wsl$\\Ubuntu\\home\\user\\",
+    "ctx": null
+   },
+   "expect": "\\\\wsl$\\Ubuntu\\home\\user"
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "\\\\wsl.localhost\\Debian",
+    "ctx": null
+   },
+   "expect": "\\\\wsl$\\Debian\\"
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "/home/user/repo",
+    "ctx": "\\\\wsl$\\Ubuntu\\home"
+   },
+   "expect": "\\\\wsl$\\Ubuntu\\home\\user\\repo"
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "/",
+    "ctx": "\\\\wsl$\\Ubuntu\\home"
+   },
+   "expect": "\\\\wsl$\\Ubuntu\\"
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "/home/a/../b//c",
+    "ctx": "\\\\wsl$\\Ubuntu\\home"
+   },
+   "expect": "\\\\wsl$\\Ubuntu\\home\\b\\c"
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "/home/user/repo",
+    "ctx": null
+   },
+   "error": "Cannot translate Linux path to Windows filesystem path without a WSL distro: /home/user/repo"
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "C:\\Users\\me",
+    "ctx": null
+   },
+   "expect": "C:\\Users\\me"
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "C:\\Users\\me",
+    "ctx": "\\\\wsl$\\Ubuntu\\home"
+   },
+   "expect": "C:\\Users\\me"
+  }
+ ],
+ "resolveIn": [
+  {
+   "input": {
+    "win32": false,
+    "base": "\\\\wsl$\\Ubuntu\\home\\user",
+    "segments": [
+     "repo",
+     "src\\a.ts"
+    ]
+   },
+   "expect": "/home/user/repo/src/a.ts"
+  },
+  {
+   "input": {
+    "win32": false,
+    "base": "\\\\wsl$\\Ubuntu",
+    "segments": [
+     "etc",
+     "/hosts"
+    ]
+   },
+   "expect": "/etc/hosts"
+  },
+  {
+   "input": {
+    "win32": false,
+    "base": "\\\\wsl$\\Ubuntu\\home",
+    "segments": []
+   },
+   "expect": "/home"
+  },
+  {
+   "input": {
+    "win32": false,
+    "base": "\\\\wsl$\\Ubuntu\\home",
+    "segments": [
+     "..",
+     "x"
+    ]
+   },
+   "expect": "/home/../x"
+  },
+  {
+   "input": {
+    "win32": true,
+    "base": "/home/user",
+    "segments": [
+     "a",
+     "b"
+    ]
+   },
+   "expect": "/home/user/a/b"
+  },
+  {
+   "input": {
+    "win32": true,
+    "base": "/",
+    "segments": [
+     "a"
+    ]
+   },
+   "expect": "/a"
+  },
+  {
+   "input": {
+    "win32": false,
+    "base": "/a/b",
+    "segments": [
+     "c",
+     "../d"
+    ],
+    "hostPaths": true
+   },
+   "expect": "/a/b/d"
+  },
+  {
+   "input": {
+    "win32": false,
+    "base": "/a/b",
+    "segments": [
+     "/x",
+     "y"
+    ],
+    "hostPaths": true
+   },
+   "expect": "/x/y"
+  },
+  {
+   "input": {
+    "win32": false,
+    "base": "/a/b/",
+    "segments": [],
+    "hostPaths": true
+   },
+   "expect": "/a/b"
+  }
+ ],
+ "resolveHostFilesystem": [
+  {
+   "input": {
+    "win32": true,
+    "base": "/home/user",
+    "segments": [
+     "a",
+     "b"
+    ]
+   },
+   "error": "Cannot translate Linux path to Windows filesystem path without a WSL distro: /home/user/a/b"
+  },
+  {
+   "input": {
+    "win32": true,
+    "base": "\\\\wsl$\\Ubuntu\\home",
+    "segments": [
+     "x"
+    ]
+   },
+   "expect": "\\\\wsl$\\Ubuntu\\home\\x"
+  },
+  {
+   "input": {
+    "win32": true,
+    "base": "\\\\wsl$\\Ubuntu\\home",
+    "segments": []
+   },
+   "expect": "\\\\wsl$\\Ubuntu\\home"
+  },
+  {
+   "input": {
+    "win32": false,
+    "base": "\\\\wsl$\\Ubuntu\\home",
+    "segments": [
+     "x"
+    ]
+   },
+   "expect": "/home/x"
+  },
+  {
+   "input": {
+    "win32": false,
+    "base": "/a/b",
+    "segments": [
+     "c"
+    ],
+    "hostPaths": true
+   },
+   "expect": "/a/b/c"
+  }
+ ],
+ "normalizeExecutionPath": [
+  {
+   "input": {
+    "win32": false,
+    "path": "\\\\wsl$\\Ubuntu\\home\\user\\"
+   },
+   "expect": "wsl://ubuntu/home/user"
+  },
+  {
+   "input": {
+    "win32": false,
+    "path": "\\\\wsl.localhost\\Ubuntu-24.04\\"
+   },
+   "expect": "wsl://ubuntu-24.04/"
+  },
+  {
+   "input": {
+    "win32": false,
+    "path": "\\\\WSL$\\UBUNTU\\Home"
+   },
+   "expect": "wsl://ubuntu/Home"
+  },
+  {
+   "input": {
+    "win32": true,
+    "path": "/home/user/repo/"
+   },
+   "expect": "wsl://default/home/user/repo"
+  },
+  {
+   "input": {
+    "win32": true,
+    "path": "/"
+   },
+   "expect": "wsl://default/"
+  },
+  {
+   "input": {
+    "win32": false,
+    "path": "/a/b/../c/",
+    "hostPaths": true
+   },
+   "expect": "/a/c"
+  },
+  {
+   "input": {
+    "win32": false,
+    "path": "/",
+    "hostPaths": true
+   },
+   "expect": "/"
+  }
+ ],
+ "isWslPath": [
+  {
+   "input": {
+    "win32": false,
+    "path": "\\\\wsl$\\Ubuntu\\x"
+   },
+   "expect": true
+  },
+  {
+   "input": {
+    "win32": false,
+    "path": "/home/x"
+   },
+   "expect": false
+  },
+  {
+   "input": {
+    "win32": true,
+    "path": "/home/x"
+   },
+   "expect": true
+  },
+  {
+   "input": {
+    "win32": true,
+    "path": "C:\\x"
+   },
+   "expect": false
+  },
+  {
+   "input": {
+    "win32": true,
+    "path": "\\\\wsl.localhost\\D"
+   },
+   "expect": true
+  }
+ ],
+ "isWithinDirectory": [
+  {
+   "input": {
+    "win32": false,
+    "target": "/a/b/c",
+    "base": "/a/b",
+    "hostPaths": true
+   },
+   "expect": true
+  },
+  {
+   "input": {
+    "win32": false,
+    "target": "/a/b",
+    "base": "/a/b",
+    "hostPaths": true
+   },
+   "expect": true
+  },
+  {
+   "input": {
+    "win32": false,
+    "target": "/a/b-evil",
+    "base": "/a/b",
+    "hostPaths": true
+   },
+   "expect": false
+  },
+  {
+   "input": {
+    "win32": false,
+    "target": "/a/b/../c",
+    "base": "/a/b",
+    "hostPaths": true
+   },
+   "expect": false
+  },
+  {
+   "input": {
+    "win32": false,
+    "target": "/a/b/sub/../other",
+    "base": "/a/b",
+    "hostPaths": true
+   },
+   "expect": true
+  },
+  {
+   "input": {
+    "win32": false,
+    "target": "/a",
+    "base": "/a/b",
+    "hostPaths": true
+   },
+   "expect": false
+  },
+  {
+   "input": {
+    "win32": false,
+    "target": "/anything",
+    "base": "/",
+    "hostPaths": true
+   },
+   "expect": false
+  },
+  {
+   "input": {
+    "win32": false,
+    "target": "\\\\wsl$\\Ubuntu\\home\\user\\repo\\src\\index.ts",
+    "base": "\\\\wsl$\\Ubuntu\\home\\user\\repo"
+   },
+   "expect": true
+  },
+  {
+   "input": {
+    "win32": false,
+    "target": "\\\\wsl$\\Debian\\home\\user\\repo\\src",
+    "base": "\\\\wsl$\\Ubuntu\\home\\user\\repo"
+   },
+   "expect": false
+  },
+  {
+   "input": {
+    "win32": false,
+    "target": "\\\\wsl$\\ubuntu\\home\\user\\repo\\x",
+    "base": "\\\\wsl$\\Ubuntu\\home\\user\\repo\\"
+   },
+   "expect": true
+  },
+  {
+   "input": {
+    "win32": false,
+    "target": "\\\\wsl$\\Ubuntu\\home\\user\\repo-evil",
+    "base": "\\\\wsl$\\Ubuntu\\home\\user\\repo"
+   },
+   "expect": false
+  },
+  {
+   "input": {
+    "win32": false,
+    "target": "\\\\wsl$\\Ubuntu\\any",
+    "base": "\\\\wsl$\\Ubuntu"
+   },
+   "expect": true
+  },
+  {
+   "input": {
+    "win32": false,
+    "target": "\\\\wsl$\\Ubuntu\\home",
+    "base": "/home",
+    "hostPaths": true
+   },
+   "expect": false
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "/home/user/repo/src/index.ts",
+    "base": "\\\\wsl$\\Ubuntu\\home\\user\\repo"
+   },
+   "expect": false
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "\\\\wsl$\\Ubuntu\\home\\user\\repo\\src",
+    "base": "/home/user/repo"
+   },
+   "expect": false
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "/home/user/repo/src/index.ts",
+    "base": "/home/user/repo"
+   },
+   "expect": true
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "/home/user/repo-evil",
+    "base": "/home/user/repo"
+   },
+   "expect": false
+  },
+  {
+   "input": {
+    "win32": true,
+    "target": "/x",
+    "base": "/"
+   },
+   "expect": true
+  }
+ ],
+ "buildWslCommandArgs": [
+  {
+   "input": {
+    "linux": "/home/user",
+    "distro": "Ubuntu",
+    "argv": [
+     "git",
+     "status"
+    ]
+   },
+   "expect": [
+    "-d",
+    "Ubuntu",
+    "--cd",
+    "/home/user",
+    "--",
+    "git",
+    "status"
+   ]
+  },
+  {
+   "input": {
+    "linux": "/",
+    "distro": null,
+    "argv": []
+   },
+   "expect": [
+    "--cd",
+    "/",
+    "--"
+   ]
+  },
+  {
+   "input": {
+    "linux": "/a b",
+    "distro": "",
+    "argv": [
+     "ls",
+     "-la"
+    ]
+   },
+   "expect": [
+    "--cd",
+    "/a b",
+    "--",
+    "ls",
+    "-la"
+   ]
+  }
+ ],
+ "normalizeWslExecutionPath": [
+  {
+   "input": {
+    "linux": "/home/user/",
+    "distro": "Ubuntu"
+   },
+   "expect": "wsl://ubuntu/home/user"
+  },
+  {
+   "input": {
+    "linux": "/",
+    "distro": null
+   },
+   "expect": "wsl://default/"
+  },
+  {
+   "input": {
+    "linux": "",
+    "distro": "DEBIAN"
+   },
+   "expect": "wsl://debian/"
+  },
+  {
+   "input": {
+    "linux": "\\home\\x",
+    "distro": "u"
+   },
+   "expect": "wsl://u/home/x"
+  }
+ ],
+ "wslExecutablePath": [
+  {
+   "input": "C:\\Windows",
+   "expect": "C:\\Windows\\System32\\wsl.exe"
+  },
+  {
+   "input": "D:\\Windows\\",
+   "expect": "D:\\Windows\\System32\\wsl.exe"
+  },
+  {
+   "input": "C:/Windows",
+   "expect": "C:\\Windows\\System32\\wsl.exe"
+  },
+  {
+   "input": null,
+   "error": "SystemRoot environment variable is not set. Cannot locate wsl.exe."
+  },
+  {
+   "input": "",
+   "error": "SystemRoot environment variable is not set. Cannot locate wsl.exe."
+  }
+ ],
+ "parseDefaultWslDistro": [
+  {
+   "input": "  NAME            STATE           VERSION\n* Ubuntu          Running         2\n  Debian          Stopped         2\n",
+   "expect": "Ubuntu"
+  },
+  {
+   "input": "  NAME            STATE           VERSION\r\n* Ubuntu-24.04   Running         2\r\n",
+   "expect": "Ubuntu-24.04"
+  },
+  {
+   "input": "﻿ \u0000 \u0000N\u0000A\u0000M\u0000E\u0000\n*\u0000 \u0000U\u0000b\u0000u\u0000n\u0000t\u0000u\u0000 \u0000 \u0000R\u0000u\u0000n\u0000n\u0000i\u0000n\u0000g\u0000 \u0000 \u00002\u0000\n",
+   "expect": "Ubuntu"
+  },
+  {
+   "input": "  NAME  STATE  VERSION\n  Ubuntu  Running  2\n",
+   "expect": null
+  },
+  {
+   "input": "",
+   "expect": null
+  },
+  {
+   "input": "* My  Distro  Stopped  1",
+   "expect": "My  Distro"
+  },
+  {
+   "input": "*NoSpace  Running  2",
+   "expect": null
+  },
+  {
+   "input": "* Ubuntu Running 2",
+   "expect": null
+  },
+  {
+   "input": "* Ubuntu  Running  two",
+   "expect": null
+  },
+  {
+   "input": "  * Ubuntu  Running  2  \n",
+   "expect": "Ubuntu"
+  }
+ ]
+}
