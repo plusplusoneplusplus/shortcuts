@@ -124,6 +124,48 @@ export function notifyOnWrites<T extends object>(impl: T, feed: ChangeFeed | und
     return wrapped as T;
 }
 
+/**
+ * A changes subscription's bookkeeping: the pending scope per topic index (a
+ * signal naming no workspace, or no items, widens it to "any", reported as
+ * empty) and which topics moved. The real server passes coc-native's
+ * Verus-proved one (`createChangeScopes`, `changedFeedTopics`); the default
+ * below is the TypeScript reference the mock uses.
+ */
+export interface ChangeCursor {
+    scopes(topics: number): {
+        record(topic: number, workspaceId: string | undefined, ids: readonly string[] | undefined): void;
+        take(topic: number): { workspaceIds: string[]; ids: string[] };
+    };
+    changedTopics(seen: readonly number[], versions: readonly number[]): number[];
+}
+
+export const typescriptChangeCursor: ChangeCursor = {
+    scopes(topics) {
+        // Per topic: the workspaces and items changed since the last take, each null once any change named none.
+        const empty = () => ({ workspaces: new Set<string>() as Set<string> | null, ids: new Set<string>() as Set<string> | null });
+        const pending = Array.from({ length: topics }, empty);
+        return {
+            record(topic, workspaceId, ids) {
+                const scope = pending[topic];
+                if (!scope) return;
+                scope.workspaces = workspaceId === undefined || scope.workspaces === null ? null : scope.workspaces.add(workspaceId);
+                scope.ids = ids === undefined || ids.length === 0 || scope.ids === null ? null : new Set([...scope.ids, ...ids]);
+            },
+            take(topic) {
+                const scope = pending[topic];
+                if (!scope) return { workspaceIds: [], ids: [] };
+                pending[topic] = empty();
+                return { workspaceIds: scope.workspaces ? [...scope.workspaces] : [], ids: scope.ids ? [...scope.ids] : [] };
+            },
+        };
+    },
+    changedTopics(seen, versions) {
+        const out: number[] = [];
+        for (let i = 0; i < Math.min(seen.length, versions.length); i++) if (seen[i] !== versions[i]) out.push(i);
+        return out;
+    },
+};
+
 /** Least time between two signals of one topic on a changes subscription. */
 export const CHANGES_MIN_INTERVAL_MS = 1_000;
 
@@ -141,19 +183,16 @@ export async function* watchChanges(
     req: Pick<ChangesRequest, 'topics'>,
     signal: AbortSignal,
     minIntervalMs = CHANGES_MIN_INTERVAL_MS,
+    cursor: ChangeCursor = typescriptChangeCursor,
 ): AsyncGenerator<ChangesEvent> {
     const asked = req.topics.filter((t): t is ChangeTopic => (CHANGE_TOPICS as readonly string[]).includes(t));
     const topics = req.topics.length === 0 ? [...CHANGE_TOPICS] : [...new Set(asked)];
     if (topics.length === 0) return;
-    const seen = new Map(topics.map(t => [t, feed.version(t)]));
-    // Per topic: the workspaces and items changed since the last signal, each null once any change named none.
-    const scopes = new Map<ChangeTopic, { workspaces: Set<string> | null; ids: Set<string> | null }>();
+    const seen = topics.map(t => feed.version(t));
+    const scopes = cursor.scopes(topics.length);
     const unlisten = feed.listen((topic, workspaceId, ids) => {
-        if (!topics.includes(topic)) return;
-        const scope = scopes.get(topic) ?? { workspaces: new Set<string>(), ids: new Set<string>() };
-        scope.workspaces = workspaceId === undefined || scope.workspaces === null ? null : scope.workspaces.add(workspaceId);
-        scope.ids = ids === undefined || scope.ids === null ? null : new Set([...scope.ids, ...ids]);
-        scopes.set(topic, scope);
+        const index = topics.indexOf(topic);
+        if (index >= 0) scopes.record(index, workspaceId, ids);
     });
     try {
         yield { event: { case: 'synced', value: true } };
@@ -162,23 +201,20 @@ export async function* watchChanges(
             const stop = () => round.abort();
             signal.addEventListener('abort', stop, { once: true });
             try {
-                await Promise.race(topics.map(t => feed.wait(t, seen.get(t) ?? 0, round.signal, 60_000)));
+                await Promise.race(topics.map((t, i) => feed.wait(t, seen[i], round.signal, 60_000)));
             } finally {
                 round.abort();
                 signal.removeEventListener('abort', stop);
             }
             if (signal.aborted) return;
-            let sent = false;
-            for (const topic of topics) {
-                const version = feed.version(topic);
-                if (version === seen.get(topic)) continue;
-                seen.set(topic, version);
-                const scope = scopes.get(topic);
-                scopes.delete(topic);
-                sent = true;
-                yield { event: { case: 'changed', value: { topic, workspaceIds: scope?.workspaces ? [...scope.workspaces] : [], ids: scope?.ids ? [...scope.ids] : [] } } };
+            const versions = topics.map(t => feed.version(t));
+            const changed = cursor.changedTopics(seen, versions);
+            for (const index of changed) {
+                seen[index] = versions[index];
+                const { workspaceIds, ids } = scopes.take(index);
+                yield { event: { case: 'changed', value: { topic: topics[index], workspaceIds, ids } } };
             }
-            if (sent) await delay(minIntervalMs, signal);
+            if (changed.length > 0) await delay(minIntervalMs, signal);
         }
     } finally {
         unlisten();

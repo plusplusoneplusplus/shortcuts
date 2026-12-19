@@ -6,6 +6,10 @@
  * Chat delivery: where a follow-up goes (steer, buffer, or a new turn) and
  * which buffered message a finished turn starts.
  *
+ * Change feed: the pending scopes of an `EventService.Watch` changes
+ * subscription, which topics a round sends, and the pacing of feed-driven
+ * Watch streams.
+ *
  * Project order: the same rules as `coc-api`'s `moveProjectToPlace` and
  * `moveProjectToFront`, which the browser and the mock server still use.
  */
@@ -20,9 +24,15 @@ export interface NativeApiCoreAddon {
     moveProjectToFront: typeof Bindings.moveProjectToFront;
     routeFollowUp: typeof Bindings.routeFollowUp;
     nextPendingToDrain: typeof Bindings.nextPendingToDrain;
+    NativeChangeScopes: typeof Bindings.NativeChangeScopes;
+    changedFeedTopics: typeof Bindings.changedFeedTopics;
+    watchStep: typeof Bindings.watchStep;
 }
 
-const FUNCTIONS = ['moveProjectToPlace', 'moveProjectToFront', 'routeFollowUp', 'nextPendingToDrain'] as const;
+const FUNCTIONS = [
+    'moveProjectToPlace', 'moveProjectToFront', 'routeFollowUp', 'nextPendingToDrain',
+    'NativeChangeScopes', 'changedFeedTopics', 'watchStep',
+] as const;
 
 function isApiCoreAddon(addon: unknown): addon is NativeApiCoreAddon {
     const candidate = addon as NativeApiCoreAddon | null;
@@ -91,4 +101,50 @@ export function routeFollowUp(facts: FollowUpFacts): FollowUpRoute {
  */
 export function nextPendingToDrain(obsolete: readonly boolean[], cancelled: boolean): number | undefined {
     return loadNativeApiCore().nextPendingToDrain([...obsolete], cancelled) ?? undefined;
+}
+
+/** The workspaces and items one topic changed in; empty = any (or none named). */
+export interface ChangeScope {
+    workspaceIds: string[];
+    ids: string[];
+}
+
+/**
+ * One changes subscription's pending scopes, per topic index. Proved: every
+ * workspace and item signalled since the last {@link ChangeScopes.take} is
+ * there once, and a signal naming none widens the topic to "any".
+ */
+export interface ChangeScopes {
+    record(topic: number, workspaceId: string | undefined, ids: readonly string[] | undefined): void;
+    take(topic: number): ChangeScope;
+}
+
+export function createChangeScopes(topics: number): ChangeScopes {
+    const native = new (loadNativeApiCore().NativeChangeScopes)(topics);
+    return {
+        record: (topic, workspaceId, ids) => native.record(topic, workspaceId, ids ? [...ids] : undefined),
+        take: topic => native.take(topic),
+    };
+}
+
+/** The topic indexes whose version moved (`seen[i] !== versions[i]`), in order. Proved. */
+export function changedFeedTopics(seen: readonly number[], versions: readonly number[]): number[] {
+    return loadNativeApiCore().changedFeedTopics([...seen], [...versions]);
+}
+
+export type WatchStep = { kind: 'delay' | 'wait'; ms: number } | { kind: 'read' };
+
+/**
+ * The next step of a feed-driven Watch stream that last read at `readAt`.
+ * Proved: never reads sooner than `minIntervalMs` after the last read; reads
+ * once the topic moved or `resyncMs` passed; never waits past the resync or
+ * `idleMs`. Without a feed it polls every `minIntervalMs`.
+ */
+export function watchStep(input: {
+    now: number; readAt: number; minIntervalMs: number; resyncMs: number; idleMs: number; hasFeed: boolean; moved: boolean;
+}): WatchStep {
+    const step = loadNativeApiCore().watchStep(
+        input.now, input.readAt, input.minIntervalMs, input.resyncMs, input.idleMs, input.hasFeed, input.moved,
+    );
+    return step.kind === 'read' ? { kind: 'read' } : { kind: step.kind as 'delay' | 'wait', ms: step.ms };
 }
