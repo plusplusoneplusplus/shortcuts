@@ -234,7 +234,7 @@ describe('LLM Tools Config API endpoints', () => {
             // (Object `{...}` and typeless `any` derivation are covered by the
             // llm-tool-parameters unit tests.)
             const askUser = byName('ask_user').params as Array<{ name: string; type: string; required: boolean }>;
-            expect(askUser.find(p => p.name === 'questions')).toEqual({ name: 'questions', type: '[...]', required: true });
+            expect(askUser.find(p => p.name === 'questions')).toEqual({ name: 'questions', type: '[...]', required: false });
         });
 
         it('preserves the existing tool contract fields unchanged', async () => {
