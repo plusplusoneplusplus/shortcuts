@@ -1518,6 +1518,60 @@ describe('follow-ups to a remote project thread that reports back', () => {
     });
 });
 
+describe('follow-ups to a project thread on another server by its chat id alone', () => {
+    const owned = { serverId: 'srv-1', workspaceId: 'sandbox-1', processId: 'remote-chat-1' };
+    function fixture(owner: typeof owned | null = owned) {
+        const postRemoteChat = vi.fn<NonNullable<WorkspaceDirectory['postRemoteChat']>>().mockResolvedValue({
+            serverIdentity: 'destination-owner', processId: 'remote-chat-1', turnIndex: 2,
+        });
+        const sendMessage = vi.fn();
+        const remoteThread = vi.fn(() => owner ?? undefined);
+        const directory: WorkspaceDirectory = { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), postRemoteChat };
+        const { tool } = makeTool({ workspaceId: 'group-p1', storeWorkspaces: ['group-p1'], sendMessage, runtime: {
+            workspaceDirectory: directory,
+            projectThreads: { start: vi.fn(), list: vi.fn(), remoteThread },
+        } });
+        return { tool, postRemoteChat, remoteThread, sendMessage };
+    }
+
+    it('resolves the server and workspace from the project thread link', async () => {
+        const { tool, postRemoteChat, remoteThread, sendMessage } = fixture();
+        const result = asSuccess(await tool.handler({ content: 'Next step', processId: 'remote-chat-1' }, invocationStub));
+        expect(remoteThread).toHaveBeenCalledWith('group-p1', { processId: 'remote-chat-1' });
+        expect(postRemoteChat).toHaveBeenCalledWith(expect.objectContaining({ serverId: 'srv-1', workspaceId: 'sandbox-1', processId: 'remote-chat-1', content: 'Next step' }));
+        expect(sendMessage).not.toHaveBeenCalled();
+        expect(result.processId).toBe('remote-chat-1');
+    });
+
+    it('accepts the matching remote workspaceId', async () => {
+        const { tool, postRemoteChat } = fixture();
+        asSuccess(await tool.handler({ content: 'Next', processId: 'remote-chat-1', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub));
+        expect(postRemoteChat).toHaveBeenCalledWith(expect.objectContaining({ serverId: 'srv-1', workspaceId: 'sandbox-1' }));
+    });
+
+    it('refuses a mistyped workspaceId with the thread\'s real owner and sends nothing', async () => {
+        const { tool, postRemoteChat } = fixture();
+        const result = await tool.handler({ content: 'Next', processId: 'remote-chat-1', workspaceId: 'remote:srv-:sandbox-1' }, invocationStub);
+        expect(result).toMatchObject({ dispatchState: 'not-started' });
+        expect((result as { error: string }).error).toBe("workspaceId 'remote:srv-:sandbox-1' does not match this project thread's owner (remote:srv-1:sandbox-1). "
+            + 'Omit workspaceId: the thread id alone is enough. No follow-up was sent.');
+        expect(postRemoteChat).not.toHaveBeenCalled();
+    });
+
+    it('keeps a local chat with that id local', async () => {
+        const { tool, postRemoteChat, remoteThread } = fixture();
+        await tool.handler({ content: 'Next', processId: 'queue_target' }, invocationStub);
+        expect(remoteThread).not.toHaveBeenCalled();
+        expect(postRemoteChat).not.toHaveBeenCalled();
+    });
+
+    it('passes an explicit remote workspaceId through when the chat is not a project thread', async () => {
+        const { tool, postRemoteChat } = fixture(null);
+        await tool.handler({ content: 'Next', processId: 'remote-chat-1', workspaceId: 'remote:srv-2:ws-2' }, invocationStub);
+        expect(postRemoteChat).toHaveBeenCalledWith(expect.objectContaining({ serverId: 'srv-2', workspaceId: 'ws-2' }));
+    });
+});
+
 describe('cancel of a project thread on another server', () => {
     const owned = { serverId: 'srv-1', workspaceId: 'sandbox-1', processId: 'queue_dup' };
     function fixture(opts: { owner?: typeof owned; cancel?: ReturnType<typeof vi.fn> } = {}) {

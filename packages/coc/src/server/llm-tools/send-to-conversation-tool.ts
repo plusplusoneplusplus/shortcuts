@@ -376,7 +376,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
 
     const tool = defineTool<SendToConversationArgs>('send_to_conversation', {
         description:
-            'With `processId`, post to an existing chat; without it, create a separate fire-and-forget chat. Remote post requires remote workspaceId. ' +
+            'With `processId`, post to an existing chat; without it, create a separate fire-and-forget chat. Non-project remote post needs workspaceId. ' +
             'Returns `{ processId, openLink, turnIndex? }`; reuse openLink unchanged. Supply a short, task-specific `title` for new chats. ' +
             '`mode: "ralph"` starts execution by default; `entryPoint: "grill"` interviews, then awaits user Start approval. Returns sessionId, phase and owner. `plan` is not supported. ' +
             'Prefer `provider: "auto"` unless a provider/model was requested. ' +
@@ -402,12 +402,12 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 processId: {
                     type: 'string',
                     description:
-                        'Exact chat process ID, including queue_<taskId>. Remote post also requires remote workspaceId. Omit to create.',
+                        'Exact chat process ID (queue_<taskId> included) or a project threadId; project threads need nothing else, other remote chats also need workspaceId. Omit to create.',
                 },
                 workspaceId: {
                     type: 'string',
                     description: 'Create: ID from list_workspaces, remote:<serverId>:<workspaceId>, repo name, or name@server; default current repo. ' +
-                        'Remote post: required clone key. Cancel: optional owner (or remote key).',
+                        'Remote post: clone key; omit for project threads. Cancel: optional owner.',
                 },
                 mode: {
                     type: 'string',
@@ -658,6 +658,19 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     postWorkspaceId = owner;
                     expectedWorkspaceId = thread.workspaceId;
                     threadId = thread.id;
+                } else if (callerWorkspaceId && isRepoGroupWorkspaceId(callerWorkspaceId) && runtime?.projectThreads?.remoteThread
+                    && (postWorkspaceId?.startsWith('remote:')
+                        || (postWorkspaceId === undefined && !(await resolveProcessForTool(store, targetProcessId).catch(() => undefined))))) {
+                    // A remote thread of this project, by its chat id alone: its stored link names the server and workspace.
+                    const link = runtime.projectThreads.remoteThread(callerWorkspaceId, { processId: targetProcessId });
+                    if (link) {
+                        const owner = buildRemoteCloneKey(link.serverId, link.workspaceId);
+                        if (postWorkspaceId !== undefined && postWorkspaceId !== owner) {
+                            return { error: `workspaceId '${postWorkspaceId}' does not match this project thread's owner (${owner}). `
+                                + 'Omit workspaceId: the thread id alone is enough. No follow-up was sent.', dispatchState: 'not-started' };
+                        }
+                        postWorkspaceId = owner;
+                    }
                 }
                 if (postWorkspaceId?.startsWith('remote:')) {
                     const target = parseRemoteCloneKey(postWorkspaceId);
