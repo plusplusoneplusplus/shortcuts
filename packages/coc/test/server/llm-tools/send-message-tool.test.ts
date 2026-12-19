@@ -9,6 +9,7 @@ import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
 import { createSendToConversationTool, type SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import { chatImageId } from '../../../src/server/processes/chat-image-ids';
+import type { ServerListRow } from '../../../src/server/servers/server-list';
 
 const invocation = { sessionId: 's', toolCallId: 'c', toolName: 'send_message', arguments: {} } as never;
 const PARENT = 'queue_parent';
@@ -260,6 +261,101 @@ describe('send_message', () => {
         const { sendMessage } = makeTools({ workspaceId: 'group-p', runtime: { projectThreads: { start, list: vi.fn() } } });
         expect(await sendMessage.handler!({ content: 'x', server: 'nope' }, invocation))
             .toEqual({ error: 'Could not start the sandbox thread: Server \'nope\' is not registered' });
+    });
+});
+
+describe('send_message: default placement on a busy machine', () => {
+    function row(id: string, machine?: Partial<NonNullable<NonNullable<ServerListRow['sandboxes']>['machine']>>, extra: Partial<ServerListRow> = {}): ServerListRow {
+        return {
+            id, name: id === 'local' ? 'This computer' : `${id} box`, kind: id === 'local' ? 'local' : 'ssh', connection: 'online',
+            sandboxes: {
+                state: 'ok', slots: { max: 10, active: 1, preparing: 0, parked: 0 }, perRepo: { default: 5, usage: [] },
+                disk: { minFreeGb: 5, cacheGb: 0 }, cachedRepos: [], signIns: [],
+                ...(machine ? { machine: { cpus: 2, loadAvg1m: 1, memGb: { total: 8, available: 6 }, busySandboxes: 0, maxBusy: 1, ...machine } } : {}),
+            },
+            ...extra,
+        };
+    }
+    const busyArm = row('arm', { busySandboxes: 1, busy: '1 sandbox is already working there (limit 1 on 2 CPUs)' });
+
+    function setup(rows: ServerListRow[], runOn: string | null = 'arm', orchestrator = true) {
+        const start = vi.fn().mockResolvedValue(thread);
+        const listServers = vi.fn().mockResolvedValue(rows);
+        const { sendMessage } = makeTools({
+            workspaceId: 'group-p', orchestrator,
+            runtime: { projectThreads: { start, list: vi.fn() }, listServers, projectRunOn: () => runOn ?? undefined },
+        });
+        return { sendMessage, start, listServers };
+    }
+
+    it('does not start a thread on the project\'s busy machine and names the machines with room', async () => {
+        const { sendMessage, start } = setup([
+            row('local', { cpus: 8, maxBusy: 4, busySandboxes: 1, memGb: { total: 32, available: 20 } }),
+            busyArm,
+            row('gpu', { busySandboxes: 1, maxBusy: 1, busy: 'full' }),
+            row('old'),
+            row('off', { cpus: 16, maxBusy: 8 }, { connection: 'offline' }),
+        ]);
+        const result = await sendMessage.handler!({ content: 'Port the connector' }, invocation) as { error: string; dispatchState: string };
+        expect(start).not.toHaveBeenCalled();
+        expect(result.dispatchState).toBe('not-started');
+        expect(result.error).toContain('arm box, where this project\'s threads run, is busy: 1 sandbox is already working there (limit 1 on 2 CPUs)');
+        expect(result.error).toContain('Machines with room: This computer (`server: "local"`, 8 CPUs, 20 GB memory free, 1/4 busy).');
+        for (const other of ['gpu box', 'old box', 'off box']) { expect(result.error).not.toContain(other); }
+        expect(result.error).toContain('pass `server: "arm"`');
+    });
+
+    it('says when no other machine has room', async () => {
+        const { sendMessage, start } = setup([row('local', { busySandboxes: 2, maxBusy: 2, busy: 'full' }), busyArm]);
+        expect(await sendMessage.handler!({ content: 'Port it' }, invocation)).toMatchObject({ error: expect.stringContaining('No other machine has room now.') });
+        expect(start).not.toHaveBeenCalled();
+    });
+
+    it('checks this machine for an orchestrator in a project with no "Run chats on"', async () => {
+        const { sendMessage, start } = setup([row('local', { busySandboxes: 1, busy: 'full' })], null);
+        expect(await sendMessage.handler!({ content: 'Port it' }, invocation)).toMatchObject({ error: expect.stringContaining('This computer, where') });
+        expect(start).not.toHaveBeenCalled();
+    });
+
+    it('also holds back a thread that names repos but no server', async () => {
+        const { sendMessage, start } = setup([busyArm], 'arm', false);
+        const result = await sendMessage.handler!({ content: 'Port it', repos: [{ url: 'https://github.com/acme/app' }] }, invocation);
+        expect(result).toMatchObject({ dispatchState: 'not-started', error: expect.stringContaining('is busy') });
+        expect(start).not.toHaveBeenCalled();
+    });
+
+    it.each(['arm', 'local'])('starts on an explicit server %s without checking load', async server => {
+        const { sendMessage, start, listServers } = setup([busyArm, row('local', { busy: 'full' })]);
+        expect(await sendMessage.handler!({ content: 'Port it', server }, invocation)).toMatchObject({ threadId: 'rc1' });
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ serverId: server }));
+        expect(listServers).not.toHaveBeenCalled();
+    });
+
+    it('starts when the machine has room, reports no load (older server), or the listing fails', async () => {
+        for (const rows of [[row('arm', { busySandboxes: 0 })], [row('arm')], [{ ...row('arm'), sandboxes: undefined, error: 'unreachable' }]]) {
+            const { sendMessage, start } = setup(rows);
+            expect(await sendMessage.handler!({ content: 'Port it' }, invocation)).toMatchObject({ threadId: 'rc1' });
+            expect(start).toHaveBeenCalledOnce();
+        }
+        const start = vi.fn().mockResolvedValue(thread);
+        const { sendMessage } = makeTools({ workspaceId: 'group-p', orchestrator: true, runtime: {
+            projectThreads: { start, list: vi.fn() }, listServers: vi.fn().mockRejectedValue(new Error('boom')), projectRunOn: () => 'arm',
+        } });
+        expect(await sendMessage.handler!({ content: 'Port it' }, invocation)).toMatchObject({ threadId: 'rc1' });
+    });
+
+    it('checks two threads started at once one after the other, so the second sees the first', async () => {
+        let busy = 0;
+        const start = vi.fn(async () => { await new Promise(resolve => setTimeout(resolve, 5)); busy += 1; return thread; });
+        const listServers = vi.fn(async () => [busy > 0 ? busyArm : row('arm', { busySandboxes: 0 })]);
+        const { sendMessage } = makeTools({ workspaceId: 'group-p', orchestrator: true, runtime: { projectThreads: { start, list: vi.fn() }, listServers, projectRunOn: () => 'arm' } });
+        const [first, second] = await Promise.all([
+            sendMessage.handler!({ content: 'Port git providers' }, invocation),
+            sendMessage.handler!({ content: 'Port connector' }, invocation),
+        ]);
+        expect(first).toMatchObject({ threadId: 'rc1' });
+        expect(second).toMatchObject({ dispatchState: 'not-started', error: expect.stringContaining('is busy') });
+        expect(start).toHaveBeenCalledOnce();
     });
 });
 

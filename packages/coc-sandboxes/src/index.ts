@@ -6,6 +6,8 @@ export {
     parseRepoLimits,
     repoKey,
     clonePath,
+    readMachineLoad,
+    type MachineLoad,
     type SandboxManagerOptions,
     type AcquireOptions,
     type SandboxWorktreeWork,

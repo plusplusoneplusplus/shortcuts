@@ -65,7 +65,8 @@ export const ORCHESTRATOR_GUIDANCE = [
         'Never put standing project rules, PR or auto-merge instructions, install or CPU limits, machine choice, or restated task details in it; the thread already applies project rules, and omit the section when nothing essential is missing. ' +
         'Do not attribute that context to the user or turn guesses into facts. Ask only when genuine ambiguity changes the goal.',
     'New threads run where the project\'s "Run chats on" setting says, or in a local sandbox if unset. Pass `server` only when the user asks for a different machine. ' +
-        'If a thread cannot start there (server offline, no free sandbox), tell the user and ask; do not retry on another machine or in place. ' +
+        'If a thread cannot start there (server offline, no free sandbox, machine busy), tell the user and ask; do not retry on another machine or in place. ' +
+        'A busy machine already runs as many threads as it has room for: do not stack heavy (build/compile) threads on it; offer to start the thread once one there reports back, or on a machine the refusal names as having room. ' +
         'Keep machine selection in routing arguments, separate from task wording; selecting a host does not authorize rewriting `content`.',
     'Sandbox threads you start report back here each time they finish a run (a "Thread result" message): do not poll them. ' +
         'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one.',

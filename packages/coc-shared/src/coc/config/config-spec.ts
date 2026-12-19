@@ -486,6 +486,24 @@ export const CONFIG_SPEC = {
                 control: { type: 'number', min: 0 }, testId: 'input-sandboxes-min-free',
             },
         }),
+        /** Busy sandboxes (preparing, or running a chat) at which this machine takes no new default-placed thread. 0 = half the CPUs, at least 1. Default: 0. */
+        maxBusy: setting({
+            value: { kind: 'number', integer: true, min: 0 }, default: 0, runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 37, label: 'Busy sandboxes before this machine is full',
+                hint: 'A project chat does not start a new thread on this machine by default while this many sandboxes here are preparing or running a chat; it names another machine with room or waits. 0 uses half the CPU cores, at least 1. A thread started here on purpose (an explicit server) is not held back.',
+                control: { type: 'number', min: 0 }, testId: 'input-sandboxes-max-busy',
+            },
+        }),
+        /** Available memory (GB) below which this machine takes no new default-placed thread. 0 = no memory check. Default: 2. */
+        minFreeMemoryGb: setting({
+            value: { kind: 'number', min: 0 }, default: 2, runtime: 'live',
+            ui: {
+                tab: 'sandboxes', group: 'sandboxes', order: 37.5, label: 'Keep free memory (GB)',
+                hint: 'A project chat does not start a new thread on this machine by default while less than this much memory is available. Not checked on macOS, which reports no usable figure. 0 turns the check off.',
+                control: { type: 'number', min: 0 }, testId: 'input-sandboxes-min-free-memory',
+            },
+        }),
         /** Keep one set-up spare checkout per recently used repo, so new sandboxes start from it. Default: on. */
         prewarm: bool({
             default: true, runtime: 'live',

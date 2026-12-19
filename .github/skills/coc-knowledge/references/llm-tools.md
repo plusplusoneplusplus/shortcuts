@@ -272,6 +272,12 @@ Host selection stays in routing arguments. Both content schemas follow this cont
   on"). Sandbox threads start only from chats in a project; `workspaceId` and Ralph are
   refused with them. Without them ordinary chats run in place; project orchestrators
   always start project-owned sandboxes, using the configured host or local when unset.
+  A thread placed by default (no `server`) is not started while that machine is busy
+  (`hostBusyReason` on its `list_remote_servers` row: busy sandboxes >= `maxBusy`, or available
+  memory below its floor): the `not-started` error names the online machines with room and says
+  to pass `server` (that machine again to start there anyway). An explicit `server` is never
+  checked, and missing load data (older servers, failed listing) never blocks. Starts are
+  chained per project, so two threads started at once see each other's sandbox.
   A sandbox thread started by a chat reports back to it: the link records `parentProcessId`
   and `report: { state: 'watching' }` (new links only; never backfilled), and the result says
   `resultDelivery: { status: 'tracked', jobId: <link id> }`. The `remote-project-chats:report`
@@ -580,7 +586,9 @@ route layer next to `SandboxService`); own registry toggle, enabled by default, 
 doesn't block its own projects) and then each registered remote: `id`, `name`, `kind`,
 `connection` (`online` | `connecting` | `not-connected` | `offline`) and, for online remotes,
 a summary of their `SandboxService.GetSandboxCapacity` (4s each): `state`, `slots`, `perRepo`,
-`disk` in GB, `cachedRepos`, `signIns`. Idle tunnels are never connected. The disk location
+`disk` in GB, `cachedRepos`, `signIns`, and `machine` (`cpus`, `loadAvg1m`, `memGb`,
+`busySandboxes` of `maxBusy`, `busy` reason when it has no room; absent from older servers).
+Idle tunnels are never connected. The disk location
 and endpoints are dropped. A failed read sets `error` (a 404 means an older CoC). In a
 project chat the chat tool marks the project's "Run chats on" row `projectDefault: true`
 (`runtime.projectRunOn`). The same rows back the `/mcp` `list_remote_servers` tool

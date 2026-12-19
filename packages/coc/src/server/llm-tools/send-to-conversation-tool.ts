@@ -37,6 +37,7 @@
 
 import { DEFAULT_CONFIG } from '../../config';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ServerListRow } from '../servers/server-list';
 import type { AutoCompactSettingsRequest, RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 import { isOrchestratorProcess } from '../executors/orchestrator-profile';
 import { isOrchestratorMetadata, relayChatTitle, resolveRelaySender } from '../processes/relay-sender';
@@ -766,30 +767,35 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 if (!runtime?.projectThreads) {
                     return { error: 'Project sandbox threads are unavailable; no thread was started.', dispatchState: 'not-started' };
                 }
-                try {
-                    const thread = await runtime.projectThreads.start({
-                        projectId: callerWorkspaceId!,
-                        parentProcessId: parentProcessId!,
-                        requireSandbox: true,
-                        content,
-                        ...(autoCompact ? { autoCompact } : {}),
-                        mode: args.mode === 'ask' ? 'ask' : 'autopilot',
-                        ...(typeof threadProvider === 'string' && threadProvider !== 'auto' ? { provider: threadProvider } : {}),
-                        ...(threadModel ? { model: threadModel } : {}),
-                        ...(threadEffort ? { reasoningEffort: threadEffort } : {}),
-                        ...(!threadModel && threadTier ? { effortTier: threadTier } : {}),
-                        ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
-                        ...(imageIds ? { imageIds } : {}),
-                    });
-                    if (thread) {
-                        return projectThreadResult(thread, 'Started as a project thread in its own sandbox. Its chat starts once the sandbox is ready; '
-                            + '`project_threads` reports its chat and state.');
+                const projectThreads = runtime.projectThreads;
+                return withPlacementLock(callerWorkspaceId!, async (): Promise<SendToConversationResult> => {
+                    const held = await defaultHostBusy(runtime, callerWorkspaceId!, true);
+                    if (held) return held;
+                    try {
+                        const thread = await projectThreads.start({
+                            projectId: callerWorkspaceId!,
+                            parentProcessId: parentProcessId!,
+                            requireSandbox: true,
+                            content,
+                            ...(autoCompact ? { autoCompact } : {}),
+                            mode: args.mode === 'ask' ? 'ask' : 'autopilot',
+                            ...(typeof threadProvider === 'string' && threadProvider !== 'auto' ? { provider: threadProvider } : {}),
+                            ...(threadModel ? { model: threadModel } : {}),
+                            ...(threadEffort ? { reasoningEffort: threadEffort } : {}),
+                            ...(!threadModel && threadTier ? { effortTier: threadTier } : {}),
+                            ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
+                            ...(imageIds ? { imageIds } : {}),
+                        });
+                        if (thread) {
+                            return projectThreadResult(thread, 'Started as a project thread in its own sandbox. Its chat starts once the sandbox is ready; '
+                                + '`project_threads` reports its chat and state.');
+                        }
+                        return { error: 'Could not start the project sandbox thread; no thread was started.', dispatchState: 'not-started' };
+                    } catch (error) {
+                        return { error: `Could not start the project thread: ${error instanceof Error ? error.message : String(error)}. `
+                            + 'Tell the user and ask before starting it on another machine or in place.' };
                     }
-                    return { error: 'Could not start the project sandbox thread; no thread was started.', dispatchState: 'not-started' };
-                } catch (error) {
-                    return { error: `Could not start the project thread: ${error instanceof Error ? error.message : String(error)}. `
-                        + 'Tell the user and ask before starting it on another machine or in place.' };
-                }
+                });
             }
             return createNewConversation({
                 serverIdentity: runtime?.serverIdentity,
@@ -1562,29 +1568,77 @@ async function startSandboxThread(
     if (!ctx.runtime?.projectThreads || !ctx.callerWorkspaceId || !ctx.parentProcessId) {
         return { error: 'Sandbox threads start only from chats in a project.' };
     }
-    try {
-        const thread = await ctx.runtime.projectThreads.start({
-            projectId: ctx.callerWorkspaceId,
-            parentProcessId: ctx.parentProcessId,
-            ...(ctx.fromOrchestrator ? { requireSandbox: true } : {}),
-            content,
-            ...(ctx.autoCompact ? { autoCompact: ctx.autoCompact } : {}),
-            mode: args.mode === 'ask' ? 'ask' : 'autopilot',
-            ...(typeof ctx.provider === 'string' && ctx.provider !== 'auto' ? { provider: ctx.provider } : {}),
-            ...(ctx.model ? { model: ctx.model } : {}),
-            ...(!ctx.model && ctx.effortTier ? { effortTier: ctx.effortTier } : {}),
-            ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
-            ...(args.repos ? { repos: args.repos.map(repo => ({
-                url: repo.url.trim(),
-                ...(typeof repo.baseRef === 'string' && repo.baseRef.trim() ? { baseRef: repo.baseRef.trim() } : {}),
-                ...(repo.readOnly === true ? { readOnly: true } : {}),
-            })) } : {}),
-            ...(args.server ? { serverId: args.server.trim() } : {}),
-            ...(ctx.imageIds ? { imageIds: ctx.imageIds } : {}),
-        });
-        if (!thread) return { error: 'Sandbox threads start only from chats in a project.' };
-        return projectThreadResult(thread, 'Started in its own sandbox. Its chat starts once the sandbox is ready; `project_threads` reports its chat and state.');
-    } catch (error) {
-        return { error: `Could not start the sandbox thread: ${error instanceof Error ? error.message : String(error)}` };
-    }
+    const { projectThreads } = ctx.runtime;
+    const projectId = ctx.callerWorkspaceId;
+    return withPlacementLock(projectId, async (): Promise<SendToConversationResult> => {
+        // An explicit server is the caller's choice; only default placement checks the machine's load.
+        const held = args.server === undefined ? await defaultHostBusy(ctx.runtime, projectId, ctx.fromOrchestrator === true) : undefined;
+        if (held) return held;
+        try {
+            const thread = await projectThreads.start({
+                projectId,
+                parentProcessId: ctx.parentProcessId,
+                ...(ctx.fromOrchestrator ? { requireSandbox: true } : {}),
+                content,
+                ...(ctx.autoCompact ? { autoCompact: ctx.autoCompact } : {}),
+                mode: args.mode === 'ask' ? 'ask' : 'autopilot',
+                ...(typeof ctx.provider === 'string' && ctx.provider !== 'auto' ? { provider: ctx.provider } : {}),
+                ...(ctx.model ? { model: ctx.model } : {}),
+                ...(!ctx.model && ctx.effortTier ? { effortTier: ctx.effortTier } : {}),
+                ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
+                ...(args.repos ? { repos: args.repos.map(repo => ({
+                    url: repo.url.trim(),
+                    ...(typeof repo.baseRef === 'string' && repo.baseRef.trim() ? { baseRef: repo.baseRef.trim() } : {}),
+                    ...(repo.readOnly === true ? { readOnly: true } : {}),
+                })) } : {}),
+                ...(args.server ? { serverId: args.server.trim() } : {}),
+                ...(ctx.imageIds ? { imageIds: ctx.imageIds } : {}),
+            });
+            if (!thread) return { error: 'Sandbox threads start only from chats in a project.' };
+            return projectThreadResult(thread, 'Started in its own sandbox. Its chat starts once the sandbox is ready; `project_threads` reports its chat and state.');
+        } catch (error) {
+            return { error: `Could not start the sandbox thread: ${error instanceof Error ? error.message : String(error)}` };
+        }
+    });
+}
+
+/** Per-project chain, so two threads started at once see each other's sandbox when checking the machine's load. */
+const placementLocks = new Map<string, Promise<unknown>>();
+
+function withPlacementLock<T>(projectId: string, run: () => Promise<T>): Promise<T> {
+    const next = (placementLocks.get(projectId) ?? Promise.resolve()).catch(() => undefined).then(run);
+    placementLocks.set(projectId, next);
+    void next.catch(() => undefined).finally(() => {
+        if (placementLocks.get(projectId) === next) placementLocks.delete(projectId);
+    });
+    return next;
+}
+
+/**
+ * A new sandbox thread placed by default (no `server`: the project's "Run
+ * chats on", else this machine for an orchestrator) is not started while that
+ * machine is busy (see `hostBusyReason`); the refusal names the machines with
+ * room. Undefined to go ahead, also when the load is unknown (older servers,
+ * an unreachable status): the check never blocks on missing data.
+ */
+async function defaultHostBusy(runtime: SendToConversationRuntimeOptions | undefined, projectId: string, fromOrchestrator: boolean): Promise<SendToConversationResult | undefined> {
+    const target = runtime?.projectRunOn?.(projectId) ?? (fromOrchestrator ? LOCAL_SANDBOX_SERVER_ID : undefined);
+    if (!target || !runtime?.listServers) return undefined;
+    const rows = await runtime.listServers().catch(() => []);
+    const row = rows.find(r => r.id === target);
+    const busy = row?.sandboxes?.machine?.busy;
+    if (!row || !busy) return undefined;
+    const room = rows.filter(r => r.id !== target && r.connection === 'online' && r.sandboxes?.state === 'ok'
+        && r.sandboxes.machine && !r.sandboxes.machine.busy);
+    const describe = (r: ServerListRow) => {
+        const m = r.sandboxes!.machine!;
+        return `${r.name} (\`server: "${r.id}"\`, ${m.cpus} CPUs${m.memGb.available !== undefined ? `, ${m.memGb.available} GB memory free` : ''}, ${m.busySandboxes}/${m.maxBusy} busy)`;
+    };
+    return {
+        error: `No thread was started: ${row.name}, where this project's threads run, is busy: ${busy}. `
+            + (room.length > 0 ? `Machines with room: ${room.map(describe).join('; ')}. ` : 'No other machine has room now. ')
+            + 'Tell the user in one line and offer: start it once a thread there reports back, or on a machine with room (pass its `server`). '
+            + `If the user wants it on ${row.name} now anyway, pass \`server: "${target}"\`.`,
+        dispatchState: 'not-started',
+    };
 }
