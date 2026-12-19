@@ -89,8 +89,6 @@ describe('CanvasPanelBanners', () => {
 
 const NO_SELECTION = {
     selection: null, visible: true, onStartComment: () => {},
-    commentAnchor: null, commentDraft: '', onCommentDraftChange: () => {},
-    onSubmitComment: () => {}, onCancelComment: () => {},
 };
 
 describe('CanvasSelectionToolbar', () => {
@@ -105,10 +103,9 @@ describe('CanvasSelectionToolbar', () => {
         expect(screen.getByTestId('canvas-panel-add-comment')).toBeTruthy();
     });
 
-    it('floats both overlays absolutely so toggling them never shifts the text underneath', () => {
-        render(<CanvasSelectionToolbar {...NO_SELECTION} selection="some text" commentAnchor="anchor" />);
+    it('floats the selection bar absolutely so toggling it never shifts the text underneath', () => {
+        render(<CanvasSelectionToolbar {...NO_SELECTION} selection="some text" />);
         expect(screen.getByTestId('canvas-panel-selection-bar').className).toContain('absolute');
-        expect(screen.getByTestId('canvas-panel-comment-compose').className).toContain('absolute');
     });
 
     it('uses only the shared floating pill for Markdown selection actions', () => {
@@ -130,69 +127,102 @@ describe('CanvasSelectionToolbar', () => {
         expect(screen.queryByRole('button', { name: 'Attach to chat' })).toBeNull();
         expect(screen.getByRole('button', { name: 'Add comment' })).toBeTruthy();
     });
-
-    it('submits the comment on Enter and disables Add for a blank draft', () => {
-        const onSubmitComment = vi.fn();
-        const { rerender } = render(<CanvasSelectionToolbar
-            {...NO_SELECTION} commentAnchor="anchor" commentDraft="   " onSubmitComment={onSubmitComment}
-        />);
-        expect((screen.getByTestId('canvas-panel-comment-submit') as HTMLButtonElement).disabled).toBe(true);
-
-        rerender(<CanvasSelectionToolbar
-            {...NO_SELECTION} commentAnchor="anchor" commentDraft="do this" onSubmitComment={onSubmitComment}
-        />);
-        fireEvent.keyDown(screen.getByTestId('canvas-panel-comment-input'), { key: 'Enter' });
-        expect(onSubmitComment).toHaveBeenCalled();
-    });
 });
 
 function comment(id: string, overrides: Record<string, unknown> = {}) {
     return { id, selectedText: `anchor-${id}`, comment: `body-${id}`, status: 'open', ...overrides } as any;
 }
 
+const RAIL = {
+    comments: [] as any[], openComments: [] as any[], sending: false,
+    onDelete: () => {}, onUpdate: () => {}, onReply: () => {},
+    commentAnchor: null as string | null, commentDraft: '', onCommentDraftChange: () => {},
+    onSubmitComment: () => {}, onCancelComment: () => {}, onStartDocumentComment: () => {},
+    activeId: null as string | null, onActivate: () => {}, onHover: () => {}, onClose: () => {},
+};
+
 describe('CanvasCommentsPanel', () => {
-    it('renders nothing when there are no comments', () => {
-        const { container } = render(<CanvasCommentsPanel comments={[]} openComments={[]} sending={false} onDelete={() => {}} />);
-        expect(container.firstChild).toBeNull();
+    it('shows an empty state with no comments', () => {
+        render(<CanvasCommentsPanel {...RAIL} />);
+        expect(screen.getByTestId('canvas-panel-comments-empty').textContent).toContain('No comments yet');
     });
 
-    it('counts all comments but offers to send only the open ones', () => {
-        render(<CanvasCommentsPanel
-            comments={[comment('c1'), comment('c2', { status: 'sent' })]}
-            openComments={[comment('c1')]}
-            sending={false}
-            onSend={() => {}}
-            onDelete={() => {}}
-        />);
-
-        expect(screen.getByTestId('canvas-panel-comments').textContent).toContain('Comments (2)');
+    it('offers to send only the open comments', () => {
+        render(<CanvasCommentsPanel {...RAIL}
+            comments={[comment('c1'), comment('c2', { status: 'sent' })]} openComments={[comment('c1')]} onSend={() => {}} />);
+        expect(screen.getByTestId('canvas-comment-c1')).toBeTruthy();
+        expect(screen.getByTestId('canvas-comment-c2')).toBeTruthy();
         expect(screen.getByTestId('canvas-panel-send-comments').textContent).toBe('Send 1 to AI');
     });
 
     it('hides the send action with no follow-up path or no open comments', () => {
-        const { rerender } = render(<CanvasCommentsPanel
-            comments={[comment('c1')]} openComments={[comment('c1')]} sending={false} onDelete={() => {}}
-        />);
+        const { rerender } = render(<CanvasCommentsPanel {...RAIL} comments={[comment('c1')]} openComments={[comment('c1')]} />);
         expect(screen.queryByTestId('canvas-panel-send-comments')).toBeNull();
 
-        rerender(<CanvasCommentsPanel
-            comments={[comment('c1', { status: 'sent' })]} openComments={[]} sending={false} onSend={() => {}} onDelete={() => {}}
-        />);
+        rerender(<CanvasCommentsPanel {...RAIL} comments={[comment('c1', { status: 'sent' })]} openComments={[]} onSend={() => {}} />);
         expect(screen.queryByTestId('canvas-panel-send-comments')).toBeNull();
     });
 
     it('disables the send action while a batch is in flight', () => {
-        render(<CanvasCommentsPanel
-            comments={[comment('c1')]} openComments={[comment('c1')]} sending onSend={() => {}} onDelete={() => {}}
-        />);
+        render(<CanvasCommentsPanel {...RAIL} comments={[comment('c1')]} openComments={[comment('c1')]} sending onSend={() => {}} />);
         const button = screen.getByTestId('canvas-panel-send-comments') as HTMLButtonElement;
         expect(button.disabled).toBe(true);
         expect(button.textContent).toBe('Sending…');
     });
 
+    it('folds resolved comments under a Resolved (N) toggle', () => {
+        render(<CanvasCommentsPanel {...RAIL} comments={[comment('c1'), comment('c2', { status: 'resolved' })]} openComments={[comment('c1')]} />);
+        expect(screen.queryByTestId('canvas-comment-c2')).toBeNull();
+        fireEvent.click(screen.getByTestId('canvas-panel-resolved-toggle'));
+        expect(screen.getByTestId('canvas-panel-resolved-toggle').textContent).toContain('Resolved (1)');
+        expect(screen.getByTestId('canvas-comment-c2')).toBeTruthy();
+    });
+
+    it('opens the resolved group when its comment becomes active', () => {
+        render(<CanvasCommentsPanel {...RAIL} comments={[comment('c2', { status: 'resolved' })]} activeId="c2" />);
+        expect(screen.getByTestId('canvas-comment-c2')).toBeTruthy();
+    });
+
+    it('writes a quoted or whole-document comment: Enter submits, blank drafts cannot', () => {
+        const onSubmitComment = vi.fn();
+        const onCancelComment = vi.fn();
+        const { rerender } = render(<CanvasCommentsPanel {...RAIL} commentAnchor="anchor" commentDraft="   " onSubmitComment={onSubmitComment} />);
+        expect(screen.getByTestId('canvas-panel-comment-compose').textContent).toContain('anchor');
+        expect((screen.getByTestId('canvas-panel-comment-submit') as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.queryByTestId('canvas-panel-comments-empty')).toBeNull();
+
+        rerender(<CanvasCommentsPanel {...RAIL} commentAnchor="" commentDraft="do this" onSubmitComment={onSubmitComment} onCancelComment={onCancelComment} />);
+        expect((screen.getByTestId('canvas-panel-comment-input') as HTMLTextAreaElement).placeholder).toContain('whole document');
+        fireEvent.keyDown(screen.getByTestId('canvas-panel-comment-input'), { key: 'Enter' });
+        expect(onSubmitComment).toHaveBeenCalledOnce();
+        fireEvent.keyDown(screen.getByTestId('canvas-panel-comment-input'), { key: 'Escape' });
+        expect(onCancelComment).toHaveBeenCalledOnce();
+    });
+
+    it('starts a whole-document comment from + and hides + while read-only', () => {
+        const onStartDocumentComment = vi.fn();
+        const { rerender } = render(<CanvasCommentsPanel {...RAIL} onStartDocumentComment={onStartDocumentComment} />);
+        fireEvent.click(screen.getByTestId('canvas-panel-add-document-comment'));
+        expect(onStartDocumentComment).toHaveBeenCalledOnce();
+        rerender(<CanvasCommentsPanel {...RAIL} onStartDocumentComment={undefined} />);
+        expect(screen.queryByTestId('canvas-panel-add-document-comment')).toBeNull();
+    });
+
+    it('reports hover and click so the document can light up the comment', () => {
+        const onHover = vi.fn();
+        const onActivate = vi.fn();
+        render(<CanvasCommentsPanel {...RAIL} comments={[comment('c1')]} onHover={onHover} onActivate={onActivate} />);
+        fireEvent.mouseEnter(screen.getByTestId('canvas-comment-c1'));
+        expect(onHover).toHaveBeenLastCalledWith('c1');
+        fireEvent.mouseLeave(screen.getByTestId('canvas-comment-c1'));
+        expect(onHover).toHaveBeenLastCalledWith(null);
+        fireEvent.click(screen.getByTestId('comment-card-c1'));
+        expect(onActivate).toHaveBeenCalledWith('c1');
+    });
+
     it('deletes by id after confirming', () => {
         const onDelete = vi.fn();
-        render(<CanvasCommentsPanel comments={[comment('c1')]} openComments={[comment('c1')]} sending={false} onDelete={onDelete} onUpdate={() => {}} onReply={() => {}} />);
+        render(<CanvasCommentsPanel {...RAIL} comments={[comment('c1')]} openComments={[comment('c1')]} onDelete={onDelete} />);
         fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
         expect(onDelete).not.toHaveBeenCalled();
         fireEvent.click(screen.getByText('Confirm'));
@@ -200,7 +230,7 @@ describe('CanvasCommentsPanel', () => {
     });
 
     it('shows each comment on the shared comment card with a status dot', () => {
-        render(<CanvasCommentsPanel comments={[comment('c1', { status: 'sent' })]} openComments={[]} sending={false} onDelete={() => {}} />);
+        render(<CanvasCommentsPanel {...RAIL} comments={[comment('c1', { status: 'sent' })]} />);
         expect(screen.getByTestId('comment-card-c1')).toBeTruthy();
         expect(screen.getByTestId('comment-status-dot').getAttribute('title')).toBe('Sent to chat');
     });
@@ -208,9 +238,8 @@ describe('CanvasCommentsPanel', () => {
     it('resolves, reopens, edits and replies through the update and reply callbacks', () => {
         const onUpdate = vi.fn();
         const onReply = vi.fn();
-        const { rerender } = render(<CanvasCommentsPanel
-            comments={[comment('c1')]} openComments={[comment('c1')]} sending={false} onDelete={() => {}} onUpdate={onUpdate} onReply={onReply}
-        />);
+        const { rerender } = render(<CanvasCommentsPanel {...RAIL}
+            comments={[comment('c1')]} openComments={[comment('c1')]} onUpdate={onUpdate} onReply={onReply} />);
         fireEvent.click(screen.getByRole('button', { name: 'Resolve' }));
         expect(onUpdate).toHaveBeenCalledWith('c1', { status: 'resolved' });
 
@@ -224,9 +253,8 @@ describe('CanvasCommentsPanel', () => {
         fireEvent.keyDown(input, { key: 'Enter' });
         expect(onReply).toHaveBeenCalledWith('c1', 'ok');
 
-        rerender(<CanvasCommentsPanel
-            comments={[comment('c1', { status: 'resolved' })]} openComments={[]} sending={false} onDelete={() => {}} onUpdate={onUpdate} onReply={onReply}
-        />);
+        rerender(<CanvasCommentsPanel {...RAIL}
+            comments={[comment('c1', { status: 'resolved' })]} activeId="c1" onUpdate={onUpdate} onReply={onReply} />);
         fireEvent.click(screen.getByRole('button', { name: 'Reopen' }));
         expect(onUpdate).toHaveBeenCalledWith('c1', { status: 'open' });
     });

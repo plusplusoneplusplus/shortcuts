@@ -88,10 +88,19 @@ describe('artifact comments (kind=artifact)', () => {
         expect(created.body.comment.comment).toHaveLength(4000);
     });
 
+    it('creates a whole-document comment when no text is quoted', async () => {
+        const doc = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'text' });
+        const created = await request(handler, 'POST', list(doc.id), { comment: 'add a summary' });
+        expect(created.status).toBe(201);
+        expect(created.body.comment).toMatchObject({ selectedText: '', comment: 'add a summary', status: 'open' });
+        const blank = await request(handler, 'POST', list(doc.id), { selectedText: '   ', comment: 'also whole doc' });
+        expect(blank.body.comment.selectedText).toBe('');
+    });
+
     it('validates payloads and unknown targets', async () => {
         const doc = store.createCanvas({ workspaceId: WS, title: 'Doc', content: 'text' });
         expect((await request(handler, 'POST', list(doc.id), { selectedText: 'text' })).status).toBe(400);
-        expect((await request(handler, 'POST', list(doc.id), { comment: 'no anchor' })).status).toBe(400);
+        expect((await request(handler, 'POST', list(doc.id), { selectedText: 42, comment: 'bad anchor' })).status).toBe(400);
         expect((await request(handler, 'POST', list('missing-000000'), { selectedText: 'a', comment: 'b' })).status).toBe(404);
         expect((await request(handler, 'GET', list('missing-000000'))).status).toBe(404);
         expect((await request(handler, 'GET', list('BAD..ID'))).status).toBe(400);

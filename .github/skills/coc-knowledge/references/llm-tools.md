@@ -55,7 +55,7 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | `project-messages.ts` | `list_projects`, `send_message` `project` | Explicit project discovery resolves the existing owner-checked bound chat, including failed chats, before normal follow-up admission. Stopped chats require explicit recovery in their own chat; strict-resume failures retain their recovery reason. Phone routing keeps its separate live-chat lookup. |
 | `list-workspaces-tool.ts` | `list_workspaces` | Read-only local + remote repo/group discovery for `send_message` targets — see below. |
 | `list-remote-servers-tool.ts` | `list_remote_servers` | Read-only list of this machine and the registered remotes with sandbox capacity — see below. |
-| `canvas-tools.ts` | `write_artifact`, `save_artifact_file`, `read_artifact`, `read_canvas` | Artifacts and canvas reads — see below. |
+| `canvas-tools.ts` | `write_artifact`, `save_artifact_file`, `read_artifact`, `reply_artifact_comment`, `read_canvas` | Artifacts, their comments and canvas reads — see below. |
 | `canvas-extension-tools.ts` | `extension_canvas`, `list_canvas_capabilities`, `manage_canvas`, `invoke_canvas_action` | Live-gated installed-extension factories; persistence and runtime contracts are in [Canvas](spa/canvas.md#copilot-canvas-extension-discovery-and-runtime). Executor capabilities bind the exact conversation and add a discovery-only system catalog. |
 | `kusto-tools.ts` | `kusto_query`, `execute_kusto_query`, `execute_kusto_command` | Kusto/KQL against Azure Data Explorer — see below. |
 | `browser-tools.ts` | `browser` | One validated 14-action desktop-browser tool with compact refs, deltas and saved screenshots with opt-in model viewing. |
@@ -624,7 +624,7 @@ delegated jobs; a requested steer steers.
 
 ### Canvas tools
 
-`write_artifact`, `save_artifact_file`, `read_artifact` and `read_canvas` use
+`write_artifact`, `save_artifact_file`, `read_artifact`, `reply_artifact_comment` and `read_canvas` use
 the Admin "Artifacts" setting (`canvas.enabled`, key name kept for existing configs) independently of extensions;
 project chats (repo-group and sandbox workspaces, `isProjectThreadWorkspace`) always get them, with
 `PROJECT_ARTIFACT_GUIDANCE` telling them to publish plans, reports and designs as artifacts (shown on their
@@ -639,7 +639,11 @@ records with base64 content and `mimeType`, plus `.svg` and `.html`), at most
 or its working directory; with `artifactId` + `expectedRevision` it replaces a record
 of the same kind (and image MIME type). Results carry `artifactId`, `title`, `kind` and `revision` (creates and updates alike); Excalidraw, HTML
 and image results carry an `artifact://<id>` embed. `read_artifact` returns image
-metadata (`mimeType`, `byteSize`) without the bytes. `write_artifact` refuses image
+metadata (`mimeType`, `byteSize`) without the bytes, plus `comments` (`id`, quoted `on` text or
+"(whole artifact)", `comment`) for user comments not yet resolved. `reply_artifact_comment`
+(`artifactId`, `commentId`, `text`, optional `resolve`) adds an `AI` reply (`isAI`) under a comment in
+the record's `comments.json` and can mark it resolved; the dashboard's "Send N to AI" message lists
+comment ids for it. `write_artifact` refuses image
 records. Both artifact tools refuse Canvas records and point to
 `kusto_query`, `extension_canvas`/`manage_canvas` or `read_canvas`. `read_canvas`
 reads Canvas records only: Kusto state, or owner-safe generated publication

@@ -45,3 +45,11 @@ export function ChevronDownIcon() {
         </svg>
     );
 }
+
+export function CommentIcon() {
+    return (
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M8 2.5c3.3 0 6 2.2 6 5s-2.7 5-6 5c-.8 0-1.6-.1-2.3-.4L2.5 13.5l.9-2.6C2.5 10 2 8.8 2 7.5c0-2.8 2.7-5 6-5z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+        </svg>
+    );
+}

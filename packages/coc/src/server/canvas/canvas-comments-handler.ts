@@ -4,9 +4,13 @@
  * artifact or canvas; comments live in the record's `comments.json` (see
  * `CanvasCommentRepository`), so they move and are deleted with the record.
  *
+ * A comment either quotes the text it is about (`selectedText`) or, with an
+ * empty `selectedText`, is about the whole record.
+ *
  * Artifact comments go to the AI through the chat that owns the record (the
- * artifact panel sends open comments as a follow-up and marks them `sent`),
- * so this kind has no Resolve with AI chat of its own.
+ * artifact panel sends open comments as a follow-up and marks them `sent`;
+ * the AI answers with `reply_artifact_comment`), so this kind has no Resolve
+ * with AI chat of its own.
  */
 
 import * as crypto from 'crypto';
@@ -40,12 +44,12 @@ export function createArtifactCommentKind(dataDir: string, store: CanvasStore = 
 
         async create(wsId, key, _query, body) {
             if (!key) return { error: 'Missing required query parameter: key' };
-            if (!isNonEmptyText(body.selectedText)) return { error: 'Missing required field: selectedText' };
+            if (body.selectedText !== undefined && typeof body.selectedText !== 'string') return { error: 'selectedText must be a string' };
             if (!isNonEmptyText(body.comment)) return { error: 'Missing required field: comment' };
             const now = new Date().toISOString();
             const comment: CanvasComment = {
                 id: crypto.randomUUID(),
-                selectedText: body.selectedText.slice(0, MAX_COMMENT_ANCHOR_LENGTH),
+                selectedText: (body.selectedText ?? '').trim().slice(0, MAX_COMMENT_ANCHOR_LENGTH),
                 comment: body.comment.trim().slice(0, MAX_COMMENT_BODY_LENGTH),
                 status: 'open',
                 createdAt: now,

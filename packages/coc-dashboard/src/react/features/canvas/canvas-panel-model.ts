@@ -28,11 +28,14 @@ export function buildAskAiPrompt(canvas: CanvasDoc, selection: string): string {
 }
 
 export function buildCommentsMessage(canvas: CanvasDoc, comments: CanvasComment[]): string {
-    const lines = comments.map((c, i) => `${i + 1}. On "${c.selectedText}": ${c.comment}`);
+    const lines = comments.map((c, i) => `${i + 1}. [${c.id}] ${c.selectedText ? `On "${c.selectedText}"` : 'On the whole document'}: ${c.comment}`);
     const apply = canvasTypeOf(canvas) === 'kusto'
         ? 'Apply the requested changes with kusto_query (use read_canvas first if you need the current query).'
         : 'Apply the requested changes with write_artifact (use read_artifact first if you need the current content).';
-    return `Please address these comments on ${describeRecord(canvas)}:\n\n${lines.join('\n')}\n\n${apply}`;
+    const reply = canvasTypeOf(canvas) === 'kusto'
+        ? ''
+        : ' Then answer each comment with reply_artifact_comment (its id is in brackets), with resolve set once it is addressed.';
+    return `Please address these comments on ${describeRecord(canvas)}:\n\n${lines.join('\n')}\n\n${apply}${reply}`;
 }
 
 /** Resolve a Monaco language id from a stored canvas language hint. */

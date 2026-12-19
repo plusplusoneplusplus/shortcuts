@@ -3212,6 +3212,9 @@
     cursor: pointer;
     border-radius: 2px;
 }
+.commented-text.active {
+    background-color: rgba(255, 213, 79, 0.75);
+}
 .commented-text.resolved {
     background-color: rgba(76, 175, 80, 0.2);
 }

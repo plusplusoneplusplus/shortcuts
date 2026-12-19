@@ -1,6 +1,6 @@
 /**
- * CanvasSelectionToolbar — the shared Markdown selection pill, other canvas
- * selection actions, and the anchored comment compose box.
+ * CanvasSelectionToolbar — the shared Markdown selection pill and the other
+ * canvas selection actions. Comments are written in the Comments rail.
  *
  * Both are absolute overlays on purpose: toggling them must not shift the
  * canvas text underneath (regression — a static bar re-flowed the preview and
@@ -20,16 +20,10 @@ export interface CanvasSelectionToolbarProps {
     visible: boolean;
     onAskAi?: () => void;
     onStartComment: () => void;
-    commentAnchor: string | null;
-    commentDraft: string;
-    onCommentDraftChange: (text: string) => void;
-    onSubmitComment: () => void;
-    onCancelComment: () => void;
 }
 
 export function CanvasSelectionToolbar({
     selection, visible, floating, actionsRef, position, onDismiss, onAskAi, onStartComment,
-    commentAnchor, commentDraft, onCommentDraftChange, onSubmitComment, onCancelComment,
 }: CanvasSelectionToolbarProps) {
     return (
         <>
@@ -50,40 +44,6 @@ export function CanvasSelectionToolbar({
                     <button type="button" className="underline font-semibold shrink-0 text-[#1e1e1e] dark:text-[#cccccc]" onClick={onStartComment} data-testid="canvas-panel-add-comment">
                         Comment
                     </button>
-                </div>
-            )}
-
-            {commentAnchor && (
-                <div className="absolute top-0 inset-x-0 z-10 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#474749] bg-[#f0f0f0] dark:bg-[#28282a]" data-testid="canvas-panel-comment-compose">
-                    <div className="text-[10px] italic text-[#848484] truncate mb-1">On: “{commentAnchor}”</div>
-                    <div className="flex items-center gap-2">
-                        <input
-                            type="text"
-                            className="flex-1 text-[11px] px-2 py-1 rounded border border-[#e0e0e0] dark:border-[#474749] bg-white dark:bg-[#1e1e1e] outline-none"
-                            placeholder="Comment for the AI…"
-                            autoFocus
-                            value={commentDraft}
-                            onChange={e => onCommentDraftChange(e.target.value)}
-                            onKeyDown={e => { if (e.key === 'Enter') onSubmitComment(); }}
-                            data-testid="canvas-panel-comment-input"
-                        />
-                        <button
-                            type="button"
-                            className="text-[11px] underline font-semibold text-[#1e1e1e] dark:text-[#cccccc] disabled:opacity-40"
-                            disabled={!commentDraft.trim()}
-                            onClick={onSubmitComment}
-                            data-testid="canvas-panel-comment-submit"
-                        >
-                            Add
-                        </button>
-                        <button
-                            type="button"
-                            className="text-[11px] underline text-[#848484]"
-                            onClick={onCancelComment}
-                        >
-                            Cancel
-                        </button>
-                    </div>
                 </div>
             )}
         </>

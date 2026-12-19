@@ -846,10 +846,10 @@ describe('CanvasPanel', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
         expect(screen.queryByRole('group', { name: 'Selection actions' })).toBeNull();
         const compose = screen.getByTestId('canvas-panel-comment-compose');
-        expect(compose.textContent).toContain('On: “beta”');
-        expect(compose.className).toContain('absolute');
+        expect(compose.textContent).toContain('“beta”');
+        expect(screen.getByTestId('canvas-panel-comments')).toBeTruthy();
         expect(document.activeElement).toBe(screen.getByTestId('canvas-panel-comment-input'));
-        expect(screen.getByTestId('canvas-panel-comment-submit').className).toContain('dark:text-[#cccccc]');
+        expect(screen.getByTestId('canvas-panel-comment-submit').className).toContain('bg-[#5b4bdb]');
     });
 
     it('appends selection context to the owning draft without sending and stays dismissed until a new selection', async () => {
@@ -1007,6 +1007,9 @@ describe('CanvasPanel', () => {
         const onSendToAi = vi.fn().mockResolvedValue(undefined);
 
         render(<CanvasPanel workspaceId="ws-1" canvasId="doc-abc123" liveEvent={null} onSendToAi={onSendToAi} />);
+        await waitFor(() => expect(screen.getByTestId('canvas-panel-comments-toggle').textContent).toBe('1'));
+        expect(screen.queryByTestId('canvas-panel-comments')).toBeNull();
+        fireEvent.click(screen.getByTestId('canvas-panel-comments-toggle'));
         await waitFor(() => expect(screen.getByTestId('canvas-panel-send-comments')).toBeTruthy());
 
         fireEvent.click(screen.getByTestId('canvas-panel-send-comments'));
@@ -1017,6 +1020,49 @@ describe('CanvasPanel', () => {
         expect(message).toContain('write_artifact');
         await waitFor(() => expect(screen.queryByTestId('canvas-panel-send-comments')).toBeNull());
         expect(within(screen.getByTestId('canvas-comment-c1')).getByTestId('comment-status-dot').getAttribute('title')).toBe('Sent to chat');
+    });
+
+    it('highlights commented text and opens its card when the highlight is clicked', async () => {
+        mocks.get.mockResolvedValue(makeCanvas({ content: 'alpha beta gamma' }));
+        mocks.listComments.mockResolvedValue([
+            { id: 'c1', selectedText: 'beta', comment: 'tighten this', status: 'open', createdAt: '2026-06-12T00:00:00.000Z', updatedAt: '2026-06-12T00:00:00.000Z' },
+            { id: 'c2', selectedText: '', comment: 'add a summary', status: 'open', createdAt: '2026-06-12T00:00:00.000Z', updatedAt: '2026-06-12T00:00:00.000Z' },
+        ]);
+        render(<CanvasPanel workspaceId="ws-1" canvasId="doc-abc123" liveEvent={null} />);
+        const preview = await screen.findByTestId('canvas-panel-preview');
+        const mark = await waitFor(() => {
+            const found = preview.querySelector('.commented-text[data-comment-id="c1"]');
+            expect(found?.textContent).toBe('beta');
+            return found as HTMLElement;
+        });
+        expect(preview.querySelectorAll('.commented-text')).toHaveLength(1);
+        expect(screen.queryByTestId('canvas-panel-comments')).toBeNull();
+
+        fireEvent.click(mark);
+        expect(screen.getByTestId('canvas-panel-comments')).toBeTruthy();
+        expect(mark.classList.contains('active')).toBe(true);
+        expect(screen.getByTestId('canvas-comment-c2').textContent).toContain('add a summary');
+
+        fireEvent.click(screen.getByTestId('canvas-panel-comments-close'));
+        expect(screen.queryByTestId('canvas-panel-comments')).toBeNull();
+    });
+
+    it('adds a whole-document comment from the rail', async () => {
+        mocks.get.mockResolvedValue(makeCanvas({ content: 'alpha' }));
+        mocks.addComment.mockResolvedValue({
+            id: 'c9', selectedText: '', comment: 'add a summary', status: 'open',
+            createdAt: '2026-06-12T00:00:00.000Z', updatedAt: '2026-06-12T00:00:00.000Z',
+        });
+        render(<CanvasPanel workspaceId="ws-1" canvasId="doc-abc123" liveEvent={null} />);
+        await screen.findByTestId('canvas-panel-preview');
+        fireEvent.click(screen.getByTestId('canvas-panel-comments-toggle'));
+        expect(screen.getByTestId('canvas-panel-comments-empty')).toBeTruthy();
+        fireEvent.click(screen.getByTestId('canvas-panel-add-document-comment'));
+        fireEvent.change(screen.getByTestId('canvas-panel-comment-input'), { target: { value: 'add a summary' } });
+        fireEvent.click(screen.getByTestId('canvas-panel-comment-submit'));
+        await waitFor(() => expect(screen.getByTestId('canvas-comment-c9')).toBeTruthy());
+        expect(mocks.addComment).toHaveBeenCalledWith('ws-1', 'artifact', 'doc-abc123', { selectedText: '', comment: 'add a summary' });
+        expect(screen.getByTestId('canvas-panel-comments-toggle').textContent).toBe('1');
     });
 
     it('renders code canvases with a language chip, fenced preview, and Monaco editing', async () => {

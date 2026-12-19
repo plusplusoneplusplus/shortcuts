@@ -187,7 +187,7 @@ function searchable(blocks: Element[]): { text: string; at: { node: Text; offset
     return { text, at };
 }
 
-function wrapRange(range: Range, mark: CommentMark): HTMLElement[] {
+function wrapRange(range: Range, mark: Pick<CommentMark, 'id' | 'status'>): HTMLElement[] {
     const doc = range.startContainer.ownerDocument!;
     const nodes: Text[] = [];
     const walker = doc.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
@@ -213,6 +213,17 @@ function wrapRange(range: Range, mark: CommentMark): HTMLElement[] {
         spans.push(span);
     }
     return spans;
+}
+
+/** Undo {@link wrapRange}: put the wrapped text back where it was. */
+function unwrap(spans: HTMLElement[]): void {
+    for (const span of spans) {
+        const parent = span.parentNode;
+        if (!parent) continue;
+        while (span.firstChild) parent.insertBefore(span.firstChild, span);
+        parent.removeChild(span);
+        parent.normalize();
+    }
 }
 
 function blocksFor(root: HTMLElement, selection: SourcePosition): HTMLElement[] {
@@ -261,16 +272,34 @@ export function applyCommentMarks(root: HTMLElement, source: string, marks: Comm
         }
     }
     return () => {
-        for (const span of added) {
-            const parent = span.parentNode;
-            if (!parent) continue;
-            while (span.firstChild) parent.insertBefore(span.firstChild, span);
-            parent.removeChild(span);
-            parent.normalize();
-        }
+        unwrap(added);
         for (const block of markedBlocks) {
             block.classList.remove('commented-block', 'resolved');
             block.removeAttribute('data-comment-id');
         }
     };
+}
+
+/**
+ * Highlight comments by the text they quote alone, for rendered documents
+ * without source line stamps (artifact previews): the first match of each
+ * quote in `root` is wrapped like {@link applyCommentMarks}. Quotes not found
+ * (or empty: whole-document comments) mark nothing. Returns the cleanup.
+ */
+export function markQuotedText(root: HTMLElement, marks: Array<Pick<CommentMark, 'id' | 'status'> & { selectedText: string }>): () => void {
+    const added: HTMLElement[] = [];
+    for (const mark of marks) {
+        const needle = mark.selectedText.replace(/\s+/g, ' ').trim();
+        if (!needle) continue;
+        // Re-read each time: an earlier wrap split the text nodes.
+        const { text, at } = searchable([root]);
+        const hit = text.indexOf(needle);
+        if (hit < 0) continue;
+        const range = root.ownerDocument.createRange();
+        range.setStart(at[hit].node, at[hit].offset);
+        const last = at[hit + needle.length - 1];
+        range.setEnd(last.node, last.offset + 1);
+        added.push(...wrapRange(range, mark));
+    }
+    return () => unwrap(added);
 }

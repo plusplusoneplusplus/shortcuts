@@ -6,7 +6,12 @@
  * comment-adjacent: the anchor text of a new comment IS the current selection.
  * Delivery uses the caller-supplied `onSendToAi` (the normal follow-up path),
  * so a busy AI receives the batch at the next turn boundary; comments are only
- * marked `sent` once the message is accepted.
+ * marked `sent` once the message is accepted. While any comment is `sent` the
+ * list is re-read now and then, so the AI's replies (reply_artifact_comment)
+ * show up without a reload.
+ *
+ * `commentAnchor` is the text a comment being written quotes: `''` for a
+ * whole-document comment, null when no comment is being written.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -41,6 +46,8 @@ export interface CanvasComments {
     sendingComments: boolean;
     askAi: (text?: string) => void;
     startComment: (text?: string) => void;
+    /** Start a comment on the whole document. */
+    startDocumentComment: () => void;
     cancelComment: () => void;
     submitComment: () => Promise<void>;
     deleteComment: (commentId: string) => Promise<void>;
@@ -48,6 +55,9 @@ export interface CanvasComments {
     replyToComment: (commentId: string, text: string) => Promise<void>;
     sendComments: () => Promise<void>;
 }
+
+/** How often the list is re-read while the AI holds sent comments. */
+export const SENT_COMMENTS_POLL_MS = 15_000;
 
 export function useCanvasComments({
     client, workspaceId, canvasId, canvas, canvasRef, loadNonce, onAskAi, onSendToAi,
@@ -80,6 +90,17 @@ export function useCanvasComments({
         return () => { cancelled = true; };
     }, [client, workspaceId, canvasId, loadNonce, owner]);
 
+    const awaitingAi = loadNonce > 0 && comments.some(c => c.status === 'sent');
+    useEffect(() => {
+        if (!awaitingAi) return;
+        const timer = setInterval(() => {
+            commentsApi(client).list(workspaceId, 'artifact', canvasId)
+                .then(loaded => { if (ownerRef.current === owner) setComments(loaded); })
+                .catch(() => { /* try again next tick */ });
+        }, SENT_COMMENTS_POLL_MS);
+        return () => clearInterval(timer);
+    }, [awaitingAi, client, workspaceId, canvasId, owner]);
+
     const askAi = useCallback((text = selection) => {
         if (!canvas || !text || !onAskAi) return;
         onAskAi(buildAskAiPrompt(canvas, text));
@@ -93,13 +114,19 @@ export function useCanvasComments({
         setSelection(null);
     }, [selection]);
 
+    const startDocumentComment = useCallback(() => {
+        setCommentAnchor('');
+        setCommentDraft('');
+        setSelection(null);
+    }, []);
+
     const cancelComment = useCallback(() => {
         setCommentAnchor(null);
         setCommentDraft('');
     }, []);
 
     const submitComment = useCallback(async () => {
-        if (!commentAnchor || !commentDraft.trim()) return;
+        if (commentAnchor === null || !commentDraft.trim()) return;
         try {
             const comment = await commentsApi(client).create(workspaceId, 'artifact', canvasId, {
                 selectedText: commentAnchor,
@@ -165,6 +192,7 @@ export function useCanvasComments({
         sendingComments,
         askAi,
         startComment,
+        startDocumentComment,
         cancelComment,
         submitComment,
         deleteComment,

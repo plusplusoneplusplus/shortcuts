@@ -330,6 +330,57 @@ describe('canvas LLM tools', () => {
         });
     });
 
+    describe('artifact comments', () => {
+        // Stored comment ids are UUIDs; c1 / c2 / c3 name fixed ones.
+        const ids: Record<string, string> = {
+            c1: '00000000-0000-4000-8000-000000000001', c2: '00000000-0000-4000-8000-000000000002', c3: '00000000-0000-4000-8000-000000000003',
+        };
+        const comment = (name: string, selectedText: string, status: 'open' | 'sent' | 'resolved' = 'sent') => ({
+            id: ids[name], selectedText, comment: `about ${name}`, status, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+        });
+
+        it('read_artifact lists the comments still waiting on the AI', async () => {
+            const { write, read } = buildTools();
+            const created = await write.handler({ title: 'Doc', content: 'alpha' }) as any;
+            store.updateComments(WS, created.artifactId, () => [comment('c1', 'alpha'), comment('c2', ''), comment('c3', 'x', 'resolved')]);
+
+            const result = await read.handler({ artifactId: created.artifactId }) as any;
+            expect(result.comments).toEqual([
+                { id: ids.c1, on: 'alpha', comment: 'about c1' },
+                { id: ids.c2, on: '(whole artifact)', comment: 'about c2' },
+            ]);
+            store.updateComments(WS, created.artifactId, () => []);
+            expect((await read.handler({ artifactId: created.artifactId }) as any).comments).toBeUndefined();
+        });
+
+        it('reply_artifact_comment adds an AI reply and resolves on request', async () => {
+            const { write, replyComment } = buildTools();
+            expect(replyComment.name).toBe('reply_artifact_comment');
+            const created = await write.handler({ title: 'Doc', content: 'alpha' }) as any;
+            store.updateComments(WS, created.artifactId, () => [comment('c1', 'alpha'), comment('c2', '')]);
+
+            expect(await replyComment.handler({ artifactId: created.artifactId, commentId: ids.c1, text: ' Renamed it. ', resolve: true }))
+                .toMatchObject({ success: true, resolved: true });
+            expect(await replyComment.handler({ artifactId: created.artifactId, commentId: ids.c2, text: 'Which section?' }))
+                .toMatchObject({ success: true, resolved: false });
+
+            const [c1, c2] = store.readComments(WS, created.artifactId)!;
+            expect(c1.status).toBe('resolved');
+            expect(c1.replies).toEqual([expect.objectContaining({ author: 'AI', isAI: true, text: 'Renamed it.' })]);
+            expect(c2.status).toBe('sent');
+            expect(c2.replies?.[0].text).toBe('Which section?');
+        });
+
+        it('reply_artifact_comment reports unknown artifacts, comments and empty text', async () => {
+            const { write, replyComment } = buildTools();
+            const created = await write.handler({ title: 'Doc', content: 'alpha' }) as any;
+            expect(await replyComment.handler({ artifactId: 'missing-000000', commentId: 'c1', text: 'hi' })).toMatchObject({ success: false });
+            expect(await replyComment.handler({ artifactId: created.artifactId, commentId: 'nope', text: 'hi' }))
+                .toMatchObject({ success: false, error: expect.stringContaining('Comment not found') });
+            expect(await replyComment.handler({ artifactId: created.artifactId, commentId: 'nope', text: '  ' })).toMatchObject({ success: false });
+        });
+    });
+
     describe('html artifacts', () => {
         it('creates an html artifact with an inline embed marker', async () => {
             const { write, read } = buildTools();
