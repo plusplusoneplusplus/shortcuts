@@ -369,6 +369,14 @@ describe('remote project chats', () => {
         expect(startRemoteChat.mock.calls[0][0].body.config).toEqual({ effortTier: 'high' });
     });
 
+    it('keeps the default thread tier when the project routes providers automatically', async () => {
+        await updateRepoGroup(localData, localStore, groupId, { models: { threads: { effortTier: 'medium', autoProviderRouting: true } } });
+        const created = await chats.start(groupId, { content: 'Fix it' });
+        await settle(created.sandboxId);
+        expect(startRemoteChat.mock.calls[0][0].body.payload.provider).toBeUndefined();
+        expect(startRemoteChat.mock.calls[0][0].body.config).toEqual({ effortTier: 'medium' });
+    });
+
     it('lists the linked chat\'s question and activity, and the other chats in its sandbox', async () => {
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
         await settle(created.sandboxId);

@@ -373,12 +373,16 @@ export class RemoteProjectChats {
         const checkoutCopy = checkout.map(repo => copy[repos.indexOf(repo)]);
 
         // A thread that names no model gets the project's default thread model.
+        // Auto routing leaves the provider open but keeps the tier, as in-place
+        // threads do: without it the chat runs the provider's unnamed default
+        // model, and Copilot then refuses image attachments.
         const preset = !request.provider && !request.model && !request.effortTier ? group.models?.threads : undefined;
-        if (preset && !preset.autoProviderRouting) {
+        if (preset) {
             request = {
                 ...request,
-                ...(preset.provider ? { provider: preset.provider } : {}),
-                ...(preset.effortTier ? { effortTier: preset.effortTier } : preset.model ? { model: preset.model, reasoningEffort: preset.reasoningEffort } : {}),
+                ...(preset.provider && !preset.autoProviderRouting ? { provider: preset.provider } : {}),
+                ...(preset.effortTier ? { effortTier: preset.effortTier }
+                    : preset.model && !preset.autoProviderRouting ? { model: preset.model, reasoningEffort: preset.reasoningEffort } : {}),
             };
         }
         const title = (request.title?.trim() || content.split('\n')[0]).slice(0, 80);
