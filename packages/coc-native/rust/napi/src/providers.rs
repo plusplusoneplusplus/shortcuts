@@ -15,6 +15,7 @@
 //! Failures resolve as `{"ok":false,"error":<ProviderError>}` and the wrapper
 //! rebuilds the error classes callers match on.
 
+use std::future::Future;
 use std::sync::{Arc, OnceLock};
 
 use coc_native_core::providers::dispatch::{call_account_function, HostCallback, Service, WorkItems};
@@ -222,6 +223,20 @@ pub fn providers_call<'env>(
     })
 }
 
+/// The pure functions of [`providers_call`] (remote parsing, account rules,
+/// `githubApiBase`, ...), synchronously: they never wait on a host callback.
+#[napi]
+pub fn providers_call_sync(name: String, args_json: String) -> String {
+    let mut future = std::pin::pin!(async move {
+        call_account_function(&name, &parse_args(&args_json)?, None, None).await
+    });
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    match future.as_mut().poll(&mut context) {
+        std::task::Poll::Ready(result) => envelope(result),
+        std::task::Poll::Pending => envelope(Err(ProviderError::other("function is not synchronous"))),
+    }
+}
+
 static SERVICES: OnceLock<Arc<ProviderServices>> = OnceLock::new();
 
 fn services() -> ProviderResult<Arc<ProviderServices>> {
@@ -293,8 +308,8 @@ fn token_options(args: &Value) -> ResolveAdoAccessTokenOptions {
     }
 }
 
-/// The Azure DevOps token resolver: `resolve`, `resolveValue`, `warm`,
-/// `invalidate(dataDir?, account?)`, `dispose(dataDir?)`, `reset`.
+/// The Azure DevOps token resolver, the calls that wait: `resolve(options)` and
+/// `resolveValue(options)`.
 #[napi]
 pub fn providers_token_call<'env>(
     env: &'env Env,
@@ -308,8 +323,23 @@ pub fn providers_token_call<'env>(
             "resolve" => serde_json::to_value(tokens.resolve(&token_options(&args)).await?)
                 .map_err(|e| ProviderError::other(e.to_string())),
             "resolveValue" => Ok(Value::String(tokens.resolve_value(&token_options(&args)).await?)),
+            other => Err(ProviderError::other(format!("unknown token operation: {other}"))),
+        }
+    })
+}
+
+/// The token resolver calls that return at once: `warm(options)`,
+/// `invalidate(dataDir?, account?)`, `dispose(dataDir?)`, `reset`.
+#[napi]
+pub fn providers_token_sync(op: String, args_json: String) -> String {
+    envelope((|| {
+        let services = services()?;
+        let tokens = services.tokens.clone();
+        let args = parse_args(&args_json)?;
+        match op.as_str() {
             "warm" => {
-                tokens.warm(&token_options(&args));
+                let options = token_options(&args);
+                napi::bindgen_prelude::spawn(async move { tokens.warm(&options) });
                 Ok(Value::Null)
             }
             "invalidate" => {
@@ -325,12 +355,12 @@ pub fn providers_token_call<'env>(
             }
             "reset" => {
                 tokens.reset();
-                services()?.reset();
+                services.reset();
                 Ok(Value::Null)
             }
             other => Err(ProviderError::other(format!("unknown token operation: {other}"))),
         }
-    })
+    })())
 }
 
 /// `ProviderFactory.createPullRequestsService`: the service for a remote, or
