@@ -71,7 +71,7 @@ import {
     type ParsedRalphSessionContextBlock,
     type ParsedSessionContextBlock,
 } from '../hooks/useAttachedContext';
-import { chatMarkdownToHtml, toContentHtml } from './markdownHtml';
+import { chatMarkdownToHtml, holdIncompleteLink, toContentHtml } from './markdownHtml';
 import { ChatRenderContextProvider, type ChatRenderContextValue } from './ChatRenderContext';
 import { useUnifiedPanelHostForChat } from '../../repo-detail/unified-right-panel/unifiedPanelHost';
 import { openUnifiedPasteTab } from '../../repo-detail/unified-right-panel/unifiedPanelOpen';
@@ -1046,7 +1046,8 @@ function buildAssistantRender(
         if (!item) continue;
 
         if (item.type === 'content') {
-            const html = toContentHtml(item.content || '', wsId, options);
+            const holdLink = !!turn.streaming && i === timeline.length - 1;
+            const html = toContentHtml(holdLink ? holdIncompleteLink(item.content || '') : item.content || '', wsId, options);
             if (html) {
                 const parentToolId = activeTaskStack.length > 0
                     ? activeTaskStack[activeTaskStack.length - 1]
