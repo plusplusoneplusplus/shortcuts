@@ -115,11 +115,12 @@ describe('StatusActions — sidebar variant', () => {
         expect(screen.getByTestId('sidebar-theme-toggle')).toBeTruthy();
     });
 
-    it('lays the dock out left→right as admin, notifications, quota, dev tools, theme, then the connection pill', () => {
+    it('lays the dock out left→right as admin, plugins, notifications, quota, dev tools, theme, then the connection pill', () => {
         render(<StatusActions variant="sidebar" />);
         const dock = screen.getByTestId('sidebar-status-actions');
         const expected = [
             'sidebar-admin-toggle',
+            'sidebar-plugins-toggle',
             'notification-bell',
             'agent-provider-quota-indicator',
             'sidebar-dev-tools-toggle',
@@ -144,6 +145,12 @@ describe('StatusActions — sidebar variant', () => {
         expect(location.hash).toBe('#admin');
         fireEvent.click(screen.getByTestId('sidebar-theme-toggle'));
         expect(mockToggleTheme).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the Plugins settings page from the dedicated sidebar item', () => {
+        render(<StatusActions variant="sidebar" />);
+        fireEvent.click(screen.getByTestId('sidebar-plugins-toggle'));
+        expect(location.hash).toBe('#admin/plugins');
     });
 
     it('opens and closes the Dev Tools dialog from the sidebar-only icon', () => {
