@@ -78,6 +78,17 @@ describe('turnToMessage', () => {
         expect(message.role).toBe(Role.USER);
     });
 
+    it('carries the recommended option index of a select question', () => {
+        const ask = (patch: Record<string, unknown>) => turnToMessage('p1', turn(1, 'assistant', ''), [{
+            batchId: 'b', questionId: 'q', question: 'Where?', type: 'select',
+            options: [{ value: 'u', label: 'Ubuntu' }, { value: 'p', label: 'Project chat' }],
+            turnIndex: 1, index: 0, batchSize: 1, ...patch,
+        } as any]).parts[0].kind.value;
+        expect(ask({ recommended: 1 })).toMatchObject({ options: ['Ubuntu', 'Project chat'], recommended: 1 });
+        expect(ask({})).toMatchObject({ recommended: -1 });
+        expect(ask({ type: 'yes-no', recommended: 1 })).toMatchObject({ options: ['Yes', 'No'], recommended: -1 });
+    });
+
     it('never projects sensitive input as an ordinary question form', () => {
         const message = turnToMessage('p1', turn(1, 'assistant', ''), [{
             batchId: 'b', questionId: 'secret', question: 'Import cookies', type: 'sensitive-input',

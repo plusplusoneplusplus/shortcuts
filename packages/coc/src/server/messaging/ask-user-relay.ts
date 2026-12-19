@@ -30,7 +30,7 @@ export type QuestionReply =
     | { kind: 'skip' }
     | { kind: 'invalid'; error: string };
 
-type QuestionShape = Pick<AskUserSSEPayload, 'type' | 'options' | 'defaultValue'>;
+type QuestionShape = Pick<AskUserSSEPayload, 'type' | 'options' | 'defaultValue' | 'recommended'>;
 
 function hasOptions(question: QuestionShape): boolean {
     return (question.type === 'select' || question.type === 'multi-select') && !!question.options?.length;
@@ -110,7 +110,7 @@ export function buildQuestionLayout(question: AskUserSSEPayload, index: number, 
         question: question.question.trim(),
         options: hasOptions(question)
             ? question.options!.map((option, i) =>
-                `${i + 1}. ${option.label}${option.description ? ` — ${option.description}` : ''}`)
+                `${i + 1}. ${option.label}${i === question.recommended ? ' (recommended)' : ''}${option.description ? ` — ${option.description}` : ''}`)
             : [],
         ...(question.type === 'textarea' && typeof question.defaultValue === 'string' ? { draft: question.defaultValue } : {}),
         hint: questionHint(question),

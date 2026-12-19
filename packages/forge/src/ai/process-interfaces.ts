@@ -670,6 +670,8 @@ export interface PendingAskUserQuestion {
     question: string;
     type: 'select' | 'multi-select' | 'yes-no' | 'confirm' | 'text' | 'textarea' | 'sensitive-input';
     options?: Array<{ value: string; label: string; description?: string }>;
+    /** Index into `options` of the recommended option; absent when none. */
+    recommended?: number;
     defaultValue?: string | string[];
     /**
      * `sensitive-input` only: where the dashboard sends the secret, and its
