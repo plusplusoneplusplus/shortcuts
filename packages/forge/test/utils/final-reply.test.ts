@@ -38,6 +38,14 @@ describe('finalReplyText', () => {
         expect(finalReplyText([user('x'), reply([content('Done.')], { streaming: true })])).toBe('');
     });
 
+    it('reads the reply a message was steered into, not the steered user turn after it (regression)', () => {
+        const steer: TimelineItem = { type: 'steering', timestamp: at, steeringId: 's1' };
+        const steeredUser: ConversationTurn = { ...user('Also check main'), turnIndex: 2, timeline: [steer], optimisticId: 's1', steered: true };
+        expect(finalReplyText([user('x'), reply([content('Old plan.'), steer, content('Main is clean too.')]), steeredUser])).toBe('Main is clean too.');
+        expect(finalReplyText([user('x'), reply([content('Old plan.'), steer], { streaming: true }), steeredUser])).toBe('');
+        expect(finalReplyText([steeredUser])).toBeUndefined();
+    });
+
     it('resets on a steer and skips display-only turns', () => {
         const steered = reply([content('Old plan.'), { type: 'steering', timestamp: at }, content('New answer.')]);
         expect(finalReplyText([user('x'), steered, reply([content('note')], { displayOnly: true })])).toBe('New answer.');
@@ -161,5 +169,38 @@ describe('latestNoteText', () => {
         expect(latestNoteText([user('old'), done, user('new')])).toBe('All three bugs are fixed.');
         expect(latestNoteText([user('old'), done, user('new'), reply([content('Half a sen')], { streaming: true })])).toBe('All three bugs are fixed.');
         expect(latestNoteText([user('old'), done, user('new'), reply([content('Looking.'), tool('tool-start', 'Read')], { streaming: true })])).toBe('Looking.');
+    });
+
+    // A steered message is its own user turn after the running reply, which keeps writing behind a steering marker.
+    const steer: TimelineItem = { type: 'steering', timestamp: at, steeringId: 's1' };
+    const steeredUser = (text: string): ConversationTurn => ({ ...user(text), turnIndex: 2, timeline: [steer], optimisticId: 's1', steered: true });
+
+    it('keeps the text written before a steer while nothing has followed it (regression: blank after steer)', () => {
+        const running = reply([
+            content('Reading the ADO tests.'), tool('tool-start', 'Bash'), tool('tool-complete', 'Bash'),
+            content('All remaining ADO test scenarios pass.'), steer,
+        ], { streaming: true });
+        const turns = [user('Port the ADO provider'), running, steeredUser('Also keep going on the rest')];
+        expect(latestNoteText(turns)).toBe('All remaining ADO test scenarios pass.');
+        // Once the reply writes past the steer, its newest finished note wins.
+        const later = { ...running, timeline: [...running.timeline!, content('Next slice.'), tool('tool-start', 'Read')] };
+        expect(latestNoteText([turns[0], later, turns[2]])).toBe('Next slice.');
+        // Text cut off mid-sentence by the steer still counts: the steer finished that note.
+        expect(latestNoteText([user('x'), reply([content('Half done'), steer], { streaming: true }), steeredUser('y')])).toBe('Half done');
+    });
+
+    it('falls back across the steer to the previous request when the running reply has no note', () => {
+        const done = reply([content('All three bugs are fixed.')]);
+        expect(latestNoteText([user('old'), done, user('new'), reply([tool('tool-start', 'Bash'), steer], { streaming: true }), steeredUser('more')]))
+            .toBe('All three bugs are fixed.');
+    });
+
+    it('falls back to the previous request\'s newest note when it ended without a final answer', () => {
+        const endedOnTool = reply([content('Checked the build.'), tool('tool-start', 'Bash'), tool('tool-complete', 'Bash')]);
+        expect(latestNoteText([user('old'), endedOnTool, user('new')])).toBe('Checked the build.');
+        const interrupted = reply([content('Partial findings.')], { interrupted: true });
+        expect(latestNoteText([user('old'), interrupted, user('new'), reply([], { streaming: true })])).toBe('Partial findings.');
+        // ...and further back when that request wrote nothing at all.
+        expect(latestNoteText([user('a'), reply([content('First answer.')]), user('b'), reply([tool('tool-complete', 'Bash')]), user('c')])).toBe('First answer.');
     });
 });

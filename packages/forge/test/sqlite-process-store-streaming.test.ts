@@ -738,4 +738,18 @@ describe('SqliteProcessStore — running chat row preview', () => {
         await store.upsertStreamingTurn('rp-2', 'PR is', true, [text('PR is')]);
         expect((await store.getProcessSummaries()).entries.find(e => e.id === 'rp-2')?.lastReplyPreview).toBe('Fixed the crash.');
     });
+
+    it('keeps the reply\'s text from before a steer while nothing follows it (regression: blank after steer)', async () => {
+        await store.addProcess(makeProcess('rp-3', {
+            conversationTurns: [{ role: 'user', content: 'Port the ADO provider', timestamp: new Date(), turnIndex: 0, timeline: [] }],
+        } as any));
+        const note = 'All remaining ADO test scenarios pass.';
+        const steering = { type: 'steering' as const, timestamp: new Date(), steeringId: 'steer-1' };
+        await store.upsertStreamingTurn('rp-3', note, true, [tool('t1'), text(note), steering]);
+        await store.appendConversationTurn('rp-3', idx => ({
+            role: 'user', content: 'Keep going', timestamp: new Date(), turnIndex: idx,
+            timeline: [steering], optimisticId: 'steer-1', steered: true,
+        }));
+        expect((await store.getProcessSummaries()).entries.find(e => e.id === 'rp-3')?.lastReplyPreview).toBe(note);
+    });
 });
