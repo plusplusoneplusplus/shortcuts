@@ -177,11 +177,18 @@ describe('outdated CI auto-fix requests', () => {
 
 describe('draining a buffered fix request after the chat\'s turn', () => {
     let directory: string | undefined;
-    afterEach(() => { if (directory) fs.rmSync(directory, { recursive: true, force: true }); });
+    let openStore: SqliteProcessStore | undefined;
+    afterEach(() => {
+        // Windows can't delete the folder while the SQLite file is still open.
+        openStore?.close();
+        openStore = undefined;
+        if (directory) fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    });
 
     async function setup(staleReason: string | undefined) {
         directory = fs.mkdtempSync(path.join(os.tmpdir(), 'stale-pr-repair-'));
         const store = new SqliteProcessStore({ dbPath: path.join(directory, 'processes.db') });
+        openStore = store;
         await store.addProcess({
             id: 'queue_owner', type: 'chat', status: 'completed', promptPreview: 'Open a PR', startTime: new Date(),
             workingDirectory: directory, metadata: { workspaceId: 'ws', provider: 'copilot' },
