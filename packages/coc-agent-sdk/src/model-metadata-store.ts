@@ -24,7 +24,7 @@ class ModelMetadataStore {
             this.initialized = true;
         } catch (err) {
             getSDKLogger().warn(
-                { store: 'ModelMetadataStore' },
+                { module: 'ModelMetadataStore' },
                 `Failed to fetch models from SDK; falling back to static registry. ${err instanceof Error ? err.message : String(err)}`,
             );
         }

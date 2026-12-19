@@ -18,6 +18,11 @@
  *   held results post together once the wait ends: into the retry turn, or into
  *   the turn the user starts by writing or switching provider. Held results
  *   live only in memory: after a restart the report pass offers them again.
+ * - A thread's pull request opening, merging or closing goes in the same way
+ *   (outcome `running`), so the user hears about a PR while the thread still
+ *   works on it. A finished run's own result replaces a held PR event of the
+ *   same thread (it lists the same PRs), and PRs the chat already heard about
+ *   are marked `known` so it does not announce them twice.
  * - A thread waiting out a usage limit, a cancelled run, or a parent the user
  *   stopped gets a display-only notice: it never wakes or resumes the parent.
  * - The receipt is a hash of the exact parent, thread and run, so a retry
@@ -42,7 +47,13 @@ import type { ThreadRunReport, ThreadRunReportOutcome } from './remote-project-c
 
 export { threadRunSummary } from './thread-final-reply';
 
-const MAX_SUMMARY = 8_000;
+/**
+ * A result stays in the parent chat's context for good (an orchestrator gets
+ * one per thread run), so the summary is capped; the rest stays in the thread,
+ * which the result links to.
+ */
+export const MAX_THREAD_RESULT_SUMMARY = 4_000;
+export const THREAD_RESULT_SUMMARY_CUT = '\n…[cut: the rest of this report is in the thread]';
 const MAX_NOTICE_SUMMARY = 1_000;
 const LIMIT_PROVIDER_LABELS: Record<string, string> = { codex: 'Codex', claude: 'Claude', copilot: 'Copilot' };
 
@@ -68,7 +79,10 @@ export function buildThreadResult(report: ThreadRunReport): ThreadResultReport {
     const chatLink = threadLink(report);
     const prs = link.pullRequests ?? [];
     const recordLinks: string[] = [];
-    const summary = report.summary.slice(0, MAX_SUMMARY).replace(
+    const bounded = report.summary.length > MAX_THREAD_RESULT_SUMMARY
+        ? `${report.summary.slice(0, MAX_THREAD_RESULT_SUMMARY).trimEnd()}${THREAD_RESULT_SUMMARY_CUT}`
+        : report.summary;
+    const summary = bounded.replace(
         /\b(canvas|artifact):\/\/([a-z0-9][a-z0-9-]{0,127})(?=$|[\s<>"'`*\[\](),.!;:])/gi,
         (marker, scheme: string, canvasId: string) => {
             if (!report.serverIdentity || !link.processId) return marker;
@@ -95,9 +109,19 @@ export function buildThreadResult(report: ThreadRunReport): ThreadResultReport {
             ...(link.serverLabel ? { server: link.serverLabel } : {}),
         },
         ...(link.branch ? { branch: link.branch } : {}),
-        ...(prs.length ? { pullRequests: prs.map(pr => ({ name: pr.name, url: pr.url, ...(pr.state ? { state: pr.state } : {}) })) } : {}),
+        ...(prs.length ? {
+            pullRequests: prs.map(pr => ({
+                name: pr.name, url: pr.url, ...(pr.state ? { state: pr.state } : {}),
+                ...(isKnownPullRequest(pr, report.knownPullRequests) ? { known: true } : {}),
+            })),
+        } : {}),
         links: [...(chatLink ? [chatLink] : []), ...prs.map(pr => pr.url), ...new Set(recordLinks)].slice(0, 20),
     };
+}
+
+/** True when the parent chat was already told about this PR in this state. */
+function isKnownPullRequest(pr: { url: string; state?: string }, known: ThreadRunReport['knownPullRequests']): boolean {
+    return !!known?.some(item => item.url === pr.url && (item.state ?? 'open') === (pr.state ?? 'open'));
 }
 
 /** The parent chat's turn: fixed instructions, then the result JSON. */
@@ -110,6 +134,7 @@ const OUTCOME_WORDS: Record<ThreadResultReport['outcome'], string> = {
     failed: 'failed',
     cancelled: 'was cancelled',
     waiting: 'is waiting for your answer',
+    running: 'has a pull request update',
 };
 
 /** Display-only text for a cancelled run or a stopped parent. */
@@ -194,6 +219,13 @@ export function threadResultsContent(items: Array<{ receipt: string; result: Thr
         results: items.map(({ receipt, result }) => ({ ...result, receipt })),
     };
     return `${THREAD_RESULTS_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify(batch)}`;
+}
+
+/** A newer PR event or the run's own result lists the thread's PRs itself: its held PR events would only repeat them. */
+function dropHeldPullRequestEvents(batch: HeldBatch, threadId: string): void {
+    for (const [receipt, item] of batch.items) {
+        if (item.result.outcome === 'running' && item.result.thread.threadId === threadId) batch.items.delete(receipt);
+    }
 }
 
 function isThreadResultTask(task: { relayRequestId?: string } | undefined): boolean {
@@ -300,6 +332,12 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
             const task = deps.activeTask?.(report.parentProcessId);
             const waiting = waitsForUsageLimit(parent);
             if (!waiting && (!settings?.enabled || isThreadResultTask(task))) {
+                const heldKey = threadParentKey(report.projectId, report.parentProcessId);
+                const heldBatch = held.get(heldKey);
+                if (heldBatch) {
+                    dropHeldPullRequestEvents(heldBatch, report.link.id);
+                    if (heldBatch.items.size === 0) held.delete(heldKey);
+                }
                 // Already replying about thread results: this one joins that reply.
                 await deliver(report.projectId, report.parentProcessId, receiptId, threadResultContent(result), !!settings?.enabled);
                 return { state: 'reported' };
@@ -308,6 +346,8 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
             const at = now();
             const batch: HeldBatch = held.get(key) ?? { projectId: report.projectId, parentProcessId: report.parentProcessId, items: new Map(), firstAt: at, lastAt: at };
             if (!batch.items.has(receiptId)) {
+                // The newest PR event, or the run's own result, supersedes the thread's held PR events.
+                dropHeldPullRequestEvents(batch, report.link.id);
                 batch.items.set(receiptId, { receipt: receiptId, result, at });
                 batch.lastAt = at;
             }

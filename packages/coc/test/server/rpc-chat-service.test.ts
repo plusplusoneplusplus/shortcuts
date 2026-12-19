@@ -11,7 +11,7 @@ import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, Run
 import { createProcessEventBus, type AIProcess, type ConversationTurn, type LiveStreamingTurn, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { watchOne } from '../helpers/rpc-watch';
-import { headIsListedOut, liveOutputWaker, registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
+import { headIsListedOut, liveOutputWaker, registerChatService, turnToMessage, turnsToMessages } from '../../src/server/rpc/chat-service';
 import type { ChatActions } from '../../src/server/processes/chat-actions';
 import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
 import { PadConflictError, type ChatSettingsOps } from '../../src/server/processes/chat-settings-ops';
@@ -95,6 +95,83 @@ describe('turnToMessage', () => {
         // Assistant text is never rewritten.
         expect(turnToMessage('p1', turn(1, 'assistant', '<chat-style>x</chat-style> ok')).parts.map(p => p.kind.value))
             .toEqual(['<chat-style>x</chat-style> ok']);
+    });
+});
+
+describe('turnToMessage: times', () => {
+    const at = (h: number, m: number) => new Date(Date.UTC(2026, 11, 19, h, m));
+    const iso = (t: { seconds: bigint } | undefined) => t ? timestampDate(t as Parameters<typeof timestampDate>[0]).toISOString() : undefined;
+
+    it('dates a long reply from its first chunk and each part from when it was produced, not the final write', () => {
+        const call = { id: 'c1', name: 'view', status: 'running' as const, startTime: at(15, 31), args: { path: 'a.ts' } };
+        const message = turnToMessage('p1', turn(1, 'assistant', 'all', {
+            // Written once when the reply ended.
+            timestamp: at(16, 54),
+            timeline: [
+                { type: 'content', timestamp: at(15, 30), content: 'Looking.' },
+                { type: 'tool-start', timestamp: at(15, 31), toolCall: call },
+                { type: 'tool-complete', timestamp: at(15, 40), toolCall: { ...call, status: 'completed', endTime: at(15, 40), result: 'ok' } },
+                { type: 'content', timestamp: at(15, 45), content: 'Found it.' },
+                { type: 'tool-start', timestamp: at(16, 10), toolCall: { ...call, id: 'c2', startTime: at(16, 10) } },
+                { type: 'content', timestamp: at(16, 50), content: 'Done.' },
+            ],
+        }));
+        expect(iso(message.createdAt)).toBe(at(15, 30).toISOString());
+        expect(message.parts.map(p => [p.id, iso(p.createdAt)])).toEqual([
+            ['text-1', at(15, 30).toISOString()],
+            ['tool-c1', at(15, 31).toISOString()],
+            ['text-2', at(15, 45).toISOString()],
+            ['tool-c2', at(16, 10).toISOString()],
+            ['text-3', at(16, 50).toISOString()],
+        ]);
+    });
+
+    it('gives three text parts written at different times increasing times', () => {
+        const message = turnToMessage('p1', turn(1, 'assistant', 'abc', {
+            timestamp: at(17, 0),
+            timeline: [
+                { type: 'content', timestamp: at(15, 0), content: 'a' },
+                { type: 'tool-start', timestamp: at(15, 5), toolCall: { id: 'x', name: 'bash', status: 'running', startTime: at(15, 5) } },
+                { type: 'content', timestamp: at(15, 30), content: 'b' },
+                { type: 'goal-check', timestamp: at(15, 35), goalCheck: { id: 'g', round: 1, phase: 'started' } },
+                { type: 'tool-start', timestamp: at(15, 40), toolCall: { id: 'y', name: 'bash', status: 'running', startTime: at(15, 40) } },
+                { type: 'content', timestamp: at(16, 0), content: 'c' },
+            ],
+        }));
+        const texts = message.parts.filter(p => p.kind.case === 'text').map(p => timestampDate(p.createdAt!).getTime());
+        expect(texts).toEqual([at(15, 0).getTime(), at(15, 30).getTime(), at(16, 0).getTime()]);
+    });
+
+    it('dates a stored reply without a timeline from the prompt before it, and leaves its parts undated', () => {
+        const prompt = turn(0, 'user', 'Fix it', { timestamp: at(15, 29) });
+        const legacy = turn(1, 'assistant', 'Fixed.', { timestamp: at(16, 54) });
+        const [user, reply] = turnsToMessages('p1', [prompt, legacy]);
+        expect(iso(user.createdAt)).toBe(at(15, 29).toISOString());
+        expect(iso(reply.createdAt)).toBe(at(15, 29).toISOString());
+        expect(reply.parts[0].createdAt).toBeUndefined();
+        // Alone (no prompt in the page), the stored time is all there is.
+        expect(iso(turnToMessage('p1', legacy).createdAt)).toBe(at(16, 54).toISOString());
+    });
+
+    it('ignores timeline rows stored without a time (read back as the epoch)', () => {
+        const message = turnToMessage('p1', turn(3, 'assistant', 'x', {
+            timestamp: at(16, 54),
+            timeline: [{ type: 'content', timestamp: new Date(0), content: 'x' }],
+        }), [], at(15, 29));
+        expect(iso(message.createdAt)).toBe(at(15, 29).toISOString());
+        expect(message.parts[0].createdAt).toBeUndefined();
+    });
+
+    it('keeps each assistant turn\'s own start across a page', () => {
+        const turns = [
+            turn(0, 'user', 'go', { timestamp: at(15, 29) }),
+            turn(1, 'assistant', 'a', { timestamp: at(16, 54), timeline: [{ type: 'content', timestamp: at(15, 30), content: 'a' }] }),
+            turn(2, 'user', 'more', { timestamp: at(17, 0) }),
+            turn(3, 'assistant', 'b', { timestamp: at(17, 5), timeline: [{ type: 'content', timestamp: at(17, 1), content: 'b' }] }),
+        ];
+        expect(turnsToMessages('p1', turns).map(m => iso(m.createdAt))).toEqual([
+            at(15, 29).toISOString(), at(15, 30).toISOString(), at(17, 0).toISOString(), at(17, 1).toISOString(),
+        ]);
     });
 });
 

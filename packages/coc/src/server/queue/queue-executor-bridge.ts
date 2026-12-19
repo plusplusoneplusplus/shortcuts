@@ -26,6 +26,7 @@ import { maybeAutoCompactAfterResponse, readNativeCompactionSettings, settleAuto
 import { APIError } from '../errors';
 import { pendingMessageTask } from '../processes/queued-pending-message';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
+import { dropStalePrRepairs, triggerWakeOf } from '../processes/stale-pr-repair';
 import type { PendingAskUserQuestion, PendingMessage } from '@plusplusoneplusplus/forge';
 import { BaseExecutor } from '../executors/base-executor';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
@@ -731,6 +732,9 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 return { success: true, result: 'Removed Sentinel PR outcome review skipped', durationMs: 0 };
             }
             const deferred = task.payload.deferredMessage as PendingMessage | undefined;
+            if (deferred && task.processId && await this.dropStalePrRepairs(task.processId, deferred)) {
+                return { success: true, result: 'Outdated PR auto-fix request skipped', durationMs: 0 };
+            }
             if (deferred && task.processId) {
                 const shouldExecute = await processOperationAdmission.runExclusive(task.processId, async () => {
                     const proc = await this.store.getProcess(task.processId!);
@@ -1205,6 +1209,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     /** Recover buffered work only when the recorded parent is idle and can continue. */
     async recoverPendingMessages(workspaceId: string, processId: string): Promise<void> {
+        await this.dropStalePrRepairs(processId);
         await processOperationAdmission.runExclusive(processId, async () => {
             const proc = await getProcessInfo(this.store, processId);
             if (!proc || proc.metadata?.workspaceId !== workspaceId || !this.queueManager
@@ -1311,10 +1316,23 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     }
 
     private async drainPendingMessages(processId: string, _taskId: string): Promise<void> {
+        await this.dropStalePrRepairs(processId);
         await processOperationAdmission.runExclusive(processId, async () => {
             const proc = await getProcessInfo(this.store, processId);
             if (proc?.status !== 'cancelled') await this.drainPendingMessageAdmitted(processId);
         });
+    }
+
+    /**
+     * Drop buffered CI auto-fix requests that went out of date while the chat
+     * was busy (newer push, PR merged or closed), so none runs as a turn.
+     * With `only`, checks just that message and returns whether it was dropped.
+     */
+    private async dropStalePrRepairs(processId: string, only?: PendingMessage): Promise<boolean> {
+        const judge = this.runtime.getTriggerInfra?.()?.manager;
+        if (!judge) return false;
+        if (only && !triggerWakeOf(only)) return false;
+        return await dropStalePrRepairs(this.store, processId, judge, only ? [only.id] : undefined) > 0;
     }
 
     private async drainPendingMessageAdmitted(processId: string): Promise<void> {

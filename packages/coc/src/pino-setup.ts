@@ -3,8 +3,8 @@
  *
  * Creates a root Pino logger wired for CLI usage:
  * - pino-pretty to stderr in TTY mode
- * - Optional .ndjson file destinations under logDir
- * - Exports child loggers for ai-service and coc-service stores
+ * - Optional .ndjson file destinations under logDir, one file per store
+ * - Exports loggers for the ai-service and coc-service stores
  * - Exports a coc-core Logger adapter via createPinoAdapter
  */
 
@@ -21,7 +21,7 @@ import type { ResolvedLoggingConfig } from '@plusplusoneplusplus/coc-shared/coc'
 // ============================================================================
 
 export interface CLIPinoLoggers {
-    /** Root Pino logger. */
+    /** Root of the coc-service store (writes to stderr and coc-service.ndjson). */
     root: pino.Logger;
     /** Child logger tagged with store: 'ai-service'. */
     ai: pino.Logger;
@@ -67,11 +67,17 @@ function guardedTransport(options: pino.TransportSingleOptions | pino.TransportM
 }
 
 /**
- * Create a root CLI Pino logger plus ai and coc child loggers.
+ * Create the CLI Pino loggers: one per store, each writing to stderr and to
+ * its own `<dir>/<store>.ndjson` file.
+ *
+ * The two stores are separate Pino instances, not children of one root with
+ * every file attached: a shared root would copy every record into both files.
+ * Both instances share the stderr destination (a single pino-pretty worker in
+ * pretty mode).
  *
  * Level is taken from resolved.level. Pretty mode resolves 'auto' via TTY detection.
  * File logging is opt-in via resolved.dir. Per-store level overrides are applied
- * to child loggers via resolved.stores.
+ * to the store loggers via resolved.stores.
  */
 export function createCLIPinoLogger(resolved: ResolvedLoggingConfig): CLIPinoLoggers {
     const level = resolved.level ?? 'info';
@@ -93,79 +99,41 @@ export function createCLIPinoLogger(resolved: ResolvedLoggingConfig): CLIPinoLog
         levelFirst: true,
     };
 
-    let root: pino.Logger;
-
     if (resolved.dir) {
         // Ensure log directory exists before opening file streams
         fs.mkdirSync(resolved.dir, { recursive: true });
     }
 
-    // Determine which store files to create (defaults to both when dir is set)
-    const aiFile = resolved.dir && resolved.stores?.['ai-service']?.file !== false
-        ? path.join(resolved.dir, 'ai-service.ndjson')
-        : undefined;
-    const cocFile = resolved.dir && resolved.stores?.['coc-service']?.file !== false
-        ? path.join(resolved.dir, 'coc-service.ndjson')
-        : undefined;
+    // Each store gets its own file unless stores[store].file is false.
+    const storeFile = (store: 'ai-service' | 'coc-service'): string | undefined =>
+        resolved.dir && resolved.stores?.[store]?.file !== false
+            ? path.join(resolved.dir, `${store}.ndjson`)
+            : undefined;
 
-    if (usePretty && (aiFile || cocFile)) {
-        // Pretty stderr + file destinations via multi-target transport
-        const fileTargets: pino.TransportTargetOptions[] = [];
-        if (aiFile) {
-            fileTargets.push({
-                target: 'pino/file',
-                options: { destination: aiFile },
-                level,
-            });
-        }
-        if (cocFile) {
-            fileTargets.push({
-                target: 'pino/file',
-                options: { destination: cocFile },
-                level,
-            });
-        }
-        root = pino(pinoOpts, guardedTransport({
-            targets: [
-                {
-                    target: 'pino-pretty',
-                    options: { ...prettyTransportOptions, destination: 2 },
-                    level,
-                },
-                ...fileTargets,
-            ],
-        }));
-    } else if (usePretty) {
-        // Pretty stderr only
-        root = pino(pinoOpts, guardedTransport({
+    const aiFile = storeFile('ai-service');
+    const cocFile = storeFile('coc-service');
+
+    // Pretty-only mode keeps pino-pretty's default destination, as before.
+    const stderr: pino.DestinationStream = usePretty
+        ? guardedTransport({
             target: 'pino-pretty',
-            options: prettyTransportOptions,
-        }));
-    } else if (aiFile || cocFile) {
-        // JSON to stderr + .ndjson files via multistream
-        const streams: pino.StreamEntry[] = [
-            { level: level as pino.Level, stream: process.stderr },
-        ];
-        if (aiFile) {
-            streams.push({
-                level: level as pino.Level,
-                stream: fileDestination(aiFile),
-            });
-        }
-        if (cocFile) {
-            streams.push({
-                level: level as pino.Level,
-                stream: fileDestination(cocFile),
-            });
-        }
-        root = pino(pinoOpts, pino.multistream(streams));
-    } else {
-        // JSON to stderr only
-        root = pino(pinoOpts, process.stderr);
-    }
+            options: aiFile || cocFile ? { ...prettyTransportOptions, destination: 2 } : prettyTransportOptions,
+        })
+        : process.stderr;
 
-    // Create child loggers and apply per-store level overrides
-    const ai = root.child({ store: 'ai-service' });
+    // Levels are gated by each logger; the streams pass everything through.
+    const storeRoot = (file: string | undefined): pino.Logger => file
+        ? pino(pinoOpts, pino.multistream([
+            { level: 'trace', stream: stderr },
+            { level: 'trace', stream: fileDestination(file) },
+        ]))
+        : pino(pinoOpts, stderr);
+
+    const aiRoot = storeRoot(aiFile);
+    const root = storeRoot(cocFile);
+
+    // Store loggers, with per-store level overrides
+    const ai = aiRoot.child({ store: 'ai-service' });
     const aiStoreLevel = resolved.stores?.['ai-service']?.level;
     if (aiStoreLevel) { ai.level = aiStoreLevel; }
 

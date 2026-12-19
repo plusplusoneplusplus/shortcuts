@@ -607,6 +607,27 @@ describe('FollowUpExecutor', () => {
         expect(callArg.infiniteSessions).toEqual({ enabled: true });
     });
 
+    it('turns on auto-compact for a project orchestrator with no setting, so Copilot compacts it early', async () => {
+        await store.addProcess(makeProcess({
+            id: 'proc-orch-compact', sdkSessionId: 'sdk-orch-compact', tokenLimit: 1_000_000, currentTokens: 300_000,
+            metadata: { type: 'chat', provider: 'copilot', orchestrator: true },
+        }));
+        await store.addProcess(makeProcess({
+            id: 'proc-orch-off', sdkSessionId: 'sdk-orch-off', tokenLimit: 1_000_000,
+            metadata: { type: 'chat', provider: 'copilot', orchestrator: true, autoCompact: { enabled: false, thresholdTokens: 700_000 } },
+        }));
+
+        const executor = makeExecutor(store);
+        await executor.executeFollowUp('proc-orch-compact', 'msg');
+        expect((sdkMocks.mockSendMessage.mock.calls[0][0] as any).infiniteSessions).toEqual({ enabled: true, backgroundCompactionThreshold: 0.1 });
+        expect((store.processes.get('proc-orch-compact')?.metadata as any).autoCompact).toMatchObject({ enabled: true, thresholdTokens: 100_000 });
+
+        // A chat whose user turned auto-compact off keeps it off.
+        await executor.executeFollowUp('proc-orch-off', 'msg');
+        expect((sdkMocks.mockSendMessage.mock.calls[1][0] as any).infiniteSessions).toEqual({ enabled: true });
+        expect((store.processes.get('proc-orch-off')?.metadata as any).autoCompact).toEqual({ enabled: false, thresholdTokens: 700_000 });
+    });
+
     it('sends the configured timeout and idle timeout on a follow-up turn', async () => {
         // Regression: follow-ups used to pass no timeout at all, so every
         // follow-up turn silently ran on the SDK's built-in budgets and the

@@ -204,6 +204,7 @@ export function getToolSummary(toolName: string, args: any, rawArgs?: any): stri
             return '';
         }
         case 'ask_user': {
+            if (Array.isArray(args.close)) return args.close.length === 1 ? 'Close answered question' : `Close ${args.close.length} answered questions`;
             return getAskUserQuestionSummary(args) || 'Ask user';
         }
         default: {

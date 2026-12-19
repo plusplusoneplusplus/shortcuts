@@ -9,7 +9,7 @@ import {
 describe('buildRalphIterationPrompt', () => {
     it('starts with the ultra-ralph skill pointer', () => {
         const prompt = buildRalphIterationPrompt({ originalGoal: 'do x' });
-        expect(prompt).toMatch(/^Load and follow the `ultra-ralph` skill/);
+        expect(prompt).toMatch(/^<coc-ralph-instructions>\nLoad and follow the `ultra-ralph` skill/);
         expect(prompt).toContain('execution');
         expect(prompt).toContain('~/.coc/skills/ultra-ralph/SKILL.md');
     });
@@ -110,7 +110,7 @@ describe('buildRalphIterationPrompt', () => {
         for (const goal of ['', '   ', '\n\t', undefined]) {
             const prompt = buildRalphIterationPrompt({ originalGoal: goal });
             expect(prompt).not.toContain('<goal>');
-            expect(prompt).toMatch(/^Load and follow the `ultra-ralph` skill/);
+            expect(prompt).toMatch(/^<coc-ralph-instructions>\nLoad and follow the `ultra-ralph` skill/);
         }
     });
 
@@ -138,7 +138,7 @@ describe('buildRalphIterationPrompt', () => {
 
     it('returns empty input with the skill pointer and needs-input contract', () => {
         const prompt = buildRalphIterationPrompt({});
-        expect(prompt).toMatch(/^Load and follow the `ultra-ralph` skill/);
+        expect(prompt).toMatch(/^<coc-ralph-instructions>\nLoad and follow the `ultra-ralph` skill/);
         expect(prompt).toContain('Human input is a last resort');
         expect(prompt).not.toContain('<goal>');
     });

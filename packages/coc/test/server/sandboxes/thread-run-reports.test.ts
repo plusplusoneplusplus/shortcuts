@@ -9,11 +9,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, TaskQueueManager, type ConversationTurn, type CreateTaskInput } from '@plusplusoneplusplus/forge';
-import { parseThreadResultPayload, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, THREAD_RESULTS_INSTRUCTIONS, threadResultEntries } from '@plusplusoneplusplus/coc-shared/coc';
+import { parseThreadResultPayload, THREAD_PULL_REQUEST_EVENT_RULE, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, THREAD_RESULTS_INSTRUCTIONS, threadResultEntries } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import {
-    buildThreadResult, createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, threadBatchReceipt, threadParentKey, threadRunReceipt, threadRunSummary,
+    buildThreadResult, createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, MAX_THREAD_RESULT_SUMMARY, THREAD_RESULT_SUMMARY_CUT, threadResultContent, threadBatchReceipt, threadParentKey, threadRunReceipt, threadRunSummary,
     type ThreadResultBatching,
 } from '../../../src/server/sandboxes/thread-run-reports';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
@@ -119,10 +119,40 @@ describe('thread run reports', () => {
         expect(result.links.some(link => link.includes(PROJECT) && link.startsWith('artifact://'))).toBe(false);
     });
 
+    it('caps a long report and says the rest is in the thread, keeping its links and pull requests', () => {
+        const long = `${'Changed the parser. '.repeat(600)}END`;
+        const result = buildThreadResult(run({ summary: long }));
+        expect(result.summary.length).toBeLessThanOrEqual(MAX_THREAD_RESULT_SUMMARY + THREAD_RESULT_SUMMARY_CUT.length);
+        expect(result.summary.endsWith(THREAD_RESULT_SUMMARY_CUT)).toBe(true);
+        expect(result.summary).not.toContain('END');
+        expect(result.links.length).toBeGreaterThan(0);
+        // The whole parent turn stays small: instructions plus a bounded JSON result.
+        expect(threadResultContent(result).length).toBeLessThan(MAX_THREAD_RESULT_SUMMARY + 3_000);
+        const short = buildThreadResult(run({ summary: 'Done: fixed the parser.' }));
+        expect(short.summary).toBe('Done: fixed the parser.');
+    });
+
     it('does not invent an owner when the source identity is unknown', () => {
         expect(buildThreadResult(run({ serverIdentity: undefined, summary: 'artifact://recovery' })).summary).toBe('artifact://recovery');
         expect(buildThreadResult(run({ outcome: 'waiting', askBatchId: 'b1' })).askBatchId).toBe('b1');
         expect(buildThreadResult(run()).askBatchId).toBeUndefined();
+    });
+
+    it('marks pull requests the parent chat already heard about, in that state, as known', () => {
+        const pr = 'https://github.com/acme/app/pull/12';
+        expect(buildThreadResult(run()).pullRequests).toEqual([{ name: 'app', url: pr, state: 'open' }]);
+        expect(buildThreadResult(run({ knownPullRequests: [{ url: pr, state: 'open' }] })).pullRequests).toEqual([{ name: 'app', url: pr, state: 'open', known: true }]);
+        // A state the chat has not heard yet is news.
+        expect(buildThreadResult(run({ knownPullRequests: [{ url: pr, state: 'draft' }] })).pullRequests?.[0].known).toBeUndefined();
+    });
+
+    it('tells the parent chat to answer a pull request event in one short line, and not to repeat known PRs', () => {
+        for (const instructions of [THREAD_RESULT_INSTRUCTIONS, THREAD_RESULTS_INSTRUCTIONS]) {
+            expect(instructions).toContain(THREAD_PULL_REQUEST_EVENT_RULE);
+        }
+        expect(THREAD_PULL_REQUEST_EVENT_RULE).toContain('Outcome "running" is a pull request event');
+        expect(THREAD_PULL_REQUEST_EVENT_RULE).toContain('one short line');
+        expect(THREAD_PULL_REQUEST_EVENT_RULE).toContain('"known": true');
     });
 
     let directory: string;
@@ -357,6 +387,53 @@ describe('batched thread run reports', () => {
         expect(await report(run())).toEqual({ state: 'reported' });
         expect(await report(second())).toEqual({ state: 'reported' });
         expect(orchestratorTasks()).toHaveLength(1);
+    });
+
+    describe('pull request events', () => {
+        const opened = () => run({ key: 'pr:https://github.com/acme/app/pull/12@open', outcome: 'running', initial: false,
+            summary: 'Opened pull request app#12: https://github.com/acme/app/pull/12' });
+        const merged = () => run({ key: 'pr:https://github.com/acme/app/pull/12@merged', outcome: 'running', initial: false,
+            summary: 'Pull request app#12 merged: https://github.com/acme/app/pull/12',
+            link: { ...run().link, pullRequests: [{ name: 'app', url: 'https://github.com/acme/app/pull/12', state: 'merged' }] } });
+
+        it('posts a PR event once, as a running result with the PR', async () => {
+            expect(await report(opened())).toMatchObject({ state: 'wait' });
+            await report.endPass(new Set([parentKey]));
+            clock += settings.windowMs;
+            await report.endPass(new Set([parentKey]));
+            const tasks = orchestratorTasks();
+            expect(tasks).toHaveLength(1);
+            const payload = parseThreadResultPayload(tasks[0].payload.prompt as string)!;
+            expect(payload).toMatchObject({ outcome: 'running', initial: false, summary: expect.stringContaining('Opened pull request app#12'),
+                pullRequests: [{ url: 'https://github.com/acme/app/pull/12', state: 'open' }] });
+            expect(await report(opened())).toEqual({ state: 'reported' });
+            expect(await report(opened())).toEqual({ state: 'reported' });
+            expect(orchestratorTasks()).toHaveLength(1);
+        });
+
+        it('drops a held PR event when the thread\'s run result arrives, which lists the PR itself', async () => {
+            await report(opened());
+            await report(run());
+            clock += settings.windowMs;
+            await report.endPass(new Set([parentKey]));
+            const tasks = orchestratorTasks();
+            expect(tasks).toHaveLength(1);
+            expect(tasks[0].id).toBe(threadRunReceipt(run()));
+            expect(parseThreadResultPayload(tasks[0].payload.prompt as string)).toMatchObject({ outcome: 'completed' });
+        });
+
+        it('keeps only the newest held PR event of a thread, and other threads\' results', async () => {
+            await report(opened());
+            await report(second());
+            await report(merged());
+            clock += settings.windowMs;
+            await report.endPass(new Set([parentKey]));
+            const tasks = orchestratorTasks();
+            expect(tasks).toHaveLength(1);
+            expect(tasks[0].id).toBe(threadBatchReceipt([threadRunReceipt(second()), threadRunReceipt(merged())]));
+            const entries = threadResultEntries(parseThreadResultPayload(tasks[0].payload.prompt as string));
+            expect(entries.map(entry => [entry.title, entry.outcome])).toEqual([['Add dark mode', 'completed'], ['Fix login', 'running']]);
+        });
     });
 
     it('finds a batched result after a restart instead of posting it again', async () => {

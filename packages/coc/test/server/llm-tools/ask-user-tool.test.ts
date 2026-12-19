@@ -18,9 +18,38 @@ describe('createAskUserTool', () => {
         expect(tool.overridesBuiltInTool).toBe(true);
 
         const params = tool.parameters as any;
-        expect(params.required).toEqual(['questions']);
+        // Either `questions` (ask) or `close` (settle answered ones) is given.
+        expect(params.required).toBeUndefined();
         expect(params.properties.questions.type).toBe('array');
         expect(params.properties.questions.items.required).toEqual(['question', 'type']);
+        expect(params.properties.close.items.required).toEqual(['questionId']);
+    });
+
+    it('tells the model to close a question the user answered in the chat', () => {
+        const { tool } = createAskUserTool(deps);
+        expect(tool.description).toContain('typing in the chat instead of on the card');
+        expect(tool.description).toContain('`close`');
+    });
+
+    it('closes questions through closeQuestions without posting anything', async () => {
+        const closeQuestions = vi.fn().mockResolvedValue({
+            status: 'closed', closed: [{ questionId: 'q1', question: 'Which OS?', answer: 'Ubuntu', reason: 'answered-in-chat' }], notFound: [],
+        });
+        const { tool } = createAskUserTool({ ...deps, closeQuestions });
+        const result = await tool.handler({ close: [{ questionId: ' q1 ', answer: 'Ubuntu' }] });
+        expect(closeQuestions).toHaveBeenCalledWith([{ questionId: 'q1', answer: 'Ubuntu' }]);
+        expect(emitQuestions).not.toHaveBeenCalled();
+        expect(result).toMatchObject({ status: 'closed', closed: [{ questionId: 'q1', answer: 'Ubuntu' }] });
+    });
+
+    it('refuses a malformed or unsupported close call', async () => {
+        const closeQuestions = vi.fn();
+        const { tool } = createAskUserTool({ ...deps, closeQuestions });
+        await expect(tool.handler({ close: [] })).rejects.toThrow('close requires');
+        await expect(tool.handler({ close: [{ questionId: '' }] })).rejects.toThrow('close requires');
+        await expect(tool.handler({ close: [{ questionId: 'q1' }], questions: [{ question: 'Q', type: 'text' }] })).rejects.toThrow('not both');
+        expect(closeQuestions).not.toHaveBeenCalled();
+        await expect(createAskUserTool(deps).tool.handler({ close: [{ questionId: 'q1' }] })).rejects.toThrow('not available');
     });
 
     it('posts the batch and returns at once with its ids, emitting no turn control', async () => {

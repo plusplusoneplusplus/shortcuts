@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { AskUserHistoryCard } from '../../../../src/react/features/chat/AskUserHistoryCard';
+import { AskUserHistoryCard, hasAskUserHistory } from '../../../../src/react/features/chat/AskUserHistoryCard';
 import type { AskUserHistoryToolCall } from '../../../../src/react/features/chat/AskUserHistoryCard';
 
 const OPTIONS = [
@@ -157,5 +157,35 @@ describe('AskUserHistoryCard for a posted question', () => {
         expect(screen.getByTestId('ask-user-history-status')).toHaveTextContent('Sent');
         expect(screen.getByTestId('ask-user-history-question')).toHaveTextContent('How are groups created?');
         expect(screen.queryByTestId('ask-user-history-answer')).toBeNull();
+    });
+});
+
+describe('AskUserHistoryCard for a close call', () => {
+    function closeCall(closed: Array<Record<string, unknown>>): AskUserHistoryToolCall {
+        return {
+            id: 'call-close', toolName: 'ask_user', status: 'completed',
+            args: { close: closed.map(item => ({ questionId: item.questionId, answer: item.answer })) },
+            result: JSON.stringify({ status: 'closed', closed, notFound: [] }),
+        };
+    }
+
+    it('shows a question the user answered in the composer as answered in chat', () => {
+        const call = closeCall([{ questionId: 'q-os', question: 'Which OS?', answer: 'Ubuntu', reason: 'answered-in-chat' }]);
+        expect(hasAskUserHistory(call)).toBe(true);
+        render(<AskUserHistoryCard toolCall={call} />);
+        expect(screen.getByTestId('ask-user-closed-card')).toBeTruthy();
+        expect(screen.getByTestId('ask-user-history-status').textContent).toBe('Answered in chat');
+        expect(screen.getByText('Which OS?')).toBeTruthy();
+        expect(screen.getByText('Ubuntu')).toBeTruthy();
+    });
+
+    it('shows a dropped question as closed', () => {
+        render(<AskUserHistoryCard toolCall={closeCall([{ questionId: 'q-1', question: 'Name it?', reason: 'no-longer-needed' }])} />);
+        expect(screen.getByTestId('ask-user-history-status').textContent).toBe('Closed');
+        expect(screen.getByText('No longer needed')).toBeTruthy();
+    });
+
+    it('renders nothing special for a close call that closed nothing', () => {
+        expect(hasAskUserHistory(closeCall([]))).toBe(false);
     });
 });

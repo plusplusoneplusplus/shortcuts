@@ -75,6 +75,7 @@ import { isMessagingJobOrigin } from '../messaging/job-notices';
 import { sandboxExecutionPaths, executionSandbox } from '../sandboxes/sandbox-execution-path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
+import { closeAskUserQuestions } from '../llm-tools/ask-user-close';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
 import { buildChatModeDirective, loadChatModeInstructions, persistChatModeContextOnUserTurn, prependChatModeDirective } from './chat-mode-directive';
@@ -334,9 +335,10 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      */
     protected registerTurnAbortController(processId: string, provider: ChatProvider): AbortController {
         const controller = new AbortController();
-        // A new turn is active work: drop any "reply finished, still running"
-        // line an earlier turn (or a server restart) left behind.
-        this.writeResidualLiveStatus(processId, undefined, true);
+        // A new turn is new work: drop any status line (intent, todo step,
+        // tool activity, "reply finished, still running") an earlier turn or
+        // a server restart left behind.
+        this.clearLiveStatus(processId, true);
         this.runtime.inFlightTurns?.set(processId, {
             provider,
             controller,
@@ -768,7 +770,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 // Non-fatal
             }
         }
-        this.writeResidualLiveStatus(processId, undefined);
+        // An idle chat is doing nothing: its intent or tool line is stale.
+        this.clearLiveStatus(processId);
         // Rejected images never reached the provider, so no child can need them.
         if (opts.imagesAccepted) cleanupChatAttachmentTempDir(opts.imageTempDir, opts.attachments, opts.images);
         else if (opts.imageTempDir) cleanupTempDir(opts.imageTempDir);
@@ -877,6 +880,23 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     if (requestId && questions.length > 0) {
                         relay?.relay({ processId, requestId, origin, questions, control });
                     }
+                },
+                closeQuestions: async (requests) => {
+                    const process = await getProcessInfo(this.store, processId);
+                    const { remaining, result } = closeAskUserQuestions(process?.pendingAskUser, requests);
+                    if (result.closed.length === 0) return result;
+                    // The model already has the answer in the conversation, so
+                    // closing needs no resume turn: just stop waiting on the card.
+                    await this.store.updateProcess(processId, { pendingAskUser: remaining });
+                    if (!remaining) {
+                        this.store.emitProcessEvent(processId, { type: 'ask-user-cleared' });
+                    } else {
+                        const next = remaining[0].batchId;
+                        for (const question of remaining.filter(q => q.batchId === next)) {
+                            this.store.emitProcessEvent(processId, { type: 'ask-user', askUser: question });
+                        }
+                    }
+                    return result;
                 },
                 computeTurnIndex: opts.computeTurnIndex,
                 ...(opts.isInteractive ? { isInteractive: opts.isInteractive } : {}),

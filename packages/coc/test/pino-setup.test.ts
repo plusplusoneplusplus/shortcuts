@@ -14,6 +14,18 @@ function makeResolved(overrides: Partial<ResolvedLoggingConfig> = {}): ResolvedL
     return { level: 'info', pretty: false, stores: {}, ...overrides };
 }
 
+/** Poll until a log file contains the text (file streams write asynchronously). */
+async function waitForFile(file: string, text: string, timeoutMs = 10000): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        if (fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(text)) {
+            return;
+        }
+        await new Promise<void>((resolve) => { setTimeout(resolve, 20); });
+    }
+    throw new Error(`${file} never contained ${JSON.stringify(text)}`);
+}
+
 describe('pino-setup', () => {
     let tmpDir: string;
 
@@ -156,6 +168,54 @@ describe('pino-setup', () => {
             expect(files.filter(f => f.endsWith('.ndjson'))).toHaveLength(0);
         });
 
+        it('writes each store only to its own file, with a single store key', async () => {
+            const logDir = path.join(tmpDir, 'routed-logs');
+            const { root, ai, coc } = createCLIPinoLogger(makeResolved({ level: 'trace', dir: logDir }));
+            const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+            try {
+                ai.info({ category: 'test' }, 'ai only message');
+                coc.info({ category: 'test' }, 'coc only message');
+                coc.child({ component: 'http' }).warn('coc child message');
+                const aiFile = path.join(logDir, 'ai-service.ndjson');
+                const cocFile = path.join(logDir, 'coc-service.ndjson');
+                await waitForFile(aiFile, 'ai only message');
+                await waitForFile(cocFile, 'coc child message');
+                await new Promise<void>((resolve) => { ai.flush(() => root.flush(() => resolve())); });
+
+                const aiLines = fs.readFileSync(aiFile, 'utf8').trim().split('\n');
+                const cocLines = fs.readFileSync(cocFile, 'utf8').trim().split('\n');
+                expect(aiLines.map(l => JSON.parse(l).msg)).toEqual(['ai only message']);
+                expect(cocLines.map(l => JSON.parse(l).msg)).toEqual(['coc only message', 'coc child message']);
+                for (const line of [...aiLines, ...cocLines]) {
+                    expect(line.match(/"store":/g)).toHaveLength(1);
+                }
+                expect(JSON.parse(aiLines[0]).store).toBe('ai-service');
+                expect(cocLines.every(l => JSON.parse(l).store === 'coc-service')).toBe(true);
+            } finally {
+                stderrSpy.mockRestore();
+            }
+        });
+
+        it('per-store levels gate what reaches each file', async () => {
+            const logDir = path.join(tmpDir, 'level-logs');
+            const { ai, coc } = createCLIPinoLogger(makeResolved({
+                level: 'info',
+                dir: logDir,
+                stores: { 'ai-service': { level: 'debug' }, 'coc-service': { level: 'warn' } },
+            }));
+            const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+            try {
+                ai.debug('ai debug kept');
+                coc.info('coc info dropped');
+                coc.warn('coc warn kept');
+                await waitForFile(path.join(logDir, 'ai-service.ndjson'), 'ai debug kept');
+                await waitForFile(path.join(logDir, 'coc-service.ndjson'), 'coc warn kept');
+                expect(fs.readFileSync(path.join(logDir, 'coc-service.ndjson'), 'utf8')).not.toContain('coc info dropped');
+            } finally {
+                stderrSpy.mockRestore();
+            }
+        });
+
         it('skips ai-service file when stores["ai-service"].file is false', async () => {
             const logDir = path.join(tmpDir, 'partial-logs');
             const { ai, coc } = createCLIPinoLogger(makeResolved({
@@ -271,6 +331,11 @@ describe('pino-setup', () => {
 
             expect(fs.existsSync(aiFile)).toBe(true);
             expect(fs.readFileSync(aiFile, 'utf8')).toContain('ai pretty message');
+            // Pretty mode routes per store too.
+            const cocFile = path.join(logDir, 'coc-service.ndjson');
+            await waitForFile(cocFile, 'coc pretty message');
+            expect(fs.readFileSync(aiFile, 'utf8')).not.toContain('coc pretty message');
+            expect(fs.readFileSync(cocFile, 'utf8')).not.toContain('ai pretty message');
         }, 15000);
 
         it('pretty-only mode (no log dir) builds a logger that logs without throwing', () => {

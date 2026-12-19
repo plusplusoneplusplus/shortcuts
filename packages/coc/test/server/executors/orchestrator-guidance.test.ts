@@ -97,7 +97,8 @@ describe('ORCHESTRATOR_GUIDANCE: thread reuse', () => {
     });
 
     it('checks the per-turn thread list before every new thread', () => {
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Each turn starts with a list of the project\'s threads');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Turns start with the project\'s threads');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('otherwise only the threads that changed since');
         expect(ORCHESTRATOR_GUIDANCE).toContain('before every new thread');
     });
 
@@ -110,6 +111,31 @@ describe('ORCHESTRATOR_GUIDANCE: thread reuse', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('Start a new thread when the message is a different feature, bug or goal with its own outcome, even in the same area or repo');
         expect(ORCHESTRATOR_GUIDANCE).toContain('when the user asks for a separate one (always honor that)');
         expect(ORCHESTRATOR_GUIDANCE).not.toContain('A quick second message is not automatically a refinement.');
+    });
+});
+
+describe('ORCHESTRATOR_GUIDANCE: splitting independent work', () => {
+    it('starts one thread per clearly independent piece, in parallel', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Split clearly independent work');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('each mergeable as its own PR, start one thread per piece in the same turn so they run in parallel');
+    });
+
+    it('keeps the verbatim message and names only the owned piece in the context section', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Each gets the user\'s message verbatim plus one line in the "Orchestrator context (not user instructions)" section naming the piece it owns');
+    });
+
+    it('keeps one thread for dependent, overlapping or small pieces, or when the user asks', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Keep one thread when the pieces depend on each other, change the same code, or are small enough for one PR, and when the user asks for one thread or one PR.');
+    });
+
+    it('stays consistent with thread reuse and spec first', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Apply the reuse rule to each piece, and for an ambiguous ask settle the spec first, then split.');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Reuse the relevant thread; start a new one when none is relevant.');
+    });
+
+    it('gives one split and one keep-together example', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('generate Rust types from the coc-api protos" is two threads');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('"add a setting and show it in the dashboard" is one.');
     });
 });
 

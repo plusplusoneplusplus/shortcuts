@@ -427,6 +427,22 @@ fn ask_user_resume_turns_index_only_the_questions_and_answers() {
 }
 
 #[test]
+fn ralph_instruction_block_is_not_indexed_but_the_goal_is() {
+    let directory = tempdir().unwrap();
+    let database = open(&directory);
+    add_turn(
+        &database,
+        0,
+        "user",
+        "<coc-ralph-instructions>\nEmit RALPH_NEEDS_INPUT only for a blocker.\n</coc-ralph-instructions>\n\n<goal>\nFix restart options\n</goal>",
+    );
+
+    assert_eq!(indexed(&database)[0], Value::Text("<goal>\nFix restart options\n</goal>".into()));
+    assert!(search(&database, "RALPH_NEEDS_INPUT").is_empty());
+    assert_eq!(search(&database, "restart").len(), 1);
+}
+
+#[test]
 fn upgrading_from_v45_reindexes_ask_user_resume_turns() {
     let directory = tempdir().unwrap();
     let database = open(&directory);

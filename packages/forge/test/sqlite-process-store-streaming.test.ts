@@ -702,7 +702,7 @@ describe('SqliteProcessStore — running chat row preview', () => {
     const text = (content: string) => ({ type: 'content' as const, timestamp: new Date(), content });
     const tool = (id: string) => ({ type: 'tool-start' as const, timestamp: new Date(), toolCall: { id, toolName: 'bash', status: 'running' as const, startTime: new Date(), args: {} } });
 
-    it('shows the newest note after it lands, and reads an unchanged chat once', async () => {
+    it('shows the newest finished note, never the one still streaming, and reads an unchanged chat once', async () => {
         await store.addProcess(makeProcess('rp-1'));
         const first = 'I will look at the sandbox.';
         await store.upsertStreamingTurn('rp-1', first, true, [text(first)]);
@@ -710,14 +710,32 @@ describe('SqliteProcessStore — running chat row preview', () => {
         const history = vi.spyOn((store as any).native, 'getProcessHistoryAsync');
         const preview = async () => (await store.getProcessSummaries()).entries.find(e => e.id === 'rp-1')?.lastReplyPreview;
 
-        expect(await preview()).toBe(first);
-        expect(await preview()).toBe(first);
+        // The only note may still be growing, and the opening text is not a fallback.
+        expect(await preview()).toBeUndefined();
+        expect(await preview()).toBeUndefined();
         expect(history).toHaveBeenCalledTimes(1);
 
-        const second = 'No install is running.';
-        await store.upsertStreamingTurn('rp-1', `${first}${second}`, true, [text(first), tool('t1'), text(second)]);
-        expect(await preview()).toBe(second);
-        expect(await preview()).toBe(second);
+        // A tool call finishes the first note; the second is cut off mid-stream.
+        await store.upsertStreamingTurn('rp-1', `${first}No install is`, true, [text(first), tool('t1'), text('No install is')]);
+        expect(await preview()).toBe(first);
+        expect(await preview()).toBe(first);
         expect(history).toHaveBeenCalledTimes(2);
+
+        const second = 'No install is running.';
+        await store.upsertStreamingTurn('rp-1', `${first}${second}`, true, [text(first), tool('t1'), text(second), tool('t2')]);
+        expect(await preview()).toBe(second);
+        expect(history).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps the previous request\'s final answer while a new request streams', async () => {
+        await store.addProcess(makeProcess('rp-2', {
+            conversationTurns: [
+                { role: 'user', content: 'Fix it', timestamp: new Date(), turnIndex: 0, timeline: [] },
+                { role: 'assistant', content: 'Fixed the crash.', timestamp: new Date(), turnIndex: 1, timeline: [text('Fixed the crash.')] },
+                { role: 'user', content: 'Now open a PR', timestamp: new Date(), turnIndex: 2, timeline: [] },
+            ],
+        } as any));
+        await store.upsertStreamingTurn('rp-2', 'PR is', true, [text('PR is')]);
+        expect((await store.getProcessSummaries()).entries.find(e => e.id === 'rp-2')?.lastReplyPreview).toBe('Fixed the crash.');
     });
 });

@@ -86,7 +86,7 @@ describe('process database schema parity', () => {
     });
 
     it('reports the schema version the golden was taken at', () => {
-        expect(processSchemaInfo()).toEqual({ version: 47, minSupportedVersion: 39 });
+        expect(processSchemaInfo()).toEqual({ version: 48, minSupportedVersion: 39 });
     });
 });
 

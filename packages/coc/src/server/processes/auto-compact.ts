@@ -31,7 +31,7 @@ import { APIError } from '../errors';
 import type { ChatProvider } from '../tasks/task-types';
 import { readActiveProviderSession } from './active-provider-session';
 import * as path from 'path';
-import { CONFIG_FILE_NAME, resolveConfig } from '../../config';
+import { CONFIG_FILE_NAME, DEFAULT_CONFIG, resolveConfig } from '../../config';
 
 export type AutoCompactSkipReason =
     | 'not-found' | 'disabled' | 'paused' | 'no-response' | 'already-evaluated'
@@ -67,6 +67,46 @@ export function readNativeCompactionSettings(dataDir: string | undefined): Nativ
     } catch {
         return {};
     }
+}
+
+/**
+ * Threshold a project orchestrator chat compacts at when it has no
+ * auto-compact setting of its own (`chat.orchestratorAutoCompactTokens`).
+ */
+export function readOrchestratorAutoCompactTokens(dataDir: string | undefined): number {
+    const fallback = DEFAULT_CONFIG.chat.orchestratorAutoCompactTokens;
+    if (!dataDir) return fallback;
+    try {
+        const value = resolveConfig(path.join(dataDir, CONFIG_FILE_NAME)).chat?.orchestratorAutoCompactTokens;
+        return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
+/**
+ * A project orchestrator chat is long-lived and takes in every thread's
+ * results, so without compaction its context only grows: every turn then
+ * re-reads hundreds of thousands of tokens, and a provider's own default
+ * (Copilot compacts at 80% of the window, which a long-context model never
+ * reaches) does not help. One that has never had an auto-compact setting gets
+ * the server's orchestrator default, saved like a user's own setting, so the
+ * chat's auto-compact panel shows it and can change or turn it off. A chat with
+ * any saved setting, enabled or not, keeps it. Returns the process as stored
+ * afterwards.
+ */
+export async function ensureOrchestratorAutoCompact(
+    store: ProcessStore, processId: string, thresholdTokens: number,
+): Promise<AIProcess | undefined> {
+    return processOperationAdmission.runExclusive(processId, async () => {
+        const proc = await store.getProcess(processId);
+        if (!proc || proc.metadata?.orchestrator !== true || proc.metadata?.autoCompact !== undefined) return proc;
+        if (!Number.isSafeInteger(thresholdTokens) || thresholdTokens <= 0) return proc;
+        const autoCompact: ProcessAutoCompactState = { enabled: true, thresholdTokens, updatedAt: new Date().toISOString() };
+        const metadata = withAutoCompact(proc.metadata, autoCompact);
+        await store.updateProcess(proc.id, { metadata });
+        return { ...proc, metadata };
+    });
 }
 
 export function compactsNatively(provider: ChatProvider, settings: NativeCompactionSettings = {}): boolean {

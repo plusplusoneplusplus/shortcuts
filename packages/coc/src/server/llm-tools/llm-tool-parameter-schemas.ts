@@ -180,8 +180,8 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         type: 'object',
         properties: {
             questions: { type: 'array', items: { type: 'object' } },
+            close: { type: 'array', items: { type: 'object' } },
         },
-        required: ['questions'],
     },
     scheduleWakeup: {
         type: 'object',

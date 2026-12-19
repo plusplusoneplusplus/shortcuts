@@ -87,6 +87,15 @@ export function setServerLogger(logger: pino.Logger): void {
 }
 
 /**
+ * Wrap another logger (e.g. the ai-service store logger) so its calls also
+ * reach the in-process capture buffer, while its records still go to that
+ * logger's own destinations.
+ */
+export function withLogCapture(logger: pino.Logger): pino.Logger {
+    return wrapForCapture(logger, {});
+}
+
+/**
  * Falls back to a silent (no-op) logger if `setServerLogger()` was not called.
  */
 export function getServerLogger(): pino.Logger {

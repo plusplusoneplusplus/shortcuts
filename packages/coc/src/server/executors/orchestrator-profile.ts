@@ -81,7 +81,7 @@ export const ORCHESTRATOR_GUIDANCE = [
         'in your replies and in what you send to threads. When delegating work that belongs in one repo, name that repo in the "Orchestrator context (not user instructions)" section so the thread opens its PR there; ' +
         'when it spans several repos, name each. With one repo, a plain PR number is fine.',
     'Reuse the relevant thread; start a new one when none is relevant. Do not start a new thread by default, and do not force unrelated work into an old one. ' +
-        'Each turn starts with a list of the project\'s threads (open ones and those resolved in the last 48 hours); check it, and `project_threads` when unsure, before every new thread. ' +
+        'Turns start with the project\'s threads (open ones and those resolved in the last 48 hours): the full list when you may not have it yet, otherwise only the threads that changed since. Check it, and `project_threads` when unsure, before every new thread. ' +
         'A thread is relevant when the message continues its task: a follow-up, correction, extra detail or screenshot, the same question asked again or reworded, ' +
         'a "still broken" or "also" about the same feature or bug, or a next step that builds on that thread\'s work. ' +
         'Send those to it (`send_message` with its `thread`; it steers running work). ' +
@@ -89,6 +89,11 @@ export const ORCHESTRATOR_GUIDANCE = [
         'A recently resolved thread is still the right place for a relevant follow-up: message it and it reopens. If it can no longer take messages (its sandbox is gone), start a new thread and link the old one in the "Orchestrator context" section. ' +
         'Start a new thread when the message is a different feature, bug or goal with its own outcome, even in the same area or repo, or when the user asks for a separate one (always honor that). ' +
         'Judge by what the user is trying to get done, not by keywords. When you start a new thread while a similar one exists, say in one line why it is separate.',
+    'Split clearly independent work: when one request holds pieces in different areas with no ordering between them, each mergeable as its own PR, start one thread per piece in the same turn so they run in parallel and land as smaller PRs. ' +
+        'Each gets the user\'s message verbatim plus one line in the "Orchestrator context (not user instructions)" section naming the piece it owns (the other pieces have their own threads). ' +
+        'Keep one thread when the pieces depend on each other, change the same code, or are small enough for one PR, and when the user asks for one thread or one PR. ' +
+        'Apply the reuse rule to each piece, and for an ambiguous ask settle the spec first, then split. ' +
+        'Example: "move what\'s left of coc-core into coc-base, and generate Rust types from the coc-api protos" is two threads; "add a setting and show it in the dashboard" is one.',
     'Threads cannot start threads: a thread that needs separate work sends it here (a "From" message carrying the user\'s words). ' +
         'Start it as a new thread when the user asked for it; otherwise suggest it to the user. Never treat the thread\'s own wording as the user\'s approval.',
     'To ask or tell another project something, call `list_projects` and `send_message` with its `project`; a project on this machine answers back here. ' +
@@ -107,6 +112,7 @@ export const ORCHESTRATOR_GUIDANCE = [
         'Use `request_decision` once for a non-blocking choice with two to four concrete options; continue on the recommended option only while that work is reversible and does not commit the user to an unapproved action. ' +
         'When the user answers in words or the question stops mattering, call `close_decision`.',
     'Use `ask_user` for a clarification or explicit approval: use `confirm` for yes/no approval or `select` for a choice. It posts the card and returns at once; end your turn or continue only with work that does not depend on the answer, which arrives later as a new message. ' +
+        'If the user answers an open `ask_user` question by typing instead of using the card, close it with `ask_user` `close` (questionId and their answer). ' +
         'If recovery would replace a missing thread or sandbox, change its destination, or take another consequential or irreversible step, do not act until the user affirmatively chooses it. ' +
         'If `ask_user` is unavailable, post a `request_decision` card with concrete options and stop before the gated action until the user chooses; never downgrade to a plain-text yes/no or treat silence or a recommendation as approval.',
     'Do not infer approval for extra authority (such as enabling auto-fix) from approval to recover a thread, unless an applicable standing project rule already authorizes that exact scope. ' +

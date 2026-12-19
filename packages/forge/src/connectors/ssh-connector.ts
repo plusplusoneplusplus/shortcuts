@@ -9,8 +9,14 @@ export interface SshConnectorOptions {
     healthChecker?: HealthChecker;
     readinessTimeoutMs?: number;
     readinessPollMs?: number;
+    /** First automatic retry delay after a transient failure (default 2 s). */
     initialReconnectBackoffMs?: number;
+    /** Cap for the doubling retry delay (default 30 min). */
     maxReconnectBackoffMs?: number;
+    /** Each retry delay is spread by ±this fraction so remotes don't retry in lockstep (default 0.2). */
+    reconnectJitterRatio?: number;
+    /** Random source for the jitter, in [0, 1). Tests pin it. */
+    random?: () => number;
 }
 
 interface ManagedSshConnection {
@@ -25,11 +31,35 @@ interface ManagedSshConnection {
     /** Deliberate disconnect: no automatic retries until the next connect/reconnect. */
     stopped: boolean;
     reconnectBackoffMs?: number;
+    /** Failed attempts in a row; reset by success and manual connect/reconnect/disconnect. */
+    failures: number;
     reconnectTimer?: ReturnType<typeof setTimeout>;
     stderrTail: string;
 }
 
 const STDERR_TAIL_LIMIT = 4_096;
+
+const DEFAULT_INITIAL_RECONNECT_BACKOFF_MS = 2_000;
+const DEFAULT_MAX_RECONNECT_BACKOFF_MS = 30 * 60_000;
+const DEFAULT_RECONNECT_JITTER_RATIO = 0.2;
+
+/**
+ * After this many failures in a row the remote counts as unreachable: background
+ * retries keep the `failed` status (shown as Offline) instead of flashing
+ * `connecting` on every attempt, and per-attempt logs drop to debug.
+ */
+export const SSH_UNREACHABLE_AFTER_FAILURES = 3;
+
+/** While unreachable, a warn line is written only every Nth failed attempt. */
+export const SSH_FAILURE_LOG_EVERY = 10;
+
+function formatDelay(ms: number): string {
+    if (ms < 60_000) {
+        return `${Math.round(ms / 1000)}s`;
+    }
+    const minutes = ms / 60_000;
+    return `${Number.isInteger(minutes) ? minutes : minutes.toFixed(1)}m`;
+}
 
 /**
  * ssh output that no retry can fix without the user changing keys, known_hosts,
@@ -61,6 +91,8 @@ export class SshConnector {
     private readonly readinessPollMs: number;
     private readonly initialReconnectBackoffMs: number;
     private readonly maxReconnectBackoffMs: number;
+    private readonly reconnectJitterRatio: number;
+    private readonly random: () => number;
     private disposed = false;
 
     constructor(options: SshConnectorOptions = {}) {
@@ -68,8 +100,10 @@ export class SshConnector {
         this.healthChecker = options.healthChecker ?? defaultHealthChecker;
         this.readinessTimeoutMs = options.readinessTimeoutMs ?? 15_000;
         this.readinessPollMs = options.readinessPollMs ?? 500;
-        this.initialReconnectBackoffMs = options.initialReconnectBackoffMs ?? 2_000;
-        this.maxReconnectBackoffMs = Math.max(this.initialReconnectBackoffMs, options.maxReconnectBackoffMs ?? 30_000);
+        this.initialReconnectBackoffMs = options.initialReconnectBackoffMs ?? DEFAULT_INITIAL_RECONNECT_BACKOFF_MS;
+        this.maxReconnectBackoffMs = Math.max(this.initialReconnectBackoffMs, options.maxReconnectBackoffMs ?? DEFAULT_MAX_RECONNECT_BACKOFF_MS);
+        this.reconnectJitterRatio = Math.min(1, Math.max(0, options.reconnectJitterRatio ?? DEFAULT_RECONNECT_JITTER_RATIO));
+        this.random = options.random ?? Math.random;
     }
 
     getState(serverId: string): SshConnectionState | undefined {
@@ -83,9 +117,10 @@ export class SshConnector {
 
     /**
      * Start the tunnel, or join the attempt in progress. A transient failure
-     * rejects but keeps retrying in the background with capped exponential
-     * backoff until it succeeds, the server is disconnected or removed, the
-     * connector is disposed, or ssh reports an auth/config error.
+     * rejects but keeps retrying in the background with capped, jittered
+     * exponential backoff until it succeeds, the server is disconnected or
+     * removed, the connector is disposed, or ssh reports an auth/config error.
+     * An explicit connect starts over with a fresh backoff.
      */
     async connect(server: SshRemoteServer): Promise<SshConnectionState> {
         if (this.disposed) {
@@ -101,6 +136,7 @@ export class SshConnector {
         // An explicit connect runs now; a pending retry would only duplicate it.
         this.clearReconnectTimer(entry);
         entry.stopped = false;
+        this.resetBackoff(entry);
         return this.startAttempt(entry);
     }
 
@@ -121,7 +157,7 @@ export class SshConnector {
         const entry = this.getOrCreateConnection(server);
         this.stopEntry(entry);
         entry.stopped = false;
-        entry.reconnectBackoffMs = undefined;
+        this.resetBackoff(entry);
         entry.state = {
             serverId: server.id,
             host: server.host,
@@ -139,11 +175,13 @@ export class SshConnector {
         }
         this.stopEntry(entry);
         entry.stopped = true;
-        entry.reconnectBackoffMs = undefined;
+        this.resetBackoff(entry);
         entry.state = {
             ...entry.state,
             status: 'idle',
             lastError: undefined,
+            consecutiveFailures: undefined,
+            nextRetryAt: undefined,
             lastChecked: Date.now(),
         };
         return { ...entry.state };
@@ -178,6 +216,17 @@ export class SshConnector {
             clearTimeout(entry.reconnectTimer);
             entry.reconnectTimer = undefined;
         }
+        entry.state.nextRetryAt = undefined;
+    }
+
+    /** Manual connect/reconnect/disconnect: the next failure retries after the initial delay. */
+    private resetBackoff(entry: ManagedSshConnection): void {
+        entry.reconnectBackoffMs = undefined;
+        entry.failures = 0;
+    }
+
+    private isUnreachable(entry: ManagedSshConnection): boolean {
+        return entry.failures >= SSH_UNREACHABLE_AFTER_FAILURES;
     }
 
     private isCurrent(entry: ManagedSshConnection, generation: number): boolean {
@@ -186,8 +235,8 @@ export class SshConnector {
             && this.connections.get(entry.server.id) === entry;
     }
 
-    private startAttempt(entry: ManagedSshConnection): Promise<SshConnectionState> {
-        const pending: Promise<SshConnectionState> = this.connectInternal(entry, entry.generation).finally(() => {
+    private startAttempt(entry: ManagedSshConnection, background = false): Promise<SshConnectionState> {
+        const pending: Promise<SshConnectionState> = this.connectInternal(entry, entry.generation, background).finally(() => {
             if (entry.pending === pending) {
                 entry.pending = undefined;
             }
@@ -196,17 +245,23 @@ export class SshConnector {
         return pending;
     }
 
-    private async connectInternal(entry: ManagedSshConnection, generation: number): Promise<SshConnectionState> {
+    private async connectInternal(entry: ManagedSshConnection, generation: number, background: boolean): Promise<SshConnectionState> {
         const server = entry.server;
-        entry.state = {
-            ...entry.state,
-            serverId: server.id,
-            host: server.host,
-            localPort: server.localPort,
-            status: 'connecting',
-            lastError: undefined,
-            lastChecked: Date.now(),
-        };
+        // A background retry of an unreachable remote keeps showing it as failed
+        // with its last error, rather than flashing "connecting" every attempt.
+        const quiet = background && this.isUnreachable(entry);
+        entry.state = quiet
+            ? { ...entry.state, serverId: server.id, host: server.host, localPort: server.localPort, nextRetryAt: undefined }
+            : {
+                ...entry.state,
+                serverId: server.id,
+                host: server.host,
+                localPort: server.localPort,
+                status: 'connecting',
+                lastError: undefined,
+                nextRetryAt: undefined,
+                lastChecked: Date.now(),
+            };
 
         const effectiveUrl = `http://127.0.0.1:${server.localPort}`;
         const abort = new AbortController();
@@ -223,8 +278,11 @@ export class SshConnector {
             }
 
             entry.attemptAbort = undefined;
-            entry.reconnectBackoffMs = undefined;
             this.clearReconnectTimer(entry);
+            if (entry.failures > 0) {
+                getLogger().info(LogCategory.GENERAL, `SSH tunnel to ${server.id} (${server.host}) is back online after ${entry.failures} failed attempt${entry.failures === 1 ? '' : 's'}`);
+            }
+            this.resetBackoff(entry);
             entry.state = {
                 serverId: server.id,
                 host: server.host,
@@ -244,15 +302,7 @@ export class SshConnector {
             this.killChild(entry);
             const reason = abort.signal.aborted ? abort.signal.reason : error;
             const message = reason instanceof Error ? reason.message : String(reason);
-            entry.state = {
-                ...entry.state,
-                status: 'failed',
-                lastError: message,
-                lastChecked: Date.now(),
-            };
-            if (!(reason instanceof PermanentSshError)) {
-                this.scheduleReconnect(entry);
-            }
+            this.recordFailure(entry, message, reason instanceof PermanentSshError);
             throw new Error(message);
         }
     }
@@ -324,27 +374,59 @@ export class SshConnector {
             entry.attemptAbort.abort(failure);
             return;
         }
+        this.recordFailure(entry, failure.message, failure instanceof PermanentSshError);
+    }
+
+    /**
+     * Mark the server failed, schedule the next retry for a transient failure,
+     * and log. Logging is bounded: warn on the first failure, when the remote
+     * becomes unreachable, and then every SSH_FAILURE_LOG_EVERY attempts; the
+     * rest go to debug, so a remote that is down for days costs a few lines an
+     * hour instead of one error every 45 s.
+     */
+    private recordFailure(entry: ManagedSshConnection, message: string, permanent: boolean): void {
+        entry.failures++;
+        const failures = entry.failures;
         entry.state = {
             ...entry.state,
             status: 'failed',
-            lastError: failure.message,
+            lastError: message,
+            consecutiveFailures: failures,
             lastChecked: Date.now(),
         };
-        if (!(failure instanceof PermanentSshError)) {
-            this.scheduleReconnect(entry);
+        const who = `${entry.server.id} (${entry.server.host})`;
+        const logger = getLogger();
+        if (permanent) {
+            logger.warn(LogCategory.GENERAL, `SSH tunnel to ${who} failed and will not retry until you reconnect: ${message}`);
+            return;
+        }
+        const delay = this.scheduleReconnect(entry);
+        const next = delay === undefined ? '' : `; next retry in ${formatDelay(delay)}`;
+        if (failures === 1) {
+            logger.warn(LogCategory.GENERAL, `SSH tunnel to ${who} failed: ${message}${next}`);
+        } else if (failures === SSH_UNREACHABLE_AFTER_FAILURES) {
+            logger.warn(LogCategory.GENERAL, `SSH tunnel to ${who} is unreachable after ${failures} attempts: ${message}${next}. Retries back off up to ${formatDelay(this.maxReconnectBackoffMs)}; press Reconnect to retry now.`);
+        } else if (failures > SSH_UNREACHABLE_AFTER_FAILURES && failures % SSH_FAILURE_LOG_EVERY === 0) {
+            logger.warn(LogCategory.GENERAL, `SSH tunnel to ${who} still unreachable after ${failures} attempts: ${message}${next}`);
+        } else {
+            logger.debug(LogCategory.GENERAL, `SSH reconnect attempt ${failures} for ${who} failed: ${message}${next}`);
         }
     }
 
     /**
      * Retry after a transient failure. One timer per server; the delay doubles
-     * up to maxReconnectBackoffMs and resets after a successful connect.
+     * up to maxReconnectBackoffMs, is spread by ±reconnectJitterRatio, and
+     * resets after a success or a manual connect/reconnect. Returns the delay,
+     * or undefined when no new retry was scheduled.
      */
-    private scheduleReconnect(entry: ManagedSshConnection): void {
+    private scheduleReconnect(entry: ManagedSshConnection): number | undefined {
         if (this.disposed || entry.stopped || entry.reconnectTimer) {
-            return;
+            return undefined;
         }
-        const delay = entry.reconnectBackoffMs ?? this.initialReconnectBackoffMs;
-        entry.reconnectBackoffMs = Math.min(delay * 2, this.maxReconnectBackoffMs);
+        const base = entry.reconnectBackoffMs ?? this.initialReconnectBackoffMs;
+        entry.reconnectBackoffMs = Math.min(base * 2, this.maxReconnectBackoffMs);
+        const spread = 1 + this.reconnectJitterRatio * (2 * this.random() - 1);
+        const delay = Math.max(0, Math.min(this.maxReconnectBackoffMs, Math.round(base * spread)));
         const generation = entry.generation;
         const timer = setTimeout(() => {
             if (entry.reconnectTimer === timer) {
@@ -354,15 +436,13 @@ export class SshConnector {
             if (!this.isCurrent(entry, generation) || entry.stopped || entry.pending) {
                 return;
             }
-            void this.startAttempt(entry).catch(() => {
-                if (!this.isCurrent(entry, generation)) {
-                    return;
-                }
-                getLogger().error(LogCategory.GENERAL, `SSH reconnect failed for ${entry.server.id} (${entry.server.host}): ${entry.state.lastError ?? 'unknown error'}`);
-            });
+            // The failure was already recorded, logged and rescheduled by the attempt.
+            void this.startAttempt(entry, true).catch(() => undefined);
         }, delay);
         timer.unref?.();
         entry.reconnectTimer = timer;
+        entry.state.nextRetryAt = Date.now() + delay;
+        return delay;
     }
 
     private getOrCreateConnection(server: SshRemoteServer): ManagedSshConnection {
@@ -378,6 +458,7 @@ export class SshConnector {
                 },
                 generation: 0,
                 stopped: false,
+                failures: 0,
                 stderrTail: '',
             };
             this.connections.set(server.id, entry);

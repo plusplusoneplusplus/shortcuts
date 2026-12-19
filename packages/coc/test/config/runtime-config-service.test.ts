@@ -201,6 +201,17 @@ describe('RuntimeConfigService', () => {
         });
     });
 
+    it('defaults project chat compaction to 100,000 and persists a custom positive integer', async () => {
+        const svc = new RuntimeConfigService({ configPath });
+        expect(svc.config.chat.orchestratorAutoCompactTokens).toBe(100_000);
+        await svc.updateConfig({ 'chat.orchestratorAutoCompactTokens': 80_000 });
+        const reloaded = new RuntimeConfigService({ configPath });
+        expect(reloaded.config.chat.orchestratorAutoCompactTokens).toBe(80_000);
+        for (const invalid of [0, -1, 1.5, '100000']) {
+            await expect(svc.updateConfig({ 'chat.orchestratorAutoCompactTokens': invalid })).rejects.toThrow();
+        }
+    });
+
     it('defaults orchestrator thread compaction to 500,000 and persists a custom positive integer', async () => {
         const svc = new RuntimeConfigService({ configPath });
         expect(svc.config.chat.orchestratorThreadAutoCompactTokens).toBe(500_000);

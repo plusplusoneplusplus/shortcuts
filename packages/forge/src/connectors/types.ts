@@ -93,6 +93,10 @@ export interface SshConnectionState {
     lastError?: string;
     startedAt?: number;
     lastChecked?: number;
+    /** Failed attempts in a row since the last success, manual connect or reconnect. */
+    consecutiveFailures?: number;
+    /** When the next automatic retry runs (ms since epoch); absent when none is scheduled. */
+    nextRetryAt?: number;
 }
 
 export interface ConnectorReadable {

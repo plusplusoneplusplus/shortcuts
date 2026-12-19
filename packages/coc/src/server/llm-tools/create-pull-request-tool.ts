@@ -125,7 +125,7 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
             + 'provider API, or another available PR creation method in the same writable repository if the tool is unavailable or fails. '
             + 'Check the remote branch and existing PRs first; never create a duplicate after an uncertain result. Preserve the requested base, '
             + 'commits and PR options; do not bypass permissions, silently switch accounts, or retry a commit-mode conflict. '
-            + 'Report the actual PR URL and any unavailable chat binding or automation.',
+            + 'Report the actual PR URL and any unavailable chat binding or automation. When the result has `nextStep`, follow it.',
         parameters: {
             type: 'object',
             properties: {
@@ -302,11 +302,29 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
                     if (armed.trigger.event.monitor === 'ci-failure') autoFix.scope = armed.trigger.event.repairScope ?? 'ci';
                 }
             }
-            return { success: true, ...result, bound: binding?.taskId === bareTaskIdForProcess(deps.processId), autoFix };
+            return {
+                success: true, ...result, bound: binding?.taskId === bareTaskIdForProcess(deps.processId), autoFix,
+                ...(autoFix.enabled ? { nextStep: autoFixWatchNote(autoFix.scope, result.autoMerge?.enabled === true) } : {}),
+            };
         },
     });
 
     return { tool };
+}
+
+/**
+ * What the chat should do once an Auto-fix monitor watches its PR: end the turn.
+ * The `ci-failure` monitor polls the PR (about once a minute) and wakes the
+ * owner chat only for a new failing check or, with the `ci-and-conflicts`
+ * scope, a merge conflict. Green CI and a merge or close never wake the chat
+ * (the monitor just stops), so this says so rather than promising a wake.
+ */
+export function autoFixWatchNote(scope: 'ci' | 'ci-and-conflicts' | undefined, autoMergeOn: boolean): string {
+    const wakes = scope === 'ci-and-conflicts' ? 'a CI check fails or the PR gets a merge conflict' : 'a CI check fails';
+    const after = autoMergeOn ? 'Auto-merge merges it once checks pass and reviews allow.' : 'Merging is up to the reviewer.';
+    return `CoC is watching this PR and will wake this chat with a fix request if ${wakes}. `
+        + `It does not wake you when CI passes or the PR merges. ${after} `
+        + 'End your turn now: do not sleep, loop or poll `gh pr checks` to wait for CI.';
 }
 
 type SandboxTarget =

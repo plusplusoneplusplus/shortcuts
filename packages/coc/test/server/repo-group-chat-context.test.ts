@@ -25,6 +25,7 @@ import {
     shouldInjectRepoGroupContext,
     resolveOwningProject,
     SANDBOX_PULL_REQUESTS_SECTION,
+    SANDBOX_PR_WATCH_SENTENCE,
 } from '../../src/server/workspaces/repo-group-chat-context';
 import { DocumentCollection } from '../../src/server/storage/document-collection';
 import { projectFilesContextSection } from '../../src/server/workspaces/project-files';
@@ -350,6 +351,14 @@ describe('repo-group-chat-context', () => {
         expect(block).toContain('prefer the create_pull_request tool');
         expect(block).toContain('you may use `gh pr create`, `az repos pr create`');
         expect(block).toContain('Verify no PR already exists before retrying');
+        // CoC's Auto-fix monitor waits for CI, so the thread ends its turn instead of polling.
+        expect(block).toContain(SANDBOX_PR_WATCH_SENTENCE);
+        expect(SANDBOX_PR_WATCH_SENTENCE).toBe('When create_pull_request reports Auto-fix enabled, CoC watches the PR and wakes this thread '
+            + 'if a CI check fails or it gets a merge conflict (not when CI passes or it merges), so end your turn once the PR is open; '
+            + 'never sleep or poll `gh pr checks` to wait for CI.');
+        // Validation counts only by exit code, which a pipe into tail hides.
+        expect(block).toContain('push only when each exits 0');
+        expect(block).toContain('`set -o pipefail` or check `${PIPESTATUS[0]}`');
         expect(await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbprep')).toBeUndefined();
     });
 

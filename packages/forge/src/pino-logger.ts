@@ -83,9 +83,19 @@ export function createRootPinoLogger(options: PinoLoggerOptions): pino.Logger {
 
 /**
  * The `store` field is injected into every log record for downstream routing.
+ * A logger already bound to a store is returned as is: Pino does not replace
+ * child bindings, so binding again would write the key twice.
  */
 export function createLogStore(root: pino.Logger, store: LogStoreName): pino.Logger {
+    if (hasStoreBinding(root)) {
+        return root;
+    }
     return root.child({ store });
+}
+
+/** Whether a Pino logger (or a child of one) already carries a `store` binding. */
+export function hasStoreBinding(logger: pino.Logger): boolean {
+    return typeof logger.bindings === 'function' && logger.bindings().store !== undefined;
 }
 
 /**
