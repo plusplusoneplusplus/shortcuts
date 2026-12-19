@@ -133,6 +133,7 @@ pub fn next_to_drain(obsolete: &Vec<bool>, cancelled: bool) -> (r: Option<usize>
     let mut i: usize = 0;
     while i < obsolete.len()
         invariant
+            !cancelled,
             i <= obsolete.len(),
             forall|j: int| 0 <= j < i ==> obsolete@[j],
         decreases obsolete.len() - i,
