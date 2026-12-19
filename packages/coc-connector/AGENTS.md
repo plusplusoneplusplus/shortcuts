@@ -7,6 +7,7 @@ One `MessagingConnector` contract. No CoC or forge dependencies. Teams OAuth and
 - `src/core/` — types re-exported or selected from the native contract, plus shared image acquisition helpers; exported from `@plusplusoneplusplus/coc-connector`.
 - `src/teams/` — `TeamsBot`, transports, auth. `mode: channel` uses the shared ID/thread scanner with Graph reads and Graph/IC3 operations, without an MCP client. Explicit MCP consumers share that scanner through `McpTransport`. Public exports stay in `src/teams/index.ts`. Subpath: `@plusplusoneplusplus/coc-connector/teams`.
 - `src/teams/graph/`, `ic3/`, `mcp/` — Graph (beta reads, stable v1.0 writes), IC3, MCP.
+- The Teams notification scheduler is Rust (`NativeNotificationScheduler`, wrapped by coc-native's `TeamsNotificationScheduler`); `test/teams/fake-notification-scheduler.ts` is a fake-timer stand-in for bot tests.
 - WhatsApp is gone from this package: `WhatsAppBot` is a TypeScript facade over the Rust `NativeWhatsAppBot` (`coc-native/sdks/connector`), exported from `@plusplusoneplusplus/coc-native`.
 - The `teams/` proxy `package.json` exists for `moduleResolution: node10`. Keep it aligned with `exports`.
 

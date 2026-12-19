@@ -5,7 +5,7 @@
 
 import type { TeamsTransport, InboundTeamsMessage, TeamsChannel, TransportSendOptions } from './types';
 import { McpClient } from './mcp/mcp-client';
-import type { TeamsReadHints } from './notification-scheduler';
+import type { TeamsReadHints } from '@plusplusoneplusplus/coc-native';
 import { randomUUID } from 'node:crypto';
 import type { Ic3DirectMessageOptions } from './ic3/ic3-direct-message-config';
 import { Ic3Operations } from './ic3/operations-ic3';

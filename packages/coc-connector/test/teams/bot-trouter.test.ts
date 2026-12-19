@@ -5,6 +5,11 @@ import { McpHttpError } from '../../src/teams/mcp/mcp-client';
 import { GraphHttpError } from '../../src/teams/graph/graph-client';
 import type { TeamsBotOptions } from '../../src/teams/types';
 
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const { FakeTimerNotificationScheduler: Scheduler } = await import('./fake-notification-scheduler');
+    return { ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(), TeamsNotificationScheduler: Scheduler };
+});
+
 const token = `header.${Buffer.from(JSON.stringify({
     tid: '11111111-1111-4111-8111-111111111111', oid: '22222222-2222-4222-8222-222222222222',
 })).toString('base64url')}.signature`;

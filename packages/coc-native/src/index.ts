@@ -128,6 +128,8 @@ export {
 } from './symbols-lsp';
 
 export { ImageDownloadError, WhatsAppBot, WhatsAppMediaError } from './whatsapp-bot';
+export { TeamsNotificationScheduler } from './teams-notification-scheduler';
+export type { TeamsReadHints, TeamsWake } from './teams-notification-scheduler';
 export type {
     BotOptions, BotStatus, ImageDownloadErrorCode, InboundImage, InboundWAMessage, WhatsAppMediaErrorCode,
     WhatsAppOutboundMedia,
