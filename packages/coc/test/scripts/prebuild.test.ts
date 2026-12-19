@@ -350,6 +350,47 @@ describe('prebuild script', () => {
         expect(written).not.toContain('3.5.2');
     });
 
+    it.each([
+        ['v3.5.85-12-g8e89b8a', '3.5.85+12'],
+        ['v3.5.85-0-g8e89b8a', '3.5.85'],
+        ['v3.4.9-alpha.32-3-gabcdef0', '3.4.9-alpha.32+3'],
+    ])('stamps checkout builds from git describe %s as %s', (described, expected) => {
+        const rootDir = makeTempDir();
+        const cocPackageRoot = path.join(rootDir, 'packages', 'coc');
+        fs.writeFileSync(path.join(rootDir, 'package.json'), JSON.stringify({ version: '3.5.2' }));
+        const run = (_command: string, args: string[]) => (args[0] === 'describe' ? `${described}\n` : 'abc123\n');
+        script.writeBuildInfo({ rootDir, cocPackageRoot, run, env: {} });
+        const written = fs.readFileSync(path.join(cocPackageRoot, 'src/server/core/build-info.ts'), 'utf8');
+        expect(written).toContain(`export const BUILD_VERSION = "${expected}";`);
+        expect(written).toContain('export const BUILD_COMMIT = "abc123";');
+    });
+
+    it.each(['', 'not-a-describe', 'v01.2.3-4-gabcdef0', 'nightly-4-gabcdef0'])(
+        'falls back to the manifest version when git describe gives %j',
+        (described) => {
+            const run = (_command: string, args: string[]) => (args[0] === 'describe' ? described : 'abc123');
+            expect(script.resolveCheckoutVersion({ rootDir: '/repo', run })).toBeUndefined();
+        },
+    );
+
+    it('falls back to the manifest version when git describe fails (shallow clone, no tags)', () => {
+        const run = (_command: string, args: string[]) => {
+            if (args[0] === 'describe') throw new Error('fatal: No names found');
+            return 'abc123';
+        };
+        expect(script.resolveCheckoutVersion({ rootDir: '/repo', run })).toBeUndefined();
+    });
+
+    it('prefers the release tag over git describe', () => {
+        const rootDir = makeTempDir();
+        const cocPackageRoot = path.join(rootDir, 'packages', 'coc');
+        fs.writeFileSync(path.join(rootDir, 'package.json'), JSON.stringify({ version: '3.5.2' }));
+        const run = (_command: string, args: string[]) => (args[0] === 'describe' ? 'v3.5.80-5-gabcdef0' : 'abc123');
+        script.writeBuildInfo({ rootDir, cocPackageRoot, run, env: { COC_RELEASE_TAG: 'v3.5.85' } });
+        const written = fs.readFileSync(path.join(cocPackageRoot, 'src/server/core/build-info.ts'), 'utf8');
+        expect(written).toContain('export const BUILD_VERSION = "3.5.85";');
+    });
+
     it.each(['main', 'v01.2.3', 'v1.2.3-01', 'v1.2', 'v1.2.3;exit'])('rejects invalid release provenance %s', (tag) => {
         const rootDir = makeTempDir();
         fs.writeFileSync(path.join(rootDir, 'package.json'), JSON.stringify({ version: '3.5.2' }));

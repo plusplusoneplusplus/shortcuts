@@ -80,7 +80,7 @@ its build compiles the dashboard, cleans server output and copies client assets.
 Desktop's prebuild also builds `devtunnel`. Dependencies resolve built exports,
 so preserve the ordering on a clean checkout.
 
-CoC build metadata uses the root version and Git commit.
+CoC build metadata uses the release tag (or nearest tag for checkouts) and Git commit.
 `COC_BUILD_COMMIT` supplies the commit when `.git` is unavailable.
 The package's own version is a separate value.
 
@@ -173,7 +173,10 @@ the same tag for the installer manifest; Docker passes it as a build argument.
 `COC_BUILD_COMMIT` overrides commit discovery for Git-free build contexts; manual
 release dispatch resolves the commit from the checked-out tag, not the workflow ref.
 
-Ordinary checkout builds use the root version with `-dev` and retain the commit.
+Ordinary checkout builds use `git describe`: the nearest `v*` release tag plus
+commits past it (`3.5.85+12`, or `3.5.85` on the tag). Releases never bump the
+root manifest, so its version (with `-dev`) is only the fallback when git or tags
+are missing (shallow clones, Docker contexts).
 `core/build-metadata.ts` snapshots this generated identity when loaded; ServerService
 and CLI version output never read mutable npm manifests or runtime release variables.
 Source-only runs without generated metadata identify as `dev`. npm package versions

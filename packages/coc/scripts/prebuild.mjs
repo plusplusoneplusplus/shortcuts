@@ -71,6 +71,38 @@ export function resolveBuildCommit({
     }
 }
 
+const RELEASE_TAG_PATTERN = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/;
+
+/**
+ * Version for a checkout build: the nearest release tag plus how many commits
+ * the checkout is past it, e.g. `3.5.85+12`, or `3.5.85` exactly on the tag.
+ * Releases are cut by tag alone (the root manifest is never bumped), so the
+ * manifest version says nothing about which release a source build is near.
+ * Returns undefined without git or tags (shallow clones, Docker contexts).
+ */
+export function resolveCheckoutVersion({
+    rootDir = repoRoot,
+    run = execFileSync,
+} = {}) {
+    let described;
+    try {
+        described = run('git', ['describe', '--tags', '--long', '--match', 'v[0-9]*', '--abbrev=7'], {
+            cwd: rootDir,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+        }).trim();
+    } catch {
+        return undefined;
+    }
+    const match = /^(v.+)-(\d+)-g[0-9a-f]+$/.exec(described);
+    if (!match || !RELEASE_TAG_PATTERN.test(match[1])) {
+        return undefined;
+    }
+    const base = match[1].slice(1);
+    const ahead = Number(match[2]);
+    return ahead === 0 ? base : `${base}+${ahead}`;
+}
+
 export function writeBuildInfo({
     rootDir = repoRoot,
     cocPackageRoot = packageRoot,
@@ -80,12 +112,15 @@ export function writeBuildInfo({
     const packageJsonPath = path.join(rootDir, 'package.json');
     const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8'));
     // Release jobs stamp the tag being packaged, not an independently versioned
-    // npm manifest. Ordinary checkout builds keep their base version and commit.
+    // npm manifest. Checkout builds report the nearest release tag and their
+    // distance from it, falling back to the manifest version when git can't say.
     const tag = env.COC_RELEASE_TAG?.trim();
-    if (tag && !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/.test(tag)) {
+    if (tag && !RELEASE_TAG_PATTERN.test(tag)) {
         throw new Error(`Invalid CoC release tag: ${tag}`);
     }
-    const version = tag ? tag.slice(1) : `${packageJson.version}-dev`;
+    const version = tag
+        ? tag.slice(1)
+        : resolveCheckoutVersion({ rootDir, run }) ?? `${packageJson.version}-dev`;
     const commit = resolveBuildCommit({ rootDir, run, env });
     const outputPath = path.join(cocPackageRoot, 'src', 'server', 'core', 'build-info.ts');
 
