@@ -349,6 +349,7 @@ describe('batched thread run reports', () => {
         expect(tasks[0].id).toBe(threadBatchReceipt(receipts));
         const prompt = tasks[0].payload.prompt as string;
         expect(prompt.startsWith(THREAD_RESULTS_INSTRUCTIONS)).toBe(true);
+        expect(THREAD_RESULTS_INSTRUCTIONS).toContain('**Done**, **Still working** and **Needs you**');
         const payload = parseThreadResultPayload(prompt)!;
         expect(payload.title).toBe('Fix login and Add dark mode');
         expect(threadResultEntries(payload).map(entry => [entry.title, entry.receipt])).toEqual([

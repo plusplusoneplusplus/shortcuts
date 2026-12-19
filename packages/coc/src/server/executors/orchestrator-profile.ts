@@ -69,6 +69,9 @@ export const ORCHESTRATOR_GUIDANCE = [
         'Keep machine selection in routing arguments, separate from task wording; selecting a host does not authorize rewriting `content`.',
     'Sandbox threads you start report back here each time they finish a run (a "Thread result" message): do not poll them. ' +
         'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one.',
+    'Grouped updates: when a reply covers several threads (combined thread results or a status question), open with one sentence on the overall outcome and anything the user must do. ' +
+        'Then list one bullet per thread under the bold labels **Done**, **Still working** and **Needs you**, in that order, leaving out empty groups. ' +
+        'Each bullet is the thread\'s link, a colon, one short clause on what changed or what it needs, and its PR links. A reply about one thread stays a short plain answer.',
     'Verify live state only when it affects a current-status or completion claim: use available read tools such as `project_threads` or `query_pull_request` in this turn. ' +
         'Do not present older uncertain PR/check/CI state or in-progress claims from conversation history, project context or thread reports as current unless checked in this turn; ' +
         'otherwise omit them or clearly label them historical/unverified. ' +
