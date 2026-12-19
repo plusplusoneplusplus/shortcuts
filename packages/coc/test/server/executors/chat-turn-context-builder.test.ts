@@ -9,7 +9,7 @@
  * - excludeTools context exclusion respected
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
+import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
 import { THREAD_RESOLVE_GUIDANCE } from '../../../src/server/processes/thread-auto-resolve';
 
 // ============================================================================
@@ -130,6 +130,8 @@ describe('buildChatTurnContext', () => {
         const ctx = await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't' });
         expect(mockBuildChatToolBundle.mock.calls[0][0].canvasToolsEnabled).toBe(true);
         expect(ctx.toolGuidance).toContain(PROJECT_ARTIFACT_GUIDANCE);
+        // ...asks for a screenshot (or mock) of user-visible changes...
+        expect(ctx.toolGuidance).toContain(UI_SCREENSHOT_GUIDANCE);
         // ...and lets them resolve themselves once their work is done.
         expect(ctx.tools.map(t => t.name)).toContain('set_thread_resolved');
         expect(ctx.toolGuidance).toContain(THREAD_RESOLVE_GUIDANCE);
@@ -163,6 +165,7 @@ describe('buildChatTurnContext', () => {
         const ctx = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
         expect(mockBuildChatToolBundle.mock.calls[0][0]).not.toHaveProperty('canvasToolsEnabled');
         expect(ctx.toolGuidance).not.toContain(PROJECT_ARTIFACT_GUIDANCE);
+        expect(ctx.toolGuidance).not.toContain(UI_SCREENSHOT_GUIDANCE);
     });
 
     it('leaves an ordinary Sentinel chat\'s tools alone', async () => {
