@@ -8,6 +8,7 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 - `rust/core/` — `coc-native-core`. N-API types are behind the `napi` feature. Unit tests live in `tests/`.
 - `rust/napi/` — thin `cdylib`, one `src/<capability>.rs`. Filesystem work returns an `AsyncTask` on libuv.
 - `rust/lsp/` — `coc-symbols-lsp`, stdio, no Node. CoC uses the same `/ws/language-server` transport as clangd.
+- `rust/server/` — `coc-server`, the Rust front of the CoC server (see [Rust front](#rust-front)). No N-API, no `coc-native-core`.
 - `src/browser/` — Node-only helper transport and binary loaders, exported as `@plusplusoneplusplus/coc-native/browser`; host error factories and operation policies keep it independent of Electron and CoC routing.
 - `sdks/` — git submodules [auth-sdk](https://github.com/plusplusoneplusplus/auth-sdk) and [messaging-sdk](https://github.com/plusplusoneplusplus/messaging-sdk), plus `sdks/addon/`. Each SDK repo owns its crates, its N-API bindings and TypeScript wrapper (`node/`, crates `auth-node` and `messaging-node`) and their tests. `sdks/addon/` is its own Cargo workspace: a `cdylib` that links both bindings crates into `coc-native-sdks.<triple>.node`; its `[patch]` makes the teams crate's git dependency on auth-sdk resolve to the submodule, so one `auth` is linked. `src/sdks.ts` hands that binary to both wrappers (`configureNativeAddon`) and re-exports their APIs. `npm run build:native` builds both addons; `build:native:core` and `build:native:sdks` build one each, and CI caches them separately. Change an SDK or its bindings with a PR in its repo, then bump the submodule here.
 - `messaging-connector` — Node-free common messaging contract and generated DTOs. messaging-sdk's `node/src/messaging.ts` supplies host lifecycle/deadline plumbing and lazy image wrappers; normalized inbound fields and failure evidence derive from generated DTOs. Messaging errors expose safe codes, delivery certainty, and explicit retry evidence; unknown delivery discards retry permission and retry delay. Request errors and observer events carry only the neutral failure DTO; host `onError` receives `MessagingError`. Rejected observers are contained without recursive error reporting, and revoked generations suppress late callback failures. Inbound metadata uses typed provider projections; WhatsApp preserves chat, participant, sender, and own-message evidence without passing SDK objects, URLs, or media keys. `coc-connector` consumes these types.
@@ -248,6 +249,22 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - Server→client requests (truthy `method` plus any `id`, even `null`) are refused natively with `-32601 CoC does not handle <String(method)>`; the `request` event (method as JSON text) is only for the debug log.
 - Exit message: `Codex app-server exited (exit code N): <last 500 of trimmed stderr>`, stderr kept while under 8,192 UTF-16 units. A failed spawn is `spawn <cmd> ENOENT` with `code`. `close()` is `Codex app-server closed` and kills the process tree.
 
+## Rust front
+
+`coc-server` is step one of moving the server to Rust (strangler pattern): it owns the HTTP port, starts `node packages/coc/dist/index.js serve -p <free loopback port> -H 127.0.0.1 --no-open <args after -->` and reverse-proxies every request to it. It answers nothing itself yet. Opt-in only; `coc serve` and the desktop app do not use it.
+
+```sh
+cargo build --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server
+packages/coc-native/rust/target/debug/coc-server --port 4000 -- -d ~/.coc-dev
+```
+
+- Flags: `--port` (0 picks one), `--host` (default `127.0.0.1`), `--node` (`COC_SERVER_NODE`, default `node`), `--entry` (`COC_SERVER_ENTRY`, default the nearest `packages/coc/dist/index.js` above the binary, then above the working directory), `--ready-timeout <s>` (120). Everything after `--` goes to `coc serve`.
+- stderr carries `[coc-server] listening on http://<addr>` right after the bind and `[coc-server] ready: ...` once the child answers `GET /api/health`. Requests that arrive before that wait (up to 60 s, then 503 with `Retry-After`); a child that is never healthy is stopped.
+- Proxying: hyper 1, HTTP/1.1 both sides. Method, path and query, and headers pass through; hop-by-hop headers are dropped; `Host` is kept (the Node server compares `Origin` with it); `X-Forwarded-For` gains the peer, `X-Forwarded-Proto`/`-Host` are set. Bodies stream both ways unbuffered (server-streaming RPC, SSE). Upstream keep-alive uses a pool idling below Node's 5 s `keepAliveTimeout`. An `Upgrade` request (WebSockets) gets its own upstream connection and, on `101`, a bidirectional byte copy. An unreachable child is 502.
+- Only loopback peers are served (403 otherwise): behind the proxy every request reaches Node from loopback, so its loopback and tailnet checks (MCP endpoint, phone gate) would pass remote peers. Lift this only once those checks read `X-Forwarded-For`.
+- Lifecycle: the child leads its own process group (Unix), so a terminal Ctrl+C reaches it once, forwarded; SIGINT, SIGTERM and SIGHUP go to its group. On Windows Ctrl+C kills it. When the child exits, `coc-server` exits with its code (128 + signal on Unix). On Linux the child gets SIGTERM if `coc-server` dies (`PR_SET_PDEATHSIG`); elsewhere a killed `coc-server` can leave it running.
+- Tests: `tests/proxy.rs` drives the proxy against an in-process hyper upstream; `tests/lifecycle.rs` runs the binary with `tests/fixtures/fake-coc.cjs` as the child (skipped without `node`). The Connect conformance suite runs through it with `COC_CONFORMANCE_TARGET=rust-front` (`packages/coc/test/conformance/targets.ts`; needs this binary, or `COC_SERVER_BIN`, and `packages/coc/dist`; skipped with a reason otherwise). CI runs that in `coc-serve-smoke` on Linux.
+
 ## Build / test
 
 - `npm run build -w packages/coc-native` — `tsc` only. Required before `coc` compiles.
@@ -256,6 +273,7 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-base`
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core`
 - `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-symbols-lsp`
+- `cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server`
 - `npm run test:run -w packages/coc-native` — binary-backed suites fail when the addon is not built. There is no skip.
 
 ## Cron

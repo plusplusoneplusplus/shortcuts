@@ -1,0 +1,129 @@
+//! The Node server child: spawn, health wait, signal forwarding, exit code.
+
+use std::ffi::OsString;
+use std::io;
+use std::net::{Ipv4Addr, SocketAddr, TcpListener as StdListener};
+use std::path::PathBuf;
+use std::process::{ExitStatus, Stdio};
+use std::time::{Duration, Instant};
+
+use bytes::Bytes;
+use http_body_util::Empty;
+use hyper::Request;
+use hyper_util::rt::TokioIo;
+use tokio::net::TcpStream;
+use tokio::process::{Child, Command};
+
+const HEALTH_POLL: Duration = Duration::from_millis(100);
+const HEALTH_ATTEMPT: Duration = Duration::from_secs(2);
+
+/// How to start the Node server.
+#[derive(Clone, Debug)]
+pub struct NodeCommand {
+    pub node: OsString,
+    pub entry: PathBuf,
+    /// Passed after `serve -p <port> -H 127.0.0.1 --no-open`.
+    pub extra: Vec<OsString>,
+}
+
+/// A free loopback port for the child. The probe socket is closed before the
+/// child binds, so another process could take it in between; the child then
+/// fails with EADDRINUSE and this process exits with its code.
+pub fn free_loopback_port() -> io::Result<u16> {
+    Ok(StdListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port())
+}
+
+/// Start `node <entry> serve -p <port> -H 127.0.0.1 --no-open <extra...>` with
+/// inherited stdio. On Unix the child leads its own process group so a
+/// terminal Ctrl+C reaches it once, through this process, and not twice (Node
+/// treats a second SIGINT as "force shutdown"). On Linux it also gets SIGTERM
+/// when this process dies. Call it from the thread that lives as long as the
+/// process (the main thread): `PR_SET_PDEATHSIG` fires when the spawning
+/// thread exits.
+pub fn spawn(command: &NodeCommand, port: u16) -> io::Result<Child> {
+    let mut cmd = Command::new(&command.node);
+    cmd.arg(&command.entry)
+        .args(["serve", "-p", &port.to_string(), "-H", "127.0.0.1", "--no-open"])
+        .args(&command.extra)
+        .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .kill_on_drop(true);
+    #[cfg(unix)]
+    cmd.process_group(0);
+    #[cfg(target_os = "linux")]
+    {
+        // SAFETY: only async-signal-safe libc calls between fork and exec.
+        let parent = unsafe { libc::getpid() };
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) != 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                // The parent may have died before prctl took effect.
+                if libc::getppid() != parent {
+                    libc::_exit(1);
+                }
+                Ok(())
+            });
+        }
+    }
+    cmd.spawn()
+}
+
+/// Poll `GET /api/health` on `addr` until it answers 2xx or `timeout` passes.
+pub async fn wait_healthy(addr: SocketAddr, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if let Ok(Ok(true)) = tokio::time::timeout(HEALTH_ATTEMPT, health_once(addr)).await {
+            return true;
+        }
+        tokio::time::sleep(HEALTH_POLL).await;
+    }
+    false
+}
+
+async fn health_once(addr: SocketAddr) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+    let stream = TcpStream::connect(addr).await?;
+    let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
+    tokio::spawn(conn);
+    let req = Request::get("/api/health")
+        .header(hyper::header::HOST, addr.to_string())
+        .body(Empty::<Bytes>::new())?;
+    Ok(sender.send_request(req).await?.status().is_success())
+}
+
+/// SIGTERM, sent when the child never became healthy.
+#[cfg(unix)]
+pub const SIGTERM: i32 = libc::SIGTERM;
+#[cfg(not(unix))]
+pub const SIGTERM: i32 = 15;
+
+/// Forward a terminating signal to the child's process group (Unix). Windows
+/// has no signals to forward: the child is killed.
+pub fn forward_signal(child: &mut Child, #[allow(unused_variables)] signal: i32) {
+    #[cfg(unix)]
+    if let Some(pid) = child.id() {
+        // SAFETY: kill(2) has no memory effects; the child is not yet reaped,
+        // so its pid (and group id) is still ours.
+        unsafe { libc::kill(-(pid as libc::pid_t), signal) };
+        return;
+    }
+    let _ = child.start_kill();
+}
+
+/// This process's exit code for the child's status: its code, or 128 + the
+/// signal that ended it, as a shell reports it.
+pub fn exit_code(status: ExitStatus) -> i32 {
+    if let Some(code) = status.code() {
+        return code;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return 128 + signal;
+        }
+    }
+    1
+}
