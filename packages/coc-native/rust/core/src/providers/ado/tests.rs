@@ -15,49 +15,90 @@ use crate::providers::service::{PullRequestsService, WorkItemsService};
 use crate::providers::types::*;
 
 #[derive(Clone)]
-struct Reply {
-    status: u16,
-    body: Vec<u8>,
-    content_type: &'static str,
+pub(super) struct Reply {
+    pub(super) status: u16,
+    pub(super) body: Vec<u8>,
+    pub(super) content_type: &'static str,
 }
 
-fn ok(body: Value) -> Reply {
+pub(super) fn ok(body: Value) -> Reply {
     Reply { status: 200, body: body.to_string().into_bytes(), content_type: "application/json" }
 }
 
-fn status(status: u16, body: &str) -> Reply {
+pub(super) fn status(status: u16, body: &str) -> Reply {
     Reply { status, body: body.as_bytes().to_vec(), content_type: "text/plain" }
 }
 
 #[derive(Debug, Clone)]
-struct Seen {
-    name: String,
-    url: String,
-    body: Value,
+pub(super) struct Seen {
+    pub(super) name: String,
+    pub(super) url: String,
+    pub(super) body: Value,
 }
+
+impl Seen {
+    /// The decoded value of a query key, if present.
+    pub(super) fn query(&self, key: &str) -> Option<String> {
+        let query = self.url.split_once('?')?.1;
+        query.split('&').find_map(|pair| {
+            let (k, v) = pair.split_once('=')?;
+            (decode(k) == key).then(|| decode(v))
+        })
+    }
+}
+
+fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' if i + 2 < bytes.len() => {
+                out.push(u8::from_str_radix(&text[i + 1..i + 3], 16).unwrap_or(b'?'));
+                i += 3;
+            }
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+pub(super) type Dynamic = Arc<dyn Fn(&Seen) -> Reply + Send + Sync>;
 
 #[derive(Default)]
 struct State {
+    dynamic: HashMap<String, Dynamic>,
     routes: HashMap<String, VecDeque<Reply>>,
     seen: Vec<Seen>,
 }
 
-struct Fixture {
-    base: String,
+pub(super) struct Fixture {
+    pub(super) base: String,
     state: Arc<Mutex<State>>,
 }
 
 impl Fixture {
     /// Replies are consumed in order; the last one repeats.
-    fn route(&self, name: &str, replies: Vec<Reply>) {
+    pub(super) fn route(&self, name: &str, replies: Vec<Reply>) {
         self.state.lock().unwrap().routes.insert(name.to_string(), replies.into());
     }
 
-    fn calls(&self, name: &str) -> Vec<Seen> {
+    pub(super) fn dynamic(&self, name: &str, f: impl Fn(&Seen) -> Reply + Send + Sync + 'static) {
+        self.state.lock().unwrap().dynamic.insert(name.to_string(), Arc::new(f));
+    }
+
+    pub(super) fn calls(&self, name: &str) -> Vec<Seen> {
         self.state.lock().unwrap().seen.iter().filter(|s| s.name == name).cloned().collect()
     }
 
-    fn call(&self, name: &str) -> Seen {
+    pub(super) fn call(&self, name: &str) -> Seen {
         self.calls(name).pop().unwrap_or_else(|| {
             let seen: Vec<_> = self.state.lock().unwrap().seen.iter().map(|s| s.url.clone()).collect();
             panic!("no call to {name}: {seen:?}")
@@ -81,7 +122,7 @@ fn locations(area: &str) -> Value {
     json!({ "count": value.len(), "value": value })
 }
 
-fn fixture() -> Fixture {
+pub(super) fn fixture() -> Fixture {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let state = Arc::new(Mutex::new(State::default()));
@@ -145,11 +186,19 @@ fn handle(stream: std::net::TcpStream, state: Arc<Mutex<State>>) {
         candidates.sort_by_key(|e| e.route.len().abs_diff(trailing));
         let name = candidates.first().map(|e| e.name.to_string()).unwrap_or_default();
         let mut state = state.lock().unwrap();
-        state.seen.push(Seen { name: name.clone(), url, body });
-        match state.routes.get_mut(&name) {
-            Some(queue) if queue.len() > 1 => queue.pop_front().unwrap(),
-            Some(queue) if !queue.is_empty() => queue[0].clone(),
-            _ => status(404, "no route"),
+        let seen = Seen { name: name.clone(), url, body };
+        state.seen.push(seen.clone());
+        let dynamic = state.dynamic.get(&name).cloned();
+        match dynamic {
+            Some(f) => {
+                drop(state);
+                f(&seen)
+            }
+            None => match state.routes.get_mut(&name) {
+                Some(queue) if queue.len() > 1 => queue.pop_front().unwrap(),
+                Some(queue) if !queue.is_empty() => queue[0].clone(),
+                _ => status(404, "no route"),
+            },
         }
     };
     let head = format!(
@@ -163,7 +212,7 @@ fn handle(stream: std::net::TcpStream, state: Arc<Mutex<State>>) {
     let _ = stream.write_all(&reply.body);
 }
 
-fn pr_json(id: i64) -> Value {
+pub(super) fn pr_json(id: i64) -> Value {
     json!({
         "pullRequestId": id,
         "title": "Title",
@@ -183,11 +232,11 @@ fn pr_json(id: i64) -> Value {
     })
 }
 
-fn adapter(f: &Fixture) -> AdoPullRequests {
+pub(super) fn adapter(f: &Fixture) -> AdoPullRequests {
     AdoPullRequests::new(&f.base, "tok".into(), Some("proj".into()), None, None).unwrap()
 }
 
-fn id(n: i64) -> Id {
+pub(super) fn id(n: i64) -> Id {
     Id::Num(n)
 }
 
@@ -393,7 +442,7 @@ async fn merge_failure_surfaces_an_error() {
     assert!(result.is_err());
 }
 
-fn work_item(id: i64) -> Value {
+pub(super) fn work_item(id: i64) -> Value {
     json!({
         "id": id, "rev": 1, "url": format!("https://dev.azure.com/org/_apis/wit/workItems/{id}"),
         "fields": {

@@ -21,3 +21,5 @@ pub use work_items::AdoWorkItems;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_adapter;
