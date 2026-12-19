@@ -419,11 +419,14 @@ name = "coc-connector"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "messaging-connector",
  "napi",
  "napi-derive",
+ "percent-encoding",
  "serde_json",
  "tokio",
+ "url",
  "whatsapp",
 ]
 

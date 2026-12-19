@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { graphMessagePayload, graphPageUrl, graphPageValid, graphReactionUrl, graphRetryAfterMs } from '../src/teams-graph-request';
 import { graphHtmlToText, graphHttpFailure } from '../src/teams-graph-policy';
 import { teamsValidateAction } from '../src/teams-action-policy';
 import {
@@ -47,5 +48,17 @@ describe('teams IC3 policy (real addon)', () => {
     it('applies Graph rules through the addon', () => {
         expect(graphHtmlToText('<p>a<br/>b</p>')).toBe('a\nb\n');
         expect(graphHttpFailure(429)).toEqual({ code: 'rate-limited', outcome: 'rejected' });
+    });
+
+    it('builds Graph requests through the addon', () => {
+        const base = 'https://graph.microsoft.com/beta';
+        expect(graphPageUrl(base, 't', 'c', undefined, 'https://evil.test/x', 50, false)).toBeNull();
+        expect(graphPageUrl(base, 't', 'c', undefined, undefined, 5, false)).toBe(`${base}/teams/t/channels/c/messages?$top=5`);
+        expect(graphReactionUrl(base, 't', 'c', '2', '1')).toBe(`${base}/teams/t/channels/c/messages/1/replies/2/setReaction`);
+        expect(graphMessagePayload('x', 'text', [{ aadId: 'a', displayName: 'A' }]))
+            .toMatchObject({ body: { content: 'x', contentType: 'text' }, mentions: [{ id: 0 }] });
+        expect(graphPageValid({ value: [{ id: '1' }] })).toBe(true);
+        expect(graphPageValid({ value: [{ id: '' }] })).toBe(false);
+        expect(graphRetryAfterMs('2', 0)).toBe(2000);
     });
 });

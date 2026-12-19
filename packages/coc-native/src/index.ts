@@ -351,3 +351,7 @@ export { teamsValidateAction } from './teams-action-policy';
 export type { TeamsActionFailure } from './teams-action-policy';
 export { graphActionSupported, graphHtmlToText, graphHttpFailure } from './teams-graph-policy';
 export type { GraphHttpFailure } from './teams-graph-policy';
+export {
+    graphChannelMessagesUrl, graphChatMessagesUrl, graphMessagePayload, graphPageUrl, graphPageValid, graphReactionUrl, graphRetryAfterMs,
+} from './teams-graph-request';
+export type { GraphMention } from './teams-graph-request';

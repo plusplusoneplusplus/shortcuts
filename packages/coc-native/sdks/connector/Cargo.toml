@@ -17,6 +17,9 @@ whatsapp = { path = "../messaging-sdk/crates/whatsapp" }
 napi = { version = "3", default-features = false, features = ["napi5", "tokio_rt"] }
 napi-derive = "3"
 base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+percent-encoding = "2"
+url = "2"
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
 
