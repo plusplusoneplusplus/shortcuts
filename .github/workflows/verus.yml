@@ -1,0 +1,70 @@
+# Proves packages/coc-native/rust/api-core with Verus.
+#
+# The crate's specs and proofs live in `verus!` blocks. A normal cargo build
+# erases them; this job runs the Verus verifier on the crate and fails when any
+# proof does not hold. The Verus release is the one whose date matches the
+# crate's `vstd` pin in api-core/Cargo.toml, so bump both together.
+name: Verus
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/coc-native/rust/api-core/**'
+      - '.github/workflows/verus.yml'
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'packages/coc-native/rust/api-core/**'
+      - '.github/workflows/verus.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: verus-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verus proofs (api-core)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Verus
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pin=$(grep -oP '^vstd = "=0\.0\.0-\K[0-9]{4}-[0-9]{2}-[0-9]{2}' packages/coc-native/rust/api-core/Cargo.toml)
+          date=${pin//-/.}
+          echo "vstd pin date: $pin"
+          tags=$(gh api 'repos/verus-lang/verus/releases?per_page=100' --jq '.[].tag_name')
+          tag=$(grep -F ".$date." <<<"$tags" | head -1 || true)
+          if [ -z "$tag" ]; then
+            echo "::error::No Verus release for $date (the vstd pin). Recent tags:"; head -10 <<<"$tags"; exit 1
+          fi
+          echo "Verus release: $tag"
+          mkdir -p "$RUNNER_TEMP/verus"
+          gh release download "$tag" -R verus-lang/verus -p '*x86-linux*.zip' -D "$RUNNER_TEMP/verus"
+          unzip -q "$RUNNER_TEMP"/verus/*.zip -d "$RUNNER_TEMP/verus"
+          bin=$(find "$RUNNER_TEMP/verus" -type f -name verus -perm -u+x | head -1)
+          dir=$(dirname "$bin")
+          echo "$dir" >> "$GITHUB_PATH"
+          ls "$dir"
+          # Verus runs on one pinned rustup toolchain and names it when missing.
+          out=$("$bin" --version 2>&1 || true)
+          echo "$out"
+          toolchain=$(grep -oP 'rustup (toolchain )?install \K[^ `]+' <<<"$out" | head -1 || true)
+          if [ -n "$toolchain" ]; then
+            rustup toolchain install "$toolchain" --profile minimal
+            "$bin" --version
+          fi
+
+      - name: Verify
+        working-directory: packages/coc-native/rust/api-core
+        run: verus src/lib.rs --crate-type=lib --rlimit 30
