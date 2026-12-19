@@ -459,6 +459,44 @@ describe('ProcessMessageDeliveryService.deliver', () => {
         expect(store.updateProcess).not.toHaveBeenCalled();
     });
 
+    describe('a follow-up that names a mode', () => {
+        const runningBridge = () => ({
+            enqueue: vi.fn().mockResolvedValue('task-2'),
+            findTaskByProcessId: vi.fn().mockReturnValue({ id: 't1', type: 'chat', status: 'running' }),
+            steerProcess: vi.fn().mockResolvedValue(true),
+        });
+
+        it('steers into the running turn when the mode is the chat\'s current mode', async () => {
+            const store = makeStore();
+            const bridge = runningBridge();
+            const service = makeService(store, bridge);
+
+            const result = await service.deliver(
+                makeProc({ status: 'running', metadata: { type: 'chat', mode: 'autopilot' } }),
+                makeInput({ mode: 'autopilot', modeBoundary: true, deliveryMode: 'immediate', optimisticId: 'opt-same' }),
+            );
+
+            expect(result.path).toBe('steered');
+            expect(bridge.steerProcess).toHaveBeenCalledWith('proc-1', 'hello', 'opt-same');
+            expect(store.appendPendingMessage).not.toHaveBeenCalled();
+        });
+
+        it('waits for its own turn when the mode differs from the chat\'s', async () => {
+            const store = makeStore();
+            const bridge = runningBridge();
+            const service = makeService(store, bridge);
+
+            const result = await service.deliver(
+                makeProc({ status: 'running', metadata: { type: 'chat', mode: 'autopilot' } }),
+                makeInput({ mode: 'ask', modeBoundary: true, deliveryMode: 'immediate' }),
+            );
+
+            expect(result.path).toBe('buffered');
+            expect(bridge.steerProcess).not.toHaveBeenCalled();
+            expect(store.appendPendingMessage).toHaveBeenCalledOnce();
+        });
+    });
+
     it('steers immediately when a running parent task accepts steering', async () => {
         const store = makeStore();
         const steerProcess = vi.fn().mockResolvedValue(true);

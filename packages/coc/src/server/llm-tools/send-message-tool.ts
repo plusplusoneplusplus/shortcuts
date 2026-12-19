@@ -5,8 +5,9 @@
  * - `send_message` without `thread` starts a new thread. Project orchestrators
  *   always start a project-owned sandbox. Other chats can explicitly request a
  *   sandbox with `repos` and/or `server`, or start in place.
- * - `send_message` with `thread` posts a follow-up. An explicit mode starts a
- *   new turn; otherwise it steers when possible and queues when it cannot.
+ * - `send_message` with `thread` posts a follow-up. A mode other than the
+ *   thread's current one starts a new turn; otherwise it steers when possible
+ *   and queues when it cannot.
  * - `cancel_thread` stops a thread's running turn and keeps its history.
  *
  * Both are thin front ends over the create/post/cancel engine in
@@ -103,7 +104,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
             },
             server: { type: 'string', description: 'New sandbox thread: `local` or a server id from list_remote_servers. Default: the project\'s "Run chats on". Without repos, uses the project\'s repos.' },
             workspaceId: { type: 'string', description: 'New in-place thread (not project orchestrators): id from list_workspaces, remote:<serverId>:<workspaceId>, repo name or name@server; default your own workspace. Remote follow-up: required clone key.' },
-            mode: { type: 'string', enum: ['autopilot', 'ask', 'ralph'], description: 'ask: read-only; autopilot: edit and run; ralph: new in-place goal loop only. Explicit follow-up mode runs in a new turn; omitted preserves the current mode. New-thread default: ask (autopilot for sandbox threads).' },
+            mode: { type: 'string', enum: ['autopilot', 'ask', 'ralph'], description: 'ask: read-only; autopilot: edit and run; ralph: new in-place goal loop only. A follow-up mode that differs from the current one runs in a new turn; omitted or unchanged steers and keeps the current mode. New-thread default: ask (autopilot for sandbox threads).' },
             entryPoint: { type: 'string', enum: ['grill', 'execute'], description: 'Ralph only: grill interviews and waits for Start; execute (default) starts.' },
             title: { type: 'string', description: 'New thread title, max 80 characters.' },
             model: { type: 'string', description: 'Overrides the AI model.' },
@@ -121,7 +122,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
         description: projectThread ? PROJECT_THREAD_DESCRIPTION :
             'Start a thread or continue one. Without `thread`, project orchestrators start a fresh project-owned sandbox; other chats start in place (your checkout or a registered `workspaceId`), '
             + 'or in a fresh sandbox from a project chat when you pass `repos` (GitHub or Azure DevOps URLs) and/or `server` (`local` or an id from `list_remote_servers`). '
-            + 'Sandbox threads default to the project\'s "Run chats on", or local if unset for an orchestrator. With `thread`, posts a follow-up: an explicit mode queues a new turn; otherwise it steers when possible. Returns `{ thread, openLink, turnIndex?, delivery? }` (`delivery`: steered or queued), or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). '
+            + 'Sandbox threads default to the project\'s "Run chats on", or local if unset for an orchestrator. With `thread`, posts a follow-up: a mode other than the thread\'s current one queues a new turn; otherwise it steers when possible. Returns `{ thread, openLink, turnIndex?, delivery? }` (`delivery`: steered or queued), or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). '
             + 'Supply a short, task-specific `title` for new threads. `mode: "ralph"` starts a Ralph goal loop in place; `entryPoint: "grill"` interviews first. '
             + 'Prefer `provider: "auto"` unless a provider/model was requested. `resultDelivery.status: "tracked"` reports back later. '
             + 'Do not promise an automatic return or start a duplicate job. Stop a thread with `cancel_thread` (a message to a running thread may wait for its current turn and never stops it). '
