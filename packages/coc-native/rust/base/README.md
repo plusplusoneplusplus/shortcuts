@@ -17,7 +17,7 @@ Shared foundation for CoC's Rust crates, the counterpart of `@plusplusoneplusplu
 
 `tracing::warn!(category = LogCategory::Git.as_str(), "fetch slow")` under a layer with binding `store = "ai-service"` writes the same bytes as `createPinoAdapter(root.child({ store: 'ai-service' })).warn('Git', 'fetch slow')`. The golden tests in `src/logging.rs` were checked against pino 9. An error field (`err = &e as &dyn Error`) follows `pino.stdSerializers.err`, except that Rust has no stack: `stack` is the `"<type>: <message>"` header line, and sources are folded into `message` rather than emitted as `cause`.
 
-Not ported: `isWithinDirectory` and the WSL execution-context helpers (`workspace-execution.ts`), which shell out to `wsl.exe`.
+Not ported: `isWithinDirectory`. The WSL execution-context helpers, including the default-distro cache and the `wsl.exe` lookup, live in `workspace.rs`.
 
 ## Test
 

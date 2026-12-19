@@ -47,7 +47,7 @@ pub struct Host {
 impl Host {
     /// This machine, with the cached default distro (a cache read, no spawn).
     pub fn current() -> Host {
-        Host { win32: cfg!(windows), default_distro: default_wsl_distro() }
+        Host { win32: cfg!(windows), default_distro: default_wsl_distro(cfg!(windows)) }
     }
 
     /// `resolveWorkspaceExecutionContext`.
@@ -335,7 +335,7 @@ pub fn parse_default_wsl_distro(output: &str) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------
-// Default distro cache
+// Default distro cache and `wsl.exe` lookup
 // ---------------------------------------------------------------------------
 
 /// `Unknown` until a definitive answer: a transient failure must not be cached.
@@ -346,55 +346,194 @@ enum DistroCache {
     Found(String),
 }
 
-static DISTRO_CACHE: Mutex<DistroCache> = Mutex::new(DistroCache::Unknown);
+/// Why `wsl.exe -l -v` gave no output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListError {
+    /// `wsl.exe` itself is missing, which will not change.
+    NotFound,
+    /// Any other failure (WSL still booting, service busy): worth retrying.
+    Other,
+}
 
-/// The default distro if already resolved; never spawns.
-pub fn default_wsl_distro() -> Option<String> {
-    if !cfg!(windows) {
-        return None;
+/// The default-distro cache plus the lookup that fills it.
+///
+/// Concurrent callers on a cold cache share one `wsl.exe` spawn: the first
+/// holds `lookup`, the rest wait on it and then read the answer it cached. Only
+/// a definitive answer is cached, because caching a transient failure would
+/// disable host-path translation for the rest of the process.
+pub struct DistroResolver {
+    state: Mutex<DistroCache>,
+    lookup: tokio::sync::Mutex<()>,
+}
+
+impl DistroResolver {
+    pub const fn new() -> Self {
+        Self { state: Mutex::new(DistroCache::Unknown), lookup: tokio::sync::Mutex::const_new(()) }
     }
-    match &*DISTRO_CACHE.lock().unwrap() {
-        DistroCache::Found(name) => Some(name.clone()),
-        _ => None,
+
+    fn cached(&self) -> DistroCache {
+        self.state.lock().unwrap().clone()
     }
+
+    fn set(&self, value: DistroCache) {
+        *self.state.lock().unwrap() = value;
+    }
+
+    /// The default distro if already resolved; never spawns.
+    pub fn get(&self, win32: bool) -> Option<String> {
+        if !win32 {
+            return None;
+        }
+        match self.cached() {
+            DistroCache::Found(name) => Some(name),
+            _ => None,
+        }
+    }
+
+    pub fn clear(&self) {
+        self.set(DistroCache::Unknown);
+    }
+
+    /// Resolve the default distro. Not win32, no `SystemRoot`, a missing
+    /// `wsl.exe` or no installed distro is a definitive absence; any other
+    /// failure of `list` leaves the cache unset.
+    pub async fn resolve<F, Fut>(
+        &self,
+        win32: bool,
+        system_root: Option<&str>,
+        list: F,
+    ) -> Option<String>
+    where
+        F: FnOnce(String) -> Fut,
+        Fut: std::future::Future<Output = Result<String, ListError>>,
+    {
+        if !win32 {
+            self.set(DistroCache::Absent);
+            return None;
+        }
+        match self.cached() {
+            DistroCache::Found(name) => return Some(name),
+            DistroCache::Absent => return None,
+            DistroCache::Unknown => {}
+        }
+        let _lookup = self.lookup.lock().await;
+        match self.cached() {
+            DistroCache::Found(name) => return Some(name),
+            DistroCache::Absent => return None,
+            DistroCache::Unknown => {}
+        }
+        let Ok(executable) = wsl_executable_path(system_root) else {
+            self.set(DistroCache::Absent);
+            return None;
+        };
+        match list(executable).await {
+            Ok(output) => {
+                let found = parse_default_wsl_distro(&output);
+                self.set(found.clone().map_or(DistroCache::Absent, DistroCache::Found));
+                found
+            }
+            Err(ListError::NotFound) => {
+                self.set(DistroCache::Absent);
+                None
+            }
+            Err(ListError::Other) => None,
+        }
+    }
+}
+
+impl Default for DistroResolver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+static DISTROS: DistroResolver = DistroResolver::new();
+
+async fn run_wsl_list(executable: String) -> Result<String, ListError> {
+    match tokio::process::Command::new(&executable).args(["-l", "-v"]).output().await {
+        Ok(out) if out.status.success() => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
+        Ok(_) => Err(ListError::Other),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(ListError::NotFound),
+        Err(_) => Err(ListError::Other),
+    }
+}
+
+/// `getDefaultWslDistro`: the default distro if already resolved; never spawns.
+pub fn default_wsl_distro(win32: bool) -> Option<String> {
+    DISTROS.get(win32)
 }
 
 /// `clearWorkspaceExecutionCaches`.
 pub fn clear_workspace_execution_caches() {
-    *DISTRO_CACHE.lock().unwrap() = DistroCache::Unknown;
+    DISTROS.clear();
 }
 
-/// Resolve the default distro by running `wsl.exe -l -v`, at most once per
-/// definitive answer. No `SystemRoot`, a missing `wsl.exe` or no installed
-/// distro is cached as absent; any other spawn failure is retried next call.
-pub async fn default_wsl_distro_async() -> Option<String> {
-    if !cfg!(windows) {
-        *DISTRO_CACHE.lock().unwrap() = DistroCache::Absent;
-        return None;
+/// `getDefaultWslDistroAsync`: runs `wsl.exe -l -v` at most once per
+/// definitive answer.
+pub async fn default_wsl_distro_async(win32: bool) -> Option<String> {
+    let system_root = std::env::var("SystemRoot").ok();
+    DISTROS.resolve(win32, system_root.as_deref(), run_wsl_list).await
+}
+
+/// Resolve the default distro when `path_like` is a bare Linux path on win32,
+/// the only case where the answer depends on it. A UNC path names its own
+/// distro and other hosts have none, so those never spawn `wsl.exe`.
+async fn warm_distro_for(win32: bool, path_like: &str) {
+    if win32 && is_linux_absolute_path(path_like) && !is_wsl_unc_path(path_like) {
+        default_wsl_distro_async(win32).await;
     }
-    match DISTRO_CACHE.lock().unwrap().clone() {
-        DistroCache::Found(name) => return Some(name),
-        DistroCache::Absent => return None,
-        DistroCache::Unknown => {}
+}
+
+/// `resolveWorkspaceExecutionContextAsync`.
+pub async fn resolve_context_async(
+    win32: bool,
+    working_directory: Option<&str>,
+) -> ExecutionContext {
+    let host = Host { win32, default_distro: default_wsl_distro(win32) };
+    match host.resolve_context(working_directory) {
+        ExecutionContext::Wsl {
+            distro: None,
+            linux_working_directory,
+            original_working_directory,
+        } => ExecutionContext::Wsl {
+            distro: default_wsl_distro_async(win32).await,
+            linux_working_directory,
+            original_working_directory,
+        },
+        other => other,
     }
-    let Ok(exe) = wsl_executable_path(std::env::var("SystemRoot").ok().as_deref()) else {
-        *DISTRO_CACHE.lock().unwrap() = DistroCache::Absent;
-        return None;
+}
+
+/// `translatePathForHostFilesystemAsync`.
+pub async fn translate_for_host_filesystem_async(
+    win32: bool,
+    target: &str,
+    context: Option<ExecutionContext>,
+) -> Result<String, WorkspaceError> {
+    warm_distro_for(win32, target).await;
+    let context = match context {
+        Some(context) => context,
+        None => resolve_context_async(win32, Some(target)).await,
     };
-    match tokio::process::Command::new(&exe).args(["-l", "-v"]).output().await {
-        Ok(out) if out.status.success() => {
-            let text = String::from_utf8_lossy(&out.stdout);
-            let found = parse_default_wsl_distro(&text);
-            *DISTRO_CACHE.lock().unwrap() =
-                found.clone().map_or(DistroCache::Absent, DistroCache::Found);
-            found
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            *DISTRO_CACHE.lock().unwrap() = DistroCache::Absent;
-            None
-        }
-        _ => None,
-    }
+    Host { win32, default_distro: default_wsl_distro(win32) }
+        .translate_for_host_filesystem(target, Some(&context))
+}
+
+/// `resolvePathForHostFilesystemAsync`.
+pub async fn resolve_path_for_host_filesystem_async(
+    win32: bool,
+    base: &str,
+    segments: &[&str],
+) -> Result<String, WorkspaceError> {
+    warm_distro_for(win32, base).await;
+    Host { win32, default_distro: default_wsl_distro(win32) }
+        .resolve_path_for_host_filesystem(base, segments)
+}
+
+/// `normalizeExecutionPathAsync`.
+pub async fn normalize_execution_path_async(win32: bool, path_like: &str) -> String {
+    warm_distro_for(win32, path_like).await;
+    Host { win32, default_distro: default_wsl_distro(win32) }.normalize_execution_path(path_like)
 }
 
 // ---------------------------------------------------------------------------

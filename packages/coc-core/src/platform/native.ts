@@ -28,7 +28,13 @@ export interface NativeWorkspaceExecution {
     buildWslCommandArgs(linuxWorkingDirectory: string, distro: string | null, argv: string[]): string[];
     normalizeWslExecutionPath(linuxPath: string, distro: string | null): string;
     wslExecutablePath(systemRoot: string | null): string;
-    parseDefaultWslDistro(output: string): string | null;
+    getDefaultWslDistro(win32: boolean): string | null;
+    clearWorkspaceExecutionCaches(): void;
+    getDefaultWslDistroAsync(win32: boolean): Promise<string | null>;
+    resolveWorkspaceExecutionContextAsync(workingDirectory: string | null, win32: boolean): Promise<NativeContext>;
+    translatePathForHostFilesystemAsync(targetPath: string, context: NativeContext | null, win32: boolean): Promise<string>;
+    resolvePathForHostFilesystemAsync(basePath: string, segments: string[], win32: boolean): Promise<string>;
+    normalizeExecutionPathAsync(pathLike: string, win32: boolean): Promise<string>;
 }
 
 let cached: NativeWorkspaceExecution | undefined;

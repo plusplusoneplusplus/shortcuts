@@ -831,6 +831,9 @@ export interface ClaudeMcpOAuthStoreOptions {
 /** Delete every metadata/token file pair for `serverUrl`; whether any went. */
 export declare function clearCopilotMcpServerAuth(cacheDir: string, serverUrl: string): boolean
 
+/** `clearWorkspaceExecutionCaches`. */
+export declare function clearWorkspaceExecutionCaches(): void
+
 /**
  * How to launch `codex`: `command [...prefixArgs, 'app-server', '--listen',
  * 'stdio://']`. `env` is the whole environment; omitted, the server
@@ -1074,6 +1077,15 @@ export declare function formatWhatsAppOutbound(turn: NativeWhatsAppOutbound): st
  * the reply hint.
  */
 export declare function formatWhatsAppQuestion(question: NativeWhatsAppQuestion): string
+
+/** `getDefaultWslDistro`: the cached default distro; never spawns. */
+export declare function getDefaultWslDistro(win32: boolean): string | null
+
+/**
+ * `getDefaultWslDistroAsync`: spawns `wsl.exe -l -v` at most once per
+ * definitive answer; concurrent callers share the spawn.
+ */
+export declare function getDefaultWslDistroAsync(win32: boolean): Promise<string | null>
 
 /** One branch as the branch list renders it. */
 export interface GitBranchEntry {
@@ -2067,6 +2079,9 @@ export declare function nextCronTimeMs(expr: string, afterMs: number, timeZone: 
 /** `normalizeExecutionPath`. */
 export declare function normalizeExecutionPath(pathLike: string, win32: boolean, defaultDistro?: string | undefined | null): string
 
+/** `normalizeExecutionPathAsync`. */
+export declare function normalizeExecutionPathAsync(pathLike: string, win32: boolean): Promise<string>
+
 /** `normalizeWslExecutionPath`. */
 export declare function normalizeWslExecutionPath(linuxPath: string, distro?: string | undefined | null): string
 
@@ -2255,9 +2270,6 @@ export declare function openRemoteGitPatchStore(workspaceId: string, root: strin
  * than `ttlMs` (default 10 s) are re-walked in the background on next use.
  */
 export declare function openRepoFiles(root: string, ttlMs?: number | undefined | null): RepoFiles
-
-/** The starred distro in `wsl.exe -l -v` output, if any. */
-export declare function parseDefaultWslDistro(output: string): string | null
 
 /** Parse and validate the file's text (`invalid JSON` is an error too). */
 export declare function parseDevTunnelConfigText(text: string): DevTunnelConfigParse
@@ -2605,6 +2617,9 @@ export declare function resolveDevTunnelDurationMs(setting: string, raw?: string
 /** `resolvePathForHostFilesystem`. */
 export declare function resolvePathForHostFilesystem(basePath: string, segments: Array<string>, win32: boolean, defaultDistro?: string | undefined | null): string
 
+/** `resolvePathForHostFilesystemAsync`. */
+export declare function resolvePathForHostFilesystemAsync(basePath: string, segments: Array<string>, win32: boolean): Promise<string>
+
 /** `resolvePathInExecutionContext`. */
 export declare function resolvePathInExecutionContext(basePath: string, segments: Array<string>, win32: boolean, defaultDistro?: string | undefined | null): string
 
@@ -2619,6 +2634,9 @@ export declare function resolveSafeNotesPath(root: string, path: string, options
 
 /** `resolveWorkspaceExecutionContext`. */
 export declare function resolveWorkspaceExecutionContext(workingDirectory: string | undefined | null, win32: boolean, defaultDistro?: string | undefined | null): WorkspaceExecutionContext
+
+/** `resolveWorkspaceExecutionContextAsync`. */
+export declare function resolveWorkspaceExecutionContextAsync(workingDirectory: string | undefined | null, win32: boolean): Promise<WorkspaceExecutionContext>
 
 /**
  * Run `devtunnel args…`, killing its tree after `timeoutMs`. Never rejects:
@@ -2803,6 +2821,9 @@ export declare function translatePathForExecution(targetPath: string, context: W
 
 /** `translatePathForHostFilesystem`. */
 export declare function translatePathForHostFilesystem(targetPath: string, context: WorkspaceExecutionContext | undefined | null, win32: boolean, defaultDistro?: string | undefined | null): string
+
+/** `translatePathForHostFilesystemAsync`. */
+export declare function translatePathForHostFilesystemAsync(targetPath: string, context: WorkspaceExecutionContext | undefined | null, win32: boolean): Promise<string>
 
 /**
  * Throw when `expr` is not a five-field cron expression; return otherwise.

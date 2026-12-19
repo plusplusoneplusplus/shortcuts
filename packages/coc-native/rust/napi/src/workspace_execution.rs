@@ -1,10 +1,10 @@
 //! N-API binding for `coc_base::workspace`: the Windows/WSL execution-context
 //! helpers behind `@plusplusoneplusplus/coc-core/platform`.
 //!
-//! Synchronous and stateless: the caller passes the facts the TypeScript code
-//! used to read from `process.platform` and its distro cache (`win32`,
-//! `defaultDistro`), so `coc-core` keeps owning `wsl.exe` spawning and the
-//! cache, and tests can still fake the platform.
+//! The caller passes `process.platform === 'win32'` on every call, so tests can
+//! still fake the platform. The default-distro cache and the `wsl.exe` lookup
+//! live in `coc_base::workspace`; the synchronous functions take the cached
+//! `defaultDistro` explicitly, the `*Async` ones resolve it themselves.
 
 use coc_base::workspace::{self, ExecutionContext, Host};
 use napi::{Error, Result, Status};
@@ -165,8 +165,61 @@ pub fn wsl_executable_path(system_root: Option<String>) -> Result<String> {
     workspace::wsl_executable_path(system_root.as_deref()).map_err(fail)
 }
 
-/// The starred distro in `wsl.exe -l -v` output, if any.
+/// `getDefaultWslDistro`: the cached default distro; never spawns.
 #[napi]
-pub fn parse_default_wsl_distro(output: String) -> Option<String> {
-    workspace::parse_default_wsl_distro(&output)
+pub fn get_default_wsl_distro(win32: bool) -> Option<String> {
+    workspace::default_wsl_distro(win32)
+}
+
+/// `clearWorkspaceExecutionCaches`.
+#[napi]
+pub fn clear_workspace_execution_caches() {
+    workspace::clear_workspace_execution_caches();
+}
+
+/// `getDefaultWslDistroAsync`: spawns `wsl.exe -l -v` at most once per
+/// definitive answer; concurrent callers share the spawn.
+#[napi]
+pub async fn get_default_wsl_distro_async(win32: bool) -> Option<String> {
+    workspace::default_wsl_distro_async(win32).await
+}
+
+/// `resolveWorkspaceExecutionContextAsync`.
+#[napi]
+pub async fn resolve_workspace_execution_context_async(
+    working_directory: Option<String>,
+    win32: bool,
+) -> WorkspaceExecutionContext {
+    to_js(workspace::resolve_context_async(win32, working_directory.as_deref()).await)
+}
+
+/// `translatePathForHostFilesystemAsync`.
+#[napi]
+pub async fn translate_path_for_host_filesystem_async(
+    target_path: String,
+    context: Option<WorkspaceExecutionContext>,
+    win32: bool,
+) -> Result<String> {
+    workspace::translate_for_host_filesystem_async(win32, &target_path, context.map(from_js))
+        .await
+        .map_err(fail)
+}
+
+/// `resolvePathForHostFilesystemAsync`.
+#[napi]
+pub async fn resolve_path_for_host_filesystem_async(
+    base_path: String,
+    segments: Vec<String>,
+    win32: bool,
+) -> Result<String> {
+    let segments: Vec<&str> = segments.iter().map(String::as_str).collect();
+    workspace::resolve_path_for_host_filesystem_async(win32, &base_path, &segments)
+        .await
+        .map_err(fail)
+}
+
+/// `normalizeExecutionPathAsync`.
+#[napi]
+pub async fn normalize_execution_path_async(path_like: String, win32: bool) -> String {
+    workspace::normalize_execution_path_async(win32, &path_like).await
 }

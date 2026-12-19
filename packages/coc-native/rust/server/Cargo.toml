@@ -18,6 +18,9 @@ path = "src/main.rs"
 # into a reverse proxy would only slow its build.
 [dependencies]
 bytes = "1"
+# The `coc.v1` messages the front sends and reads when it calls the Node
+# server's RPCs; hand-written request or response types do not belong here.
+coc-api = { path = "../api" }
 # The per-launch secret that marks requests as coming from this front.
 getrandom = "0.2"
 http-body-util = "0.1"

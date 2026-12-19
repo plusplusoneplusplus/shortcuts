@@ -5,7 +5,7 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 ## Layout
 
 - `rust/api/` — `coc-api`, prost types for the `coc.v1` protos in `packages/coc-api/proto`, generated at build time (protox, no `protoc`). Messages only. `tests/wire.rs` checks wire bytes against the TS gen (`tests/fixtures/generate-golden.cjs`).
-- `rust/base/` — `coc-base`, the Rust counterpart of `coc-core`: pino-format `tracing` layer, `ErrorCode`/`CocError`, `CancellationToken`, data-dir and path-string helpers, WSL/Windows workspace execution contexts (`workspace.rs`, reached through `src/workspace-execution.ts`; `coc-core` is a thin wrapper that keeps the distro cache and `wsl.exe` spawn) and async `exec`/`exec_file` (`exec.rs`). `path-utils` stays pure TS (browser-safe). No N-API in this crate. Parity goldens are generated from the pre-port TS (`base/tests/fixtures/workspace`). Log-line goldens are checked against pino 9; keep them byte-identical. See its README.
+- `rust/base/` — `coc-base`, the Rust counterpart of `coc-core`: pino-format `tracing` layer, `ErrorCode`/`CocError`, `CancellationToken`, data-dir and path-string helpers, WSL/Windows workspace execution contexts (`workspace.rs`, reached through `src/workspace-execution.ts`; `coc-core` is a thin wrapper; the default-distro cache and `wsl.exe -l -v` lookup live in `coc-base` too) and async `exec`/`exec_file` (`exec.rs`). `path-utils` stays pure TS (browser-safe). No N-API in this crate. Parity goldens are generated from the pre-port TS (`base/tests/fixtures/workspace`). Log-line goldens are checked against pino 9; keep them byte-identical. See its README.
 - `rust/core/` — `coc-native-core`. N-API types are behind the `napi` feature. Unit tests live in `tests/`.
 - `rust/napi/` — thin `cdylib`, one `src/<capability>.rs`. Filesystem work returns an `AsyncTask` on libuv.
 - `rust/lsp/` — `coc-symbols-lsp`, stdio, no Node. CoC uses the same `/ws/language-server` transport as clangd.
@@ -252,7 +252,7 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 
 ## Rust front
 
-`coc-server` is step one of moving the server to Rust (strangler pattern): it owns the HTTP port, starts `node packages/coc/dist/index.js serve -p <free loopback port> -H 127.0.0.1 --no-open <args after -->` and reverse-proxies every request to it. It answers nothing itself yet. The desktop app starts its server through it when the binary is bundled ([coc-desktop](../coc-desktop/AGENTS.md#server-environment)); `coc serve` and the Docker image do not use it.
+`coc-server` is step one of moving the server to Rust (strangler pattern): it owns the HTTP port, starts `node packages/coc/dist/index.js serve -p <free loopback port> -H 127.0.0.1 --no-open <args after -->` and reverse-proxies every request to it. It answers nothing itself yet, except one typed call: once Node is healthy it sends `GetServer` through `rust/server/src/rpc.rs` using the `coc-api` types and logs the result. RPC code in Rust must use `coc-api`, no hand-rolled message types. The desktop app starts its server through it when the binary is bundled ([coc-desktop](../coc-desktop/AGENTS.md#server-environment)); `coc serve` and the Docker image do not use it.
 
 ```sh
 cargo build --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server

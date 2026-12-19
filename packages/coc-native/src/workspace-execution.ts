@@ -1,9 +1,9 @@
 /**
  * Windows/WSL workspace execution helpers: execution-context resolution, path
  * translation between the host and a WSL distro, `isWithinDirectory`, and the
- * `wsl.exe -l -v` parser. They back `@plusplusoneplusplus/coc-core/platform`,
- * which owns the Node-side parts (platform detection, spawning `wsl.exe`, the
- * default-distro cache) and passes the results in.
+ * the default-distro cache and its `wsl.exe -l -v` lookup. They back
+ * `@plusplusoneplusplus/coc-core/platform`, which only reads
+ * `process.platform` and passes it in.
  *
  * Pinned to the TypeScript they replaced by
  * `rust/base/tests/workspace_golden.rs`. The functions alias
@@ -26,7 +26,13 @@ export interface NativeWorkspaceExecutionAddon {
     buildWslCommandArgs: typeof Bindings.buildWslCommandArgs;
     normalizeWslExecutionPath: typeof Bindings.normalizeWslExecutionPath;
     wslExecutablePath: typeof Bindings.wslExecutablePath;
-    parseDefaultWslDistro: typeof Bindings.parseDefaultWslDistro;
+    getDefaultWslDistro: typeof Bindings.getDefaultWslDistro;
+    clearWorkspaceExecutionCaches: typeof Bindings.clearWorkspaceExecutionCaches;
+    getDefaultWslDistroAsync: typeof Bindings.getDefaultWslDistroAsync;
+    resolveWorkspaceExecutionContextAsync: typeof Bindings.resolveWorkspaceExecutionContextAsync;
+    translatePathForHostFilesystemAsync: typeof Bindings.translatePathForHostFilesystemAsync;
+    resolvePathForHostFilesystemAsync: typeof Bindings.resolvePathForHostFilesystemAsync;
+    normalizeExecutionPathAsync: typeof Bindings.normalizeExecutionPathAsync;
 }
 
 const FUNCTIONS = [
@@ -40,7 +46,13 @@ const FUNCTIONS = [
     'buildWslCommandArgs',
     'normalizeWslExecutionPath',
     'wslExecutablePath',
-    'parseDefaultWslDistro',
+    'getDefaultWslDistro',
+    'clearWorkspaceExecutionCaches',
+    'getDefaultWslDistroAsync',
+    'resolveWorkspaceExecutionContextAsync',
+    'translatePathForHostFilesystemAsync',
+    'resolvePathForHostFilesystemAsync',
+    'normalizeExecutionPathAsync',
 ] as const;
 
 function isWorkspaceExecutionAddon(addon: unknown): addon is NativeWorkspaceExecutionAddon {

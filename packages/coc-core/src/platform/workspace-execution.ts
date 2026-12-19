@@ -4,11 +4,10 @@
  *
  * The path logic lives in Rust (`coc-base`'s `workspace` module, reached through
  * `@plusplusoneplusplus/coc-native`). What stays here is the part that needs
- * the Node runtime: reading `process.platform`, spawning `wsl.exe` and the
- * default-distro cache, which every call hands to the native side.
+ * the Node runtime: reading `process.platform`, which every call hands to the
+ * native side. The default-distro cache and the `wsl.exe` lookup live there too.
  */
 
-import { execFile } from 'child_process';
 import { isLinuxAbsolutePath, isWslUncPath } from './path-utils';
 import { nativeWorkspace, type NativeContext } from './native';
 
@@ -26,41 +25,12 @@ export interface WslExecutionContext {
 
 export type WorkspaceExecutionContext = WindowsExecutionContext | WslExecutionContext;
 
-/**
- * The resolved default distro: a name, `null` when WSL is definitively absent,
- * or `undefined` while unknown. Only a definitive answer is cached; a transient
- * spawn failure (WSL still booting) leaves this `undefined` so the next caller
- * retries, because caching that failure would disable host-path translation for
- * the rest of the process lifetime.
- */
-let defaultWslDistroCache: string | null | undefined;
-
-/**
- * The in-flight lookup, shared by every concurrent caller. Caching the promise
- * rather than only the value is what keeps a cold cache to exactly one
- * `wsl.exe` spawn instead of one per waiting caller.
- */
-let defaultWslDistroLookup: Promise<string | undefined> | undefined;
-
 export function getWslExecutablePath(): string {
     return nativeWorkspace().wslExecutablePath(process.env['SystemRoot'] ?? null);
 }
 
 export function clearWorkspaceExecutionCaches(): void {
-    defaultWslDistroCache = undefined;
-    defaultWslDistroLookup = undefined;
-}
-
-function runWslList(executable: string): Promise<string> {
-    return new Promise((resolve, reject) => {
-        execFile(executable, ['-l', '-v'], { encoding: 'utf8' }, (error, stdout) => {
-            if (error) {
-                reject(error);
-                return;
-            }
-            resolve(stdout);
-        });
-    });
+    nativeWorkspace().clearWorkspaceExecutionCaches();
 }
 
 /**
@@ -68,69 +38,25 @@ function runWslList(executable: string): Promise<string> {
  *
  * This never spawns anything: it is a cache read, so it answers `undefined`
  * until {@link getDefaultWslDistroAsync} has run. Callers that must have the
- * real name — anything establishing a workspace identity or translating a bare
- * Linux path to a host path — should use the async variant. Callers that only
+ * real name (anything establishing a workspace identity or translating a bare
+ * Linux path to a host path) should use the async variant. Callers that only
  * compare two contexts can stay synchronous: an unresolved distro compares
  * unequal to a named one, which denies rather than permits.
  */
 export function getDefaultWslDistro(): string | undefined {
-    if (process.platform !== 'win32') {
-        return undefined;
-    }
-    return defaultWslDistroCache ?? undefined;
+    return nativeWorkspace().getDefaultWslDistro(isWin32()) ?? undefined;
 }
 
 /**
  * Resolve the default WSL distro, spawning `wsl.exe -l -v` at most once.
  *
- * Concurrent callers share one in-flight lookup. A definitive answer — not
- * win32, no `wsl.exe`, or no distros installed — is cached forever; a transient
- * spawn failure is not, so a call made while WSL is still starting does not
- * poison the cache for the process lifetime.
+ * Concurrent callers share one lookup. A definitive answer (not win32, no
+ * `wsl.exe`, or no distros installed) is cached forever; a transient spawn
+ * failure is not, so a call made while WSL is still starting does not poison
+ * the cache for the process lifetime.
  */
-export function getDefaultWslDistroAsync(): Promise<string | undefined> {
-    if (process.platform !== 'win32') {
-        defaultWslDistroCache = null;
-        return Promise.resolve(undefined);
-    }
-    if (defaultWslDistroCache !== undefined) {
-        return Promise.resolve(defaultWslDistroCache ?? undefined);
-    }
-    if (defaultWslDistroLookup) {
-        return defaultWslDistroLookup;
-    }
-
-    const lookup = (async (): Promise<string | undefined> => {
-        let executable: string;
-        try {
-            executable = getWslExecutablePath();
-        } catch {
-            // No SystemRoot means there is no wsl.exe to find on this host.
-            defaultWslDistroCache = null;
-            return undefined;
-        }
-
-        try {
-            const output = await runWslList(executable);
-            // No starred line means WSL answered but has no distros installed —
-            // a definitive absence, cacheable like a resolved name.
-            defaultWslDistroCache = nativeWorkspace().parseDefaultWslDistro(output) || null;
-            return defaultWslDistroCache ?? undefined;
-        } catch (error) {
-            // ENOENT is wsl.exe itself missing, which will not change. Any other
-            // failure (WSL not started yet, service busy) may well succeed on a
-            // later call, so leave the cache unset.
-            if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') {
-                defaultWslDistroCache = null;
-            }
-            return undefined;
-        }
-    })().finally(() => {
-        defaultWslDistroLookup = undefined;
-    });
-
-    defaultWslDistroLookup = lookup;
-    return lookup;
+export async function getDefaultWslDistroAsync(): Promise<string | undefined> {
+    return (await nativeWorkspace().getDefaultWslDistroAsync(isWin32())) ?? undefined;
 }
 
 /**
@@ -194,11 +120,9 @@ export function resolveWorkspaceExecutionContext(workingDirectory?: string): Wor
 export async function resolveWorkspaceExecutionContextAsync(
     workingDirectory?: string,
 ): Promise<WorkspaceExecutionContext> {
-    const context = resolveWorkspaceExecutionContext(workingDirectory);
-    if (context.kind !== 'wsl' || context.distro) {
-        return context;
-    }
-    return { ...context, distro: await getDefaultWslDistroAsync() };
+    return fromNative(
+        await nativeWorkspace().resolveWorkspaceExecutionContextAsync(workingDirectory ?? null, isWin32()),
+    );
 }
 
 export function translatePathForExecution(targetPath: string, context: WorkspaceExecutionContext): string {
@@ -217,26 +141,15 @@ export function translatePathForHostFilesystem(
     );
 }
 
-/**
- * Resolve the default distro when `pathLike` is a bare Linux path on win32,
- * the only case where the answer depends on it. A UNC path names its own
- * distro and other hosts have none, so those never spawn `wsl.exe`.
- */
-async function warmDistroFor(pathLike: string): Promise<void> {
-    if (isWin32() && isLinuxAbsolutePath(pathLike) && !isWslUncPath(pathLike)) {
-        await getDefaultWslDistroAsync();
-    }
-}
-
 /** {@link translatePathForHostFilesystem}, resolving the default distro on demand. */
 export async function translatePathForHostFilesystemAsync(
     targetPath: string,
     context?: WorkspaceExecutionContext,
 ): Promise<string> {
-    await warmDistroFor(targetPath);
-    return translatePathForHostFilesystem(
+    return nativeWorkspace().translatePathForHostFilesystemAsync(
         targetPath,
-        context ?? await resolveWorkspaceExecutionContextAsync(targetPath),
+        context ? toNative(context) : null,
+        isWin32(),
     );
 }
 
@@ -250,8 +163,7 @@ export function resolvePathForHostFilesystem(basePath: string, ...segments: stri
 
 /** {@link resolvePathForHostFilesystem}, resolving the default distro on demand. */
 export async function resolvePathForHostFilesystemAsync(basePath: string, ...segments: string[]): Promise<string> {
-    await warmDistroFor(basePath);
-    return resolvePathForHostFilesystem(basePath, ...segments);
+    return nativeWorkspace().resolvePathForHostFilesystemAsync(basePath, segments, isWin32());
 }
 
 export function buildWslCommandArgs(context: WslExecutionContext, argv: string[]): string[] {
@@ -274,8 +186,7 @@ export function normalizeExecutionPath(pathLike: string): string {
  * key one repository under two identities across a warm-up.
  */
 export async function normalizeExecutionPathAsync(pathLike: string): Promise<string> {
-    await warmDistroFor(pathLike);
-    return normalizeExecutionPath(pathLike);
+    return nativeWorkspace().normalizeExecutionPathAsync(pathLike, isWin32());
 }
 
 export function isWslExecutionContext(context: WorkspaceExecutionContext): context is WslExecutionContext {

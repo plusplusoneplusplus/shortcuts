@@ -7,6 +7,7 @@
 pub mod child;
 pub mod cli;
 pub mod proxy;
+pub mod rpc;
 
 use std::net::SocketAddr;
 
@@ -103,6 +104,14 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                 if matches!(healthy, Ok(true)) {
                     let _ = ready_tx.send(Readiness::Ready);
                     eprintln!("[coc-server] ready: proxying to the Node server on {upstream}");
+                    // The first RPC the front makes itself, typed by coc-api.
+                    match rpc::get_server(upstream).await {
+                        Ok(server) => eprintln!(
+                            "[coc-server] Node server {} {} (identity {}, API {})",
+                            server.name, server.version, server.identity, server.api_version
+                        ),
+                        Err(error) => eprintln!("[coc-server] ServerService/GetServer failed: {error}"),
+                    }
                 } else {
                     let _ = ready_tx.send(Readiness::Failed);
                     eprintln!(
