@@ -10,7 +10,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-    changedFeedTopics, createChangeScopes, moveProjectToFront, moveProjectToPlace, nativeApiCoreStatus, nextPendingToDrain, routeFollowUp,
+    changedFeedTopics, createChangeScopes, moveProjectToFront, moveProjectToPlace, nativeApiCoreStatus, nativeSandboxCapacityRules,
+    nextPendingToDrain, routeFollowUp,
     watchStep, type FollowUpFacts,
 } from '../src/api-core';
 
@@ -121,5 +122,38 @@ describe('API core capability', () => {
         expect(watchStep({ ...base, now: 60_000, moved: false })).toEqual({ kind: 'wait', ms: 900 });
         expect(watchStep({ ...base, now: 60_900, moved: false })).toEqual({ kind: 'read' });
         expect(watchStep({ ...base, now: 1_400, moved: false, hasFeed: false })).toEqual({ kind: 'read' });
+    });
+
+    it('admits sandboxes as the reference rules do', () => {
+        const next = rng(13);
+        const pool = ['github.com/a/x', 'github.com/a/y', 'dev.azure.com/o/p/z'];
+        for (let n = 0; n < 1000; n++) {
+            const active = Array.from({ length: Math.floor(next() * 5) }, () => pool.filter(() => next() < 0.5));
+            const requested = pool.filter(() => next() < 0.6);
+            const limits = requested.map(() => Math.floor(next() * 4));
+            const maxTotal = Math.floor(next() * 6);
+            let expected: { kind: string; index?: number } = { kind: 'admit' };
+            if (active.length >= maxTotal) expected = { kind: 'server-full' };
+            else {
+                const index = requested.findIndex((key, i) => active.filter(keys => keys.includes(key)).length >= limits[i]);
+                if (index >= 0) expected = { kind: 'repo-full', index };
+            }
+            expect(nativeSandboxCapacityRules.admit(active, maxTotal, requested, limits)).toEqual(expected);
+        }
+    });
+
+    it('runs the preparation semaphore and disk check', () => {
+        const rules = nativeSandboxCapacityRules;
+        let step = rules.takeSlot({ running: 0, waiting: 0 }, 1, true);
+        expect(step).toEqual({ slots: { running: 1, waiting: 0 }, granted: true });
+        expect(rules.takeSlot(step.slots, 1, false)).toEqual({ slots: { running: 1, waiting: 0 }, granted: false });
+        step = rules.takeSlot(step.slots, 1, true);
+        expect(step).toEqual({ slots: { running: 1, waiting: 1 }, granted: false });
+        step = rules.releaseSlot(step.slots, 1);
+        expect(step).toEqual({ slots: { running: 1, waiting: 0 }, granted: true });
+        expect(rules.releaseSlot(step.slots, 1)).toEqual({ slots: { running: 0, waiting: 0 }, granted: false });
+        expect(rules.fitsDisk(100, 10, 40, 50)).toBe(true);
+        expect(rules.fitsDisk(100, 10, 41, 50)).toBe(false);
+        expect(rules.fitsDisk(10, 20, 0, 0)).toBe(false);
     });
 });

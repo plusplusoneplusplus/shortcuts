@@ -10,6 +10,9 @@
  * subscription, which topics a round sends, and the pacing of feed-driven
  * Watch streams.
  *
+ * Sandbox capacity: whether a sandbox may start (server and per-repo caps),
+ * the preparation semaphore, and the disk reserve check.
+ *
  * Project order: the same rules as `coc-api`'s `moveProjectToPlace` and
  * `moveProjectToFront`, which the browser and the mock server still use.
  */
@@ -27,11 +30,16 @@ export interface NativeApiCoreAddon {
     NativeChangeScopes: typeof Bindings.NativeChangeScopes;
     changedFeedTopics: typeof Bindings.changedFeedTopics;
     watchStep: typeof Bindings.watchStep;
+    sandboxAdmission: typeof Bindings.sandboxAdmission;
+    takePrepareSlot: typeof Bindings.takePrepareSlot;
+    releasePrepareSlot: typeof Bindings.releasePrepareSlot;
+    sandboxFitsDisk: typeof Bindings.sandboxFitsDisk;
 }
 
 const FUNCTIONS = [
     'moveProjectToPlace', 'moveProjectToFront', 'routeFollowUp', 'nextPendingToDrain',
     'NativeChangeScopes', 'changedFeedTopics', 'watchStep',
+    'sandboxAdmission', 'takePrepareSlot', 'releasePrepareSlot', 'sandboxFitsDisk',
 ] as const;
 
 function isApiCoreAddon(addon: unknown): addon is NativeApiCoreAddon {
@@ -148,3 +156,31 @@ export function watchStep(input: {
     );
     return step.kind === 'read' ? { kind: 'read' } : { kind: step.kind as 'delay' | 'wait', ms: step.ms };
 }
+
+export type SandboxAdmission = { kind: 'admit' } | { kind: 'server-full' } | { kind: 'repo-full'; index: number };
+export type PrepareSlotCounts = Bindings.NativePrepareSlots;
+export type PrepareSlotStep = Bindings.NativePrepareSlotStep;
+
+/**
+ * The sandbox manager's capacity decisions (the shape of coc-sandboxes'
+ * `SandboxCapacityRules`), proved in coc-api-core: a sandbox starts only below
+ * the server cap and every requested repo's cap; never more preparations
+ * than the cap run, and a freed slot goes to a waiter whenever there is one;
+ * a checkout is admitted only when it leaves the reserve free.
+ */
+export const nativeSandboxCapacityRules = {
+    admit(active: readonly (readonly string[])[], maxTotal: number, requested: readonly string[], limits: readonly number[]): SandboxAdmission {
+        const r = loadNativeApiCore().sandboxAdmission(active.map(keys => [...keys]), maxTotal, [...requested], [...limits]);
+        if (r.kind === 'repo-full') return { kind: 'repo-full', index: r.index ?? 0 };
+        return { kind: r.kind as 'admit' | 'server-full' };
+    },
+    takeSlot(slots: PrepareSlotCounts, max: number, wait: boolean): PrepareSlotStep {
+        return loadNativeApiCore().takePrepareSlot({ ...slots }, Math.max(1, Math.trunc(max)), wait);
+    },
+    releaseSlot(slots: PrepareSlotCounts, max: number): PrepareSlotStep {
+        return loadNativeApiCore().releasePrepareSlot({ ...slots }, Math.max(1, Math.trunc(max)));
+    },
+    fitsDisk(free: number, held: number, bytes: number, reserve: number): boolean {
+        return loadNativeApiCore().sandboxFitsDisk(free, held, bytes, reserve);
+    },
+};
