@@ -2765,3 +2765,39 @@ describe('ProcessLifecycleRunner — post-response hook', () => {
         if (expected) expect(hook).toHaveBeenCalledWith(processId);
     });
 });
+
+describe('ProcessLifecycleRunner: project chat auto-compact default', () => {
+    async function start(id: string, payload: Record<string, unknown>, dataDir?: string) {
+        const store = createMockProcessStore();
+        const runner = new ProcessLifecycleRunner(store, dataDir, () => undefined, 'copilot');
+        await runner.run({
+            id, repoId: 'group-p', type: 'chat', priority: 'normal', status: 'running', createdAt: Date.now(),
+            payload: { kind: 'chat', prompt: 'hi', workspaceId: 'group-p', ...payload }, config: {}, displayName: 'hi',
+        } as unknown as QueuedTask, {
+            cancelledTasks: new Set(),
+            executeFollowUpFn: async () => undefined,
+            executeByTypeFn: async () => ({ response: 'done.' }),
+            getWorkingDirectoryFn: () => undefined,
+        });
+        return (await store.getProcess(`queue_${id}`))!.metadata as Record<string, any>;
+    }
+
+    it('starts a new project chat with auto-compact on at the configured threshold', async () => {
+        expect((await start('orch-default', { mode: 'ask', context: { orchestrator: true } })).autoCompact)
+            .toMatchObject({ enabled: true, thresholdTokens: 100_000 });
+        const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-compact-'));
+        try {
+            fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'chat:\n  orchestratorAutoCompactTokens: 70000\n');
+            expect((await start('orch-config', { mode: 'ask', context: { orchestrator: true } }, dataDir)).autoCompact)
+                .toMatchObject({ enabled: true, thresholdTokens: 70_000 });
+        } finally {
+            fs.rmSync(dataDir, { recursive: true, force: true });
+        }
+    });
+
+    it('keeps an explicit setting and leaves other chats without one', async () => {
+        expect((await start('orch-own', { mode: 'ask', context: { orchestrator: true, autoCompact: { enabled: false, thresholdTokens: 5 } } })).autoCompact)
+            .toEqual({ enabled: false, thresholdTokens: 5 });
+        expect((await start('plain', { mode: 'ask' })).autoCompact).toBeUndefined();
+    });
+});

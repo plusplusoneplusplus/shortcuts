@@ -9,7 +9,8 @@
  * - excludeTools context exclusion respected
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
+import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, projectThreadsTurnDigest, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
+import { createMockProcessStore } from '../helpers/mock-process-store';
 import { THREAD_RESOLVE_GUIDANCE } from '../../../src/server/processes/thread-auto-resolve';
 
 // ============================================================================
@@ -122,6 +123,83 @@ describe('buildChatTurnContext', () => {
 
         const browserOnly = await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 'orch', sendToConversationRuntime: runtime, browserOnly: true });
         expect(browserOnly.browserPrompt).not.toContain('Project threads');
+    });
+
+    describe('thread list across turns', () => {
+        const now = Date.parse('2026-12-19T12:00:00.000Z');
+        const row = (title: string, status = 'running') => ({
+            title, processId: `p-${title}`, where: 'sandbox' as const, status, resolved: false,
+            activityAt: new Date(now - 60_000).toISOString(),
+        });
+        const rows = Array.from({ length: 12 }, (_, i) => row(`Rust port piece ${i}`));
+        const turn = (role: 'user' | 'assistant', turnIndex: number, extra: Record<string, unknown> = {}) =>
+            ({ role, content: 'x', timestamp: new Date(now + turnIndex * 1000), turnIndex, timeline: [], ...extra }) as any;
+        let store: ReturnType<typeof createMockProcessStore>;
+        const addTurns = async (...turns: any[]) => {
+            const proc = await store.getProcess('orch');
+            await store.updateProcess('orch', { conversationTurns: [...(proc!.conversationTurns ?? []), ...turns] });
+        };
+
+        beforeEach(async () => {
+            store = createMockProcessStore();
+            await store.addProcess({
+                id: 'orch', type: 'chat', status: 'running', startTime: new Date(now), promptPreview: 'p',
+                conversationTurns: [turn('user', 0)], metadata: { type: 'chat', orchestrator: true },
+            } as any);
+        });
+
+        it('sends the full list once, then only changes, and nothing when nothing changed', async () => {
+            const first = await projectThreadsTurnDigest(store, 'orch', rows, true, now);
+            expect(first.split('\n')).toHaveLength(13);
+            expect(first).toContain('[Project threads right now');
+            await addTurns(turn('assistant', 1), turn('user', 2));
+
+            expect(await projectThreadsTurnDigest(store, 'orch', rows, true, now + 60_000)).toBe('');
+
+            const changed = rows.map((r, i) => i === 4 ? { ...r, status: 'idle' } : r);
+            const delta = await projectThreadsTurnDigest(store, 'orch', changed, true, now + 120_000);
+            expect(delta.split('\n')).toEqual([
+                expect.stringContaining('changed since the last list'),
+                expect.stringContaining('"Rust port piece 4" (thread: p-Rust port piece 4; idle'),
+            ]);
+            expect(delta.length).toBeLessThan(first.length / 4);
+            // The change was recorded: the same list again sends nothing.
+            expect(await projectThreadsTurnDigest(store, 'orch', changed, true, now + 180_000)).toBe('');
+        });
+
+        it('sends the full list again after a compaction or when the session does not carry history', async () => {
+            await projectThreadsTurnDigest(store, 'orch', rows, true, now);
+            expect(await projectThreadsTurnDigest(store, 'orch', rows, false, now)).toContain('[Project threads right now');
+            expect(await projectThreadsTurnDigest(store, 'orch', rows, true, now)).toBe('');
+
+            await addTurns(turn('assistant', 1, { timeline: [{ type: 'compaction', timestamp: new Date(), compaction: { phase: 'completed' } }] }), turn('user', 2));
+            expect(await projectThreadsTurnDigest(store, 'orch', rows, true, now)).toContain('[Project threads right now');
+            expect(await projectThreadsTurnDigest(store, 'orch', rows, true, now)).toBe('');
+
+            await store.updateProcess('orch', { metadata: { ...(await store.getProcess('orch'))!.metadata!,
+                compaction: { state: 'completed', completedAt: new Date(now + 3_600_000).toISOString() } } as any });
+            expect(await projectThreadsTurnDigest(store, 'orch', rows, true, now)).toContain('[Project threads right now');
+        });
+
+        it('falls back to the full list when the saved list cannot be used', async () => {
+            const broken = { getProcess: vi.fn().mockRejectedValue(new Error('disk')) } as any;
+            expect(await projectThreadsTurnDigest(broken, 'orch', rows, true, now)).toContain('[Project threads right now');
+        });
+
+        it('passes the session state through buildChatTurnContext', async () => {
+            const runtime = {
+                projectThreads: { start: vi.fn(), list: vi.fn().mockResolvedValue(rows.map((r, i) => ({
+                    id: `th${i}`, title: r.title, state: 'started', chatStatus: 'running', processId: r.processId, parentProcessId: 'orch', activityAt: r.activityAt,
+                }))) },
+            };
+            const ctxStore = Object.assign(store, { searchConversations: vi.fn(), getProcessSummaries: vi.fn().mockResolvedValue({ entries: [], total: 0 }) });
+            const first = await buildChatTurnContext({ store: ctxStore, workspaceId: 'group-p', processId: 'orch', sendToConversationRuntime: runtime as any, sessionCarriesHistory: true });
+            expect(first.browserPrompt).toContain('[Project threads right now');
+            const second = await buildChatTurnContext({ store: ctxStore, workspaceId: 'group-p', processId: 'orch', sendToConversationRuntime: runtime as any, sessionCarriesHistory: true });
+            expect(second.browserPrompt).toBe('');
+            const rebuilt = await buildChatTurnContext({ store: ctxStore, workspaceId: 'group-p', processId: 'orch', sendToConversationRuntime: runtime as any });
+            expect(rebuilt.browserPrompt).toContain('[Project threads right now');
+        });
     });
 
     it('gives project threads the artifact tools and tells them to publish documents as artifacts', async () => {

@@ -310,32 +310,86 @@ const DIGEST_MAX_OPEN = 15;
 const DIGEST_MAX_RESOLVED = 5;
 const DIGEST_RESOLVED_WINDOW_MS = 48 * 60 * 60 * 1000;
 
+/** One listed thread as the orchestrator last saw it (what a later turn diffs against). */
+export interface ProjectThreadsDigestEntry {
+    id: string;
+    title: string;
+    state: string;
+}
+
+/** The rows a digest lists: open threads, then threads resolved in the last 48 hours, most recently active first. */
+function digestRows(rows: readonly ProjectThreadRow[], now: number): ProjectThreadRow[] {
+    const newestFirst = (a: ProjectThreadRow, b: ProjectThreadRow) => activityMs(b) - activityMs(a);
+    const open = rows.filter(row => !row.resolved).sort(newestFirst).slice(0, DIGEST_MAX_OPEN);
+    const resolved = rows.filter(row => row.resolved && now - activityMs(row) <= DIGEST_RESOLVED_WINDOW_MS)
+        .sort(newestFirst).slice(0, DIGEST_MAX_RESOLVED);
+    return [...open, ...resolved];
+}
+
+function activityMs(row: ProjectThreadRow): number {
+    const t = Date.parse(row.activityAt ?? '');
+    return Number.isFinite(t) ? t : 0;
+}
+
+function digestEntry(row: ProjectThreadRow): ProjectThreadsDigestEntry {
+    return {
+        id: row.processId ?? row.threadId ?? '?',
+        title: row.title.replace(/\s+/g, ' ').slice(0, 100),
+        state: row.resolved ? 'resolved' : row.status,
+    };
+}
+
+function digestLine(row: ProjectThreadRow, now: number): string {
+    const { id, title, state } = digestEntry(row);
+    const at = activityMs(row);
+    const ago = at ? `, active ${formatAgo(now - at)} ago` : '';
+    return `- "${title}" (thread: ${id}; ${state}${ago})`;
+}
+
+/** What a digest of `rows` lists, for diffing the next turn's list against. */
+export function projectThreadsDigestEntries(rows: readonly ProjectThreadRow[], now: number = Date.now()): ProjectThreadsDigestEntry[] {
+    return digestRows(rows, now).map(digestEntry);
+}
+
 /**
- * A short list of the project's threads for the start of each orchestrator
+ * A short list of the project's threads for the start of an orchestrator
  * turn, so it sees what it could continue before it starts a new thread:
  * open threads, then threads resolved in the last 48 hours, most recently
  * active first. Empty when the project has no such threads.
  */
 export function formatProjectThreadsDigest(rows: readonly ProjectThreadRow[], now: number = Date.now()): string {
-    const at = (row: ProjectThreadRow) => {
-        const t = Date.parse(row.activityAt ?? '');
-        return Number.isFinite(t) ? t : 0;
-    };
-    const newestFirst = (a: ProjectThreadRow, b: ProjectThreadRow) => at(b) - at(a);
-    const open = rows.filter(row => !row.resolved).sort(newestFirst).slice(0, DIGEST_MAX_OPEN);
-    const resolved = rows.filter(row => row.resolved && now - at(row) <= DIGEST_RESOLVED_WINDOW_MS)
-        .sort(newestFirst).slice(0, DIGEST_MAX_RESOLVED);
-    if (!open.length && !resolved.length) return '';
-    const line = (row: ProjectThreadRow) => {
-        const id = row.processId ?? row.threadId ?? '?';
-        const ago = at(row) ? `, active ${formatAgo(now - at(row))} ago` : '';
-        const title = row.title.replace(/\s+/g, ' ').slice(0, 100);
-        return `- "${title}" (thread: ${id}; ${row.resolved ? 'resolved' : row.status}${ago})`;
-    };
+    const listed = digestRows(rows, now);
+    if (!listed.length) return '';
     return [
         '[Project threads right now, most recent first. Before starting a new thread, check whether this message continues one of them; if so, send it there with `send_message` `thread`.]',
-        ...open.map(line),
-        ...resolved.map(line),
+        ...listed.map(row => digestLine(row, now)),
+    ].join('\n');
+}
+
+/**
+ * Only what changed in the thread list since `previous` (the list the chat
+ * already has): threads that are new or whose title or state changed, and
+ * threads that dropped off the list. Empty when nothing changed. Every turn
+ * stays in the chat's context, so repeating the whole list on each turn would
+ * grow it by the full list every time.
+ */
+export function formatProjectThreadsDigestDelta(
+    rows: readonly ProjectThreadRow[], previous: readonly ProjectThreadsDigestEntry[], now: number = Date.now(),
+): string {
+    const listed = digestRows(rows, now);
+    const before = new Map(previous.map(entry => [entry.id, entry]));
+    const changed = listed.filter(row => {
+        const entry = digestEntry(row);
+        const prior = before.get(entry.id);
+        return !prior || prior.title !== entry.title || prior.state !== entry.state;
+    });
+    const listedIds = new Set(listed.map(row => digestEntry(row).id));
+    const dropped = previous.filter(entry => !listedIds.has(entry.id));
+    if (!changed.length && !dropped.length) return '';
+    return [
+        '[Project threads that changed since the last list (the others are as before; `project_threads` lists them all).]',
+        ...changed.map(row => digestLine(row, now)),
+        ...dropped.map(entry => `- "${entry.title}" (thread: ${entry.id}; no longer in the recent list)`),
     ].join('\n');
 }
 
