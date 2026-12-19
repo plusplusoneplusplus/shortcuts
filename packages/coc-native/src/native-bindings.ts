@@ -799,6 +799,9 @@ export declare function buildNotesIndex(root: string, options?: NotesIndexBuildO
 /** Construct a batch of remote patches on a worker; authentication stays in transport. */
 export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Promise<string>
 
+/** `buildWslCommandArgs`. */
+export declare function buildWslCommandArgs(linuxWorkingDirectory: string, distro: string | undefined | null, argv: Array<string>): Array<string>
+
 export declare function canonicalDevTunnelPublicUrl(url: string): string | null
 
 /**
@@ -1703,6 +1706,9 @@ export declare function gitValidateRef(repoRoot: string, rev: string): Promise<s
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
 
+/** `isWithinDirectory`. */
+export declare function isWithinDirectory(target: string, base: string, win32: boolean, defaultDistro?: string | undefined | null): boolean
+
 /**
  * Screen one shell command against the built-in disallow list.
  *
@@ -2058,6 +2064,12 @@ export interface NativeWhatsAppQuestion {
  */
 export declare function nextCronTimeMs(expr: string, afterMs: number, timeZone: string): number | null
 
+/** `normalizeExecutionPath`. */
+export declare function normalizeExecutionPath(pathLike: string, win32: boolean, defaultDistro?: string | undefined | null): string
+
+/** `normalizeWslExecutionPath`. */
+export declare function normalizeWslExecutionPath(linuxPath: string, distro?: string | undefined | null): string
+
 /** Which regime a content read or write runs under. */
 export interface NotesContentOptions {
   /** The managed default root, with the absolute-path escape hatch. */
@@ -2243,6 +2255,9 @@ export declare function openRemoteGitPatchStore(workspaceId: string, root: strin
  * than `ttlMs` (default 10 s) are re-walked in the background on next use.
  */
 export declare function openRepoFiles(root: string, ttlMs?: number | undefined | null): RepoFiles
+
+/** The starred distro in `wsl.exe -l -v` output, if any. */
+export declare function parseDefaultWslDistro(output: string): string | null
 
 /** Parse and validate the file's text (`invalid JSON` is an error too). */
 export declare function parseDevTunnelConfigText(text: string): DevTunnelConfigParse
@@ -2587,6 +2602,12 @@ export interface RepoReplaceOptions {
  */
 export declare function resolveDevTunnelDurationMs(setting: string, raw?: string | undefined | null): number
 
+/** `resolvePathForHostFilesystem`. */
+export declare function resolvePathForHostFilesystem(basePath: string, segments: Array<string>, win32: boolean, defaultDistro?: string | undefined | null): string
+
+/** `resolvePathInExecutionContext`. */
+export declare function resolvePathInExecutionContext(basePath: string, segments: Array<string>, win32: boolean, defaultDistro?: string | undefined | null): string
+
 /**
  * Resolve a client path under one selected non-default Notes root.
  *
@@ -2595,6 +2616,9 @@ export declare function resolveDevTunnelDurationMs(setting: string, raw?: string
  * the result.
  */
 export declare function resolveSafeNotesPath(root: string, path: string, options?: NotesSafePathOptions | undefined | null): Promise<NotesSafePathResult>
+
+/** `resolveWorkspaceExecutionContext`. */
+export declare function resolveWorkspaceExecutionContext(workingDirectory: string | undefined | null, win32: boolean, defaultDistro?: string | undefined | null): WorkspaceExecutionContext
 
 /**
  * Run `devtunnel args…`, killing its tree after `timeoutMs`. Never rejects:
@@ -2774,6 +2798,12 @@ export interface TranscriptStoreStats {
   cachedFiles: number
 }
 
+/** `translatePathForExecution`: throws for a path the context cannot reach. */
+export declare function translatePathForExecution(targetPath: string, context: WorkspaceExecutionContext): string
+
+/** `translatePathForHostFilesystem`. */
+export declare function translatePathForHostFilesystem(targetPath: string, context: WorkspaceExecutionContext | undefined | null, win32: boolean, defaultDistro?: string | undefined | null): string
+
 /**
  * Throw when `expr` is not a five-field cron expression; return otherwise.
  *
@@ -2783,6 +2813,18 @@ export interface TranscriptStoreStats {
  * TypeScript never returned from.
  */
 export declare function validateCronExpression(expr: string): void
+
+/**
+ * An execution context. `kind` is `windows` or `wsl`; the other fields are
+ * set only for the kind they belong to.
+ */
+export interface WorkspaceExecutionContext {
+  kind: string
+  workingDirectory?: string
+  linuxWorkingDirectory?: string
+  distro?: string
+  originalWorkingDirectory?: string
+}
 
 /**
  * Autosave one note through a `.tmp` sibling and a rename, so no reader ever
@@ -2796,6 +2838,9 @@ export declare function writeNote(root: string, path: string, content: string, e
  * the root itself.
  */
 export declare function writeNotesOrder(root: string, parentPath: string, order: Array<string>, options: NotesEntryOptions): Promise<void>
+
+/** `getWslExecutablePath`, given `%SystemRoot%`. */
+export declare function wslExecutablePath(systemRoot?: string | undefined | null): string
 /** The command and resource limits the workspace execution adapter needs. */
 export interface ContentCandidateCommand {
   args: Array<string>

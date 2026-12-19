@@ -7,13 +7,18 @@
 //! - [`paths`]: home expansion, CoC data-dir resolution and the browser-safe
 //!   path-string helpers from `coc-core/platform/path-utils`.
 //!
+//! - [`workspace`]: Windows/WSL execution contexts and `isWithinDirectory`.
+//! - [`exec`]: async `exec` / `exec_file` with `exec-utils.ts` defaults.
+//!
 //! Nothing here touches N-API; binding crates depend on this one, not the
 //! other way round.
 
 pub mod cancellation;
 pub mod errors;
+pub mod exec;
 pub mod logging;
 pub mod paths;
+pub mod workspace;
 
 pub use cancellation::{throw_if_cancelled, CancellationToken};
 pub use errors::{CocError, ErrorCode, WorkflowErrorCode};

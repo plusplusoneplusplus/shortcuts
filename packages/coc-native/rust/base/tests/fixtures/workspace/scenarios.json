@@ -1,0 +1,124 @@
+{
+  "paths": [
+    "", "/", "C:\\repo", "C:/repo/", "c:\\", "C:", "D:\\a\\b\\", "/home/user/repo", "/home/user/repo///", "a\\b/c",
+    "\\\\wsl$\\Ubuntu", "\\\\wsl$\\Ubuntu\\", "\\\\wsl$\\Ubuntu\\home\\user\\repo", "\\\\wsl$\\Ubuntu\\home\\user\\", "\\\\wsl.localhost\\Debian\\tmp",
+    "\\\\WSL$\\Ubuntu-24.04\\a b\\c", "//wsl$/Ubuntu/home/x", "//wsl.localhost/Debian", "\\\\server\\share", "\\\\server\\share\\dir\\", "\\\\wsl$\\", "\\\\wsl$"
+  ],
+  "toWslUncPath": [
+    ["/home/user", "Ubuntu"], ["/home/user/", " Ubuntu "], ["/", "Ubuntu"], ["/home", ""], ["/home", null], ["C:\\x", "Ubuntu"],
+    ["rel/path", "Ubuntu"], ["\\\\wsl$\\Ubuntu\\x", "Debian"], ["//wsl$/Ubuntu/x", "Debian"], ["", "Ubuntu"]
+  ],
+  "contexts": [
+    { "win32": false, "path": null },
+    { "win32": false, "path": "" },
+    { "win32": false, "path": "C:\\Users\\test\\repo" },
+    { "win32": false, "path": "/home/user/repo", "hostPaths": true },
+    { "win32": false, "path": "\\\\wsl$\\Ubuntu\\home\\user\\repo" },
+    { "win32": false, "path": "\\\\wsl.localhost\\Debian\\tmp" },
+    { "win32": false, "path": "\\\\wsl$\\Ubuntu\\home\\user\\" },
+    { "win32": false, "path": "\\\\wsl$\\Ubuntu" },
+    { "win32": true, "path": "/home/user/repo" },
+    { "win32": true, "path": "/" },
+    { "win32": true, "path": "\\\\wsl$\\Ubuntu\\home" },
+    { "win32": true, "path": "relative/dir" }
+  ],
+  "translateForExecution": [
+    { "ctx": "\\\\wsl$\\Ubuntu\\home\\user", "target": "\\\\wsl$\\Ubuntu\\home\\user\\repo\\" },
+    { "ctx": "\\\\wsl$\\Ubuntu\\home\\user", "target": "\\\\wsl$\\ubuntu" },
+    { "ctx": "\\\\wsl$\\Ubuntu\\home\\user", "target": "\\\\wsl$\\Debian\\tmp" },
+    { "ctx": "\\\\wsl$\\Ubuntu\\home\\user", "target": "/opt/tool/" },
+    { "ctx": "\\\\wsl$\\Ubuntu\\home\\user", "target": "C:\\Users\\me\\proj" },
+    { "ctx": "\\\\wsl$\\Ubuntu\\home\\user", "target": "C:\\" },
+    { "ctx": "\\\\wsl$\\Ubuntu\\home\\user", "target": "relative" },
+    { "ctx": "C:\\repo", "target": "anything\\goes" }
+  ],
+  "hostFilesystem": [
+    { "win32": false, "target": "/home/user", "ctx": "\\\\wsl$\\Ubuntu\\x" },
+    { "win32": true, "target": "\\\\wsl$\\Ubuntu\\home\\user\\", "ctx": null },
+    { "win32": true, "target": "\\\\wsl.localhost\\Debian", "ctx": null },
+    { "win32": true, "target": "/home/user/repo", "ctx": "\\\\wsl$\\Ubuntu\\home" },
+    { "win32": true, "target": "/", "ctx": "\\\\wsl$\\Ubuntu\\home" },
+    { "win32": true, "target": "/home/a/../b//c", "ctx": "\\\\wsl$\\Ubuntu\\home" },
+    { "win32": true, "target": "/home/user/repo", "ctx": null },
+    { "win32": true, "target": "C:\\Users\\me", "ctx": null },
+    { "win32": true, "target": "C:\\Users\\me", "ctx": "\\\\wsl$\\Ubuntu\\home" }
+  ],
+  "resolveIn": [
+    { "win32": false, "base": "\\\\wsl$\\Ubuntu\\home\\user", "segments": ["repo", "src\\a.ts"] },
+    { "win32": false, "base": "\\\\wsl$\\Ubuntu", "segments": ["etc", "/hosts"] },
+    { "win32": false, "base": "\\\\wsl$\\Ubuntu\\home", "segments": [] },
+    { "win32": false, "base": "\\\\wsl$\\Ubuntu\\home", "segments": ["..", "x"] },
+    { "win32": true, "base": "/home/user", "segments": ["a", "b"] },
+    { "win32": true, "base": "/", "segments": ["a"] },
+    { "win32": false, "base": "/a/b", "segments": ["c", "../d"], "hostPaths": true },
+    { "win32": false, "base": "/a/b", "segments": ["/x", "y"], "hostPaths": true },
+    { "win32": false, "base": "/a/b/", "segments": [], "hostPaths": true }
+  ],
+  "resolveHostFilesystem": [
+    { "win32": true, "base": "/home/user", "segments": ["a", "b"] },
+    { "win32": true, "base": "\\\\wsl$\\Ubuntu\\home", "segments": ["x"] },
+    { "win32": true, "base": "\\\\wsl$\\Ubuntu\\home", "segments": [] },
+    { "win32": false, "base": "\\\\wsl$\\Ubuntu\\home", "segments": ["x"] },
+    { "win32": false, "base": "/a/b", "segments": ["c"], "hostPaths": true }
+  ],
+  "normalizeExecutionPath": [
+    { "win32": false, "path": "\\\\wsl$\\Ubuntu\\home\\user\\" },
+    { "win32": false, "path": "\\\\wsl.localhost\\Ubuntu-24.04\\" },
+    { "win32": false, "path": "\\\\WSL$\\UBUNTU\\Home" },
+    { "win32": true, "path": "/home/user/repo/" },
+    { "win32": true, "path": "/" },
+    { "win32": false, "path": "/a/b/../c/", "hostPaths": true },
+    { "win32": false, "path": "/", "hostPaths": true }
+  ],
+  "isWslPath": [
+    { "win32": false, "path": "\\\\wsl$\\Ubuntu\\x" },
+    { "win32": false, "path": "/home/x" },
+    { "win32": true, "path": "/home/x" },
+    { "win32": true, "path": "C:\\x" },
+    { "win32": true, "path": "\\\\wsl.localhost\\D" }
+  ],
+  "isWithinDirectory": [
+    { "win32": false, "target": "/a/b/c", "base": "/a/b", "hostPaths": true },
+    { "win32": false, "target": "/a/b", "base": "/a/b", "hostPaths": true },
+    { "win32": false, "target": "/a/b-evil", "base": "/a/b", "hostPaths": true },
+    { "win32": false, "target": "/a/b/../c", "base": "/a/b", "hostPaths": true },
+    { "win32": false, "target": "/a/b/sub/../other", "base": "/a/b", "hostPaths": true },
+    { "win32": false, "target": "/a", "base": "/a/b", "hostPaths": true },
+    { "win32": false, "target": "/anything", "base": "/", "hostPaths": true },
+    { "win32": false, "target": "\\\\wsl$\\Ubuntu\\home\\user\\repo\\src\\index.ts", "base": "\\\\wsl$\\Ubuntu\\home\\user\\repo" },
+    { "win32": false, "target": "\\\\wsl$\\Debian\\home\\user\\repo\\src", "base": "\\\\wsl$\\Ubuntu\\home\\user\\repo" },
+    { "win32": false, "target": "\\\\wsl$\\ubuntu\\home\\user\\repo\\x", "base": "\\\\wsl$\\Ubuntu\\home\\user\\repo\\" },
+    { "win32": false, "target": "\\\\wsl$\\Ubuntu\\home\\user\\repo-evil", "base": "\\\\wsl$\\Ubuntu\\home\\user\\repo" },
+    { "win32": false, "target": "\\\\wsl$\\Ubuntu\\any", "base": "\\\\wsl$\\Ubuntu" },
+    { "win32": false, "target": "\\\\wsl$\\Ubuntu\\home", "base": "/home", "hostPaths": true },
+    { "win32": true, "target": "/home/user/repo/src/index.ts", "base": "\\\\wsl$\\Ubuntu\\home\\user\\repo" },
+    { "win32": true, "target": "\\\\wsl$\\Ubuntu\\home\\user\\repo\\src", "base": "/home/user/repo" },
+    { "win32": true, "target": "/home/user/repo/src/index.ts", "base": "/home/user/repo" },
+    { "win32": true, "target": "/home/user/repo-evil", "base": "/home/user/repo" },
+    { "win32": true, "target": "/x", "base": "/" }
+  ],
+  "buildWslCommandArgs": [
+    { "linux": "/home/user", "distro": "Ubuntu", "argv": ["git", "status"] },
+    { "linux": "/", "distro": null, "argv": [] },
+    { "linux": "/a b", "distro": "", "argv": ["ls", "-la"] }
+  ],
+  "normalizeWslExecutionPath": [
+    { "linux": "/home/user/", "distro": "Ubuntu" },
+    { "linux": "/", "distro": null },
+    { "linux": "", "distro": "DEBIAN" },
+    { "linux": "\\home\\x", "distro": "u" }
+  ],
+  "wslExecutablePath": ["C:\\Windows", "D:\\Windows\\", "C:/Windows", null, ""],
+  "parseDefaultWslDistro": [
+    "  NAME            STATE           VERSION\n* Ubuntu          Running         2\n  Debian          Stopped         2\n",
+    "  NAME            STATE           VERSION\r\n* Ubuntu-24.04   Running         2\r\n",
+    "\uFEFF \u0000 \u0000N\u0000A\u0000M\u0000E\u0000\n*\u0000 \u0000U\u0000b\u0000u\u0000n\u0000t\u0000u\u0000 \u0000 \u0000R\u0000u\u0000n\u0000n\u0000i\u0000n\u0000g\u0000 \u0000 \u00002\u0000\n",
+    "  NAME  STATE  VERSION\n  Ubuntu  Running  2\n",
+    "",
+    "* My  Distro  Stopped  1",
+    "*NoSpace  Running  2",
+    "* Ubuntu Running 2",
+    "* Ubuntu  Running  two",
+    "  * Ubuntu  Running  2  \n"
+  ]
+}

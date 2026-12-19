@@ -325,3 +325,6 @@ export type {
     NativeNotesTreeResult,
     NativeNotesWriteResult,
 } from './notes-fs';
+
+export { loadNativeWorkspaceExecution, nativeWorkspaceExecutionStatus } from './workspace-execution';
+export type { NativeWorkspaceExecutionAddon } from './workspace-execution';
