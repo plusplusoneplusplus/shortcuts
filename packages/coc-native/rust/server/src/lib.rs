@@ -13,8 +13,8 @@ use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
-use crate::child::NodeCommand;
-use crate::proxy::Readiness;
+use crate::child::{FrontEnv, NodeCommand};
+use crate::proxy::{Readiness, Upstream};
 
 /// Run the front until the Node child exits; answers this process's exit code.
 pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
@@ -25,11 +25,22 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             return 1;
         }
     };
-    let public = listener.local_addr().ok();
-    if let Some(public) = public {
-        // Tests and wrappers read this line to learn a `--port 0` address.
-        eprintln!("[coc-server] listening on http://{public}");
-    }
+    let public = match listener.local_addr() {
+        Ok(public) => public,
+        Err(error) => {
+            eprintln!("[coc-server] cannot read the listening address: {error}");
+            return 1;
+        }
+    };
+    // Tests and wrappers read this line to learn a `--port 0` address.
+    eprintln!("[coc-server] listening on http://{public}");
+    let secret = match proxy::new_secret() {
+        Ok(secret) => secret,
+        Err(error) => {
+            eprintln!("[coc-server] no randomness for the front secret: {error}");
+            return 1;
+        }
+    };
     let child_port = match child::free_loopback_port() {
         Ok(port) => port,
         Err(error) => {
@@ -38,8 +49,15 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
         }
     };
     let upstream = SocketAddr::from(([127, 0, 0, 1], child_port));
-    let command = NodeCommand { node: options.node, entry, extra: options.extra };
-    let mut node = match child::spawn(&command, child_port) {
+    let command = NodeCommand {
+        node: options.node,
+        entry,
+        extra: options.extra,
+        piped_stdin: options.forward_stdin,
+    };
+    let front =
+        FrontEnv { secret: secret.clone(), host: options.host.clone(), port: public.port() };
+    let mut node = match child::spawn(&command, child_port, &front) {
         Ok(node) => node,
         Err(error) => {
             eprintln!(
@@ -51,8 +69,19 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
         }
     };
 
+    if let Some(mut child_stdin) = node.stdin.take() {
+        // A parent's control channel (the desktop app's shutdown requests):
+        // copied as is; when this process's stdin ends, or this process dies,
+        // the child's ends too, so it never outlives its parent.
+        tokio::spawn(async move {
+            let _ = tokio::io::copy(&mut tokio::io::stdin(), &mut child_stdin).await;
+        });
+    }
+
     let (ready_tx, ready_rx) = watch::channel(Readiness::Starting);
-    let proxy = tokio::spawn(proxy::serve(listener, upstream, ready_rx));
+    let secret =
+        hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value");
+    let proxy = tokio::spawn(proxy::serve(listener, Upstream { addr: upstream, secret }, ready_rx));
     let health = tokio::spawn(child::wait_healthy(upstream, options.ready_timeout));
     tokio::pin!(health);
     let mut health_done = false;

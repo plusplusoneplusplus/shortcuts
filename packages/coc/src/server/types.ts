@@ -92,6 +92,7 @@ export interface ExecutionServer {
     store: ProcessStore;
     /** WebSocket server instance (ProcessWebSocketServer from coc/server/websocket). */
     wsServer: any;
+    /** Where clients reach it: the Rust front's address when it runs behind one (front.ts), else its own. */
     port: number;
     host: string;
     url: string;

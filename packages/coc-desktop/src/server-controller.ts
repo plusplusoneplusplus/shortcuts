@@ -13,6 +13,11 @@
  *      shared `~/.coc` data dir. Wait for its `{ type: 'listening', port }`
  *      signal before resolving.
  *
+ *      With a `frontBinary` (coc-server, see server-front.ts) the same entry
+ *      runs behind the Rust front instead: the front binds the port and is
+ *      ready when `GET /api/health` answers through it. If the front cannot
+ *      start or exits before it is ready, the server is forked directly.
+ *
  * This module deliberately imports NOTHING from `electron` so it can be unit
  * tested under plain Node/vitest. The real `fork`, `probeHealth`, and
  * `findFreePort` are injectable via {@link AttachOrStartOptions.deps}.
@@ -22,9 +27,10 @@ import * as http from 'http';
 import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { fork, ChildProcess, StdioOptions } from 'child_process';
+import { fork, spawn, ChildProcess, StdioOptions } from 'child_process';
 import { augmentPathWithBundledAgents } from './agent-bin-path';
 import { appendExecutableSearchPaths, pathEnvKey } from './executable-search-paths';
+import { frontArgs, shutdownLine } from './server-front';
 
 /** Default loopback bind address — the server is never exposed off-box. */
 export const DEFAULT_HOST = '127.0.0.1';
@@ -47,8 +53,10 @@ export interface ServerHandle {
     url: string;
     /** true → this process forked the server; false → we attached to an external one. */
     started: boolean;
-    /** The forked child, present only when `started` is true. */
+    /** The forked child (or coc-server, behind the front), present only when `started` is true. */
     child?: ChildProcess;
+    /** Behind the Rust front: ask the server to shut down (no IPC channel). Absent → IPC `shutdown`. */
+    requestShutdown?: (drain: boolean) => void;
 }
 
 /** Injectable seams (overridden in tests). */
@@ -56,6 +64,10 @@ export interface AttachOrStartDeps {
     probeHealth?: (host: string, port: number, timeoutMs?: number) => Promise<boolean>;
     findFreePort?: (host: string, preferredPort?: number) => Promise<number>;
     fork?: (modulePath: string, env: NodeJS.ProcessEnv) => ChildProcess;
+    /** Start coc-server with these arguments and the server's environment. */
+    spawnFront?: (binary: string, args: string[], env: NodeJS.ProcessEnv) => ChildProcess;
+    /** Pause between readiness probes through the front (default 250 ms). */
+    probeIntervalMs?: number;
 }
 
 export interface AttachOrStartOptions {
@@ -84,6 +96,13 @@ export interface AttachOrStartOptions {
     executableSearchPaths?: readonly string[];
     /** Startup-resolved JSON profile path, forwarded only to a server we fork. */
     tunnelProfileFile?: string;
+    /**
+     * coc-server, the Rust front: start the server through it (see
+     * server-front.ts). Absent → fork the server directly.
+     */
+    frontBinary?: string;
+    /** Called when the front could not start the server and it is forked directly instead. */
+    onFrontFallback?: (error: Error) => void;
     deps?: AttachOrStartDeps;
 }
 
@@ -212,6 +231,67 @@ function defaultFork(modulePath: string, env: NodeJS.ProcessEnv, capture: boolea
     return fork(modulePath, [], { env: merged, stdio });
 }
 
+/**
+ * Default front spawn: coc-server with a stdin pipe (its control channel to
+ * the server), output piped when capturing, and no console window on Windows.
+ */
+function defaultSpawnFront(binary: string, args: string[], env: NodeJS.ProcessEnv, capture: boolean, searchPaths: readonly string[]): ChildProcess {
+    const merged = buildServerEnv({ ...process.env, ...env }, searchPaths);
+    const output = capture ? 'pipe' : 'inherit';
+    return spawn(binary, args, { env: merged, stdio: ['pipe', output, output], windowsHide: true });
+}
+
+/** coc-server failed before the server was ready (not a timeout): worth a direct fork. */
+class FrontStartError extends Error {
+    override readonly name = 'FrontStartError';
+}
+
+/**
+ * Resolve once `GET /api/health` answers through the front on host:port.
+ * Rejects with {@link FrontStartError} when the front fails to spawn or exits
+ * first, and with a plain Error after `timeoutMs`.
+ */
+function waitForHealthy(
+    child: ChildProcess,
+    probe: (host: string, port: number, timeoutMs?: number) => Promise<boolean>,
+    host: string,
+    port: number,
+    timeoutMs: number,
+    intervalMs: number,
+): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+        let settled = false;
+        let poll: ReturnType<typeof setTimeout> | undefined;
+        const finish = (fn: () => void) => {
+            if (settled) { return; }
+            settled = true;
+            clearTimeout(timer);
+            if (poll) { clearTimeout(poll); }
+            child.removeListener('error', onError);
+            child.removeListener('exit', onExit);
+            fn();
+        };
+        const onError = (err: Error) => finish(() => reject(new FrontStartError(`coc-server failed to start: ${err.message}`)));
+        const onExit = (code: number | null, signal: NodeJS.Signals | null) =>
+            finish(() => reject(new FrontStartError(`coc-server exited before the server was ready (code=${code}, signal=${signal})`)));
+        const timer = setTimeout(
+            () => finish(() => reject(new Error(`Timed out after ${timeoutMs}ms waiting for the server behind coc-server`))),
+            timeoutMs,
+        );
+        timer.unref();
+        const check = () => {
+            void probe(host, port).then((healthy) => {
+                if (settled) { return; }
+                if (healthy) { finish(resolve); return; }
+                poll = setTimeout(check, intervalMs);
+            });
+        };
+        child.on('error', onError);
+        child.on('exit', onExit);
+        check();
+    });
+}
+
 /** Resolve with the port the child actually bound once it signals `listening`. */
 function waitForListening(child: ChildProcess, timeoutMs: number): Promise<number> {
     return new Promise<number>((resolve, reject) => {
@@ -277,17 +357,51 @@ export async function attachOrStart(options: AttachOrStartOptions = {}): Promise
         return { host, port: attachPort, url: formatUrl(host, attachPort), started: false };
     }
 
+    const serverEnv: NodeJS.ProcessEnv = {
+        ELECTRON_RUN_AS_NODE: '1',
+        COC_DESKTOP_HOST: host,
+        COC_DESKTOP_DATA_DIR: dataDir,
+        ...(options.tunnelProfileFile !== undefined ? { SHORTCUTS_PROFILE: options.tunnelProfileFile } : {}),
+    };
+
     // 2) Otherwise start on the well-known port when it is free. If another
     // process occupies it but is not a healthy CoC server, fall back to an
     // ephemeral port so Desktop still starts.
+    if (options.frontBinary) {
+        const port = await findPort(host, attachPort);
+        const spawnFront = deps.spawnFront
+            ?? ((binary, args, env) => defaultSpawnFront(binary, args, env, capture, options.executableSearchPaths ?? []));
+        try {
+            const args = frontArgs({ host, port, node: process.execPath, entry: serverEntryPath, readyTimeoutMs: startTimeoutMs });
+            let front: ChildProcess;
+            try {
+                front = spawnFront(options.frontBinary, args, { ...serverEnv, COC_DESKTOP_PORT: String(port), COC_DESKTOP_STDIN_CONTROL: '1' });
+            } catch (err) {
+                throw new FrontStartError(`coc-server failed to start: ${err instanceof Error ? err.message : String(err)}`);
+            }
+            if (options.onServerOutput) {
+                forwardChildOutput(front, options.onServerOutput);
+            }
+            // The control pipe closing under a dead front must not crash the app.
+            front.stdin?.on('error', () => { /* the front is gone; its exit is handled */ });
+            try {
+                await waitForHealthy(front, probe, host, port, startTimeoutMs, deps.probeIntervalMs ?? 250);
+            } catch (err) {
+                try { front.kill(); } catch { /* best-effort */ }
+                throw err;
+            }
+            return {
+                host, port, url: formatUrl(host, port), started: true, child: front,
+                requestShutdown: (drain) => { front.stdin?.write(shutdownLine(drain)); },
+            };
+        } catch (err) {
+            if (!(err instanceof FrontStartError)) { throw err; }
+            options.onFrontFallback?.(err);
+        }
+    }
+
     const requestedPort = await findPort(host, attachPort);
-    const child = forkFn(serverEntryPath, {
-        ELECTRON_RUN_AS_NODE: '1',
-        COC_DESKTOP_HOST: host,
-        COC_DESKTOP_PORT: String(requestedPort),
-        COC_DESKTOP_DATA_DIR: dataDir,
-        ...(options.tunnelProfileFile !== undefined ? { SHORTCUTS_PROFILE: options.tunnelProfileFile } : {}),
-    });
+    const child = forkFn(serverEntryPath, { ...serverEnv, COC_DESKTOP_PORT: String(requestedPort) });
 
     // Fix 2: tee the forked server's piped stdout/stderr into the caller's sink
     // (the on-disk log). No-op when the child inherited stdio (has no streams).

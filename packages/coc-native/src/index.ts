@@ -116,6 +116,8 @@ export type {
 } from './repo-files';
 
 
+export { cocServerBinaryCandidates, cocServerBinaryName, findCocServerBinary } from './coc-server';
+
 export {
     loadSymbolsLspBinary,
     resetSymbolsLspCache,

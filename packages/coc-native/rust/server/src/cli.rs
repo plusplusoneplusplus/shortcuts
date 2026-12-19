@@ -18,6 +18,8 @@ Options:
       --entry <path>         CoC CLI entry, packages/coc/dist/index.js
                              (env COC_SERVER_ENTRY; default: found next to this binary)
       --ready-timeout <s>    Seconds to wait for the child's /api/health (default 120)
+      --forward-stdin        Copy this process's stdin to the child's, and close
+                             the child's when it ends (a parent's control channel)
   -h, --help                 Show this help
 ";
 
@@ -28,6 +30,8 @@ pub struct Options {
     pub node: OsString,
     pub entry: Option<PathBuf>,
     pub ready_timeout: Duration,
+    /// Copy stdin to the child's stdin (else the child's is empty).
+    pub forward_stdin: bool,
     pub extra: Vec<OsString>,
 }
 
@@ -48,6 +52,7 @@ pub fn parse(
         node: env("COC_SERVER_NODE").filter(|v| !v.is_empty()).unwrap_or_else(|| "node".into()),
         entry: env("COC_SERVER_ENTRY").filter(|v| !v.is_empty()).map(PathBuf::from),
         ready_timeout: Duration::from_secs(120),
+        forward_stdin: false,
         extra: Vec::new(),
     };
     let mut args = args.into_iter();
@@ -82,6 +87,7 @@ pub fn parse(
                 options.host = value("--host")?.to_string_lossy().into_owned();
             }
             "--node" => options.node = value("--node")?,
+            "--forward-stdin" => options.forward_stdin = true,
             "--entry" => options.entry = Some(value("--entry")?.into()),
             "--ready-timeout" => {
                 let raw = value("--ready-timeout")?;
@@ -137,6 +143,7 @@ mod tests {
         assert_eq!(o.node, "node");
         assert_eq!(o.entry, None);
         assert_eq!(o.ready_timeout, Duration::from_secs(120));
+        assert!(!o.forward_stdin);
         assert!(o.extra.is_empty());
     }
 
@@ -151,6 +158,7 @@ mod tests {
                 "e.js",
                 "--ready-timeout",
                 "5",
+                "--forward-stdin",
                 "--",
                 "-d",
                 "x",
@@ -163,6 +171,7 @@ mod tests {
         assert_eq!(o.node, "/opt/node");
         assert_eq!(o.entry, Some(PathBuf::from("e.js")));
         assert_eq!(o.ready_timeout, Duration::from_secs(5));
+        assert!(o.forward_stdin);
         assert_eq!(o.extra, vec![OsString::from("-d"), "x".into(), "--mcp".into()]);
         assert_eq!(options(&["--node", "n"], &[("COC_SERVER_NODE", "env")]).node, "n");
         assert_eq!(options(&[], &[("COC_SERVER_ENTRY", "env.js")]).entry, Some("env.js".into()));

@@ -289,6 +289,7 @@ jobs:
           path: |
             packages/coc-native/coc-native.*.node
             packages/coc-native/coc-symbols-lsp.*
+            packages/coc-native/coc-server.*
             packages/coc-native/skiff.*.exe
             packages/coc-native/skiff.darwin-*
             packages/coc-native/rust/target/debug/skiff
@@ -370,6 +371,7 @@ jobs:
           ls packages/coc-native/coc-native.*.node >/dev/null
           ls packages/coc-native/coc-native-sdks.*.node >/dev/null
           ls packages/coc-native/coc-symbols-lsp.* >/dev/null
+          ls packages/coc-native/coc-server.* >/dev/null
           if [ "$RUNNER_OS" = Windows ] && [ "$RUNNER_ARCH" = X64 ]; then
             test -f packages/coc-native/skiff.win32-x64-msvc.exe
           fi
@@ -387,6 +389,7 @@ jobs:
           path: |
             packages/coc-native/*.node
             packages/coc-native/coc-symbols-lsp.*
+            packages/coc-native/coc-server.*
             packages/coc-native/skiff.*.exe
             packages/coc-native/skiff.darwin-*
           if-no-files-found: error
@@ -851,7 +854,8 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ${{ matrix.os }}
-          executables: ${{ runner.os == 'macOS' && 'skiff.darwin-*' || '' }}
+          # coc-server: the desktop starts the server through it (server-front tests).
+          executables: ${{ runner.os == 'macOS' && 'skiff.darwin-* coc-server.*' || 'coc-server.*' }}
 
       - uses: actions/download-artifact@v4
         with:

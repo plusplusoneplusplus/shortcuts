@@ -4,7 +4,7 @@
 //! COC_SERVER_NODE).
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::net::{IpAddr, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
@@ -36,13 +36,14 @@ struct Front {
 impl Front {
     fn start(node: &str, extra: &[&str], flags: &[&str]) -> Self {
         let mut child = Command::new(BIN)
-            .args(["--port", "0", "--node", node])
+            .args(["--node", node])
+            .args(if flags.contains(&"--host") { &[][..] } else { &["--port", "0"][..] })
             .arg("--entry")
             .arg(fixture())
             .args(flags)
             .arg("--")
             .args(extra)
-            .stdin(Stdio::null())
+            .stdin(if flags.contains(&"--forward-stdin") { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
@@ -96,7 +97,11 @@ impl Drop for Front {
 
 /// A plain HTTP/1.1 GET with `Connection: close`; answers (status, body).
 fn get(port: u16, path: &str) -> (u16, String) {
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    get_from(IpAddr::from([127, 0, 0, 1]), port, path)
+}
+
+fn get_from(ip: IpAddr, port: u16, path: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect((ip, port)).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
     write!(stream, "GET {path} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n")
         .unwrap();
@@ -119,6 +124,8 @@ fn proxies_to_the_child_and_exits_with_its_code() {
     assert!(body.contains(r#""-H","127.0.0.1","--no-open","-d","some dir","--mcp"]"#), "{body}");
     assert!(body.contains(&format!(r#""host":"localhost:{port}""#)), "Host is kept: {body}");
     assert!(body.contains(r#""forwardedFor":"127.0.0.1""#), "{body}");
+    assert!(body.contains(r#""secretLength":64,"marked":true"#), "{body}");
+    assert!(body.contains(&format!(r#""host":"127.0.0.1","port":"{port}""#)), "{body}");
     assert_eq!(get(port, "/exit?code=7").0, 200);
     assert_eq!(front.wait().code(), Some(7));
 }
@@ -168,5 +175,94 @@ fn sigterm_and_sigint_are_forwarded_to_the_child() {
         // SAFETY: kill(2) on our own unreaped child.
         assert_eq!(unsafe { libc::kill(front.child.id() as libc::pid_t, signal) }, 0);
         assert_eq!(front.wait().code(), Some(code), "signal {signal}");
+    }
+}
+
+/// This machine's address on its default route, if it has one (no packet is
+/// sent: connecting a UDP socket only picks the source address).
+fn non_loopback_ip() -> Option<IpAddr> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
+}
+
+/// A wildcard bind serves clients on other addresses, and the child learns
+/// their real address from the front.
+#[test]
+fn serves_non_loopback_clients_with_their_address() {
+    let Some(node) = node() else { return };
+    let Some(ip) = non_loopback_ip() else {
+        eprintln!("skipped: no non-loopback address on this machine");
+        return;
+    };
+    let mut front = Front::start(&node, &[], &["--host", "0.0.0.0", "--port", "0"]);
+    let port = front.port();
+    front.line("[coc-server] ready");
+    let (status, body) = get_from(ip, port, "/argv");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(&format!(r#""forwardedFor":"{ip}""#)), "{body}");
+    assert!(body.contains(r#""marked":true"#), "{body}");
+    assert!(body.contains(&format!(r#""host":"0.0.0.0","port":"{port}""#)), "{body}");
+    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(front.wait().code(), Some(0));
+}
+
+/// `--forward-stdin`: the parent's lines reach the child, and the end of the
+/// parent's stdin ends the child's.
+#[test]
+fn forwards_stdin_to_the_child() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start(&node, &["--stdin-commands"], &["--forward-stdin"]);
+    front.port();
+    front.line("[coc-server] ready");
+    let mut stdin = front.child.stdin.take().unwrap();
+    stdin.write_all(b"hello\nexit 9\n").unwrap();
+    stdin.flush().unwrap();
+    assert_eq!(front.wait().code(), Some(9));
+
+    let mut front = Front::start(&node, &["--stdin-commands"], &["--forward-stdin"]);
+    front.port();
+    front.line("[coc-server] ready");
+    drop(front.child.stdin.take());
+    assert_eq!(front.wait().code(), Some(45), "stdin's end reaches the child");
+}
+
+/// A parent that kills coc-server (the desktop app's force quit; on Windows
+/// a kill is all there is) takes the child with it: its stdin ends.
+#[cfg(unix)]
+#[test]
+fn a_killed_front_does_not_leave_the_child_running() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start(&node, &["--stdin-commands"], &["--forward-stdin"]);
+    let port = front.port();
+    front.line("[coc-server] ready");
+    let (_, body) = get(port, "/argv");
+    let pid: libc::pid_t = body
+        .split("\"pid\":")
+        .nth(1)
+        .and_then(|rest| rest.split(',').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("no pid in {body}"));
+    front.child.kill().unwrap();
+    front.child.wait().unwrap();
+    let deadline = Instant::now() + WAIT;
+    while alive(pid) {
+        assert!(Instant::now() < deadline, "the child outlived coc-server");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Whether `pid` runs. A dead child of a parent that never reaps it (a
+/// container's PID 1) stays a zombie, which counts as dead.
+#[cfg(unix)]
+fn alive(pid: libc::pid_t) -> bool {
+    // SAFETY: kill(2) with signal 0 only checks that the process exists.
+    if unsafe { libc::kill(pid, 0) } != 0 {
+        return false;
+    }
+    match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Ok(stat) => stat.rsplit(')').next().is_some_and(|rest| !rest.trim_start().starts_with('Z')),
+        Err(_) => !cfg!(target_os = "linux"),
     }
 }

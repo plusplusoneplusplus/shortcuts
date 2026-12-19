@@ -25,6 +25,7 @@ import type { AddressInfo } from 'net';
 import type { Duplex } from 'stream';
 import { createPhoneGate, hasPairedDevices, isTailnetAddress, type PhoneDoor, type PhoneGateVerdict } from '@plusplusoneplusplus/coc-native';
 import { parseRemoteProxyPath, REMOTE_PROXY_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import { clientAddress } from './front';
 
 export const DEVICE_HEADER = 'x-coc-device';
 
@@ -49,9 +50,9 @@ export function createPhoneGateCheck(dataDir: string): PhoneGateCheck {
     };
 }
 
-/** True when the request's peer is on the tailnet. Unknown peers are not. */
+/** True when the request's client (see front.ts) is on the tailnet. Unknown peers are not. */
 export function fromTailnet(req: http.IncomingMessage, isTailnet: (address: string) => boolean = safeIsTailnet): boolean {
-    const address = req.socket?.remoteAddress;
+    const address = clientAddress(req);
     return !!address && isTailnet(address);
 }
 

@@ -1,0 +1,117 @@
+import * as http from 'http';
+import type { AddressInfo } from 'net';
+import { afterEach, describe, expect, it } from 'vitest';
+import { FRONT_HEADER, clientAddress, isLoopbackAddress, setFrontSecret, takeFrontConfig } from '../../src/server/front';
+import { fromTailnet, installTailnetGate } from '../../src/server/phone-gate';
+import { isLoopbackRequest } from '../../src/server/mcp/mcp-routes';
+
+const SECRET = 'a'.repeat(64);
+
+function req(remoteAddress: string | undefined, headers: http.IncomingHttpHeaders = {}): http.IncomingMessage {
+    return { socket: { remoteAddress }, headers } as unknown as http.IncomingMessage;
+}
+
+/** A request as the front sends it: its secret, and the client last in X-Forwarded-For. */
+function viaFront(client: string, headers: http.IncomingHttpHeaders = {}): http.IncomingMessage {
+    return req('127.0.0.1', { host: '127.0.0.1:4000', [FRONT_HEADER]: SECRET, 'x-forwarded-for': client, ...headers });
+}
+
+afterEach(() => setFrontSecret(undefined));
+
+describe('takeFrontConfig', () => {
+    it('answers the public address and removes the secret from the environment', () => {
+        const env: NodeJS.ProcessEnv = { COC_FRONT_SECRET: SECRET, COC_FRONT_HOST: '0.0.0.0', COC_FRONT_PORT: '4000', OTHER: 'x' };
+        expect(takeFrontConfig(env)).toEqual({ host: '0.0.0.0', port: 4000 });
+        expect(env).toEqual({ COC_FRONT_HOST: '0.0.0.0', COC_FRONT_PORT: '4000', OTHER: 'x' });
+        expect(clientAddress(viaFront('192.168.1.9'))).toBe('192.168.1.9');
+    });
+
+    it('is undefined, and trusts nothing, without a front', () => {
+        expect(takeFrontConfig({ COC_FRONT_HOST: '0.0.0.0', COC_FRONT_PORT: '4000' })).toBeUndefined();
+        expect(clientAddress(viaFront('192.168.1.9'))).toBe('127.0.0.1');
+    });
+
+    it('ignores an unusable port', () => {
+        expect(takeFrontConfig({ COC_FRONT_SECRET: SECRET, COC_FRONT_HOST: 'h', COC_FRONT_PORT: 'x' })).toBeUndefined();
+    });
+});
+
+describe('clientAddress', () => {
+    it('is the peer when no front is configured', () => {
+        expect(clientAddress(req('10.0.0.2', { 'x-forwarded-for': '127.0.0.1' }))).toBe('10.0.0.2');
+        expect(clientAddress(req('127.0.0.1', { 'x-forwarded-for': '100.64.0.9', [FRONT_HEADER]: SECRET }))).toBe('127.0.0.1');
+    });
+
+    it('is the last X-Forwarded-For entry when the secret matches', () => {
+        setFrontSecret(SECRET);
+        expect(clientAddress(viaFront('100.64.0.9'))).toBe('100.64.0.9');
+        // Entries the client claimed sit left of the one the front saw.
+        expect(clientAddress(viaFront('127.0.0.1, 192.168.1.9'))).toBe('192.168.1.9');
+        expect(clientAddress(viaFront('::1'))).toBe('::1');
+    });
+
+    it('is the peer when the secret is missing or wrong', () => {
+        setFrontSecret(SECRET);
+        expect(clientAddress(req('127.0.0.1', { 'x-forwarded-for': '100.64.0.9' }))).toBe('127.0.0.1');
+        expect(clientAddress(req('127.0.0.1', { 'x-forwarded-for': '100.64.0.9', [FRONT_HEADER]: 'b'.repeat(64) }))).toBe('127.0.0.1');
+        expect(clientAddress(req('127.0.0.1', { 'x-forwarded-for': '100.64.0.9', [FRONT_HEADER]: SECRET.slice(1) }))).toBe('127.0.0.1');
+        expect(clientAddress(req('127.0.0.1', { 'x-forwarded-for': '100.64.0.9', [FRONT_HEADER]: [SECRET, SECRET] }))).toBe('127.0.0.1');
+    });
+
+    it('never believes a header on a connection that is not loopback, even with the secret', () => {
+        // The tailnet listener: a phone that somehow learned the secret.
+        setFrontSecret(SECRET);
+        expect(clientAddress(req('100.64.0.9', { 'x-forwarded-for': '127.0.0.1', [FRONT_HEADER]: SECRET }))).toBe('100.64.0.9');
+    });
+
+    it('falls back to the peer when the front sent no address', () => {
+        setFrontSecret(SECRET);
+        expect(clientAddress(req('127.0.0.1', { [FRONT_HEADER]: SECRET }))).toBe('127.0.0.1');
+    });
+});
+
+describe('isLoopbackAddress', () => {
+    it.each([
+        ['127.0.0.1', true], ['127.9.8.7', true], ['::1', true], ['::ffff:127.0.0.1', true], ['::FFFF:127.0.0.1', true],
+        ['192.168.1.5', false], ['100.64.0.1', false], ['::ffff:10.0.0.1', false], [undefined, false], ['', false],
+    ])('%s → %s', (address, expected) => {
+        expect(isLoopbackAddress(address)).toBe(expected);
+    });
+});
+
+describe('local-only checks behind the front', () => {
+    it('the MCP loopback check refuses a remote client the front forwarded', () => {
+        setFrontSecret(SECRET);
+        expect(isLoopbackRequest(viaFront('127.0.0.1'))).toBe(true);
+        expect(isLoopbackRequest(viaFront('192.168.1.9'))).toBe(false);
+        // A direct local client keeps working, header or not.
+        expect(isLoopbackRequest(req('127.0.0.1', { host: '127.0.0.1:4000' }))).toBe(true);
+    });
+
+    it('the phone gate sees a tailnet client the front forwarded', () => {
+        setFrontSecret(SECRET);
+        const isTailnet = (address: string) => address.startsWith('100.');
+        expect(fromTailnet(viaFront('100.64.0.9'), isTailnet)).toBe(true);
+        expect(fromTailnet(viaFront('127.0.0.1'), isTailnet)).toBe(false);
+        // A local process cannot claim a tailnet address without the secret, nor
+        // escape the gate by claiming loopback from a tailnet connection.
+        expect(fromTailnet(req('127.0.0.1', { 'x-forwarded-for': '100.64.0.9' }), isTailnet)).toBe(false);
+        expect(fromTailnet(req('100.64.0.9', { 'x-forwarded-for': '127.0.0.1', [FRONT_HEADER]: SECRET }), isTailnet)).toBe(true);
+    });
+
+    it('gates a forwarded tailnet client on a real server, and passes forged headers to the gate only as the peer', async () => {
+        setFrontSecret(SECRET);
+        const server = http.createServer((_req, res) => { res.writeHead(200); res.end('dashboard'); });
+        installTailnetGate(server, () => 'unauthenticated', address => address.startsWith('100.'));
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+        try {
+            expect((await fetch(url, { headers: { [FRONT_HEADER]: SECRET, 'x-forwarded-for': '100.64.0.9' } })).status).toBe(401);
+            expect((await fetch(url, { headers: { [FRONT_HEADER]: SECRET, 'x-forwarded-for': '192.168.1.9' } })).status).toBe(200);
+            expect((await fetch(url, { headers: { [FRONT_HEADER]: 'guess', 'x-forwarded-for': '100.64.0.9' } })).status).toBe(200);
+        } finally {
+            server.closeAllConnections();
+            await new Promise<void>(resolve => server.close(() => resolve()));
+        }
+    });
+});

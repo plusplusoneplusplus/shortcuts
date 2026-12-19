@@ -140,8 +140,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # coc-server's lifecycle tests spawn `node` (set up above) as its child.
       - name: Run Rust unit tests
-        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core
+        run: cargo test --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native-core -p coc-server
 
       - name: Build the addon
         run: npm run build:native -w packages/coc-native
@@ -155,11 +156,20 @@ jobs:
           # The stdio symbol language server, built by the same command. A
           # release missing it leaves C-family navigation with only clangd.
           ls "packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}"* >/dev/null
+          # coc-server, the Rust front the desktop app starts the server through.
+          ls "packages/coc-native/coc-server.${{ matrix.triple }}"* >/dev/null
           # The macOS WKWebView browser helper ships for both darwin targets.
           case "${{ matrix.triple }}" in darwin-*) test -f "packages/coc-native/skiff.${{ matrix.triple }}" ;; esac
 
       - name: Run N-API boundary and parity tests
         run: npm run test:run -w packages/coc-native
+
+      # The release binary itself, not the test build: it must start here.
+      - name: Smoke the coc-server binary
+        shell: bash
+        run: |
+          bin="$(ls "packages/coc-native/coc-server.${{ matrix.triple }}"*)"
+          "$bin" --help | grep -F "Usage: coc-server"
 
       - name: Upload the native binaries
         uses: actions/upload-artifact@v4
@@ -170,6 +180,8 @@ jobs:
             packages/coc-native/coc-native-sdks.${{ matrix.triple }}.node
             packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}
             packages/coc-native/coc-symbols-lsp.${{ matrix.triple }}.exe
+            packages/coc-native/coc-server.${{ matrix.triple }}
+            packages/coc-native/coc-server.${{ matrix.triple }}.exe
             packages/coc-native/skiff.${{ matrix.triple }}.exe
             packages/coc-native/skiff.${{ matrix.triple }}
           if-no-files-found: error
@@ -229,6 +241,7 @@ jobs:
           test -f packages/coc-native/prebuilt/darwin-arm64/coc-native.darwin-arm64.node
           test -f packages/coc-native/prebuilt/darwin-arm64/coc-native-sdks.darwin-arm64.node
           test -f packages/coc-native/prebuilt/darwin-arm64/coc-symbols-lsp.darwin-arm64
+          test -f packages/coc-native/prebuilt/darwin-arm64/coc-server.darwin-arm64
           test -f packages/coc-native/prebuilt/darwin-arm64/skiff.darwin-arm64
 
       - name: Build macOS distributables
@@ -238,6 +251,11 @@ jobs:
           # No signing certs yet (out of scope) — stop electron-builder from
           # trying to auto-discover a macOS signing identity.
           CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      # The packaged app's own server, started the way the app starts it:
+      # Electron-as-Node behind the bundled coc-server, drained over stdin.
+      - name: Smoke the packaged server through coc-server
+        run: node scripts/smoke-packaged-coc-server.mjs packages/coc-desktop/release darwin-arm64
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
@@ -297,11 +315,17 @@ jobs:
           test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-native.win32-x64-msvc.node
           test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-native-sdks.win32-x64-msvc.node
           test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-symbols-lsp.win32-x64-msvc.exe
+          test -f packages/coc-native/prebuilt/win32-x64-msvc/coc-server.win32-x64-msvc.exe
           test -f packages/coc-native/prebuilt/win32-x64-msvc/skiff.win32-x64-msvc.exe
 
       - name: Build CoC Windows distributable
         run: npm run dist:win
         working-directory: packages/coc-desktop
+
+      # The packaged app's own server, started the way the app starts it:
+      # Electron-as-Node behind the bundled coc-server, drained over stdin.
+      - name: Smoke the packaged server through coc-server
+        run: node scripts/smoke-packaged-coc-server.mjs packages/coc-desktop/release win32-x64-msvc
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
@@ -359,10 +383,16 @@ jobs:
           test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native.linux-x64-gnu.node
           test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native-sdks.linux-x64-gnu.node
           test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-symbols-lsp.linux-x64-gnu
+          test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-server.linux-x64-gnu
 
       - name: Build Linux x64 distributable
         run: npm run dist:linux
         working-directory: packages/coc-desktop
+
+      # The packaged app's own server, started the way the app starts it:
+      # Electron-as-Node behind the bundled coc-server, drained over stdin.
+      - name: Smoke the packaged server through coc-server
+        run: node scripts/smoke-packaged-coc-server.mjs packages/coc-desktop/release linux-x64-gnu
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
@@ -421,9 +451,11 @@ jobs:
           test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native.linux-x64-gnu.node
           test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-native-sdks.linux-x64-gnu.node
           test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-symbols-lsp.linux-x64-gnu
+          test -f packages/coc-native/prebuilt/linux-x64-gnu/coc-server.linux-x64-gnu
           test -f packages/coc-native/prebuilt/linux-arm64-gnu/coc-native.linux-arm64-gnu.node
           test -f packages/coc-native/prebuilt/linux-arm64-gnu/coc-native-sdks.linux-arm64-gnu.node
           test -f packages/coc-native/prebuilt/linux-arm64-gnu/coc-symbols-lsp.linux-arm64-gnu
+          test -f packages/coc-native/prebuilt/linux-arm64-gnu/coc-server.linux-arm64-gnu
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3

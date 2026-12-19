@@ -10,11 +10,20 @@
  *   - a real file/SQLite-backed store via `createProcessStore`, so the desktop
  *     app shares the same `~/.coc` data the CLI uses.
  *
- * Communication with the parent is over the IPC channel:
- *   - child → parent: `{ type: 'listening', port }` once bound, or
- *     `{ type: 'error', message }` on boot failure.
- *   - parent → child: `{ type: 'shutdown', drain? }` to close gracefully
- *     (used by the quit/lifecycle handling in AC-05).
+ * Two ways to run:
+ *   - Forked by the Electron main process. Communication with the parent is
+ *     over the IPC channel:
+ *       - child → parent: `{ type: 'listening', port }` once bound, or
+ *         `{ type: 'error', message }` on boot failure.
+ *       - parent → child: `{ type: 'shutdown', drain? }` to close gracefully
+ *         (used by the quit/lifecycle handling in AC-05).
+ *   - Behind `coc-server`, the Rust front, which the main process starts with
+ *     this file as its `--entry` (see server-controller.ts). The front passes
+ *     `serve -p <port> -H <host> --no-open` (its private loopback port), and
+ *     with `COC_DESKTOP_STDIN_CONTROL=1` the parent's control channel is stdin
+ *     (forwarded by `coc-server --forward-stdin`): one JSON message per line,
+ *     the same `shutdown` message as over IPC. The end of stdin means the
+ *     parent is gone, like the IPC channel's `disconnect`.
  */
 
 import * as fs from 'fs';
@@ -22,6 +31,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { resolveDesktopLogDir } from './desktop-logging';
 import { applyServerStartDelay } from './startup-delay';
+import { listenAddress, PARENT_GONE_EXIT_MS, readControlLines } from './server-front';
 import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
 
 // Minimal structural types for the prebuilt CoC server surface. We require the
@@ -64,8 +74,7 @@ function send(message: ChildMessage): void {
 }
 
 async function main(): Promise<void> {
-    const host = process.env.COC_DESKTOP_HOST || '127.0.0.1';
-    const port = Number(process.env.COC_DESKTOP_PORT) || 0;
+    const { host, port } = listenAddress(process.argv.slice(2), process.env);
     const dataDir = process.env.COC_DESKTOP_DATA_DIR || path.join(os.homedir(), '.coc');
     const devTunnelProfile = selectDevTunnelProfile();
     // Validate before creating directories, logs or SQLite state in this process.
@@ -135,13 +144,23 @@ async function main(): Promise<void> {
     };
 
     // Parent asks us to wind down (AC-05 drives the started-vs-attached choice).
-    process.on('message', (msg: unknown) => {
+    const onControl = (msg: unknown) => {
         if (msg && typeof msg === 'object' && (msg as { type?: string }).type === 'shutdown') {
             void shutdown(Boolean((msg as { drain?: boolean }).drain));
         }
-    });
+    };
+    process.on('message', onControl);
     // If the parent dies or the IPC channel drops, don't linger as an orphan.
     process.on('disconnect', () => { void shutdown(false); });
+    if (process.env.COC_DESKTOP_STDIN_CONTROL === '1') {
+        // The end of stdin: the app or the front is gone, or the app gave up
+        // on a drain and killed the front. Close, but never linger past
+        // PARENT_GONE_EXIT_MS, as a killed forked server would not.
+        readControlLines(process.stdin, onControl, () => {
+            setTimeout(() => process.exit(0), PARENT_GONE_EXIT_MS).unref();
+            void shutdown(false);
+        });
+    }
     process.on('SIGTERM', () => { void shutdown(false); });
     process.on('SIGINT', () => { void shutdown(false); });
 }

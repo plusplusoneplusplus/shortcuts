@@ -1,6 +1,7 @@
 /**
  * Startup smoke test: the REAL desktop app (`dist/main.js` via `electron .`)
- * boots its REAL forked server (`dist/server-entry.js`) whose readiness is held
+ * boots its REAL server (`dist/server-entry.js`) — through `coc-server`, the
+ * Rust front, when the package has one built, else forked — whose readiness is held
  * back past 30s by the opt-in SERVER_START_DELAY_ENV seam, and must still wait
  * for it (inside the controller's 120s allowance) and load the served SPA.
  *
@@ -219,6 +220,14 @@ describe.skipIf(skip)('desktop startup smoke (real Electron app + forked server,
         }
         Object.assign(env, { HOME: home, USERPROFILE: home, COC_DESKTOP_LOG_DIR: logDir, [SERVER_START_DELAY_ENV]: String(DELAY_MS) });
 
+        // The app starts the server through coc-server whenever coc-native has
+        // one (CI's native artifact does); the log line says which way it went.
+        const viaFront = Boolean((createRequire(import.meta.url)('@plusplusoneplusplus/coc-native') as {
+            findCocServerBinary(env: NodeJS.ProcessEnv): string | undefined;
+        }).findCocServerBinary({}));
+        const started = viaFront ? 'started (through coc-server)' : 'started (forked)';
+        const startedLine = new RegExp(`\\[coc-desktop\\] server ${started.replace(/[()]/g, '\\$&')} at (http:\\/\\/\\S+)`);
+
         const cdpPort = await findFreePort(DEFAULT_HOST, 0);
         const electron = createRequire(import.meta.url)('electron') as unknown as string;
         const args = [
@@ -237,7 +246,7 @@ describe.skipIf(skip)('desktop startup smoke (real Electron app + forked server,
         child.stderr?.on('data', (d) => { r.output += String(d); });
         child.on('error', (err) => { r.output += `\n[spawn error] ${err.message}\n`; });
         child.on('exit', (code, signal) => note(r, `electron exit code=${code} signal=${signal}`));
-        note(r, `spawned electron pid=${child.pid}`);
+        note(r, `spawned electron pid=${child.pid}; expecting the server ${started}`);
 
         // 1) The forked server-entry announces the seam — proof our child is the one booting.
         const marker = await waitFor(r, 'the server-entry delay marker', MARKER_DEADLINE_MS, () => {
@@ -252,14 +261,14 @@ describe.skipIf(skip)('desktop startup smoke (real Electron app + forked server,
         // failure, no server announced, and only the splash page is showing.
         const checkAt = r.startedAt + tMarker + 33_000;
         await waitFor(r, 'the 33s mid-delay checkpoint', 40_000, () => (Date.now() >= checkAt ? true : undefined));
-        expect(readLog(r)).not.toMatch(/server started \(forked\)/);
+        expect(readLog(r)).not.toMatch(/server started \(/);
         const midTargets = await cdpTargets(r);
         expect(midTargets.some((t) => t.type === 'page' && t.url.startsWith('http')), diagnostics(r, JSON.stringify(midTargets))).toBe(false);
         note(r, 'still waiting past 30s');
 
         // 3) Readiness arrives after the full delay, within the 120s allowance.
-        const serverUrl = await waitFor(r, 'server started (forked)', DEFAULT_START_TIMEOUT_MS + 10_000, () =>
-            /\[coc-desktop\] server started \(forked\) at (http:\/\/\S+)/.exec(readLog(r))?.[1]);
+        const serverUrl = await waitFor(r, `server ${started}`, DEFAULT_START_TIMEOUT_MS + 10_000, () =>
+            startedLine.exec(readLog(r))?.[1]);
         const tReady = note(r, `server started at ${serverUrl}`);
         expect(tReady - tMarker, diagnostics(r)).toBeGreaterThanOrEqual(DELAY_MS - 2_000);
 

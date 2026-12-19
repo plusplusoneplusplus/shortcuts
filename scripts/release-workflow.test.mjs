@@ -94,7 +94,7 @@ test("release runs the in-repo Rust suites once before building the addon", () =
     assert.match(command, /--locked\b/);
     assert.match(command, /--manifest-path packages\/coc-native\/rust\/Cargo\.toml\b/);
     assert.deepEqual([...command.matchAll(/-p (\S+)/g)].map(match => match[1]).sort(),
-        ["coc-native-core"]);
+        ["coc-native-core", "coc-server"]);
     assert.doesNotMatch(command, /--all-features|--no-default-features|--features/);
     assert.ok(job.indexOf(command) < job.indexOf("npm run build:native -w packages/coc-native"));
 });
@@ -121,6 +121,38 @@ test("release workflow ships the symbols language server with the addon", () => 
             new RegExp(`prebuilt/${triple}/coc-symbols-lsp\\.${triple}${suffix}`),
             `${name} must verify the staged ${triple} language server`,
         );
+    }
+});
+
+test("release ships coc-server, the Rust front, in every desktop app", () => {
+    // The desktop app starts the server through it. Built by build:native in
+    // build-native, smoke-run there as the release binary, uploaded, staged
+    // under prebuilt/<triple>/, and each packaged app's server is smoked
+    // through its bundled copy.
+    const native = jobBlock("build-native");
+    assert.match(native, /ls "packages\/coc-native\/coc-server\.\$\{\{ matrix\.triple \}\}"\*/, "the build must verify it exists");
+    assert.match(native, /packages\/coc-native\/coc-server\.\$\{\{ matrix\.triple \}\}\n/, "the binary must be uploaded");
+    assert.match(native, /packages\/coc-native\/coc-server\.\$\{\{ matrix\.triple \}\}\.exe/, "Windows names it .exe");
+    const smoke = native.indexOf("Smoke the coc-server binary");
+    assert.ok(smoke > native.indexOf("npm run build:native -w packages/coc-native"), "smoke after the build");
+    assert.ok(smoke < native.indexOf("Upload the native binaries"), "smoke before the upload");
+    assert.match(native, /--help \| grep -F "Usage: coc-server"/);
+
+    for (const [name, triple] of [
+        ["build-mac", "darwin-arm64"],
+        ["build-win", "win32-x64-msvc"],
+        ["build-linux", "linux-x64-gnu"],
+    ]) {
+        const job = jobBlock(name);
+        const suffix = triple.startsWith("win32") ? "\\.exe" : "";
+        assert.match(job, new RegExp(`test -f packages/coc-native/prebuilt/${triple}/coc-server\\.${triple}${suffix}\n`),
+            `${name} must verify the staged ${triple} coc-server`);
+        const smoke = job.indexOf(`run: node scripts/smoke-packaged-coc-server.mjs packages/coc-desktop/release ${triple}\n`);
+        assert.ok(smoke > job.indexOf("npm run dist:"), `${name} must smoke the packaged app after building it`);
+        assert.ok(smoke < job.indexOf("actions/upload-artifact@v4"), `${name} must smoke it before uploading`);
+    }
+    for (const triple of ["linux-x64-gnu", "linux-arm64-gnu"]) {
+        assert.match(jobBlock("build-docker"), new RegExp(`prebuilt/${triple}/coc-server\\.${triple}\n`));
     }
 });
 
@@ -275,4 +307,38 @@ test("release refuses to publish when checksum generation fails", { skip: proces
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /checksum read failed/);
     assert.equal(existsSync(path.join(dir, "args")), false);
+});
+
+test("the packaged-server smoke finds the app's coc-server, executable and entry", async () => {
+    const { packagedApp } = await import("./smoke-packaged-coc-server.mjs");
+    const root = mkdtempSync(path.join(tmpdir(), "coc-packaged-"));
+    const prebuilt = (resources, triple, name) => {
+        const dir = path.join(resources, "app.asar.unpacked/node_modules/@plusplusoneplusplus/coc-native/prebuilt", triple);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(path.join(dir, name), "");
+        return path.join(dir, name);
+    };
+    try {
+        assert.throws(() => packagedApp(root, "linux-x64-gnu"), /found none/);
+        for (const [triple, resources, executable, name] of [
+            ["linux-x64-gnu", "linux-unpacked/resources", "linux-unpacked/coc", "coc-server.linux-x64-gnu"],
+            ["win32-x64-msvc", "win-unpacked/resources", "win-unpacked/CoC.exe", "coc-server.win32-x64-msvc.exe"],
+            ["darwin-arm64", "mac-arm64/CoC.app/Contents/Resources", "mac-arm64/CoC.app/Contents/MacOS/CoC", "coc-server.darwin-arm64"],
+        ]) {
+            const binary = prebuilt(path.join(root, resources), triple, name);
+            const app = packagedApp(root, triple);
+            assert.equal(app.binary, binary);
+            assert.equal(app.executable, path.join(root, executable));
+            assert.equal(app.entry, path.join(root, resources, "app.asar", "dist", "server-entry.js"));
+            assert.equal(app.windows, triple.startsWith("win32"));
+        }
+        // A copy outside app.asar.unpacked (inside the archive) does not count.
+        mkdirSync(path.join(root, "elsewhere"), { recursive: true });
+        writeFileSync(path.join(root, "elsewhere", "coc-server.linux-x64-gnu"), "");
+        assert.equal(packagedApp(root, "linux-x64-gnu").binary.includes("app.asar.unpacked"), true);
+        prebuilt(path.join(root, "second/resources"), "linux-x64-gnu", "coc-server.linux-x64-gnu");
+        assert.throws(() => packagedApp(root, "linux-x64-gnu"), /expected one/);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
 });

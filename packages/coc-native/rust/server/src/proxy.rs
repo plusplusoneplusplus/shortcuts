@@ -2,7 +2,7 @@
 //! goes to the Node server on its loopback port, bodies streamed both ways.
 
 use std::convert::Infallible;
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -45,20 +45,34 @@ const HOP_BY_HOP: [&str; 8] = [
     "transfer-encoding",
 ];
 
+/// Marks proxied requests as the front's: the Node server believes the
+/// `X-Forwarded-For` of a request only when it carries this header with the
+/// per-launch secret it was started with (`COC_FRONT_SECRET`).
+pub const FRONT_HEADER: &str = "x-coc-front";
+
+/// Where to proxy, and the secret that marks requests as the front's.
+#[derive(Clone, Debug)]
+pub struct Upstream {
+    pub addr: SocketAddr,
+    pub secret: HeaderValue,
+}
+
 struct Shared {
     upstream: SocketAddr,
+    secret: HeaderValue,
     client: Client<HttpConnector, Incoming>,
     ready: watch::Receiver<Readiness>,
 }
 
 /// Accept connections on `listener` until the task is dropped, proxying each
 /// to `upstream` once `ready` says so.
-pub async fn serve(listener: TcpListener, upstream: SocketAddr, ready: watch::Receiver<Readiness>) {
+pub async fn serve(listener: TcpListener, upstream: Upstream, ready: watch::Receiver<Readiness>) {
     let mut connector = HttpConnector::new();
     connector.set_nodelay(true);
     let client =
         Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
-    let shared = Arc::new(Shared { upstream, client, ready });
+    let shared =
+        Arc::new(Shared { upstream: upstream.addr, secret: upstream.secret, client, ready });
     loop {
         let (stream, peer) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -85,17 +99,6 @@ pub async fn serve(listener: TcpListener, upstream: SocketAddr, ready: watch::Re
 }
 
 async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Response<ProxyBody> {
-    // The Node server trusts loopback peers (the MCP endpoint, the phone gate
-    // for tailnet addresses). Behind this proxy every request reaches it from
-    // loopback, so a remote peer would pass as local: refuse remote peers
-    // until those checks read X-Forwarded-For.
-    if !is_loopback(peer.ip()) {
-        eprintln!("[coc-server] refused a request from non-loopback peer {peer}");
-        return local_error(
-            StatusCode::FORBIDDEN,
-            "coc-server only accepts loopback clients for now",
-        );
-    }
     match wait_ready(shared.ready.clone()).await {
         Readiness::Ready => {}
         Readiness::Starting => {
@@ -109,12 +112,12 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
         }
     }
     if is_upgrade(req.headers()) {
-        return upgrade(shared.upstream, req, peer).await;
+        return upgrade(shared, req, peer).await;
     }
     let (mut parts, body) = req.into_parts();
     let original_host = parts.headers.get(header::HOST).cloned();
     strip_hop_by_hop(&mut parts.headers);
-    add_forwarded(&mut parts.headers, peer, original_host);
+    add_forwarded(&mut parts.headers, peer, original_host, &shared.secret);
     parts.uri = match upstream_uri(shared.upstream, &parts.uri) {
         Ok(uri) => uri,
         Err(_) => return local_error(StatusCode::BAD_REQUEST, "invalid request target"),
@@ -136,7 +139,7 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
 /// the upstream's answer passed back, and on `101` the two upgraded streams
 /// copied into each other until either side closes.
 async fn upgrade(
-    upstream: SocketAddr,
+    shared: &Shared,
     mut req: Request<Incoming>,
     peer: SocketAddr,
 ) -> Response<ProxyBody> {
@@ -145,7 +148,7 @@ async fn upgrade(
     let protocol = parts.headers.get(header::UPGRADE).cloned();
     let original_host = parts.headers.get(header::HOST).cloned();
     strip_hop_by_hop(&mut parts.headers);
-    add_forwarded(&mut parts.headers, peer, original_host);
+    add_forwarded(&mut parts.headers, peer, original_host, &shared.secret);
     restore_upgrade(&mut parts.headers, protocol);
     parts.uri = match parts.uri.path_and_query() {
         Some(pq) => pq.as_str().parse().unwrap_or_else(|_| hyper::Uri::from_static("/")),
@@ -153,7 +156,7 @@ async fn upgrade(
     };
     let request = Request::from_parts(parts, http_body_util::Empty::<Bytes>::new());
 
-    let stream = match TcpStream::connect(upstream).await {
+    let stream = match TcpStream::connect(shared.upstream).await {
         Ok(stream) => stream,
         Err(error) => {
             eprintln!("[coc-server] upstream connect failed: {error}");
@@ -203,15 +206,6 @@ async fn wait_ready(mut ready: watch::Receiver<Readiness>) -> Readiness {
     }
 }
 
-pub fn is_loopback(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => v4.is_loopback(),
-        IpAddr::V6(v6) => {
-            v6.is_loopback() || v6.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback())
-        }
-    }
-}
-
 fn is_upgrade(headers: &HeaderMap) -> bool {
     headers.contains_key(header::UPGRADE)
         && headers.get_all(header::CONNECTION).iter().any(|value| {
@@ -249,8 +243,17 @@ fn restore_upgrade(headers: &mut HeaderMap, protocol: Option<HeaderValue>) {
 
 /// Keep the client's `Host` (the Node server compares `Origin` with it and
 /// builds URLs from it) and say who asked: `X-Forwarded-For` gains the peer,
-/// `X-Forwarded-Proto` and `X-Forwarded-Host` describe this hop.
-pub fn add_forwarded(headers: &mut HeaderMap, peer: SocketAddr, host: Option<HeaderValue>) {
+/// `X-Forwarded-Proto` and `X-Forwarded-Host` describe this hop, and
+/// `X-Coc-Front` carries `secret` so the Node server believes that peer. Any
+/// `X-Coc-Front` the client sent is dropped first.
+pub fn add_forwarded(
+    headers: &mut HeaderMap,
+    peer: SocketAddr,
+    host: Option<HeaderValue>,
+    secret: &HeaderValue,
+) {
+    headers.remove(FRONT_HEADER);
+    headers.insert(FRONT_HEADER, secret.clone());
     let peer_ip = peer.ip().to_string();
     let forwarded_for = match headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
         Some(previous) if !previous.trim().is_empty() => format!("{previous}, {peer_ip}"),
@@ -268,6 +271,13 @@ pub fn add_forwarded(headers: &mut HeaderMap, peer: SocketAddr, host: Option<Hea
             headers.remove("x-forwarded-host");
         }
     }
+}
+
+/// A fresh 256-bit secret, hex-encoded (a valid header value and env value).
+pub fn new_secret() -> Result<String, getrandom::Error> {
+    let mut bytes = [0u8; 32];
+    getrandom::getrandom(&mut bytes)?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 fn upstream_uri(upstream: SocketAddr, uri: &hyper::Uri) -> Result<hyper::Uri, hyper::http::Error> {
@@ -313,20 +323,25 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert("x-forwarded-for", HeaderValue::from_static("10.0.0.1"));
         headers.insert("x-forwarded-host", HeaderValue::from_static("spoofed"));
-        add_forwarded(&mut headers, "127.0.0.1:5000".parse().unwrap(), None);
-        assert_eq!(headers["x-forwarded-for"], "10.0.0.1, 127.0.0.1");
+        headers.append(FRONT_HEADER, HeaderValue::from_static("client-guess-1"));
+        headers.append(FRONT_HEADER, HeaderValue::from_static("client-guess-2"));
+        let secret = HeaderValue::from_static("s3cret");
+        add_forwarded(&mut headers, "192.168.1.7:5000".parse().unwrap(), None, &secret);
+        assert_eq!(headers["x-forwarded-for"], "10.0.0.1, 192.168.1.7");
         assert_eq!(headers["x-forwarded-proto"], "http");
         assert!(!headers.contains_key("x-forwarded-host"));
+        let front: Vec<_> = headers.get_all(FRONT_HEADER).iter().collect();
+        assert_eq!(front, vec![&secret], "only the front's own secret is forwarded");
     }
 
     #[test]
-    fn loopback_peers() {
-        assert!(is_loopback("127.0.0.1".parse().unwrap()));
-        assert!(is_loopback("127.4.5.6".parse().unwrap()));
-        assert!(is_loopback("::1".parse().unwrap()));
-        assert!(is_loopback("::ffff:127.0.0.1".parse().unwrap()));
-        assert!(!is_loopback("192.168.1.10".parse().unwrap()));
-        assert!(!is_loopback("100.64.0.1".parse().unwrap()));
+    fn secrets_are_random_hex() {
+        let a = new_secret().unwrap();
+        let b = new_secret().unwrap();
+        assert_eq!(a.len(), 64);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+        assert!(HeaderValue::from_str(&a).is_ok());
     }
 
     #[test]
