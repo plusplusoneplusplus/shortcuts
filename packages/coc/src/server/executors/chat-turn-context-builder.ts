@@ -206,6 +206,16 @@ export const UI_SCREENSHOT_GUIDANCE = 'Screenshots: when you change something a 
     + '(e.g. no simulator here), make a quick mock of the new look as an html artifact and call it a mock. Name it in your reply.';
 
 /**
+ * A project thread's final reply goes back to the project chat as its result,
+ * and the orchestrator relays it to the user: short by default, like the
+ * orchestrator's own replies.
+ */
+export const THREAD_REPLY_GUIDANCE = 'Final reply: your last reply goes back to the project chat as this thread\'s result, and the user reads it there. '
+    + 'Keep it short by default: 2-4 plain sentences on what changed, the PR link and its state (for example auto-merge on), and anything the user must do. '
+    + 'No headings or long bullet lists; detail belongs in the PR description or an artifact. '
+    + 'If the user asked for short updates, keep it shorter still; write a longer report only when the user asks for one.';
+
+/**
  * A project thread's way back to its project chat, the one chat that starts
  * threads. A thread in the project folder belongs to that project; a sandbox
  * this server made for one of its own projects names it in its origin. A
@@ -469,6 +479,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         tools: toolBundle.tools,
         toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : '')
             + (projectChat && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${PROJECT_ARTIFACT_GUIDANCE}` : '')
+            + (projectThread ? `\n\n${THREAD_REPLY_GUIDANCE}` : '')
             + (projectThread && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${UI_SCREENSHOT_GUIDANCE}` : '')
             + (projectThread && toolBundle.tools.some(tool => tool.name === SET_THREAD_RESOLVED_TOOL_NAME) ? `\n\n${THREAD_RESOLVE_GUIDANCE}` : ''),
         excludedTools,

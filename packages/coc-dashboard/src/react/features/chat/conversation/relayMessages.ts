@@ -252,7 +252,8 @@ function resultItem(key: string, delegated: DelegatedResultJson): RelayItem {
         ...(delegated.serverIdentity ? { fileServerIdentity: delegated.serverIdentity } : {}),
         ...(delegated.pullRequest ? { pullRequest: delegated.pullRequest } : {}),
         ...(delegated.outcome === 'waiting' ? { waiting: true, ...(delegated.askBatchId ? { askBatchId: delegated.askBatchId } : {}) }
-            : delegated.outcome && delegated.outcome !== 'completed' ? { error: OUTCOME_LABELS[delegated.outcome] ?? delegated.outcome } : {}),
+            // `running` is a thread's pull request event (opened, merged or closed), not an error.
+            : delegated.outcome && delegated.outcome !== 'completed' && delegated.outcome !== 'running' ? { error: OUTCOME_LABELS[delegated.outcome] ?? delegated.outcome } : {}),
     };
 }
 

@@ -108,7 +108,7 @@ interface StoredLink extends RemoteProjectChat {
     reportRetry?: { key: string; attempts: number };
     /** Failed result reads, scoped to one listed terminal run and durable across restarts. */
     reportReadRetry?: { key: string; attempts: number };
-    /** Pull requests from the last delivered result, used to identify a new PR delta. */
+    /** Pull requests (and their states) the parent chat was last told about, by a result or a PR event; used to identify a new PR delta. */
     reportPullRequests?: NonNullable<RemoteProjectChat['pullRequests']>;
     /**
      * When this server first saw the thread's sandbox gone from its host (deleted,
@@ -130,8 +130,11 @@ export interface ThreadRunReport {
     link: RemoteProjectChat;
     /** The same run always has the same key. */
     key: string;
-    /** `waiting`: asks the user a question, or waits for a usage-limit retry. */
-    outcome: 'completed' | 'failed' | 'cancelled' | 'waiting';
+    /**
+     * `waiting`: asks the user a question, or waits for a usage-limit retry.
+     * `running`: a pull request event (opened, merged or closed), not a run result.
+     */
+    outcome: 'completed' | 'failed' | 'cancelled' | 'waiting' | 'running';
     /** A display-only wait notice, not the run's final result. */
     usageLimitRetry?: { firesAt: string; provider?: string };
     /** `waiting` on a question: the batch id of the question set (hosts that list it). */
@@ -143,6 +146,8 @@ export interface ThreadRunReport {
     reason?: string;
     /** Durable identity of the server the thread's chat lives on, when known. */
     serverIdentity?: string;
+    /** Pull requests the parent chat was already told about, with the state it heard. */
+    knownPullRequests?: Array<{ url: string; state?: string }>;
 }
 
 /**
@@ -779,7 +784,11 @@ export class RemoteProjectChats {
             }, sandbox);
         }
         this.noteRemoteChat(link, chat);
-        if (chat.resolvedAt) return this.stopWatching(link, 'The thread was resolved.');
+        if (chat.resolvedAt) {
+            // A thread resolves once its PRs merge: say so before letting it go.
+            if (TERMINAL_CHAT_STATUSES.has(chat.status) && await this.reportPullRequestEvent(link, sandbox, host.serverIdentity) === 'pending') return;
+            return this.stopWatching(link, 'The thread was resolved.');
+        }
         // A thread waiting on the user's answer is reported once per question set, and
         // does not hold back other threads' results. ask_user posts its card and the
         // run usually ends right after, so a finished run with open questions waits too.
@@ -801,10 +810,17 @@ export class RemoteProjectChats {
                 serverIdentity: host.serverIdentity,
             }, sandbox);
         }
-        if (!TERMINAL_CHAT_STATUSES.has(chat.status)) return 'running';
+        if (!TERMINAL_CHAT_STATUSES.has(chat.status)) {
+            // A PR opened mid-run reaches the parent now, not when the run ends.
+            await this.reportPullRequestEvent(link, sandbox, host.serverIdentity);
+            return 'running';
+        }
         // The run that asked was reported as waiting: its answer starts the next run, and a
         // set the user skipped adds nothing to tell. Older hosts' keys can't tell, so they report it.
-        if (chat.status === 'completed' && link.reportKey?.startsWith('ask:') && link.reportedAskEnd === (chat.endTime ?? '')) return;
+        if (chat.status === 'completed' && link.reportKey?.startsWith('ask:') && link.reportedAskEnd === (chat.endTime ?? '')) {
+            await this.reportPullRequestEvent(link, sandbox, host.serverIdentity);
+            return;
+        }
         if (chat.status === 'failed' && chat.usageLimitRetryAt) {
             await this.deliverRun(link, {
                 key: `limit:${chat.endTime ?? chat.activityAt ?? chat.usageLimitRetryAt}`,
@@ -819,7 +835,11 @@ export class RemoteProjectChats {
         if (chat.status === 'failed' && chat.restartResumeAt) return 'running';
         // endTime is set once per finished run; older hosts only report activity.
         const key = `run:${chat.status}:${chat.endTime ?? chat.activityAt ?? ''}`;
-        if (key === link.reportKey) return;
+        if (key === link.reportKey) {
+            // The run was reported: a PR that merges or closes later is news of its own.
+            await this.reportPullRequestEvent(link, sandbox, host.serverIdentity);
+            return;
+        }
         const result = await host.readResult(sandbox.workspaceId, chat).catch(() => undefined);
         const current = this.links.get(link.projectId, link.id);
         if (!current || !isWatched(current)) return;
@@ -868,6 +888,7 @@ export class RemoteProjectChats {
                     ...(sandbox ? { branch: sandbox.branch, ...keptBranchesOf(sandbox), sandboxStatus: sandbox.status, ...pullRequestsOf(sandbox) } : {}),
                 },
                 ...run,
+                ...(link.reportPullRequests?.length ? { knownPullRequests: link.reportPullRequests.map(({ url, state }) => ({ url, ...(state ? { state } : {}) })) } : {}),
                 ...(link.attachmentWarning ? { reason: [link.attachmentWarning, run.reason].filter(Boolean).join('\n') } : {}),
             });
         } catch (error) {
@@ -891,6 +912,54 @@ export class RemoteProjectChats {
                 report: { state: 'reported', reportedAt: this.now().toISOString() },
             }
             : { ...rest, reportKey: run.key, report: { ...current.report!, state: 'failed', reason: outcome.reason.slice(0, 500) } });
+    }
+
+    /**
+     * Tells the parent chat about a thread's PR that opened, merged or closed
+     * since it last heard (a `running` event, never a run result). Called only
+     * when no run result of the thread is waiting to be reported, since that
+     * result lists the PRs itself. `pending` while the event waits to post.
+     */
+    private async reportPullRequestEvent(link: StoredLink, sandbox: SandboxInfo, serverIdentity: string | undefined): Promise<'pending' | void> {
+        const pullRequests = pullRequestsOf(sandbox).pullRequests ?? [];
+        if (!link.reportPullRequests && hasHandledThreadResult(link)) {
+            // Reported before PRs were tracked: start from what is there now rather than announce it all again.
+            const current = this.links.get(link.projectId, link.id);
+            if (current && pullRequests.length) this.links.put(link.projectId, link.id, { ...current, reportPullRequests: pullRequests });
+            return;
+        }
+        const changes = pullRequestEvents(pullRequests, link.reportPullRequests ?? []);
+        if (changes.length === 0) return;
+        const changed = new Set(changes.map(change => change.pr.url));
+        let outcome: ThreadRunReportOutcome;
+        try {
+            outcome = await this.options.reportRun!({
+                projectId: link.projectId,
+                parentProcessId: link.parentProcessId!,
+                link: {
+                    ...publicLink(link, this.host(link.serverId)?.label),
+                    branch: sandbox.branch, sandboxStatus: sandbox.status,
+                    // The PRs this event is about come first (the dashboard row shows the first).
+                    pullRequests: [...pullRequests.filter(pr => changed.has(pr.url)), ...pullRequests.filter(pr => !changed.has(pr.url))],
+                },
+                key: `pr:${changes.map(change => `${change.pr.url}@${change.pr.state ?? 'open'}`).sort().join(',')}`,
+                initial: false,
+                outcome: 'running',
+                summary: changes.map(change => pullRequestEventLine(change)).join('\n'),
+                serverIdentity,
+                ...(link.reportPullRequests?.length ? { knownPullRequests: link.reportPullRequests.map(({ url, state }) => ({ url, ...(state ? { state } : {}) })) } : {}),
+            });
+        } catch (error) {
+            outcome = { state: 'failed', reason: error instanceof Error ? error.message : String(error) };
+        }
+        if (outcome.state === 'wait') return 'pending';
+        // Reported, or given up on (the next run result still lists the PRs): not offered again.
+        const current = this.links.get(link.projectId, link.id);
+        if (!current || !isWatched(current)) return;
+        this.links.put(link.projectId, link.id, { ...current, reportPullRequests: pullRequests });
+        if (outcome.state !== 'reported') {
+            console.error(`[remote-project-chats] Could not report a pull request event of thread ${link.id}: ${outcome.reason}`);
+        }
     }
 
     private suppressRun(link: StoredLink, key: string, pullRequests: NonNullable<RemoteProjectChat['pullRequests']>): void {
@@ -1230,6 +1299,34 @@ function pullRequestsChanged(
     const stable = (items: NonNullable<RemoteProjectChat['pullRequests']>) =>
         items.map(({ name, url, state }) => `${name}\u0000${url}\u0000${state ?? ''}`).sort().join('\n');
     return stable(current) !== stable(previous);
+}
+
+type PullRequestItem = NonNullable<RemoteProjectChat['pullRequests']>[number];
+type PullRequestEvent = { kind: 'opened' | 'merged' | 'closed'; pr: PullRequestItem };
+
+/** PRs that opened (a new URL), merged or closed since `known`; a draft turning ready is not news. */
+function pullRequestEvents(current: readonly PullRequestItem[], known: readonly PullRequestItem[]): PullRequestEvent[] {
+    const knownByUrl = new Map(known.map(pr => [pr.url, pr]));
+    const events: PullRequestEvent[] = [];
+    for (const pr of current) {
+        const before = knownByUrl.get(pr.url);
+        if ((pr.state === 'merged' || pr.state === 'closed') && before?.state !== pr.state) {
+            events.push({ kind: pr.state, pr });
+        } else if (!before && pr.state !== 'merged' && pr.state !== 'closed') {
+            events.push({ kind: 'opened', pr });
+        }
+    }
+    return events;
+}
+
+function pullRequestEventLine({ kind, pr }: PullRequestEvent): string {
+    const number = /(\d+)\/?$/.exec(pr.url)?.[1];
+    const label = `${pr.name}${number ? `#${number}` : ''}`;
+    switch (kind) {
+        case 'opened': return `Opened pull request ${label}${pr.state === 'draft' ? ' (draft)' : ''}: ${pr.url}`;
+        case 'merged': return `Pull request ${label} merged: ${pr.url}`;
+        case 'closed': return `Pull request ${label} was closed without merging: ${pr.url}`;
+    }
 }
 
 /** The chat state a link remembers from its last listing (besides the title). */
