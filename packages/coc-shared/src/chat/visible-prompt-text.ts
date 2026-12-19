@@ -7,14 +7,22 @@
 export const ASK_USER_RESUME_BLOCK_TAG = 'coc-ask-user-resume';
 
 /**
+ * Wraps the instructions at the start of each Ralph iteration prompt (skill
+ * pointer, session file paths, the RALPH_NEEDS_INPUT question format), built
+ * by `buildRalphIterationPrompt` in coc `ralph/portable/iteration-prompt.ts`.
+ * The goal and the user's answers follow it, outside the block.
+ */
+export const RALPH_INSTRUCTIONS_BLOCK_TAG = 'coc-ralph-instructions';
+
+/**
  * Server-injected blocks the server puts in front of a stored user prompt:
- * the chat-style block, the selected-skills directive, the mode directive and
- * the ask_user resume instructions. They are shown as chips in the transcript
+ * the chat-style block, the selected-skills directive, the mode directive,
+ * the ask_user resume instructions and the Ralph iteration instructions. They are shown as chips in the transcript
  * but are not what the user typed, so titles and previews must never show
  * them. The conversation search index strips the same blocks in SQL
  * (coc-native `store/search_index.rs`); keep the two lists equal.
  */
-export const INJECTED_PROMPT_BLOCK_TAGS = ['chat-style', 'coc-chat-mode', 'selected_skills', ASK_USER_RESUME_BLOCK_TAG] as const;
+export const INJECTED_PROMPT_BLOCK_TAGS = ['chat-style', 'coc-chat-mode', 'selected_skills', ASK_USER_RESUME_BLOCK_TAG, RALPH_INSTRUCTIONS_BLOCK_TAG] as const;
 
 /**
  * The user's own text from a stored prompt, prompt preview or user turn.
