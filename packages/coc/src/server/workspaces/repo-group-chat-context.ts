@@ -48,6 +48,10 @@ import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes
 /** Tag wrapping the appended member listing in the outgoing prompt. */
 export const REPO_GROUP_CONTEXT_TAG = 'repo_group_context';
 
+/** After a PR is open, CoC's Auto-fix monitor waits for CI, so the thread must not. */
+export const SANDBOX_PR_WATCH_SENTENCE = 'When create_pull_request reports Auto-fix enabled, CoC watches the PR and wakes this thread if a CI check fails '
+    + 'or it gets a merge conflict (not when CI passes or it merges), so end your turn once the PR is open; never sleep or poll `gh pr checks` to wait for CI.';
+
 export interface RepoGroupChatContext {
     /** Tagged prompt section mapping live member IDs to names, roots and descriptions. */
     promptBlock: string;
@@ -140,7 +144,8 @@ export const SANDBOX_PULL_REQUESTS_SECTION = 'This chat runs in a sandbox. When 
     + 'If unavailable or unsuccessful, you may use `gh pr create`, `az repos pr create`, the provider API or another authorized method. '
     + 'Verify no PR already exists before retrying; report the PR URL and any binding or automation limitations. Once every PR from this '
     + 'sandbox has merged or closed and the thread is idle, CoC closes the sandbox to free its slot (the branch is kept, '
-    + 'and a new message brings it back).';
+    + 'and a new message brings it back). '
+    + SANDBOX_PR_WATCH_SENTENCE;
 
 function sandboxHasWritableRepo(store: ProcessStore, workspaceId: string): boolean {
     return (readSandboxRecordByWorkspace(store, workspaceId)?.repos ?? []).some(repo => !repo.readOnly);
