@@ -34,7 +34,8 @@ export interface ChatReadRpcDeps {
     /** The index entry a process would have. */
     entryOf: (process: AIProcess) => ProcessIndexEntry;
     /** A turn as a light message (parts), as ChatService sends it. */
-    toMessage: (chatId: string, turn: ConversationTurn, process: AIProcess) => Message;
+    /** `startHint`: the prompt time before an assistant turn, for replies stored without a timeline. */
+    toMessage: (chatId: string, turn: ConversationTurn, process: AIProcess, startHint?: Date | string) => Message;
 }
 
 /** APIErrors from the read ops as Connect errors. */
@@ -107,8 +108,9 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
         if (!detail) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
         const page = await reads.turns(req.chatId, workspaceId, { limit, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
         const turns = page?.turns ?? [];
-        const messages = turns.map(turn => {
-            const message = deps.toMessage(detail.process.id, turn, detail.process);
+        const messages = turns.map((turn, i) => {
+            const previous = i > 0 ? turns[i - 1] : undefined;
+            const message = deps.toMessage(detail.process.id, turn, detail.process, previous?.role === 'user' ? previous.timestamp : undefined);
             message.turn = turnToProto(turn as unknown as Parameters<typeof turnToProto>[0]);
             return limitToolOutputs(message, req.toolOutputMaxBytes);
         });
