@@ -130,6 +130,10 @@ export {
 export { ImageDownloadError, WhatsAppBot, WhatsAppMediaError } from './whatsapp-bot';
 export { teamsGraphCheck, teamsIc3Claims } from './teams-credentials';
 export type { TeamsGraphCheck, TeamsIc3Claims } from './teams-credentials';
+export {
+    ic3DirectTargetValid, ic3OneOnOneVerified, ic3SourceChatValid, ic3SourceReaction, ic3ThreadRootValid,
+} from './teams-ic3-policy';
+export type { Ic3SourceReaction, Ic3VerifiedChat } from './teams-ic3-policy';
 export { TeamsNotificationScheduler } from './teams-notification-scheduler';
 export type { TeamsReadHints, TeamsWake } from './teams-notification-scheduler';
 export type {

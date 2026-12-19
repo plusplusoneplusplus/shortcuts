@@ -6,6 +6,7 @@
 #![cfg_attr(test, allow(dead_code))]
 
 mod credentials;
+mod ic3_policy;
 mod notification_scheduler;
 mod request;
 mod whatsapp_bot;
