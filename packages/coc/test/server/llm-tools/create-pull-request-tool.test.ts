@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
-import { createCreatePullRequestTool } from '../../../src/server/llm-tools/create-pull-request-tool';
+import { autoFixWatchNote, createCreatePullRequestTool } from '../../../src/server/llm-tools/create-pull-request-tool';
 import {
     CreatePullRequestError,
     type CreatePullRequestInput,
@@ -214,18 +214,22 @@ describe('create_pull_request tool', () => {
         it('turns auto-fix (CI & conflicts) on by default for a sandbox thread PR, once, and not with autoFix=false', async () => {
             const { tool, createTrigger } = makeTool();
             expect(await invoke(tool, { title: 'Fix', commits: ['base..head'] }))
-                .toMatchObject({ success: true, bound: true, autoFix: { requested: false, enabled: true, scope: 'ci-and-conflicts' } });
+                .toMatchObject({ success: true, bound: true, autoFix: { requested: false, enabled: true, scope: 'ci-and-conflicts' },
+                    nextStep: autoFixWatchNote('ci-and-conflicts', false) });
             expect(createTrigger).toHaveBeenCalledExactlyOnceWith(SANDBOX_WS, { processId: PROCESS_ID, event: { type: 'condition-monitor',
                 monitor: 'ci-failure', originId: ORIGIN_ID, prId: '77', repairScope: 'ci-and-conflicts' } }, true);
             // A later call for the same PR (e.g. after the person turned it off) does not re-arm.
-            expect(await invoke(tool, { title: 'Fix', commits: ['base..head'] })).toMatchObject({ success: true, autoFix: { enabled: false } });
+            const again = await invoke(tool, { title: 'Fix', commits: ['base..head'] });
+            expect(again).toMatchObject({ success: true, autoFix: { enabled: false } });
+            expect(again).not.toHaveProperty('nextStep');
             expect(createTrigger).toHaveBeenCalledTimes(1);
         });
 
         it('leaves auto-fix off for a sandbox thread PR opened with autoFix=false', async () => {
             const { tool, createTrigger } = makeTool();
-            expect(await invoke(tool, { title: 'Fix', commits: ['base..head'], autoFix: false }))
-                .toMatchObject({ success: true, autoFix: { requested: false, enabled: false } });
+            const out = await invoke(tool, { title: 'Fix', commits: ['base..head'], autoFix: false });
+            expect(out).toMatchObject({ success: true, autoFix: { requested: false, enabled: false } });
+            expect(out).not.toHaveProperty('nextStep');
             expect(createTrigger).not.toHaveBeenCalled();
         });
 
@@ -540,4 +544,21 @@ describe('create_pull_request tool', () => {
         expect(service).not.toHaveBeenCalled();
     });
 
+});
+
+describe('autoFixWatchNote', () => {
+    it('tells the chat to end its turn and names exactly what wakes it', () => {
+        expect(autoFixWatchNote('ci-and-conflicts', true)).toBe(
+            'CoC is watching this PR and will wake this chat with a fix request if a CI check fails or the PR gets a merge conflict. '
+            + 'It does not wake you when CI passes or the PR merges. Auto-merge merges it once checks pass and reviews allow. '
+            + 'End your turn now: do not sleep, loop or poll `gh pr checks` to wait for CI.');
+    });
+
+    it('names only CI failures for a CI-only monitor and leaves merging to the reviewer without auto-merge', () => {
+        const note = autoFixWatchNote('ci', false);
+        expect(note).toContain('wake this chat with a fix request if a CI check fails. ');
+        expect(note).not.toContain('merge conflict');
+        expect(note).toContain('Merging is up to the reviewer.');
+        expect(note).toContain('End your turn now');
+    });
 });
