@@ -69,7 +69,7 @@ matching binaries.
 Root `build:packages` runs:
 
 ```text
-coc-core -> coc-shared -> coc-native -> coc-agent-sdk -> forge
+coc-native -> coc-core -> coc-shared -> coc-agent-sdk -> forge
 -> coc-git-providers -> coc-api -> coc-sandboxes -> monaco-kit
 -> coc-connector -> coc-mcp-oauth -> coc -> coc-desktop
 ```
