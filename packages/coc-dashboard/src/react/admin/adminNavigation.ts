@@ -160,7 +160,6 @@ export const ADMIN_TAB_GROUP_LABELS: Partial<Record<AdminSubTab, string>> = {
     browser: 'Configure',
     sandboxes: 'Configure',
     voice: 'Configure',
-    plugins: 'Knowledge',
 };
 
 export function settingsNavItem(subTab: SettingsSubTab): AdminNavItem {
@@ -227,6 +226,7 @@ export function buildAdminNavGroups({ serversEnabled }: AdminNavContext): AdminN
                 adminNavItem('browser'),
                 adminNavItem('sandboxes'),
                 adminNavItem('voice'),
+                adminNavItem('plugins'),
                 ...serversNavItems,
             ],
         },
@@ -235,7 +235,6 @@ export function buildAdminNavGroups({ serversEnabled }: AdminNavContext): AdminN
             items: [
                 toolNavItem('skills'),
                 toolNavItem('dreams-admin'),
-                adminNavItem('plugins'),
             ],
         },
         {
