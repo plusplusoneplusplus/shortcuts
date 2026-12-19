@@ -19,7 +19,7 @@ rayon = "1"
 # `.order.json` is read back into the same bytes Node wrote with
 # `JSON.stringify(value, null, 2)`; a real JSON parser is the only way to keep
 # the malformed-file tolerance and the escaping rules identical.
-serde = "1"
+serde = { version = "1", features = ["derive"] }
 # `raw_value` lets the ACP wire layer hand the agent's JSON through untouched.
 serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
 # Already in the tree under grep-regex; a direct dependency because the
@@ -71,6 +71,10 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # Dev Tunnels public URLs are parsed the way `new URL` parses them (WHATWG);
 # already in the tree under reqwest.
 url = "2"
+# Provider adapters run their independent reads together and honour a caller's
+# cancellation token (`coc-base` re-exports tokio-util's).
+tokio = { version = "1", default-features = false, features = ["macros", "rt", "sync", "time"] }
+coc-base = { path = "../base" }
 
 [dev-dependencies]
 # Already in the tree under napi's `tokio_rt`; the GitHub client tests drive
