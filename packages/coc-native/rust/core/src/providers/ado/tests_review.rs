@@ -465,3 +465,21 @@ async fn merge_passes_other_provider_errors_through() {
         .unwrap_err();
     assert!(!matches!(err, ProviderError::Precondition { .. }), "{err:?}");
 }
+
+#[tokio::test]
+async fn merge_without_a_head_commit_omits_the_field() {
+    let f = review_fixture();
+    let mut pr = active_pr();
+    pr.as_object_mut().unwrap().remove("lastMergeSourceCommit");
+    f.route("git.getPullRequestById", vec![ok(pr)]);
+    voter(&f).merge_pull_request("repo", &id(42), &MergePullRequestInput::default()).await.unwrap();
+    let body = f.call("git.updatePullRequest").body;
+    assert!(body.get("lastMergeSourceCommit").is_none(), "{body}");
+}
+
+#[tokio::test]
+async fn an_unknown_thread_status_is_not_sent_as_null() {
+    let f = review_fixture();
+    voter(&f).set_thread_status("repo", &id(42), "7", "bogus").await.unwrap();
+    assert_eq!(f.call("git.updateThread").body, json!({}));
+}

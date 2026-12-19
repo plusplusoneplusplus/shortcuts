@@ -1044,3 +1044,20 @@ async fn reads_and_adds_issue_comments() {
     assert_eq!(log[0].route(), "GET /repos/o/r/issues/3/comments");
     assert_eq!(log[1].body, r#"{"body":"hello"}"#);
 }
+
+#[tokio::test]
+async fn get_reviewers_errors_on_a_non_array_page() {
+    let (base, _log) = serve(|req| {
+        if req.path.contains("&page=2") {
+            ok(json!({ "message": "oops" }))
+        } else {
+            ok(Value::Array(
+                (0..100)
+                    .map(|i| json!({ "id": i, "user": user(i, "u"), "state": "APPROVED" }))
+                    .collect(),
+            ))
+        }
+    });
+    let err = prs(&base).get_reviewers("o/r", &Id::Num(7), None).await.unwrap_err();
+    assert!(err.message().contains("not an array"), "{err:?}");
+}

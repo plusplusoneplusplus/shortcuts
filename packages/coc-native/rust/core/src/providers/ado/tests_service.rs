@@ -310,3 +310,19 @@ async fn git_client_failures_are_wrapped() {
     assert!(matches!(err, Fail::Wrapped { .. }), "{err:?}");
     assert!(err.message().contains("Failed to get Git API client"), "{err:?}");
 }
+
+#[test]
+fn wrapped_errors_keep_the_status_of_their_cause() {
+    let err = Fail::wrap("Failed to update", Fail::Http { status: 404, message: "gone".into() });
+    match err.into_provider() {
+        crate::providers::error::ProviderError::Http { status, message, error_kind } => {
+            assert_eq!(
+                (status, message.as_str(), error_kind.as_str()),
+                (404, "Failed to update", "not-found")
+            );
+        }
+        other => panic!("expected Http, got {other:?}"),
+    }
+    let plain = Fail::wrap("Failed", Fail::plain("boom")).into_provider();
+    assert!(matches!(plain, crate::providers::error::ProviderError::Other { .. }), "{plain:?}");
+}

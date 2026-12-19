@@ -1244,9 +1244,10 @@ impl AdoPullRequests {
         if let Some(message) = commit_message {
             options.insert("mergeCommitMessage".into(), json!(message));
         }
-        let update = json!({
-            "status": 3, "lastMergeSourceCommit": {"commitId": head}, "completionOptions": options,
-        });
+        let mut update = json!({"status": 3, "completionOptions": options});
+        if let Some(head) = &head {
+            update["lastMergeSourceCommit"] = json!({"commitId": head});
+        }
         let result = self.rest.update_pull_request(repo, n, update).await;
         self.forget(n);
         let result = match result {
@@ -1280,7 +1281,10 @@ impl AdoPullRequests {
             .trim()
             .parse::<i64>()
             .map_err(|_| Fail::plain(format!("Invalid thread id: {thread_id}")))?;
-        let update = json!({"status": thread_status_number(status)});
+        let update = match thread_status_number(status) {
+            Some(number) => json!({"status": number}),
+            None => json!({}),
+        };
         self.rest.update_thread(self.effective(repository_id), n, thread, update).await?;
         Ok(())
     }

@@ -302,6 +302,32 @@ pub fn az_runner_from_host(callback: HostCallback) -> AzRunner {
     })
 }
 
+/// Read `accounts.json` entry by entry: an entry that does not parse is
+/// skipped, so one bad entry cannot break credentials for every remote.
+fn lenient_accounts_file(value: &Value) -> accounts::AccountsFile {
+    fn list<T: DeserializeOwned>(value: &Value, key: &str) -> Vec<T> {
+        value
+            .get(key)
+            .and_then(Value::as_array)
+            .map(|items| {
+                items.iter().filter_map(|i| serde_json::from_value(i.clone()).ok()).collect()
+            })
+            .unwrap_or_default()
+    }
+    let mut file = accounts::empty_accounts_file();
+    file.accounts = list(value, "accounts");
+    file.rules = list(value, "rules");
+    file.bindings = list(value, "bindings");
+    if let Some(defaults) = value.get("defaults").and_then(Value::as_object) {
+        for (host, login) in defaults {
+            if let Some(login) = login.as_str() {
+                file.defaults.insert(host.clone(), login.to_string());
+            }
+        }
+    }
+    file
+}
+
 /// Stateless functions of the accounts layer, by name.
 pub async fn call_account_function(
     name: &str,
@@ -319,7 +345,10 @@ pub async fn call_account_function(
             let pattern: String = arg(args, 0)?;
             to_json(accounts::normalize_rule_pattern(&pattern))
         }
-        "resolveAccount" => to_json(accounts::resolve_account(&arg(args, 0)?, &arg(args, 1)?)),
+        "resolveAccount" => {
+            let file = lenient_accounts_file(args.get(0).unwrap_or(&Value::Null));
+            to_json(accounts::resolve_account(&file, &arg(args, 1)?))
+        }
         "emptyAccountsFile" => to_json(accounts::empty_accounts_file()),
         "accountId" => {
             let o: Value = arg(args, 0)?;
@@ -407,4 +436,28 @@ fn str_field(value: &Value, key: &str) -> String {
 
 fn opt_str_field(value: &Value, key: &str) -> Option<String> {
     value.get(key).and_then(Value::as_str).map(str::to_string)
+}
+
+#[cfg(test)]
+mod lenient_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_bad_entry_is_skipped() {
+        let file = lenient_accounts_file(&json!({
+            "accounts": [
+                {"id": "x"},
+                {"id": "github.com/me", "provider": "github", "host": "github.com",
+                 "login": "me", "source": "oauth", "addedAt": "2024-01-01T00:00:00Z"},
+            ],
+            "rules": [{"pattern": 5}, {"pattern": "org", "login": "me"}],
+            "bindings": "nope",
+            "defaults": {"github.com": "me", "bad": 3},
+        }));
+        assert_eq!(file.accounts.len(), 1);
+        assert_eq!(file.rules.len(), 1);
+        assert!(file.bindings.is_empty());
+        assert_eq!(file.defaults.len(), 1);
+    }
 }

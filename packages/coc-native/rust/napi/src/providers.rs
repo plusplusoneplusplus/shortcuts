@@ -272,8 +272,13 @@ pub fn providers_configure(token: HostFunction<'_>) -> Result<()> {
     if SERVICES.get().is_some() {
         return Ok(());
     }
-    let tsfn =
-        Arc::new(token.build_threadsafe_function::<String>().callee_handled::<false>().build()?);
+    let tsfn = Arc::new(
+        token
+            .build_threadsafe_function::<String>()
+            .callee_handled::<false>()
+            .weak::<true>()
+            .build()?,
+    );
     let fetch_tsfn = tsfn.clone();
     let fetcher: TokenFetcher = Arc::new(move |request: TokenRequest| {
         let tsfn = fetch_tsfn.clone();
@@ -300,12 +305,13 @@ pub fn providers_configure(token: HostFunction<'_>) -> Result<()> {
                     None => ProviderError::other(message),
                 });
             }
+            let access_token = reply
+                .get("accessToken")
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty())
+                .ok_or_else(|| ProviderError::other("The token reply had no access token"))?;
             Ok(AccessToken {
-                access_token: reply
-                    .get("accessToken")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .into(),
+                access_token: access_token.into(),
                 expires_at: reply.get("expiresAt").and_then(Value::as_i64).unwrap_or(0),
                 account_id: reply
                     .get("accountId")
@@ -330,14 +336,21 @@ pub fn providers_configure(token: HostFunction<'_>) -> Result<()> {
     Ok(())
 }
 
-fn token_options(args: &Value) -> ResolveAdoAccessTokenOptions {
-    let first = args.get(0).cloned().unwrap_or(Value::Null);
-    ResolveAdoAccessTokenOptions {
-        data_dir: first.get("dataDir").and_then(Value::as_str).map(Into::into),
-        account: first
-            .get("account")
-            .and_then(|a| serde_json::from_value::<AdoCliAccount>(a.clone()).ok()),
+fn account_arg(value: Option<&Value>) -> std::result::Result<Option<AdoCliAccount>, ProviderError> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(a) => serde_json::from_value::<AdoCliAccount>(a.clone())
+            .map(Some)
+            .map_err(|e| ProviderError::other(format!("invalid account: {e}"))),
     }
+}
+
+fn token_options(args: &Value) -> std::result::Result<ResolveAdoAccessTokenOptions, ProviderError> {
+    let first = args.get(0).cloned().unwrap_or(Value::Null);
+    Ok(ResolveAdoAccessTokenOptions {
+        data_dir: first.get("dataDir").and_then(Value::as_str).map(Into::into),
+        account: account_arg(first.get("account"))?,
+    })
 }
 
 /// The Azure DevOps token resolver, the calls that wait: `resolve(options)` and
@@ -352,9 +365,11 @@ pub fn providers_token_call<'env>(
         let tokens = services()?.tokens.clone();
         let args = parse_args(&args_json)?;
         match op.as_str() {
-            "resolve" => serde_json::to_value(tokens.resolve(&token_options(&args)).await?)
+            "resolve" => serde_json::to_value(tokens.resolve(&token_options(&args)?).await?)
                 .map_err(|e| ProviderError::other(e.to_string())),
-            "resolveValue" => Ok(Value::String(tokens.resolve_value(&token_options(&args)).await?)),
+            "resolveValue" => {
+                Ok(Value::String(tokens.resolve_value(&token_options(&args)?).await?))
+            }
             "adoUserId" => {
                 let org_url: String =
                     args.get(0).and_then(Value::as_str).unwrap_or_default().into();
@@ -380,15 +395,13 @@ pub fn providers_token_sync(op: String, args_json: String) -> String {
         let args = parse_args(&args_json)?;
         match op.as_str() {
             "warm" => {
-                let options = token_options(&args);
+                let options = token_options(&args)?;
                 napi::bindgen_prelude::spawn(async move { tokens.warm(&options) });
                 Ok(Value::Null)
             }
             "invalidate" => {
                 let data_dir = args.get(0).and_then(Value::as_str).map(std::path::PathBuf::from);
-                let account = args
-                    .get(1)
-                    .and_then(|a| serde_json::from_value::<AdoCliAccount>(a.clone()).ok());
+                let account = account_arg(args.get(1))?;
                 tokens.invalidate(data_dir.as_deref(), account.as_ref());
                 Ok(Value::Null)
             }
@@ -426,14 +439,18 @@ pub fn providers_create_service<'env>(
         github_token: text(&credentials, "githubToken"),
         ado_org_url: text(&credentials, "adoOrgUrl"),
     };
+    let ado_account = account_arg(options.get("adoAccount"));
     let options = ServiceOptions {
         data_dir: text(&options, "dataDir").map(Into::into),
         github_token: text(&options, "githubToken"),
-        ado_account: options.get("adoAccount").and_then(|a| serde_json::from_value(a.clone()).ok()),
+        ado_account: ado_account.as_ref().ok().cloned().flatten(),
     };
     env.spawn_future(async move {
         let handle = match services() {
             Err(error) => ProviderServiceHandle::failed(error),
+            Ok(_) if ado_account.is_err() => {
+                ProviderServiceHandle::failed(ado_account.unwrap_err())
+            }
             Ok(services) => match services
                 .create_pull_requests_service(&remote_url, &credentials, &options)
                 .await

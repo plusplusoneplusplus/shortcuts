@@ -219,8 +219,11 @@ impl ProviderServices {
     ) -> ProviderResult<CreateOutcome> {
         match detect_provider_type(remote_url) {
             Some(ProviderType::GitHub) => {
-                let Some(token) =
-                    options.github_token.clone().or_else(|| credentials.github_token.clone())
+                let Some(token) = options
+                    .github_token
+                    .clone()
+                    .filter(|t| !t.is_empty())
+                    .or_else(|| credentials.github_token.clone().filter(|t| !t.is_empty()))
                 else {
                     return Ok(CreateOutcome::None);
                 };

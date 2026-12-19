@@ -134,9 +134,14 @@ impl Fail {
                 message,
                 error_kind: status_kind(status, kind_of(status)).to_string(),
             },
-            Fail::Wrapped { message, .. } | Fail::NotFound(message) | Fail::Plain(message) => {
-                ProviderError::Other { message }
-            }
+            Fail::Wrapped { message, cause } => match cause.map(|c| c.into_provider()) {
+                // Callers read the cause's status (`err.cause.statusCode`), so keep it.
+                Some(ProviderError::Http { status, error_kind, .. }) if status > 0 => {
+                    ProviderError::Http { status, message, error_kind }
+                }
+                _ => ProviderError::Other { message },
+            },
+            Fail::NotFound(message) | Fail::Plain(message) => ProviderError::Other { message },
             Fail::Provider(e) => e,
             Fail::Aborted => ProviderError::Aborted,
         }

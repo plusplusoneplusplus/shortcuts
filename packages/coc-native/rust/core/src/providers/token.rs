@@ -292,7 +292,10 @@ impl AdoTokenResolver {
                     }
                     Ok(_) => {
                         state.cached = None;
-                        Err(ProviderError::other("Disposed"))
+                        Err(ProviderError::Auth {
+                            message: "Disposed".into(),
+                            code: "Disposed".into(),
+                        })
                     }
                     // A failed check (signed out, account switched, ...) must reach
                     // the next caller instead of a token for the wrong account.
@@ -712,7 +715,10 @@ mod tests {
         h.calls_reach(1).await;
         h.resolver.dispose(None);
         tx.send(Ok(token())).unwrap();
-        assert_eq!(pending.await.unwrap().unwrap_err(), ProviderError::other("Disposed"));
+        assert_eq!(
+            pending.await.unwrap().unwrap_err(),
+            ProviderError::Auth { message: "Disposed".into(), code: "Disposed".into() }
+        );
         assert_eq!(h.disposed.lock().len(), 1);
     }
 

@@ -1025,7 +1025,10 @@ impl PullRequestsService for GitHubPullRequests {
                     ]),
                 )
                 .await?;
-            let items = data.as_array().cloned().unwrap_or_default();
+            let items = data
+                .as_array()
+                .cloned()
+                .ok_or_else(|| ProviderError::other("reviews page is not an array"))?;
             let count = items.len();
             reviews.extend(items);
             if count < 100 {
