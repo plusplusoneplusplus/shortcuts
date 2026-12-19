@@ -12,6 +12,7 @@
 import type * as http from 'http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isLoopbackOrigin } from '../shared/cors';
+import { clientAddress, isLoopbackAddress } from '../front';
 import { getServerLogger } from '../logging/server-logger';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { ServerListRow } from '../servers/server-list';
@@ -122,19 +123,13 @@ async function handleMcpRequest(req: http.IncomingMessage, res: http.ServerRespo
     }
 }
 
-/** True when the peer, the `Host` header and any `Origin` header are all loopback. */
+/** True when the client (behind the Rust front: the address it forwarded), the `Host` header and any `Origin` header are all loopback. */
 export function isLoopbackRequest(req: http.IncomingMessage): boolean {
-    if (!isLoopbackAddress(req.socket.remoteAddress)) {return false;}
+    if (!isLoopbackAddress(clientAddress(req))) {return false;}
     const host = req.headers.host;
     if (!host || !isLoopbackOrigin(`http://${host}`)) {return false;}
     const origin = req.headers.origin;
     return origin === undefined || isLoopbackOrigin(origin);
-}
-
-function isLoopbackAddress(address: string | undefined): boolean {
-    if (!address) {return false;}
-    const plain = address.startsWith('::ffff:') ? address.slice('::ffff:'.length) : address;
-    return plain === '::1' || plain.startsWith('127.');
 }
 
 function sendJsonRpcError(res: http.ServerResponse, status: number, message: string): void {

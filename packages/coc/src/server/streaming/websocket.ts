@@ -18,6 +18,7 @@ import type { AIProcess, ProcessCompactionState } from '@plusplusoneplusplus/for
 import type { MarkdownComment } from '@plusplusoneplusplus/coc-shared';
 import { getServerLogger } from '../logging/server-logger';
 import { isLoopbackOrigin } from '../shared/cors';
+import { clientAddress } from '../front';
 import type { BotControlPresentation, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectBotControl } from '../processes/bot-control-read-model';
 import { BrowserControlRelay } from './browser-control-relay';
@@ -238,7 +239,7 @@ export class ProcessWebSocketServer {
     attachConnectionHandler(): void {
         this.wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
             const clientId = crypto.randomUUID();
-            const remoteAddress = req.socket?.remoteAddress;
+            const remoteAddress = clientAddress(req);
             (ws as any).isAlive = true;
 
             const client: WSClient = {

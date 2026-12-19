@@ -68,6 +68,13 @@ async fn respond(mut req: Request<Incoming>, release: Arc<Notify>) -> Response<B
         }
         "/ws" => {
             let key = req.headers()["sec-websocket-key"].to_str().unwrap().to_owned();
+            let front: Vec<String> = req
+                .headers()
+                .get_all(proxy::FRONT_HEADER)
+                .iter()
+                .map(|v| v.to_str().unwrap().to_owned())
+                .collect();
+            let forwarded_for = req.headers()["x-forwarded-for"].to_str().unwrap().to_owned();
             let upgraded = hyper::upgrade::on(&mut req);
             tokio::spawn(async move {
                 let mut io = TokioIo::new(upgraded.await.unwrap());
@@ -84,6 +91,8 @@ async fn respond(mut req: Request<Incoming>, release: Arc<Notify>) -> Response<B
                 .header("connection", "Upgrade")
                 .header("upgrade", "websocket")
                 .header("sec-websocket-accept", format!("accept-{key}"))
+                .header("x-seen-front", front.join("|"))
+                .header("x-seen-forwarded-for", forwarded_for)
                 .body(full(""))
                 .unwrap()
         }
@@ -96,6 +105,7 @@ async fn respond(mut req: Request<Incoming>, release: Arc<Notify>) -> Response<B
                 "x-forwarded-proto",
                 "x-forwarded-host",
                 "x-custom",
+                "x-coc-front",
                 "connection",
                 "keep-alive",
             ] {
@@ -126,9 +136,13 @@ impl hyper::body::Body for ChannelBody {
     }
 }
 
+const SECRET: &str = "front-secret-for-tests";
+
 async fn start_proxy(upstream: SocketAddr, ready: watch::Receiver<Readiness>) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
+    let upstream =
+        proxy::Upstream { addr: upstream, secret: hyper::header::HeaderValue::from_static(SECRET) };
     tokio::spawn(proxy::serve(listener, upstream, ready));
     addr
 }
@@ -180,7 +194,42 @@ async fn get_with_query_and_forwarded_headers() {
     assert!(body.contains("x-forwarded-proto: http\n"), "{body}");
     assert!(body.contains("x-forwarded-host: front.example:4000\n"), "{body}");
     assert!(body.contains("x-custom: kept\n"), "{body}");
+    assert!(body.contains(&format!("x-coc-front: {SECRET}\n")), "marked as the front's: {body}");
     assert!(!body.contains("keep-alive: timeout"), "hop-by-hop dropped: {body}");
+}
+
+/// A client cannot pass as the front: its own `X-Coc-Front` never reaches the
+/// upstream, only the front's secret does, once, beside the real peer.
+#[tokio::test]
+async fn client_front_header_is_replaced() {
+    let (proxy, _) = ready_proxy().await;
+    let mut sender = connect(proxy).await;
+    let req = Request::get("/api/who")
+        .header("host", "front.example")
+        .header("x-coc-front", "guessed")
+        .header("x-coc-front", SECRET)
+        .header("x-forwarded-for", "127.0.0.1")
+        .body(full(""))
+        .unwrap();
+    let body = text(sender.send_request(req).await.unwrap()).await;
+    assert_eq!(body.matches("x-coc-front: ").count(), 1, "{body}");
+    assert!(body.contains(&format!("x-coc-front: {SECRET}\n")), "{body}");
+    assert!(!body.contains("guessed"), "{body}");
+    // The peer the front saw is last; the client's claim stays to its left.
+    assert!(body.contains("x-forwarded-for: 127.0.0.1, 127.0.0.1\n"), "{body}");
+
+    let mut stream = TcpStream::connect(proxy).await.unwrap();
+    stream
+        .write_all(
+            b"GET /ws HTTP/1.1\r\nHost: front.example\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
+              Sec-WebSocket-Key: k\r\nX-Coc-Front: guessed\r\nX-Forwarded-For: 100.64.0.9\r\n\r\n",
+        )
+        .await
+        .unwrap();
+    let head = read_head(&mut stream).await;
+    assert!(head.starts_with("http/1.1 101"), "{head}");
+    assert!(head.contains(&format!("x-seen-front: {SECRET}\r\n")), "{head}");
+    assert!(head.contains("x-seen-forwarded-for: 100.64.0.9, 127.0.0.1\r\n"), "{head}");
 }
 
 #[tokio::test]

@@ -1,0 +1,84 @@
+/**
+ * Running behind `coc-server`, the Rust front (packages/coc-native/rust/server).
+ *
+ * The front owns the public port and proxies every request to this server on a
+ * loopback port, so every request reaches Node from 127.0.0.1. It says who the
+ * real client was: it starts this process with a random per-launch secret in
+ * `COC_FRONT_SECRET` and adds `X-Coc-Front: <secret>` plus the client's
+ * address as the last `X-Forwarded-For` entry to every request it proxies,
+ * dropping any `X-Coc-Front` a client sent. {@link clientAddress} believes
+ * `X-Forwarded-For` only on a loopback connection that carries the secret, so
+ * a client that connects directly (or through the tailnet listener, the
+ * pairing port or the Dev Tunnel phone port) cannot claim another address.
+ *
+ * The front also says where it listens (`COC_FRONT_HOST`, `COC_FRONT_PORT`):
+ * that is the address clients, phones and tunnels use, so the server reports
+ * and derives ports from it rather than from its own loopback port.
+ *
+ * {@link takeFrontConfig} reads the variables and removes the secret from the
+ * environment, so the agents, terminals and tools this server starts never
+ * inherit it.
+ */
+import * as crypto from 'crypto';
+import type * as http from 'http';
+
+export const FRONT_HEADER = 'x-coc-front';
+export const FRONT_SECRET_ENV = 'COC_FRONT_SECRET';
+export const FRONT_HOST_ENV = 'COC_FRONT_HOST';
+export const FRONT_PORT_ENV = 'COC_FRONT_PORT';
+
+export interface FrontConfig {
+    /** The address the front listens on; clients see this server there. */
+    host: string;
+    port: number;
+}
+
+let secret: Buffer | undefined;
+
+/**
+ * Read the front's variables from `env` (once, at server start) and trust its
+ * forwarded client addresses from then on. Answers the front's public address,
+ * or undefined when this server is not behind a front.
+ */
+export function takeFrontConfig(env: NodeJS.ProcessEnv = process.env): FrontConfig | undefined {
+    const value = env[FRONT_SECRET_ENV];
+    delete env[FRONT_SECRET_ENV];
+    if (value) {setFrontSecret(value);}
+    const host = env[FRONT_HOST_ENV];
+    const port = Number(env[FRONT_PORT_ENV]);
+    if (!value || !host || !Number.isInteger(port) || port <= 0 || port > 65535) {return undefined;}
+    return { host, port };
+}
+
+/** Trust `X-Forwarded-For` on requests carrying this secret; undefined trusts none. */
+export function setFrontSecret(value: string | undefined): void {
+    secret = value ? Buffer.from(value) : undefined;
+}
+
+/** True for 127.0.0.0/8, ::1 and their IPv4-mapped forms. */
+export function isLoopbackAddress(address: string | undefined): boolean {
+    if (!address) {return false;}
+    const plain = address.toLowerCase().startsWith('::ffff:') ? address.slice('::ffff:'.length) : address;
+    return plain === '::1' || plain.startsWith('127.');
+}
+
+/**
+ * The address of the client behind `req`: the front's last `X-Forwarded-For`
+ * entry when the request came from the front, else the connection's peer.
+ */
+export function clientAddress(req: http.IncomingMessage): string | undefined {
+    const peer = req.socket?.remoteAddress;
+    if (!secret || !isLoopbackAddress(peer) || !fromFront(req.headers[FRONT_HEADER], secret)) {return peer;}
+    const forwarded = req.headers['x-forwarded-for'];
+    const list = Array.isArray(forwarded) ? forwarded.join(',') : forwarded;
+    // The front appends its peer, so the last entry is the one it saw; earlier
+    // entries are whatever the client claimed.
+    const last = list?.split(',').pop()?.trim();
+    return last || peer;
+}
+
+function fromFront(presented: string | string[] | undefined, expected: Buffer): boolean {
+    if (typeof presented !== 'string') {return false;}
+    const given = Buffer.from(presented);
+    return given.length === expected.length && crypto.timingSafeEqual(given, expected);
+}

@@ -4,7 +4,7 @@
 //! COC_SERVER_NODE).
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::net::{IpAddr, TcpStream, UdpSocket};
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
@@ -36,7 +36,8 @@ struct Front {
 impl Front {
     fn start(node: &str, extra: &[&str], flags: &[&str]) -> Self {
         let mut child = Command::new(BIN)
-            .args(["--port", "0", "--node", node])
+            .args(["--node", node])
+            .args(if flags.contains(&"--host") { &[][..] } else { &["--port", "0"][..] })
             .arg("--entry")
             .arg(fixture())
             .args(flags)
@@ -96,7 +97,11 @@ impl Drop for Front {
 
 /// A plain HTTP/1.1 GET with `Connection: close`; answers (status, body).
 fn get(port: u16, path: &str) -> (u16, String) {
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    get_from(IpAddr::from([127, 0, 0, 1]), port, path)
+}
+
+fn get_from(ip: IpAddr, port: u16, path: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect((ip, port)).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
     write!(stream, "GET {path} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n")
         .unwrap();
@@ -119,6 +124,8 @@ fn proxies_to_the_child_and_exits_with_its_code() {
     assert!(body.contains(r#""-H","127.0.0.1","--no-open","-d","some dir","--mcp"]"#), "{body}");
     assert!(body.contains(&format!(r#""host":"localhost:{port}""#)), "Host is kept: {body}");
     assert!(body.contains(r#""forwardedFor":"127.0.0.1""#), "{body}");
+    assert!(body.contains(r#""secretLength":64,"marked":true"#), "{body}");
+    assert!(body.contains(&format!(r#""host":"127.0.0.1","port":"{port}""#)), "{body}");
     assert_eq!(get(port, "/exit?code=7").0, 200);
     assert_eq!(front.wait().code(), Some(7));
 }
@@ -169,4 +176,34 @@ fn sigterm_and_sigint_are_forwarded_to_the_child() {
         assert_eq!(unsafe { libc::kill(front.child.id() as libc::pid_t, signal) }, 0);
         assert_eq!(front.wait().code(), Some(code), "signal {signal}");
     }
+}
+
+/// This machine's address on its default route, if it has one (no packet is
+/// sent: connecting a UDP socket only picks the source address).
+fn non_loopback_ip() -> Option<IpAddr> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
+}
+
+/// A wildcard bind serves clients on other addresses, and the child learns
+/// their real address from the front.
+#[test]
+fn serves_non_loopback_clients_with_their_address() {
+    let Some(node) = node() else { return };
+    let Some(ip) = non_loopback_ip() else {
+        eprintln!("skipped: no non-loopback address on this machine");
+        return;
+    };
+    let mut front = Front::start(&node, &[], &["--host", "0.0.0.0", "--port", "0"]);
+    let port = front.port();
+    front.line("[coc-server] ready");
+    let (status, body) = get_from(ip, port, "/argv");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(&format!(r#""forwardedFor":"{ip}""#)), "{body}");
+    assert!(body.contains(r#""marked":true"#), "{body}");
+    assert!(body.contains(&format!(r#""host":"0.0.0.0","port":"{port}""#)), "{body}");
+    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(front.wait().code(), Some(0));
 }

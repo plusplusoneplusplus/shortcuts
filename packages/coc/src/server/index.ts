@@ -1,6 +1,7 @@
 import type { AddressInfo } from 'net';
 import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
+import { takeFrontConfig } from './front';
 import { listSessionWorkspaceOwners } from './canvas-extensions/session-workspace';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
@@ -269,6 +270,10 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
 export async function createExecutionServer(options: ExecutionServerOptions = {}): Promise<ExecutionServer> {
     const port = options.port ?? 4000;
     const host = options.host ?? '127.0.0.1';
+    // Behind the Rust front (front.ts) clients, phones and tunnels reach this
+    // server at the front's address, not at the loopback port it listens on.
+    const front = takeFrontConfig();
+    const publicHost = front?.host ?? host;
     const dataDir = options.dataDir ?? path.join(os.homedir(), '.coc');
     const devTunnelProfile = selectDevTunnelProfile({ profile: options.devTunnelProfile });
     // Reject invalid capabilities before opening stores, migrating state or listening.
@@ -960,7 +965,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             return generateDashboardHtml({
                 hostname: liveConfig.serve?.serverName || shortenHostname(rawHostname),
                 features: buildRuntimeFeatures(liveConfig),
-                bindAddress: host,
+                bindAddress: publicHost,
             });
         },
         store, spaETag: () => getBundleETag(runtimeConfigService.revision),
@@ -1010,11 +1015,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             dashboardBuild: getDashboardBuildId,
             chatCount: () => store.getProcessCount(),
             runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
-            bindAddress: host,
+            bindAddress: publicHost,
         },
         devices: {
             profile: devTunnelProfile,
-            getPort: () => Number(new URL(localBaseUrl).port) || port,
+            getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
             getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
             scheduler: backgroundScheduler,
             tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
@@ -1055,7 +1060,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     server.on('close', () => { void pairingPort?.close(); });
     // Dev Tunnel phones reach this loopback port through a tunnel port of its own.
     if (useDedicatedPhonePort) {
-        tunnelPhonePort = createTunnelPhonePort(server, phoneGate, dataDir, () => (server.address() as AddressInfo).port);
+        tunnelPhonePort = createTunnelPhonePort(server, phoneGate, dataDir, () => front?.port ?? (server.address() as AddressInfo).port);
         server.on('close', () => { void tunnelPhonePort?.close(); });
     }
     server.once('close', stopWatchdog);
@@ -1125,7 +1130,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     if (tunnelPhonePort && hasTunnelPhones(dataDir)) {
         tunnelPhonePort.ensure().catch(err => process.stderr.write(`[devices] Dev Tunnel phone port: ${err instanceof Error ? err.message : String(err)}\n`));
     }
-    tailnet = createTailnetListener({ main: server, dataDir, host, gate: phoneGate, getPort: () => (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
+    tailnet = createTailnetListener({ main: server, dataDir, host: publicHost, gate: phoneGate, getPort: () => front?.port ?? (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
     server.on('close', () => { void tailnet?.close(); });
     if (teamsMessagingManager.getStatus().enabled) {
         void teamsMessagingManager.connect().catch(err => {
@@ -1200,16 +1205,18 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const actualPort = typeof address === 'object' && address ? address.port : port;
     // Overlay the real bound address onto the config snapshot so the admin
     // "Listening on" row reflects reality (e.g. desktop's ephemeral port).
-    runtimeConfigService.setRuntimeAddress(host, actualPort);
+    const publicPort = front?.port ?? actualPort;
+    runtimeConfigService.setRuntimeAddress(publicHost, publicPort);
+    // In-process loopback clients (MCP chat tools) call this server directly.
     localBaseUrl = formatLocalBaseUrl(host, actualPort);
-    const displayHost = host === '0.0.0.0' || host === '::' || host === '127.0.0.1' ? 'localhost' : host;
-    const url = `http://${displayHost}:${actualPort}`;
+    const displayHost = publicHost === '0.0.0.0' || publicHost === '::' || publicHost === '127.0.0.1' ? 'localhost' : publicHost;
+    const url = `http://${displayHost}:${publicPort}`;
 
     const activeSockets = new Set<import('net').Socket>();
     server.on('connection', (socket) => { activeSockets.add(socket); socket.on('close', () => activeSockets.delete(socket)); });
 
     return {
-        server, store, wsServer, port: actualPort, host, url,
+        server, store, wsServer, port: publicPort, host: publicHost, url,
         routes: [...builtinRoutes({ store, serverIdentity }), ...routes].map(({ method, pattern }) => ({ method, pattern })),
         close: buildCloseHandler({
             recordRestartIntent: () => { recordRestartIntent(dataDir, queueFacade, 'shutdown', Date.now(), () => bridge.getLiveTurns()); },

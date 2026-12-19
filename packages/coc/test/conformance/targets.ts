@@ -125,7 +125,7 @@ const REPO_ROOT = path.resolve(__dirname, '../../../..');
 const EXE = process.platform === 'win32' ? '.exe' : '';
 
 /** `COC_SERVER_BIN`, else a debug or release build in the coc-native workspace. */
-function findCocServerBinary(): string | undefined {
+export function findCocServerBinary(): string | undefined {
     const fromEnv = process.env.COC_SERVER_BIN?.trim();
     if (fromEnv) {return fs.existsSync(fromEnv) ? fromEnv : undefined;}
     return ['debug', 'release']
@@ -136,7 +136,7 @@ function findCocServerBinary(): string | undefined {
 const COC_ENTRY = path.join(REPO_ROOT, 'packages', 'coc', 'dist', 'index.js');
 
 /** Why the rust-front target can't run here, or undefined when it can. */
-function rustFrontUnavailable(): string | undefined {
+export function rustFrontUnavailable(): string | undefined {
     if (!findCocServerBinary()) {
         return 'the coc-server binary is not built (cargo build --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server, or set COC_SERVER_BIN)';
     }
@@ -144,60 +144,75 @@ function rustFrontUnavailable(): string | undefined {
     return undefined;
 }
 
+export interface RustFront {
+    /** The URL coc-server printed (its bound address). */
+    readonly url: string;
+    close(): Promise<void>;
+}
+
 /**
- * The Rust front: `coc-server` on a free port, spawning `coc serve` from
- * packages/coc/dist on a temporary data directory and proxying every call to
- * it. The data directory's config.yaml turns off what the in-process Node
- * target turns off through `fileConfig`.
+ * The Rust front: `coc-server` bound to `host` on a free port, spawning
+ * `coc serve` from packages/coc/dist on a temporary data directory and
+ * proxying every call to it. The data directory's config.yaml turns off what
+ * the in-process Node target turns off through `fileConfig`. Resolves once it
+ * is ready.
  */
-const rustFront: TargetFactory = {
-    name: 'rust front',
-    async start() {
-        const binary = findCocServerBinary();
-        if (!binary) {throw new Error(`rust-front: ${rustFrontUnavailable()}`);}
-        const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
-        fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
-            'terminal:',
-            '  enabled: false',
-            'skills:',
-            '  autoUpdate: false',
-            '  defaultSkills: []',
-            '',
-        ].join('\n'));
-        const child = spawn(binary, [
-            '--port', '0', '--host', '127.0.0.1', '--node', process.execPath, '--entry', COC_ENTRY,
-            '--', '-d', dataDir, '--no-drain', '--no-color',
-        ], { stdio: ['ignore', 'pipe', 'pipe'] });
-        let output = '';
-        let stderr = '';
-        const exited = new Promise<number | null>(resolve => child.once('exit', code => resolve(code)));
-        const baseUrl = await new Promise<string>((resolve, reject) => {
-            let url: string | undefined;
-            const timer = setTimeout(() => reject(new Error(`rust-front did not get ready in 60s:\n${output}`)), 60_000);
-            // coc-server's own lines are on stderr; match whole lines, since a
-            // chunk can end inside the port number.
-            child.stderr!.on('data', (chunk: Buffer) => {
-                output += chunk.toString();
-                stderr += chunk.toString();
-                url ??= /\[coc-server\] listening on (http:\/\/\S+)\r?\n/.exec(stderr)?.[1];
-                if (url && /\[coc-server\] ready\b/.test(stderr)) {
-                    clearTimeout(timer);
-                    resolve(url);
-                }
-            });
-            child.stdout!.on('data', (chunk: Buffer) => { output += chunk.toString(); });
-            void exited.then(code => {
+export async function startRustFront(host = '127.0.0.1'): Promise<RustFront> {
+    const binary = findCocServerBinary();
+    if (!binary) {throw new Error(`rust-front: ${rustFrontUnavailable()}`);}
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
+    fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
+        'terminal:',
+        '  enabled: false',
+        'skills:',
+        '  autoUpdate: false',
+        '  defaultSkills: []',
+        '',
+    ].join('\n'));
+    const child = spawn(binary, [
+        '--port', '0', '--host', host, '--node', process.execPath, '--entry', COC_ENTRY,
+        '--', '-d', dataDir, '--no-drain', '--no-color',
+    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    let stderr = '';
+    const exited = new Promise<number | null>(resolve => child.once('exit', code => resolve(code)));
+    const baseUrl = await new Promise<string>((resolve, reject) => {
+        let url: string | undefined;
+        const timer = setTimeout(() => reject(new Error(`rust-front did not get ready in 60s:\n${output}`)), 60_000);
+        // coc-server's own lines are on stderr; match whole lines, since a
+        // chunk can end inside the port number.
+        child.stderr!.on('data', (chunk: Buffer) => {
+            output += chunk.toString();
+            stderr += chunk.toString();
+            url ??= /\[coc-server\] listening on (http:\/\/\S+)\r?\n/.exec(stderr)?.[1];
+            if (url && /\[coc-server\] ready\b/.test(stderr)) {
                 clearTimeout(timer);
-                reject(new Error(`rust-front exited with ${code} before it was ready:\n${output}`));
-            });
+                resolve(url);
+            }
         });
-        return target('rust front', baseUrl, true, async () => {
+        child.stdout!.on('data', (chunk: Buffer) => { output += chunk.toString(); });
+        void exited.then(code => {
+            clearTimeout(timer);
+            reject(new Error(`rust-front exited with ${code} before it was ready:\n${output}`));
+        });
+    });
+    return {
+        url: baseUrl,
+        async close() {
             // coc-server forwards SIGTERM to the Node child and exits with it.
             child.kill('SIGTERM');
             const timeout = new Promise<'timeout'>(resolve => setTimeout(() => resolve('timeout'), 15_000));
             if (await Promise.race([exited, timeout]) === 'timeout') {child.kill('SIGKILL');}
             fs.rmSync(dataDir, { recursive: true, force: true });
-        }, { addRepo: rpcAddRepo(baseUrl) });
+        },
+    };
+}
+
+const rustFront: TargetFactory = {
+    name: 'rust front',
+    async start() {
+        const front = await startRustFront();
+        return target('rust front', front.url, true, () => front.close(), { addRepo: rpcAddRepo(front.url) });
     },
 };
 

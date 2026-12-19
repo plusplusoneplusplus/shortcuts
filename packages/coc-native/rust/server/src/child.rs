@@ -26,6 +26,15 @@ pub struct NodeCommand {
     pub extra: Vec<OsString>,
 }
 
+/// What the child learns about this front (`packages/coc/src/server/front.ts`):
+/// the secret that marks proxied requests, and the public address.
+#[derive(Clone, Debug)]
+pub struct FrontEnv {
+    pub secret: String,
+    pub host: String,
+    pub port: u16,
+}
+
 /// A free loopback port for the child. The probe socket is closed before the
 /// child binds, so another process could take it in between; the child then
 /// fails with EADDRINUSE and this process exits with its code.
@@ -34,17 +43,21 @@ pub fn free_loopback_port() -> io::Result<u16> {
 }
 
 /// Start `node <entry> serve -p <port> -H 127.0.0.1 --no-open <extra...>` with
-/// inherited stdio. On Unix the child leads its own process group so a
+/// inherited stdio and `front` in `COC_FRONT_SECRET`, `COC_FRONT_HOST` and
+/// `COC_FRONT_PORT`. On Unix the child leads its own process group so a
 /// terminal Ctrl+C reaches it once, through this process, and not twice (Node
 /// treats a second SIGINT as "force shutdown"). On Linux it also gets SIGTERM
 /// when this process dies. Call it from the thread that lives as long as the
 /// process (the main thread): `PR_SET_PDEATHSIG` fires when the spawning
 /// thread exits.
-pub fn spawn(command: &NodeCommand, port: u16) -> io::Result<Child> {
+pub fn spawn(command: &NodeCommand, port: u16, front: &FrontEnv) -> io::Result<Child> {
     let mut cmd = Command::new(&command.node);
     cmd.arg(&command.entry)
         .args(["serve", "-p", &port.to_string(), "-H", "127.0.0.1", "--no-open"])
         .args(&command.extra)
+        .env("COC_FRONT_SECRET", &front.secret)
+        .env("COC_FRONT_HOST", &front.host)
+        .env("COC_FRONT_PORT", front.port.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
