@@ -40,7 +40,7 @@ import { normalizeToolForDisplay } from './tool-calls/toolNormalization';
 import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import { WhisperCollapsedGroup } from './tool-calls/WhisperCollapsedGroup';
 import { RelayRow } from './RelayRow';
-import { isRelayToolName, relayItemFromToolCall, relayItemsFromTurn, type RelayItem } from './relayMessages';
+import { isRelayToolName, relayItemFromToolCall, relayItemsFromToolCalls, relayItemsFromTurn, type RelayItem } from './relayMessages';
 import { ThreadBatchRow } from './ThreadBatchRow';
 import { dispatchOpenWhisperDiff } from '../whisper-diff/whisperDiffEvent';
 import { detectCommitsByToolCallId, type DetectedCommit } from './commitDetection';
@@ -1488,6 +1488,11 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [isUser, turn.timeline, turn.content, turn.streaming, wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled],
     );
+    const assistantRelays = useMemo(
+        () => relayItemsFromToolCalls(assistantRender
+            ? [...assistantRender.toolById.values()].filter(call => !assistantRender.toolParentById.has(call.id)) : []),
+        [assistantRender],
+    );
     // A finished reply with no text of its own (only tool calls), like a thread
     // working between messages from the orchestrator.
     const toolOnlyReply = !isUser && !turn.streaming && !turn.isError && !!assistantRender
@@ -1861,7 +1866,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
 
         // A message to another chat (send_message / cancel_thread) is a "Sent to …" row, not a tool card.
         if (isRelayToolName(toolCall.toolName)) {
-            const item = relayItemFromToolCall(toolCall);
+            const item = assistantRelays.get(toolCall.id) ?? relayItemFromToolCall(toolCall);
             if (item) return <RelayRow key={toolId} items={[item]} wsId={wsId} />;
         }
 
@@ -2402,7 +2407,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                 // Consecutive messages to other chats fold into one "Sent to X, sent to Y ›" row.
                                 const relayItems: RelayItem[] = [];
                                 while (isTopLevelRelayChunk(displayChunks[chunkIndex])) {
-                                    const item = relayItemFromToolCall(assistantRender.toolById.get((displayChunks[chunkIndex] as { toolId: string }).toolId)!);
+                                    const item = assistantRelays.get((displayChunks[chunkIndex] as { toolId: string }).toolId);
                                     if (item) relayItems.push(item);
                                     chunkIndex++;
                                 }
