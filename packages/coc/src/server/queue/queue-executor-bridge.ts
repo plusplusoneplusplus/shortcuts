@@ -1,3 +1,4 @@
+import { nextPendingToDrain } from '@plusplusoneplusplus/coc-native';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload, ChatMode } from '../tasks/task-types';
 import {
@@ -1350,14 +1351,18 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         const proc = head.conversationTurns ? head : await this.store.getProcess(processId);
         if (!proc?.pendingMessages?.length) return;
         if (!this.queueManager) return;
-        let nextMsg: PendingMessage | undefined;
-        for (const message of proc.pendingMessages) {
-            if (message.context?.sentinelRemoteResultReview === true) { await this.store.removePendingMessage(processId, message.id); continue; }
-            if (isLegacyPrOutcomeReview(message.context)) { await this.store.removePendingMessage(processId, message.id); continue; }
-            nextMsg = message;
-            break;
+        // Proved with Verus (coc-native rust/api-core, chat_delivery.rs): the
+        // first message that is not obsolete runs, and only the obsolete ones
+        // before it are dropped.
+        const pending = proc.pendingMessages;
+        const obsolete = pending.map(message => message.context?.sentinelRemoteResultReview === true
+            || isLegacyPrOutcomeReview(message.context));
+        const next = nextPendingToDrain(obsolete, false);
+        for (const message of pending.slice(0, next ?? pending.length)) {
+            await this.store.removePendingMessage(processId, message.id);
         }
-        if (!nextMsg) return;
+        if (next === undefined) return;
+        const nextMsg: PendingMessage = pending[next];
         // Server-owned reviews use the receipt as both pending-message and task
         // ID. Reconcile a crash after enqueue but before pending-message removal.
         const receiptId = nextMsg.id === nextMsg.relayRequestId ? nextMsg.id : undefined;

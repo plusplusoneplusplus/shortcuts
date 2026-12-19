@@ -3,6 +3,9 @@
  * which Verus proves correct for every input (CI: `.github/workflows/verus.yml`).
  * The server calls these instead of deciding in TypeScript.
  *
+ * Chat delivery: where a follow-up goes (steer, buffer, or a new turn) and
+ * which buffered message a finished turn starts.
+ *
  * Project order: the same rules as `coc-api`'s `moveProjectToPlace` and
  * `moveProjectToFront`, which the browser and the mock server still use.
  */
@@ -15,9 +18,11 @@ import type { NativeAddonStatus } from './types';
 export interface NativeApiCoreAddon {
     moveProjectToPlace: typeof Bindings.moveProjectToPlace;
     moveProjectToFront: typeof Bindings.moveProjectToFront;
+    routeFollowUp: typeof Bindings.routeFollowUp;
+    nextPendingToDrain: typeof Bindings.nextPendingToDrain;
 }
 
-const FUNCTIONS = ['moveProjectToPlace', 'moveProjectToFront'] as const;
+const FUNCTIONS = ['moveProjectToPlace', 'moveProjectToFront', 'routeFollowUp', 'nextPendingToDrain'] as const;
 
 function isApiCoreAddon(addon: unknown): addon is NativeApiCoreAddon {
     const candidate = addon as NativeApiCoreAddon | null;
@@ -64,4 +69,26 @@ export function moveProjectToPlace(current: readonly string[], id: string, place
 /** Move one id to the front of the full project order (added when absent). */
 export function moveProjectToFront(current: readonly string[], id: string): string[] {
     return loadNativeApiCore().moveProjectToFront([...current], id);
+}
+
+export type FollowUpFacts = Bindings.NativeFollowUpFacts;
+export type FollowUpRoute = 'direct' | 'buffer' | 'steer' | 'enqueue';
+
+/**
+ * Where a follow-up message to a chat goes. Proved: a new turn never starts
+ * while one is live for the chat or a compaction is pending, a steer only
+ * joins a running turn in the same mode, and a review never jumps ahead of an
+ * open question or buffered messages.
+ */
+export function routeFollowUp(facts: FollowUpFacts): FollowUpRoute {
+    return loadNativeApiCore().routeFollowUp(facts) as FollowUpRoute;
+}
+
+/**
+ * Which buffered message a finished turn starts: the index of the first that
+ * is not obsolete (drop the obsolete ones before it), or undefined when none
+ * remains or the chat was cancelled.
+ */
+export function nextPendingToDrain(obsolete: readonly boolean[], cancelled: boolean): number | undefined {
+    return loadNativeApiCore().nextPendingToDrain([...obsolete], cancelled) ?? undefined;
 }

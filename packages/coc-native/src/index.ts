@@ -166,8 +166,10 @@ export {
     moveProjectToFront,
     moveProjectToPlace,
     nativeApiCoreStatus,
+    nextPendingToDrain,
+    routeFollowUp,
 } from './api-core';
-export type { NativeApiCoreAddon } from './api-core';
+export type { FollowUpFacts, FollowUpRoute, NativeApiCoreAddon } from './api-core';
 
 export {
     describeCron,
