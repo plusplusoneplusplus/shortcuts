@@ -350,6 +350,9 @@ describe('repo-group-chat-context', () => {
         expect(block).toContain('prefer the create_pull_request tool');
         expect(block).toContain('you may use `gh pr create`, `az repos pr create`');
         expect(block).toContain('Verify no PR already exists before retrying');
+        // Validation counts only by exit code, which a pipe into tail hides.
+        expect(block).toContain('push only when each exits 0');
+        expect(block).toContain('`set -o pipefail` or check `${PIPESTATUS[0]}`');
         expect(await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbprep')).toBeUndefined();
     });
 

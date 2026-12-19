@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
-import { createPullRequestGit, pullRequestGit } from '../../src/git/pull-request-git';
+import { createPullRequestGit, isPushUpToDate, pullRequestGit, pushFailureDetail } from '../../src/git/pull-request-git';
 import { setGitNetworkEnvProvider } from '../../src/git/network-env';
 import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
@@ -185,6 +185,97 @@ it('fails a push when the credential provider fails, instead of using other cred
         setGitNetworkEnvProvider(undefined);
     }
     expect(run).not.toHaveBeenCalled();
+});
+
+describe('pushBranch result', () => {
+    const push = ['push', '-u', 'origin', 'topic'];
+    const githubHint = [
+        'remote: ',
+        "remote: Create a pull request for 'topic' on GitHub by visiting:",
+        'remote:      https://github.com/example/repo/pull/new/topic',
+        'remote: ',
+        'To https://github.com/example/repo.git',
+        ' * [new branch]      topic -> topic',
+        "branch 'topic' set up to track 'origin/topic'.",
+    ].join('\n');
+    const rejected = [
+        'To https://github.com/example/repo.git',
+        ' ! [rejected]        topic -> topic (non-fast-forward)',
+        "error: failed to push some refs to 'https://github.com/example/repo.git'",
+        'hint: Updates were rejected because the tip of your current branch is behind',
+    ].join('\n');
+    const failed = (stderr: string) => new Error(`git push -u origin topic failed: ${stderr}`);
+
+    it('drops progress and host hint lines, keeping real errors', () => {
+        expect(pushFailureDetail(githubHint)).toBe('');
+        expect(pushFailureDetail(rejected)).toBe([
+            '! [rejected]        topic -> topic (non-fast-forward)',
+            "error: failed to push some refs to 'https://github.com/example/repo.git'",
+            'hint: Updates were rejected because the tip of your current branch is behind',
+        ].join('\n'));
+        expect(pushFailureDetail('remote: Permission to example/repo.git denied to someone.\nfatal: unable to access'))
+            .toBe('remote: Permission to example/repo.git denied to someone.\nfatal: unable to access');
+        expect(isPushUpToDate('Everything up-to-date')).toBe(true);
+        expect(isPushUpToDate(rejected)).toBe(false);
+    });
+
+    it('succeeds when git exits 0 with the GitHub new-branch hint on stderr', async () => {
+        const run = vi.fn().mockResolvedValue('');
+        await expect(createPullRequestGit(run).pushBranch(repo, 'topic')).resolves.toBe('');
+        expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('succeeds when the branch is already up to date', async () => {
+        const run = vi.fn().mockRejectedValueOnce(failed('Everything up-to-date'));
+        await expect(createPullRequestGit(run).pushBranch(repo, 'topic')).resolves.toBe('');
+        expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('succeeds when git fails after the remote branch already matches the local tip', async () => {
+        const run = vi.fn(async (_root: string, args: string[]) => {
+            if (args[0] === 'push') throw failed(githubHint);
+            if (args[0] === 'rev-parse') return 'abc123';
+            return 'abc123\trefs/heads/topic';
+        });
+        await expect(createPullRequestGit(run).pushBranch(repo, 'topic')).resolves.toBe('');
+        expect(run.mock.calls.map(call => call[1])).toEqual([
+            push,
+            ['rev-parse', '--verify', 'refs/heads/topic^{commit}'],
+            ['ls-remote', '--heads', 'origin', 'refs/heads/topic'],
+        ]);
+    });
+
+    it('never reports the hint as the error when the push did not land', async () => {
+        const run = vi.fn(async (_root: string, args: string[]) => {
+            if (args[0] === 'push') throw failed(githubHint);
+            if (args[0] === 'rev-parse') return 'abc123';
+            return '';
+        });
+        const err = await createPullRequestGit(run).pushBranch(repo, 'topic').catch(e => e as Error);
+        expect(err).toBeInstanceOf(Error);
+        expect(err.message).toMatch(/^git push -u origin topic failed: git exited non-zero or timed out/);
+        expect(err.message).not.toContain('Create a pull request');
+    });
+
+    it('still fails a non-fast-forward rejection, with the rejection as the error', async () => {
+        const run = vi.fn(async (_root: string, args: string[]) => {
+            if (args[0] === 'push') throw failed(rejected);
+            if (args[0] === 'rev-parse') return 'abc123';
+            return 'def456\trefs/heads/topic';
+        });
+        const err = await createPullRequestGit(run).pushBranch(repo, 'topic').catch(e => e as Error);
+        expect(err.message).toContain('! [rejected]        topic -> topic (non-fast-forward)');
+        expect(err.message).toContain('error: failed to push some refs');
+        expect(err.message).not.toContain('To https://');
+    });
+
+    it('fails when the remote check itself fails', async () => {
+        const run = vi.fn(async (_root: string, args: string[]) => {
+            if (args[0] === 'push') throw failed('fatal: unable to access: Could not resolve host');
+            throw new Error('offline');
+        });
+        await expect(createPullRequestGit(run).pushBranch(repo, 'topic')).rejects.toThrow('Could not resolve host');
+    });
 });
 
 describe('pickCommitsInMemory', () => {
