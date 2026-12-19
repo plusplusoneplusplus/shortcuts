@@ -245,6 +245,8 @@ describe('buildChatTurnContext', () => {
         expect(THREAD_SLICES_GUIDANCE).toContain('do not wait for its CI or merge: start the next slice');
         expect(THREAD_SLICES_GUIDANCE).toContain('always fresh from the latest base once the previous PR merged');
         expect(THREAD_SLICES_GUIDANCE).toContain('A small machine, slow builds or a long session are not reasons to stop');
+        expect(THREAD_SLICES_GUIDANCE).toContain('Never push a new slice onto a PR that is already open');
+        expect(THREAD_SLICES_GUIDANCE).toContain('update its title and description');
         expect(THREAD_SLICES_GUIDANCE).toContain('only when you are truly blocked or the user must decide something');
         const plain = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
         expect(plain.toolGuidance).not.toContain(THREAD_SLICES_GUIDANCE);

@@ -12,7 +12,8 @@
 import type { ChangeFeed } from './change-feed';
 import { watchRepoFiles, type ExplorerWatcher } from '../repos/explorer-watcher';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { createEventService, EventService, watchChanges } from '@plusplusoneplusplus/coc-api';
+import { createEventService, EventService, watchChanges, type ChangeCursor } from '@plusplusoneplusplus/coc-api';
+import { changedFeedTopics, createChangeScopes } from '@plusplusoneplusplus/coc-native';
 import type { RpcRouteDeps } from '../routes';
 import { createAdminMethods } from './admin-service';
 import { registerAutomationService, type AutomationServiceDeps } from './automation-service';
@@ -37,6 +38,9 @@ import { registerWorkItemService } from './work-item-service';
 import { createMyWorkOps } from '../workspaces/my-work-ops';
 import { createProjectSearchOps } from '../workspaces/project-search-ops';
 import { createCopilotCliSessionOps } from '../copilot-cli-sessions';
+
+/** Changes subscriptions keep their scopes in coc-api-core (Verus-proved). */
+const nativeChangeCursor: ChangeCursor = { scopes: createChangeScopes, changedTopics: changedFeedTopics };
 
 /** What `server/index.ts` hands over besides the REST route deps. One field per line. */
 export interface RpcServerContext {
@@ -178,7 +182,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         watchMessages: createMessagingWatchHandler(ctx.teamsChats),
         watchProjects: projectRpc.watchProjects,
         ...(deps.projects.notifier ? { watchNotifications: (_req, context) => watchProjectNotifications(deps.projects.notifier!, context.signal) } : {}),
-        ...(ctx.changes ? { watchChanges: (req, context) => watchChanges(ctx.changes!, req, context.signal) } : {}),
+        ...(ctx.changes ? { watchChanges: (req, context) => watchChanges(ctx.changes!, req, context.signal, undefined, nativeChangeCursor) } : {}),
         ...(ctx.files ? { watchFiles: (req, context) => watchRepoFiles(ctx.files!, req.repoId, context.signal) } : {}),
     }));
 }

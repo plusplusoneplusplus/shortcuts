@@ -9,6 +9,7 @@ import {
 import { BranchService } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remote-delegation-launch';
+import { levenshteinDistance } from '@plusplusoneplusplus/coc-shared';
 
 /** A date, ISO string or epoch ms as a protobuf Timestamp (undefined when missing or invalid). */
 function timestampOf(value: unknown): Timestamp | undefined {
@@ -319,6 +320,30 @@ export class RemoteServerOfflineError extends Error {
 
 function serverName(server: RemoteServerWithRuntime): string {
     return server.label || server.id;
+}
+
+const MAX_LISTED_SERVERS = 10;
+
+/**
+ * Model-facing text for a server id no registered server has: the closest
+ * registered id (a likely typo) and the valid ids, so a wrong id never reads
+ * as a server being down.
+ */
+export function unknownRemoteServerMessage(servers: readonly RemoteServerWithRuntime[], serverId: string): string {
+    const describe = (s: RemoteServerWithRuntime) => s.label && s.label !== s.id ? `'${s.id}' (${s.label})` : `'${s.id}'`;
+    let closest: { server: RemoteServerWithRuntime; distance: number } | undefined;
+    for (const server of servers) {
+        const distance = levenshteinDistance(server.id.toLowerCase(), serverId.toLowerCase());
+        if (!closest || distance < closest.distance) closest = { server, distance };
+    }
+    const id = serverId.trim();
+    const likelyTypo = closest && id.length > 0 && (closest.distance <= Math.max(2, Math.floor(closest.server.id.length / 8))
+        || closest.server.id.startsWith(id) || id.startsWith(closest.server.id));
+    const listed = servers.slice(0, MAX_LISTED_SERVERS).map(describe).join(', ');
+    return `No registered remote server has id '${serverId}'.`
+        + (likelyTypo ? ` Did you mean ${describe(closest!.server)}?` : '')
+        + (servers.length === 0 ? ' No remote servers are registered.'
+            : ` Registered servers: ${listed}${servers.length > MAX_LISTED_SERVERS ? `, and ${servers.length - MAX_LISTED_SERVERS} more (list_remote_servers)` : ''}.`);
 }
 
 /**
@@ -759,9 +784,10 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         },
 
         async startRemoteChat(request) {
-            const server = options.remoteServers?.list().find(s => s.id === request.serverId);
+            const servers = options.remoteServers?.list() ?? [];
+            const server = servers.find(s => s.id === request.serverId);
             if (!server) {
-                throw new RemoteChatAdmissionError(`Remote server '${request.serverId}' is not registered. Call list_workspaces to see available repos.`, 'not-started');
+                throw new RemoteChatAdmissionError(`${unknownRemoteServerMessage(servers, request.serverId)} The chat was not started.`, 'not-started');
             }
             const label = serverName(server);
             if (!server.effectiveUrl) {
@@ -907,9 +933,13 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         },
 
         async postRemoteChat(request) {
-            const server = options.remoteServers?.list().find(s => s.id === request.serverId);
-            if (!server?.effectiveUrl) {
-                throw new RemoteChatAdmissionError('Remote server is unregistered or offline. No follow-up was sent.', 'not-started');
+            const servers = options.remoteServers?.list() ?? [];
+            const server = servers.find(s => s.id === request.serverId);
+            if (!server) {
+                throw new RemoteChatAdmissionError(`${unknownRemoteServerMessage(servers, request.serverId)} No follow-up was sent.`, 'not-started');
+            }
+            if (!server.effectiveUrl) {
+                throw new RemoteChatAdmissionError(`Remote server "${serverName(server)}" is registered but offline (no reachable endpoint). No follow-up was sent.`, 'not-started');
             }
             if (![request.workspaceId, request.processId].every(isRemoteId)) {
                 throw new RemoteChatAdmissionError('An exact remote workspace and process identity are required. No follow-up was sent.', 'not-started');

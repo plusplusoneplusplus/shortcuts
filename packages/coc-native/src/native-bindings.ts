@@ -152,6 +152,23 @@ export declare class NativeAcpConnection {
   dispose(): void
 }
 
+/**
+ * One `EventService.Watch` changes subscription's pending scopes, a pair per
+ * topic (by index). Each signal merges in with the proved `merge_scope`: no
+ * workspace or item is lost or repeated, and a signal that names none widens
+ * the topic to "any" until it is taken.
+ */
+export declare class NativeChangeScopes {
+  constructor(topics: number)
+  /**
+   * One signal of `topic`: its workspace (none = any) and the items it
+   * names (none = none named). An unknown topic index is ignored.
+   */
+  record(topic: number, workspaceId?: string | undefined | null, ids?: Array<string> | undefined | null): void
+  /** The topic's pending scope, cleared (empty for an unknown topic index). */
+  take(topic: number): NativeChangeScope
+}
+
 /** A `codex app-server --listen stdio://` child speaking JSON-RPC on stdio. */
 export declare class NativeCodexAppServerConnection {
   /**
@@ -803,6 +820,13 @@ export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Pro
 export declare function buildWslCommandArgs(linuxWorkingDirectory: string, distro: string | undefined | null, argv: Array<string>): Array<string>
 
 export declare function canonicalDevTunnelPublicUrl(url: string): string | null
+
+/**
+ * The topics (by index) whose feed version moved since a subscription last
+ * sent them, in order. Proved: exactly those. Extra entries of the longer
+ * list are ignored.
+ */
+export declare function changedFeedTopics(seen: Array<number>, versions: Array<number>): Array<number>
 
 /**
  * Split into chunks of at most `limit` UTF-16 code units on natural
@@ -1779,6 +1803,28 @@ export declare function messagingHelpSegments(platformName?: string | undefined 
 /** The chat mode prefixes, in help order. */
 export declare function messagingModeSpecs(): Array<NativeMessagingModeSpec>
 
+/**
+ * Move `id` to the front of the full project order (a newly pinned project
+ * lands on top of Pinned); added when absent. Proved in coc-api-core.
+ */
+export declare function moveProjectToFront(current: Array<string>, id: string): Array<string>
+
+/**
+ * Move `id` to `place` (from 0) in the full project order; the ids between
+ * shift by one. A place past the end moves it last, a negative one first; an
+ * id not in the order leaves the order as it is. Proved in coc-api-core.
+ */
+export declare function moveProjectToPlace(current: Array<string>, id: string, place: number): Array<string>
+
+/**
+ * The workspaces and items one topic changed in since the subscription last
+ * sent it. Empty when a change named none (meaning any).
+ */
+export interface NativeChangeScope {
+  workspaceIds: Array<string>
+  ids: Array<string>
+}
+
 export interface NativeConversationSearchFilter {
   workspaceId?: string
   statuses?: Array<string>
@@ -1811,6 +1857,26 @@ export interface NativeConversationSearchPage {
 
 export interface NativeDatabaseOptions {
   readonly?: boolean
+}
+
+/**
+ * What the server knows when a follow-up message arrives for a chat; see
+ * `FollowUpFacts` in coc-api-core for each field.
+ */
+export interface NativeFollowUpFacts {
+  hasQueue: boolean
+  compactionPending: boolean
+  taskExists: boolean
+  taskRunning: boolean
+  taskQueued: boolean
+  processLive: boolean
+  changesMode: boolean
+  browserDemo: boolean
+  canSteer: boolean
+  immediate: boolean
+  plainWhileIdle: boolean
+  review: boolean
+  waitingInput: boolean
 }
 
 /** A help entry supplied by a consumer with its own grammar. */
@@ -1871,6 +1937,21 @@ export interface NativePendingAskUserCount {
 export interface NativePinOrderEntry {
   id: string
   pinnedAt: string
+}
+
+/** The preparation semaphore's counts. */
+export interface NativePrepareSlots {
+  running: number
+  waiting: number
+}
+
+/**
+ * The semaphore after a step, and whether the caller runs (take) or wakes
+ * the oldest waiter (release).
+ */
+export interface NativePrepareSlotStep {
+  slots: NativePrepareSlots
+  granted: boolean
 }
 
 export interface NativeProcessHistoryPage {
@@ -1997,6 +2078,14 @@ export interface NativeRunResult {
   lastInsertRowid: number
 }
 
+/** Whether one more sandbox may start; see `admit` in coc-api-core. */
+export interface NativeSandboxAdmission {
+  /** `admit`, `server-full` or `repo-full`. */
+  kind: string
+  /** For `repo-full`: the index in `requested` of the first full repository. */
+  index?: number
+}
+
 export interface NativeSeenEntry {
   processId: string
   /** `null` marks the process unseen. */
@@ -2049,6 +2138,16 @@ export interface NativeTaskGroupRows {
   members: Array<Record<string, number | string | Buffer | null>>
 }
 
+/** What a feed-driven Watch stream does next. */
+export interface NativeWatchStep {
+  /**
+   * `delay` (sleep `ms`, then ask again), `read`, or `wait` (wait for the
+   * topic at most `ms`, then ask again).
+   */
+  kind: string
+  ms: number
+}
+
 export interface NativeWatchSubscriptionOptions {
   workspaceId: string
   root: string
@@ -2084,6 +2183,13 @@ export interface NativeWhatsAppQuestion {
  * nothing matches within 366 days. Throws as `validateCronExpression` does.
  */
 export declare function nextCronTimeMs(expr: string, afterMs: number, timeZone: string): number | null
+
+/**
+ * The index of the buffered message a finished turn starts (the first one
+ * not obsolete; the obsolete ones before it are dropped), or `null` when
+ * none remains or the chat was cancelled. Proved in coc-api-core.
+ */
+export declare function nextPendingToDrain(obsolete: Array<boolean>, cancelled: boolean): number | null
 
 /** `normalizeExecutionPath`. */
 export declare function normalizeExecutionPath(pathLike: string, win32: boolean, defaultDistro?: string | undefined | null): string
@@ -2546,6 +2652,12 @@ export declare function readSkillDirectory(skillDir: string, name: string): Prom
 export declare function readSkillFolder(installPath: string): Promise<string>
 
 /**
+ * A preparation finished: granted = its slot goes to the oldest waiter,
+ * else the slot is freed. Proved: a waiter is woken whenever there is one.
+ */
+export declare function releasePrepareSlot(slots: NativePrepareSlots, max: number): NativePrepareSlotStep
+
+/**
  * Rename or move an entry, carrying its `.comments.json` sidecar and its place
  * in the parent's `.order.json` with it.
  */
@@ -2648,10 +2760,34 @@ export declare function resolveWorkspaceExecutionContext(workingDirectory: strin
 export declare function resolveWorkspaceExecutionContextAsync(workingDirectory: string | undefined | null, win32: boolean): Promise<WorkspaceExecutionContext>
 
 /**
+ * Where a follow-up goes: `direct`, `buffer`, `steer` or `enqueue`. Proved in
+ * coc-api-core: a new turn never starts while one is live for the chat or a
+ * compaction is pending, and a steer only joins a running turn in the same
+ * mode. A running task implies `taskExists`.
+ */
+export declare function routeFollowUp(facts: NativeFollowUpFacts): string
+
+/**
  * Run `devtunnel args…`, killing its tree after `timeoutMs`. Never rejects:
  * a missing binary, a timeout or a non-zero exit is in the result.
  */
 export declare function runDevTunnelCli(cliPath: string, args: Array<string>, timeoutMs: number): Promise<DevTunnelCliResult>
+
+/**
+ * May a sandbox holding the `requested` repository keys start, given the
+ * `active` sandboxes' keys, the server cap and `limits[i]` for
+ * `requested[i]`? Proved: admitted only when the server is below its cap
+ * and every requested repository below its own (each active sandbox counts
+ * once per repository it holds); a refusal names the server cap first, then
+ * the first full repository. Missing limits count as 0.
+ */
+export declare function sandboxAdmission(active: Array<Array<string>>, maxTotal: number, requested: Array<string>, limits: Array<number>): NativeSandboxAdmission
+
+/**
+ * Whether writing `bytes` leaves at least `reserve` free on a disk with
+ * `free` bytes, `held` of which other preparations hold. Proved exact.
+ */
+export declare function sandboxFitsDisk(free: number, held: number, bytes: number, reserve: number): boolean
 
 /**
  * Query modes, scoping and caps for one content search.
@@ -2786,6 +2922,14 @@ export interface SyncTreeFile {
   bytes: Buffer
 }
 
+/**
+ * A preparation asks for a slot (`maxPreparing`, at least 1): granted =
+ * run now, else it waits. With `wait` false (prewarming) it never waits.
+ * Proved: never more running than the cap, and a wait only while every slot
+ * is taken.
+ */
+export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, wait: boolean): NativePrepareSlotStep
+
 /** Which files one `list` call walks. */
 export interface TranscriptListOptions {
   /** Directories to walk recursively. Missing directories list nothing. */
@@ -2849,6 +2993,14 @@ export declare function validateCronExpression(expr: string): void
  * sent, `null` when it may be.
  */
 export declare function validateWhatsAppMedia(bytes: Buffer, filename: string, mimeType: string): string | null
+
+/**
+ * The next step of a Watch stream that last read at `readAt` (ms since the
+ * epoch). Proved: never reads sooner than `minIntervalMs` after the last
+ * read; reads once the topic moved or `resyncMs` passed; never waits past
+ * the resync or `idleMs`. Without a feed it polls every `minIntervalMs`.
+ */
+export declare function watchStep(now: number, readAt: number, minIntervalMs: number, resyncMs: number, idleMs: number, hasFeed: boolean, moved: boolean): NativeWatchStep
 
 /** The user-safe text of a WhatsApp attachment error code, or `null`. */
 export declare function whatsAppMediaErrorMessage(code: string): string | null

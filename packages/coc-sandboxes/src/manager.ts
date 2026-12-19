@@ -143,7 +143,66 @@ export interface SandboxManagerOptions {
     clock?: () => number;
     /** Keep one set-up spare checkout per recently used repo (`sandboxes.prewarm`). Default off. */
     prewarm?: () => boolean;
+    /** The capacity decisions. CoC passes coc-native's Verus-proved ones; default {@link typescriptCapacityRules}. */
+    capacity?: SandboxCapacityRules;
 }
+
+/** The preparation semaphore's counts: preparations running, and waiting for a slot. */
+export interface PrepareSlotCounts {
+    running: number;
+    waiting: number;
+}
+
+/** A semaphore step: the new counts, and whether the caller runs (take) or the oldest waiter wakes (release). */
+export interface PrepareSlotStep {
+    slots: PrepareSlotCounts;
+    granted: boolean;
+}
+
+/** Why a sandbox may not start, or that it may. */
+export type SandboxAdmission = { kind: 'admit' } | { kind: 'server-full' } | { kind: 'repo-full'; index: number };
+
+/**
+ * The manager's capacity decisions as pure functions, so the host can supply
+ * proved ones (coc-native's `coc-api-core`, checked by Verus).
+ */
+export interface SandboxCapacityRules {
+    /**
+     * May a sandbox holding `requested` (repo keys, `limits[i]` the cap of
+     * `requested[i]`) start, given each active sandbox's repo keys and the
+     * server cap? The server cap is checked first, then repos in order.
+     */
+    admit(active: readonly (readonly string[])[], maxTotal: number, requested: readonly string[], limits: readonly number[]): SandboxAdmission;
+    /** Ask for a preparation slot (`max` at least 1); with `wait` false never wait. */
+    takeSlot(slots: PrepareSlotCounts, max: number, wait: boolean): PrepareSlotStep;
+    /** A preparation finished: hand its slot to the oldest waiter, or free it. */
+    releaseSlot(slots: PrepareSlotCounts, max: number): PrepareSlotStep;
+    /** Whether writing `bytes` leaves `reserve` free on a disk with `free` bytes, `held` of them held by others. */
+    fitsDisk(free: number, held: number, bytes: number, reserve: number): boolean;
+}
+
+/** The TypeScript reference rules (tests and hosts without coc-native). */
+export const typescriptCapacityRules: SandboxCapacityRules = {
+    admit(active, maxTotal, requested, limits) {
+        if (active.length >= maxTotal) {return { kind: 'server-full' };}
+        for (let index = 0; index < requested.length; index++) {
+            const count = active.filter(keys => keys.includes(requested[index])).length;
+            if (count >= (limits[index] ?? 0)) {return { kind: 'repo-full', index };}
+        }
+        return { kind: 'admit' };
+    },
+    takeSlot(slots, max, wait) {
+        if (slots.running < Math.max(1, max)) {return { slots: { ...slots, running: slots.running + 1 }, granted: true };}
+        return { slots: wait ? { ...slots, waiting: slots.waiting + 1 } : slots, granted: false };
+    },
+    releaseSlot(slots) {
+        if (slots.waiting > 0) {return { slots: { ...slots, waiting: slots.waiting - 1 }, granted: true };}
+        return { slots: { running: Math.max(0, slots.running - 1), waiting: 0 }, granted: false };
+    },
+    fitsDisk(free, held, bytes, reserve) {
+        return free - held - bytes >= reserve;
+    },
+};
 
 /** A spare checkout kept ready for a repo's next sandbox (`warm/<clone slug>.json`). */
 interface WarmSpare {
@@ -293,7 +352,7 @@ export class SandboxManager {
     /** Bytes held for checkouts being written now. */
     private reservedBytes = 0;
     /** Preparations running now, and those waiting for a slot. */
-    private preparing = 0;
+    private slots: PrepareSlotCounts = { running: 0, waiting: 0 };
     private readonly waiting: Array<() => void> = [];
     /** Spares being made, by state file. */
     private readonly warming = new Map<string, Promise<void>>();
@@ -1026,18 +1085,28 @@ export class SandboxManager {
     }
 
     /** Waits for one of the `maxPreparing` slots. */
-    private async takePrepareSlot(): Promise<void> {
-        if (this.preparing < Math.max(1, this.options.maxPreparing ?? 2)) {
-            this.preparing++;
-            return;
-        }
+    private get capacity(): SandboxCapacityRules {
+        return this.options.capacity ?? typescriptCapacityRules;
+    }
+
+    private maxPreparing(): number {
+        return Math.max(1, this.options.maxPreparing ?? 2);
+    }
+
+    /** Runs now while a slot is free, else waits for one (FIFO); `wait` false = only take a free slot. */
+    private async takePrepareSlot(wait = true): Promise<boolean> {
+        const step = this.capacity.takeSlot(this.slots, this.maxPreparing(), wait);
+        this.slots = step.slots;
+        if (step.granted || !wait) {return step.granted;}
         await new Promise<void>(resolve => this.waiting.push(resolve));
+        return true;
     }
 
     /** Hands the slot to the next waiting preparation, or frees it. */
     private givePrepareSlot(): void {
-        const next = this.waiting.shift();
-        if (next) {next();} else {this.preparing--;}
+        const step = this.capacity.releaseSlot(this.slots, this.maxPreparing());
+        this.slots = step.slots;
+        if (step.granted) {this.waiting.shift()?.();}
     }
 
     /** Every shared clone folder under the current location. */
@@ -1142,24 +1211,20 @@ export class SandboxManager {
 
     /** Refuse when the server, or any of the repos, already has its maximum number of sandboxes. */
     private assertCapacity(repos: ParsedRepoUrl[]): void {
-        const active = this.active();
-        if (active.length >= this.options.maxSandboxes()) {
+        const active = this.active().map(record => [...new Set(record.repos.flatMap(repo => {
+            const parsed = parseSandboxRepoUrl(repo.url);
+            return parsed.ok ? [repoKey(parsed.value)] : [];
+        }))]);
+        const overrides = parseRepoLimits(this.options.repoLimits?.() ?? '');
+        const requested = [...new Set(repos.map(repo => repoKey(repo)))];
+        const limits = requested.map(key => overrides.get(key) ?? this.maxPerRepo());
+        const admission = this.capacity.admit(active, this.options.maxSandboxes(), requested, limits);
+        if (admission.kind === 'server-full') {
             throw new SandboxError(429, `This server already has ${this.options.maxSandboxes()} sandboxes; discard one first`);
         }
-        const overrides = parseRepoLimits(this.options.repoLimits?.() ?? '');
-        const counts = new Map<string, number>();
-        for (const record of active) {
-            const keys = new Set(record.repos.map(repo => {
-                const parsed = parseSandboxRepoUrl(repo.url);
-                return parsed.ok ? repoKey(parsed.value) : '';
-            }));
-            for (const key of keys) {if (key) {counts.set(key, (counts.get(key) ?? 0) + 1);}}
-        }
-        for (const key of new Set(repos.map(repo => repoKey(repo)))) {
-            const limit = overrides.get(key) ?? this.maxPerRepo();
-            if ((counts.get(key) ?? 0) >= limit) {
-                throw new SandboxError(429, `${key} already has ${limit} sandboxes on this server (Admin > Sandboxes); discard one first`);
-            }
+        if (admission.kind === 'repo-full') {
+            const key = requested[admission.index];
+            throw new SandboxError(429, `${key} already has ${limits[admission.index]} sandboxes on this server (Admin > Sandboxes); discard one first`);
         }
     }
 
@@ -1182,7 +1247,7 @@ export class SandboxManager {
     private async reserveSpace(location: string, bytes: number): Promise<void> {
         const free = await this.freeBytes(location);
         const reserve = this.minFreeBytes();
-        if (free !== undefined && free - this.reservedBytes - bytes < reserve) {
+        if (free !== undefined && !this.capacity.fitsDisk(free, this.reservedBytes, bytes, reserve)) {
             throw new Error(`Not enough disk space: the checkouts need ${formatGb(bytes)}, ${formatGb(Math.max(0, free - this.reservedBytes))} is free at ${location}, and ${formatGb(reserve)} must stay free (Admin > Sandboxes)`);
         }
         this.reservedBytes += bytes;
@@ -1301,8 +1366,9 @@ export class SandboxManager {
         const file = warmStatePath(location, clone);
         if (this.warming.has(file) || fs.existsSync(file)) {return;}
         // Only with a free slot: sandboxes someone is waiting for go first.
-        if (this.preparing >= Math.max(1, this.options.maxPreparing ?? 2)) {return;}
-        this.preparing++;
+        const step = this.capacity.takeSlot(this.slots, this.maxPreparing(), false);
+        if (!step.granted) {return;}
+        this.slots = step.slots;
         const work = this.warm(location, clone, file, record, repo)
             .catch(() => undefined)
             .finally(() => {

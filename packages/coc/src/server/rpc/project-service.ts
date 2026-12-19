@@ -6,10 +6,12 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
 import {
     ModelChoiceSchema, ProjectNotificationSchema, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema, ThreadPinSchema,
-    moveProjectToFront, moveProjectToPlace, sortProjectsByOrder,
+    sortProjectsByOrder,
     type Repo,
     type GetProjectUsageResponse, type ModelChoice, type Project, type ProjectWatches, type TokenUsage as TokenUsageMessage, type WatchProjectsResponse,
 } from '@plusplusoneplusplus/coc-api';
+// Proved with Verus in coc-native's rust/api-core.
+import { moveProjectToFront, moveProjectToPlace } from '@plusplusoneplusplus/coc-native';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { TokenUsage as ForgeTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';

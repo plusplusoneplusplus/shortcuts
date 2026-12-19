@@ -346,6 +346,19 @@ describe('repo sandbox host', () => {
             }
         });
 
+        it('reads the reply that messages were steered into, past a page of steered turns', async () => {
+            const sandbox = await createReady({ repos: [{ url: URL_APP }] });
+            const steers = Array.from({ length: 5 }, (_, i) => `steer-${i}`);
+            const marker = (steeringId: string) => ({ type: 'steering', timestamp: new Date(), steeringId });
+            await store.addProcess({
+                id: 'steered', status: 'completed', metadata: { workspaceId: sandbox.workspaceId },
+                conversationTurns: [...latestRun([...steers.map(marker), ...finished]),
+                    ...steers.map((steeringId, i) => ({ ...user(`More ${i}`, 4 + i), timeline: [marker(steeringId)], optimisticId: steeringId, steered: true }))],
+            } as never);
+            const [chat] = await chatsOf(sandbox.id);
+            expect(chat.lastReplyPreview).toBe('Done: PR #42 merged. The fix is in thread-final-reply.ts.');
+        });
+
         it('keeps a running chat\'s current reply and live status', async () => {
             const sandbox = await createReady({ repos: [{ url: URL_APP }] });
             await store.addProcess({

@@ -1,0 +1,16 @@
+[package]
+name = "coc-api-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Decision logic behind CoC's Connect API, proved correct with Verus"
+
+# The verus! blocks need Verus's macro and builtin crates to build. A normal
+# cargo build erases every spec, proof and ghost item, so the compiled code is
+# plain Rust with no runtime cost. The pins must match the Verus release CI
+# verifies with (.github/workflows/verus.yml reads the date from vstd's pin).
+[dependencies]
+vstd = "=0.0.0-2026-12-13-1030"
+verus_builtin = "=0.0.0-2026-12-13-1030"
+verus_builtin_macros = "=0.0.0-2026-12-13-1030"
