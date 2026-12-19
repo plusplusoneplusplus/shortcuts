@@ -27,6 +27,7 @@ mod notes_fs;
 mod notes_index;
 mod notes_sync;
 mod process_store;
+mod providers;
 mod pty;
 mod queue_scheduler;
 mod queue_state;

@@ -14,6 +14,7 @@ coc-base = { path = "../base" }
 coc-native-core = { path = "../core", features = ["napi"] }
 napi = { version = "3", default-features = false, features = ["napi5", "tokio_rt"] }
 napi-derive = "3"
+serde_json = "1"
 
 [build-dependencies]
 napi-build = "2"

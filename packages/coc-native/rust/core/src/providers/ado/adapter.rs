@@ -585,8 +585,8 @@ where
 }
 
 /// Run the futures together and answer in input order.
-async fn join_all<'a, T>(futures: Vec<Pin<Box<dyn Future<Output = T> + 'a>>>) -> Vec<T> {
-    let mut pending: Vec<Option<Pin<Box<dyn Future<Output = T> + 'a>>>> = futures.into_iter().map(Some).collect();
+async fn join_all<'a, T>(futures: Vec<Pin<Box<dyn Future<Output = T> + Send + 'a>>>) -> Vec<T> {
+    let mut pending: Vec<Option<Pin<Box<dyn Future<Output = T> + Send + 'a>>>> = futures.into_iter().map(Some).collect();
     let mut done: Vec<Option<T>> = pending.iter().map(|_| None).collect();
     std::future::poll_fn(|cx| {
         let mut all = true;
@@ -900,7 +900,7 @@ impl AdoPullRequests {
                             after_mode: None,
                             is_binary: binary,
                         })
-                    }) as Pin<Box<dyn Future<Output = Res<RemotePatchInput>> + '_>>
+                    }) as Pin<Box<dyn Future<Output = Res<RemotePatchInput>> + Send + '_>>
                 })
                 .collect();
             for result in join_all(work).await {
