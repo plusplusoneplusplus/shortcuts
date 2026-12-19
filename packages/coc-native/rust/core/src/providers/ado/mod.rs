@@ -25,3 +25,5 @@ mod tests;
 mod tests_adapter;
 #[cfg(test)]
 mod tests_review;
+#[cfg(test)]
+mod tests_service;
