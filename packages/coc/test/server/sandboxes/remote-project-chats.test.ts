@@ -1105,6 +1105,117 @@ describe('remote project chats', () => {
             });
         });
 
+        describe('pull request events', () => {
+            const PR = 'https://github.com/acme/app/pull/12';
+            let prState: 'open' | 'merged' | undefined;
+            let resolvedAt: string | undefined;
+
+            function withPullRequest(sandboxId: string) {
+                const list = host.list.bind(host);
+                vi.spyOn(host, 'list').mockImplementation(async origin => (await list(origin)).map(item => item.id === sandboxId && prState
+                    ? {
+                        ...item,
+                        repos: item.repos.map((repo, index) => index === 0 ? { ...repo, pullRequest: { url: PR, id: 12, state: prState } } : repo),
+                        ...(resolvedAt && item.chats ? { chats: item.chats.map(chat => ({ ...chat, resolvedAt })) } : {}),
+                    }
+                    : item));
+            }
+
+            async function runningThread() {
+                const started = await startThread();
+                await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', status: 'running', startTime: new Date(), promptPreview: 'Fix',
+                    workingDirectory: tmp, metadata: { workspaceId: started.sandbox.workspaceId, type: 'chat' } } as any);
+                prState = undefined;
+                resolvedAt = undefined;
+                withPullRequest(started.sandbox.id);
+                return started;
+            }
+
+            it('tells the parent chat once when a running thread opens a PR, and the run result marks it known', async () => {
+                const { sandbox } = await runningThread();
+                await reporting.report();
+                expect(reportRun).not.toHaveBeenCalled();
+
+                prState = 'open';
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledOnce();
+                expect(reportRun.mock.calls[0][0]).toMatchObject({
+                    outcome: 'running', initial: false, key: `pr:${PR}@open`,
+                    summary: expect.stringContaining(`Opened pull request`),
+                    link: { pullRequests: [{ url: PR, state: 'open' }] },
+                });
+                expect(reportRun.mock.calls[0][0].summary).toContain(PR);
+
+                // Same PR, same state: never again, also after a restart.
+                await reporting.report();
+                reporting = createReporting();
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledOnce();
+
+                // The run's own result still comes, with the PR marked as already told.
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(2);
+                expect(reportRun.mock.calls[1][0]).toMatchObject({
+                    outcome: 'completed', summary: 'Opened the PR.', knownPullRequests: [{ url: PR, state: 'open' }],
+                });
+            });
+
+            it('leaves a PR opened in the run that just ended to that run\'s result', async () => {
+                const { sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledOnce();
+                expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'completed', link: { pullRequests: [{ url: PR }] } });
+                expect(reportRun.mock.calls[0][0].knownPullRequests).toBeUndefined();
+            });
+
+            it('tells the parent chat when the PR of a reported run merges, once', async () => {
+                const { sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledOnce();
+
+                prState = 'merged';
+                await reporting.report();
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(2);
+                expect(reportRun.mock.calls[1][0]).toMatchObject({
+                    outcome: 'running', key: `pr:${PR}@merged`, summary: expect.stringContaining('merged'),
+                    knownPullRequests: [{ url: PR, state: 'open' }],
+                });
+            });
+
+            it('tells the parent chat a PR merged when its thread resolves on that merge, then stops watching', async () => {
+                const { created, sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+
+                prState = 'merged';
+                resolvedAt = '2026-12-14T02:00:00.000Z';
+                await reporting.report();
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(2);
+                expect(reportRun.mock.calls[1][0]).toMatchObject({ outcome: 'running', key: `pr:${PR}@merged` });
+                expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({ state: 'stopped' });
+            });
+
+            it('offers a held PR event again until the parent chat has it', async () => {
+                await runningThread();
+                prState = 'open';
+                reportRun.mockImplementationOnce(async () => ({ state: 'wait' as const, reason: 'Held' }));
+                await reporting.report();
+                await reporting.report();
+                await reporting.report();
+                expect(reportRun).toHaveBeenCalledTimes(2);
+                expect(reportRun.mock.calls.map(call => call[0].key)).toEqual([`pr:${PR}@open`, `pr:${PR}@open`]);
+            });
+        });
+
         it('treats a terminal read with no assistant response as incomplete, not an empty reply', async () => {
             const { sandbox } = await startThread();
             await finishRun(sandbox.workspaceId, 'Initial result', '2026-12-14T01:00:00.000Z');

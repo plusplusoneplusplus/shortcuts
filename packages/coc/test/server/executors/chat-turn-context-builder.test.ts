@@ -9,7 +9,7 @@
  * - excludeTools context exclusion respected
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, projectThreadsTurnDigest, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
+import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, projectThreadsTurnDigest, THREAD_REPLY_GUIDANCE, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { THREAD_RESOLVE_GUIDANCE } from '../../../src/server/processes/thread-auto-resolve';
 
@@ -100,6 +100,7 @@ describe('buildChatTurnContext', () => {
         expect(ctx.toolGuidance).toContain('add_project_repo');
         expect(ctx.toolGuidance).toContain('Use `ask_user` for a clarification or explicit approval');
         expect(ctx.toolGuidance).not.toContain(THREAD_RESOLVE_GUIDANCE);
+        expect(ctx.toolGuidance).not.toContain(THREAD_REPLY_GUIDANCE);
         expect(ctx.orchestrator).toBe(true);
     });
 
@@ -213,6 +214,22 @@ describe('buildChatTurnContext', () => {
         // ...and lets them resolve themselves once their work is done.
         expect(ctx.tools.map(t => t.name)).toContain('set_thread_resolved');
         expect(ctx.toolGuidance).toContain(THREAD_RESOLVE_GUIDANCE);
+    });
+
+    it('tells project threads to keep their final reply (the thread result) short', async () => {
+        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [], toolGuidance: '' }));
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
+        const sandbox = await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't' });
+        expect(sandbox.toolGuidance).toContain(THREAD_REPLY_GUIDANCE);
+        const folder = await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 't' });
+        expect(folder.toolGuidance).toContain(THREAD_REPLY_GUIDANCE);
+        expect(THREAD_REPLY_GUIDANCE).toContain('2-4 plain sentences');
+        expect(THREAD_REPLY_GUIDANCE).toContain('PR link');
+        expect(THREAD_REPLY_GUIDANCE).toMatch(/No headings or long bullet lists/);
+        expect(THREAD_REPLY_GUIDANCE).toMatch(/asked for short updates/);
+        // Chats outside projects keep their usual style.
+        const plain = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
+        expect(plain.toolGuidance).not.toContain(THREAD_REPLY_GUIDANCE);
     });
 
     it('marks a project-folder thread so it reaches its project chat instead of starting threads', async () => {
