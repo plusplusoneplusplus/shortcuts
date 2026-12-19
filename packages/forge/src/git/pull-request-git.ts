@@ -26,6 +26,44 @@ function isMergeTreeConflict(err: unknown): boolean {
     return err instanceof Error && /failed:\s*$/.test(err.message);
 }
 
+/**
+ * Lines `git push` writes to stderr on success: progress, the `To <url>` /
+ * `* [new branch]` report, the upstream note, and host hints such as GitHub's
+ * "Create a pull request for '<branch>' on GitHub by visiting: <url>".
+ * Real failure lines (`! [rejected]`, `error:`, `fatal:`, `hint:`, and
+ * `remote:` lines like "Permission to … denied") are never matched.
+ */
+const PUSH_NOISE: readonly RegExp[] = [
+    /^remote:\s*$/,
+    /^remote:\s*Create a pull request for .* by visiting:?\s*$/i,
+    /^remote:\s*To create a merge request for /i,
+    /^remote:\s*https?:\/\/\S+\s*$/,
+    /^remote:\s*(Resolving deltas|Analyzing objects|Storing packfile|Storing index|Counting objects|Compressing objects|Total \d+|Powered by)\b/i,
+    /^(Enumerating objects|Counting objects|Delta compression|Compressing objects|Writing objects|Total \d+)\b/,
+    /^To \S+\s*$/,
+    /^\*\s+\[new (branch|tag)\]/,
+    /^[0-9a-f]{7,}\.\.[0-9a-f]{7,}\s+\S+\s+->\s+\S+$/,
+    /^branch '.*' set up to track /,
+];
+
+/**
+ * The failure text of a `git push` with its success noise removed, so a hint
+ * such as GitHub's "Create a pull request … by visiting" is never presented
+ * as the error. Empty when nothing but noise remains.
+ */
+export function pushFailureDetail(text: string): string {
+    return text
+        .split(/\r?\n/)
+        .filter(line => !PUSH_NOISE.some(noise => noise.test(line.trim())))
+        .join('\n')
+        .trim();
+}
+
+/** True when `git push` reported nothing to push. */
+export function isPushUpToDate(text: string): boolean {
+    return /^Everything up-to-date\s*$/m.test(text);
+}
+
 /** Runs `git <args>` for `repoRoot` and resolves with trimmed stdout. */
 export type PullRequestGitRunner = (repoRoot: string, args: string[], options?: ExecGitOptions) => Promise<string>;
 
@@ -45,6 +83,14 @@ async function runNative(repoRoot: string, args: string[], options?: ExecGitOpti
  * Callers that inject their own git runner keep these exact commands.
  */
 export function createPullRequestGit(run: PullRequestGitRunner = runNative) {
+    /** True when `origin/<branch>` already points at the local branch tip. */
+    async function branchLanded(repoRoot: string, branch: string, env: Record<string, string>): Promise<boolean> {
+        try {
+            const local = await run(repoRoot, ['rev-parse', '--verify', `refs/heads/${branch}^{commit}`]);
+            const line = await run(repoRoot, ['ls-remote', '--heads', 'origin', `refs/heads/${branch}`], { timeout: PROBE_TIMEOUT, env });
+            return !!local && line.split(/\s+/)[0] === local;
+        } catch { return false; }
+    }
     const worktreeRunner = (args: string[], repoRoot: string, options?: ExecGitOptions) => run(repoRoot, args, options);
     return {
         remoteUrl: (repoRoot: string): Promise<string> => run(repoRoot, ['config', '--get', 'remote.origin.url']),
@@ -130,9 +176,35 @@ export function createPullRequestGit(run: PullRequestGitRunner = runNative) {
         status: (repoRoot: string): Promise<string> => run(repoRoot, ['status', '--porcelain']),
         rebase: (repoRoot: string, base: string): Promise<string> => run(repoRoot, ['rebase', `origin/${base}`], { timeout: LONG_RUNNING_TIMEOUT }),
         abortRebase: (repoRoot: string): Promise<string> => run(repoRoot, ['rebase', '--abort']),
-        pushBranch: async (repoRoot: string, branch: string): Promise<string> => run(repoRoot, ['push', '-u', 'origin', branch], {
-            timeout: LONG_RUNNING_TIMEOUT, env: { ...(await gitNetworkEnv(repoRoot)), ...NO_PROMPT },
-        }),
+        /**
+         * `git push -u origin <branch>`. A push counts as done when git exits 0,
+         * when it says "Everything up-to-date", or when the remote branch
+         * already points at the local branch tip (git can exit non-zero or
+         * time out after the ref landed). Otherwise it rejects with
+         * `git push -u origin <branch> failed: <detail>`, where the detail keeps
+         * the real error lines and drops progress and host hints.
+         */
+        async pushBranch(repoRoot: string, branch: string): Promise<string> {
+            const args = ['push', '-u', 'origin', branch];
+            const env = { ...(await gitNetworkEnv(repoRoot)), ...NO_PROMPT };
+            try {
+                return await run(repoRoot, args, { timeout: LONG_RUNNING_TIMEOUT, env });
+            } catch (err) {
+                const stderr = (err as { stderr?: unknown })?.stderr;
+                const text = typeof stderr === 'string' && stderr.trim()
+                    ? stderr
+                    : (err instanceof Error ? err.message : String(err));
+                const prefix = `git ${args.join(' ')} failed:`;
+                const raw = (text.startsWith(prefix) ? text.slice(prefix.length) : text).trim();
+                if (isPushUpToDate(raw)) return '';
+                if (await branchLanded(repoRoot, branch, env)) return '';
+                const detail = pushFailureDetail(raw)
+                    || 'git exited non-zero or timed out with no error output, and the remote branch does not match the local branch';
+                const error = new Error(`git ${args.join(' ')} failed: ${detail}`);
+                if (typeof stderr === 'string') Object.assign(error, { stderr: detail });
+                throw error;
+            }
+        },
         currentBranch: (repoRoot: string): Promise<string> => run(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']),
         headSha: (repoRoot: string): Promise<string> => run(repoRoot, ['rev-parse', 'HEAD']),
         async remoteBranchSha(repoRoot: string, branch: string): Promise<string> {
