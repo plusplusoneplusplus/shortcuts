@@ -13,6 +13,15 @@ import {
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createExecutionServer } from '../../src/server/index';
 
+const WORKSPACE_EXECUTION_EXPORTS = [
+    'resolveWorkspaceExecutionContext', 'translatePathForExecution', 'translatePathForHostFilesystem',
+    'resolvePathInExecutionContext', 'resolvePathForHostFilesystem', 'normalizeExecutionPath',
+    'isWithinDirectory', 'buildWslCommandArgs', 'normalizeWslExecutionPath', 'wslExecutablePath',
+    'getDefaultWslDistro', 'clearWorkspaceExecutionCaches', 'getDefaultWslDistroAsync',
+    'resolveWorkspaceExecutionContextAsync', 'translatePathForHostFilesystemAsync',
+    'resolvePathForHostFilesystemAsync', 'normalizeExecutionPathAsync',
+];
+
 const ENV_KEYS = ['COC_NATIVE', 'COC_NATIVE_PATH'] as const;
 
 describe('native Notes capability at server startup', () => {
@@ -69,7 +78,8 @@ describe('native Notes capability at server startup', () => {
                 'module.exports.formatWhatsAppQuestion = real.formatWhatsAppQuestion;\n' +
                 'module.exports.chunkWhatsAppText = real.chunkWhatsAppText;\n' +
                 'module.exports.stripWhatsAppGlobalPrefix = real.stripWhatsAppGlobalPrefix;\n' +
-                'module.exports.NativeTaskQueueStateHandle = real.NativeTaskQueueStateHandle;\n');
+                'module.exports.NativeTaskQueueStateHandle = real.NativeTaskQueueStateHandle;\n' +
+                `for (const name of ${JSON.stringify(WORKSPACE_EXECUTION_EXPORTS)}) module.exports[name] = real[name];\n`);
         process.env.COC_NATIVE_PATH = addonPath;
         resetNativeAddonCache();
         return addonPath;
