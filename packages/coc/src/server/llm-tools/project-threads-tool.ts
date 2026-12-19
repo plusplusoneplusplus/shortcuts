@@ -77,6 +77,8 @@ export interface ProjectThreadRow {
     sandbox?: string;
     status: string;
     resolved: boolean;
+    /** Last activity (ISO), when known. */
+    activityAt?: string;
     pullRequests?: RemoteProjectChat['pullRequests'];
     error?: string;
     /** Whether its finished runs are handed back to the chat that started it. */
@@ -250,6 +252,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             status: isPaused(entry.id, entry.status) ? 'paused (continues when the project resumes)'
                 : waitsOnUser(entry.status, entry.pendingAskUserCount) || (entry.openDecisionCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
             resolved: !isPaused(entry.id, entry.status) && isResolvedThread({ status: entry.status, activityAt, mark: entry.resolution ?? marks.threadMarks?.[entry.id] }, marks.adoptedAt),
+            ...(activityAt ? { activityAt } : {}),
         });
     }
     for (const link of await deps.threads.list(deps.projectId)) {
@@ -271,6 +274,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             ...(link.sandboxId ? { server: link.serverId, sandbox: link.sandboxId } : {}),
             status,
             resolved: !linkPaused && isResolvedThread({ status: chatStatus, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
+            ...(link.activityAt ?? link.updatedAt ? { activityAt: link.activityAt ?? link.updatedAt } : {}),
             ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
             ...(link.error && (!link.chatStatus || link.chatLost) ? { error: link.error } : {}),
             ...(link.report ? { report: link.report } : {}),
@@ -289,6 +293,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
                     activityAt: chat.activityAt,
                     mark: latestMark(chat.resolvedAt ? { resolved: true, at: chat.resolvedAt } : undefined, marks.threadMarks?.[`sandbox:${link.id}:${chat.processId}`]),
                 }, marks.adoptedAt),
+                ...(chat.activityAt ? { activityAt: chat.activityAt } : {}),
             });
         }
     }
@@ -299,4 +304,45 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
 function latestMark(a: { resolved: boolean; at: string } | undefined, b: { resolved: boolean; at: string } | undefined): { resolved: boolean; at: string } | undefined {
     if (!a || !b) return a ?? b;
     return Date.parse(b.at) > Date.parse(a.at) ? b : a;
+}
+
+const DIGEST_MAX_OPEN = 15;
+const DIGEST_MAX_RESOLVED = 5;
+const DIGEST_RESOLVED_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * A short list of the project's threads for the start of each orchestrator
+ * turn, so it sees what it could continue before it starts a new thread:
+ * open threads, then threads resolved in the last 48 hours, most recently
+ * active first. Empty when the project has no such threads.
+ */
+export function formatProjectThreadsDigest(rows: readonly ProjectThreadRow[], now: number = Date.now()): string {
+    const at = (row: ProjectThreadRow) => {
+        const t = Date.parse(row.activityAt ?? '');
+        return Number.isFinite(t) ? t : 0;
+    };
+    const newestFirst = (a: ProjectThreadRow, b: ProjectThreadRow) => at(b) - at(a);
+    const open = rows.filter(row => !row.resolved).sort(newestFirst).slice(0, DIGEST_MAX_OPEN);
+    const resolved = rows.filter(row => row.resolved && now - at(row) <= DIGEST_RESOLVED_WINDOW_MS)
+        .sort(newestFirst).slice(0, DIGEST_MAX_RESOLVED);
+    if (!open.length && !resolved.length) return '';
+    const line = (row: ProjectThreadRow) => {
+        const id = row.processId ?? row.threadId ?? '?';
+        const ago = at(row) ? `, active ${formatAgo(now - at(row))} ago` : '';
+        const title = row.title.replace(/\s+/g, ' ').slice(0, 100);
+        return `- "${title}" (thread: ${id}; ${row.resolved ? 'resolved' : row.status}${ago})`;
+    };
+    return [
+        '[Project threads right now, most recent first. Before starting a new thread, check whether this message continues one of them; if so, send it there with `send_message` `thread`.]',
+        ...open.map(line),
+        ...resolved.map(line),
+    ].join('\n');
+}
+
+function formatAgo(ms: number): string {
+    const minutes = Math.max(0, Math.round(ms / 60_000));
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 48) return `${hours}h`;
+    return `${Math.round(hours / 24)}d`;
 }

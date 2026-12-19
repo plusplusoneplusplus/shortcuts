@@ -12,7 +12,7 @@
  */
 
 import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRATOR_EXCLUDED_LLM_TOOLS, ORCHESTRATOR_GUIDANCE } from './orchestrator-profile';
-import { createProjectThreadsTool } from '../llm-tools/project-threads-tool';
+import { createProjectThreadsTool, formatProjectThreadsDigest, listProjectThreads } from '../llm-tools/project-threads-tool';
 import { createResolveProjectThreadTool, createSetThreadReminderTool } from '../llm-tools/thread-reminder-tool';
 import { createSetThreadResolvedTool, SET_THREAD_RESOLVED_TOOL_NAME, THREAD_RESOLVE_GUIDANCE } from '../processes/thread-auto-resolve';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
@@ -117,6 +117,7 @@ export interface ChatTurnContextInput {
 }
 
 export interface ChatTurnContext {
+    /** Per-turn prompt prefix: browser-mode note and, for orchestrators, the project's threads. */
     browserPrompt: string;
     /** AI-callable tool definitions. */
     tools: Tool<any>[];
@@ -271,13 +272,26 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         } : {}),
     });
 
+    // The orchestrator sees its project's threads at the top of every turn, so
+    // it continues a related thread instead of starting a duplicate.
+    let projectThreadsDigest = '';
     if (orchestrator && input.processId && input.workspaceId && input.sendToConversationRuntime?.projectThreads) {
-        toolBundle.tools.push(createProjectThreadsTool({
+        const threadsDeps = {
             projectId: input.workspaceId,
             orchestratorProcessId: input.processId,
             store: input.store,
             threads: input.sendToConversationRuntime.projectThreads,
             ...(input.dataDir ? { readMarks: () => readRepoGroup(input.dataDir!, input.workspaceId!) } : {}),
+        };
+        if (!input.browserOnly) {
+            try {
+                projectThreadsDigest = formatProjectThreadsDigest(await listProjectThreads(threadsDeps));
+            } catch (error) {
+                getLogger().warn(LogCategory.AI, `Project threads digest unavailable for this turn: ${error instanceof Error ? error.message : error}`);
+            }
+        }
+        toolBundle.tools.push(createProjectThreadsTool({
+            ...threadsDeps,
             ...(input.dataDir ? { otherProject: async (projectId: string) => {
                 if (!isRepoGroupWorkspaceId(projectId) || !readRepoGroup(input.dataDir!, projectId)) return undefined;
                 const orchestratorProcessId = await input.sendToConversationRuntime?.projectMessages?.orchestrator(projectId);
@@ -378,7 +392,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         });
     }
     return {
-        browserPrompt,
+        browserPrompt: [projectThreadsDigest, browserPrompt].filter(Boolean).join('\n\n'),
         tools: toolBundle.tools,
         toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : '')
             + (projectChat && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${PROJECT_ARTIFACT_GUIDANCE}` : '')
