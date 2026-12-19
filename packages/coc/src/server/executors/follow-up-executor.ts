@@ -75,7 +75,7 @@ import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveReplyText } from './reply-text';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
-import { nativeCompactionOptions, readNativeCompactionSettings } from '../processes/auto-compact';
+import { ensureOrchestratorAutoCompact, nativeCompactionOptions, readNativeCompactionSettings, readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
 import { clearStaleRestartError } from '../processes/restart-intent';
 // ============================================================================
 // Types
@@ -511,6 +511,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             const cronDeps = this.buildCronToolDeps(processId);
             chatCtx = await buildChatTurnContext({
                 sentinelPrOutcomeReview: reviewOnly,
+                sessionCarriesHistory: canResumeSession,
                 dataDir: this.dataDir,
                 store: this.store,
                 workspaceId: wsId,
@@ -719,7 +720,12 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             const pluginDirectories = reviewOnly && chatPlugins ? [] : chatPlugins;
             // Copilot and Claude compact in the background themselves; the
             // chat's auto-compact threshold becomes their native trigger.
-            const nativeCompaction = nativeCompactionOptions(sessionProvider, process, readNativeCompactionSettings(this.dataDir));
+            // A project chat without its own setting starts compacting at the
+            // orchestrator default, so its context does not grow without bound.
+            const compactionProcess = chatCtx.orchestrator
+                ? await ensureOrchestratorAutoCompact(this.store, processId, readOrchestratorAutoCompactTokens(this.dataDir)) ?? process
+                : process;
+            const nativeCompaction = nativeCompactionOptions(sessionProvider, compactionProcess, readNativeCompactionSettings(this.dataDir));
             const chatEnvironment = await this.resolveChatEnvironmentVariables(wsId);
             const environmentVariables = chatEnvironment || nativeCompaction.environmentVariables
                 ? { ...chatEnvironment, ...nativeCompaction.environmentVariables }

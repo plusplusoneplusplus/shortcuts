@@ -356,6 +356,9 @@ describe('repo-group-chat-context', () => {
         expect(SANDBOX_PR_WATCH_SENTENCE).toBe('When create_pull_request reports Auto-fix enabled, CoC watches the PR and wakes this thread '
             + 'if a CI check fails or it gets a merge conflict (not when CI passes or it merges), so end your turn once the PR is open; '
             + 'never sleep or poll `gh pr checks` to wait for CI.');
+        // Validation counts only by exit code, which a pipe into tail hides.
+        expect(block).toContain('push only when each exits 0');
+        expect(block).toContain('`set -o pipefail` or check `${PIPESTATUS[0]}`');
         expect(await resolveRepoGroupChatContext(store, tmpDir, 'sandbox-sbprep')).toBeUndefined();
     });
 

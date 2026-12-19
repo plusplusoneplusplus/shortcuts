@@ -140,7 +140,9 @@ export async function resolveRepoGroupChatContext(
 }
 
 /** How a sandbox chat opens PRs, and what happens to the sandbox once they merge. */
-export const SANDBOX_PULL_REQUESTS_SECTION = 'This chat runs in a sandbox. When you open a pull request, prefer the create_pull_request tool to link the PR to this thread. '
+export const SANDBOX_PULL_REQUESTS_SECTION = 'This chat runs in a sandbox. Before you push or open a pull request, run the repo\'s lint, typecheck and tests, '
+    + 'and push only when each exits 0. Judge them by exit code: piping into `tail` or `head` returns that command\'s status, so use '
+    + '`set -o pipefail` or check `${PIPESTATUS[0]}`. When you open a pull request, prefer the create_pull_request tool to link the PR to this thread. '
     + 'If unavailable or unsuccessful, you may use `gh pr create`, `az repos pr create`, the provider API or another authorized method. '
     + 'Verify no PR already exists before retrying; report the PR URL and any binding or automation limitations. Once every PR from this '
     + 'sandbox has merged or closed and the thread is idle, CoC closes the sandbox to free its slot (the branch is kept, '

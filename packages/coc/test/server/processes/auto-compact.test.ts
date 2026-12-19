@@ -8,8 +8,8 @@ import { TaskQueueManager, type AIProcess, type QueuedTask } from '@plusplusonep
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
 import { cancelQueuedCompaction, compactProcess } from '../../../src/server/processes/compact-process';
 import {
-    autoCompactCancelledMetadata, maybeAutoCompactAfterResponse, nativeCompactionOptions, readNativeCompactionSettings, parseAutoCompactSettings, readAutoCompact,
-    resumeAutoCompact, saveAutoCompactSettings, settleAutoCompaction,
+    autoCompactCancelledMetadata, ensureOrchestratorAutoCompact, maybeAutoCompactAfterResponse, nativeCompactionOptions, readNativeCompactionSettings,
+    parseAutoCompactSettings, readAutoCompact, readOrchestratorAutoCompactTokens, resumeAutoCompact, saveAutoCompactSettings, settleAutoCompaction,
 } from '../../../src/server/processes/auto-compact';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -583,5 +583,71 @@ describe('nativeCompactionOptions', () => {
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }
+    });
+});
+
+describe('project orchestrator auto-compact default', () => {
+    const orchestrator = (id: string, metadata: Record<string, unknown> = {}): AIProcess => ({
+        id, type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'project chat',
+        workingDirectory: process.cwd(), conversationTurns: [], tokenLimit: 1_000_000, currentTokens: 300_000,
+        metadata: { type: 'chat', workspaceId: 'group-p', provider: 'copilot', mode: 'ask', orchestrator: true, ...metadata },
+    });
+
+    it('defaults to 100k tokens and reads chat.orchestratorAutoCompactTokens from the config file', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-orch-compaction-'));
+        try {
+            expect(readOrchestratorAutoCompactTokens(undefined)).toBe(100_000);
+            expect(readOrchestratorAutoCompactTokens(dir)).toBe(100_000);
+            fs.writeFileSync(path.join(dir, 'config.yaml'), 'chat:\n  orchestratorAutoCompactTokens: 60000\n');
+            expect(readOrchestratorAutoCompactTokens(dir)).toBe(60_000);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('turns auto-compact on for an orchestrator that never had a setting, so Copilot compacts well before its window fills', async () => {
+        const store = createMockProcessStore();
+        await store.addProcess(orchestrator('queue_orch'));
+        // Before: no setting, so Copilot keeps its own default (80% of a 1M window).
+        expect(nativeCompactionOptions('copilot', (await store.getProcess('queue_orch'))!)).toEqual({});
+
+        const seeded = await ensureOrchestratorAutoCompact(store, 'queue_orch', 100_000);
+        expect(seeded!.metadata!.autoCompact).toMatchObject({ enabled: true, thresholdTokens: 100_000 });
+        const stored = await store.getProcess('queue_orch');
+        expect(readAutoCompact(stored!.metadata)).toMatchObject({ enabled: true, thresholdTokens: 100_000 });
+        expect(stored!.metadata!.orchestrator).toBe(true);
+        // After: 100k of a 1M window.
+        expect(nativeCompactionOptions('copilot', stored!)).toEqual({ backgroundCompactionThreshold: 0.1 });
+        expect(nativeCompactionOptions('copilot', { ...stored!, tokenLimit: 400_000 })).toEqual({ backgroundCompactionThreshold: 0.25 });
+    });
+
+    it('keeps a saved setting, including a disabled one, and leaves other chats alone', async () => {
+        const store = createMockProcessStore();
+        await store.addProcess(orchestrator('queue_off', { autoCompact: { enabled: false, thresholdTokens: 700_000 } }));
+        await store.addProcess(orchestrator('queue_own', { autoCompact: { enabled: true, thresholdTokens: 250_000 } }));
+        await store.addProcess({ ...orchestrator('queue_chat'), metadata: { type: 'chat', workspaceId: 'group-p', provider: 'copilot' } });
+        await ensureOrchestratorAutoCompact(store, 'queue_off', 100_000);
+        await ensureOrchestratorAutoCompact(store, 'queue_own', 100_000);
+        await ensureOrchestratorAutoCompact(store, 'queue_chat', 100_000);
+        expect((await store.getProcess('queue_off'))!.metadata!.autoCompact).toEqual({ enabled: false, thresholdTokens: 700_000 });
+        expect((await store.getProcess('queue_own'))!.metadata!.autoCompact).toEqual({ enabled: true, thresholdTokens: 250_000 });
+        expect((await store.getProcess('queue_chat'))!.metadata!.autoCompact).toBeUndefined();
+        expect(await ensureOrchestratorAutoCompact(store, 'missing', 100_000)).toBeUndefined();
+    });
+
+    it('lets CoC compact a Codex orchestrator once usage passes the default', async () => {
+        const store = createMockProcessStore();
+        await store.addProcess({ ...orchestrator('queue_codex'), sdkSessionId: 'session-codex', currentTokens: 150_000, metadata: { ...orchestrator('x').metadata, provider: 'codex' },
+            conversationTurns: [
+                { role: 'user', content: 'status?', timestamp: new Date(), turnIndex: 0, timeline: [] },
+                { role: 'assistant', content: 'All quiet.', timestamp: new Date(), turnIndex: 1, timeline: [] },
+            ] });
+        const enqueue = vi.fn(async () => ({ id: 'compact-1' }));
+        const bridge = { enqueue, findCompactionTask: () => undefined } as any;
+        expect(await maybeAutoCompactAfterResponse(store, bridge, 'queue_codex')).toEqual({ action: 'skipped', reason: 'disabled' });
+        await ensureOrchestratorAutoCompact(store, 'queue_codex', 100_000);
+        const result = await maybeAutoCompactAfterResponse(store, bridge, 'queue_codex');
+        expect(result.action).toBe('queued');
+        expect(enqueue).toHaveBeenCalledTimes(1);
     });
 });
