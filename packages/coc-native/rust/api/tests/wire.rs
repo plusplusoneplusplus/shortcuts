@@ -8,7 +8,8 @@ use prost_types::value::Kind;
 
 fn golden(name: &str) -> Vec<u8> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden.json");
-    let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let hex = json[name].as_str().unwrap();
     (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect()
 }
@@ -23,7 +24,10 @@ fn round_trip<M: Message + Default>(name: &str) -> M {
 #[test]
 fn scalars_and_flags() {
     let m: ModelChoice = round_trip("ModelChoice");
-    assert_eq!((m.provider.as_str(), m.model.as_str(), m.effort.as_str()), ("copilot", "gpt", "high"));
+    assert_eq!(
+        (m.provider.as_str(), m.model.as_str(), m.effort.as_str()),
+        ("copilot", "gpt", "high")
+    );
     assert!(m.auto);
     assert_eq!(m.effort_tier, "deep");
 

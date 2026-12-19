@@ -26,3 +26,5 @@ cargo test --manifest-path packages/coc-native/rust/Cargo.toml -p coc-base
 ```
 
 `scripts/ci/native-rust-checks.sh` runs its clippy and tests on every platform.
+
+`workspace` and `exec` hold the former `coc-core` platform code (WSL/Windows execution contexts, `isWithinDirectory`, `exec`/`exec_file`). `tests/workspace_golden.rs` replays goldens from the old TS.

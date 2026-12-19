@@ -4,7 +4,8 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 
 ## Layout
 
-- `rust/base/` — `coc-base`, the Rust counterpart of `coc-core`: pino-format `tracing` layer, `ErrorCode`/`CocError`, `CancellationToken`, data-dir and path-string helpers. No N-API. Log-line goldens are checked against pino 9; keep them byte-identical. See its README.
+- `rust/api/` — `coc-api`, prost types for the `coc.v1` protos in `packages/coc-api/proto`, generated at build time (protox, no `protoc`). Messages only. `tests/wire.rs` checks wire bytes against the TS gen (`tests/fixtures/generate-golden.cjs`).
+- `rust/base/` — `coc-base`, the Rust counterpart of `coc-core`: pino-format `tracing` layer, `ErrorCode`/`CocError`, `CancellationToken`, data-dir and path-string helpers, WSL/Windows workspace execution contexts (`workspace.rs`, reached through `src/workspace-execution.ts`; `coc-core` is a thin wrapper that keeps the distro cache and `wsl.exe` spawn) and async `exec`/`exec_file` (`exec.rs`). `path-utils` stays pure TS (browser-safe). No N-API in this crate. Parity goldens are generated from the pre-port TS (`base/tests/fixtures/workspace`). Log-line goldens are checked against pino 9; keep them byte-identical. See its README.
 - `rust/core/` — `coc-native-core`. N-API types are behind the `napi` feature. Unit tests live in `tests/`.
 - `rust/napi/` — thin `cdylib`, one `src/<capability>.rs`. Filesystem work returns an `AsyncTask` on libuv.
 - `rust/lsp/` — `coc-symbols-lsp`, stdio, no Node. CoC uses the same `/ws/language-server` transport as clangd.

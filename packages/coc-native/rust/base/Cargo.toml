@@ -19,7 +19,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 # is already in the workspace through napi's `tokio_rt`.
 tokio-util = { version = "0.7", default-features = false }
 # Async process helpers (`exec`) and the WSL distro lookup.
-tokio = { version = "1", default-features = false, features = ["io-util", "process", "time"] }
+tokio = { version = "1", default-features = false, features = ["io-util", "macros", "process", "time"] }
 
 [target.'cfg(unix)'.dependencies]
 # `gethostname(2)` for pino's `hostname` field; already in the lockfile.

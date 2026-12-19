@@ -264,6 +264,7 @@ dependencies = [
 name = "coc-native"
 version = "0.1.0"
 dependencies = [
+ "coc-base",
  "coc-native-core",
  "napi",
  "napi-build",
