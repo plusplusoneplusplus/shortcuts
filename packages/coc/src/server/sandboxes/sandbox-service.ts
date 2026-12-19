@@ -1007,7 +1007,7 @@ export class SandboxService {
                 if (!history) {return undefined;}
                 const { page } = history;
                 const summary = threadRunSummary({ conversationTurns: page.turns });
-                if (summary !== undefined || page.turns.some(turn => turn.role === 'user') || !page.hasMore || page.oldestTurnIndex === null) {
+                if (summary !== undefined || page.turns.some(turn => turn.role === 'user' && !turn.steered) || !page.hasMore || page.oldestTurnIndex === null) {
                     return { summary };
                 }
                 // Display-only and historical turns do not answer the latest request.

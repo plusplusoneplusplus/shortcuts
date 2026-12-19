@@ -14,17 +14,22 @@ function normalizeToolName(name: string | undefined): string {
     return (name ?? '').replace(/^mcp__coc_llm_tools__/, '').replace(/^coc_llm_tools-/, '');
 }
 
-type FinalReplyTurn = Pick<ConversationTurn, 'role' | 'content' | 'timeline' | 'streaming' | 'interrupted' | 'displayOnly' | 'historical'>;
+type FinalReplyTurn = Pick<ConversationTurn, 'role' | 'content' | 'timeline' | 'streaming' | 'interrupted' | 'displayOnly' | 'historical' | 'steered'>;
 
 /**
  * Final text of the latest request, or '' when its last response has none
  * (still streaming, interrupted, or it ended on a tool without a completion summary). Returns undefined
- * when `turns` holds no response to the latest request at all.
+ * when `turns` holds no response to the latest request at all. A message steered
+ * into a running response is stored as a user turn after that response, which
+ * keeps writing (behind a `steering` marker), so it does not start a new request.
  */
 export function finalReplyText(turns: readonly FinalReplyTurn[]): string | undefined {
     for (let i = turns.length - 1; i >= 0; i--) {
         const turn = turns[i];
-        if (turn.role === 'user') break;
+        if (turn.role === 'user') {
+            if (turn.steered) continue;
+            break;
+        }
         if (turn.role !== 'assistant' || turn.displayOnly || turn.historical) continue;
         // Do not fall back to an earlier message when the last response has no final text.
         if (turn.streaming || turn.interrupted) return '';
@@ -76,13 +81,18 @@ function toolBlurb(item: { toolCall?: { args?: Record<string, unknown> } }): str
  * the response stopped streaming. The note still streaming is never used (it
  * is cut off mid-sentence), nor is a note that only repeats the description
  * of the tool call right after it (narration of the call, not a reply). With
- * no finished note yet, it is the previous request's final answer, so the row
- * keeps the last reply instead of going blank. '' when there is none.
+ * no finished note yet, it is the previous request's final answer (or, when
+ * that has none, its newest note), so the row keeps the last reply instead of
+ * going blank. A steered message is part of the running request (see
+ * {@link finalReplyText}). '' when there is none.
  */
 export function latestNoteText(turns: readonly FinalReplyTurn[]): string {
     for (let i = turns.length - 1; i >= 0; i--) {
         const turn = turns[i];
-        if (turn.role === 'user') return previousReply(turns.slice(0, i));
+        if (turn.role === 'user') {
+            if (turn.steered) continue;
+            return previousReply(turns.slice(0, i));
+        }
         if (turn.role !== 'assistant' || turn.displayOnly || turn.historical) continue;
         let latest: string | undefined;
         if (!turn.timeline?.length) {
@@ -107,11 +117,16 @@ export function latestNoteText(turns: readonly FinalReplyTurn[]): string {
     return '';
 }
 
-/** Final answer of the request before the one now running ('' when none is in `turns`). */
+/**
+ * Final answer of the request before the one now running, else its newest
+ * finished note (it ended on a tool call or was interrupted), else the same
+ * for the requests before it ('' when `turns` holds no text at all).
+ */
 function previousReply(turns: readonly FinalReplyTurn[]): string {
     for (let i = turns.length - 1; i >= 0; i--) {
         if (turns[i].role === 'user') continue;
-        return finalReplyText(turns.slice(0, i + 1)) ?? '';
+        const before = turns.slice(0, i + 1);
+        return finalReplyText(before) || latestNoteText(before);
     }
     return '';
 }
