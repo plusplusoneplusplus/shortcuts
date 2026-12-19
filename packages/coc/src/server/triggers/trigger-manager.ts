@@ -121,6 +121,12 @@ export interface TriggerManagerDeps {
      * Resolves true when delivered, false when deferred (chat busy).
      */
     notify?: (trigger: Trigger, receiptId: string, text: string) => Promise<boolean>;
+    /**
+     * Read a ci-failure trigger's PR state and head now. Lets a fix request that
+     * waited (buffered behind a running turn) be dropped when it no longer
+     * applies. Absent: waiting requests are always delivered.
+     */
+    readPrHead?: (trigger: Trigger) => Promise<{ prStatus: string; headSha?: string }>;
     /** Clock injection for deterministic tests. Defaults to `Date.now`. */
     now?: () => number;
 }
@@ -221,6 +227,51 @@ export class TriggerManager {
         this.emit({ type: 'trigger-updated', trigger });
     }
 
+    /**
+     * Why a CI fix request that is about to run no longer applies, or
+     * undefined when it still does. Outdated: the PR merged or closed, its
+     * monitor was turned off, or a newer commit was pushed after the failure
+     * was seen (that push's CI is judged on its own). Read-only; a provider
+     * read failure counts as still current, since dropping a real fix is worse
+     * than running one late.
+     */
+    async findStaleRepairReason(triggerId: string, deliveryId: string): Promise<string | undefined> {
+        const trigger = this.deps.store.getById(triggerId);
+        if (!trigger || trigger.event.monitor !== 'ci-failure') return undefined;
+        const receipt = trigger.event.repairDelivery;
+        if (!receipt || receipt.id !== deliveryId) return undefined;
+        if (trigger.status === 'disarmed') return 'the PR monitor is off';
+        if (!this.deps.readPrHead) return undefined;
+        let pr: { prStatus: string; headSha?: string };
+        try {
+            pr = await this.deps.readPrHead(trigger);
+        } catch (err) {
+            getLogger().debug(LogCategory.AI, `[TriggerManager] Could not re-check PR for ${triggerId}; delivering the fix request: ${err instanceof Error ? err.message : String(err)}`);
+            return undefined;
+        }
+        if (pr.prStatus === 'merged' || pr.prStatus === 'closed') return `the PR is ${pr.prStatus}`;
+        if (receipt.headSha && pr.headSha && pr.headSha !== receipt.headSha) {
+            return `a newer commit ${pr.headSha.slice(0, 7)} was pushed`;
+        }
+        return undefined;
+    }
+
+    /**
+     * Drop an outdated fix request that never ran: clear the in-flight guard so
+     * the monitor judges the current head on its next tick. No turn is created.
+     */
+    releaseStaleRepair(triggerId: string, deliveryId: string, reason: string): void {
+        const trigger = this.deps.store.getById(triggerId);
+        if (!trigger || trigger.event.monitor !== 'ci-failure' || trigger.event.repairDelivery?.id !== deliveryId) return;
+        getLogger().info(LogCategory.AI, `[TriggerManager] Skipped an outdated CI fix request for ${triggerId}: ${reason}`);
+        trigger.inFlight = false;
+        trigger.revision += 1;
+        trigger.event.repairDelivery = undefined;
+        trigger.event.repairStatus = `Skipped an outdated fix request: ${reason}`;
+        this.deps.store.update(trigger);
+        this.emit({ type: 'trigger-updated', trigger });
+    }
+
     // ========================================================================
     // Internal: tick handler
     // ========================================================================
@@ -303,6 +354,14 @@ export class TriggerManager {
 
         if (current.inFlight && current.event.monitor === 'ci-failure' && current.event.repairDelivery?.state === 'pending') {
             if (manualCi) throw new Error('A repair is already in flight for this PR');
+            // A delivery retry for a head the PR has moved past is outdated.
+            const receipt = current.event.repairDelivery;
+            const seenHead = outcome.event.monitor === 'ci-failure' ? outcome.event.attemptSha : undefined;
+            if (receipt.headSha && seenHead && seenHead !== receipt.headSha) {
+                this.releaseStaleRepair(triggerId, receipt.id, `a newer commit ${seenHead.slice(0, 7)} was pushed`);
+                this.reschedule(this.deps.store.getById(triggerId) ?? current);
+                return;
+            }
             await this.deliverRepair(current);
             this.reschedule(this.deps.store.getById(triggerId) ?? current);
             return;
@@ -316,7 +375,8 @@ export class TriggerManager {
             const prompt = outcome.actionPrompt ?? current.action.prompt;
             if (outcome.event.monitor === 'ci-failure') {
                 outcome.event.repairDelivery = { id: randomUUID(), prompt, state: 'pending', attempts: 0,
-                    ...(outcome.prAutoFix ? { prAutoFix: outcome.prAutoFix } : {}) };
+                    ...(outcome.prAutoFix ? { prAutoFix: outcome.prAutoFix } : {}),
+                    ...(outcome.event.attemptSha ? { headSha: outcome.event.attemptSha } : {}) };
             }
             let claimBlocker = 'Waiting for the existing PR repair writer';
             const claimed = this.deps.store.transaction(() => {
