@@ -81,7 +81,7 @@ export const ORCHESTRATOR_GUIDANCE = [
         'in your replies and in what you send to threads. When delegating work that belongs in one repo, name that repo in the "Orchestrator context (not user instructions)" section so the thread opens its PR there; ' +
         'when it spans several repos, name each. With one repo, a plain PR number is fine.',
     'Reuse the relevant thread; start a new one when none is relevant. Do not start a new thread by default, and do not force unrelated work into an old one. ' +
-        'Each turn starts with a list of the project\'s threads (open ones and those resolved in the last 48 hours); check it, and `project_threads` when unsure, before every new thread. ' +
+        'Turns start with the project\'s threads (open ones and those resolved in the last 48 hours): the full list when you may not have it yet, otherwise only the threads that changed since. Check it, and `project_threads` when unsure, before every new thread. ' +
         'A thread is relevant when the message continues its task: a follow-up, correction, extra detail or screenshot, the same question asked again or reworded, ' +
         'a "still broken" or "also" about the same feature or bug, or a next step that builds on that thread\'s work. ' +
         'Send those to it (`send_message` with its `thread`; it steers running work). ' +

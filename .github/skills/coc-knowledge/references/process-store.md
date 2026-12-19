@@ -473,7 +473,11 @@ ignores custom instructions and warns.
 with `thresholdTokens` 700000. Orchestrator-created threads seed enabled settings
 from live `chat.orchestratorThreadAutoCompactTokens` (500000), carried in creation
 context through in-place, local and remote sandbox starts. Thresholds are positive
-safe integers; existing per-thread settings and follow-ups keep their own state. The lifecycle runner's `onResponseCompleted` hook checks
+safe integers; existing per-thread settings and follow-ups keep their own state.
+Project orchestrator chats seed enabled settings from `chat.orchestratorAutoCompactTokens`
+(100000): at creation in the lifecycle runner, and for an existing orchestrator with no
+`metadata.autoCompact` at all at its next follow-up (`ensureOrchestratorAutoCompact`). A saved
+setting, including a disabled one, is never overwritten. The lifecycle runner's `onResponseCompleted` hook checks
 after a completed, persisted first or follow-up response, before pending-message drain. One mutation admission claims the latest non-display-only
 assistant turn and admits its task (`lastEvaluatedTurnIndex`, one attempt per response) only when
 `currentTokens > thresholdTokens`, independently of `tokenLimit`. Unknown usage, pauses

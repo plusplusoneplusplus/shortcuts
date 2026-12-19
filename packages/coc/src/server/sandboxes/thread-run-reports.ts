@@ -42,7 +42,13 @@ import type { ThreadRunReport, ThreadRunReportOutcome } from './remote-project-c
 
 export { threadRunSummary } from './thread-final-reply';
 
-const MAX_SUMMARY = 8_000;
+/**
+ * A result stays in the parent chat's context for good (an orchestrator gets
+ * one per thread run), so the summary is capped; the rest stays in the thread,
+ * which the result links to.
+ */
+export const MAX_THREAD_RESULT_SUMMARY = 4_000;
+export const THREAD_RESULT_SUMMARY_CUT = '\n…[cut: the rest of this report is in the thread]';
 const MAX_NOTICE_SUMMARY = 1_000;
 const LIMIT_PROVIDER_LABELS: Record<string, string> = { codex: 'Codex', claude: 'Claude', copilot: 'Copilot' };
 
@@ -68,7 +74,10 @@ export function buildThreadResult(report: ThreadRunReport): ThreadResultReport {
     const chatLink = threadLink(report);
     const prs = link.pullRequests ?? [];
     const recordLinks: string[] = [];
-    const summary = report.summary.slice(0, MAX_SUMMARY).replace(
+    const bounded = report.summary.length > MAX_THREAD_RESULT_SUMMARY
+        ? `${report.summary.slice(0, MAX_THREAD_RESULT_SUMMARY).trimEnd()}${THREAD_RESULT_SUMMARY_CUT}`
+        : report.summary;
+    const summary = bounded.replace(
         /\b(canvas|artifact):\/\/([a-z0-9][a-z0-9-]{0,127})(?=$|[\s<>"'`*\[\](),.!;:])/gi,
         (marker, scheme: string, canvasId: string) => {
             if (!report.serverIdentity || !link.processId) return marker;

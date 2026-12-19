@@ -106,6 +106,7 @@ import { processOperationAdmission } from '../processes/process-operation-admiss
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
 import { connectorMessagingOrigin, isMessagingJobOrigin } from '../messaging/job-notices';
 import { dropLegacyPrOutcomeReview } from '../processes/legacy-sentinel-tasks';
+import { readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
 
 // ============================================================================
 // Constants
@@ -808,7 +809,11 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 ...(afterCustomModelEffort ? { afterCustomModelEffort } : {}),
                 mode: normalizedPayloadMode,
                 ...(isChatPayload(task.payload) && task.payload.context?.autoCompact
-                    ? { autoCompact: task.payload.context.autoCompact } : {}),
+                    ? { autoCompact: task.payload.context.autoCompact }
+                    // A new project chat starts with the orchestrator auto-compact default.
+                    : isChatPayload(task.payload) && task.payload.context?.orchestrator === true && normalizedPayloadMode === 'ask'
+                        ? { autoCompact: { enabled: true, thresholdTokens: readOrchestratorAutoCompactTokens(this.dataDir), updatedAt: new Date().toISOString() } }
+                        : {}),
                 ...(isChatPayload(task.payload) && task.payload.context?.browserMode === true ? { browserMode: true } : {}),
                 ...(isChatPayload(task.payload) && task.payload.context?.orchestrator === true && normalizedPayloadMode === 'ask'
                     ? { orchestrator: true } : {}),
