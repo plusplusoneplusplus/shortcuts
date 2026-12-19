@@ -105,6 +105,64 @@ pub fn ic3_source_reaction(name: String) -> Option<String> {
     .map(str::to_owned)
 }
 
+#[napi(object)]
+pub struct NativeFailureMapping {
+    pub code: String,
+    pub outcome: String,
+    pub retryable: bool,
+}
+
+/// Maps a native Teams error to the operation failure the bot reports.
+/// An HTTP status decides the code before the native error code does.
+#[napi]
+pub fn ic3_failure_mapping(
+    code: String,
+    status: Option<u32>,
+    delivery: String,
+) -> NativeFailureMapping {
+    let mapped = match status {
+        Some(401 | 403) => "authentication",
+        Some(429) => "rate-limited",
+        Some(_) => "rejected",
+        None => match code.as_str() {
+            "Authentication" | "Permission" => "authentication",
+            "RateLimited" => "rate-limited",
+            "InvalidTarget" => "invalid-target",
+            "Configuration" => "configuration",
+            "Unsupported" => "unsupported",
+            "Protocol" => "protocol",
+            "Timeout" => "timeout",
+            "Network" => "network",
+            _ => "unavailable",
+        },
+    };
+    let outcome = match delivery.as_str() {
+        "NotAttempted" => "not-attempted",
+        "Rejected" => "rejected",
+        _ => "unknown",
+    };
+    NativeFailureMapping {
+        code: mapped.into(),
+        outcome: outcome.into(),
+        retryable: matches!(status, Some(401 | 429)),
+    }
+}
+
+/// Requests that change Teams state; an interrupted one may have been delivered.
+#[napi]
+pub fn ic3_request_writes(kind: String) -> bool {
+    matches!(
+        kind.as_str(),
+        "sendMessage"
+            | "setReaction"
+            | "editMessage"
+            | "deleteMessage"
+            | "removeReaction"
+            | "sendTyping"
+            | "markRead"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,6 +252,32 @@ mod tests {
         let mut other = verified(&[A, B]);
         other.connection_id = "d".into();
         assert!(!check(other, B));
+    }
+
+    #[test]
+    fn failures_map_status_first() {
+        let m = ic3_failure_mapping("Network".into(), Some(401), "Unknown".into());
+        assert_eq!(
+            (m.code.as_str(), m.outcome.as_str(), m.retryable),
+            ("authentication", "unknown", true)
+        );
+        let m = ic3_failure_mapping("Network".into(), Some(500), "Rejected".into());
+        assert_eq!((m.code.as_str(), m.retryable), ("rejected", false));
+        let m = ic3_failure_mapping("RateLimited".into(), None, "NotAttempted".into());
+        assert_eq!(
+            (m.code.as_str(), m.outcome.as_str(), m.retryable),
+            ("rate-limited", "not-attempted", false)
+        );
+        assert_eq!(
+            ic3_failure_mapping("Mystery".into(), None, "x".into()).code,
+            "unavailable"
+        );
+    }
+
+    #[test]
+    fn write_requests() {
+        assert!(ic3_request_writes("markRead".into()));
+        assert!(!ic3_request_writes("listChats".into()));
     }
 
     #[test]

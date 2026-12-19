@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    ic3DirectTargetValid, ic3OneOnOneVerified, ic3SourceChatValid, ic3SourceReaction, ic3ThreadRootValid,
+    ic3DirectTargetValid, ic3FailureMapping, ic3OneOnOneVerified, ic3RequestWrites, ic3SourceChatValid, ic3SourceReaction, ic3ThreadRootValid,
 } from '../src/teams-ic3-policy';
 
 const ACCOUNT = '22222222-2222-4222-8222-222222222222';
@@ -21,6 +21,13 @@ describe('teams IC3 policy (real addon)', () => {
         const verified = { chatId: '19:x@thread.v2', chatType: 'oneOnOne', memberIds: [ACCOUNT, RECIPIENT], connectionId: 'c' };
         expect(ic3OneOnOneVerified(verified, '19:x@thread.v2', 'c', ACCOUNT, RECIPIENT)).toBe(true);
         expect(ic3OneOnOneVerified({ ...verified, memberIds: [ACCOUNT, RECIPIENT, 'x'] }, '19:x@thread.v2', 'c', ACCOUNT, RECIPIENT)).toBe(false);
+    });
+
+    it('maps native failures and write requests', () => {
+        expect(ic3FailureMapping('Network', 429, 'Unknown')).toEqual({ code: 'rate-limited', outcome: 'unknown', retryable: true });
+        expect(ic3FailureMapping('Timeout', undefined, 'NotAttempted')).toEqual({ code: 'timeout', outcome: 'not-attempted', retryable: false });
+        expect(ic3RequestWrites('sendTyping')).toBe(true);
+        expect(ic3RequestWrites('listChats')).toBe(false);
     });
 
     it('maps reactions', () => {

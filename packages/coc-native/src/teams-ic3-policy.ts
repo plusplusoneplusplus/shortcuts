@@ -9,17 +9,26 @@ export interface Ic3VerifiedChat {
     connectionId: string;
 }
 
+export interface Ic3FailureMapping {
+    code: string;
+    outcome: 'not-attempted' | 'rejected' | 'unknown';
+    retryable: boolean;
+}
+
 interface PolicyAddon {
     ic3SourceChatValid(chatId: string): boolean;
     ic3ThreadRootValid(chatId: string, threadRootId: string): boolean;
     ic3DirectTargetValid(chatId: string, connectionId?: string, expectedConnectionId?: string, recipientId?: string): boolean;
     ic3OneOnOneVerified(verified: Ic3VerifiedChat, chatId: string, connectionId: string, accountObjectId: string, recipientId: string): boolean;
     ic3SourceReaction(name: string): string | null;
+    ic3FailureMapping(code: string, status: number | undefined, delivery: string): Ic3FailureMapping;
+    ic3RequestWrites(kind: string): boolean;
 }
 
 function addon(): PolicyAddon {
     const native = loadNativeSdksAddon() as Partial<PolicyAddon>;
-    if (typeof native.ic3SourceChatValid !== 'function' || typeof native.ic3SourceReaction !== 'function') {
+    if (typeof native.ic3SourceChatValid !== 'function' || typeof native.ic3SourceReaction !== 'function'
+        || typeof native.ic3FailureMapping !== 'function') {
         throw new NativeAddonLoadError(
             '@plusplusoneplusplus/coc-native: the SDK addon does not export the Teams IC3 policy checks.\n' +
                 'The binary predates them — rebuild it with `npm run build:native:sdks -w packages/coc-native`.',
@@ -47,3 +56,10 @@ export const ic3OneOnOneVerified = (
 
 /** The IC3 emoji key for a source reaction, or `null` when unsupported. */
 export const ic3SourceReaction = (name: string): string | null => addon().ic3SourceReaction(name);
+
+/** The failure code, delivery outcome and retry flag for a native Teams error. */
+export const ic3FailureMapping = (code: string, status: number | undefined, delivery: string): Ic3FailureMapping =>
+    addon().ic3FailureMapping(code, status, delivery);
+
+/** Requests that change Teams state; an interrupted one may have been delivered. */
+export const ic3RequestWrites = (kind: string): boolean => addon().ic3RequestWrites(kind);
