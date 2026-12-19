@@ -1779,6 +1779,19 @@ export declare function messagingHelpSegments(platformName?: string | undefined 
 /** The chat mode prefixes, in help order. */
 export declare function messagingModeSpecs(): Array<NativeMessagingModeSpec>
 
+/**
+ * Move `id` to the front of the full project order (a newly pinned project
+ * lands on top of Pinned); added when absent. Proved in coc-api-core.
+ */
+export declare function moveProjectToFront(current: Array<string>, id: string): Array<string>
+
+/**
+ * Move `id` to `place` (from 0) in the full project order; the ids between
+ * shift by one. A place past the end moves it last, a negative one first; an
+ * id not in the order leaves the order as it is. Proved in coc-api-core.
+ */
+export declare function moveProjectToPlace(current: Array<string>, id: string, place: number): Array<string>
+
 export interface NativeConversationSearchFilter {
   workspaceId?: string
   statuses?: Array<string>

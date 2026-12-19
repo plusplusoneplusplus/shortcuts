@@ -1,5 +1,5 @@
 [workspace]
-members = ["api", "base", "core", "lsp", "napi", "server"]
+members = ["api", "api-core", "base", "core", "lsp", "napi", "server"]
 resolver = "2"
 
 [workspace.package]
