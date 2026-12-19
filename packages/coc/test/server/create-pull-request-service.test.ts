@@ -14,7 +14,7 @@ import {
 } from '../../src/server/git/create-pull-request-service';
 
 import { type PullRequestGit } from '@plusplusoneplusplus/forge';
-import { AutoMergeRefusedError, type AutoMergeRefusalReason, type IPullRequestsService, type ProviderPullRequest } from '@plusplusoneplusplus/coc-git-providers';
+import { AutoMergeRefusedError, type AutoMergeRefusalReason, type IPullRequestsService, type ProviderPullRequest } from '@plusplusoneplusplus/coc-native';
 
 type FakeApi = {
     listPullRequests: ReturnType<typeof vi.fn>;

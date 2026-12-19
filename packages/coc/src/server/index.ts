@@ -47,7 +47,7 @@ import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-core/platform';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { startAgentGitCredentials } from './accounts/git-credential-helper';
-import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-git-providers';
+import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
 import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService, registerFreehandSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { cleanupAllStalePasteFiles, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';

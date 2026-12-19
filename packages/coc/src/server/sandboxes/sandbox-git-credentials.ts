@@ -12,10 +12,10 @@
  * Credentials never come from the server that asked for the sandbox.
  */
 
-import type { AccountContext } from '@plusplusoneplusplus/coc-git-providers';
+import type { AccountContext } from '@plusplusoneplusplus/coc-native';
 import type { SandboxHostAuth } from '@plusplusoneplusplus/coc-shared/coc';
 import type { GitCredentialSource } from '@plusplusoneplusplus/coc-sandboxes';
-import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-git-providers';
+import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-native';
 import { gitAuthHeader } from '../accounts/git-credentials';
 
 const CHECK_TTL_MS = 60_000;

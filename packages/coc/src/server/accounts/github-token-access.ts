@@ -5,7 +5,7 @@
  * valid choice, so problems come back as warnings.
  */
 
-import { githubApiBase, type AccountsFetch } from '@plusplusoneplusplus/coc-git-providers';
+import { githubApiBase, type AccountsFetch } from '@plusplusoneplusplus/coc-native';
 
 export type GitHubTokenKind = 'classic' | 'fine-grained' | 'oauth' | 'app' | 'unknown';
 export type RepoPushState = 'can-push' | 'read-only' | 'unknown';

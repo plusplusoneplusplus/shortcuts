@@ -8,7 +8,7 @@ import {
     type ReviewComment, type ReviewCommentPosition as ApiReviewCommentPosition,
     type Check, type Person, type PullRequest, type PullRequestCommit, type PullRequestFileSide, type Reviewer, type ReviewThread,
 } from '@plusplusoneplusplus/coc-api';
-import type { ReviewCommentPosition, ReviewEvent as ProviderReviewEvent } from '@plusplusoneplusplus/coc-git-providers';
+import type { ReviewCommentPosition, ReviewEvent as ProviderReviewEvent } from '@plusplusoneplusplus/coc-native';
 import { PullRequestRouteError, type PullRequestActions } from '../repos/pr-routes';
 import { checksState } from './chat-pull-requests';
 

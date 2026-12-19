@@ -163,21 +163,29 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 
 ## GitHub REST client
 
-`GitHubRestClient` (one per token and host) replaces `@octokit/rest` for `coc-git-providers`. Tokens come from the caller; account resolution stays in TypeScript. Requests run on napi's tokio runtime, not libuv workers. Transport is `reqwest` 0.12 on rustls with webpki roots, the SDK addon's stack.
+`GitHubRestClient` (one per token and host) replaces `@octokit/rest` for the Rust providers port. Tokens come from the caller; account resolution stays in TypeScript. Requests run on napi's tokio runtime, not libuv workers. Transport is `reqwest` 0.12 on rustls with webpki roots, the SDK addon's stack.
 
 - `request(route, paramsJson)` takes an Octokit method name (`pulls.list`, table in `core/src/github/endpoints.rs`) or `'METHOD /path/{var}'`. `request.rs` ports `@octokit/endpoint` `merge`/`parse`: RFC 6570 path encoding, `encodeURIComponent` query in caller order with literal `+` in `q`, JSON body in caller order, `token`/`bearer` auth, and `fetch`'s `text/plain;charset=UTF-8` on an empty `PATCH`/`PUT`. Parameters are `transcripts::json::Json`, so key order survives.
 - HTTP failures resolve `ok: false`; the wrapper throws `GitHubRequestError` (`name: 'HttpError'`, Octokit's `status` and `message`, `response`, redacted `request`) plus `kind` (`unauthorized`, `forbidden`, `not-found`, `rate-limited`, `not-modified`, `http`, `network`) and `rateLimit`. A network failure is status 500 with no response. Only a bad route or non-object parameters rejects.
 - `graphql(query, optionsJson)` is `octokit.graphql` (`core/src/github/graphql.rs`): `{ query, variables }` built as `@octokit/graphql` does (option keys `method`/`baseUrl`/`url`/`headers`/`request`/`mediaType`/`operationName` stay options; `query`/`method`/`url` as variables reject with Octokit's message), posted through the same request path, `/api/v3` bases to `/api/graphql`. HTTP failures resolve as the REST error; a truthy `errors` member resolves as `graphqlError` (`Request failed due to following response errors:\n - ...`, request options, headers, body), thrown as `GitHubGraphqlResponseError` (`name: 'GraphqlResponseError'`, `errors`, `data`). A variable set to `undefined` is dropped by `JSON.stringify` before Rust sees it.
-- Paging and cancellation stay with the caller. Parity: `packages/coc-git-providers/test/github/native-rest-client.test.ts` against real Octokit; unit and fixture-server tests in `core/tests/github.rs`.
+- Paging and cancellation stay with the caller. Unit and fixture-server tests in `core/tests/github.rs`.
 
 ## Azure DevOps REST client
 
-`AdoRestClient` (one per bearer token and base URL, standing for one SDK client object: `WebApi`, `GitApi`, `WorkItemTrackingApi`) replaces `azure-devops-node-api` for `coc-git-providers`. Tokens come from the caller (`MicrosoftTokenProvider`). Same tokio runtime and `reqwest`/rustls stack as the GitHub client.
+`AdoRestClient` (one per bearer token and base URL, standing for one SDK client object: `WebApi`, `GitApi`, `WorkItemTrackingApi`) replaces `azure-devops-node-api` for the Rust providers port. Tokens come from the caller (`MicrosoftTokenProvider`). Same tokio runtime and `reqwest`/rustls stack as the GitHub client.
 
 - `request(method, paramsJson, bodyJson)` takes an SDK method name (`git.getPullRequests`, table in `core/src/ado/endpoints.rs`) and named route/query parameters. `request.rs` ports `VsoClient`: `OPTIONS <base>/_apis/<area>` location lookup (cached per client after a described answer), `autoNegotiateApiVersion`, `replaceRouteValues`, `queryParamsToString` (`a.b=` nesting, `,`-joined arrays, `encodeURIComponent` keys such as `%24top`, query order fixed by the SDK method), `path.join` + legacy `url.resolve`, and `JSON.stringify(body, null, 2)`. `resourceAreaUrl(areaId)` is `WebApi._getResourceAreaUrl`.
 - Headers: `Accept: <type>;api-version=<negotiated>`, `Authorization: Bearer`, `X-TFS-FedAuthRedirect: Suppress`, JSON Patch content type for work-item writes. Redirects are followed manually (50, same verb and body, auth kept, no HTTPS downgrade); nothing is retried.
 - typed-rest-client rules: 404, empty and non-JSON bodies (a 203 sign-in page) resolve with a `null` result; above 299 the error message is the body's `message` (`TF400813: ...`), else the body, else `Failed request: (<status>)`, with `statusCode`, `result`, `responseHeaders` and `rateLimit`. Stream methods (`git.getItemText`/`getItemContent`) return the body of any status. Failures resolve `ok: false`; the wrapper throws `AdoRequestError` with `kind` (`unauthorized`, `forbidden`, `rate-limited`, `http`, `network`, `location`). Only an unknown method or bad JSON rejects.
-- Contract deserialization (dates, enum names) stays in TypeScript (`coc-git-providers`). Parity: `packages/coc-git-providers/test/ado/native-rest-client.test.ts` against the real SDK; unit and fixture-server tests in `core/tests/ado.rs`.
+- Contract deserialization (dates, enum names) is done by the caller (the providers port reads them in Rust). Unit and fixture-server tests in `core/tests/ado.rs`.
+
+## Git providers
+
+`rust/core/src/providers/` is the old `coc-git-providers` package: provider-neutral `PullRequestsService` / `WorkItemsService`, the GitHub and Azure DevOps adapters (on the REST clients above), the ADO token and identity resolvers, `ProviderFactory`, and connected accounts (remote parsing, rule matching, GitHub device flow, Azure CLI accounts). `rust/napi/src/providers.rs` is a JSON-in/JSON-out surface (`providers_call`, `providers_call_sync` for pure functions, `providers_token_*`, `ProviderServiceHandle`); `src/providers/index.ts` keeps the old API on top of it.
+
+- Results cross as `{ ok, value }` / `{ ok, error }`; the wrapper rebuilds `PullRequestPreconditionError`, `AutoMergeRefusedError`, `HttpError` (`status` and `statusCode`), `GitHubGraphqlError`, `AuthError(code)` and abort errors. Dates are revived by key name (`createdAt`, `mergedAt`, ...).
+- Host work stays in TypeScript behind callbacks: the Microsoft token (`MicrosoftTokenProvider`, set by `providers_configure`), and `fetch` / `az` for the accounts functions. Network errors on ADO become `HttpError` with `status` 0.
+- `getFileBytes` crosses as base64 and returns a `Buffer`. Optional service methods exist only when `capabilities()` lists them.
 
 ## MCP OAuth token storage
 

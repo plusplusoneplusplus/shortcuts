@@ -316,6 +316,20 @@ pub async fn call_account_function(
         }
         "resolveAccount" => to_json(accounts::resolve_account(&arg(args, 0)?, &arg(args, 1)?)),
         "emptyAccountsFile" => to_json(accounts::empty_accounts_file()),
+        "accountId" => {
+            let o: Value = arg(args, 0)?;
+            let provider = match str_field(&o, "provider").as_str() {
+                "ado" => accounts::AccountProvider::Ado,
+                _ => accounts::AccountProvider::Github,
+            };
+            let tenant = opt_str_field(&o, "tenant");
+            to_json(accounts::account_id(
+                provider,
+                &str_field(&o, "host"),
+                &str_field(&o, "login"),
+                tenant.as_deref(),
+            ))
+        }
         "githubApiBase" => {
             let host: String = arg(args, 0)?;
             to_json(accounts::github_api_base(&host))

@@ -29,7 +29,6 @@ const resolveAlias = [
     { find: '@plusplusoneplusplus/coc-connector/whatsapp', replacement: path.resolve(__dirname, '../coc-connector/src/whatsapp/index.ts') },
     { find: '@plusplusoneplusplus/coc-connector', replacement: path.resolve(__dirname, '../coc-connector/src/index.ts') },
     { find: '@plusplusoneplusplus/coc-mcp-oauth', replacement: path.resolve(__dirname, '../coc-mcp-oauth/src/index.ts') },
-    { find: '@plusplusoneplusplus/coc-git-providers', replacement: path.resolve(__dirname, '../coc-git-providers/src/index.ts') },
     { find: '@plusplusoneplusplus/coc-sandboxes', replacement: path.resolve(__dirname, '../coc-sandboxes/src/index.ts') },
     { find: '@plusplusoneplusplus/monaco-kit/workers', replacement: path.resolve(__dirname, '../monaco-kit/src/workers.ts') },
     { find: '@plusplusoneplusplus/monaco-kit', replacement: path.resolve(__dirname, '../monaco-kit/src/index.ts') },

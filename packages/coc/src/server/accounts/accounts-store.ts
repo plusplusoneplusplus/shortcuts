@@ -6,7 +6,7 @@
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { emptyAccountsFile, type AccountsFile } from '@plusplusoneplusplus/coc-git-providers';
+import { emptyAccountsFile, type AccountsFile } from '@plusplusoneplusplus/coc-native';
 
 const ACCOUNTS_FILE = 'accounts.json';
 const SECRETS_FILE = 'accounts-secrets.json';

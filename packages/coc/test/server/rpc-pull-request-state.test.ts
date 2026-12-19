@@ -23,8 +23,8 @@ import { registerPullRequestService } from '../../src/server/rpc/pull-request-se
 import { createPullRequestActions } from '../../src/server/repos/pr-routes';
 import { legacyRecentOpenedPullRequestsPaths } from '../../src/server/repos/recent-opened-pr-store';
 
-vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>()),
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>()),
     ProviderFactory: {
         detectProviderType: vi.fn().mockReturnValue('github'),
         createPullRequestsService: vi.fn(),

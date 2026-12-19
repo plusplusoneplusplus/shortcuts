@@ -25,7 +25,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { pullRequestGit, type PullRequestGit } from '@plusplusoneplusplus/forge';
-import { ProviderFactory, type AutoMergeRefusalReason, type IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
+import { ProviderFactory, type AutoMergeRefusalReason, type IPullRequestsService } from '@plusplusoneplusplus/coc-native';
 import { readProvidersConfig } from '../providers/providers-config';
 import { AccountNotSignedInError, pullRequestsServiceOptions } from '../accounts/accounts-service';
 

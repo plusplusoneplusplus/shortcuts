@@ -17,23 +17,22 @@ import { toConnectError } from '../../src/server/rpc/pull-request-service';
 import { createPullRequestActions, PullRequestRouteError, type PullRequestActions, clearPrListCache, setPrListDiffStatsWaitForTests, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
-import { type IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
+import { type IPullRequestsService } from '@plusplusoneplusplus/coc-native';
 import type { CommentThread } from '@plusplusoneplusplus/forge';
-import type { ProviderPullRequest, Reviewer } from '@plusplusoneplusplus/coc-git-providers';
-import type { ProviderPullRequestCheck, ProviderPullRequestCommit } from '@plusplusoneplusplus/coc-git-providers';
+import type { ProviderPullRequest, Reviewer } from '@plusplusoneplusplus/coc-native';
+import type { ProviderPullRequestCheck, ProviderPullRequestCommit } from '@plusplusoneplusplus/coc-native';
 import { safeRm } from '../helpers/safe-rm';
 import { clearPullRequestFileContentCache, PullRequestFileContentError } from '../../src/server/git/pull-request-file-content';
 
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return { ...actual, loadNativeGit: vi.fn(actual.loadNativeGit) };
-});
 import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 
 // ── Mock ProviderFactory and RepoTreeService ─────────────────────────────────
 
-vi.mock('@plusplusoneplusplus/coc-git-providers', async function (importOriginal) { return ({
-    ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>()),
+vi.mock('@plusplusoneplusplus/coc-native', async function (importOriginal) {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return ({
+    ...actual,
+    loadNativeGit: vi.fn(actual.loadNativeGit),
     ProviderFactory: {
         detectProviderType: vi.fn().mockReturnValue('github'),
         parseGitHubRemote: vi.fn().mockReturnValue({ owner: 'org', repo: 'repo' }),
@@ -53,7 +52,7 @@ vi.mock('../../src/server/providers/providers-config', function () { return ({
     readProvidersConfig: vi.fn().mockResolvedValue({ providers: {} }),
 }); });
 
-import { AutoMergeRefusedError, ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
+import { AutoMergeRefusedError, ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import { RepoTreeService } from '../../src/server/repos/tree-service';
 
 // ── Test fixtures ─────────────────────────────────────────────────────────────

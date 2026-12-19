@@ -1,6 +1,6 @@
 import * as path from 'path';
 import { execGitAsync, parseFullDiffAsync } from '@plusplusoneplusplus/forge';
-import type { ProviderPullRequest } from '@plusplusoneplusplus/coc-git-providers';
+import type { ProviderPullRequest } from '@plusplusoneplusplus/coc-native';
 import { badRequest, notFound } from '../errors';
 import { loadRefFileContent, parseRefFileChanges } from './ref-file-content';
 import {

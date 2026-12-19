@@ -29,7 +29,6 @@ export const REQUIRED_BUILD_WORKSPACES = [
     '@plusplusoneplusplus/devtunnel',
     '@plusplusoneplusplus/coc-agent-sdk',
     '@plusplusoneplusplus/forge',
-    '@plusplusoneplusplus/coc-git-providers',
     '@plusplusoneplusplus/coc-api',
     '@plusplusoneplusplus/coc-sandboxes',
     '@plusplusoneplusplus/coc-connector',

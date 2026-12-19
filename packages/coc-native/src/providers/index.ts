@@ -400,6 +400,11 @@ export async function resolveAdoAccessTokenValue(options?: ResolveAdoAccessToken
     return unwrap(await providers().providersTokenCall('resolveValue', JSON.stringify([options ?? {}]))) as string;
 }
 
+/** The Azure DevOps identity id of the token's user, or `null` when it cannot be resolved. */
+export async function getOrResolveAdoUserId(orgUrl: string, token: string): Promise<string | null> {
+    return unwrap(await providers().providersTokenCall('adoUserId', JSON.stringify([orgUrl, token]))) as string | null;
+}
+
 /** Start acquiring a token in the background when none is held yet. */
 export function warmAdoAccessToken(options?: ResolveAdoAccessTokenOptions): void {
     unwrap(providers().providersTokenSync('warm', JSON.stringify([options ?? {}])));
@@ -580,6 +585,10 @@ export function resolveAccount(file: AccountsFile, context: AccountContext): Acc
 
 export function emptyAccountsFile(): AccountsFile {
     return callSync('emptyAccountsFile');
+}
+
+export function accountId(account: { provider: 'github' | 'ado'; host: string; login: string; tenant?: string }): string {
+    return callSync('accountId', account);
 }
 
 export function githubApiBase(host: string): string {

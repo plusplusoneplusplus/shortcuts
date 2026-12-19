@@ -6,7 +6,7 @@ import type {
     ProviderPullRequestAutoMerge,
     ProviderPullRequestCheck,
     ProviderPullRequestStatus,
-} from '@plusplusoneplusplus/coc-git-providers';
+} from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceOriginId } from '../repos/origin-scope';
 import { fetchOriginPullRequestChecksHeadless } from '../repos/pr-routes';
 import { recordImplementationPrAnnotation } from './implement-plan-pr-record';

@@ -2418,7 +2418,7 @@ export declare function providersCreateService(remoteUrl: string, credentialsJso
 
 /**
  * The Azure DevOps token resolver, the calls that wait: `resolve(options)` and
- * `resolveValue(options)`.
+ * `resolveValue(options)`, and `adoUserId(orgUrl, bearer)`.
  */
 export declare function providersTokenCall(op: string, argsJson: string): Promise<string>
 

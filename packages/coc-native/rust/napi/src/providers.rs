@@ -312,7 +312,7 @@ fn token_options(args: &Value) -> ResolveAdoAccessTokenOptions {
 }
 
 /// The Azure DevOps token resolver, the calls that wait: `resolve(options)` and
-/// `resolveValue(options)`.
+/// `resolveValue(options)`, and `adoUserId(orgUrl, bearer)`.
 #[napi]
 pub fn providers_token_call<'env>(
     env: &'env Env,
@@ -326,6 +326,12 @@ pub fn providers_token_call<'env>(
             "resolve" => serde_json::to_value(tokens.resolve(&token_options(&args)).await?)
                 .map_err(|e| ProviderError::other(e.to_string())),
             "resolveValue" => Ok(Value::String(tokens.resolve_value(&token_options(&args)).await?)),
+            "adoUserId" => {
+                let org_url: String = args.get(0).and_then(Value::as_str).unwrap_or_default().into();
+                let bearer: String = args.get(1).and_then(Value::as_str).unwrap_or_default().into();
+                let id = services()?.identity.get_or_resolve_ado_user_id(&org_url, &bearer, None).await?;
+                Ok(id.map(Value::String).unwrap_or(Value::Null))
+            }
             other => Err(ProviderError::other(format!("unknown token operation: {other}"))),
         }
     })

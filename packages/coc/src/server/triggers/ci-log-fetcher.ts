@@ -17,7 +17,7 @@
  * falls back to an excerpt-less prompt and the fix still fires.
  */
 
-import { githubApiBase, type AccountsFetch, type AccountsFetchResponse } from '@plusplusoneplusplus/coc-git-providers';
+import { githubApiBase, type AccountsFetch, type AccountsFetchResponse } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CiLogFetcher, CiCheckSnapshot } from './ci-failure-evaluator';
 import { githubTokenFor } from '../accounts/accounts-service';

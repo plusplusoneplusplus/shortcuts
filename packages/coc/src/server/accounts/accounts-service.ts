@@ -30,7 +30,7 @@ import {
     type AzureCliAccount,
     type ConnectedAccount,
     type PullRequestsServiceOptions,
-} from '@plusplusoneplusplus/coc-git-providers';
+} from '@plusplusoneplusplus/coc-native';
 import { readGitHubCredential } from '@plusplusoneplusplus/coc-native';
 import { AccountsStore } from './accounts-store';
 import { inspectGitHubToken, type GitHubTokenAccess } from './github-token-access';
