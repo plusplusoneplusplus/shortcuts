@@ -846,3 +846,19 @@ describe('getLocalFileLinkKind', () => {
         expect(getLocalFileLinkKind(undefined)).toBeNull();
     });
 });
+
+describe('holdIncompleteLink', () => {
+    it('drops an unfinished trailing link', async () => {
+        const { holdIncompleteLink } = await import('../../src/react/features/chat/conversation/markdownHtml');
+        for (const text of ['See [docs', 'See [docs]', 'See [docs](', 'See [docs](https://exa', 'See ![alt](img.p']) {
+            expect(holdIncompleteLink(text)).toBe('See ');
+        }
+    });
+
+    it('keeps finished links and code', async () => {
+        const { holdIncompleteLink } = await import('../../src/react/features/chat/conversation/markdownHtml');
+        for (const text of ['See [docs](https://x.y) now', 'a [b] c', '```\n[x](y\n', 'use `[x](y`', 'Done.']) {
+            expect(holdIncompleteLink(text)).toBe(text);
+        }
+    });
+});

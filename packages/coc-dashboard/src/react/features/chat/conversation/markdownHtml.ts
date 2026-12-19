@@ -135,6 +135,26 @@ export function chatMarkdownToHtml(
     return html;
 }
 
+/**
+ * Drops a trailing Markdown link that is not closed yet (`[text`, `[text]`,
+ * `[text](ur`, `![alt](im`) so a streaming reply never shows it as raw text
+ * that then turns into a link. Text inside code fences or inline code is kept.
+ */
+export function holdIncompleteLink(markdown: string): string {
+    const fences = markdown.split('\n').filter(line => /^[ \t]*(```|~~~)/.test(line)).length;
+    if (fences % 2 !== 0) return markdown;
+    const open = markdown.lastIndexOf('[');
+    if (open < 0) return markdown;
+    const tail = markdown.slice(open + 1);
+    if (tail.length > 1000 || tail.includes('\n\n') || tail.includes('`')) return markdown;
+    const close = tail.indexOf(']');
+    const after = close < 0 ? null : tail.slice(close + 1);
+    const incomplete = after === null || after === '' || (after.startsWith('(') && !after.includes(')'));
+    if (!incomplete) return markdown;
+    const cut = open > 0 && markdown[open - 1] === '!' ? open - 1 : open;
+    return markdown.slice(0, cut);
+}
+
 export function toContentHtml(
     content: string,
     wsId?: string,
