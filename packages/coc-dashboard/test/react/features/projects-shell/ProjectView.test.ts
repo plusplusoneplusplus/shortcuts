@@ -8,7 +8,8 @@ import { create } from '@bufbuild/protobuf';
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread as thread, ts } from '../../../helpers/sandbox-rpc';
-import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
+import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, threadQuestionsSource, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
+import { SandboxChatSchema } from '@plusplusoneplusplus/coc-api';
 import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage, threadState } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const chats = buildChats([
@@ -190,6 +191,34 @@ describe('panelThreads with an orchestrator', () => {
         expect(groupThreads(items, '')[0]).toMatchObject({ label: 'Ready for review', items: [{ id: 'sandbox:rc1' }] });
     });
 
+    describe('a failure caused by a closed sandbox', () => {
+        const closed = "This thread's sandbox was closed. Start a new thread to continue.";
+        const raw = 'Error: Copilot SDK error: Working directory /home/u/.coc/sandboxes/sb4d2b5a66d261 does not exist or is not a directory.';
+        const labels = (extra: Parameters<typeof thread>[0]) => {
+            const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [thread({
+                id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Done work',
+                chatStatus: 'failed', updatedAt: ts('2026-12-10T11:00:00Z'), ...extra,
+            })] });
+            return { items, groups: groupThreads(items, '').filter(g => g.items.some(i => i.id === 'sandbox:rc1')).map(g => g.label) };
+        };
+        const merged = [{ repo: 'app', url: 'https://example.invalid/o/r/pull/12', state: SandboxPullRequestState.MERGED }];
+
+        it('goes to Resolved when its pull request merged, for the plain sentence and the old raw error', () => {
+            expect(labels({ lastReplyPreview: closed, pullRequests: merged }).groups).toEqual(['Resolved']);
+            expect(labels({ lastReplyPreview: raw, pullRequests: merged }).groups).toEqual(['Resolved']);
+        });
+
+        it('is not Failed without a merged pull request, and keeps the plain sentence', () => {
+            const { items, groups } = labels({ lastReplyPreview: raw });
+            expect(groups).toEqual(['Idle']);
+            expect(items[0].subtitle).toBe(closed);
+        });
+
+        it('keeps an ordinary failure under Failed', () => {
+            expect(labels({ lastReplyPreview: 'Error: boom', pullRequests: merged }).groups).toEqual(['Failed']);
+        });
+    });
+
     it('moves a sandbox thread to Idle once its pull requests are merged', () => {
         const items = panelThreads(withOrchestrator, { kind: 'project', project }, null, {
             orchestratorId: 'orch',
@@ -229,7 +258,7 @@ describe('panelThreads with an orchestrator', () => {
         const localSandbox = expect.objectContaining({ kind: 'local-sandbox' });
         expect(sandboxChildThreads(link)).toEqual([
             { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Running the suite', state: 'working', activityAt: '2026-12-10T11:30:00.000Z', location: localSandbox },
-            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'done', activityAt: '2026-12-10T11:00:00.000Z', location: localSandbox },
+            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'needs-you', activityAt: '2026-12-10T11:00:00.000Z', location: localSandbox },
             { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: '', state: 'failed', activityAt: '2026-12-10T11:00:00.000Z', location: localSandbox },
         ]);
         const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
@@ -266,13 +295,15 @@ describe('panelThreads with an orchestrator', () => {
 });
 
 describe('sandboxThreadState', () => {
-    it('uses the latest chat state after an earlier link failure and stale question', () => {
-        expect(sandboxThreadState(thread({ state: SandboxThreadState.FAILED, chatStatus: 'completed', pendingQuestions: 1 }))).toBe('done');
+    it('uses the latest chat state after an earlier link failure', () => {
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.FAILED, chatStatus: 'completed' }))).toBe('done');
         expect(sandboxThreadState(thread({ state: SandboxThreadState.UNCERTAIN, chatStatus: 'running' }))).toBe('working');
+    });
+    it('keeps a finished thread with a posted question waiting on the user', () => {
+        expect(sandboxThreadState(thread({ state: SandboxThreadState.FAILED, chatStatus: 'completed', pendingQuestions: 1 }))).toBe('needs-you');
         const completed = buildChats([{ id: 'completed', status: 'completed', pendingAskUserCount: 1 }]);
         const rows = panelThreads(completed, { kind: 'project', project }, null);
-        expect(itemStage(rows[0])).toBe('idle');
-        expect(groupThreads(rows, '').some(group => group.label === 'Waiting on you' && group.items.length > 0)).toBe(false);
+        expect(groupThreads(rows, '').some(group => group.label === 'Waiting on you' && group.items.length > 0)).toBe(true);
     });
     it('maps link and chat states', () => {
         expect(sandboxThreadState(thread({ state: SandboxThreadState.PREPARING }))).toBe('queued');
@@ -444,5 +475,28 @@ describe('timeAgo', () => {
         expect(timeAgo('2026-12-10T06:00:00Z', now)).toBe('6h');
         expect(timeAgo('2026-12-07T12:00:00Z', now)).toBe('3d');
         expect(timeAgo(undefined, now)).toBe('');
+    });
+});
+
+describe('threadQuestionsSource', () => {
+    const local = thread({ id: 'l1', serverId: 'local', workspaceId: 'sandbox-1', chatId: 'p1', pendingQuestions: 1 });
+    const remote = thread({ id: 'r1', serverId: 'devbox', baseUrl: 'http://devbox:4000', workspaceId: 'sandbox-9', chatId: 'p9', pendingQuestions: 2,
+        sandboxChats: [create(SandboxChatSchema, { chatId: 'child', pendingQuestions: 1 })] });
+
+    it('reads a local sandbox thread on this server, counting its listed open questions', () => {
+        expect(threadQuestionsSource(project, { threadId: 'l1' }, chats, [local, remote]))
+            .toEqual({ chatId: 'p1', workspaceId: 'sandbox-1', route: 'sandbox-1', open: 1 });
+    });
+
+    it('routes a remote thread (or its child chat) to the server that hosts it', () => {
+        const source = threadQuestionsSource(project, { chatId: 'p9' }, chats, [local, remote]);
+        expect(source).toMatchObject({ chatId: 'p9', workspaceId: 'sandbox-9', open: 2 });
+        expect(source?.route).not.toBe('sandbox-9');
+        expect(threadQuestionsSource(project, { chatId: 'child' }, chats, [local, remote])).toMatchObject({ chatId: 'child', open: 1 });
+    });
+
+    it('reads a thread chat of the project, and nothing for a chat the view does not list', () => {
+        expect(threadQuestionsSource(project, { chatId: 'c3' }, chats, [])).toMatchObject({ chatId: 'c3', open: 1 });
+        expect(threadQuestionsSource(project, { chatId: 'nope' }, chats, [])).toBeUndefined();
     });
 });

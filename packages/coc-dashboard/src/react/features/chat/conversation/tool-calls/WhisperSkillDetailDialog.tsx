@@ -12,7 +12,7 @@ import ReactDOM from 'react-dom';
 import { cn } from '../../../../ui';
 import type { SkillInfo } from '../../../../shared';
 import { getCocClientForWorkspace } from '../../../../repos/cloneRegistry';
-import { skillsApi } from '../../../../api/skills';
+import { getSkill } from '../../../skills/skillExtensions';
 
 export type SkillDetailState =
     | { status: 'loading' }
@@ -87,15 +87,14 @@ async function fetchSkillDetail(workspaceId: string | undefined, name: string): 
     const client = getCocClientForWorkspace(workspaceId);
     if (workspaceId) {
         try {
-            const res = await skillsApi(client).detailWorkspace(workspaceId, name);
-            if (res?.skill) return res.skill;
+            const skill = await getSkill(client, workspaceId, name);
+            if (skill) return skill;
         } catch {
             // Fall through to the global endpoint.
         }
     }
     try {
-        const res = await skillsApi(client).detailGlobal(name);
-        return res?.skill ?? null;
+        return await getSkill(client, '', name) ?? null;
     } catch {
         return null;
     }

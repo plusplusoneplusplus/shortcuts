@@ -1,6 +1,7 @@
 /**
- * Verifies computeStorageKey, listDiffCommentsForRange, patchDiffComment,
- * and deleteDiffCommentById.
+ * Verifies computeStorageKey, and that listDiffCommentsForRange,
+ * patchDiffComment and deleteDiffCommentById send the expected CommentService
+ * requests.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -15,6 +16,8 @@ import {
     resetCloneRegistryForTests,
 } from '../../../src/react/repos/cloneRegistry';
 import type { DiffCommentContext } from '../../../src/comments/diff-comment-types';
+import { decodeCommentId, encodeCommentId } from '@plusplusoneplusplus/coc-api';
+import { rpcError, rpcFetch, type RpcHandler } from '../../helpers/rpc-fetch';
 
 // ============================================================================
 // Shared test data
@@ -42,7 +45,13 @@ function deterministicKey(): string {
 // Setup / Teardown
 // ============================================================================
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: ReturnType<typeof rpcFetch>;
+
+/** Answer CommentService calls from `handlers` (keyed `CommentService/<Method>`). */
+function serve(handlers: Record<string, RpcHandler>) {
+    fetchMock = rpcFetch(handlers);
+    vi.stubGlobal('fetch', fetchMock);
+}
 
 beforeEach(() => {
     vi.stubGlobal('crypto', {
@@ -53,8 +62,7 @@ beforeEach(() => {
         },
     });
 
-    fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
+    serve({});
     resetCloneRegistryForTests();
 });
 
@@ -109,54 +117,53 @@ describe('computeStorageKey', () => {
 // listDiffCommentsForRange
 // ============================================================================
 
+const LIST = 'CommentService/ListComments';
+/** The opaque id of diff comment `commentId` stored under `key` in ws-1. */
+const diffId = (commentId: string, key = '', params: Record<string, string> = {}, workspaceId = 'ws-1') =>
+    encodeCommentId({ workspaceId, kind: 'diff', key, params, commentId });
+
 describe('listDiffCommentsForRange', () => {
-    it('GETs the range-filtered list and unwraps comments', async () => {
-        const comments = [{ id: 'c1', status: 'open' }];
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments }) });
+    it('lists the range on CommentService and answers the comment records', async () => {
+        serve({ [LIST]: () => ({ comments: [{ id: diffId('c1', '', { oldRef: 'abc^', newRef: 'abc' }), data: { status: 'open' } }] }) });
 
         const result = await listDiffCommentsForRange('ws-1', 'abc^', 'abc');
 
-        expect(fetchMock).toHaveBeenCalledOnce();
-        const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toContain('/workspaces/ws-1/comments');
-        expect(url).toContain('oldRef=abc%5E');
-        expect(url).toContain('newRef=abc');
-        expect(init?.method ?? 'GET').toBe('GET');
-        expect(result).toEqual(comments);
+        expect(fetchMock.calls).toEqual([{
+            method: LIST, url: '/rpc/coc.v1.CommentService/ListComments',
+            body: { target: { repoId: 'ws-1', kind: 'diff', params: { oldRef: 'abc^', newRef: 'abc' } } },
+        }]);
+        expect(result).toEqual([{ status: 'open', id: 'c1', createdAt: undefined, updatedAt: undefined, replies: [] }]);
     });
 
-    it('returns an empty array when the response omits comments', async () => {
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
+    it('returns an empty array when the answer has no comments', async () => {
+        serve({ [LIST]: () => ({}) });
 
         await expect(listDiffCommentsForRange('ws-1', 'a', 'b')).resolves.toEqual([]);
     });
 
     it('routes a REMOTE clone to its owning server', async () => {
         registerCloneBaseUrls([{ workspaceId: 'ws-remote', baseUrl: 'http://127.0.0.1:4321' }]);
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [] }) });
+        serve({ [LIST]: () => ({}) });
 
         await listDiffCommentsForRange('ws-remote', 'a', 'b');
 
-        const [url] = fetchMock.mock.calls[0];
-        expect(String(url)).toContain('http://127.0.0.1:4321');
-        expect(String(url)).toContain('/workspaces/ws-remote/comments');
+        expect(fetchMock.calls[0].url).toBe('http://127.0.0.1:4321/rpc/coc.v1.CommentService/ListComments');
+        expect(fetchMock.calls[0].body.target.repoId).toBe('ws-remote');
     });
 
     it('a LOCAL workspace still uses a relative, same-origin URL', async () => {
         registerCloneBaseUrls([{ workspaceId: 'ws-remote', baseUrl: 'http://127.0.0.1:4321' }]);
-        fetchMock.mockResolvedValue({ ok: true, json: async () => ({ comments: [] }) });
+        serve({ [LIST]: () => ({}) });
 
         await listDiffCommentsForRange('ws-local', 'a', 'b');
 
-        const [url] = fetchMock.mock.calls[0];
-        expect(String(url)).not.toContain('http://');
-        expect(String(url)).toContain('/workspaces/ws-local/comments');
+        expect(fetchMock.calls[0].url).toBe('/rpc/coc.v1.CommentService/ListComments');
     });
 
-    it('throws when the response is not ok', async () => {
-        fetchMock.mockResolvedValue({ ok: false, status: 500 });
+    it('throws when the read fails', async () => {
+        serve({ [LIST]: () => { throw rpcError('internal', 'store unavailable'); } });
 
-        await expect(listDiffCommentsForRange('ws-1', 'a', 'b')).rejects.toThrow('CoC API request failed: 500');
+        await expect(listDiffCommentsForRange('ws-1', 'a', 'b')).rejects.toThrow('store unavailable');
     });
 });
 
@@ -165,29 +172,23 @@ describe('listDiffCommentsForRange', () => {
 // ============================================================================
 
 describe('patchDiffComment', () => {
-    it('sends a PATCH request and returns the updated comment', async () => {
-        const updated = { id: 'c1', status: 'resolved', comment: 'text' };
-        fetchMock.mockResolvedValue({
-            ok: true,
-            json: async () => ({ comment: updated }),
-        });
+    it('merges the fields into the comment data and returns the updated record', async () => {
+        const key = deterministicKey();
+        serve({ 'CommentService/UpdateComment': () => ({ comment: { id: diffId('c1', key), data: { status: 'resolved', comment: 'text' } } }) });
 
-        const result = await patchDiffComment('ws-1', deterministicKey(), 'c1', { status: 'resolved' });
+        const result = await patchDiffComment('ws-1', key, 'c1', { status: 'resolved' });
 
-        expect(fetchMock).toHaveBeenCalledOnce();
-        const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toContain('c1');
-        expect(init.method).toBe('PATCH');
-        expect(JSON.parse(init.body as string)).toEqual({ status: 'resolved' });
-        expect(result).toEqual(updated);
+        expect(fetchMock.calls.map(c => c.body)).toEqual([{ comment: { id: diffId('c1', key), data: { status: 'resolved' } }, updateMask: 'data' }]);
+        expect(decodeCommentId(fetchMock.calls[0].body.comment.id)).toMatchObject({ workspaceId: 'ws-1', kind: 'diff', key, commentId: 'c1' });
+        expect(result).toMatchObject({ id: 'c1', status: 'resolved', comment: 'text' });
     });
 
-    it('throws when the response is not ok', async () => {
-        fetchMock.mockResolvedValue({ ok: false, status: 500 });
+    it('throws when the update fails', async () => {
+        serve({ 'CommentService/UpdateComment': () => { throw rpcError('internal', 'write failed'); } });
 
         await expect(
             patchDiffComment('ws-1', deterministicKey(), 'c1', { status: 'resolved' })
-        ).rejects.toThrow('CoC API request failed: 500');
+        ).rejects.toThrow('write failed');
     });
 });
 
@@ -196,22 +197,20 @@ describe('patchDiffComment', () => {
 // ============================================================================
 
 describe('deleteDiffCommentById', () => {
-    it('sends a DELETE request', async () => {
-        fetchMock.mockResolvedValue({ ok: true, status: 204 });
+    it('deletes the comment by its opaque id', async () => {
+        const key = deterministicKey();
+        serve({ 'CommentService/DeleteComment': () => ({}) });
 
-        await deleteDiffCommentById('ws-1', deterministicKey(), 'c1');
+        await deleteDiffCommentById('ws-1', key, 'c1');
 
-        expect(fetchMock).toHaveBeenCalledOnce();
-        const [url, init] = fetchMock.mock.calls[0];
-        expect(url).toContain('c1');
-        expect(init.method).toBe('DELETE');
+        expect(fetchMock.calls.map(c => [c.method, c.body])).toEqual([['CommentService/DeleteComment', { id: diffId('c1', key) }]]);
     });
 
-    it('throws when the response is not ok', async () => {
-        fetchMock.mockResolvedValue({ ok: false, status: 404 });
+    it('throws when the comment is gone', async () => {
+        serve({ 'CommentService/DeleteComment': () => { throw rpcError('not_found', 'comment not found'); } });
 
         await expect(
             deleteDiffCommentById('ws-1', deterministicKey(), 'c1')
-        ).rejects.toThrow('CoC API request failed: 404');
+        ).rejects.toThrow('comment not found');
     });
 });

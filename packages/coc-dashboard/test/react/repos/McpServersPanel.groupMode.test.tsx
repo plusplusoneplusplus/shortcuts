@@ -12,17 +12,13 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { McpServersPanel } from '../../../src/react/features/skills/McpServersPanel';
 import type { McpServerEntry } from '../../../src/react/features/skills/McpServersPanel';
+import { mcpFetch } from '../../helpers/mcp-rpc';
 
-const discoverMcpTools = vi.hoisted(() => vi.fn());
-const getMcpServerDetail = vi.hoisted(() => vi.fn());
+const discoverMcpTools = vi.fn();
+const getMcpServerDetail = vi.fn();
 
 vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({
-        workspaces: {
-            discoverMcpTools: (...args: unknown[]) => discoverMcpTools(...args),
-            getMcpServerDetail: (...args: unknown[]) => getMcpServerDetail(...args),
-        },
-    }),
+    getSpaCocClient: () => ({ options: {} }),
     getSpaCocClientErrorMessage: (_e: unknown, fallback: string) => fallback,
 }));
 
@@ -51,10 +47,12 @@ function renderPanel(overrides: Partial<Parameters<typeof McpServersPanel>[0]> =
 beforeEach(() => {
     discoverMcpTools.mockResolvedValue({ servers: {} });
     getMcpServerDetail.mockRejectedValue(new Error('no detail'));
+    vi.stubGlobal('fetch', mcpFetch({ discover: discoverMcpTools, detail: getMcpServerDetail }));
 });
 
 afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
 });
 
 describe('McpServersPanel — group mode', () => {

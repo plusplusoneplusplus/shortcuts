@@ -104,6 +104,9 @@ import { useCommitChatBinding } from '../../../src/react/features/git/hooks/useC
 import { usePrChatBinding } from '../../../src/react/features/git/hooks/usePrChatBinding';
 import { useFilesViewMode } from '../../../src/react/features/git/hooks/useFilesViewMode';
 
+// Comments: the CommentsApi fake on the client each call was made through.
+vi.mock('../../../src/react/api/comments', () => ({ commentsApi: (client: { comments: unknown }) => client.comments }));
+
 const REMOTE_WS = 'remote-ws';
 const REMOTE_URL = 'http://127.0.0.1:4000';
 const LOCAL_WS = 'local-ws';

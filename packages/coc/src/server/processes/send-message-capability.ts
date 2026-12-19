@@ -19,9 +19,14 @@ import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import type { SendMessageFn } from '../llm-tools/send-to-conversation-tool';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
+import { prepareWorkspaceForSend } from './prepare-send-workspace';
 import { emitDeliveryEvents, ProcessMessageDeliveryService, type FollowUpMessageInput } from './process-message-delivery-service';
 
-export function createSendMessageCapability(store: ProcessStore, bridge: QueueExecutorBridge): SendMessageFn {
+export function createSendMessageCapability(
+    store: ProcessStore,
+    bridge: QueueExecutorBridge,
+    prepareChatWorkspace?: (workspaceId: string | undefined) => Promise<unknown>,
+): SendMessageFn {
     return async (input) => {
         const { processId, content, mode, model, effort, deliveryMode, relayFrom, attachments, relayRequestId } = input;
         let proc = await store.getProcess(processId);
@@ -31,6 +36,8 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
         if (!proc) {
             throw new Error(`Process '${processId}' not found.`);
         }
+        // A closed sandbox is restored first, or the send is refused before anything is queued.
+        await prepareWorkspaceForSend(prepareChatWorkspace, proc.metadata?.workspaceId as string | undefined);
         // Cross-chat messages steer unless the caller explicitly queues.
         const resolvedDeliveryMode: 'immediate' | 'enqueue' = deliveryMode === 'enqueue' ? 'enqueue' : 'immediate';
         const previousMode = normalizeChatModeOrDefault(proc.metadata?.mode);

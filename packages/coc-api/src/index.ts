@@ -26,33 +26,29 @@ export * from './gen/coc/v1/side_note_pb';
 export * from './gen/coc/v1/turn_pb';
 export * from './gen/coc/v1/work_item_pb';
 
-// Hand-written helpers and REST-shape compat facades.
+// Hand-written helpers.
 export * from './api-version';
 export * from './attachments';
+export * from './automation-ids';
+export * from './base64url';
 export * from './batch-reads';
-export * from './automation-compat';
-export * from './chat-reads-compat';
 export * from './client';
 export * from './commands';
 export * from './comment-ids';
-export * from './comments-compat';
 export * from './compaction';
 export * from './document-ids';
 export * from './events';
 export * from './errors';
 export * from './change-feed';
-export * from './mcp-compat';
 export * from './methods';
 export * from './pairing';
 export * from './project-order';
 export * from './pull-request-reviews';
-export * from './queue-compat';
+export * from './queue-ids';
 export * from './run-location';
 export * from './search';
-export * from './skills-compat';
 export * from './task-generation';
 export * from './tool-output';
 export * from './turns';
-export * from './work-items-compat';
 
 export { startMockCocServer, type MockCocServer, type MockCocServerOptions } from './mock/start';

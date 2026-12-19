@@ -10,7 +10,7 @@ import type { MessageInitShape } from '@bufbuild/protobuf';
 import { Code, ConnectError, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import type { WatchChatRequest, WatchChatResponseSchema, WatchChatsRequest, WatchChatsResponseSchema } from './gen/coc/v1/chat_pb';
 import type { ChangesRequest, EventService, Subscription, WatchFilesRequest, WatchResponseSchema } from './gen/coc/v1/event_pb';
-import type { MessagingService } from './gen/coc/v1/messaging_pb';
+import type { WatchMessagesRequest, WatchMessagesResponse } from './gen/coc/v1/messaging_pb';
 import type { ProjectNotificationsRequest, WatchProjectsRequest, WatchProjectsResponseSchema } from './gen/coc/v1/project_pb';
 
 /** A per-resource watch: a server stream that only EventService.Watch serves. */
@@ -27,7 +27,6 @@ export interface ProjectWatches {
     watchProjects: WatchHandler<WatchProjectsRequest, MessageInitShape<typeof WatchProjectsResponseSchema>>;
 }
 
-type MessagingImpl = ServiceImpl<typeof MessagingService>;
 type Out = MessageInitShape<typeof WatchResponseSchema>;
 type OutEvent = NonNullable<Out['event']>;
 
@@ -39,7 +38,7 @@ export interface EventSources {
     watchChats?: ChatWatches['watchChats'];
     watchChat?: ChatWatches['watchChat'];
     watchProjects?: ProjectWatches['watchProjects'];
-    watchMessages?: MessagingImpl['watchMessages'];
+    watchMessages?: (req: WatchMessagesRequest, context: HandlerContext) => AsyncIterable<WatchMessagesResponse>;
     /** The `changes` target, usually `watchChanges` over the server's change feed. */
     watchChanges?: (req: ChangesRequest, context: HandlerContext) => AsyncIterable<AnyEvent>;
     /** The `notifications` target: project notifications as `{ event: { case: 'notification', value } }`. */

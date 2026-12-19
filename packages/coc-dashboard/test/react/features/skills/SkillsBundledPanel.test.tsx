@@ -9,30 +9,27 @@ import { SkillsBundledPanel } from '../../../../src/react/features/skills/Skills
 
 const mockFetchApi = vi.hoisted(() => vi.fn());
 
-vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({
-        skills: {
-            listBundledGlobal: async () => {
-                const data = await mockFetchApi('/skills/bundled');
-                return data?.skills ?? [];
-            },
-            installGlobal: (body: unknown) => mockFetchApi('/skills/install', {
-                method: 'POST',
-                body: JSON.stringify(body),
-            }),
-            scanGlobal: async (body: { url: string }) => {
-                const data = await mockFetchApi('/skills/scan', {
-                    method: 'POST',
-                    body: JSON.stringify(body),
-                });
-                return {
-                    success: data?.success ?? true,
-                    skills: data?.skills ?? [],
-                    error: data?.error,
-                };
-            },
-        },
+// The global skill calls the panel makes (repo id '').
+vi.mock('../../../../src/react/features/skills/skillExtensions', () => ({
+    listBundledSkills: async () => {
+        const data = await mockFetchApi('/skills/bundled');
+        return data?.skills ?? [];
+    },
+    installSkills: (_client: unknown, _repoId: string, body: unknown) => mockFetchApi('/skills/install', {
+        method: 'POST',
+        body: JSON.stringify(body),
     }),
+    scanSkills: async (_client: unknown, _repoId: string, url: string) => {
+        const data = await mockFetchApi('/skills/scan', {
+            method: 'POST',
+            body: JSON.stringify({ url }),
+        });
+        return {
+            success: data?.success ?? true,
+            skills: data?.skills ?? [],
+            error: data?.error,
+        };
+    },
 }));
 
 afterEach(() => {

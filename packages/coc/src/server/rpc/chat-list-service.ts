@@ -17,7 +17,7 @@ import { ChatListError, type ChatGroupState, type ChatListOps, type PinOrderEntr
 import { parseGroupFolderKey } from '../processes/group-folder-store';
 
 type ChatListMethods = Pick<ServiceImpl<typeof ProjectService>,
-    'listChatFolders' | 'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'listChatGroupPlacements' | 'updateChatGroupPlacement' | 'getChatList' | 'updateChatList'>;
+    'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'updateChatGroupPlacement' | 'getChatList' | 'updateChatList'>;
 
 /** Most ids one ListRepos `badges` call may ask for. */
 export const MAX_BADGE_SCOPES = 500;
@@ -75,8 +75,6 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
     };
 
     return {
-        listChatFolders: req => guard(async () => ({ folders: (await need().listFolders(req.scopeId)).map(toFolder) })),
-
         createChatFolder: req => guard(async () => ({
             folder: toFolder(await need().createFolder(req.scopeId, { name: req.folder?.name ?? '', color: req.folder?.color || undefined })),
         })),
@@ -105,8 +103,6 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
             };
         }),
 
-        listChatGroupPlacements: req => guard(async () => ({ groups: (await need().listGroups(req.scopeId)).map(toGroup) })),
-
         updateChatGroupPlacement: req => guard(async () => {
             const paths = checkMask(req.updateMask?.paths, ['pinned', 'folder_id']);
             const input = req.group;
@@ -117,7 +113,10 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
             return { group: toGroup(state!) };
         }),
 
-        getChatList: req => guard(async () => ({ chatList: chatList(req.scopeId) })),
+        getChatList: req => guard(async () => {
+            const [folders, groups] = await Promise.all([need().listFolders(req.scopeId), need().listGroups(req.scopeId)]);
+            return { chatList: chatList(req.scopeId), folders: folders.map(toFolder), groups: groups.map(toGroup) };
+        }),
 
         updateChatList: req => guard(async () => {
             const paths = checkMask(req.updateMask?.paths, ['pin_order', 'read_at']);

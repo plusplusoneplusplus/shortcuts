@@ -27,6 +27,7 @@ import {
     ForkProcessOptions,
     ProcessHead,
     LiveStreamingTurn,
+    ConversationResetStart,
 } from './process-store';
 import { validateProcessHistoryOptions } from './process-history';
 import {
@@ -1212,6 +1213,10 @@ export class SqliteProcessStore implements ProcessStore {
             }
             const liveStatus = typeof row.live_status === 'string' ? row.live_status.trim() : '';
             if (liveStatus) entry.liveStatus = liveStatus;
+            if (row.status === 'running') {
+                const outputAt = this.bus.getLastOutputAt(row.id);
+                if (outputAt !== undefined) entry.lastOutputAt = new Date(outputAt).toISOString();
+            }
             const usageLimitRetry = jsonParse<{ firesAt?: unknown; resetsAt?: unknown }>(row.usage_limit_retry_json ?? null);
             if (usageLimitRetry && typeof usageLimitRetry.firesAt === 'string') {
                 entry.usageLimitRetry = { firesAt: usageLimitRetry.firesAt, ...(typeof usageLimitRetry.resetsAt === 'string' ? { resetsAt: usageLimitRetry.resetsAt } : {}) };
@@ -1767,7 +1772,7 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     /** Clear the canonical transcript and native-session binding in one transaction. */
-    async resetConversation(processId: string): Promise<boolean> {
+    async resetConversation(processId: string, start?: ConversationResetStart): Promise<boolean> {
         const reset = this.db.transaction(() => {
             const row = this.native.getProcessRow(processId) as ProcessRow | undefined;
             if (!row) return false;
@@ -1783,6 +1788,12 @@ export class SqliteProcessStore implements ProcessStore {
             // Preserve the selected provider even for a conversation that has switched providers.
             const binding = jsonParse<ActiveProviderSession>(row.active_provider_session);
             if (binding) metadata.provider = binding.provider;
+            if (start?.provider) {
+                // A model or effort the old provider used may not exist on the new one.
+                metadata.provider = start.provider;
+                if (start.model) metadata.model = start.model; else delete metadata.model;
+                if (start.reasoningEffort) metadata.reasoningEffort = start.reasoningEffort; else delete metadata.reasoningEffort;
+            }
             this.native.truncateTurns(processId, 0);
             this.native.updateProcess(processId, {
                 metadata: JSON.stringify(metadata), sdk_session_id: null, active_provider_session: null,
@@ -1894,6 +1905,10 @@ export class SqliteProcessStore implements ProcessStore {
 
     emitProcessEvent(id: string, event: ProcessOutputEvent): void {
         this.bus.emitProcessEvent(id, event);
+    }
+
+    getLastOutputAt(id: string): number | undefined {
+        return this.bus.getLastOutputAt(id);
     }
 
     // ========================================================================

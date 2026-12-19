@@ -11,12 +11,13 @@ import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
     ChatKind, ChatSchema, ChatSearchResultSchema, ChatView, MessageView,
-    chatDetailToProto, chatMetadataToProto, limitToolOutputs, snippetFromMarked, turnToProto,
+    limitToolOutputs, snippetFromMarked, turnToProto,
     type Chat, type GetChatRequest, type ListChatsRequest, type ListMessagesRequest, type Message, type SearchChatsRequest,
 } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, AIProcessStatus, ConversationTurn, ProcessFilter, ProcessIndexEntry } from '@plusplusoneplusplus/forge';
 import { APIError } from '../errors';
 import type { ChatReadOps } from '../processes/chat-read-ops';
+import { chatDetailToProto, chatMetadataToProto } from './chat-detail';
 
 const STATUSES = new Set<string>(['queued', 'running', 'cancelling', 'completed', 'failed', 'cancelled']);
 

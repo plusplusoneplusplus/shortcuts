@@ -21,17 +21,6 @@ test.describe('Keyboard shortcuts', () => {
         await expect(page).toHaveURL(/activity/);
     });
 
-    test("pressing Alt+I on Repos tab with selected repo navigates to Work-items sub-tab", async ({ page, serverUrl }) => {
-        await seedWorkspace(serverUrl, 'ws-ks-2', 'kb-test-repo-w', '/tmp/kb-test-repo-w');
-        await gotoWorkspace(page, serverUrl, 'ws-ks-2');
-
-        // Press Alt+I — the `i` shortcut maps to the Work-items sub-tab
-        // (see REPO_TAB_SHORTCUTS in `layout/Router.tsx`).
-        await page.keyboard.press('Alt+i');
-
-        await expect(page).toHaveURL(/work-items/);
-    });
-
     test("pressing bare 'W' does NOT navigate away from current tab", async ({ page, serverUrl }) => {
         await seedWorkspace(serverUrl, 'ws-ks-3', 'kb-test-repo-bare-w', '/tmp/kb-test-repo-bare-w');
         await gotoWorkspace(page, serverUrl, 'ws-ks-3');

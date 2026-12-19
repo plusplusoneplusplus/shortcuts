@@ -27,16 +27,16 @@
  *     change; loads and saves captured under an older generation are dropped
  *     rather than written into the new workspace's state.
  *
- * Every request is routed through the injected `resolveClient`, so a remote
- * clone's writes reach the server that OWNS the repo (the MCP routes read and
- * write the host machine's disk via `ws.rootPath`).
+ * Every request goes to ExtensionService on the server behind the injected
+ * `resolveClient`, so a remote clone's writes reach the server that OWNS the
+ * repo (MCP config lives on that machine's disk).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CocClient } from '../../api/coc-client';
-import type { UpdateWorkspaceMcpConfigRequest } from '@plusplusoneplusplus/coc-shared/coc';
+import { ExtensionKind } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { mcpApi } from '../../api/mcp';
+import { MCP_KINDS, mcpExtensions, mcpPolicyLists, mcpServerEntry, mcpServerSources } from './mcpExtensions';
 import { normalizeEnabledMcpTools, type EnabledMcpToolsMap } from './mcpToolsAllowList';
 import type { McpServerEntry, McpServerSources } from './mcp-server-list-model';
 
@@ -121,21 +121,19 @@ export function useWorkspaceMcpConfigController({
         setLoading(true);
         setError(null);
         setSources(undefined);
-        mcpApi(resolveClientRef.current(workspaceId))
-            .getConfig(workspaceId, forceReload ? { forceReload: true } : undefined)
-            .then((data) => {
+        mcpExtensions(resolveClientRef.current(workspaceId))
+            .listExtensions({ kinds: MCP_KINDS, repoId: workspaceId, refresh: forceReload })
+            .then((res) => {
                 if (genRef.current !== gen) return; // workspace switched mid-flight
-                const servers = data.availableServers ?? [];
-                serversRef.current = servers as McpServerEntry[];
-                setAvailableServers(servers as McpServerEntry[]);
-                setSources(data.sources as McpServerSources | undefined);
+                const servers = res.extensions.map(mcpServerEntry);
+                serversRef.current = servers;
+                setAvailableServers(servers);
+                setSources(mcpServerSources(res));
                 // A mutation raced this read: keep the newer optimistic policy and
                 // adopt only the server catalog, which no local command owns.
                 if (revisionRef.current !== revision) return;
-                adoptPolicy({
-                    servers: data.enabledMcpServers ?? null,
-                    tools: data.enabledMcpTools ?? null,
-                });
+                const policy = mcpPolicyLists(res.mcpPolicy);
+                adoptPolicy({ servers: policy.enabledMcpServers, tools: policy.enabledMcpTools });
             })
             .catch((e: unknown) => {
                 if (genRef.current !== gen) return;
@@ -187,30 +185,38 @@ export function useWorkspaceMcpConfigController({
                 return;
             }
 
-            const request: UpdateWorkspaceMcpConfigRequest = {};
-            if (fields.servers) request.enabledMcpServers = policyRef.current.servers;
-            if (fields.tools) request.enabledMcpTools = policyRef.current.tools;
+            // The field mask names only the dirty fields, so a tool save never
+            // carries a server-list snapshot.
+            const paths: string[] = [];
+            if (fields.servers) paths.push('mcp_policy.enabled_servers');
+            if (fields.tools) paths.push('mcp_policy.enabled_tools');
             const sent: McpPolicy = { ...policyRef.current };
             const sentRevision = revisionRef.current;
 
             try {
-                const result = await mcpApi(resolveClientRef.current(workspaceId)).updateConfig(workspaceId, request);
+                const res = await mcpExtensions(resolveClientRef.current(workspaceId)).updateExtension({
+                    repoId: workspaceId,
+                    updateMask: { paths },
+                    extension: {
+                        kind: ExtensionKind.MCP_SERVER,
+                        mcpPolicy: {
+                            serversRestricted: fields.servers && sent.servers !== null,
+                            enabledServers: sent.servers ?? [],
+                            toolsRestricted: fields.tools && sent.tools !== null,
+                            enabledTools: Object.fromEntries(Object.entries(sent.tools ?? {}).map(([k, names]) => [k, { names }])),
+                        },
+                    },
+                });
                 if (genRef.current !== gen) return;
                 // Commit what we sent; a newer local mutation stays authoritative.
                 committedRef.current = {
                     servers: fields.servers ? sent.servers : committedRef.current.servers,
                     tools: fields.tools ? sent.tools : committedRef.current.tools,
                 };
-                if (revisionRef.current !== sentRevision || !result) return;
+                if (revisionRef.current !== sentRevision || !res.extension?.mcpPolicy) return;
                 // Adopt the canonical post-write policy when nothing newer is pending.
-                const next: McpPolicy = { ...policyRef.current };
-                if (Object.prototype.hasOwnProperty.call(result, 'enabledMcpServers')) {
-                    next.servers = result.enabledMcpServers ?? null;
-                }
-                if (Object.prototype.hasOwnProperty.call(result, 'enabledMcpTools')) {
-                    next.tools = result.enabledMcpTools ?? null;
-                }
-                adoptPolicy(next);
+                const result = mcpPolicyLists(res.extension.mcpPolicy);
+                adoptPolicy({ servers: result.enabledMcpServers, tools: result.enabledMcpTools });
             } catch (e) {
                 if (genRef.current !== gen) return;
                 setError(getSpaCocClientErrorMessage(e, 'Failed to save'));

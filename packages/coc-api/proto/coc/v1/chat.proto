@@ -238,7 +238,7 @@ message ChatListDetail {
   google.protobuf.Timestamp ended_at = 3;
   string error = 4;
   int32 turn_count = 5;
-  string work_item_id = 6;
+  reserved 6;
   string plan_file_path = 7;
   google.protobuf.Timestamp pinned_at = 8;
   // When the user last saw the chat's finished turn; unset when never.
@@ -307,6 +307,9 @@ message ChatListDetail {
   // its provider's usage limit ends. Only while the chat is failed with a retry
   // planned and a known end; a chat that needs the user leaves it unset.
   google.protobuf.Timestamp usage_limit_retry_at = 46;
+  // Running chats only: the last stream output (now while a tool call is open).
+  // Unset when none was seen since the server started.
+  google.protobuf.Timestamp last_output_at = 47;
 }
 
 message ChatCompaction {

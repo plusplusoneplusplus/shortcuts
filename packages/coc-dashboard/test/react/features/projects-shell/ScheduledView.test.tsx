@@ -34,6 +34,9 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
 
 import { ScheduledView, loadAllSchedules, loadChatFollowUps, scheduleWhen, sortSchedules, timeUntil, wakeupWhen } from '../../../../src/react/features/projects-shell/ScheduledView';
 
+// Schedules: the SchedulesApi fake on the client each call was made through.
+vi.mock('../../../../src/react/api/automations', () => ({ schedulesApi: (client: { schedules: unknown }) => client.schedules }));
+
 function schedule(id: string, extra: Partial<Schedule> = {}): Schedule {
     return { id, name: `S ${id}`, target: 'x', cron: '0 9 * * *', cronDescription: 'Every day at 9:00 AM', api: null, params: {}, onFailure: 'notify', status: 'active', isRunning: false, nextRun: null, createdAt: '2026-01-01T00:00:00Z', ...extra } as Schedule;
 }
@@ -177,11 +180,12 @@ describe('ScheduledView', () => {
         expect(screen.queryByTestId('projects-unreadable-servers')).toBeNull();
     });
 
-    it('shows the rest with one quiet line naming offline and unreadable servers', async () => {
+    it('shows the rest with one line for offline servers and one for servers that failed', async () => {
         list.mockResolvedValue([schedule('l1', { name: 'Local nightly' })]);
         // `remote` has no client: every read refuses.
         render(<ScheduledView sources={[project, remote]} unreachable={['mac-mini']} />);
-        await waitFor(() => expect(screen.getByTestId('projects-unreadable-servers').textContent).toBe('Could not read mac-mini, ubuntu-arm. Showing the rest.'));
+        await waitFor(() => expect(screen.getByTestId('projects-unreadable-servers').textContent).toBe('Could not read ubuntu-arm. Showing the rest.'));
+        expect(screen.getByTestId('projects-offline-servers').textContent).toBe('mac-mini is offline. Showing the rest. Servers');
         expect(screen.getAllByTestId('projects-scheduled-row')).toHaveLength(1);
         expect(screen.getByText('Local nightly')).toBeTruthy();
     });

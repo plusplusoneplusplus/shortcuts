@@ -4,7 +4,7 @@ import type { JsonObject } from '@bufbuild/protobuf';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { randomUUID } from 'node:crypto';
 import {
-    ChatService, ChatView, httpStatusOf, processFromChat, summaryFromChat, createCocClient, createCocTransport, ServerService,
+    ChatService, ChatView, httpStatusOf, createCocClient, createCocTransport, ServerService,
 } from '@plusplusoneplusplus/coc-api';
 import { BranchService } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
@@ -48,6 +48,7 @@ import { createCache, type CacheHandle } from '../cache';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
 import type { RemoteServerKind, RemoteServerWithRuntime } from './remote-server-types';
 import { resolveRecordedProvider } from '../processes/active-provider-session';
+import { processFromChat, summaryFromChat } from '../rpc/chat-detail';
 
 // ============================================================================
 // Types

@@ -46,7 +46,7 @@ export async function createChatFolder(
 
 /** The folders a workspace currently has, in the server's own order. */
 export async function listChatFolders(baseURL: string, wsId: string): Promise<SeededChatFolder[]> {
-    const res = await request(`${baseURL}/rpc/coc.v1.ProjectService/ListChatFolders`, {
+    const res = await request(`${baseURL}/rpc/coc.v1.ProjectService/GetChatList`, {
         method: 'POST',
         body: JSON.stringify({ scopeId: wsId }),
     });

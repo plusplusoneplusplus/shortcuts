@@ -7,6 +7,7 @@ import type { SeenStateEntry, SeenStateMap } from '@plusplusoneplusplus/coc-shar
 import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
 import { getCocClientFor } from '../../api/cocClient';
 import { chatListApi } from '../../api/chatList';
+import { changeConcerns, subscribeServerChanges, subscribeServerConnected } from '../../api/serverChanges';
 
 export const SEEN_STATE_CHANGED_EVENT = 'coc-group-chat-seen';
 export interface SeenStateRoute {
@@ -75,29 +76,35 @@ export const SEEN_RELOAD_DELAY_MS = 400;
 
 /**
  * Call `onChange` (at most once per {@link SEEN_RELOAD_DELAY_MS}) when the
- * server announces an update to a finished chat in `workspaceIds`: read and
- * unread marks made on another device (the iOS app, another tab) arrive as
- * such updates, so a listener reloads its seen map. Running chats are left
- * out: their read state can't change and they update on every streamed step.
- * Returns the unsubscribe function.
+ * server signals a change to chats in `workspaceIds` (EventService `changes`,
+ * topic `chats`): read and unread marks made on another device (the iOS app,
+ * another tab) arrive this way, so a listener reloads its seen map. Also
+ * fires after the stream reconnects, since changes made while it was down
+ * were never signalled. Returns the unsubscribe function.
  */
-export function onFinishedChatUpdates(workspaceIds: ReadonlySet<string>, baseUrl: string | undefined, onChange: () => void): () => void {
-    const eventName = baseUrl ? 'coc-remote-ws-message' : 'coc-local-ws-message';
+export function onChatChanges(
+    workspaceIds: ReadonlySet<string>,
+    baseUrl: string | undefined,
+    onChange: () => void,
+    client: CocClient = getCocClientFor(baseUrl),
+): () => void {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const handle = (event: Event) => {
-        const detail = (event as CustomEvent).detail;
-        if (baseUrl && detail?.baseUrl !== baseUrl) return;
-        const message = baseUrl ? detail?.message : detail;
-        if (message?.type !== 'process-updated') return;
-        const process = message.process;
-        if (!process || !workspaceIds.has(process.workspaceId)) return;
-        if (process.status !== 'completed' && process.status !== 'failed') return;
+    const schedule = () => {
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => { timer = undefined; onChange(); }, SEEN_RELOAD_DELAY_MS);
     };
-    window.addEventListener(eventName, handle);
+    const stopChanges = subscribeServerChanges(client, 'chats', changed => {
+        if ([...workspaceIds].some(id => changeConcerns(changed, id))) schedule();
+    });
+    let connected = false;
+    const stopConnected = subscribeServerConnected(client, () => {
+        // The first connect is the initial load, which the caller already did.
+        if (connected) schedule();
+        connected = true;
+    });
     return () => {
-        window.removeEventListener(eventName, handle);
+        stopChanges();
+        stopConnected();
         if (timer) clearTimeout(timer);
     };
 }

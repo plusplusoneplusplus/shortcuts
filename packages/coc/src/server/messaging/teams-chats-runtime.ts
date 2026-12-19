@@ -22,7 +22,7 @@ export type TeamsChatsStore = Pick<MessageStore, 'conversations' | 'messages' | 
 
 export type TeamsChatsState = 'not-configured' | 'signed-out' | 'ready';
 
-/** What a WatchMessages subscriber receives: live Teams events plus status changes. */
+/** What a messages subscription receives: live Teams events plus status changes. */
 export type TeamsChatsEvent = TeamsIc3LiveEvent | { kind: 'status'; state: TeamsChatsState };
 
 export interface TeamsChatsSettings {

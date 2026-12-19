@@ -24,6 +24,7 @@ import { BrowserControlRelay } from './browser-control-relay';
 import { DashboardDiscoveryRelay } from './dashboard-discovery-relay';
 import type { DashboardDiscoveryServerEvent, DashboardDiscoveryClientEvent } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserCommandRequest, BrowserCommandReply, BrowserNavigationPrompt } from '@plusplusoneplusplus/coc-shared/coc';
+import { openAskUserCount } from '../llm-tools/ask-user-resume';
 
 // ============================================================================
 // Types
@@ -157,10 +158,6 @@ export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'server-topology-changed'; serverId: string; action: 'added' | 'updated' | 'removed' | 'connection'; timestamp: number }
     | { type: 'diff-comment-updated'; workspaceId: string; action: 'added' | 'updated' | 'deleted'; storageKey: string; comment?: any; commentId?: string }
     | { type: 'canvas-updated'; refreshOnly?: boolean; workspaceId: string; canvasId: string; processId?: string; title?: string; revision: number; editor: 'ai' | 'user'; timestamp: number }
-    | { type: 'work-item-added'; workspaceId: string; item: any }
-    | { type: 'work-item-updated'; workspaceId: string; item: any }
-    | { type: 'work-item-removed'; workspaceId: string; itemId: string }
-    | { type: 'work-item-pr-created'; workspaceId: string; workItemId: string; prUrl: string; prNumber: number; iteration: number }
     | { type: 'turn-pinned'; processId: string; turnIndex: number; pinnedAt: string | null }
     | { type: 'turn-archived'; processId: string; turnIndex: number; archived: boolean }
     | { type: 'turn-rewound'; processId: string; turnIndex: number; turnsRemoved: number }
@@ -486,9 +483,6 @@ export class ProcessWebSocketServer {
             message.type === 'git-changed' ||
             message.type === 'workspace-topology-changed' ||
             message.type === 'diff-comment-updated' ||
-            message.type === 'work-item-added' ||
-            message.type === 'work-item-updated' ||
-            message.type === 'work-item-removed' ||
             message.type === 'tool-inventory-changed'
         ) {
             return message.workspaceId;
@@ -506,7 +500,7 @@ export class ProcessWebSocketServer {
  * Strips large fields (fullPrompt, result, structuredResult) to keep messages small.
  */
 export function toProcessSummary(process: AIProcess, botManagedConversationsEnabled = false): ProcessSummary {
-    const askUserCount = Array.isArray(process.pendingAskUser) ? process.pendingAskUser.length : 0;
+    const askUserCount = openAskUserCount(process);
     const botControl = projectBotControl(process.metadata?.botControl, botManagedConversationsEnabled);
     return {
         id: process.id,
@@ -574,6 +568,7 @@ export function attachWebSocketUpgradeHandler(
     processWs: ProcessWebSocketServer,
     terminalWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     languageServerWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
+    rpcWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
 ): void {
     server.on('upgrade', (req, socket: Duplex, head: Buffer) => {
         if (!isWebSocketOriginAllowed(req.headers['origin'])) {
@@ -590,6 +585,8 @@ export function attachWebSocketUpgradeHandler(
             terminalWs.handleUpgrade(req, socket, head);
         } else if (url.pathname === '/ws/language-server' && languageServerWs) {
             languageServerWs.handleUpgrade(req, socket, head);
+        } else if (url.pathname === '/ws/rpc' && rpcWs) {
+            rpcWs.handleUpgrade(req, socket, head);
         } else {
             socket.destroy();
         }

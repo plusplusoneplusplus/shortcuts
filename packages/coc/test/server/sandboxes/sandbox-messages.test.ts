@@ -8,6 +8,8 @@ describe('sandbox thread messages', () => {
         const chat = { processId: 'p', status: 'failed', usageLimitRetryAt: '2026-12-21T09:07:00.000Z', usageLimitProvider: 'claude' };
         expect(sandboxChatJson(fromBinary(SandboxChatSchema, toBinary(SandboxChatSchema, sandboxChatMessage(chat))))).toEqual(chat);
         expect(sandboxChatJson(sandboxChatMessage({ processId: 'p', status: 'failed' })).usageLimitProvider).toBeUndefined();
+        const asking = { processId: 'p', status: 'completed', pendingAskUserCount: 1, pendingAskUserBatchId: 'b1' };
+        expect(sandboxChatJson(fromBinary(SandboxChatSchema, toBinary(SandboxChatSchema, sandboxChatMessage(asking))))).toEqual(asking);
     });
     const thread = {
         id: 'rc1', projectId: 'group-p', serverId: 'devbox', sandboxId: 'sb1', workspaceId: 'sandbox-sb1', title: 'Fix it',
@@ -91,6 +93,14 @@ describe('sandbox thread messages', () => {
         expect(back.usageLimitRetryAt).toBe(usageLimitRetryAt);
         expect(back.artifacts).toEqual(artifacts);
         expect(back.sandboxChats).toEqual([chat]);
+    });
+
+    it('sends each pull request\'s number, read from its link', () => {
+        const prs = sandboxThreadMessage({ ...thread, pullRequests: [
+            { name: 'shortcuts', url: 'https://github.com/o/shortcuts/pull/1925', state: 'merged' },
+            { name: 'odd', url: 'https://example.com/not-a-pr' },
+        ] }).pullRequests;
+        expect(prs.map(p => p.number)).toEqual([1925n, 0n]);
     });
 
     it('fills SandboxThread.run_location from the thread', () => {

@@ -8,10 +8,7 @@ const NON_BLOCKING_REQUEST_IO_FILES = [
     'packages/coc/src/server/repos/tree-service.ts',
     'packages/coc/src/server/core/api-handler.ts',
     'packages/coc/src/server/workspaces/server-fs.ts',
-    'packages/coc/src/server/work-items/work-item-sync-github-repo.ts',
-    'packages/coc/src/server/work-items/work-item-commands.ts',
-    'packages/coc/src/server/work-items/work-item-sync-github-provider.ts',
-    'packages/coc/src/server/work-items/work-item-github-pull-poller.ts',
+    'packages/coc/src/server/git/github-remote.ts',
 ];
 
 export default [

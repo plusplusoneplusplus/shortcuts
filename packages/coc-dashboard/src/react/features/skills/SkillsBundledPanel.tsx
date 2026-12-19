@@ -7,7 +7,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Button } from '../../ui';
 import type { DiscoveredSkill, ScanSkillsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from '../../admin/adminTarget';
-import { skillsApi } from '../../api/skills';
+import { installSkills, listBundledSkills, scanSkills } from './skillExtensions';
 
 export function SkillsBundledPanel() {
     const adminServer = useAdminServer();
@@ -22,7 +22,7 @@ export function SkillsBundledPanel() {
 
     const loadBundled = useCallback(() => {
         setLoading(true);
-        skillsApi(adminServer.client).listBundledGlobal()
+        listBundledSkills(adminServer.client, '')
             .then(setBundledSkills)
             .catch(() => {})
             .finally(() => setLoading(false));
@@ -44,7 +44,7 @@ export function SkillsBundledPanel() {
         if (names.length === 0) return;
         setInstalling(true);
         try {
-            await skillsApi(adminServer.client).installGlobal({ source: 'bundled', skills: names, replace: true });
+            await installSkills(adminServer.client, '', { source: 'bundled', skills: names, replace: true });
             setSelectedBundled(new Set());
             loadBundled();
         } catch {
@@ -57,7 +57,7 @@ export function SkillsBundledPanel() {
     const handleInstallAllBundled = useCallback(async () => {
         setInstalling(true);
         try {
-            await skillsApi(adminServer.client).installGlobal({ source: 'bundled', replace: true });
+            await installSkills(adminServer.client, '', { source: 'bundled', replace: true });
             loadBundled();
         } catch {
             // ignore
@@ -71,7 +71,7 @@ export function SkillsBundledPanel() {
         setScanning(true);
         setScanResult(null);
         try {
-            const result = await skillsApi(adminServer.client).scanGlobal({ url: sourceInput });
+            const result = await scanSkills(adminServer.client, '', sourceInput);
             setScanResult(result);
         } catch {
             setScanResult({ success: false, error: 'Scan failed', skills: [] });
@@ -84,7 +84,7 @@ export function SkillsBundledPanel() {
         if (!scanResult?.skills?.length) return;
         setInstalling(true);
         try {
-            await skillsApi(adminServer.client).installGlobal({ url: sourceInput, skillsToInstall: scanResult.skills, replace: true });
+            await installSkills(adminServer.client, '', { url: sourceInput, skillsToInstall: scanResult.skills, replace: true });
             setScanResult(null);
             setSourceInput('');
             loadBundled();

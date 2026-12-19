@@ -1,16 +1,17 @@
 /**
  * ChatService's queue RPCs (GetQueue, UpdateQueue) and the queue.* paths of
- * UpdateChat, over `queue/queue-ops.ts`. Rows keep the old REST shapes inside
- * QueueTask.details; coc-api's queue-compat converts both ways.
+ * UpdateChat, over `queue/queue-ops.ts`. Rows keep the task store's shapes
+ * inside QueueTask.details; `queue-messages.ts` converts both ways.
  */
 
 import { create } from '@bufbuild/protobuf';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
-    QueueSchema, QueueScope, queueItemFromRow, queueStatsFromRest, queueTaskFromRow, repoQueueFromRow, scopeName,
+    QueueSchema, QueueScope, scopeName,
     type Chat, type GetQueueRequest, type Queue, type QueueTask, type UpdateQueueRequest,
 } from '@plusplusoneplusplus/coc-api';
+import { queueItemFromRow, queueStatsFromRest, queueTaskFromRow, repoQueueFromRow } from './queue-messages';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { QueueOpError, type QueueOps } from '../queue/queue-ops';
 

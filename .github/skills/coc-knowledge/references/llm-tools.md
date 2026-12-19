@@ -46,8 +46,9 @@ owns hierarchy validation, provider sync, cache invalidation, and broadcasts for
 | File | Tool Name | Description |
 |------|-----------|-------------|
 | `add-diff-comment-tool.ts` | `add_diff_comment` | Anchored review comments on commit diff lines. Pre-binds workspace/commit context. Persists via `DiffCommentsManager`, broadcasts via WebSocket. |
-| `ask-user-tool.ts` | `ask_user` | Structured questions (select, multi-select, yes/no, confirm, text, textarea). Blocks until the user responds. `textarea` accepts an optional string draft, rejects options, and caps defaults/answers at 32 KiB UTF-8. Answers preserve whitespace and carry server-computed `edited`, comparing CRLF-normalized text to the draft. Persists the pending payload on `AIProcess.pendingAskUser` and emits an SSE event. A turn that ends on its own with a question still open (a Codex code-mode `exec` can return before the answer) keeps it as `detached` (approvals are dropped); answering a detached batch takes the durable `pendingAskUserAnswer` resume path also used after a restart, skipping it just clears it, and detached batches never block message drain or provider switches. Stop clears pending questions and emits `ask-user-cleared`; `AskUserInline` also closes on a 404 submit. Results distinguish answers, skips, cancellations, `deferred: true` / `reason: "needs-context"` responses with optional notes, and `reason: "unavailable"` short-circuits on non-interactive turns. With `features.sensitiveInput` (default off, live) the schema adds a `sensitive-input` type with `sink` (`SENSITIVE_INPUT_SINKS`, v1 `browser.cookies`) and `sinkArgs` (`domain`, optional `viewId`); the flag is re-checked per call, and the payload carries sink/sinkArgs but never options, defaults or the secret. It answers only through `answerQuestions` with a strict `receipt` (`{ ok: true, count }` / `{ ok: false, reason: 'invalid-input' | 'import-failed' }`, checked by `parseSensitiveInputReceipt` in the route, live path and post-restart resume); the model gets `{ ok, sink, domain, count | reason }`, and single-answer paths (relay) are refused. `AskUserInline` keeps the paste in a masked field outside the draft store, calls the desktop preload `importCookies` (which returns `{ ok, count }`) through `sensitiveInputSink.ts`, then posts only the receipt; a dashboard without the bridge answers `{ skipped: true, reason: 'unavailable' }` (sensitive-only input), which resolves with the desktop guidance. Sensitive questions never reach the WhatsApp/Teams relay; on a connector-owned turn (`AskUserQuestionRelay.owns`) `buildAskUserWiring` resolves them `unavailable` and leaves them out of `pendingAskUser` and SSE. |
+| `ask-user-tool.ts` | `ask_user` | Structured questions (select, multi-select, yes/no, confirm, text, textarea). Non-blocking: the handler persists the batch on `AIProcess.pendingAskUser` already `detached`, emits the SSE event, and returns `{ status: 'posted', batchId, questionIds, guidance }`, so the turn keeps working or ends. Several posted batches can be open at once (the card shows the oldest). Answering a batch goes through `CLITaskExecutor.answerAskUserQuestions` → durable `pendingAskUserAnswer` (merged when several land before the resume runs) → one queued ask_user-resume chat task that wakes the chat with a `<coc-ask-user-resume>` user message; skipping a posted batch just clears it. Only a batch containing `sensitive-input` (and approval prompts) still blocks on the turn's in-memory pending map. `textarea` accepts an optional string draft, rejects options, and caps defaults/answers at 32 KiB UTF-8. Answers preserve whitespace and carry server-computed `edited`, comparing CRLF-normalized text to the draft. A blocking (sensitive) batch still open when its turn ends on its own is kept `detached` (approvals are dropped) and then answers like a posted one; detached batches never block message drain or provider switches, and Stop clears only live ones. Summaries count open questions only (`openAskUserCount`, and the native summary SQL): every question of a running turn, otherwise only detached ones, so a finished thread with a posted question shows Needs you. `AskUserInline` closes on a 404 submit. Results distinguish answers, skips, cancellations, `deferred: true` / `reason: "needs-context"` responses with optional notes, and `reason: "unavailable"` short-circuits on non-interactive turns. With `features.sensitiveInput` (default off, live) the schema adds a `sensitive-input` type with `sink` (`SENSITIVE_INPUT_SINKS`, v1 `browser.cookies`) and `sinkArgs` (`domain`, optional `viewId`); the flag is re-checked per call, and the payload carries sink/sinkArgs but never options, defaults or the secret. It answers only through `answerQuestions` with a strict `receipt` (`{ ok: true, count }` / `{ ok: false, reason: 'invalid-input' | 'import-failed' }`, checked by `parseSensitiveInputReceipt` in the route, live path and post-restart resume); the model gets `{ ok, sink, domain, count | reason }`, and single-answer paths (relay) are refused. `AskUserInline` keeps the paste in a masked field outside the draft store, calls the desktop preload `importCookies` (which returns `{ ok, count }`) through `sensitiveInputSink.ts`, then posts only the receipt; a dashboard without the bridge answers `{ skipped: true, reason: 'unavailable' }` (sensitive-only input), which resolves with the desktop guidance. Sensitive questions never reach the WhatsApp/Teams relay; on a connector-owned turn (`AskUserQuestionRelay.owns`) `buildAskUserWiring` resolves them `unavailable` and leaves them out of `pendingAskUser` and SSE. |
 | `decision-tools.ts` | `request_decision`, `close_decision` | A non-blocking two-to-four-option decision card with one recommendation, plus answer/withdraw handling. Added to project orchestrators, project-group chats and sandbox chats by `chat-turn-context-builder.ts`; a tap arrives as a later `Decision: …` message. |
+| `thread-reminder-tool.ts`, `processes/thread-auto-resolve.ts` | `set_thread_reminder`, `set_thread_resolved` | Orchestrators park a thread for N days or resolve/reopen one now (group `threadMarks`). Project threads get their own `set_thread_resolved`: a request the `threads:auto-resolve` job carries out once the turn ended and all bound PRs merged (see [shell](spa/shell.md)). |
 | `resolve-comment-tool.ts` | `resolve_comment` | Marks inline comments resolved; tracks resolved IDs in a per-invocation Map. |
 | `search-conversations-tool.ts` | `search_conversations` | FTS5 transcript search, recent metadata browsing, and workspace-scoped displayed-title lookup — see below. |
 | `send-message-tool.ts`, `send-to-conversation-tool.ts` | `send_message`, `cancel_thread` | Start/continue threads (in place or in a sandbox) and local cancellation over one engine — see below. |
@@ -263,7 +264,8 @@ labeled "Orchestrator context (not user instructions)"; goal-changing ambiguity
 requires clarification. Trusted receiving-thread rules apply without duplication.
 Host selection stays in routing arguments. Both content schemas follow this contract.
 
-- `send_message` without `thread` starts a new thread (engine create mode). With `repos`
+- `send_message` without `thread` starts a new thread (engine create mode), except in project
+  threads (below). With `repos`
   (GitHub/ADO URLs, never local paths) and/or `server` (`local` or a `list_remote_servers` id)
   it starts a sandbox thread through `runtime.projectThreads.start` (`RemoteProjectChats`:
   explicit repos replace the project's members, explicit `serverId` replaces its "Run chats
@@ -300,15 +302,30 @@ Host selection stays in routing arguments. Both content schemas follow this cont
   `results[]` each with its own `receipt`; a later report finds its receipt in the turn and
   answers `reported`). The dashboard shows a batch as `ThreadBatchRow`: "Results from" + a
   violet "N threads" chip listing the threads (plus results steered into that reply later,
-  `steeredThreadResults`), chevron opens each result on the relay rail. A running thread with
-  `pendingAskUserCount` is reported once per question set as outcome `waiting` (key
-  `ask:<endTime>:<count>`), posts at once and doesn't count as running; the dashboard shows an
-  orange dot and "Needs your answer".
+  `steeredThreadResults`), chevron opens each result on the relay rail. A thread with open
+  questions (`pendingAskUserCount`, running or finished: ask_user posts and the run usually ends)
+  is reported once per question set as outcome `waiting` with `askBatchId` (key `ask:<batchId>`
+  from the listing's `pendingAskUserBatchId`; older hosts `ask:<endTime>:<count>`), posts at once
+  and doesn't count as running. The run that asked is not reported again once answered
+  (`reportedAskEnd`); the run its answer starts is. The dashboard shows an orange dot, "Needs your
+  answer" and, in a project view, `ThreadQuestionCard`: that question set read from the thread's
+  server (`RelayThreadHost.questionsFor`) and answered there, so it and the thread's own card
+  answer the same set; it re-reads when the listed count changes and says "Answered" once the set
+  is gone. The instructions tell the orchestrator not to restate or re-ask those questions.
   Cancelled runs and stopped parents get a display-only notice; a busy parent defers a notice;
   another project's, archived or missing parent fails the run. Transient errors retry 30 times,
   then `report.state` is `failed` with a reason (also on `project_threads` rows); a removed
-  sandbox or resolved thread stops watching. Chats a thread starts inside its sandbox and
-  in-place threads are not reported.
+  sandbox or resolved thread stops watching. In-place threads are not reported.
+- Project threads (chats in a project's folder or sandbox other than the project chat) follow
+  the Claude app rule: they never start threads. The context builder passes `projectThread`
+  (`chat-turn-context-builder.ts` `projectThreadOf`) and the addon then gives them a
+  thread-only `send_message` (schema `thread`, `content`, `attachments`; `thread` required)
+  and no `cancel_thread`. Omitting `thread` is refused (`project` too). `thread: "project"`
+  steers the message into the project chat (`group.json` `orchestratorProcessId`, found from
+  a project-folder workspace or a local sandbox's `origin.project`); a sandbox hosted for
+  another server's project has none here and is told to put the request in its reply, which
+  goes back with its run report. Only content and image ids pass through. The project chat
+  starts the separate thread as a sibling when the user asked for it (`ORCHESTRATOR_GUIDANCE`).
 - `send_message` with `thread` posts a follow-up (engine post mode). An explicit `ask` or
   `autopilot` mode runs in a new turn, buffering behind running or queued work; omitted mode
   preserves the target's mode and steers when possible. Ralph and read-only orchestrator
@@ -982,7 +999,7 @@ The assembled `Tool<any>[]` bundle is passed to every provider via `SendMessageO
 Every provider (Copilot, Codex, Claude, OpenCode, ACP agents) consumes the **same already-filtered array**
 through `coc-agent-sdk`'s provider-neutral MCP bridge (`CocToolRuntime` + `CocToolBridgeServer`
 + the `coc-llm-tools-mcp` stdio bridge). The runtime calls the same in-process handler
-closures, so workspace/process context and `ask_user` blocking survive the bridge. Providers
+closures, so workspace/process context and blocking calls (approvals, `sensitive-input`) survive the bridge. Providers
 opt in based on `options.tools`; no executor changes are needed. See
 [sdk-wrapper.md](sdk-wrapper.md) → *CoC LLM Tools over MCP*.
 
@@ -990,7 +1007,8 @@ opt in based on `options.tools`; no executor changes are needed. See
 
 - **Per-invocation:** every AI call gets fresh tools; browser selection/snapshot data is shared only within its workspace/process.
 - **Pre-binding:** tools like `add_diff_comment` pre-bind workspace/commit context at creation.
-- **Blocking tools:** `ask_user` returns a Promise resolved externally by the SPA. A
+- **Posted questions:** `ask_user` returns at once; its answer wakes the chat later. Only
+  approvals and `sensitive-input` return a Promise resolved externally by the SPA. A
   needs-context response is not a skip — the result tells the AI to explain the missing context
   and re-ask if still needed. `ask-user-answer-validation.ts` validates and normalizes a
   whole answer batch before live settlement or durable resume-record construction.
@@ -1007,11 +1025,12 @@ opt in based on `options.tools`; no executor changes are needed. See
   machine-triggered turn (cron / wakeup / trigger) without a messaging job origin has nobody
   to answer, so the handler resolves
   on the same tick with `{ skipped: true, reason: 'unavailable', guidance }` per question instead
-  of blocking. There is no timer fallback; Codex pins the MCP tool timeout to 365 days.
+  of posting a card nobody will answer.
   `ExecutorRegistry.getAskUserHandles()` searches the chat, follow-up, and autopilot executors.
-- **Messaging question relay:** `emitQuestions(payloads, control)` receives an
+- **Messaging question relay:** `emitQuestions(payloads, control?)` receives an
   `AskUserEmitControl` (per-question `isPending`/`waitFor`/`answer`/`skip`/`resolveUnavailable`,
-  `onCancelAll`). After the dashboard emit, `buildAskUserWiring` hands non-approval questions to
+  `onCancelAll`) only for a blocking batch; a posted batch has none and the relay hub builds its
+  own collector that submits the whole batch through the bridge. After the dashboard emit, `buildAskUserWiring` hands non-approval questions to
   the late-bound `getAskUserQuestionRelay` runtime capability when the turn supplies
   `questionRelayRequestId` — Ask/sentinel first turns (`payload.relayRequestId ?? task.id`) and
   Ask/sentinel follow-ups carrying `FollowUpTurnOptions.relayRequestId` — or the process has

@@ -1,10 +1,17 @@
 /**
- * Mocks fetch to verify CRUD methods update state correctly.
+ * Fakes the comment calls (commentsApi) to verify CRUD methods update state
+ * correctly. Queue polls still go through a fetch spy.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { useTaskComments } from '../../../src/react/tasks/hooks/useTaskComments';
+
+/** The CommentsApi calls the hook makes (file kind). */
+const comments = vi.hoisted(() => ({
+    list: vi.fn(), counts: vi.fn(), create: vi.fn(), update: vi.fn(), delete: vi.fn(), askAI: vi.fn(), resolve: vi.fn(),
+}));
+vi.mock('../../../src/react/api/comments', () => ({ commentsApi: () => comments }));
 
 // Mock config
 vi.mock('../../../src/config', () => ({
@@ -32,6 +39,7 @@ describe('useTaskComments', () => {
     beforeEach(() => {
         fetchSpy = vi.fn();
         global.fetch = fetchSpy;
+        for (const fn of Object.values(comments)) {fn.mockReset();}
     });
 
     afterEach(() => {
@@ -40,12 +48,8 @@ describe('useTaskComments', () => {
 
     it('fetches comments on mount', async () => {
         const comment = makeComment();
-        fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
-        });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
 
@@ -56,11 +60,9 @@ describe('useTaskComments', () => {
     });
 
     it('sets error on fetch failure', async () => {
-        fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            return Promise.resolve({ ok: false, status: 500, statusText: 'Server Error' });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.list.mockImplementation(async () => {
+            throw new Error('HTTP 500');
         });
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
@@ -74,15 +76,9 @@ describe('useTaskComments', () => {
         const existing = makeComment({ id: 'c1' });
         const created = makeComment({ id: 'c2', comment: 'new' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST') {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ comment: created }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [existing] }) });
-        });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.create.mockImplementation(async () => created);
+        comments.list.mockImplementation(async () => [existing]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -103,15 +99,9 @@ describe('useTaskComments', () => {
     it('deleteComment removes from state', async () => {
         const comment = makeComment({ id: 'c1' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'DELETE') {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
-        });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.delete.mockImplementation(async () => undefined);
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -128,15 +118,9 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1', status: 'open' });
         const resolved = makeComment({ id: 'c1', status: 'resolved' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'PATCH') {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ comment: resolved }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
-        });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.update.mockImplementation(async () => resolved);
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -152,15 +136,9 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1', status: 'resolved' });
         const reopened = makeComment({ id: 'c1', status: 'open' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'PATCH') {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ comment: reopened }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
-        });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.update.mockImplementation(async () => reopened);
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -175,15 +153,9 @@ describe('useTaskComments', () => {
     it('askAI updates aiResponse in state', async () => {
         const comment = makeComment({ id: 'c1' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ aiResponse: 'AI says hello' }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
-        });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.askAI.mockImplementation(async () => ({ aiResponse: 'AI says hello' }));
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -203,16 +175,12 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
         let capturedBody: any;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
-                capturedBody = JSON.parse(opts.body);
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ aiResponse: 'ok' }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.askAI.mockImplementation(async (_ws: string, _kind: string, _key: unknown, _id: string, req: any) => {
+            capturedBody = req;
+            return { aiResponse: 'ok' };
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -229,16 +197,12 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
         let capturedBody: any;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
-                capturedBody = JSON.parse(opts.body);
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ aiResponse: 'ok' }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.askAI.mockImplementation(async (_ws: string, _kind: string, _key: unknown, _id: string, req: any) => {
+            capturedBody = req;
+            return { aiResponse: 'ok' };
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -256,16 +220,12 @@ describe('useTaskComments', () => {
         let capturedBody: any;
         const ctx = { filePath: 'foo.md', nearestHeading: '## Intro' };
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
-                capturedBody = JSON.parse(opts.body);
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ aiResponse: 'ok' }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.askAI.mockImplementation(async (_ws: string, _kind: string, _key: unknown, _id: string, req: any) => {
+            capturedBody = req;
+            return { aiResponse: 'ok' };
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -281,15 +241,9 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
         let resolveFetch!: (v: any) => void;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
-                return new Promise(r => { resolveFetch = r; });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
-        });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.askAI.mockImplementation(async () => new Promise(r => { resolveFetch = r; }));
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -305,7 +259,7 @@ describe('useTaskComments', () => {
 
         // Resolve the fetch
         await act(async () => {
-            resolveFetch({ ok: true, json: () => Promise.resolve({ aiResponse: 'done' }) });
+            resolveFetch({ aiResponse: 'done' });
             await askPromise!;
         });
 
@@ -315,15 +269,11 @@ describe('useTaskComments', () => {
     it('askAI clears aiLoadingIds after failure', async () => {
         const comment = makeComment({ id: 'c1' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
-                return Promise.reject(new Error('Network error'));
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.askAI.mockImplementation(async () => {
+            throw new Error('Network error');
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -338,15 +288,11 @@ describe('useTaskComments', () => {
     it('askAI sets aiErrors on fetch rejection', async () => {
         const comment = makeComment({ id: 'c1' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
-                return Promise.reject(new Error('Network error'));
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.askAI.mockImplementation(async () => {
+            throw new Error('Network error');
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -361,15 +307,11 @@ describe('useTaskComments', () => {
     it('askAI sets aiErrors on non-ok response', async () => {
         const comment = makeComment({ id: 'c1' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
-                return Promise.resolve({ ok: false, status: 500 });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.askAI.mockImplementation(async () => {
+            throw new Error('HTTP 500');
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -385,19 +327,15 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
         let callCount = 0;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.askAI.mockImplementation(async () => {
+            callCount++;
+            if (callCount === 1) {
+                throw new Error('first failure');
             }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
-                callCount++;
-                if (callCount === 1) {
-                    return Promise.reject(new Error('first failure'));
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ aiResponse: 'ok' }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+            return { aiResponse: 'ok' };
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -418,15 +356,11 @@ describe('useTaskComments', () => {
     it('clearAiError removes the entry from aiErrors', async () => {
         const comment = makeComment({ id: 'c1' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
-                return Promise.reject(new Error('oops'));
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.askAI.mockImplementation(async () => {
+            throw new Error('oops');
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -446,16 +380,12 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
         let capturedBody: any;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('ask-ai')) {
-                capturedBody = JSON.parse(opts.body);
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ aiResponse: 'ok' }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.askAI.mockImplementation(async (_ws: string, _kind: string, _key: unknown, _id: string, req: any) => {
+            capturedBody = req;
+            return { aiResponse: 'ok' };
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -471,12 +401,8 @@ describe('useTaskComments', () => {
     });
 
     it('fetches comment counts', async () => {
-        fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: { 'task1.md': 3 } }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [] }) });
-        });
+        comments.counts.mockImplementation(async () => ({ 'task1.md': 3 }));
+        comments.list.mockImplementation(async () => []);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -492,19 +418,12 @@ describe('useTaskComments', () => {
         const c2 = makeComment({ id: 'c2', status: 'open', comment: 'second' });
         let capturedBody: any;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('/comments/resolve')) {
-                capturedBody = JSON.parse(opts.body);
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ taskId: 'resolve-task-1' }),
-                });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [c1, c2] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.resolve.mockImplementation(async (_ws: string, _kind: string, _key: unknown, req: any) => {
+            capturedBody = req;
+            return { taskId: 'resolve-task-1' };
         });
+        comments.list.mockImplementation(async () => [c1, c2]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -521,15 +440,11 @@ describe('useTaskComments', () => {
     it('resolveWithAI — throws when batch endpoint fails', async () => {
         const comment = makeComment({ id: 'c1', status: 'open' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('/comments/resolve')) {
-                return Promise.resolve({ ok: false, status: 500 });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.resolve.mockImplementation(async () => {
+            throw new Error('HTTP 500');
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -544,25 +459,20 @@ describe('useTaskComments', () => {
         let patchCalled = false;
         let queuePolled = false;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('/comments/resolve')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ taskId: 'resolve-task-1' }),
-                });
-            }
-            if (url.includes('/queue/')) {
+        comments.counts.mockImplementation(async () => ({}));
+        comments.resolve.mockImplementation(async () => ({ taskId: 'resolve-task-1' }));
+        comments.update.mockImplementation(async () => {
+            patchCalled = true;
+            return undefined;
+        });
+        comments.list.mockImplementation(async () => [c1]);
+        // Queue polls still go through fetch.
+        fetchSpy.mockImplementation((u: string) => {
+            if (u.includes('/queue/')) {
                 queuePolled = true;
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ task: { status: 'completed', result: {} } }) });
             }
-            if (opts?.method === 'PATCH') {
-                patchCalled = true;
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [c1] }) });
+            return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         });
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
@@ -584,19 +494,12 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1', status: 'open' });
         let capturedBody: any;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('/comments/resolve')) {
-                capturedBody = JSON.parse(opts.body);
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ taskId: 'fix-task-1' }),
-                });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.resolve.mockImplementation(async (_ws: string, _kind: string, _key: unknown, req: any) => {
+            capturedBody = req;
+            return { taskId: 'fix-task-1' };
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -614,15 +517,11 @@ describe('useTaskComments', () => {
     it('fixWithAI — throws when AI endpoint fails', async () => {
         const comment = makeComment({ id: 'c1', status: 'open' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('/comments/resolve')) {
-                return Promise.resolve({ ok: false, status: 500 });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.resolve.mockImplementation(async () => {
+            throw new Error('HTTP 500');
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -637,25 +536,20 @@ describe('useTaskComments', () => {
         let patchCalled = false;
         let queuePolled = false;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'POST' && url.includes('/comments/resolve')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ taskId: 'fix-task-1' }),
-                });
-            }
-            if (url.includes('/queue/')) {
+        comments.counts.mockImplementation(async () => ({}));
+        comments.resolve.mockImplementation(async () => ({ taskId: 'fix-task-1' }));
+        comments.update.mockImplementation(async () => {
+            patchCalled = true;
+            return undefined;
+        });
+        comments.list.mockImplementation(async () => [comment]);
+        // Queue polls still go through fetch.
+        fetchSpy.mockImplementation((u: string) => {
+            if (u.includes('/queue/')) {
                 queuePolled = true;
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({ task: { status: 'completed', result: {} } }) });
             }
-            if (opts?.method === 'PATCH') {
-                patchCalled = true;
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+            return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         });
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
@@ -685,12 +579,8 @@ describe('useTaskComments', () => {
             configurable: true,
         });
 
-        fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [c1, c2, resolved] }) });
-        });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.list.mockImplementation(async () => [c1, c2, resolved]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -723,12 +613,8 @@ describe('useTaskComments', () => {
             configurable: true,
         });
 
-        fetchSpy.mockImplementation((url: string) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [resolved] }) });
-        });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.list.mockImplementation(async () => [resolved]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -749,15 +635,9 @@ describe('useTaskComments', () => {
         const resolved = makeComment({ id: 'c1', status: 'resolved' });
         let resolvePatch!: (v: any) => void;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'PATCH') {
-                return new Promise(r => { resolvePatch = r; });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
-        });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.update.mockImplementation(async () => new Promise(r => { resolvePatch = r; }));
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -770,7 +650,7 @@ describe('useTaskComments', () => {
         await waitFor(() => expect(result.current.resolvingIds.has('c1')).toBe(true));
 
         await act(async () => {
-            resolvePatch({ ok: true, json: () => Promise.resolve({ comment: resolved }) });
+            resolvePatch(resolved);
             await resolvePromise!;
         });
 
@@ -783,16 +663,12 @@ describe('useTaskComments', () => {
         let patchCallCount = 0;
         let resolvePatch!: (v: any) => void;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'PATCH') {
-                patchCallCount++;
-                return new Promise(r => { resolvePatch = r; });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.update.mockImplementation(async () => {
+            patchCallCount++;
+            return new Promise(r => { resolvePatch = r; });
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -813,7 +689,7 @@ describe('useTaskComments', () => {
 
         // Clean up first call
         await act(async () => {
-            resolvePatch({ ok: true, json: () => Promise.resolve({ comment: resolved }) });
+            resolvePatch(resolved);
             await firstPromise!;
         });
     });
@@ -821,15 +697,11 @@ describe('useTaskComments', () => {
     it('resolvingIds cleared after server error (button re-enabled)', async () => {
         const comment = makeComment({ id: 'c1', status: 'open' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'PATCH') {
-                return Promise.resolve({ ok: false, status: 500 });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.update.mockImplementation(async () => {
+            throw new Error('HTTP 500');
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -845,15 +717,9 @@ describe('useTaskComments', () => {
         const comment = makeComment({ id: 'c1' });
         let resolveDelete!: (v: any) => void;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'DELETE') {
-                return new Promise(r => { resolveDelete = r; });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
-        });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.delete.mockImplementation(async () => new Promise(r => { resolveDelete = r; }));
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -866,7 +732,7 @@ describe('useTaskComments', () => {
         await waitFor(() => expect(result.current.deletingIds.has('c1')).toBe(true));
 
         await act(async () => {
-            resolveDelete({ ok: true, json: () => Promise.resolve({}) });
+            resolveDelete(undefined);
             await deletePromise!;
         });
 
@@ -878,16 +744,12 @@ describe('useTaskComments', () => {
         let deleteCallCount = 0;
         let resolveDelete!: (v: any) => void;
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'DELETE') {
-                deleteCallCount++;
-                return new Promise(r => { resolveDelete = r; });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.delete.mockImplementation(async () => {
+            deleteCallCount++;
+            return new Promise(r => { resolveDelete = r; });
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));
@@ -907,7 +769,7 @@ describe('useTaskComments', () => {
         expect(deleteCallCount).toBe(1);
 
         await act(async () => {
-            resolveDelete({ ok: true, json: () => Promise.resolve({}) });
+            resolveDelete(undefined);
             await firstPromise!;
         });
     });
@@ -915,15 +777,11 @@ describe('useTaskComments', () => {
     it('deletingIds cleared after server error (button re-enabled)', async () => {
         const comment = makeComment({ id: 'c1' });
 
-        fetchSpy.mockImplementation((url: string, opts?: any) => {
-            if (url.includes('/comments/counts')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({ counts: {} }) });
-            }
-            if (opts?.method === 'DELETE') {
-                return Promise.resolve({ ok: false, status: 500 });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({ comments: [comment] }) });
+        comments.counts.mockImplementation(async () => ({}));
+        comments.delete.mockImplementation(async () => {
+            throw new Error('HTTP 500');
         });
+        comments.list.mockImplementation(async () => [comment]);
 
         const { result } = renderHook(() => useTaskComments('ws1', 'task1.md'));
         await waitFor(() => expect(result.current.loading).toBe(false));

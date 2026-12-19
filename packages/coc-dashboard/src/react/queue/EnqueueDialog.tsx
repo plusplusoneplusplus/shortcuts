@@ -8,7 +8,7 @@ import { useQueue } from '../contexts/QueueContext';
 import { useApp } from '../contexts/AppContext';
 import { Dialog, FloatingDialog, Button } from '../ui';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
-import { skillsApi } from '../api/skills';
+import { listSkills } from '../features/skills/skillExtensions';
 import { tasksFiles } from '../tasks/tasksRpc';
 import { useReposOptional } from '../contexts/ReposContext';
 import { isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
@@ -236,14 +236,8 @@ export function EnqueueDialog() {
         setSkills([]);
         setSelectedSkills([]);
         if (!workspaceId) return;
-        skillsApi(getCocClientForWorkspace(workspaceId)).listAllWorkspace(workspaceId)
-            .then((data: any) => {
-                if (data?.merged && Array.isArray(data.merged)) {
-                    setSkills(data.merged);
-                } else if (data?.skills && Array.isArray(data.skills)) {
-                    setSkills(data.skills);
-                }
-            })
+        listSkills(getCocClientForWorkspace(workspaceId), workspaceId)
+            .then(setSkills)
             .catch(() => { /* ignore */ });
     }, [workspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
 

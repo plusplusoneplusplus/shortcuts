@@ -4,21 +4,23 @@
  * sort by last update or creation), groups of thread rows, a ⋯ menu on each
  * row (open in a new window, rename, mark read or unread, pin, resolve,
  * archive), a state dot and a blue dot on threads with an unread result.
+ * Pinned threads list first, under Pinned, newest pin first.
  * When a thread changes state its row slides to its new group, its dot
  * pings and the row flashes (threadRowMotion; none under reduced motion).
  */
 
 import { ArtifactThumbnail } from './ArtifactThumbnail';
 import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
+import { ListStallHint } from '../chat/StreamStallNote';
 import { ThreadStageDot } from './ThreadStateDot';
 import { isStalledByOfflineHost, useThreadHostStates, type ThreadHost, type ThreadHostState } from './threadConnection';
 import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { HoverCard } from '../../shared/link-chips/PrHoverCard';
 import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { useThreadRowMotion } from './threadRowMotion';
-import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
+import { hasPullRequestsToReview, itemStage, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
 import type { SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { loadLinkChip, readLinkChip, useLinkChipsVersion } from '../../shared/link-chips/linkChipData';
@@ -29,6 +31,8 @@ export interface ThreadItem {
     /** Second line: the latest reply (the live status line), else the opening prompt or which chat started this thread. */
     subtitle: string;
     state: ShellChat['state'];
+    /** Running thread: last stream output, for the "No output for N min" hint. */
+    lastOutputAt?: string;
     activityAt?: string;
     /** When the thread started (Sort by: Date created). */
     startedAt?: string;
@@ -58,6 +62,8 @@ export interface ThreadItem {
     host?: ThreadHost;
     /** Set while that server is offline or (re)connecting: the row's dot goes red or yellow. */
     hostState?: ThreadHostState;
+    /** When the user pinned the thread (ISO time); absent = not pinned. Pinned threads list first. */
+    pinnedAt?: string;
 }
 
 // ── View options ─────────────────────────────────────────────────────────────
@@ -145,6 +151,9 @@ function useLivePullRequestStates(items: ThreadItem[]): ThreadItem[] {
 /** The group a set-aside thread sits in until its reminder is due. */
 export const REMINDER_GROUP = 'Reminder set';
 
+/** The group pinned threads sit in, above every other group. */
+export const PINNED_GROUP = 'Pinned';
+
 /** The overview's stages, top to bottom. Reminder set and Resolved start collapsed. */
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
     { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
@@ -182,19 +191,30 @@ export interface ThreadGroup { label: string; collapsed: boolean; items: ThreadI
 /** Rows a group shows before its "Show more" button. */
 export const GROUP_PAGE_SIZE = 5;
 
+/** Newest pin first; threads pinned at the same time keep their order. */
+function byPinTime(items: readonly ThreadItem[]): ThreadItem[] {
+    const pinTime = (i: ThreadItem) => Date.parse(i.pinnedAt ?? '') || 0;
+    return [...items].sort((a, b) => pinTime(b) - pinTime(a));
+}
+
 /**
  * Filter by a search query (title or subtitle), sort newest first by the
- * chosen time, and group by stage, by date, or not at all. Empty groups are
- * dropped; with no grouping the one group has an empty label.
+ * chosen time, and group by stage, by date, or not at all. Pinned threads
+ * leave their group for Pinned, on top (newest pin first); with no grouping
+ * they lead the one list. Empty groups are dropped; with no grouping the one
+ * group has an empty label.
  */
 export function groupThreads(items: readonly ThreadItem[], query: string, view: ThreadViewOptions = DEFAULT_THREAD_VIEW, now = Date.now()): ThreadGroup[] {
     const q = query.trim().toLowerCase();
     const matched = q ? items.filter(i => i.title.toLowerCase().includes(q) || i.subtitle.toLowerCase().includes(q)) : items;
     const at = (i: ThreadItem) => (view.sortBy === 'created' ? i.startedAt ?? i.activityAt : i.activityAt);
     const time = (i: ThreadItem) => { const t = Date.parse(at(i) ?? ''); return Number.isFinite(t) ? t : 0; };
-    const sorted = [...matched].sort((a, b) => time(b) - time(a));
+    const all = [...matched].sort((a, b) => time(b) - time(a));
+    const pinned = byPinTime(all.filter(i => i.pinnedAt));
+    const sorted = all.filter(i => !i.pinnedAt);
+    const pinnedGroup: ThreadGroup[] = [{ label: PINNED_GROUP, collapsed: false, items: pinned }];
     let groups: ThreadGroup[];
-    if (view.groupBy === 'none') groups = [{ label: '', collapsed: false, items: sorted }];
+    if (view.groupBy === 'none') groups = [{ label: '', collapsed: false, items: [...pinned, ...sorted] }];
     else if (view.groupBy === 'date') groups = DATE_GROUPS.map(label => ({ label, collapsed: false, items: sorted.filter(i => dateGroup(at(i), now) === label) }));
     else {
         // A set-aside thread shows only under Reminder set, soonest first.
@@ -206,13 +226,11 @@ export function groupThreads(items: readonly ThreadItem[], query: string, view: 
                 : sorted.filter(i => !i.remindAt && g.matches(i)),
         }));
     }
+    if (view.groupBy !== 'none') groups = [...pinnedGroup, ...groups];
     return groups.filter(g => g.items.length > 0);
 }
 
 // ── Actions ──────────────────────────────────────────────────────────────────
-
-/** The shell's sidebar pins, so a thread can be pinned from its row. */
-export const ProjectPinsContext = createContext<{ pinned: readonly string[]; togglePin: (key: string) => void } | null>(null);
 
 /** Row actions; an absent one is not offered. */
 export interface ThreadActions {
@@ -228,6 +246,8 @@ export interface ThreadActions {
     onOpenArtifact?: (artifact: ThreadArtifact) => void;
     /** Set the thread aside for `days` (0 cancels its reminder). */
     onRemind?: (id: string, days: number) => void;
+    /** Pin or unpin the thread (local chats and sandbox threads alike). */
+    onPin?: (id: string, pinned: boolean) => void;
 }
 
 /** The "Remind me" choices on a row's ⋯ menu, in days. */
@@ -247,7 +267,7 @@ export function reminderLabel(iso: string, now = Date.now()): string {
         : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-/** Sandbox threads live on another server: only Resolve / Reopen applies to them. */
+/** Sandbox threads live on another server: only Pin, Resolve / Reopen and reminders apply to them. */
 function isLocalChat(item: ThreadItem): boolean {
     return !item.linkId;
 }
@@ -258,13 +278,13 @@ export function canResolve(item: ThreadItem): boolean {
 }
 
 /** A row's ⋯ menu items, in Claude app order (pure, for tests). */
-export function threadMenuItems(item: ThreadItem, actions: Omit<ThreadActions, 'onOpen'>, pinned: boolean | null): RowMenuItem[] {
+export function threadMenuItems(item: ThreadItem, actions: Omit<ThreadActions, 'onOpen'>): RowMenuItem[] {
     const local = isLocalChat(item);
     const items: RowMenuItem[] = [];
     if (local && actions.onPopOut) items.push({ id: 'popout', label: 'Open in new window', key: 'o' });
     if (local && actions.onRename) items.push({ id: 'rename', label: 'Rename', key: 'r', separatorBefore: items.length > 0 });
     if (local && actions.onMarkRead && item.unread !== undefined) items.push({ id: 'read', label: item.unread ? 'Mark as read' : 'Mark as unread', key: 'u' });
-    if (local && pinned !== null) items.push({ id: 'pin', label: pinned ? 'Unpin' : 'Pin', key: 'p' });
+    if (actions.onPin) items.push({ id: 'pin', label: item.pinnedAt ? 'Unpin' : 'Pin', key: 'p' });
     if (actions.onMark && canResolve(item)) items.push({ id: 'resolve', label: item.resolved ? 'Reopen' : 'Resolve', key: 'e' });
     if (actions.onRemind && !item.resolved) {
         if (item.remindAt) items.push({ id: 'remind-0', label: 'Cancel reminder', separatorBefore: true });
@@ -323,6 +343,16 @@ function ViewOptionsButton({ view, onChange }: { view: ThreadViewOptions; onChan
     );
 }
 
+/** The small filled pin a pinned thread's row shows beside its time. */
+export function PinGlyph({ size = 11, className }: { size?: number; className?: string }) {
+    return (
+        <svg role="img" aria-label="Pinned" data-testid="projects-thread-pinned" width={size} height={size} viewBox="0 0 16 16"
+            className={cn('flex-none', className)} fill="currentColor" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+            <path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14" />
+        </svg>
+    );
+}
+
 /** Inline title field that replaces a row's title. Enter saves, Escape or an unchanged title cancels. */
 function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (title: string) => Promise<void>; onDone: () => void }) {
     const [value, setValue] = useState(title);
@@ -357,7 +387,6 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
         if (all) next.add(label); else next.delete(label);
         return next;
     });
-    const pins = useContext(ProjectPinsContext);
     const groups = groupThreads(items, query, view);
     const motion = useThreadRowMotion(items);
 
@@ -378,7 +407,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
         if (id === 'popout') actions.onPopOut?.(item.id);
         else if (id === 'rename') setRenaming(item.id);
         else if (id === 'read') actions.onMarkRead?.(item.id, !!item.unread);
-        else if (id === 'pin') pins?.togglePin(pinKey({ kind: 'chat', taskId: item.id }));
+        else if (id === 'pin') actions.onPin?.(item.id, !item.pinnedAt);
         else if (id === 'resolve') actions.onMark?.(item.id, !item.resolved);
         else if (id === 'archive') actions.onArchive?.([item.id]);
         else if (id.startsWith('remind-')) actions.onRemind?.(item.id, Number(id.slice('remind-'.length)));
@@ -407,8 +436,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                             </button>
                         )}
                         {!(group.label && isCollapsed(group.label)) && (expanded.has(group.label) ? group.items : group.items.slice(0, GROUP_PAGE_SIZE)).map(item => {
-                            const pinned = pins && isLocalChat(item) ? pins.pinned.includes(pinKey({ kind: 'chat', taskId: item.id })) : null;
-                            const menuItems = threadMenuItems(item, actions, pinned);
+                            const menuItems = threadMenuItems(item, actions);
                             return (
                                 <div key={item.id} ref={motion.ref('row', item.id)} data-testid="projects-panel-thread-item"
                                     className={cn('group/thread relative flex items-start rounded-lg hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]',
@@ -423,9 +451,11 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                                 <span className="flex min-w-0 flex-1 flex-col">
                                                     <span className={cn('truncate text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]', item.unread ? 'font-semibold' : 'font-medium')}>{item.title}</span>
                                                     {item.subtitle && <span data-testid="projects-thread-status" className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
+                                                    <ListStallHint status={item.state === 'working' ? 'running' : undefined} lastOutputAt={item.lastOutputAt} />
                                                 </span>
                                                 <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && 'group-hover/thread:invisible')}>
                                                     {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}
+                                                    {item.pinnedAt && <PinGlyph />}
                                                     {item.location && <RunLocationIcon location={item.location} testId="projects-thread-location" />}
                                                     {item.remindAt
                                                         ? <span data-testid="projects-thread-reminder">Reminder {reminderLabel(item.remindAt)}</span>

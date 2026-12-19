@@ -107,14 +107,6 @@ Load and follow the \`ultra-ralph\` skill, \`grill\` section. The skill file is 
 
 Machine contract (parser-required): After gathering answers and before ending, emit exactly one plain-text goal spec block starting with \`## Goal\`.`;
 
-export interface RalphGrillSuffixOptions {
-    workItemGoal?: {
-        workspaceId?: string;
-        workItemId?: string;
-        title?: string;
-    };
-}
-
 /**
  * Build the Ralph grilling-phase directive that is prepended to the user
  * message (never the system message) on every grilling turn.
@@ -127,14 +119,9 @@ export interface RalphGrillSuffixOptions {
  * manually edit it. The directive lives here in CoC so the generic `grill-me`
  * skill stays host-agnostic.
  */
-export function buildRalphGrillSuffix(autoFolderContext?: AutoFolderContext, options: RalphGrillSuffixOptions = {}): string {
+export function buildRalphGrillSuffix(autoFolderContext?: AutoFolderContext): string {
     const baseSuffix = RALPH_GRILL_SUFFIX;
 
-    if (options.workItemGoal) {
-        const title = options.workItemGoal.title?.trim();
-        const goalLabel = title ? ` "${title}"` : '';
-        return `${baseSuffix}\n\nWork Item Goal${goalLabel}: this grilling session is bound to a local Goal item in the Work Items system. Do not create or require a Notes-backed \`.goal.md\` file for this workflow. When the user is done, emit the final \`## Goal\` spec in chat so the Work Item workflow can save it as an immutable Goal content version.`;
-    }
     if (!autoFolderContext) return baseSuffix;
 
     const root = toForwardSlashes(autoFolderContext.tasksRoot);
@@ -865,14 +852,19 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     const relay = this.runtime.getAskUserQuestionRelay?.();
                     // A connector-started turn has nobody at the desktop
                     // dashboard, the only place a secret can be pasted.
-                    if (requestId && relay?.owns?.({ processId, requestId, origin })) {
+                    if (control && requestId && relay?.owns?.({ processId, requestId, origin })) {
                         for (const question of questionsToEmit) {
                             if (question.type === 'sensitive-input') control.resolveUnavailable(question.questionId);
                         }
                         questionsToEmit = questionsToEmit.filter(question => question.type !== 'sensitive-input');
                         if (questionsToEmit.length === 0) return;
                     }
-                    await this.store.updateProcess(processId, { pendingAskUser: questionsToEmit });
+                    // A posted ask_user batch (no control) is detached from the
+                    // start: no tool call waits on it, and its answer wakes the
+                    // chat. Earlier posted batches stay open beside it.
+                    const persisted = control ? questionsToEmit : questionsToEmit.map(question => ({ ...question, detached: true }));
+                    const earlier = (process?.pendingAskUser ?? []).filter(question => question.detached);
+                    await this.store.updateProcess(processId, { pendingAskUser: [...earlier, ...persisted] });
                     for (const questionPayload of questionsToEmit) {
                         this.store.emitProcessEvent(processId, {
                             type: 'ask-user',
@@ -1082,7 +1074,6 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         // Grilling is an ask-mode contract (it produces a `.goal.md` spec for a
         // later Ralph run); an autopilot first turn never enters it.
         const isGrilling = isAsk && payload.context?.ralph?.phase === 'grilling';
-        const workItemGoalGrilling = payload.context?.workItemGoalGrilling;
 
         const systemMessage = await this.buildFirstTurnSystemMessage({
             task,
@@ -1097,7 +1088,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         // (skill pointer, machine contract, and output destination) to the user
         // prompt so the model receives it on every grilling turn.
         const grilledPrompt = isGrilling
-            ? `${buildRalphGrillSuffix(autoFolderContext, { workItemGoal: workItemGoalGrilling })}\n\n${prompt}`
+            ? `${buildRalphGrillSuffix(autoFolderContext)}\n\n${prompt}`
             : prompt;
 
         // The read-only constraint and the mode-specific repo instructions ride

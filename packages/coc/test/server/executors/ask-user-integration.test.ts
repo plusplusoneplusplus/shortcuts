@@ -179,7 +179,7 @@ describe('ask_user tool injection in chat-mode executors', () => {
         }
     });
 
-    it('persists pending ask_user payload and clears it after answer', async () => {
+    it('persists a posted ask_user batch detached and keeps it open after the turn ends', async () => {
         const processId = 'queue_task-ask-user';
         store.processes.set(processId, {
             id: processId,
@@ -198,7 +198,8 @@ describe('ask_user tool injection in chat-mode executors', () => {
             const askTool = opts.tools?.find(t => t.name === 'ask_user');
             expect(askTool).toBeDefined();
 
-            const responsePromise = askTool!.handler({
+            // The call returns before anyone answers.
+            const posted = await askTool!.handler({
                 questions: [{
                     question: 'Pick a path',
                     type: 'select',
@@ -206,34 +207,26 @@ describe('ask_user tool injection in chat-mode executors', () => {
                     defaultValue: 'a',
                 }],
             } as any);
-
-            await vi.waitFor(() => {
-                expect(store.processes.get(processId)?.pendingAskUser?.[0]).toMatchObject({
-                    question: 'Pick a path',
-                    type: 'select',
-                    options: [{ value: 'a', label: 'Option A' }],
-                    defaultValue: 'a',
-                    turnIndex: 1,
-                });
+            const pending = store.processes.get(processId)?.pendingAskUser;
+            expect(pending?.[0]).toMatchObject({
+                question: 'Pick a path',
+                type: 'select',
+                options: [{ value: 'a', label: 'Option A' }],
+                defaultValue: 'a',
+                turnIndex: 1,
+                detached: true,
             });
-            await vi.waitFor(() => {
-                expect(executor.getAskUserHandles(processId)?.hasPending()).toBe(true);
-            });
-
-            const questionId = store.processes.get(processId)!.pendingAskUser![0].questionId;
-            expect(executor.getAskUserHandles(processId)?.answerQuestion(questionId, 'a')).toBe(true);
-            await expect(responsePromise).resolves.toMatchObject([{
-                questionId,
-                answer: 'a',
-                skipped: false,
-            }]);
+            expect(posted).toMatchObject({ status: 'posted', batchId: pending![0].batchId, questionIds: [pending![0].questionId] });
+            expect(executor.getAskUserHandles(processId)?.hasPending()).toBe(false);
 
             return { success: true, response: 'ok', sessionId: 'sess-1', toolCalls: [] };
         });
 
         await executor.execute(makeChatTask('plan', 'task-ask-user'), 'Hello');
 
-        expect(store.processes.get(processId)?.pendingAskUser).toBeUndefined();
+        expect(store.processes.get(processId)?.pendingAskUser).toEqual([
+            expect.objectContaining({ question: 'Pick a path', detached: true }),
+        ]);
         expect(store.emitProcessEvent).toHaveBeenCalledWith(processId, {
             type: 'ask-user',
             askUser: expect.objectContaining({
@@ -241,9 +234,10 @@ describe('ask_user tool injection in chat-mode executors', () => {
                 type: 'select',
             }),
         });
+        expect(store.emitProcessEvent).not.toHaveBeenCalledWith(processId, { type: 'ask-user-cleared' });
     });
 
-    it('round-trips an autopilot ask_user question through the executor handles', async () => {
+    it('posts an autopilot ask_user question with the executor handles registered', async () => {
         const processId = 'queue_task-auto-ask-user';
         store.processes.set(processId, {
             id: processId,
@@ -261,32 +255,21 @@ describe('ask_user tool injection in chat-mode executors', () => {
         sdkMocks.mockSendMessage.mockImplementation(async (opts: SendMessageOptions) => {
             const askTool = opts.tools?.find(t => t.name === 'ask_user');
             expect(askTool).toBeDefined();
+            // Approval prompts answer through these handles.
+            expect(executor.getAskUserHandles(processId)).toBeDefined();
 
-            const responsePromise = askTool!.handler({
+            await expect(askTool!.handler({
                 questions: [{ question: 'Proceed?', type: 'confirm' }],
-            } as any);
-
-            // Without setAskUserHandles on the autopilot initial turn, this
-            // lookup returns undefined, POST /ask-user-response 404s, and the
-            // question hangs.
-            await vi.waitFor(() => {
-                expect(executor.getAskUserHandles(processId)?.hasPending()).toBe(true);
-            });
-
-            const questionId = store.processes.get(processId)!.pendingAskUser![0].questionId;
-            expect(executor.getAskUserHandles(processId)?.answerQuestion(questionId, 'yes')).toBe(true);
-            await expect(responsePromise).resolves.toMatchObject([{
-                questionId,
-                answer: 'yes',
-                skipped: false,
-            }]);
+            } as any)).resolves.toMatchObject({ status: 'posted' });
 
             return { success: true, response: 'ok', sessionId: 'sess-auto', toolCalls: [] };
         });
 
         await executor.execute(makeChatTask('autopilot', 'task-auto-ask-user'), 'Hello');
 
-        expect(store.processes.get(processId)?.pendingAskUser).toBeUndefined();
+        expect(store.processes.get(processId)?.pendingAskUser).toEqual([
+            expect.objectContaining({ question: 'Proceed?', detached: true }),
+        ]);
     });
 });
 

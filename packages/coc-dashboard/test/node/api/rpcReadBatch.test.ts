@@ -27,14 +27,11 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
         const projects = createRpcClient(ProjectService, target(fetch));
         const srv = createRpcClient(ServerService, target(fetch));
 
-        // Before the server is known: separate requests.
-        await Promise.all([chats.listChats({ pageSize: 2 }), projects.listRepos({})]);
-        expect(methods).toEqual(expect.arrayContaining(['coc.v1.ChatService/ListChats', 'coc.v1.ProjectService/ListRepos']));
-        expect(batchReadsSupported(server.url)).toBe(false);
-
+        // A server the page called GetServer on is learned from that answer, with no extra probe.
         await srv.getServer({});
         await new Promise(resolve => setTimeout(resolve, 10));
         expect(batchReadsSupported(server.url)).toBe(true);
+        expect(methods).toEqual(['coc.v1.ServerService/GetServer']);
 
         methods.length = 0;
         const direct = await createRpcClient(ChatService, { apiBase: `${server.url}/api` }).listChats({ pageSize: 3 });
@@ -49,6 +46,34 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
         expect(listed.chats.map(c => c.id)).toEqual(direct.chats.map(c => c.id));
         expect(projectList.repos.length).toBeGreaterThan(0);
         expect(missing).toMatchObject({ code: 5 }); // Code.NotFound, as a direct call answers
+    });
+
+    it('asks an unknown server GetServer once on its first reads, then batches', async () => {
+        const { methods, fetch } = countingFetch();
+        const chats = createRpcClient(ChatService, target(fetch));
+        const projects = createRpcClient(ProjectService, target(fetch));
+
+        // Before the server is known: separate requests, plus one GetServer to learn.
+        await Promise.all([chats.listChats({ pageSize: 2 }), projects.listRepos({})]);
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(methods.sort()).toEqual(['coc.v1.ChatService/ListChats', 'coc.v1.ProjectService/ListRepos', 'coc.v1.ServerService/GetServer']);
+        expect(batchReadsSupported(server.url)).toBe(true);
+
+        methods.length = 0;
+        // (ListRepos {} answers from the 1 s reuse window, so read other things.)
+        await Promise.all([chats.listChats({ pageSize: 3 }), chats.getChat({ id: 'no-such-chat' }).catch(() => undefined)]);
+        expect(methods).toEqual(['coc.v1.ServerService/BatchReads']);
+    });
+
+    it('does not ask again after a server said no or refused a batch', async () => {
+        setBatchReadsSupported(server.url, false);
+        const { methods, fetch } = countingFetch();
+        const chats = createRpcClient(ChatService, target(fetch));
+        await chats.listChats({ pageSize: 1 });
+        await new Promise(resolve => setTimeout(resolve, 20));
+        await chats.listChats({ pageSize: 1 });
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(methods.filter(m => m.endsWith('/GetServer'))).toHaveLength(1);
     });
 
     it('leaves writes and lone reads as ordinary requests', async () => {

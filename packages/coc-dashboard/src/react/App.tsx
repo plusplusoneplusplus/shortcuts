@@ -7,7 +7,6 @@ import { useEffect, useCallback, useState, useRef, useMemo, lazy, Suspense } fro
 import { AppProvider, useApp } from './contexts/AppContext';
 import { QueueProvider, useQueue } from './contexts/QueueContext';
 import { useQueueBootstrap } from './contexts/useQueueBootstrap';
-import { WorkItemProvider, useWorkItems } from './contexts/WorkItemContext';
 import { ReposProvider } from './contexts/ReposContext';
 import { NotificationProvider, useNotifications } from './contexts/NotificationContext';
 import { ToastProvider } from './contexts/ToastContext';
@@ -32,7 +31,6 @@ import type { CocClient } from './api/coc-client';
 import { subscribeChatChanges, type ChatChange } from './api/chatChanges';
 import { followBrowserControlChats } from './shared/file-path/browser-control-activity';
 import { subscribeQueueChanges } from './queue/queueChanges';
-import { subscribeWorkItemChanges } from './features/work-items/workItemChanges';
 import { getUserPreferences } from './api/settings';
 import { getCocClientForWorkspace, resolveCloneRoute, subscribeCloneBaseUrl } from './repos/cloneRegistry';
 import { getWorkspaceIdFromSelectionId } from './repos/cloneIdentity';
@@ -58,7 +56,6 @@ import { shellRouteSelectionId } from './features/projects-shell/projectsModel';
 import { useProjectsShellEnabled } from './hooks/feature-flags/useProjectsShellEnabled';
 import { SHOW_WELCOME_TUTORIAL } from './featureFlags';
 import { ErrorBoundary } from './ui/ErrorBoundary';
-import { resolveWorkItemOriginId } from './features/work-items/workItemOriginScope';
 import { useEnforceWindowLock } from './features/scope-window/useWindowLock';
 
 import { useAdminDialogRoute } from './admin/useAdminDialogRoute';
@@ -117,7 +114,6 @@ export function getFileName(path: string): string {
 function AppInner() {
     const { state: appState, dispatch: appDispatch } = useApp();
     const { dispatch: queueDispatch } = useQueue();
-    const { state: workItemState, dispatch: workItemDispatch } = useWorkItems();
     const { addNotification } = useNotifications();
     const { toasts, addToast, removeToast } = useToast();
     const prevWsStatusRef = useRef(appState.wsStatus);
@@ -178,15 +174,6 @@ function AppInner() {
         ]);
     }, [bootstrapQueue, loadGlobalPreferences, checkServerUpdate]);
 
-    const getWorkItemEventScopeIds = useCallback((scopeId: string): string[] => {
-        const ids = new Set<string>([scopeId]);
-        const workspace = (appState.workspaces as Array<WorkspaceLike & { remoteUrl?: string | null }>).find(w => w.id === scopeId);
-        if (workspace) {
-            ids.add(resolveWorkItemOriginId({ workspaceId: workspace.id, remoteUrl: workspace.remoteUrl ?? null }));
-        }
-        return [...ids];
-    }, [appState.workspaces]);
-
     // A changed chat of this server or a remote one (the chat index itself is
     // ReposContext's): a finished chat drops its cached conversation and, the
     // first time, raises a notification.
@@ -225,16 +212,8 @@ function AppInner() {
     const onMessage = useCallback(() => {}, []);
     const { connect, status: wsStatus } = useWebSocket({ onMessage, onConnect: handleConnect });
 
-    // Queue and work item live updates from the local server's change signals.
+    // Queue live updates from the local server's change signals.
     useEffect(() => subscribeQueueChanges(getSpaCocClient(), queueDispatch, () => { void bootstrapQueue(); }), [queueDispatch, bootstrapQueue]);
-    const workItemStateRef = useRef(workItemState);
-    workItemStateRef.current = workItemState;
-    const scopesRef = useRef(getWorkItemEventScopeIds);
-    scopesRef.current = getWorkItemEventScopeIds;
-    useEffect(() => subscribeWorkItemChanges(getSpaCocClient(), workItemDispatch,
-        workspaceId => scopesRef.current(workspaceId),
-        scope => (workItemStateRef.current.workItemsByRepo[scope] ?? []).map(item => item.id),
-    ), [workItemDispatch]);
 
     // Sync WebSocket connection status into AppContext
     useEffect(() => {
@@ -464,7 +443,6 @@ export function App() {
         <ErrorBoundary>
             <AppProvider>
                 <QueueProvider>
-                    <WorkItemProvider>
                     <NotificationProvider>
                         <PopOutProvider>
                             <MarkdownPopOutProvider>
@@ -480,7 +458,6 @@ export function App() {
                             </MarkdownPopOutProvider>
                         </PopOutProvider>
                     </NotificationProvider>
-                    </WorkItemProvider>
                 </QueueProvider>
             </AppProvider>
         </ErrorBoundary>

@@ -51,3 +51,43 @@ export function createSetThreadReminderTool(deps: ThreadReminderToolDeps): Tool<
         },
     });
 }
+
+export interface ResolveProjectThreadArgs {
+    thread_id?: string;
+    resolved?: boolean;
+}
+
+/**
+ * `set_thread_resolved` for a project orchestrator: resolve or reopen one of
+ * the project's threads now (the Threads tab's Resolve / Reopen). Project
+ * threads get their own `set_thread_resolved` (processes/thread-auto-resolve.ts).
+ */
+export function createResolveProjectThreadTool(deps: ThreadReminderToolDeps & {
+    /** The project's sandbox thread links, to key their marks as the Threads tab does. */
+    sandboxThreads?: () => Promise<ReadonlyArray<{ id: string; processId?: string }>>;
+}): Tool<ResolveProjectThreadArgs> {
+    return defineTool<ResolveProjectThreadArgs>('set_thread_resolved', {
+        description: 'Resolve one of this project\'s threads (or reopen it with resolved: false), when the user asks or its work has clearly ended. '
+            + 'A resolved thread leaves the open threads; new activity in it reopens it. '
+            + 'thread_id is a processId or sandbox threadId from `project_threads`.',
+        parameters: {
+            type: 'object',
+            properties: {
+                thread_id: { type: 'string', description: 'The thread to resolve or reopen.' },
+                resolved: { type: 'boolean', description: 'true (default) resolves, false reopens.' },
+            },
+            required: ['thread_id'],
+        },
+        handler: async (args): Promise<{ threadId: string; resolved: boolean } | { error: string }> => {
+            const threadId = typeof args?.thread_id === 'string' ? args.thread_id.trim() : '';
+            if (!threadId) return { error: 'thread_id is required.' };
+            const resolved = args?.resolved !== false;
+            const link = (await deps.sandboxThreads?.().catch(() => []) ?? [])
+                .find(item => item.id === threadId || item.processId === threadId);
+            const key = link ? `sandbox:${link.id}` : threadId;
+            const saved = await updateRepoGroupThreads(deps.dataDir, deps.projectId, { mark: { threadId: key, resolved } }, deps.now);
+            if (!saved) return { error: 'This project no longer exists.' };
+            return { threadId, resolved };
+        },
+    });
+}

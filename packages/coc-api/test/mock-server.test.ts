@@ -11,7 +11,7 @@ import type { MessageInitShape } from '@bufbuild/protobuf';
 import { ChecksState, DocumentKind, FileService, RootKind, recordDocumentId, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
 import { ChangeStage, FileStatus, GitService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService, ReviewEvent, ReviewThreadKind, ReviewVote } from '../src';
-import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
+import { WorkItemService, WorkItemStatus, WorkItemType } from '../src';
 import { CommandKind, ExtensionKind, ExtensionService, ExtensionSetting } from '../src';
 import { InstallAction, SkillOrigin } from '../src';
 import { ChatMode, CompactionPhase, CompactionSource, DeliveryMode, Role, RunLocationKind } from '../src';
@@ -642,32 +642,32 @@ describe('mock CoC server', () => {
             .rejects.toMatchObject({ code: Code.InvalidArgument });
 
         // A general comment is a conversation comment: no replies, no resolving (GitHub's rules).
-        const { thread: general } = await prs.createReviewThread({ repoId, number: 1316, body: 'General note' });
+        const { thread: general } = await prs.createReviewComment({ repoId, number: 1316, body: 'General note' });
         expect([general?.path, general?.kind, general?.canReply, general?.canResolve]).toEqual(['', ReviewThreadKind.COMMENT, false, false]);
-        await expect(prs.replyToReviewThread({ repoId, number: 1316, threadId: general!.id, body: 'x' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        await expect(prs.resolveReviewThread({ repoId, number: 1316, threadId: general!.id, resolved: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(prs.createReviewComment({ repoId, number: 1316, parentId: general!.id, body: 'x' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(prs.updateReviewThread({ repoId, number: 1316, thread: { id: general!.id, resolved: true }, updateMask: { paths: ['resolved'] } })).rejects.toMatchObject({ code: Code.FailedPrecondition });
 
-        const { thread } = await prs.createReviewThread({ repoId, number: 1316, body: 'Line note', position: { path: 'packages/coc-api/src/index.ts', endLine: 1 } });
+        const { thread } = await prs.createReviewComment({ repoId, number: 1316, body: 'Line note', position: { path: 'packages/coc-api/src/index.ts', endLine: 1 } });
         expect([thread?.kind, thread?.canReply, thread?.canResolve]).toEqual([ReviewThreadKind.DISCUSSION, true, true]);
-        const { comment } = await prs.replyToReviewThread({ repoId, number: 1316, threadId: thread!.id, body: 'Agreed' });
+        const { comment } = await prs.createReviewComment({ repoId, number: 1316, parentId: thread!.id, body: 'Agreed' });
         expect(comment?.author?.login).toBe('mock-user');
-        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, resolved: true });
+        await prs.updateReviewThread({ repoId, number: 1316, thread: { id: thread!.id, resolved: true }, updateMask: { paths: ['resolved'] } });
         const threads = (await prs.listReviewThreads({ repoId, number: 1316 })).threads;
         expect(threads.find(t => t.id === thread!.id)?.comments.map(c => c.body)).toEqual(['Line note', 'Agreed']);
         expect(threads.find(t => t.id === thread!.id)?.resolved).toBe(true);
         // Azure DevOps states: won't fix counts as resolved, pending does not.
-        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, status: 'wont-fix' });
+        await prs.updateReviewThread({ repoId, number: 1316, thread: { id: thread!.id, status: 'wont-fix' }, updateMask: { paths: ['status'] } });
         let after = (await prs.listReviewThreads({ repoId, number: 1316 })).threads.find(t => t.id === thread!.id);
         expect([after?.status, after?.resolved]).toEqual(['wont-fix', true]);
-        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, status: 'pending' });
+        await prs.updateReviewThread({ repoId, number: 1316, thread: { id: thread!.id, status: 'pending' }, updateMask: { paths: ['status'] } });
         after = (await prs.listReviewThreads({ repoId, number: 1316 })).threads.find(t => t.id === thread!.id);
         expect([after?.status, after?.resolved]).toEqual(['pending', false]);
-        await expect(prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, status: 'done' })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await prs.resolveReviewThread({ repoId, number: 1316, threadId: thread!.id, resolved: true });
+        await expect(prs.updateReviewThread({ repoId, number: 1316, thread: { id: thread!.id, status: 'done' }, updateMask: { paths: ['status'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await prs.updateReviewThread({ repoId, number: 1316, thread: { id: thread!.id, resolved: true }, updateMask: { paths: ['resolved'] } });
         expect(threads.some(t => t.comments[0]?.body === 'Why 6?' && t.startLine === 2 && t.canReply)).toBe(true);
         // The review's body shows up as a review summary that takes no replies.
         expect(threads.filter(t => t.kind === ReviewThreadKind.REVIEW_SUMMARY).map(t => [t.comments[0]?.body, t.canReply])).toEqual([['Two things', false]]);
-        await expect(prs.replyToReviewThread({ repoId, number: 1316, threadId: 'nope', body: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(prs.createReviewComment({ repoId, number: 1316, parentId: 'nope', body: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
 
         const log = await prs.getCheckLog({ repoId, number: 1310, checkId: 'ck3', tailLines: 3 });
         expect(log.lines).toHaveLength(3);
@@ -746,28 +746,18 @@ describe('mock CoC server', () => {
         const image = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'docs/images/schedules.png', sides: true })).sides;
         expect(image).toMatchObject({ binary: true, base: { content: '' }, head: { content: '' } });
     });
-    it('lists, creates, updates, runs and deletes work items', async () => {
+    it('serves only the My Work lists on WorkItemService', async () => {
         const items = client(WorkItemService);
-        const all = await items.listWorkItems({ repoId: 'repo-shortcuts' });
-        expect(all.workItems.map(w => w.number)).toEqual([4, 3, 2, 1]);
-        expect(all.total).toBe(4);
-        expect((await items.listWorkItems({ repoId: 'repo-shortcuts', statuses: [WorkItemStatus.DONE] })).workItems.map(w => w.number)).toEqual([2]);
-        expect((await items.listWorkItems({ repoId: 'repo-shortcuts', type: WorkItemType.BUG })).workItems.map(w => w.number)).toEqual([3]);
-        expect((await items.listWorkItems({ repoId: 'repo-shortcuts', pageSize: 3 })).nextPageToken).toBe('3');
-        const made = (await items.createWorkItem({ repoId: 'repo-shortcuts', title: 'Add WorkItemService', tags: ['api'] })).workItem!;
-        expect(made).toMatchObject({ number: 5, type: WorkItemType.TASK, status: WorkItemStatus.CREATED });
-        const updated = await items.updateWorkItem({ repoId: 'repo-shortcuts', workItem: { id: made.id, plan: 'Do it', title: 'ignored' }, updateMask: { paths: ['plan'] } });
-        expect(updated.workItem).toMatchObject({ plan: 'Do it', title: 'Add WorkItemService' });
-        await expect(items.updateWorkItem({ repoId: 'repo-shortcuts', workItem: { id: made.id }, updateMask: { paths: ['number'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        const ran = await items.runWorkItem({ repoId: 'repo-shortcuts', id: made.id });
-        expect(ran.workItem?.runs[0]).toMatchObject({ state: RunState.RUNNING });
-        // The run's chat is a real chat in the repo.
-        const runChat = (await client(ChatService).getChat({ id: ran.workItem!.runs[0].chatId })).chat;
-        expect(runChat).toMatchObject({ kind: ChatKind.CHAT, repoId: 'repo-shortcuts', title: made.title });
-        expect(ran.workItem?.status).toBe(WorkItemStatus.RUNNING);
-        await expect(items.runWorkItem({ repoId: 'repo-shortcuts', id: 'wi-1' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        await items.deleteWorkItem({ repoId: 'repo-shortcuts', id: made.id });
-        await expect(items.getWorkItem({ repoId: 'repo-shortcuts', id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(items.listWorkItems({ repoId: 'repo-shortcuts' })).rejects.toMatchObject({ code: Code.NotFound });
+        const all = await items.listWorkItems({ repoId: 'my_work' });
+        expect(all.workItems.map(w => w.title)).toEqual(['Review the iOS release notes', 'Reply about the API freeze', 'Update the status page']);
+        expect((await items.listWorkItems({ repoId: 'my_work', statuses: [WorkItemStatus.DONE] })).workItems.map(w => w.id)).toEqual(['mw-3']);
+        const made = (await items.createWorkItem({ repoId: 'my_work', title: 'Call the bank', person: '' })).workItem!;
+        expect(made).toMatchObject({ type: WorkItemType.TASK, status: WorkItemStatus.CREATED, title: 'Call the bank' });
+        await items.updateWorkItem({ repoId: 'my_work', workItem: { id: made.id, status: WorkItemStatus.DONE }, updateMask: { paths: ['status'] } });
+        expect((await items.getWorkItem({ repoId: 'my_work', id: made.id })).workItem?.status).toBe(WorkItemStatus.DONE);
+        await expect(items.updateWorkItem({ repoId: 'my_work', workItem: { id: made.id }, updateMask: { paths: ['tags'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        expect((await items.updateWorkItem({ repoId: 'my_work', workItem: { archived: true }, updateMask: { paths: ['archived'] } })).archivedCount).toBe(2);
     });
     it('lists global and repo skills as extensions, reads one, toggles, installs and deletes', async () => {
         const ext = client(ExtensionService);

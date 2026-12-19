@@ -37,7 +37,7 @@ function serve(options: { identity?: string; missing?: boolean; processId?: stri
             expect(parseDocumentId(req.path)).toEqual({ kind: 'artifact', workspaceId: owner.workspaceId, artifactId: 'recovery' });
             if (options.missing) throw rpcError('not_found', `document ${req.path} not found`);
             return recordAnswer({ id: 'recovery', workspaceId: owner.workspaceId, title: 'Recovery report', type: 'markdown',
-                processId: options.processId ?? owner.processId, content: '# Retained source report', revision: 4 });
+                processId: options.processId ?? owner.processId, content: 'Retained source report', revision: 4 });
         },
     });
     vi.stubGlobal('fetch', fetch);
@@ -52,11 +52,11 @@ afterEach(() => {
 });
 
 describe('reported artifact ownership', () => {
-    it.each(['bare', 'markdown'] as const)('loads a %s qualified marker from a remote host without a registered sandbox workspace', async kind => {
+    it.each(['bare', 'unlabeled'] as const)('loads a %s qualified marker from a remote host without a registered sandbox workspace', async kind => {
         const fetch = serve();
-        const text = kind === 'bare' ? reference : `[Recovery](${reference})`;
+        const text = kind === 'bare' ? reference : `[](${reference})`;
         render(<MarkdownView html={chatMarkdownToHtml(text, 'group-parent', { canvasEmbedEnabled: true })} />);
-        await screen.findByText('# Retained source report');
+        await screen.findByText('Retained source report');
         expect(fetch.calls.filter(c => c.method === 'FileService/GetFile')).toHaveLength(1);
         expect(fetch.calls.every(c => c.url.startsWith(sourceUrl))).toBe(true);
     });
@@ -68,10 +68,10 @@ describe('reported artifact ownership', () => {
             <CanvasEmbed workspaceId="group-parent" canvasId="recovery" />
         </ReportedCanvasOwnersContext.Provider>;
         const view = render(tree());
-        await screen.findByText('# Retained source report');
+        await screen.findByText('Retained source report');
         view.unmount();
         render(tree());
-        await screen.findByText('# Retained source report');
+        await screen.findByText('Retained source report');
         await waitFor(() => expect(fetch.calls.filter(c => c.method === 'FileService/GetFile')).toHaveLength(2));
         expect(fetch.calls.every(c => c.url.startsWith(sourceUrl))).toBe(true);
     });
@@ -80,7 +80,7 @@ describe('reported artifact ownership', () => {
         topology(true, true);
         const fetch = serve();
         render(<CanvasEmbed workspaceId="group-parent" canvasId="recovery" reference={reference} />);
-        await screen.findByText('# Retained source report');
+        await screen.findByText('Retained source report');
         expect(fetch.calls.every(c => !c.url.startsWith(sourceUrl))).toBe(true);
     });
 
@@ -88,7 +88,7 @@ describe('reported artifact ownership', () => {
         const fetch = serve({ missing: true });
         render(<CanvasEmbed workspaceId="group-parent" canvasId="recovery" reference={reference} />);
         expect((await screen.findByTestId('canvas-embed-error')).textContent).toContain('deleted or its thread purged');
-        expect(screen.queryByText('# Retained source report')).toBeNull();
+        expect(screen.queryByText('Retained source report')).toBeNull();
         expect(fetch.calls.filter(c => c.method === 'FileService/GetFile')).toHaveLength(1);
         expect(fetch.calls.every(c => c.url.startsWith(sourceUrl))).toBe(true);
     });
@@ -130,7 +130,7 @@ describe('reported artifact ownership', () => {
         serve({ processId: 'other-chat' });
         render(<CanvasEmbed workspaceId="group-parent" canvasId="recovery" reference={reference} />);
         expect((await screen.findByTestId('canvas-embed-error')).textContent).toContain('does not belong');
-        expect(screen.queryByText('# Retained source report')).toBeNull();
+        expect(screen.queryByText('Retained source report')).toBeNull();
     });
 
     it('ignores report-shaped user content without a server receipt and rejects ambiguous owners', () => {

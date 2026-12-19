@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { create } from '@bufbuild/protobuf';
 import {
-    ConversationKind, GroupAlerts, MessagingService, MessagingState, createCocClient, createCocTransport,
+    ConversationKind, EventService, GroupAlerts, MessagingService, MessagingState, WatchRequestSchema, createCocClient, createCocTransport,
     type WatchMessagesResponse,
 } from '../src';
 import { startMockCocServer, type MockCocServer } from '../src/mock';
@@ -8,9 +9,11 @@ import { startMockCocServer, type MockCocServer } from '../src/mock';
 describe('mock MessagingService', () => {
     let server: MockCocServer;
     let client: ReturnType<typeof createCocClient<typeof MessagingService>>;
+    let eventClient: ReturnType<typeof createCocClient<typeof EventService>>;
     beforeAll(async () => {
         server = await startMockCocServer({ port: 0, replyDelayMs: 0 });
         client = createCocClient(MessagingService, createCocTransport({ baseUrl: server.url }));
+        eventClient = createCocClient(EventService, createCocTransport({ baseUrl: server.url }));
     });
     afterAll(async () => { await server.close(); });
 
@@ -36,9 +39,12 @@ describe('mock MessagingService', () => {
         const events: WatchMessagesResponse[] = [];
         const done = (async () => {
             try {
-                for await (const event of client.watchMessages({}, { signal: controller.signal })) {
-                    events.push(event);
-                    if (event.event.case === 'notify') {break;}
+                for await (const response of eventClient.watch(create(WatchRequestSchema, {
+                    subscriptions: [{ id: 'messages', target: { case: 'messages', value: {} } }],
+                }), { signal: controller.signal })) {
+                    if (response.event.case !== 'messaging') {continue;}
+                    events.push(response.event.value);
+                    if (response.event.value.event.case === 'notify') {break;}
                 }
             } catch { /* aborted */ }
         })();
@@ -51,7 +57,9 @@ describe('mock MessagingService', () => {
         const notify = events.at(-1)!;
         expect(notify.event.case === 'notify' && notify.event.value.preview).toBe('Got it: see you');
         expect(notify.totalUnread).toBe(1);
-        await client.markRead({ conversationId: '19:alex@unq.gbl.spaces', messageId });
+        await client.updateConversation({
+            conversationId: '19:alex@unq.gbl.spaces', readMessageId: messageId, updateMask: { paths: ['read_message_id'] },
+        });
         const { conversations } = await client.listConversations({});
         expect(conversations.find(c => c.id === '19:alex@unq.gbl.spaces')?.unread).toBe(false);
         controller.abort();
@@ -66,7 +74,9 @@ describe('mock MessagingService', () => {
     });
 
     it('updates the notify policy', async () => {
-        const { notifyPolicy } = await client.updateNotifyPolicy({ notifyPolicy: { groups: GroupAlerts.ALL, doNotDisturb: true } });
+        const { notifyPolicy } = await client.updateConversation({
+            notifyPolicy: { groups: GroupAlerts.ALL, doNotDisturb: true }, updateMask: { paths: ['notify_policy'] },
+        });
         expect(notifyPolicy).toMatchObject({ groups: GroupAlerts.ALL, doNotDisturb: true });
     });
 

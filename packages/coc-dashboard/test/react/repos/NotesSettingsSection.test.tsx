@@ -532,7 +532,6 @@ describe('NotesSettingsSection', () => {
 describe('RepoSettingsTab notes nav item', () => {
     it('shows the Notes nav item', async () => {
         const mockFetchApi = vi.fn().mockImplementation((url: string) => {
-            if (url.includes('/mcp-config')) return Promise.resolve({ availableServers: [], enabledMcpServers: null });
             if (url.includes('/skills-config')) return Promise.resolve({ disabledSkills: [], extraSkillFolders: [] });
             if (url.includes('/preferences')) return Promise.resolve({});
             if (url.includes('/processes')) return Promise.resolve({ processes: [] });

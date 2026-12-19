@@ -7,7 +7,8 @@
 
 import type { Client } from '@connectrpc/connect';
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-import { ChatView, MessageView, processFromChat, summaryFromChat, turnFromProto, type ChatService, type TurnJson } from '@plusplusoneplusplus/coc-api';
+import { ChatView, MessageView, turnFromProto, type ChatService, type TurnJson } from '@plusplusoneplusplus/coc-api';
+import { processFromChat, summaryFromChat } from '../../src/server/rpc/chat-detail';
 
 type DateLike = Date | string | number | null | undefined;
 type Rec = Record<string, unknown>;

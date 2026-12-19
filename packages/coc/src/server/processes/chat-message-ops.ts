@@ -12,6 +12,7 @@ import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import { PASTE_THRESHOLD } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
+import { prepareWorkspaceForSend } from './prepare-send-workspace';
 import { APIError, badRequest, missingFields, notFound } from '../errors';
 import { processMessageAttachments } from '../core/attachment-utils';
 import { prependSelectedSkillsDirective } from '../executors/prompt-builder';
@@ -208,14 +209,7 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         }
 
         // A chat whose sandbox was closed gets it back before the turn runs.
-        if (ctx.prepareChatWorkspace) {
-            try {
-                await ctx.prepareChatWorkspace(proc.metadata?.workspaceId as string | undefined);
-            } catch (error) {
-                const status = typeof (error as { status?: unknown })?.status === 'number' ? (error as { status: number }).status : 500;
-                throw new APIError(status, `Could not restore this chat's sandbox: ${error instanceof Error ? error.message : String(error)}`, 'SANDBOX_RESTORE_FAILED');
-            }
-        }
+        await prepareWorkspaceForSend(ctx.prepareChatWorkspace, proc.metadata?.workspaceId as string | undefined);
 
         // Fast-path rejection before attachment processing. Delivery repeats
         // this check under process-scoped admission to close the idle race.

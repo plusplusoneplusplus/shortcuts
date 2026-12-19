@@ -1,11 +1,11 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
-import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
+import { Code, ConnectError, type ConnectRouter, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import {
     ChatMessageSchema, ConversationKind, ConversationSchema, GroupAlerts, MessageSearchHitSchema, MessagingAccountSchema,
-    MessagingNotificationSchema, TextRangeSchema,
-    MessagingProvider, MessagingService, MessagingState, NotifyPolicySchema, WatchMessagesResponseSchema,
-    type ChatMessage, type Conversation, type NotifyPolicy, type WatchMessagesResponse,
+    MessagingNotificationSchema, TextRangeSchema, MessagingProvider, MessagingService, MessagingState, NotifyPolicySchema,
+    WatchMessagesResponseSchema,
+    type ChatMessage, type Conversation, type NotifyPolicy, type WatchMessagesRequest, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
 import type { StoredConversation, StoredMessage, TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
@@ -28,7 +28,7 @@ const STORE_CHATS = 1000;
 const STORE_TOKEN = 'store:';
 
 const SELF_CHAT = '48:notes';
-/** Live events a slow WatchMessages client may fall behind by before it is sent a reconcile instead. */
+/** Live events a slow messages subscription may fall behind by before it is sent a reconcile instead. */
 const MAX_BACKLOG = 500;
 
 const STATES: Record<TeamsChatsState, MessagingState> = {
@@ -49,6 +49,89 @@ const ERROR_CODES: Record<TeamsOperationError['code'], Code> = {
     network: Code.Unavailable,
     unavailable: Code.Unavailable,
 };
+
+function teamsMessage(deps: MessagingServiceDeps, m: TeamsIc3Message): ChatMessage {
+    return create(ChatMessageSchema, {
+        id: m.messageId,
+        conversationId: m.chatId,
+        threadRootId: m.rootMessageId ?? '',
+        senderId: m.authorId ?? '',
+        senderName: m.senderName ?? '',
+        fromMe: deps.isOwn(m.authorId),
+        sentAt: time(m.createdAt),
+        editedAt: m.modifiedAt && m.modifiedAt !== m.createdAt ? time(m.modifiedAt) : undefined,
+        deleted: m.deleted,
+        text: m.text,
+        html: m.untrustedHtml ?? '',
+        truncated: m.textTruncated || m.htmlTruncated,
+        mentionUserIds: m.mentionedUserIds ?? [],
+    });
+}
+
+function teamsWatchEvent(
+    e: TeamsChatsEvent,
+    message: (m: TeamsIc3Message) => ChatMessage,
+): WatchMessagesResponse['event'] | undefined {
+    switch (e.kind) {
+        case 'messageAdded': return { case: 'messageAdded', value: message(e.message) };
+        case 'messageEdited': return { case: 'messageEdited', value: message(e.message) };
+        case 'messageDeleted': return { case: 'messageDeleted', value: { $typeName: 'coc.v1.MessageDeleted', conversationId: e.chatId, messageId: e.messageId } };
+        case 'typing': return { case: 'typing', value: { $typeName: 'coc.v1.Typing', conversationId: e.chatId, userId: e.userId } };
+        case 'changed': return { case: 'conversationChanged', value: { $typeName: 'coc.v1.ConversationChanged', conversationId: e.chatId, threadRootId: e.rootMessageId ?? '' } };
+        case 'reconcile': return { case: 'reconcile', value: { $typeName: 'coc.v1.Reconcile', reason: e.reason } };
+        case 'notify': return { case: 'notify', value: create(MessagingNotificationSchema, {
+            conversationId: e.notification.chatId, messageId: e.notification.messageId, title: e.notification.title ?? '',
+            senderName: e.notification.sender ?? '', preview: e.notification.preview, reason: e.notification.reason,
+            unread: e.notification.unread, sentAt: time(e.notification.at),
+        }) };
+        case 'retract': return { case: 'retract', value: { $typeName: 'coc.v1.MessageDeleted', conversationId: e.chatId, messageId: e.messageId } };
+        case 'clear': return { case: 'cleared', value: { $typeName: 'coc.v1.ConversationRead', conversationId: e.chatId } };
+        case 'status': return { case: 'statusChanged', value: { $typeName: 'coc.v1.StatusChanged', state: STATES[e.state] } };
+        default: return undefined;
+    }
+}
+
+/** Teams live events for the messages target on EventService.Watch. */
+export function createMessagingWatchHandler(
+    deps: MessagingServiceDeps,
+): (req: WatchMessagesRequest, context: HandlerContext) => AsyncIterable<WatchMessagesResponse> {
+    return async function* (_req, context): AsyncGenerator<WatchMessagesResponse> {
+        const queue: TeamsChatsEvent[] = [];
+        let wake: (() => void) | undefined;
+        let totalUnread = 0;
+        const unsubscribe = deps.subscribe(e => {
+            if (queue.length >= MAX_BACKLOG) {
+                queue.length = 0;
+                queue.push({ kind: 'reconcile', reason: 'overflow' });
+            } else {
+                queue.push(e);
+            }
+            wake?.();
+        });
+        const abort = () => wake?.();
+        context.signal.addEventListener('abort', abort);
+        try {
+            yield create(WatchMessagesResponseSchema, {
+                event: { case: 'statusChanged', value: { $typeName: 'coc.v1.StatusChanged', state: STATES[deps.status.state] } },
+            });
+            yield create(WatchMessagesResponseSchema, { event: { case: 'reconcile', value: { $typeName: 'coc.v1.Reconcile', reason: 'startup' } } });
+            while (!context.signal.aborted) {
+                const next = queue.shift();
+                if (!next) {
+                    await new Promise<void>(resolve => { wake = resolve; });
+                    wake = undefined;
+                    continue;
+                }
+                if ('totalUnread' in next) {totalUnread = next.totalUnread;}
+                const mapped = teamsWatchEvent(next, m => teamsMessage(deps, m));
+                if (mapped) {yield create(WatchMessagesResponseSchema, { event: mapped, totalUnread });}
+            }
+        } finally {
+            context.signal.removeEventListener('abort', abort);
+            unsubscribe();
+        }
+    };
+}
 
 /** Teams errors as Connect errors; never provider bodies. A write with an unknown outcome says so. */
 export function toConnectError(error: unknown): ConnectError {
@@ -129,21 +212,7 @@ function policyOf(settings: TeamsChatsSettings): NotifyPolicy {
  */
 export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps, connections?: MessagingConnectionOps,
     options: { channels?: MessagingChannelsDeps } = {}): ServiceImpl<typeof MessagingService> {
-    const message = (m: TeamsIc3Message): ChatMessage => create(ChatMessageSchema, {
-        id: m.messageId,
-        conversationId: m.chatId,
-        threadRootId: m.rootMessageId ?? '',
-        senderId: m.authorId ?? '',
-        senderName: m.senderName ?? '',
-        fromMe: deps.isOwn(m.authorId),
-        sentAt: time(m.createdAt),
-        editedAt: m.modifiedAt && m.modifiedAt !== m.createdAt ? time(m.modifiedAt) : undefined,
-        deleted: m.deleted,
-        text: m.text,
-        html: m.untrustedHtml ?? '',
-        truncated: m.textTruncated || m.htmlTruncated,
-        mentionUserIds: m.mentionedUserIds ?? [],
-    });
+    const message = (m: TeamsIc3Message): ChatMessage => teamsMessage(deps, m);
     const conversation = (c: TeamsIc3Chat): Conversation => create(ConversationSchema, {
         id: c.chatId,
         kind: kindOf(c.chatId, c.kind),
@@ -196,26 +265,6 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
     const run = async <T>(work: () => Promise<T>): Promise<T> => {
         try { return await work(); } catch (error) { throw toConnectError(error); }
     };
-    const event = (e: TeamsChatsEvent): WatchMessagesResponse['event'] | undefined => {
-        switch (e.kind) {
-            case 'messageAdded': return { case: 'messageAdded', value: message(e.message) };
-            case 'messageEdited': return { case: 'messageEdited', value: message(e.message) };
-            case 'messageDeleted': return { case: 'messageDeleted', value: { $typeName: 'coc.v1.MessageDeleted', conversationId: e.chatId, messageId: e.messageId } };
-            case 'typing': return { case: 'typing', value: { $typeName: 'coc.v1.Typing', conversationId: e.chatId, userId: e.userId } };
-            case 'changed': return { case: 'conversationChanged', value: { $typeName: 'coc.v1.ConversationChanged', conversationId: e.chatId, threadRootId: e.rootMessageId ?? '' } };
-            case 'reconcile': return { case: 'reconcile', value: { $typeName: 'coc.v1.Reconcile', reason: e.reason } };
-            case 'notify': return { case: 'notify', value: create(MessagingNotificationSchema, {
-                conversationId: e.notification.chatId, messageId: e.notification.messageId, title: e.notification.title ?? '',
-                senderName: e.notification.sender ?? '', preview: e.notification.preview, reason: e.notification.reason,
-                unread: e.notification.unread, sentAt: time(e.notification.at),
-            }) };
-            case 'retract': return { case: 'retract', value: { $typeName: 'coc.v1.MessageDeleted', conversationId: e.chatId, messageId: e.messageId } };
-            case 'clear': return { case: 'cleared', value: { $typeName: 'coc.v1.ConversationRead', conversationId: e.chatId } };
-            case 'status': return { case: 'statusChanged', value: { $typeName: 'coc.v1.StatusChanged', state: STATES[e.state] } };
-            default: return undefined;
-        }
-    };
-
     const impl: ServiceImpl<typeof MessagingService> = {
         ...createMessagingConnectionRpcs(connections),
         ...channelHandlers(options.channels),
@@ -290,12 +339,6 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
             await deps.call(client => client.typing(chatId));
             return {};
         }),
-        markRead: req => run(async () => {
-            const chatId = required(req.conversationId, 'conversation_id');
-            const messageId = required(req.messageId, 'message_id');
-            await deps.call(client => client.markRead(chatId, messageId));
-            return {};
-        }),
         searchMessages: req => run(async () => {
             const query = req.query.trim();
             if (!query) {throw new ConnectError('query is required', Code.InvalidArgument);}
@@ -313,56 +356,41 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
                 }),
             };
         }),
-        viewConversation: req => run(async () => {
-            deps.viewed(required(req.conversationId, 'conversation_id'));
-            return {};
-        }),
-        setConversationMuted: req => run(async () => {
-            deps.setMuted(required(req.conversationId, 'conversation_id'), req.muted);
-            return {};
-        }),
-        updateNotifyPolicy: req => run(async () => {
-            const policy = req.notifyPolicy;
-            if (!policy) {throw new ConnectError('notify_policy is required', Code.InvalidArgument);}
-            deps.setPolicy({ groups: groupsOf(policy.groups), doNotDisturb: policy.doNotDisturb });
-            return { notifyPolicy: policyOf(deps.status.settings) };
-        }),
-        async *watchMessages(_req, context): AsyncGenerator<WatchMessagesResponse> {
-            const queue: TeamsChatsEvent[] = [];
-            let wake: (() => void) | undefined;
-            let totalUnread = 0;
-            const unsubscribe = deps.subscribe(e => {
-                if (queue.length >= MAX_BACKLOG) {
-                    queue.length = 0;
-                    queue.push({ kind: 'reconcile', reason: 'overflow' });
-                } else {
-                    queue.push(e);
+        updateConversation: req => run(async () => {
+            const paths = req.updateMask?.paths ?? [];
+            if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
+            for (const path of paths) {
+                if (!['read_message_id', 'viewed', 'muted', 'notify_policy'].includes(path)) {
+                    throw new ConnectError(`field ${path} can't be updated`, Code.InvalidArgument);
                 }
-                wake?.();
-            });
-            const abort = () => wake?.();
-            context.signal.addEventListener('abort', abort);
-            try {
-                yield create(WatchMessagesResponseSchema, {
-                    event: { case: 'statusChanged', value: { $typeName: 'coc.v1.StatusChanged', state: STATES[deps.status.state] } },
-                });
-                yield create(WatchMessagesResponseSchema, { event: { case: 'reconcile', value: { $typeName: 'coc.v1.Reconcile', reason: 'startup' } } });
-                while (!context.signal.aborted) {
-                    const next = queue.shift();
-                    if (!next) {
-                        await new Promise<void>(resolve => { wake = resolve; });
-                        wake = undefined;
-                        continue;
-                    }
-                    if ('totalUnread' in next) {totalUnread = next.totalUnread;}
-                    const mapped = event(next);
-                    if (mapped) {yield create(WatchMessagesResponseSchema, { event: mapped, totalUnread });}
-                }
-            } finally {
-                context.signal.removeEventListener('abort', abort);
-                unsubscribe();
             }
-        },
+            const chatId = paths.some(path => path !== 'notify_policy')
+                ? required(req.conversationId, 'conversation_id')
+                : req.conversationId;
+            const readMessageId = paths.includes('read_message_id') ? required(req.readMessageId, 'read_message_id') : '';
+            if (paths.includes('viewed') && !req.viewed) {throw new ConnectError('viewed must be true', Code.InvalidArgument);}
+            const notifyPolicy = req.notifyPolicy;
+            if (paths.includes('notify_policy') && !notifyPolicy) {throw new ConnectError('notify_policy is required', Code.InvalidArgument);}
+            for (const path of paths) {
+                switch (path) {
+                    case 'read_message_id':
+                        await deps.call(client => client.markRead(chatId, readMessageId));
+                        break;
+                    case 'viewed':
+                        deps.viewed(chatId);
+                        break;
+                    case 'muted':
+                        deps.setMuted(chatId, req.muted);
+                        break;
+                    case 'notify_policy': {
+                        if (!notifyPolicy) {throw new ConnectError('notify_policy is required', Code.InvalidArgument);}
+                        deps.setPolicy({ groups: groupsOf(notifyPolicy.groups), doNotDisturb: notifyPolicy.doNotDisturb });
+                        break;
+                    }
+                }
+            }
+            return { notifyPolicy: paths.includes('notify_policy') ? policyOf(deps.status.settings) : undefined };
+        }),
     };
     router.service(MessagingService, impl);
     return impl;

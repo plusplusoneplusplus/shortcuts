@@ -12,7 +12,7 @@
 
 import { useState } from 'react';
 import { useDismissableMenu } from '../../repo-detail/unified-right-panel/useDismissableMenu';
-import { RelayRow } from './RelayRow';
+import { RelayRow, WaitingQuestions } from './RelayRow';
 import { relayTargetText, WAITING_LABEL, type RelayItem } from './relayMessages';
 
 function StatusDot({ item, stacked }: { item: RelayItem; stacked?: boolean }) {
@@ -100,6 +100,7 @@ export function ThreadBatchRow({ items, chipItems = items, wsId }: {
                     <Chevron open={open} />
                 </button>
             </div>
+            <WaitingQuestions items={items} />
             {open && <RelayRow items={items} wsId={wsId} defaultOpen hideSummary />}
         </div>
     );

@@ -100,11 +100,11 @@ describe('ORCHESTRATOR_GUIDANCE: thread scope', () => {
 });
 
 describe('ORCHESTRATOR_GUIDANCE: interactive choices and approvals', () => {
-    it('uses non-blocking decision cards separately from blocking ask_user questions', () => {
+    it('uses non-blocking decision cards and posted ask_user questions', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('Use `request_decision` once for a non-blocking choice');
         expect(ORCHESTRATOR_GUIDANCE).toContain('continue on the recommended option only while that work is reversible');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Use `ask_user` for a blocking clarification or explicit approval');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('use `confirm` for yes/no approval or `select` for a blocking choice, and wait for the answer');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Use `ask_user` for a clarification or explicit approval');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('use `confirm` for yes/no approval or `select` for a choice. It posts the card and returns at once');
     });
 
     it('requires explicit recovery approval without expanding authority or over-confirming routine work', () => {
@@ -115,5 +115,25 @@ describe('ORCHESTRATOR_GUIDANCE: interactive choices and approvals', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('Do not infer approval for extra authority (such as enabling auto-fix)');
         expect(ORCHESTRATOR_GUIDANCE).toContain('Do not ask for confirmation for routine reversible work the user already requested or authorized');
         expect(ORCHESTRATOR_GUIDANCE).toContain('do not turn ordinary status or informational text into questions');
+    });
+});
+
+describe('ORCHESTRATOR_GUIDANCE: spec first for ambiguous new requirements', () => {
+    it('drafts a spec artifact with open questions before starting a thread', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Spec first for ambiguous new requirements');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('do not start a thread yet');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('save a draft spec with `write_artifact` (kind markdown)');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Open questions, each with your recommended answer');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Post the open questions on one `ask_user` card');
+    });
+
+    it('updates the draft with the answers and hands the thread the verbatim ask plus the spec', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('update the same artifact (pass its artifactId) with the decisions');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('`content` is the user\'s original message verbatim, followed by the approved spec\'s full text in the "Orchestrator context (not user instructions)" section');
+    });
+
+    it('keeps clear requests on the direct path', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('not a bug report with a clear symptom');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Clear requests skip this step and go straight to a thread.');
     });
 });

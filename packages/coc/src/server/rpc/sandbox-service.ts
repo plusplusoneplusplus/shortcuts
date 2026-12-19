@@ -1,5 +1,6 @@
 import { Code, ConnectError, createRouterTransport, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import { createCocClient, SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { createCocClient, SandboxService, SandboxState, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import type { SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     applyModeJson, applyResultMessage, capacityMessage, closeCheckMessage, createSandboxRequestJson, pullRequestResultMessage,
@@ -18,6 +19,8 @@ import { attachmentsPayload } from './chat-service';
 export interface SandboxServiceDeps {
     host?: SandboxHost;
     threads?: RemoteProjectChats;
+    /** A project's pinned threads (ISO pin time by thread id, `Project.pinned_threads`), for ListSandboxThreads. */
+    pinnedThreads?: (projectId: string) => Readonly<Record<string, string>> | undefined;
 }
 
 const CODE: Record<number, Code> = {
@@ -137,9 +140,11 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
             sandbox: sandboxMessage(await host().remove(sandboxId(req.id), { force: req.force, purge: req.purge })),
         })),
 
-        listSandboxThreads: req => run(async () => ({
-            threads: (await threads().list(projectId(req.projectId))).map(t => sandboxThreadMessage(t, machine())),
-        })),
+        listSandboxThreads: req => run(async () => {
+            const id = projectId(req.projectId);
+            const list = (await threads().list(id)).map(t => sandboxThreadMessage(t, machine()));
+            return { threads: withThreadPins(list, deps.pinnedThreads?.(id)) };
+        }),
 
         createSandboxThread: req => run(async () => {
             const body: StartRemoteProjectChatRequest = {
@@ -152,6 +157,10 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
             };
             return { thread: sandboxThreadMessage(await threads().start(projectId(req.projectId), body), machine()) };
         }),
+
+        restartSandboxThread: req => run(async () => ({
+            thread: sandboxThreadMessage(await threads().restart(projectId(req.projectId), sandboxId(req.id)), machine()),
+        })),
 
         applySandboxThread: req => run(async () => {
             const mode = applyModeJson(req.mode);
@@ -166,6 +175,24 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
             return {};
         }),
     };
+}
+
+/**
+ * Stamp each listed thread and sandbox chat with its project pin: a link row
+ * is `sandbox:<link id>`, another chat in its sandbox `sandbox:<link id>:<chat id>`
+ * (the Threads list's row ids, as in `Project.thread_marks`).
+ */
+export function withThreadPins(list: SandboxThread[], pins: Readonly<Record<string, string>> | undefined): SandboxThread[] {
+    if (!pins || Object.keys(pins).length === 0) {return list;}
+    const at = (key: string) => {
+        const ms = Date.parse(pins[key] ?? '');
+        return Number.isFinite(ms) ? timestampFromDate(new Date(ms)) : undefined;
+    };
+    for (const thread of list) {
+        thread.pinnedAt = at(`sandbox:${thread.id}`);
+        for (const chat of thread.sandboxChats) {chat.pinnedAt = at(`sandbox:${thread.id}:${chat.chatId}`);}
+    }
+    return list;
 }
 
 export function registerSandboxService(router: ConnectRouter, deps: SandboxServiceDeps, machineName?: () => string): void {

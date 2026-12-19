@@ -1,10 +1,10 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate, timestampDate } from '@bufbuild/protobuf/wkt';
-import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import { Code, ConnectError, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import {
     ChannelPostSchema, ChannelSchema, ChatMessageSchema, ConversationKind, TeamSchema, ConversationReadSchema, MessageDeletedSchema, ReconcileSchema, ConversationSchema, GroupAlerts, MessagingNotificationSchema, MessagingProvider,
     MessageSearchHitSchema, MessagingService, MessagingState, NotifyPolicySchema,
-    type ChatMessage, type Conversation, type NotifyPolicy, type Team, type WatchMessagesResponse,
+    type ChatMessage, type Conversation, type NotifyPolicy, type Team, type WatchMessagesRequest, type WatchMessagesResponse,
 } from '../gen/coc/v1/messaging_pb';
 import { TextRangeSchema } from '../gen/coc/v1/common_pb';
 import { snippetAround } from '../search';
@@ -175,6 +175,27 @@ export class MockMessaging {
     }
 }
 
+export function createMockMessagingWatch(
+    state: MockMessaging,
+): (req: WatchMessagesRequest, context: HandlerContext) => AsyncIterable<WatchMessagesResponse> {
+    return async function* (_req, context) {
+        const queue: Event[] = [{ case: 'reconcile', value: create(ReconcileSchema, { reason: 'startup' }) }];
+        let wake: (() => void) | undefined;
+        const unsubscribe = state.subscribe(event => { queue.push(event); wake?.(); });
+        const aborted = new Promise<void>(resolve => context.signal.addEventListener('abort', () => resolve(), { once: true }));
+        try {
+            while (!context.signal.aborted) {
+                while (queue.length > 0) {
+                    yield { event: queue.shift()!, totalUnread: state.totalUnread() } as WatchMessagesResponse;
+                }
+                await Promise.race([new Promise<void>(resolve => { wake = resolve; }), aborted]);
+            }
+        } finally {
+            unsubscribe();
+        }
+    };
+}
+
 function page<T>(items: T[], token: string): { items: T[]; next: string } {
     const start = token ? Number(token) : 0;
     if (!Number.isInteger(start) || start < 0) {throw new ConnectError('invalid page token', Code.InvalidArgument);}
@@ -252,19 +273,43 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
         },
         setReaction: (req) => { state.message(required(req.conversationId, 'conversation_id'), required(req.messageId, 'message_id')); required(req.reaction, 'reaction'); return {}; },
         sendTyping: (req) => { state.conversation(required(req.conversationId, 'conversation_id')); return {}; },
-        markRead: (req) => {
-            state.message(required(req.conversationId, 'conversation_id'), required(req.messageId, 'message_id'));
-            state.clear(req.conversationId);
-            return {};
-        },
-        viewConversation: (req) => { state.clear(required(req.conversationId, 'conversation_id')); return {}; },
-        setConversationMuted: (req) => { state.conversation(required(req.conversationId, 'conversation_id')).muted = req.muted; return {}; },
-        updateNotifyPolicy: (req) => {
-            state.policy = create(NotifyPolicySchema, {
-                groups: req.notifyPolicy?.groups || GroupAlerts.MENTIONS_AND_REPLIES,
-                doNotDisturb: req.notifyPolicy?.doNotDisturb ?? false,
-            });
-            return { notifyPolicy: state.policy };
+        updateConversation: (req) => {
+            const paths = req.updateMask?.paths ?? [];
+            if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
+            for (const path of paths) {
+                if (!['read_message_id', 'viewed', 'muted', 'notify_policy'].includes(path)) {
+                    throw new ConnectError(`field ${path} can't be updated`, Code.InvalidArgument);
+                }
+            }
+            const chatId = paths.some(path => path !== 'notify_policy')
+                ? required(req.conversationId, 'conversation_id')
+                : req.conversationId;
+            const readMessageId = paths.includes('read_message_id') ? required(req.readMessageId, 'read_message_id') : '';
+            if (paths.includes('viewed') && !req.viewed) {throw new ConnectError('viewed must be true', Code.InvalidArgument);}
+            const policy = req.notifyPolicy;
+            if (paths.includes('notify_policy') && !policy) {throw new ConnectError('notify_policy is required', Code.InvalidArgument);}
+            for (const path of paths) {
+                switch (path) {
+                    case 'read_message_id':
+                        state.message(chatId, readMessageId);
+                        state.clear(chatId);
+                        break;
+                    case 'viewed':
+                        state.clear(chatId);
+                        break;
+                    case 'muted':
+                        state.conversation(chatId).muted = req.muted;
+                        break;
+                    case 'notify_policy':
+                        if (!policy) {throw new ConnectError('notify_policy is required', Code.InvalidArgument);}
+                        state.policy = create(NotifyPolicySchema, {
+                            groups: policy.groups || GroupAlerts.MENTIONS_AND_REPLIES,
+                            doNotDisturb: policy.doNotDisturb,
+                        });
+                        break;
+                }
+            }
+            return { notifyPolicy: paths.includes('notify_policy') ? state.policy : undefined };
         },
         listTeams: () => ({ state: MessagingState.READY, teams: state.teams }),
         listChannelPosts: (req) => {
@@ -289,22 +334,6 @@ export function createMockMessagingService(state: MockMessaging): ServiceImpl<ty
             const text = required(req.text.trim(), 'text');
             const message = state.addChannelMessage(required(req.teamId, 'team_id'), required(req.channelId, 'channel_id'), text, req.replyToId);
             return { messageId: message.id };
-        },
-        async *watchMessages(_req, context) {
-            const queue: Event[] = [{ case: 'reconcile', value: create(ReconcileSchema, { reason: 'startup' }) }];
-            let wake: (() => void) | undefined;
-            const unsubscribe = state.subscribe(event => { queue.push(event); wake?.(); });
-            const aborted = new Promise<void>(resolve => context.signal.addEventListener('abort', () => resolve(), { once: true }));
-            try {
-                while (!context.signal.aborted) {
-                    while (queue.length > 0) {
-                        yield { event: queue.shift()!, totalUnread: state.totalUnread() } as WatchMessagesResponse;
-                    }
-                    await Promise.race([new Promise<void>(resolve => { wake = resolve; }), aborted]);
-                }
-            } finally {
-                unsubscribe();
-            }
         },
     };
 }

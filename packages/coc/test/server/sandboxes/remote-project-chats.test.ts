@@ -34,7 +34,7 @@ import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 const remoteFetch = chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch;
 import { DocumentCollection } from '../../../src/server/storage/document-collection';
 import { createSandboxService } from '../../../src/server/rpc/sandbox-service';
-import { sandboxThreadJson } from '../../../src/server/sandboxes/sandbox-messages';
+import { sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -459,6 +459,55 @@ describe('remote project chats', () => {
         const [chat] = await chats.list(groupId);
         expect(chat).toMatchObject({ id: created.id, state: 'started', online: false });
         expect((await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Again' })).status).toBe(409);
+    });
+
+    it('reports a started thread whose chat the reachable host does not have as failed and lost, not working', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Replace the adapters' })).json().chat;
+        await settle(created.sandboxId);
+        const later = new RemoteProjectChats({
+            dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', fetchImpl: remoteFetch,
+            now: () => new Date(Date.now() + 10 * 60_000),
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
+        });
+
+        // Just started: the host may not list the chat yet.
+        expect((await chats.list(groupId))[0]).toMatchObject({ state: 'started' });
+        expect((await chats.list(groupId))[0].chatLost).toBeUndefined();
+
+        const [chat] = await later.list(groupId);
+        expect(chat).toMatchObject({ id: created.id, state: 'started', chatStatus: 'failed', chatLost: true, brief: 'Replace the adapters' });
+        expect(chat.error).toContain('queue_task-1');
+        expect(sandboxThreadJson(sandboxThreadMessage(chat))).toMatchObject({ chatStatus: 'failed', chatLost: true, brief: 'Replace the adapters' });
+
+        // The chat listing again clears it.
+        const workspaceId = (await host.get(created.sandboxId))!.workspaceId;
+        hostStore.processes.set('queue_task-1', { id: 'queue_task-1', type: 'chat', status: 'running', title: 'Go',
+            startTime: new Date(), lastEventAt: new Date(), metadata: { workspaceId } } as any);
+        const [back] = await later.list(groupId);
+        expect(back).toMatchObject({ chatStatus: 'running' });
+        expect(back.chatLost).toBeUndefined();
+        expect(back.brief).toBeUndefined();
+    });
+
+    it('starts a lost thread again with the provider, model, mode and parent it first had, and forgets the old link', async () => {
+        const created = await chats.start(groupId, {
+            content: 'Replace the adapters', provider: 'gemini', model: 'gemini-neon', reasoningEffort: 'high', mode: 'ask', parentProcessId: 'queue_parent',
+        });
+        await settle(created.sandboxId);
+        expect(startRemoteChat).toHaveBeenCalledTimes(1);
+
+        const again = await chats.restart(groupId, created.id);
+        await settle(again.sandboxId);
+
+        expect(again.id).not.toBe(created.id);
+        expect(again.parentProcessId).toBe('queue_parent');
+        expect(startRemoteChat).toHaveBeenCalledTimes(2);
+        expect(startRemoteChat.mock.calls[1][0].body).toMatchObject({
+            payload: { provider: 'gemini', model: 'gemini-neon', prompt: 'Replace the adapters', mode: 'ask' },
+            config: { model: 'gemini-neon', reasoningEffort: 'high' },
+        });
+        expect((await chats.list(groupId)).map(c => c.id)).toEqual([again.id]);
+        await expect(chats.restart(groupId, created.id)).rejects.toMatchObject({ status: 404 });
     });
 
     it('keeps each thread\'s last listed chat state while its host is offline, across restarts', async () => {
@@ -954,6 +1003,40 @@ describe('remote project chats', () => {
             expect(reportRun).toHaveBeenCalledTimes(1);
         });
 
+        it('reports a finished run that posted questions as waiting once per question set, then the run after the answer', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Asked which branch.', '2026-12-14T01:00:00.000Z');
+            await hostStore.updateProcess('queue_task-1', { pendingAskUser: [{ batchId: 'b1', questionId: 'q1', question: 'Which branch?', detached: true }] } as any);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'waiting', key: 'ask:b1', askBatchId: 'b1', reason: expect.stringContaining('a question') });
+
+            // Same set, same run: nothing new. Answered (the asking run stays listed until its answer runs): still nothing.
+            await reporting.report();
+            await hostStore.updateProcess('queue_task-1', { pendingAskUser: [] } as any);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+
+            // The run the answer started is reported as usual.
+            await finishRun(sandbox.workspaceId, 'Done on main.', '2026-12-14T02:00:00.000Z');
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(2);
+            expect(reportRun.mock.calls[1][0]).toMatchObject({ outcome: 'completed', summary: 'Done on main.' });
+        });
+
+        it('reports a question set asked during a run once, not again when the run ends with it still open', async () => {
+            const { sandbox } = await startThread();
+            await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', status: 'running', startTime: new Date(), promptPreview: 'Fix',
+                workingDirectory: tmp, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' },
+                pendingAskUser: [{ batchId: 'b1', questionId: 'q1', question: 'Which branch?' }] } as any);
+            await reporting.report();
+            await hostStore.updateProcess('queue_task-1', { status: 'completed', endTime: new Date('2026-12-14T01:00:00.000Z'),
+                pendingAskUser: [{ batchId: 'b1', questionId: 'q1', question: 'Which branch?', detached: true }] } as any);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'waiting', key: 'ask:b1' });
+        });
+
         it('reports the initial empty result, then durably suppresses an empty follow-up with no new PR', async () => {
             const { created, sandbox } = await startThread();
             await finishRun(sandbox.workspaceId, '', '2026-12-14T01:00:00.000Z');
@@ -1124,6 +1207,20 @@ describe('remote project chats', () => {
             await finishRun(sandbox.workspaceId, '', '2026-12-14T01:00:00.000Z', 'failed', 'Tool failed');
             await reporting.report();
             expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'failed', reason: 'Tool failed', summary: '' });
+        });
+
+        it('reports a chat that failed before it started with its error at once', async () => {
+            const { sandbox } = await startThread();
+            const at = new Date('2026-12-14T01:00:00.000Z');
+            await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', promptPreview: 'Fix the login bug', startTime: at, endTime: at, lastEventAt: at,
+                status: 'failed', error: "Model 'gemini-neon' is not compatible with Auto-selected provider 'copilot'.", workingDirectory: tmp,
+                metadata: { workspaceId: sandbox.workspaceId, type: 'chat' },
+                conversationTurns: [{ role: 'user', content: 'Fix the login bug', timestamp: at, turnIndex: 0, timeline: [] }] } as any);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledOnce();
+            expect(reportRun.mock.calls[0][0]).toMatchObject({
+                outcome: 'failed', summary: '', reason: "Model 'gemini-neon' is not compatible with Auto-selected provider 'copilot'.",
+            });
         });
 
         it.each(['running', 'completed'] as const)('waits when another run is %s between the listing and result read', async status => {

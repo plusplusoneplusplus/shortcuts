@@ -127,7 +127,6 @@ export function isRalphGrillingContext(input: SuppressesAutoFolderInput): boolea
         if (!isNonEmptyRecord(source)) continue;
         const record = source as Record<string, unknown>;
         if (record.phase === 'grilling') return true;
-        if (isNonEmptyRecord(record.workItemGoalGrilling)) return true;
         const ralph = record.ralph;
         if (isNonEmptyRecord(ralph) && (ralph as Record<string, unknown>).phase === 'grilling') return true;
     }

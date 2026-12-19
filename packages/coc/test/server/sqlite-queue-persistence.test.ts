@@ -778,6 +778,24 @@ describe('SqliteQueuePersistence', () => {
             expect(qm.getQueued()).toHaveLength(1); // should be requeued
         });
 
+        it('requeues a running chat that never got a process, instead of dropping it', () => {
+            const rootPath = '/repo/never-started';
+            const rId = repoId(rootPath);
+            bridge.registerRepoId(rId, rootPath);
+            persistence = new SqliteQueuePersistence(bridge, db);
+
+            store.upsertQueueTask(makeTask('chat1', {
+                repoId: rId, status: 'running', startedAt: Date.now(), type: 'chat',
+                payload: { kind: 'chat', workspaceId: rId },
+                retryCount: 0, config: { retryAttempts: 0 },
+            } as any));
+            db.prepare('INSERT OR REPLACE INTO queue_repo_paths (repo_id, root_path) VALUES (?, ?)').run(rId, rootPath);
+
+            persistence.restore();
+
+            expect(registry.getQueueForRepo(rootPath)!.getQueued()).toHaveLength(1);
+        });
+
         it('skips repos without a stored root path', () => {
             const rId = 'orphan-repo-id';
             persistence = new SqliteQueuePersistence(bridge, db);

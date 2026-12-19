@@ -2,6 +2,13 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useSkillInstallController } from '../../../src/react/features/skills/useSkillInstallController';
 
+// The install calls, answered by the fake on the client each was made through.
+vi.mock('../../../src/react/features/skills/skillExtensions', () => ({
+    listBundledSkills: (c: any, repoId: string) => c.skills.listBundledSkills(repoId),
+    scanSkills: (c: any, repoId: string, url: string) => c.skills.scanSkills(repoId, url),
+    installSkills: (c: any, repoId: string, req: unknown) => c.skills.installSkills(repoId, req),
+}));
+
 function deferred<T>() {
     let resolve!: (value: T) => void;
     const promise = new Promise<T>(resolvePromise => { resolve = resolvePromise; });
@@ -11,9 +18,9 @@ function deferred<T>() {
 function createClient() {
     return {
         skills: {
-            listBundledWorkspace: vi.fn().mockResolvedValue([]),
-            scanWorkspace: vi.fn(),
-            installWorkspace: vi.fn().mockResolvedValue({ installed: 1, skipped: 0, failed: 0, details: [] }),
+            listBundledSkills: vi.fn().mockResolvedValue([]),
+            scanSkills: vi.fn(),
+            installSkills: vi.fn().mockResolvedValue({ installed: 1, skipped: 0, failed: 0, details: [] }),
         },
         preferences: {},
     };
@@ -23,7 +30,7 @@ describe('useSkillInstallController', () => {
     it('ignores a bundled-skills response from a previous workspace', async () => {
         const client = createClient();
         const oldBundled = deferred<any[]>();
-        client.skills.listBundledWorkspace.mockImplementation((workspaceId: string) => (
+        client.skills.listBundledSkills.mockImplementation((workspaceId: string) => (
             workspaceId === 'old' ? oldBundled.promise : Promise.resolve([{ name: 'new-bundle', path: '/new' }])
         ));
         const resolveClient = () => client as any;
@@ -45,7 +52,7 @@ describe('useSkillInstallController', () => {
     it('drops a scan response after the install source changes', async () => {
         const client = createClient();
         const scan = deferred<any>();
-        client.skills.scanWorkspace.mockReturnValue(scan.promise);
+        client.skills.scanSkills.mockReturnValue(scan.promise);
         const { result } = renderHook(() => useSkillInstallController({
             workspaceId: 'ws',
             resolveClient: () => client as any,
@@ -73,7 +80,7 @@ describe('useSkillInstallController', () => {
         const client = createClient();
         const onInstalled = vi.fn();
         const notify = vi.fn();
-        client.skills.scanWorkspace.mockResolvedValue({
+        client.skills.scanSkills.mockResolvedValue({
             success: true,
             skills: [
                 { name: 'one', path: '/one' },
@@ -95,7 +102,7 @@ describe('useSkillInstallController', () => {
 
         await act(async () => { await result.current.install(); });
 
-        expect(client.skills.installWorkspace).toHaveBeenCalledWith('ws', {
+        expect(client.skills.installSkills).toHaveBeenCalledWith('ws', {
             source: 'github',
             url: 'https://github.com/org/skills',
             skillsToInstall: [{ name: 'one', path: '/one' }],

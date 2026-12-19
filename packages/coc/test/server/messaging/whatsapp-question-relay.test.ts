@@ -8,7 +8,8 @@ import { WhatsAppCommandRouter, type WhatsAppRouterDeps } from '../../../src/ser
 import { createWhatsAppQuestionTransport } from '../../../src/server/messaging/whatsapp-answer-relay';
 import { WhatsAppNotConnectedError } from '../../../src/server/messaging/whatsapp-messaging-manager';
 import { AskUserQuestionRelayHub, QUESTION_RELAY_TEXT } from '../../../src/server/messaging/ask-user-relay';
-import { createAskUserTool, type AskUserQuestion, type AskUserResponse } from '../../../src/server/llm-tools/ask-user-tool';
+import { createAskUserTool, type AskUserPostedResult, type AskUserQuestion } from '../../../src/server/llm-tools/ask-user-tool';
+import { createPostedAnswers } from './helpers/posted-answers';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 
@@ -22,6 +23,7 @@ describe('WhatsApp ask_user question relay', () => {
     let hub: AskUserQuestionRelayHub;
     let router: WhatsAppCommandRouter;
     let sent = 0;
+    let answers: ReturnType<typeof createPostedAnswers>;
     const store = {
         getWorkspaces: vi.fn().mockResolvedValue([{ id: 'ws-a', name: 'Alpha' }]),
         getAllProcesses: vi.fn().mockResolvedValue([]),
@@ -34,7 +36,7 @@ describe('WhatsApp ask_user question relay', () => {
     });
 
     function makeHub() {
-        const next = new AskUserQuestionRelayHub({ store: store as any });
+        const next = new AskUserQuestionRelayHub({ store: store as any, submitAnswers: (...args) => answers.submit(...args) });
         next.register(createWhatsAppQuestionTransport({
             bindings, connected: () => connected, groupJid: () => 'group@g.us', send,
         }));
@@ -48,6 +50,8 @@ describe('WhatsApp ask_user question relay', () => {
         bindings.selectRepo('ws-a');
         connected = true;
         sent = 0;
+        answers = createPostedAnswers();
+        store.getProcess.mockImplementation(async (id: string) => answers.process(id));
         send = vi.fn(async () => `sent-${++sent}`);
         react = vi.fn().mockResolvedValue(undefined);
         const queue = new TaskQueueManager();
@@ -72,25 +76,27 @@ describe('WhatsApp ask_user question relay', () => {
             computeTurnIndex: () => 1,
             emitQuestions: (payloads, control) => {
                 emitted.push(...payloads.map(p => p.questionId));
+                if (!control) answers.post(processId, payloads);
                 // Mirrors the executor: only Ask turns carry a relay request id.
                 if (mode === 'ask') hub.relay({ processId, requestId: taskId, questions: payloads.filter(p => !p.approval), control });
             },
         });
-        const result = (tool.tool.handler as (a: { questions: AskUserQuestion[] }) => Promise<AskUserResponse[]>)({ questions });
-        return { tool, result, processId, emitted };
+        const { batchId } = await tool.tool.handler({ questions }) as AskUserPostedResult;
+        return { tool, result: answers.resultFor(batchId), batchId, processId, emitted };
     }
 
-    function askFromJob(processId = 'job', requestId = 'job-turn') {
+    async function askFromJob(processId = 'job', requestId = 'job-turn') {
         const emitted: string[] = [];
         const tool = createAskUserTool({
             computeTurnIndex: () => 1,
             emitQuestions: (questions, control) => {
                 emitted.push(...questions.map(q => q.questionId));
+                answers.post(processId, questions);
                 hub.relay({ processId, requestId, origin: { connector: 'whatsapp', chatKey: 'group@g.us' }, questions, control });
             },
         });
-        const result = (tool.tool.handler as any)({ questions: [{ question: 'Color?', type: 'text' }] });
-        return { tool, result, emitted };
+        const { batchId } = await tool.tool.handler({ questions: [{ question: 'Color?', type: 'text' }] }) as AskUserPostedResult;
+        return { tool, result: answers.resultFor(batchId), batchId, emitted };
     }
 
     it.each([4000, 4020, 4050, 4090])('keeps the whole reply hint in the final chunk at draft length %s', async length => {
@@ -118,8 +124,8 @@ describe('WhatsApp ask_user question relay', () => {
 
     it('relays jobs without connector receipts, keeps selection, and answers two jobs by question id', async () => {
         bindings.selectTopic('ws-a', 'dispatcher');
-        const a = askFromJob('job-a');
-        const b = askFromJob('job-b');
+        const a = await askFromJob('job-a');
+        const b = await askFromJob('job-b');
         await vi.waitFor(() => expect(hub.pendingCount()).toBe(2));
         expect(send.mock.calls[0][1]).toBeUndefined();
         expect(bindings.isKnownMessage('sent-1')).toBe(true);
@@ -134,19 +140,17 @@ describe('WhatsApp ask_user question relay', () => {
 
     it('keeps a disconnected job question in the dashboard and does not re-post on reconnect', async () => {
         connected = false;
-        const { tool, result, emitted } = askFromJob();
+        const { batchId } = await askFromJob();
         await new Promise(resolve => setTimeout(resolve, 0));
         connected = true;
         expect(send).not.toHaveBeenCalled();
-        tool.answerQuestion(emitted[0], 'blue');
-        expect((await result)[0].answer).toBe('blue');
+        expect(answers.openBatches).toEqual([batchId]);
     });
 
     it('reports a job question answered in the dashboard as already answered', async () => {
-        const { tool, result, emitted } = askFromJob();
+        const { batchId } = await askFromJob();
         await vi.waitFor(() => expect(hub.pendingCount()).toBe(1));
-        tool.answerQuestion(emitted[0], 'blue');
-        await result;
+        answers.answerElsewhere(batchId);
         await router.handle(inbound('red', 'late-job', 'sent-1'));
         expect(send).toHaveBeenLastCalledWith(QUESTION_RELAY_TEXT.alreadyAnswered, 'late-job');
         expect(enqueue).not.toHaveBeenCalled();
@@ -172,7 +176,7 @@ describe('WhatsApp ask_user question relay', () => {
 
     it.each(['select', 'multi-select', 'yes-no', 'confirm'] as const)('delivers a clarification for %s once without enqueueing a turn', async type => {
         const clarification = "i need you to explain this, i don't think we have cloud or local";
-        const { tool, result, emitted } = await askFromRequest([{
+        const { result, batchId } = await askFromRequest([{
             question: 'How should we transcribe?', type,
             ...(type === 'select' || type === 'multi-select' ? { options: [
                 { value: 'cloud', label: 'Cloud' }, { value: 'local', label: 'Local' }, { value: 'both', label: 'Both' },
@@ -182,7 +186,7 @@ describe('WhatsApp ask_user question relay', () => {
         const reply = inbound(`  ${clarification}  `, 'clarification', 'sent-1');
         await router.handle(reply);
         expect((await result)[0]).toMatchObject({ answer: clarification, skipped: false });
-        expect(tool.answerQuestion(emitted[0], 'cloud')).toBe(false);
+        expect(await answers.submit('', batchId, [])).toBe(false);
         await router.handle(reply);
         expect(react.mock.calls.filter(([id]) => id === 'clarification')).toHaveLength(1);
         expect(send).toHaveBeenCalledTimes(1);
@@ -197,7 +201,9 @@ describe('WhatsApp ask_user question relay', () => {
         binding.releaseState = releaseState;
         bindings.update(binding);
         await router.handle(inbound('yes', 'after-release', 'sent-1'));
-        expect((await result)[0]).toMatchObject({ skipped: true, reason: 'unavailable' });
+        // The question stays open for the dashboard.
+        expect(answers.openBatches).toHaveLength(1);
+        void result;
         expect(react).not.toHaveBeenCalledWith('after-release');
         expect(enqueue).toHaveBeenCalledTimes(1);
         expect(send).toHaveBeenLastCalledWith(QUESTION_RELAY_TEXT.inactive, 'after-release');
@@ -227,52 +233,57 @@ describe('WhatsApp ask_user question relay', () => {
     });
 
     it('rejects invalid input with the hint and keeps the question pending', async () => {
-        const { tool } = await askFromRequest([{ question: 'Proceed?', type: 'confirm' }]);
+        await askFromRequest([{ question: 'Proceed?', type: 'confirm' }]);
         await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
         await vi.waitFor(() => expect(hub.pendingCount()).toBe(1));
         await router.handle(inbound('   ', 'bad', 'sent-1'));
         expect(send).toHaveBeenLastCalledWith('Please reply with your answer.\nReply: yes / no, your own answer, or "skip"', 'bad');
-        expect(tool.hasPending()).toBe(true);
-        tool.cancelAll();
+        expect(hub.pendingCount()).toBe(1);
+        expect(answers.openBatches).toHaveLength(1);
     });
 
     it('replies "already answered" when the dashboard answered first', async () => {
-        const { tool, result, emitted } = await askFromRequest([{ question: 'Proceed?', type: 'yes-no' }]);
+        const { batchId } = await askFromRequest([{ question: 'Proceed?', type: 'yes-no' }]);
         await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
         await vi.waitFor(() => expect(hub.pendingCount()).toBe(1));
-        expect(tool.answerQuestions([{ questionId: emitted[0], answer: false }])).toBe(true);
-        expect((await result)[0].answer).toBe(false);
+        answers.answerElsewhere(batchId);
         await router.handle(inbound('yes', 'late', 'sent-1'));
         expect(send).toHaveBeenLastCalledWith(QUESTION_RELAY_TEXT.alreadyAnswered, 'late');
         expect(react).not.toHaveBeenCalledWith('late');
         expect(enqueue).toHaveBeenCalledTimes(1);
     });
 
-    it('resolves as unavailable when the connector is disconnected', async () => {
+    it('leaves the question in the dashboard when the connector is disconnected', async () => {
         connected = false;
-        const { result } = await askFromRequest([{ question: 'Proceed?', type: 'yes-no' }]);
-        expect((await result)[0]).toMatchObject({ skipped: true, reason: 'unavailable' });
+        await askFromRequest([{ question: 'Proceed?', type: 'yes-no' }]);
+        await new Promise(resolve => setTimeout(resolve, 0));
         expect(send).toHaveBeenCalledTimes(0);
+        expect(answers.openBatches).toHaveLength(1);
     });
 
-    it('resolves as unavailable when the send throws', async () => {
+    it('leaves the question in the dashboard when the send throws', async () => {
         await router.handle(inbound('please help', 'request'));
         send.mockRejectedValueOnce(new WhatsAppNotConnectedError());
         const [, , , processId, taskId] = enqueue.mock.calls[0];
         const tool = createAskUserTool({
             computeTurnIndex: () => 1,
-            emitQuestions: (payloads, control) => { hub.relay({ processId, requestId: taskId, questions: payloads, control }); },
+            emitQuestions: (payloads, control) => {
+                answers.post(processId, payloads);
+                hub.relay({ processId, requestId: taskId, questions: payloads, control });
+            },
         });
-        const [response] = await (tool.tool.handler as any)({ questions: [{ question: 'Q?', type: 'text' }] });
-        expect(response).toMatchObject({ reason: 'unavailable' });
+        await tool.tool.handler({ questions: [{ question: 'Q?', type: 'text' }] });
+        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(hub.pendingCount()).toBe(0);
+        expect(answers.openBatches).toHaveLength(1);
     });
 
     it('does not relay an autopilot turn', async () => {
-        const { tool } = await askFromRequest([{ question: 'Proceed?', type: 'yes-no' }], 'autopilot');
+        await askFromRequest([{ question: 'Proceed?', type: 'yes-no' }], 'autopilot');
         await new Promise(resolve => setTimeout(resolve, 0));
         expect(send).toHaveBeenCalledTimes(0);
-        expect(tool.hasPending()).toBe(true);
-        tool.cancelAll();
+        expect(answers.openBatches).toHaveLength(1);
     });
 
     it('does not relay approval prompts', async () => {
@@ -292,14 +303,14 @@ describe('WhatsApp ask_user question relay', () => {
         expect(await decision).toBe('deny');
     });
 
-    it('clears pending questions on cancel; a late quote-reply gets "no longer active", even after restart', async () => {
+    it('keeps a posted question answerable after its turn ends; after a restart a quote-reply gets "no longer active"', async () => {
         const { tool, result } = await askFromRequest([{ question: 'Name?', type: 'text' }]);
         await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
         await vi.waitFor(() => expect(hub.pendingCount()).toBe(1));
         tool.cancelAll();
-        expect((await result)[0].reason).toBe('cancelled');
-        await router.handle(inbound('too late', 'late', 'sent-1'));
-        expect(send).toHaveBeenLastCalledWith(QUESTION_RELAY_TEXT.inactive, 'late');
+        expect(hub.pendingCount()).toBe(1);
+        await router.handle(inbound('Ada', 'answer', 'sent-1'));
+        expect((await result)[0].answer).toBe('Ada');
         expect(enqueue).toHaveBeenCalledTimes(1);
 
         const restoredBindings = new WhatsAppBindings(dir);

@@ -62,6 +62,9 @@ import { UnifiedPanelHostProvider } from '../../src/react/features/repo-detail/u
 import { ToastContext } from '../../src/react/contexts/ToastContext';
 import { gitReviewFileControl, openGitReviewFileMenu } from '../helpers/gitReviewFileMenu';
 
+// Comments: the CommentsApi fake on the client each call was made through.
+vi.mock('../../src/react/api/comments', () => ({ commentsApi: (client: { comments: unknown }) => client.comments }));
+
 const ROOT = '/repo';
 const writeText = vi.fn();
 function change(rel: string, stage: 'staged' | 'unstaged' | 'untracked', status = 'M') {

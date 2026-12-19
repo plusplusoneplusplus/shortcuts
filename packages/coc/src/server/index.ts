@@ -24,6 +24,7 @@ import { getServerLogger } from './logging/server-logger';
 import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watchdog';
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
+import { createRpcWebSocketServer } from './rpc/rpc-websocket';
 import { getOrCreateServerIdentity } from './servers/server-identity';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
@@ -144,6 +145,7 @@ interface CloseHandlerDeps {
     queuePersistence: { dispose(): void };
     wsServer: ProcessWebSocketServer;
     terminalWsServer?: { closeAll(): void };
+    rpcWsServer?: { close(): void };
     terminalSessionManager?: { destroyAll(): void };
     languageServerInfra?: { dispose(): Promise<void> };
     remoteServerConnector: { dispose(): void };
@@ -163,8 +165,6 @@ interface CloseHandlerDeps {
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
     syncEngines?: Map<string, SyncEngine>;
     autoPullManager?: { dispose(): void };
-    workItemGitHubPullPoller?: { dispose(): void };
-    workItemAzureBoardsPullPoller?: { dispose(): void };
     activeWorkspaceBackgroundRefresher?: { dispose(): void };
     dreamIdleScheduler?: { dispose(): void };
     repoTreeService?: { dispose(): void };
@@ -213,8 +213,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.whatsappMessagingManager?.dispose();
         deps.syncEngines?.forEach(e => e.stop());
         deps.autoPullManager?.dispose();
-        deps.workItemGitHubPullPoller?.dispose();
-        deps.workItemAzureBoardsPullPoller?.dispose();
         deps.activeWorkspaceBackgroundRefresher?.dispose();
         deps.dreamIdleScheduler?.dispose();
         deps.repoTreeService?.dispose();
@@ -239,6 +237,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
 
         deps.terminalSessionManager?.destroyAll();
         deps.terminalWsServer?.closeAll();
+        deps.rpcWsServer?.close();
         await deps.languageServerInfra?.dispose();
         deps.remoteServerConnector.dispose();
         deps.remoteServerSshConnector.dispose();
@@ -896,7 +895,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const routes: Route[] = [];
     // Change signals for the watch streams and the EventService `changes` target.
     const changeFeed = new ServerChangeFeed();
-    const { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1071,6 +1070,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         maxSessionsPerWorkspace: () => runtimeConfigService.config.languageServers.maxSessionsPerWorkspace,
     });
 
+    // Page streams (EventService.Watch) over WebSockets, outside the browser's 6 HTTP connections.
+    const rpcWsServer = createRpcWebSocketServer(() => handleRpc.router());
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     wsServer = createWebSocketInfrastructure(
@@ -1091,6 +1092,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             canvasMutations.onProcessChange(event);
             releaseOrchestratorWarmClients(event, sdkServiceRegistry);
         },
+        rpcWsServer,
     );
     wsServer.onProcessEvent((message, workspaceId) => {
         signalServerMessage(changeFeed, message);
@@ -1191,14 +1193,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             }
         } catch { /* best-effort */ }
     }
-    workItemGitHubPullPoller.start().catch(error => {
-        const message = error instanceof Error ? error.message : String(error);
-        process.stderr.write(`[work-items/github-poll] Failed to start background polling: ${message}\n`);
-    });
-    workItemAzureBoardsPullPoller.start().catch(error => {
-        const message = error instanceof Error ? error.message : String(error);
-        process.stderr.write(`[work-items/azure-boards-poll] Failed to start background polling: ${message}\n`);
-    });
     activeWorkspaceBackgroundRefresher.start();
     dreamIdleScheduler.start();
 
@@ -1231,6 +1225,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             notesSearchPreferencesDispose,
             scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, wsServer,
             terminalWsServer: terminalInfra?.terminalWsServer,
+            rpcWsServer,
             terminalSessionManager: terminalInfra?.terminalSessionManager,
             languageServerInfra,
             remoteServerConnector,
@@ -1246,8 +1241,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels,
             whatsappMessagingManager,
             syncEngines,
-            workItemGitHubPullPoller,
-            workItemAzureBoardsPullPoller,
             activeWorkspaceBackgroundRefresher,
             dreamIdleScheduler,
             repoTreeService,

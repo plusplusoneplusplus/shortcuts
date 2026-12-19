@@ -8,7 +8,7 @@ import {
 
 function mixed(chatId: string | null = 'chat-a'): UnifiedPanelState {
     let state = EMPTY_UNIFIED_PANEL;
-    for (const kind of ['work-items', 'file', 'browser', 'diff'] as const) {
+    for (const kind of ['pull-requests', 'file', 'browser', 'diff'] as const) {
         state = openTab(state, {
             kind, ownerWorkspaceId: 'workspace', ownerRoutingRef: 'remote:host-a:workspace',
             chatId, resourceId: kind === 'file' ? 'sample.md' : kind, label: 'Same label',
@@ -44,7 +44,7 @@ describe('mixed panel tab ordering', () => {
             kind, ownerWorkspaceId: 'member', chatId: 'chat-a', resourceId: 'extra', label: 'Extra',
         });
         const moved = visibleTabs(state, 'chat-a').find(tab => tab.resourceId === 'extra')!;
-        const next = moveVisibleTab(state, 'chat-a', moved.id, id(state, 'work-items'));
+        const next = moveVisibleTab(state, 'chat-a', moved.id, id(state, 'pull-requests'));
         expect(visibleTabs(next, 'chat-a')[0]).toBe(moved);
         expect(findTab(next, moved.id)).toBe(moved);
         expect(next.activeByScope).toBe(state.activeByScope);
@@ -55,7 +55,7 @@ describe('mixed panel tab ordering', () => {
         const file = id(original, 'file');
         const selected = activateTab(original, 'chat-a', file);
         const next = moveVisibleTab(selected, 'chat-a', file, id(original, 'browser'));
-        expect(visibleTabs(next, 'chat-a').map(tab => tab.kind)).toEqual(['work-items', 'file', 'browser', 'diff']);
+        expect(visibleTabs(next, 'chat-a').map(tab => tab.kind)).toEqual(['pull-requests', 'file', 'browser', 'diff']);
         expect(next.workspaceTabs).toBe(selected.workspaceTabs);
         expect(next.chatTabs).toBe(selected.chatTabs);
         expect(next.activeByScope).toBe(selected.activeByScope);
@@ -72,26 +72,26 @@ describe('mixed panel tab ordering', () => {
         expect(moveVisibleTab(state, 'chat-a', 'missing', file)).toBe(state);
         expect(moveVisibleTab(state, 'chat-a', file, 'missing')).toBe(state);
         expect(moveVisibleTab(state, 'chat-b', file, null)).toBe(state);
-        state = moveVisibleTab(state, 'chat-a', id(state, 'work-items'), null);
-        expect(visibleTabs(state, 'chat-a').at(-1)?.kind).toBe('work-items');
-        expect(moveVisibleTab(state, 'chat-a', id(state, 'work-items'), null)).toBe(state);
+        state = moveVisibleTab(state, 'chat-a', id(state, 'pull-requests'), null);
+        expect(visibleTabs(state, 'chat-a').at(-1)?.kind).toBe('pull-requests');
+        expect(moveVisibleTab(state, 'chat-a', id(state, 'pull-requests'), null)).toBe(state);
     });
 
     it('keeps chat orders isolated and restores only the kinds already allowed by the codec', () => {
         const original = mixed();
-        const state = moveVisibleTab(original, 'chat-a', id(original, 'file'), id(original, 'work-items'));
-        expect(visibleTabs(state, 'chat-b').map(tab => tab.kind)).toEqual(['work-items', 'browser']);
+        const state = moveVisibleTab(original, 'chat-a', id(original, 'file'), id(original, 'pull-requests'));
+        expect(visibleTabs(state, 'chat-b').map(tab => tab.kind)).toEqual(['pull-requests', 'browser']);
         expect(visibleTabs(state, 'chat-a', false)).toEqual(visibleTabs(original, 'chat-a'));
         const restored = parseUnifiedPanelState(serializeUnifiedPanelState(state));
-        expect(visibleTabs(restored, 'chat-a').map(tab => tab.kind)).toEqual(['file', 'work-items', 'diff']);
-        expect(visibleTabs(restored, 'chat-b').map(tab => tab.kind)).toEqual(['work-items']);
+        expect(visibleTabs(restored, 'chat-a').map(tab => tab.kind)).toEqual(['file', 'pull-requests', 'diff']);
+        expect(visibleTabs(restored, 'chat-b').map(tab => tab.kind)).toEqual(['pull-requests']);
         expect(serializeUnifiedPanelState(state)).not.toContain(id(state, 'browser'));
     });
 
     it('prunes closed ids, appends reopened tabs and replaces the preview in its ordered slot', () => {
         let state = mixed();
         const file = id(state, 'file');
-        state = moveVisibleTab(state, 'chat-a', file, id(state, 'work-items'));
+        state = moveVisibleTab(state, 'chat-a', file, id(state, 'pull-requests'));
         state = closeTab(state, file);
         expect(state.orderByScope?.['chat-a']).not.toContain(file);
         state = openTab(state, {
@@ -123,7 +123,7 @@ describe('mixed panel tab ordering', () => {
 
     it('inherits draft order with rebuilt chat identities while retaining the draft', () => {
         const draft = mixed(null);
-        const ordered = moveVisibleTab(draft, null, id(draft, 'file', null), id(draft, 'work-items', null));
+        const ordered = moveVisibleTab(draft, null, id(draft, 'file', null), id(draft, 'pull-requests', null));
         const next = inheritDraftTabs(ordered, 'new-chat');
         expect(visibleTabs(next, 'new-chat').map(tab => tab.kind)).toEqual(visibleTabs(ordered, null).map(tab => tab.kind));
         expect(visibleTabIds(next, null)).toEqual(visibleTabIds(ordered, null));

@@ -12,7 +12,7 @@ CoC's API is a set of Protobuf services served with Connect RPC. A few REST rout
 | Server handlers (`ServiceImpl<typeof X>`, so every RPC is implemented) | `packages/coc/src/server/rpc/`; all services register in `rpc/register-services.ts` |
 | Handler dependencies | `RpcRouteDeps` in `packages/coc/src/server/routes/index.ts` (one line per area) |
 | Mock server (same protos, fixtures; `npm run mock-server`, `startMockCocServer`) | `packages/coc-api/src/mock/` |
-| Dashboard facades (`create*Facade`, `*-compat.ts`) | `packages/coc-api/src/` |
+| Shared id codecs and typed helpers (`automation-ids.ts`, `queue-ids.ts`, `comment-ids.ts`, `turns.ts`, ...) | `packages/coc-api/src/` |
 | Dashboard wrappers and transport targeting | `packages/coc-dashboard/src/react/api/` |
 | Browser-safe contracts and helpers | `packages/coc-shared/src/coc/` |
 | Conformance suite (Node server and mock) | `packages/coc/test/conformance/` |
@@ -37,7 +37,7 @@ Errors use Connect codes. A not-found resource is `NOT_FOUND`; bad input is `INV
 
 ### Live updates
 
-`EventService.Watch` multiplexes resource subscriptions (see [EventService](#eventservice)). `ChatWatches` and `ProjectWatches` in `packages/coc-api/src/events.ts` feed those subscriptions internally.
+`EventService.Watch` multiplexes resource subscriptions, including Teams messaging events (see [EventService](#eventservice)). The chat, project and messaging handlers in `packages/coc-api/src/events.ts` feed those subscriptions internally.
 
 ### Tests
 
@@ -60,7 +60,7 @@ The dashboard loads per-area shims from `test/shims/*.ts`; a test's `client.<are
 | `ExtensionService` | `extension.proto` | `rpc/extension-service.ts` | Plugins and marketplaces, skills and skill folders, MCP servers (see [mcp-settings.md](mcp-settings.md#api-extensionservice)) and MCP sign-in requests, prompts (read-only), LLM tool policy, canvas extensions, language servers, agent providers (`provider:<id>`, `rpc/provider-extensions.ts`, messages in `provider.proto`: status, quota with `provider_quota`, models, enabled models, efforts and effort tiers by Update mask, SDK install, one-off `QueryModel`) |
 | `SettingService` | `setting.proto` | `rpc/setting-service.ts` | Setting values by scope (server, user, workspace, project) through `GetSettings`/`UpdateSettings`, including typed keys kept outside the config files (`integrations.*`, `browser.approvedSites`, `accounts.rules`, `accounts.bindings.<host>`, `instructions.<mode>`, `tasks.*`; see `setting.proto`); accounts (`List`/`Create`/`Update` (`is_default`)/`DeleteAccount`) and their device-code sign-ins |
 | `SandboxService` | `sandbox.proto` | `rpc/sandbox-service.ts` | Sandboxes this server hosts (list, get, create, `UpdateSandbox` state park/restore and repos, delete, capacity, PRs) and project sandbox threads (list, create, apply, delete) |
-| `MessagingService` | `messaging.proto` | `rpc/messaging-service.ts` | Teams and WhatsApp: conversations, messages, reactions, connection and sign-in, groups, channel bindings, channels and posts |
+| `MessagingService` | `messaging.proto` | `rpc/messaging-service.ts` | Teams and WhatsApp: conversations, messages, reactions, `UpdateConversation` read/mute/notification state, connection and sign-in, groups, channel bindings, channels and posts |
 
 ### ChatService
 
@@ -70,7 +70,7 @@ A `/compact` result is a message with one `compaction` part; provider compaction
 
 ### EventService
 
-`Watch` accepts 1-32 subscriptions, each with a client ID and a `chats`, `chat`, `projects`, `messages`, `changes`, `notifications` or `files` target. `changes` sends workspace-qualified invalidations; `notifications` carries project notifications; `files` carries repo watcher changes. Read `event.proto` for target-specific filters and topics.
+`Watch` accepts 1-32 subscriptions, each with a client ID and a `chats`, `chat`, `projects`, `messages`, `changes`, `notifications` or `files` target. The `messages` target carries Teams events used by the dashboard and desktop notifier. `changes` sends workspace-qualified invalidations; `notifications` carries project notifications; `files` carries repo watcher changes. Read `event.proto` for target-specific filters and topics.
 
 Every event carries its subscription ID. The stream sends a heartbeat first and every 15 seconds while quiet. A single subscription can send `ended` with a Connect code while the others continue. The dashboard shares server change streams through `api/serverChanges.ts`; `sandboxes/remote-change-relay.ts` relays remote changes.
 

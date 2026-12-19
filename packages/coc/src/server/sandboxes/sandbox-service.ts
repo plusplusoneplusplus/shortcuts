@@ -36,7 +36,7 @@ import {
     type SandboxSetupRunner,
 } from '@plusplusoneplusplus/coc-sandboxes';
 import type { SandboxApplyResult, SandboxCloseCheck, CreateSandboxPullRequestsRequest, CreateSandboxRequest, SandboxPullRequestResult, SandboxCapabilities, SandboxManagerStatus, SandboxChat, SandboxFirstChat, SandboxFirstChatRequest, SandboxInfo, SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestState, SandboxRepo, SandboxRepoRequest } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, readPendingRestartResume, readUsageLimitRetryState, usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
+import { SANDBOX_CLOSED_MESSAGE, isPullRequestSettled, readPendingRestartResume, readUsageLimitRetryState, usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
 import { DocumentCollection } from '../storage/document-collection';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
@@ -48,6 +48,7 @@ import type { CanvasDescriptor } from '../canvas/canvas-types';
 import { artifactKindOf } from '../artifacts/artifact-types';
 import { getServerLogger } from '../logging/server-logger';
 import { sandboxExecutionPath } from './sandbox-execution-path';
+import { openAskUserBatchId, openAskUserCount } from '../llm-tools/ask-user-resume';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
@@ -67,6 +68,8 @@ export interface SandboxServiceOptions {
     repoLimits?: () => string | undefined;
     /** Free space to keep on the sandbox disk, in bytes (`sandboxes.minFreeGb`). */
     minFreeBytes?: () => number;
+    /** Keep a set-up spare checkout per recently used repo (`sandboxes.prewarm`). */
+    prewarm?: () => boolean;
     /** Free bytes on the disk holding `dir` (tests replace it); undefined when unknown. */
     freeBytes?: (dir: string) => Promise<number | undefined>;
     /** `sandboxes.location` setting; empty means `<dataDir>/sandboxes`. Read for each new sandbox. */
@@ -155,7 +158,7 @@ export class SandboxService {
 
     constructor(private readonly options: SandboxServiceOptions) {
         this.now = options.now ?? (() => new Date().toISOString());
-        const records = new DocumentCollection<SandboxInfo>(options.store.getDatabase(), COLLECTION);
+        const records = sandboxRecords(options.store.getDatabase());
         this.firstChats = new DocumentCollection<FirstChatRecord>(options.store.getDatabase(), FIRST_CHATS);
         const store = options.store;
         this.activity = {
@@ -180,15 +183,18 @@ export class SandboxService {
         this.manager = new SandboxManager({
             dataDir: options.dataDir,
             records: {
-                get: id => records.get(RECORDS_KEY, id),
+                // Listed on every sandbox read and thread listing: kept in memory
+                // between writes, so a read never waits on SQLite.
+                get: id => records.getCached(RECORDS_KEY, id),
                 put: record => records.put(RECORDS_KEY, record.id, record),
-                list: () => records.list(RECORDS_KEY),
+                list: () => records.listCached(RECORDS_KEY),
             },
             activity: this.activity,
             maxSandboxes: options.maxSandboxes,
             maxPerRepo: options.maxPerRepo,
             repoLimits: options.repoLimits,
             minFreeBytes: options.minFreeBytes,
+            prewarm: options.prewarm,
             freeBytes: options.freeBytes,
             location: options.location,
             git: options.git,
@@ -606,15 +612,21 @@ export class SandboxService {
     async ensureReadyForWorkspace(workspaceId: string | undefined): Promise<SandboxInfo | undefined> {
         if (!workspaceId || !isSandboxWorkspaceId(workspaceId)) {return;}
         let record = this.manager.get(workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
-        if (!record || record.workspaceId !== workspaceId) {throw new SandboxError(404, 'This chat has no matching sandbox record');}
+        if (!record || record.workspaceId !== workspaceId) {throw new SandboxError(410, SANDBOX_CLOSED_MESSAGE);}
         if (record.status !== 'ready' || !fs.existsSync(record.rootPath)) {this.assertEnabled(record);}
         if (record.status === 'preparing') {
             await this.manager.waitForPrepared(record.id);
             const prepared = this.manager.get(record.id);
-            if (!prepared) {throw new SandboxError(404, 'This chat has no matching sandbox record');}
+            if (!prepared) {throw new SandboxError(410, SANDBOX_CLOSED_MESSAGE);}
             record = prepared;
         }
-        record = await this.manager.ensureReady(record.id);
+        try {
+            record = await this.manager.ensureReady(record.id);
+        } catch (error) {
+            // Gone for good: no record left, or its branch is on no clone and no remote.
+            if (error instanceof SandboxError && (error.status === 404 || error.status === 410)) {throw new SandboxError(410, SANDBOX_CLOSED_MESSAGE);}
+            throw error;
+        }
         let pathsChanged = false;
         try {
             sandboxExecutionPath(record);
@@ -703,6 +715,19 @@ export class SandboxService {
         if (!chat) {return record;}
         const { request: _request, sandboxId: _sandboxId, ...firstChat } = chat;
         return { ...record, firstChat };
+    }
+
+    /**
+     * Make missing spare checkouts for repos sandboxes used recently, and
+     * delete unwanted ones (`sandboxes.prewarm`). Runs at startup and hourly.
+     */
+    async prewarm(): Promise<void> {
+        await this.manager.prewarm();
+    }
+
+    /** Wait for spare checkouts being made (tests). */
+    async waitForWarm(): Promise<void> {
+        await this.manager.waitForWarm();
     }
 
     /**
@@ -954,6 +979,7 @@ export class SandboxService {
                 ...chat,
                 ...(preview ? { lastReplyPreview: preview } : {}),
                 ...(entry?.liveStatus ? { liveStatus: entry.liveStatus } : {}),
+                ...(entry?.lastOutputAt ? { lastOutputAt: entry.lastOutputAt } : {}),
             };
         }));
     }
@@ -1074,8 +1100,9 @@ function formatAge(ms: number): string {
 /** A sandbox chat as listings show it: enough for a thread row and its stage. */
 export function toSandboxChat(proc: AIProcess): SandboxChat {
     const activity = proc.lastEventAt ?? proc.startTime;
-    const asked = (proc.status === 'running' || proc.status === 'cancelling') && Array.isArray(proc.pendingAskUser) ? proc.pendingAskUser.length : 0;
-    // Open decision cards wait on the user whether or not a turn runs.
+    // Posted questions and open decision cards wait on the user whether or not a turn runs.
+    const asked = openAskUserCount(proc);
+    const askedBatch = asked > 0 ? openAskUserBatchId(proc) : undefined;
     const decisions = proc.decisions?.filter(d => d.state === 'open').length ?? 0;
     const note = isResolvedThread(proc) ? undefined : proc.decisions?.find(d => d.state === 'open' && d.kind === 'not-authorized')?.question;
     const resume = readPendingRestartResume(proc.metadata as Record<string, unknown> | undefined, proc.status);
@@ -1091,6 +1118,7 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
         ...(proc.endTime ? { endTime: proc.endTime instanceof Date ? proc.endTime.toISOString() : String(proc.endTime) } : {}),
         ...(proc.startTime ? { startedAt: proc.startTime instanceof Date ? proc.startTime.toISOString() : String(proc.startTime) } : {}),
         ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
+        ...(askedBatch ? { pendingAskUserBatchId: askedBatch } : {}),
         ...(decisions > 0 ? { openDecisionCount: decisions } : {}),
         ...(note ? { needsYouNote: note } : {}),
         ...(isResolvedThread(proc) ? { resolvedAt: threadResolutionOf(proc)!.at! } : {}),
@@ -1126,13 +1154,25 @@ function sanitizeOrigin(origin: NonNullable<CreateSandboxRequest['origin']>): Sa
 }
 
 /** A sandbox's stored record by its hidden workspace id, without its chats. */
+type SandboxDatabase = NonNullable<ReturnType<ProcessStore['getDatabase']>>;
+const recordCollections = new WeakMap<SandboxDatabase, DocumentCollection<SandboxInfo>>();
+
+/** One sandbox record collection per database, so lookups share its statements and cache. */
+function sandboxRecords(db: SandboxDatabase): DocumentCollection<SandboxInfo> {
+    let records = recordCollections.get(db);
+    if (!records) {
+        records = new DocumentCollection<SandboxInfo>(db, COLLECTION);
+        recordCollections.set(db, records);
+    }
+    return records;
+}
+
 export function readSandboxRecordByWorkspace(store: { getDatabase?(): ReturnType<ProcessStore['getDatabase']> }, workspaceId: string): SandboxInfo | undefined {
     if (!isSandboxWorkspaceId(workspaceId)) {return undefined;}
     try {
         const db = store.getDatabase?.();
         if (!db) {return undefined;}
-        return new DocumentCollection<SandboxInfo>(db, COLLECTION)
-            .get(RECORDS_KEY, workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
+        return sandboxRecords(db).getCached(RECORDS_KEY, workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length));
     } catch {
         return undefined;
     }
@@ -1158,7 +1198,7 @@ export function updateSandboxRecordByWorkspace(
     if (!isSandboxWorkspaceId(workspaceId)) {return false;}
     const db = store.getDatabase?.();
     if (!db) {return false;}
-    const records = new DocumentCollection<SandboxInfo>(db, COLLECTION);
+    const records = sandboxRecords(db);
     const id = workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length);
     const record = records.get(RECORDS_KEY, id);
     if (!record || record.status === 'removed') {return false;}

@@ -9,7 +9,6 @@ import { getRalphContext } from '@plusplusoneplusplus/coc-shared/coc';
 import { RalphSessionStore } from './ralph-session-store';
 import { RALPH_DEFAULT_MAX_ITERATIONS, readRepoPreferences } from '../preferences-handler';
 import { processOperationAdmission } from '../processes/process-operation-admission';
-import { extractGoalSpecFromGrillingResponse } from '../work-items/work-item-executor';
 
 const goalSchema = z.object({ path: z.string(), revision: z.string(), turnIndex: z.number().int() });
 const stateSchema = z.object({
@@ -89,7 +88,7 @@ export async function prepareRalphGrilling(input: CreateTaskInput, deps: {
 }): Promise<void> {
     const context = (input.payload.context ?? {}) as Record<string, unknown>;
     const initial = getRalphContext(input);
-    if (initial?.phase !== 'grilling' || input.payload.processId || context.workItemGoalGrilling) return;
+    if (initial?.phase !== 'grilling' || input.payload.processId) return;
     return processOperationAdmission.runExclusive(`ralph-grill:${input.payload.workspaceId}:${initial.sessionId}`, async () => {
         const ctx = initial;
         if (!deps.enabled) throw new Error('Ralph grilling is disabled (ralph.enabled)');
@@ -195,4 +194,19 @@ export async function projectRalphGrillingMetadata(process: AIProcess, dataDir: 
         ...(execution ? { ralphLaunchedSession: { workspaceId: execution.workspaceId, sessionId: execution.sessionId,
             executionProcessId: execution.processId, resultDelivery: execution.remote ? { status: 'unavailable' } : undefined } } : {}),
     } };
+}
+
+/** The final `## Goal` spec in a grilling reply (fenced or bare), or undefined while it is still asking. */
+export function extractGoalSpecFromGrillingResponse(responseText: string | undefined): string | undefined {
+    const raw = responseText?.trim();
+    if (!raw) return undefined;
+
+    const fenced = raw.match(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/i);
+    const body = (fenced?.[1] ?? raw).trim();
+    const matches = [...body.matchAll(/^## Goal\b.*$/gm)];
+    const lastGoalHeading = matches.at(-1);
+    if (!lastGoalHeading || lastGoalHeading.index === undefined) return undefined;
+
+    const spec = body.slice(lastGoalHeading.index).trim();
+    return spec.length > '## Goal'.length ? spec : undefined;
 }

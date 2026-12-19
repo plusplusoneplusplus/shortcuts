@@ -13,15 +13,16 @@ import {
     AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment, attachmentIdOf,
-    chatCompactionToProto, commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
-    type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
+    commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
+    type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type QueueTask, type UsageLimit,
     type ChatWatches, type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { ERROR_CODE_HEADER, HTTP_STATUS_HEADER } from '@plusplusoneplusplus/coc-api';
 import { connectCodeForStatus } from './api-error';
 import type { ChatMessageOps } from '../processes/chat-message-ops';
-import { readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
+import { plainChatFailure, readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { readAutoCompact } from '../processes/auto-compact';
+import { cancelThreadResolveRequest } from '../processes/thread-auto-resolve';
 import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import type { ChatPad as StoredPad } from '../pad/pad-store';
 import { APIError } from '../errors';
@@ -39,7 +40,7 @@ import type { ChatReadOps } from '../processes/chat-read-ops';
 import { createChatReadRpc } from './chat-reads';
 import type { QueueOps } from '../queue/queue-ops';
 import { chatQueueOf, getQueue, isChatQueuePath, queueCall, queueTaskIdOf, updateChatQueue, updateQueue } from './queue-rpc';
-import { queueTaskFromRow } from '@plusplusoneplusplus/coc-api';
+import { queueTaskFromRow } from './queue-messages';
 import type { RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { historyItemDetail, pinnedEntryDetail } from './chat-list-detail';
 import { listChatGroups, listRecentPrompts, type ChatGroupSource, type RecentPromptsStore } from './chat-groups';
@@ -51,6 +52,8 @@ import { sideNoteMessages } from './side-notes';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 import type { ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { projectChatFeedAnswer } from './project-chat-feed';
+import { openAskUserCount } from '../llm-tools/ask-user-resume';
+import { chatDetailToProto, chatCompactionToProto } from './chat-detail';
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
     searchWarmupMs?: number;
@@ -69,7 +72,7 @@ export interface ChatServiceDeps {
     /** Copilot extension slash commands (RunCommand); every command is unhandled without it. */
     canvasExtensions?: Pick<CanvasExtensionOps, 'runCommand'>;
     /** PR badges; chats carry none without it. */
-    pullRequests?: ChatPullRequests;
+    pullRequests?: Pick<ChatPullRequests, 'forChat' | 'refresh'>;
     /** Pin, archive, resolve, folder and move writes for UpdateChat; UpdateChat is Unimplemented without it. */
     chatUpdates?: ChatUpdates;
     /** Fork, queued-message delete and usage-limit retry; those RPCs are Unimplemented without it. */
@@ -104,7 +107,7 @@ export interface ChatServiceDeps {
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
 
-type Filter = { projectId: string; kinds: ChatKind[]; states?: ChatState[]; includeDone: boolean; allProjects: boolean; includeArchived?: boolean; pinnedOnly?: boolean };
+type Filter = { projectId: string; kinds: ChatKind[]; states?: ChatState[]; includeDone: boolean; allProjects: boolean; includeArchived?: boolean; pinnedOnly?: boolean; includeDetail?: boolean };
 
 const MODE_NAMES: Record<ChatMode, string | undefined> = {
     [ChatMode.UNSPECIFIED]: undefined, [ChatMode.ASK]: 'ask', [ChatMode.AUTOPILOT]: 'autopilot', [ChatMode.RALPH]: 'ralph',
@@ -417,7 +420,7 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
     if (timeline.length > 0) {
         for (const item of timeline) {
             if (item.type === 'content' && item.content) {
-                addText(item.content);
+                addText(plainChatFailure(item.content));
             } else if (item.type === 'compaction' && item.compaction) {
                 const part = providerCompactionPart(item.compaction, item.timestamp);
                 const at = parts.findIndex(p => p.id === part.id);
@@ -441,7 +444,7 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
     } else if (isCompactionResultTurn(turn)) {
         parts.push(commandCompactionPart(turn));
     } else {
-        addText(turn.role === 'user' ? stripInjectedUserBlocks(turn.content ?? '') : turn.content ?? '');
+        addText(turn.role === 'user' ? stripInjectedUserBlocks(turn.content ?? '') : plainChatFailure(turn.content ?? ''));
     }
     for (const q of questions.filter(x => x.turnIndex === turn.turnIndex)) {
         parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: questionOf(q) } }));
@@ -519,7 +522,7 @@ export function entryOf(p: AIProcess): ProcessIndexEntry {
         title: p.title, customTitle: p.customTitle, lastMessagePreview: p.lastMessagePreview, pinnedAt: p.pinnedAt, archived: p.archived,
         lastEventAt, activityAt: lastEventAt ?? p.startTime.toISOString(),
         ...(meta.threadResolution ? { resolution: meta.threadResolution } : {}),
-        pendingAskUserCount: p.pendingAskUser?.length ?? 0,
+        pendingAskUserCount: openAskUserCount(p),
     };
 }
 
@@ -694,11 +697,19 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }
         const groups = new Map<string, RepoGroupFile | undefined>();
         const seenMaps = new Map<string, Record<string, string> | undefined>();
-        const chats = entries.filter(e => (filter.includeArchived || !e.archived) && (!filter.pinnedOnly || !!e.pinnedAt)).map(e => {
+        const kept = entries.filter(e => (filter.includeArchived || !e.archived) && (!filter.pinnedOnly || !!e.pinnedAt));
+        const chats = kept.map(e => {
             if (!groups.has(e.workspaceId)) {groups.set(e.workspaceId, groupOf(e.workspaceId));}
-            return toChat(e, groups.get(e.workspaceId), undefined, { at: seenMapOf(e.workspaceId, seenMaps)?.[e.id] });
+            const chat = toChat(e, groups.get(e.workspaceId), undefined, { at: seenMapOf(e.workspaceId, seenMaps)?.[e.id] });
+            if (filter.includeDetail) {chat.detail = chatDetailToProto(e as unknown as Record<string, unknown>);}
+            return chat;
         }).filter(c => matches(c, filter));
         const time = (c: Chat) => Number(c.updatedAt?.seconds ?? 0n);
+        if (filter.pinnedOnly) {
+            // An app's Pinned list: newest pin first, so rows stay put while their chats run.
+            const pinnedAt = new Map(kept.map(e => [e.id, Date.parse(String(e.pinnedAt ?? '')) || 0]));
+            return chats.sort((a, b) => (pinnedAt.get(b.id) ?? 0) - (pinnedAt.get(a.id) ?? 0) || time(b) - time(a));
+        }
         return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || time(b) - time(a));
     }
 
@@ -771,11 +782,17 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         } catch (error) {
             const queue = await chatQueueOf(deps.queue, id);
             if (!queue) {throw error;}
-            return create(ChatSchema, {
-                id, kind: ChatKind.CHAT, state: ChatState.WORKING, title: queue.displayName || 'Queued chat', repoId: queue.repoId,
-                createdAt: queue.createdAt, updatedAt: queue.createdAt, queue,
-            });
+            return queuedChat(id, queue);
         }
+    }
+
+    /** A chat that has no process yet: still waiting in the queue, or one that ended there (failed or cancelled before it ran). */
+    function queuedChat(id: string, queue: QueueTask): Chat {
+        const state = queue.status === 'failed' ? ChatState.FAILED : queue.status === 'cancelled' ? ChatState.IDLE : ChatState.WORKING;
+        return create(ChatSchema, {
+            id, kind: ChatKind.CHAT, state, title: queue.displayName || 'Queued chat', repoId: queue.repoId,
+            createdAt: queue.createdAt, updatedAt: queue.createdAt, queue,
+        });
     }
 
     /** The chat a queue op (retry, summarize) just started: its process when it has one, else the queued task. */
@@ -1222,7 +1239,11 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 limit: Math.min(req.pageSize > 0 ? req.pageSize : PAGE_SIZE, MAX_PAGE_SIZE),
                 ...(before !== undefined && Number.isSafeInteger(before) && before >= 0 ? { beforeTurnIndex: before } : {}),
             });
-            if (!history) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
+            if (!history) {
+                // A chat still in the queue, or one that ended there before it ran, has no messages yet.
+                if (await chatQueueOf(deps.queue, req.chatId)) {return { messages: [], nextPageToken: '' };}
+                throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);
+            }
             const questions = history.process.pendingAskUser ?? [];
             const messages = history.page.turns.filter(shownAsMessage).map(t => turnToMessage(req.chatId, t, questions));
             const next = history.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
@@ -1283,7 +1304,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 }
             }
             const answered = entry;
-            answered.response = await answerSend(req.chatId, req.text, await answered.accepted, req.deliveryOnly);
+            const accepted = await answered.accepted;
+            // The person asked for more: a thread's earlier "resolve when merged" no longer holds.
+            cancelThreadResolveRequest(deps.store, req.chatId);
+            answered.response = await answerSend(req.chatId, req.text, accepted, req.deliveryOnly);
             return answered.response;
         },
 
@@ -1530,7 +1554,30 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                     : e.case === 'part' && e.value.part ? { case: 'part', value: { ...e.value, part: limitPartToolOutput(e.value.part, limit, req.keepToolNames) } }
                         : e,
             }) as WatchChatResponse;
-            const first = await load(req.chatId);
+            // A chat still in the queue has no process: send it as the queue has it until it starts.
+            let first: { chat: Chat; process: AIProcess } | undefined;
+            let waiting: Chat | undefined;
+            let waitingSent = Date.now();
+            while (!first) {
+                try {
+                    first = await load(req.chatId);
+                } catch (error) {
+                    if (!(error instanceof ConnectError && error.code === Code.NotFound)) {throw error;}
+                    const queue = await chatQueueOf(deps.queue, req.chatId);
+                    if (!queue) {throw error;}
+                    const queued = queuedChat(req.chatId, queue);
+                    if (!waiting || !equals(ChatSchema, waiting, queued)) {
+                        waiting = queued;
+                        waitingSent = Date.now();
+                        yield event({ case: 'chat', value: queued });
+                    } else if (Date.now() - waitingSent >= heartbeatMs) {
+                        waitingSent = Date.now();
+                        yield event({ case: 'heartbeat', value: true });
+                    }
+                    await sleep(pollMs, context.signal);
+                    if (context.signal.aborted) {return;}
+                }
+            }
             let chat = first.chat;
             let process = first.process;
             const sentMessages = new Map<string, Message>();

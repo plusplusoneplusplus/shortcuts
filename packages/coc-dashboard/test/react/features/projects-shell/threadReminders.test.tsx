@@ -39,13 +39,13 @@ describe('threadMenuItems reminders', () => {
     const actions = { onMark: vi.fn(), onRemind: vi.fn() };
 
     it('offers the Remind me choices on an open thread and Cancel reminder on a set-aside one', () => {
-        expect(threadMenuItems(row('a'), actions, null).map(i => i.id)).toEqual(['resolve', 'remind-1', 'remind-3', 'remind-7']);
-        expect(threadMenuItems(row('a', { remindAt: '2026-12-16T00:00:00Z' }), actions, null).map(i => i.label)).toEqual(['Resolve', 'Cancel reminder']);
+        expect(threadMenuItems(row('a'), actions).map(i => i.id)).toEqual(['resolve', 'remind-1', 'remind-3', 'remind-7']);
+        expect(threadMenuItems(row('a', { remindAt: '2026-12-16T00:00:00Z' }), actions).map(i => i.label)).toEqual(['Resolve', 'Cancel reminder']);
     });
 
     it('offers no reminder on a resolved thread or without the action', () => {
-        expect(threadMenuItems(row('a', { resolved: true }), actions, null).map(i => i.id)).toEqual(['resolve']);
-        expect(threadMenuItems(row('a'), { onMark: vi.fn() }, null).map(i => i.id)).toEqual(['resolve']);
+        expect(threadMenuItems(row('a', { resolved: true }), actions).map(i => i.id)).toEqual(['resolve']);
+        expect(threadMenuItems(row('a'), { onMark: vi.fn() }).map(i => i.id)).toEqual(['resolve']);
     });
 
     it('calls onRemind with the chosen days from the row menu', () => {

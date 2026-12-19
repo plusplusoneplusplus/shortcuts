@@ -5,7 +5,9 @@
  *   - Entry present and not invalidated: return cached data immediately, fresh or stale.
  *     A stale entry (age > STALE_THRESHOLD_MS) starts one background refresh; a running
  *     refresh never blocks such a caller.
- *   - Missing entry, invalidated entry, or explicit refresh: wait for git.
+ *   - Missing entry, invalidated entry, or explicit refresh: wait for git. A `staleOk`
+ *     read of an invalidated entry that has data gets that data at once instead, and the
+ *     running read calls the `onChanged` listeners if it finds something different.
  *   - A background refresh that finds different data calls the `onChanged` listeners
  *     (without invalidating), so open pages can update by themselves.
  *
@@ -69,6 +71,12 @@ interface GitInfoEntry {
     /** Metrics for the most recently completed live fetch. */
     lastGitProcessCount: number;
     lastGitDurationMs: number;
+    /**
+     * A `staleOk` caller got this entry's old data while it was invalidated, so
+     * the read that ends the invalidation tells the `onChanged` listeners when
+     * it finds something different.
+     */
+    servedStale?: boolean;
 }
 
 // ============================================================================
@@ -207,7 +215,7 @@ export class GitInfoCacheService {
     }
 
     /** Return git-info together with cache and subprocess observability metadata. */
-    async getOrFetchWithOutcome(workspaceId: string, refresh = false): Promise<GitInfoCacheRead> {
+    async getOrFetchWithOutcome(workspaceId: string, refresh = false, options: { staleOk?: boolean } = {}): Promise<GitInfoCacheRead> {
         if (refresh) {
             const pending = this.refreshReads.get(workspaceId);
             if (pending) { return pending; }
@@ -230,6 +238,14 @@ export class GitInfoCacheService {
             const data = await this.triggerFetch(workspaceId, false, true);
             const completed = this.entries.get(workspaceId);
             return this.buildRead(data, completed?.failureCount ? 'error-retry' : 'miss', completed, true);
+        }
+
+        if (options.staleOk && entry.loaded && entry.invalidated && entry.failureCount === 0) {
+            // List views: show the last status now; the read below says when it changed.
+            if (!entry.inflight) {this.triggerFetch(workspaceId).catch(() => { /* best-effort */ });}
+            const current = this.entries.get(workspaceId);
+            if (current) {current.servedStale = true;}
+            return this.buildRead(entry.data, 'stale', entry, false);
         }
 
         if (!entry.loaded || entry.invalidated) {
@@ -384,7 +400,8 @@ export class GitInfoCacheService {
             lastGitProcessCount: metrics?.gitProcessCount ?? 0,
             lastGitDurationMs: metrics?.gitDurationMs ?? Math.max(0, Date.now() - startedAt),
         });
-        if (notifyOnChange && previous?.loaded && !previous.invalidated && !sameGitInfo(previous.data, data)) {
+        const announce = (notifyOnChange && !previous?.invalidated) || previous?.servedStale === true;
+        if (announce && previous?.loaded && !sameGitInfo(previous.data, data)) {
             this.notifyChanged(workspaceId);
         }
         return data;

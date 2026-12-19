@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
 // PullRequestService reads a repo's pull requests on GitHub or Azure DevOps:
@@ -44,11 +45,12 @@ service PullRequestService {
   // the user's vote (REQUEST_CHANGES = "waiting for author"; COMMENT leaves the
   // vote as it is).
   rpc SubmitReview(SubmitReviewRequest) returns (SubmitReviewResponse);
-  // CreateReviewThread starts a comment thread, general or on lines of a file.
-  rpc CreateReviewThread(CreateReviewThreadRequest) returns (CreateReviewThreadResponse);
-  rpc ReplyToReviewThread(ReplyToReviewThreadRequest) returns (ReplyToReviewThreadResponse);
-  // ResolveReviewThread resolves a thread, or reopens it.
-  rpc ResolveReviewThread(ResolveReviewThreadRequest) returns (ResolveReviewThreadResponse);
+  // CreateReviewComment starts a comment thread, general or on lines of a
+  // file, or with parent_id replies to one (as CommentService.CreateComment).
+  rpc CreateReviewComment(CreateReviewCommentRequest) returns (CreateReviewCommentResponse);
+  // UpdateReviewThread changes the masked fields of a thread: "resolved"
+  // resolves it or reopens it, "status" sets the provider's state.
+  rpc UpdateReviewThread(UpdateReviewThreadRequest) returns (UpdateReviewThreadResponse);
   // Makes a reviewer required or optional (Azure DevOps; FailedPrecondition on GitHub).
   rpc UpdateReviewer(UpdateReviewerRequest) returns (UpdateReviewerResponse);
   // GetCheckLog is the end of one check's log (a GitHub Actions job, an Azure
@@ -538,45 +540,37 @@ message SubmitReviewResponse {
   string url = 2;
 }
 
-message CreateReviewThreadRequest {
+message CreateReviewCommentRequest {
   string repo_id = 1;
   int32 number = 2;
   // Markdown.
   string body = 3;
-  // Unset for a general comment.
+  // For a new thread; unset for a general comment. Ignored with parent_id.
   ReviewCommentPosition position = 4;
+  // For a reply: the ReviewThread.id it answers.
+  string parent_id = 5;
 }
 
-message CreateReviewThreadResponse {
-  ReviewThread thread = 1;
-}
-
-message ReplyToReviewThreadRequest {
-  string repo_id = 1;
-  int32 number = 2;
-  // ReviewThread.id.
-  string thread_id = 3;
-  // Markdown.
-  string body = 4;
-}
-
-message ReplyToReviewThreadResponse {
+message CreateReviewCommentResponse {
+  // The new comment: the thread's first one, or the reply.
   ReviewComment comment = 1;
+  // A new thread only.
+  ReviewThread thread = 2;
 }
 
-message ResolveReviewThreadRequest {
+message UpdateReviewThreadRequest {
   string repo_id = 1;
   int32 number = 2;
-  string thread_id = 3;
-  // True resolves; false reopens.
-  bool resolved = 4;
-  // When set, the state to give the thread instead of `resolved`: active,
-  // resolved, wont-fix, closed, by-design or pending. Azure DevOps takes all
-  // of them; GitHub only active and resolved (FailedPrecondition otherwise).
-  string status = 5;
+  // thread.id is required. With update_mask path "resolved", thread.resolved
+  // true resolves and false reopens. With path "status", thread.status is
+  // the state to give: active, resolved, wont-fix, closed, by-design or
+  // pending. Azure DevOps takes all of them; GitHub only active and resolved
+  // (FailedPrecondition otherwise). When both paths are masked, status wins.
+  ReviewThread thread = 3;
+  google.protobuf.FieldMask update_mask = 4;
 }
 
-message ResolveReviewThreadResponse {}
+message UpdateReviewThreadResponse {}
 
 message UpdateReviewerRequest {
   string repo_id = 1;

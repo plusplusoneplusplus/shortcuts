@@ -1030,8 +1030,8 @@ describe('RepoGitTab', () => {
             expect(source).toContain('useMemo');
         });
 
-        it('lists the workspace skills over the skills API', () => {
-            expect(source).toContain('skillsApi(cloneClient).listWorkspace(workspaceId)');
+        it('lists the workspace skills on the clone that owns the repo', () => {
+            expect(source).toContain('listSkills(cloneClient, workspaceId)');
         });
 
         it('tracks skills state', () => {

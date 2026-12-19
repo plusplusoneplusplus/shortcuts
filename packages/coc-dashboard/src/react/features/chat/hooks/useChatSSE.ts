@@ -476,7 +476,8 @@ export function useChatSSE({
 
         es.onerror = () => {
             consecutiveErrors++;
-            if (consecutiveErrors >= MAX_SSE_ERRORS) {
+            // `gaveUp`: the stream stopped retrying itself because the server keeps answering that the chat does not exist.
+            if (es.gaveUp || consecutiveErrors >= MAX_SSE_ERRORS) {
                 // Too many consecutive errors — give up and refresh
                 closeSSE();
                 void refreshConversation(processId);

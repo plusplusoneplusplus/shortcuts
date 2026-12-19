@@ -3,13 +3,14 @@ syntax = "proto3";
 package coc.v1;
 
 import "coc/v1/common.proto";
+import "google/protobuf/field_mask.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 // MessagingService reads and writes the signed-in user's Microsoft Teams
-// chats (one-on-one, group and meeting chats) through the server, and
-// streams live changes and new-message notifications. Message text and HTML
-// are untrusted provider content: render HTML only through a sanitizer.
+// chats (one-on-one, group and meeting chats) through the server. Message
+// text and HTML are untrusted provider content: render HTML only through a
+// sanitizer.
 service MessagingService {
   // GetMessagingStatus says whether Teams is set up and signed in, and the
   // current notification settings.
@@ -27,26 +28,14 @@ service MessagingService {
   rpc SetReaction(SetReactionRequest) returns (SetReactionResponse);
   // SendTyping tells the chat the user is typing; it lasts a few seconds.
   rpc SendTyping(SendTypingRequest) returns (SendTypingResponse);
-  // MarkRead moves the user's read position (in Teams too) and clears the
-  // chat's notifications.
-  rpc MarkRead(MarkReadRequest) returns (MarkReadResponse);
-  // ViewConversation clears a chat's notifications without moving the
-  // read position, for a client that only opened it.
-  rpc ViewConversation(ViewConversationRequest) returns (ViewConversationResponse);
-  // SetConversationMuted mutes or unmutes one chat's notifications in CoC.
-  rpc SetConversationMuted(SetConversationMutedRequest) returns (SetConversationMutedResponse);
-  rpc UpdateNotifyPolicy(UpdateNotifyPolicyRequest) returns (UpdateNotifyPolicyResponse);
+  // Updates conversation read, notification or mute state. Paths are
+  // read_message_id, viewed, muted and notify_policy. notify_policy is
+  // server-wide and does not require conversation_id.
+  rpc UpdateConversation(UpdateConversationRequest) returns (UpdateConversationResponse);
   // SearchMessages finds messages saved on the server (text, sender names
   // and file names; case-insensitive), newest first. It searches only what
   // the server has synced, not Teams itself.
   rpc SearchMessages(SearchMessagesRequest) returns (SearchMessagesResponse);
-  // WatchMessages streams live changes and notifications until the client
-  // goes away. It starts with a reconcile event; after any reconcile event,
-  // re-read what is on screen.
-  // Deprecated: subscribe through EventService.Watch instead; this RPC goes
-  // away once clients have moved.
-  rpc WatchMessages(WatchMessagesRequest) returns (stream WatchMessagesResponse);
-
   // The server's Teams and WhatsApp messaging connections (the bots that
   // relay chats to CoC), as the Settings page shows and edits them. Status,
   // config fields and history entries are JSON objects (Struct) in the
@@ -183,6 +172,7 @@ message MessagingNotification {
   google.protobuf.Timestamp sent_at = 8;
 }
 
+// A live event for an EventService.Watch messages subscription.
 message WatchMessagesResponse {
   oneof event {
     ChatMessage message_added = 1;
@@ -313,32 +303,23 @@ message SendTypingRequest {
 
 message SendTypingResponse {}
 
-message MarkReadRequest {
+message UpdateConversationRequest {
   string conversation_id = 1;
-  // The newest message read.
-  string message_id = 2;
+  // The newest message read. With update_mask path "read_message_id", this
+  // moves the Teams read position and clears the chat's notifications.
+  string read_message_id = 2;
+  // With update_mask path "viewed", clears notifications without moving the
+  // read position. The value must be true.
+  bool viewed = 3;
+  // With update_mask path "muted", mutes or unmutes this chat in CoC.
+  bool muted = 4;
+  // With update_mask path "notify_policy", updates the server-wide policy.
+  NotifyPolicy notify_policy = 5;
+  google.protobuf.FieldMask update_mask = 6;
 }
 
-message MarkReadResponse {}
-
-message ViewConversationRequest {
-  string conversation_id = 1;
-}
-
-message ViewConversationResponse {}
-
-message SetConversationMutedRequest {
-  string conversation_id = 1;
-  bool muted = 2;
-}
-
-message SetConversationMutedResponse {}
-
-message UpdateNotifyPolicyRequest {
-  NotifyPolicy notify_policy = 1;
-}
-
-message UpdateNotifyPolicyResponse {
+message UpdateConversationResponse {
+  // Set when update_mask contains "notify_policy".
   NotifyPolicy notify_policy = 1;
 }
 

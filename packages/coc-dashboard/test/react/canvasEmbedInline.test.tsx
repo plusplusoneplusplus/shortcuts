@@ -65,17 +65,17 @@ describe('inline canvas:// embed', () => {
     });
 
     it('shows a copy this page already loaded at once, then the server copy, and remembers it', async () => {
-        const doc = { id: 'plan', workspaceId: 'ws-1', title: 'Plan', type: 'markdown', revision: 1, content: '# Cached plan' };
+        const doc = { id: 'plan', workspaceId: 'ws-1', title: 'Plan', type: 'markdown', revision: 1, content: 'Cached plan' };
         rememberCanvas('ws-1', recordDoc(doc));
         let resolve!: (canvas: Canvas) => void;
         mocks.get.mockReturnValue(new Promise<Canvas>(r => { resolve = r; }));
 
         render(<CanvasEmbed workspaceId="ws-1" canvasId="plan" />);
 
-        expect(screen.getByText('# Cached plan')).toBeTruthy();
+        expect(screen.getByText('Cached plan')).toBeTruthy();
         expect(screen.queryByTestId('canvas-embed-loading')).toBeNull();
-        await act(async () => { resolve({ ...doc, revision: 2, content: '# Fresh plan' }); });
-        expect(screen.getByText('# Fresh plan')).toBeTruthy();
+        await act(async () => { resolve({ ...doc, revision: 2, content: 'Fresh plan' }); });
+        expect(screen.getByText('Fresh plan')).toBeTruthy();
         expect(readCachedCanvas('ws-1', 'plan')?.revision).toBe('2');
     });
 
@@ -150,7 +150,7 @@ describe('inline canvas:// embed', () => {
     });
 
     it.each([
-        { type: 'markdown', content: '# Project brief', label: 'markdown' },
+        { type: 'markdown', content: 'Project brief', label: 'markdown' },
         { type: 'code', content: 'const scope = "note";', label: 'typescript', language: 'typescript' },
     ])('renders a $type canvas as a document instead of an empty diagram', async ({ type, content, label, language }) => {
         mocks.get.mockResolvedValue({
@@ -173,6 +173,50 @@ describe('inline canvas:// embed', () => {
         expect(preview.textContent).toContain(content);
         expect(preview.textContent).toContain(label);
         expect(screen.queryByTestId('mock-excalidraw')).toBeNull();
+    });
+
+    it('draws an SVG code canvas as an image, not source', async () => {
+        const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><script>alert(1)</script></svg>';
+        mocks.get.mockResolvedValue({
+            id: 'svg-canvas', workspaceId: 'ws-1', title: 'Sunrise', type: 'code', language: 'svg', content: svg, revision: 1,
+        });
+        render(<CanvasEmbed workspaceId="ws-1" canvasId="svg-canvas" />);
+        const preview = await screen.findByTestId('canvas-embed-document');
+        const img = preview.querySelector('img');
+        expect(img?.getAttribute('src')?.startsWith('data:image/svg+xml')).toBe(true);
+        expect(preview.querySelector('pre')).toBeNull();
+        expect(preview.textContent).not.toContain('<svg');
+    });
+
+    it('switches the same embed from an SVG canvas to markdown without throwing', async () => {
+        const base = { id: 'swap', workspaceId: 'ws-1', title: 'Swap', revision: 1 };
+        rememberCanvas('ws-1', recordDoc({ ...base, type: 'code', language: 'svg', content: '<svg xmlns="http://www.w3.org/2000/svg" />' }));
+        mocks.get.mockResolvedValue({ ...base, revision: 2, type: 'markdown', content: 'Now markdown' });
+        render(<CanvasEmbed workspaceId="ws-1" canvasId="swap" />);
+        expect(screen.getByTestId('canvas-embed-document').querySelector('img')).toBeTruthy();
+        expect(await screen.findByText('Now markdown')).toBeTruthy();
+        expect(screen.getByTestId('canvas-embed-document').querySelector('img')).toBeNull();
+    });
+
+    it('keeps the source <pre> for a TypeScript code canvas', async () => {
+        mocks.get.mockResolvedValue({
+            id: 'ts-canvas', workspaceId: 'ws-1', title: 'Code', type: 'code', language: 'typescript', content: 'const x = 1;', revision: 1,
+        });
+        render(<CanvasEmbed workspaceId="ws-1" canvasId="ts-canvas" />);
+        const preview = await screen.findByTestId('canvas-embed-document');
+        expect(preview.querySelector('pre')?.textContent).toBe('const x = 1;');
+        expect(preview.querySelector('img')).toBeNull();
+    });
+
+    it('renders a markdown canvas as markdown, not source', async () => {
+        mocks.get.mockResolvedValue({
+            id: 'md-canvas', workspaceId: 'ws-1', title: 'Report', type: 'markdown', content: '# Title\n\nBody',
+            revision: 1, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', lastEditor: 'ai',
+        });
+        render(<MarkdownView html={chatMarkdownToHtml('canvas://md-canvas', 'ws-1', { canvasEmbedEnabled: true })} />);
+        const preview = await screen.findByTestId('canvas-embed-document');
+        expect(preview.querySelector('h1')?.textContent).toBe('Title');
+        expect(preview.textContent).not.toContain('# ');
     });
 
     function kustoCanvas(id: string) {
@@ -406,7 +450,7 @@ describe('inline canvas:// embed', () => {
             render(<CanvasEmbed workspaceId="ws-1" canvasId="one" />);
             const toggle = await screen.findByRole('button', { name: 'Query one' });
             const body = screen.getByTestId('canvas-embed-body');
-            await waitFor(() => expect(body.querySelector('pre, iframe, [data-testid="kusto-query"], [data-testid="mock-excalidraw"]')).toBeTruthy());
+            await waitFor(() => expect(body.querySelector('pre, iframe, .markdown-body, [data-testid="kusto-query"], [data-testid="mock-excalidraw"]')).toBeTruthy());
             const child = body.firstElementChild;
             expect(toggle).toHaveAttribute('aria-expanded', 'true');
             expect(toggle).toHaveAttribute('aria-controls', body.id);

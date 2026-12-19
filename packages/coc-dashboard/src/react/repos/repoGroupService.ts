@@ -106,6 +106,14 @@ export async function updateProjectThreads(
     return { adoptedAt: project.adoptedAt, threadMarks: project.threadMarks };
 }
 
+/**
+ * Pin or unpin one of a project's sandbox threads (keyed by its Threads row
+ * id, as thread marks are). Chats on the project's server pin on the chat.
+ */
+export async function setProjectThreadPinned(groupId: string, threadId: string, pinned: boolean, baseUrl?: string): Promise<void> {
+    await updateProject(groupId, { pinnedThreads: { [threadId]: pinned ? { pinnedAt: timestampOf(new Date().toISOString()) } : {} } }, ['pinned_threads'], baseUrl);
+}
+
 function timestampOf(iso: string) {
     const ms = Date.parse(iso);
     return { seconds: BigInt(Math.floor(ms / 1000)), nanos: (ms % 1000) * 1_000_000 };
@@ -294,6 +302,16 @@ export async function startSandboxThread(groupId: string, body: { content: strin
             projectId: groupId, content: body.content, mode: body.mode ?? '',
             ...(attachments?.length ? { attachments } : {}),
         });
+        return thread!;
+    } finally {
+        resetSandboxThreadReads();
+    }
+}
+
+/** Start a lost thread again with the provider, model, mode and parent chat it first had; the server forgets the lost link. */
+export async function restartSandboxThread(groupId: string, threadId: string): Promise<SandboxThread> {
+    try {
+        const { thread } = await sandboxRpc().restartSandboxThread({ projectId: groupId, id: threadId });
         return thread!;
     } finally {
         resetSandboxThreadReads();

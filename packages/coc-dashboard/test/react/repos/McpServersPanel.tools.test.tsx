@@ -9,21 +9,17 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { McpServersPanel } from '../../../src/react/features/skills/McpServersPanel';
 import type { McpServerEntry } from '../../../src/react/features/skills/McpServersPanel';
+import { mcpFetch } from '../../helpers/mcp-rpc';
 
-const discoverMcpTools = vi.hoisted(() => vi.fn());
-const updateMcpConfig = vi.hoisted(() => vi.fn());
+const discoverMcpTools = vi.fn();
+/** ExtensionService.UpdateExtension (the panel itself must never send one). */
+const updateMcpConfig = vi.fn();
 /** The field-specific tool command injected by the policy owner. */
-const onSaveEnabledMcpTools = vi.hoisted(() => vi.fn());
-const getMcpServerDetail = vi.hoisted(() => vi.fn());
+const onSaveEnabledMcpTools = vi.fn();
+const getMcpServerDetail = vi.fn();
 
 vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({
-        workspaces: {
-            discoverMcpTools: (...args: unknown[]) => discoverMcpTools(...args),
-            updateMcpConfig: (...args: unknown[]) => updateMcpConfig(...args),
-            getMcpServerDetail: (...args: unknown[]) => getMcpServerDetail(...args),
-        },
-    }),
+    getSpaCocClient: () => ({ options: {} }),
     getSpaCocClientErrorMessage: (_e: unknown, fallback: string) => fallback,
 }));
 
@@ -61,12 +57,14 @@ beforeEach(() => {
             'search-mcp': { status: 'error', tools: [], error: 'ECONNREFUSED' },
         },
     });
-    updateMcpConfig.mockResolvedValue({ workspace: {} });
+    updateMcpConfig.mockResolvedValue({});
     getMcpServerDetail.mockRejectedValue(new Error('no detail'));
+    vi.stubGlobal('fetch', mcpFetch({ discover: discoverMcpTools, detail: getMcpServerDetail, update: updateMcpConfig }));
 });
 
 afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
 });
 
 async function openToolsTab(serverName: string) {

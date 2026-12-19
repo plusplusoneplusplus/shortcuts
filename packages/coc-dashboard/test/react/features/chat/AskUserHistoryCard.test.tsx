@@ -144,3 +144,18 @@ describe('textarea answer history', () => {
         expect(pre).not.toHaveStyle({ overflow: 'hidden' });
     });
 });
+
+describe('AskUserHistoryCard for a posted question', () => {
+    it('shows the questions as sent, with no answer rows', () => {
+        render(<AskUserHistoryCard toolCall={{
+            id: 'call-posted',
+            toolName: 'ask_user',
+            status: 'completed',
+            args: { questions: [{ questionId: 'q-1', question: 'How are groups created?', type: 'select', options: OPTIONS }] },
+            result: JSON.stringify({ status: 'posted', batchId: 'b-1', questionIds: ['q-1'], guidance: 'later' }),
+        }} />);
+        expect(screen.getByTestId('ask-user-history-status')).toHaveTextContent('Sent');
+        expect(screen.getByTestId('ask-user-history-question')).toHaveTextContent('How are groups created?');
+        expect(screen.queryByTestId('ask-user-history-answer')).toBeNull();
+    });
+});

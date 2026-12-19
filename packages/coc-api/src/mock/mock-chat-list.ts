@@ -8,7 +8,7 @@ import {
 } from '../gen/coc/v1/project_pb';
 
 type ChatListMethods = Pick<ServiceImpl<typeof ProjectService>,
-    'listChatFolders' | 'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'listChatGroupPlacements' | 'updateChatGroupPlacement' | 'getChatList' | 'updateChatList'>;
+    'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'updateChatGroupPlacement' | 'getChatList' | 'updateChatList'>;
 
 const COLORS = ['purple', 'green', 'amber', 'blue', 'red', 'pink'];
 const FOLDER_TYPES = ['ralph-session', 'spawned-tree'];
@@ -63,7 +63,6 @@ export function createMockChatList(chats: () => Chat[]): ChatListMethods {
     };
 
     return {
-        listChatFolders: (req) => ({ folders: sorted(scope(req.scopeId)) }),
         createChatFolder: (req) => {
             const s = scope(req.scopeId);
             const now = timestampNow();
@@ -100,7 +99,6 @@ export function createMockChatList(chats: () => Chat[]): ChatListMethods {
             groups.set(s, groupList(s).filter(g => g.folderId || g.pinnedAt));
             return { unfiledChatIds, unfiledGroups: unfiledGroups.map(g => create(ChatGroupPlacementSchema, { type: g.type, id: g.id })) };
         },
-        listChatGroupPlacements: (req) => ({ groups: groupList(scope(req.scopeId)) }),
         updateChatGroupPlacement: (req) => {
             const s = scope(req.scopeId);
             const input = req.group;
@@ -122,7 +120,10 @@ export function createMockChatList(chats: () => Chat[]): ChatListMethods {
             groups.set(s, groupList(s).filter(x => x.folderId || x.pinnedAt));
             return { group: result };
         },
-        getChatList: (req) => ({ chatList: chatList(scope(req.scopeId)) }),
+        getChatList: (req) => {
+            const s = scope(req.scopeId);
+            return { chatList: chatList(s), folders: sorted(s), groups: groupList(s) };
+        },
         updateChatList: (req) => {
             const s = scope(req.scopeId);
             const paths = req.updateMask?.paths ?? [];

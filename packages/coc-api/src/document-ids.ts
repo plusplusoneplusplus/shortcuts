@@ -3,7 +3,7 @@
  * `["a", workspaceId, recordId]` for an artifact or canvas record.
  * Browser-safe; the server and clients share them.
  */
-import { fromBase64Url, toBase64Url } from './automation-compat';
+import { fromBase64Url, toBase64Url } from './base64url';
 
 export type DocumentRef = { kind: 'artifact'; workspaceId: string; artifactId: string };
 

@@ -103,10 +103,6 @@ import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { createProjectActivityOps, type ProjectActivityOps } from '../workspaces/project-activity-ops';
 import { readRepoQueueSnapshot } from './queue-stats';
-import { warmWorkItemWorkspaceCache } from './work-item-cache-warming';
-import { createWorkItemStore } from '../work-items/work-item-store';
-import { WorkItemAzureBoardsPullPoller } from '../work-items/work-item-azure-boards-pull-poller';
-import { WorkItemGitHubPullPoller } from '../work-items/work-item-github-pull-poller';
 import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
@@ -130,6 +126,7 @@ import { createChatPullRequests, type ChatPullRequests } from '../rpc/chat-pull-
 import { createProjectNotifier } from '../workspaces/project-notifications';
 import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { threadReminderJob } from '../workspaces/thread-reminders';
+import { resolveRequestedThreads, THREAD_RESOLVE_POLL_MS } from '../processes/thread-auto-resolve';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
@@ -193,7 +190,6 @@ import { resolveTeamsReactionOutcome } from '../messaging/teams-reaction-outcome
 import type { ResolveDefaultProviderOptions } from './queue-shared';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { ActiveWorkspaceBackgroundRefresher } from '../dashboard/active-workspace-background-refresher';
-import { registerWorkItemArea, wireWorkItemTaskCompletion, type WorkItemOps } from './work-item-wiring';
 import { registerDreamArea } from './dream-wiring';
 import type { DreamOps } from '../dreams/dream-ops';
 
@@ -327,15 +323,12 @@ export interface RpcRouteDeps {
     terminals: TerminalOps;
     turnActions: TurnActions;
     voice: VoiceOps;
-    workItems: WorkItemOps;
 }
 
 /** What registerAllRoutes hands back to server startup. One field per line. */
 export interface RegisteredRoutes {
     teamsMessagingManager: TeamsMessagingManager;
     whatsappMessagingManager: WhatsAppMessagingManager;
-    workItemGitHubPullPoller: WorkItemGitHubPullPoller;
-    workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller;
     autoPullManager: AutoPullManager;
     agentProvidersQuotaCache?: AgentProvidersQuotaCache;
     quotaPauseWatcher?: QuotaPauseWatcher;
@@ -357,8 +350,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         dataDir, configPath, globalWorkspaceRootPath,
         resolvedAiService, getWsServer, queuePersistence,
     } = opts;
-    let workItemGitHubPullPoller: WorkItemGitHubPullPoller | undefined;
-    let workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller | undefined;
     let agentProvidersQuotaCache: AgentProvidersQuotaCache | undefined;
     let quotaPauseWatcher: QuotaPauseWatcher | undefined;
     // Server-side per-repo git auto-pull. Constructed here (rather than in the
@@ -592,9 +583,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getGitWorktreeExecutionEnabled,
     }));
 
+    // Bound once the sandbox service exists (below): a parked sandbox is restored before a turn.
+    const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<unknown> } = {};
+    const prepareChatWorkspace = async (workspaceId: string | undefined) => { await chatWorkspacePreparer.prepare?.(workspaceId); };
     // Publish the bound follow-up delivery capability so executors can offer the
     // post mode of `send_message` (posting into an existing conversation).
-    opts.setSendMessage?.(createSendMessageCapability(store, bridge));
+    opts.setSendMessage?.(createSendMessageCapability(store, bridge, prepareChatWorkspace));
 
     // excalidrawEnabled uses a live getter via runtimeConfigService so admin
     // changes take effect without restart. cronEnabled stays startup-captured
@@ -664,9 +658,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const mcpTokenStore = resolvedAiService instanceof ClaudeSDKService ? createClaudeMcpOAuthStore()
         : resolvedAiService instanceof CodexSDKService ? createCodexMcpOAuthStore()
         : undefined;
-    // Bound once the sandbox service exists (below): a parked sandbox is restored before a turn.
-    const chatWorkspacePreparer: { prepare?: (workspaceId: string | undefined) => Promise<unknown> } = {};
-    const prepareChatWorkspace = async (workspaceId: string | undefined) => { await chatWorkspacePreparer.prepare?.(workspaceId); };
     registerApiRoutes(routes, store, bridge, dataDir, getWsServer, undefined, opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags, activeWorkspaceTracker, opts.toolInventoryStore, createCopilotMcpClient, mcpTokenStore, prepareChatWorkspace);
     // The follow-up message and note retarget ops ChatService calls.
     const chatMessages = createChatMessageOps({ store, bridge, dataDir, getLiveFeatureFlags, prepareChatWorkspace });
@@ -1117,7 +1108,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const getMessagingQuota = async () => agentProvidersQuotaCache?.get({ refreshIfStale: true });
 
     const isOwnDesktopMessagingPost = (message: ConnectorEcho) => jobNotices.isOwnDesktopResultMessage(message);
-    const questionRelay = new AskUserQuestionRelayHub({ store });
+    const questionRelay = new AskUserQuestionRelayHub({
+        store,
+        submitAnswers: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
+    });
     opts.setAskUserQuestionRelay?.(questionRelay);
     // Teams/WhatsApp connection ops MessagingService calls (rpc/messaging-connections.ts).
     const { manager: teamsMessagingManager, ops: teamsMessagingOps } = createTeamsMessaging({
@@ -1390,6 +1384,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             maxPerRepo: () => sandboxesConfig()?.maxPerRepo ?? DEFAULT_CONFIG.sandboxes.maxPerRepo,
             repoLimits: () => sandboxesConfig()?.repoLimits,
             minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
+            prewarm: () => sandboxesConfig()?.prewarm ?? DEFAULT_CONFIG.sandboxes.prewarm,
             credentials: createSandboxGitCredentials({ dataDir }),
             pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
             branchMerged: createSandboxBranchMergedReader({ dataDir }),
@@ -1429,6 +1424,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         // tracked on sandboxes, so their sandboxes close once those PRs merge.
         void sandboxService.recover().catch(() => undefined)
             .then(() => backfillSandboxPullRequests(sandboxService, store))
+            .catch(() => undefined)
+            // Spare checkouts for repos sandboxes used, so the next sandbox starts warm.
+            .then(() => sandboxService.prewarm())
             .catch(() => undefined);
         const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;
         opts.backgroundScheduler?.register({
@@ -1437,7 +1435,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             // Local sandboxes (this server's own projects) are swept even with hosting off.
             // Always on: resolved threads and expired parked sandboxes are handled even with idle cleanup off.
             enabled: () => true,
-            run: async () => { await sandboxService.sweepIdle(idleDays()); },
+            run: async () => {
+                await sandboxService.sweepIdle(idleDays());
+                await sandboxService.prewarm();
+            },
         });
         // Sandbox PRs merged or closed outside CoC (e.g. on GitHub) leave
         // "Ready for review" within a minute; dashboards re-list every 5s.
@@ -1499,6 +1500,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             onLinksChanged: projectId => opts.changeFeed?.notifyIn(projectId, 'sandboxes'),
         });
         sandboxRpc.threads = remoteProjectChats;
+        sandboxRpc.pinnedThreads = projectId => readRepoGroup(dataDir, projectId)?.pinnedThreads;
         // A project orchestrator's new threads start in the project's sandboxes.
         sendToConversationRuntime.projectThreads = {
             start: ({ projectId, requireSandbox, ...request }) => remoteProjectChats.startThread(projectId, request, requireSandbox),
@@ -1529,6 +1531,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         log: message => process.stderr.write(`${message}\n`),
     });
     const chatPullRequests = createChatPullRequests({ store, dataDir });
+    // Project threads that asked to resolve (set_thread_resolved) do once their PRs merge.
+    opts.backgroundScheduler?.register({
+        id: 'threads:auto-resolve',
+        when: { every: THREAD_RESOLVE_POLL_MS },
+        enabled: () => true,
+        run: async () => { await resolveRequestedThreads({ store, pullRequests: chatId => chatPullRequests.current(chatId) }); },
+    });
     const projectUsage = createProjectUsageOps({
         dataDir,
         store,
@@ -1559,8 +1568,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         dataDir,
     });
 
-    const workItemStore = createWorkItemStore({ dataDir, db: store.getDatabase(), processStore: store });
-
     // Dreams: reviewable, workspace-scoped cards plus manual runs (AutomationService).
     // The live config guard controls availability.
     const { dreamIdleScheduler, dreamOps } = registerDreamArea({
@@ -1569,7 +1576,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         bridge,
         queueFacade,
         dataDir,
-        workItemStore,
         aiService: resolvedAiService,
         defaultProvider: concreteDefaultProvider(),
         resolveAiServiceForProvider: opts.resolveAiServiceForProvider,
@@ -1577,22 +1583,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         prepareEnqueueTask,
         backgroundScheduler: opts.backgroundScheduler,
     });
-
-    // Work item routes
-    const workItemArea = registerWorkItemArea({
-        config: opts,
-        store,
-        bridge,
-        dataDir,
-        workItemStore,
-        getWsServer,
-        aiService: resolvedAiService,
-        prepareEnqueueTask,
-        getGitWorktreeExecutionEnabled,
-    });
-    workItemGitHubPullPoller = workItemArea.gitHubPullPoller;
-    workItemAzureBoardsPullPoller = workItemArea.azureBoardsPullPoller;
-    const { getHierarchyEnabled: getWorkItemsHierarchyEnabled, getSyncEnabled: getWorkItemsSyncEnabled, syncProviders: workItemSyncProviders } = workItemArea;
 
     const activeWorkspaceBackgroundRefresher = new ActiveWorkspaceBackgroundRefresher({
         tracker: activeWorkspaceTracker,
@@ -1608,21 +1598,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                         service: repoTreeService,
                     })
                     : Promise.resolve(),
-                warmWorkItemWorkspaceCache({
-                    workspaceId,
-                    workItemStore,
-                    processStore: store,
-                    dataDir,
-                    getHierarchyEnabled: getWorkItemsHierarchyEnabled,
-                    getSyncEnabled: getWorkItemsSyncEnabled,
-                    providers: workItemSyncProviders,
-                }),
             ]);
         },
     });
-
-    // Wire queue task completion → work item status update + commit collection
-    wireWorkItemTaskCompletion({ bridge, store, workItemStore, dataDir, getWsServer, getWorkflowEnabled: workItemArea.getWorkflowEnabled });
 
     // Notes mirror of virtual workspaces (GitService.GetStatus{notes_mirror} / Run{sync_notes_mirror})
     const notesMirror = createNotesMirrorOps(
@@ -1638,7 +1616,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     );
 
-    return { teamsMessagingManager, whatsappMessagingManager, workItemGitHubPullPoller, workItemAzureBoardsPullPoller, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
+    return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
         startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         // One field per line; add new fields in alphabetical order.
@@ -1686,7 +1664,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             noteChats: createNoteChatOps(() => store.getDatabase()),
             tasks: taskOps,
             pullRequestActions,
-            workItems: workItemArea.ops,
             scheduleExtras,
             terminals: terminalOps,
             voice: voiceOps,
@@ -1706,6 +1683,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 usage: projectUsage,
                 notifier: projectNotifier,
                 activeRepos: activeWorkspaceTracker,
+                onThreadPinsChanged: projectId => opts.changeFeed?.notifyIn(projectId, 'sandboxes'),
                 onProjectChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                     void reconcileChats();
@@ -1731,8 +1709,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 getSyncEngine: (workspaceId) => opts.syncEngines?.get(workspaceId),
                 onRepoPreferencesChanged: async (workspaceId) => {
                     await Promise.all([
-                        workItemGitHubPullPoller?.configureWorkspace(workspaceId),
-                        workItemAzureBoardsPullPoller?.configureWorkspace(workspaceId),
                         autoPullManager.configureWorkspace(workspaceId),
                     ]);
                     notesGitTimerManager?.configureWorkspace(workspaceId, dataDir);

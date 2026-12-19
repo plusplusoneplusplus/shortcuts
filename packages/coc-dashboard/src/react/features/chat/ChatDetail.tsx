@@ -20,7 +20,7 @@ import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { useChatStyleSelectorEnabled } from '../../hooks/feature-flags/useChatStyleSelectorEnabled';
 import { useChatProviderSwitchingEnabled } from '../../hooks/feature-flags/useChatProviderSwitchingEnabled';
 import { useBotControlUpdates } from './hooks/useBotControlUpdates';
-import { isChatStyle, type ChatStyle, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
+import { isChatStyle, plainChatFailure, type ChatStyle, type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, lookupCloneBaseUrl, resolveCloneRoute } from '../../repos/cloneRegistry';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { answerDecision, chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow } from '../../api/chatUpdates';
@@ -47,6 +47,7 @@ import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { getDraft, setDraft, pruneExpired } from './hooks/useDraftStore';
 import { takePendingAttachments, type ComposerAttachments } from './hooks/pendingSendStore';
+import { useStreamStall } from './streamStall';
 import { composerTextAfterStop, stopChatAndCollectRestored, stopRestoreNotice } from './stopRestore';
 import { observeChatRequest } from './observeChatRequest';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
@@ -150,7 +151,7 @@ import { RestartResumeBanner } from './RestartResumeBanner';
 import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled';
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 import { useStickToBottom } from './hooks/useStickToBottom';
-import { skillsApi } from '../../api/skills';
+import { listSkills } from '../skills/skillExtensions';
 import { readQueueTask, retryQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { plainNetworkMessage } from '../remote-shell/networkError';
@@ -2088,14 +2089,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     useEffect(() => {
         setSkills([]);
         if (!workspaceId) return;
-        skillsApi(client).listAllWorkspace(workspaceId)
-            .then((data: any) => {
-                if (data?.merged && Array.isArray(data.merged)) {
-                    setSkills(data.merged);
-                } else if (data?.skills && Array.isArray(data.skills)) {
-                    setSkills(data.skills);
-                }
-            })
+        listSkills(client, workspaceId)
+            .then(setSkills)
             .catch(() => { /* ignore */ });
     }, [client, workspaceId]);
 
@@ -2603,6 +2598,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     });
     // The list offers Archive and Delete only for finished chats, and the
     // server refuses to delete a running or queued one.
+    const streamStallMinutes = useStreamStall(turns, effectiveStatus === 'running');
     const cleanupBlocked = isActiveGeneration || effectiveStatus === 'queued';
     const [deleteDialog, setDeleteDialog] = useState<{ pending: boolean; error: string | null } | null>(null);
     const confirmDeleteConversation = useCallback(async () => {
@@ -2793,7 +2789,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const restartButton = (
         <RestartWithProviderButton
             currentProvider={conversationProvider}
-            error={processDetails?.error ?? null}
+            error={plainChatFailure(processDetails?.error) ?? null}
             laterMessageCount={laterUserMessageCount}
             baseUrl={owningServerBaseUrl}
             quotaTarget={owningServerBaseUrl ?? workspaceId}
@@ -3060,6 +3056,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         pendingQueue={pendingQueue}
                         backgroundTasks={backgroundTasks}
                         onStopBackgroundTasks={handleStop}
+                        streamStallMinutes={streamStallMinutes}
                         pendingAskUserBatch={pendingAskUserBatch}
                         onAskUserAnswered={() => {
                             // Clear the snapshot too (mirrors the server's clear); otherwise any
@@ -3100,7 +3097,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         inputRef={richTextRef}
                         onSendInterruptedTurnFollowUp={sendInterruptedTurnFollowUp}
                         mcpOAuth={mcpOAuth}
-                        processError={processDetails?.error ?? null}
+                        processError={plainChatFailure(processDetails?.error) ?? null}
                         provider={sessionProvider}
                         rewindProvider={conversationProvider}
                         activeProviderSegment={activeProviderSegment}

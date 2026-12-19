@@ -31,6 +31,9 @@ beforeEach(() => {
     clearPrStatusRowCache();
 });
 
+// Watch streams stay on the faked HTTP transport; watchSocket tests turn sockets on themselves.
+(globalThis as { __COC_RPC_WS__?: boolean }).__COC_RPC_WS__ = false;
+
 // Mock @excalidraw/excalidraw — the package imports open-color.json without
 // `type: "json"` import assertions, which fails on Node.js ≥ 24. Since tests
 // never render a real Excalidraw canvas, a stub component is sufficient.

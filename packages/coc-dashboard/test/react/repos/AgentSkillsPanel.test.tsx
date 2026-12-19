@@ -9,6 +9,14 @@ import { AgentSkillsPanel } from '../../../src/react/features/skills/AgentSkills
 import type { Skill } from '../../../src/react/features/skills/AgentSkillsPanel';
 import type { WorkspaceSkillsController } from '../../../src/react/features/skills/useWorkspaceSkillsController';
 
+// Skill calls, answered by the `skills` fakes below (same names, minus the client).
+vi.mock('../../../src/react/features/skills/skillExtensions', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../../src/react/features/skills/skillExtensions')>(),
+    installSkills: (_client: unknown, ...args: unknown[]) => (mockClient.skills.installSkills as (...a: unknown[]) => unknown)(...args),
+    listBundledSkills: (_client: unknown, ...args: unknown[]) => (mockClient.skills.listBundledSkills as (...a: unknown[]) => unknown)(...args),
+    scanSkills: (_client: unknown, ...args: unknown[]) => (mockClient.skills.scanSkills as (...a: unknown[]) => unknown)(...args),
+}));
+
 // Mock ToastContext used internally
 vi.mock('../../../src/react/contexts/ToastContext', () => ({
     useGlobalToast: () => ({ addToast: vi.fn() }),
@@ -16,9 +24,9 @@ vi.mock('../../../src/react/contexts/ToastContext', () => ({
 
 const mockClient = {
     skills: {
-        listBundledWorkspace: vi.fn().mockResolvedValue([]),
-        scanWorkspace: vi.fn(),
-        installWorkspace: vi.fn(),
+        listBundledSkills: vi.fn().mockResolvedValue([]),
+        scanSkills: vi.fn(),
+        installSkills: vi.fn(),
     },
 };
 
@@ -157,7 +165,7 @@ describe('AgentSkillsPanel — install dialog', () => {
         await user.click(screen.getByTestId('skills-install-btn'));
 
         expect(screen.getByTestId('install-skills-dialog')).toBeTruthy();
-        await waitFor(() => expect(mockClient.skills.listBundledWorkspace).toHaveBeenCalledWith('ws-test'));
+        await waitFor(() => expect(mockClient.skills.listBundledSkills).toHaveBeenCalledWith('ws-test'));
     });
 });
 

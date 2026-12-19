@@ -364,6 +364,8 @@ export interface ProcessIndexEntry {
     lastReplyPreview?: string;
     /** What a running chat is doing now: its intent or current todo step (`metadata.liveStatus`). */
     liveStatus?: string;
+    /** Running chats only: ISO time of the last stream output (now while a tool call is open). */
+    lastOutputAt?: string;
     /** Chat mode used by list visibility filters. */
     mode?: string;
     /** Work-item owner used to keep work-item chats out of the Chats tab. */
@@ -411,16 +413,23 @@ export interface StoredProcessEntry {
     historyRevision?: number;
 }
 
-/**
- * Process persistence. `SqliteProcessStore` is the only production
- * implementation; test doubles back `getDatabase()` with an in-memory database.
- */
 /** An in-progress assistant turn read from the executor's buffers, not the store. */
 export interface LiveStreamingTurn {
     content: string;
     timeline: TimelineItem[];
 }
 
+/** Where a reset conversation's next turn starts (see ProcessStore.resetConversation). */
+export interface ConversationResetStart {
+    provider: string;
+    model?: string;
+    reasoningEffort?: string;
+}
+
+/**
+ * Process persistence. `SqliteProcessStore` is the only production
+ * implementation; test doubles back `getDatabase()` with an in-memory database.
+ */
 export interface ProcessStore {
     /**
      * The SQLite database the store lives in. Server subsystems (queue,
@@ -559,6 +568,12 @@ export interface ProcessStore {
 
     /** Emit an arbitrary process output event (tool events, etc.). */
     emitProcessEvent(id: string, event: ProcessOutputEvent): void;
+
+    /**
+     * Epoch ms of the last output event of a running process, or now while one of
+     * its tool calls is still open. Undefined when none was seen since this server started.
+     */
+    getLastOutputAt?(id: string): number | undefined;
 
     /**
      * Request that any buffered output for the given process be flushed to disk.
@@ -736,8 +751,12 @@ export interface ProcessStore {
         fromTurnIndex: number,
     ): Promise<{ removed: ConversationTurn[]; allTurns: ConversationTurn[] } | undefined>;
 
-    /** Reset one idle conversation in place, retaining its identity and child links. */
-    resetConversation?(processId: string): Promise<boolean>;
+    /**
+     * Reset one idle conversation in place, retaining its identity and child links.
+     * With `start`, the next turn runs on that provider (and model / effort, when
+     * given) instead of the one the conversation last used.
+     */
+    resetConversation?(processId: string, start?: ConversationResetStart): Promise<boolean>;
 
     /**
      * Full-text search across conversation turns using FTS5 MATCH with BM25 ranking.

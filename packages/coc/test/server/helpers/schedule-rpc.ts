@@ -2,12 +2,13 @@
  * The schedule REST routes became AutomationService RPCs. Many server tests
  * drive schedules over HTTP with a local `request(url, options)` helper; wrap
  * it with `withScheduleRpc` so calls to the removed routes go to the RPC (via
- * the shared schedule facade) and come back with the old status codes. The
+ * the test-only schedule facade) and come back with the old status codes. The
  * API trigger's fire route is still REST, and other URLs pass through.
  */
 import type * as http from 'http';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { AutomationService, createCocClient, createCocTransport, createScheduleFacade } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { createScheduleFacade } from './schedule-rest-facade';
 
 export type RawResponse = { status: number; headers?: http.IncomingHttpHeaders; body: string };
 export type RawRequest = (url: string, options?: { method?: string; body?: string; headers?: Record<string, string> }) => Promise<RawResponse>;

@@ -26,7 +26,7 @@ import { maybeAutoCompactAfterResponse, readNativeCompactionSettings, settleAuto
 import { APIError } from '../errors';
 import { pendingMessageTask } from '../processes/queued-pending-message';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
-import type { PendingMessage } from '@plusplusoneplusplus/forge';
+import type { PendingAskUserQuestion, PendingMessage } from '@plusplusoneplusplus/forge';
 import { BaseExecutor } from '../executors/base-executor';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
 import { resolveSkillConfig } from '../executors/skill-config-resolver';
@@ -43,13 +43,13 @@ import type { QueueRuntimeConfig } from './queue-runtime-config';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import { ASK_USER_RESUME_FAILED_MESSAGE, buildAskUserResumeMessage, buildPendingAskUserAnswerRecord, hasLiveAskUser } from '../llm-tools/ask-user-resume';
-import { buildAskUserResumeTaskInput } from '../processes/resume-pending-ask-user-answers';
+import { buildAskUserResumeTaskInput, collectInFlightAskUserResumeProcessIds } from '../processes/resume-pending-ask-user-answers';
 import type { DreamRunExecutor } from '../dreams/dream-runner';
 import { EMPTY_EXECUTOR_RUNTIME } from '../executors/executor-runtime-contracts';
 import type { ExecutorRuntimeCapabilities, InFlightTurn } from '../executors/executor-runtime-contracts';
 import { readActiveProviderSession, resolveRecordedProvider, turnProviderAttribution } from '../processes/active-provider-session';
 import { executeImplementPlanWithPrGate } from './implement-plan-pr-gate';
-import { sandboxExecutionPaths } from '../sandboxes/sandbox-execution-path';
+import { assertSandboxFolderExists, sandboxExecutionPaths, sandboxPrepareFailure } from '../sandboxes/sandbox-execution-path';
 
 /**
  * Clone a final-check payload into a repair follow-up: same processId (so the
@@ -675,11 +675,16 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                         }));
                         this.queueManager?.updateTask(task.id, { payload: task.payload });
                         preparedSandbox = sandbox;
+                    } else {
+                        assertSandboxFolderExists(
+                            (owner?.metadata?.workspaceId as string | undefined) ?? task.payload.workspaceId ?? task.repoId,
+                            owner?.workingDirectory ?? task.payload.workingDirectory,
+                        );
                     }
                 } catch (error) {
                     if (owner && !this.cancelledTasks.has(task.id)) {
                         await this.store.updateProcess(owner.id, { status: 'failed', endTime: new Date(),
-                            error: `Could not prepare this chat's sandbox: ${error instanceof Error ? error.message : String(error)}` });
+                            error: sandboxPrepareFailure("Could not prepare this chat's sandbox: ", error) });
                     }
                     throw error;
                 }
@@ -791,9 +796,58 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 getLogger().warn(LogCategory.AI, `[Ralph] Failed to persist interrupted task outcome: ${error instanceof Error ? error.message : String(error)}`);
             });
             return result;
+        } catch (error) {
+            await this.keepUnstartedChatFailure(task, error).catch(recordError => {
+                getLogger().warn(LogCategory.AI, `[Bridge] Could not record the failed start of ${task.id}: ${recordError instanceof Error ? recordError.message : String(recordError)}`);
+            });
+            throw error;
         } finally {
             this.cancelledTasks.delete(task.id);
         }
+    }
+
+    /**
+     * A new chat that fails before its conversation is saved (its sandbox,
+     * provider or model could not be set up) would otherwise live only in its
+     * queue task, which restart cleanup deletes: the chat id then points at
+     * nothing. Save it as a failed conversation with the message it was sent,
+     * so it can still be opened, read and continued.
+     */
+    private async keepUnstartedChatFailure(task: QueuedTask, error: unknown): Promise<void> {
+        if (task.type !== 'chat' || !isChatPayload(task.payload) || task.payload.processId || this.cancelledTasks.has(task.id)) return;
+        const processId = toQueueProcessId(task.id);
+        if (await getProcessInfo(this.store, processId)) return;
+        const payload = task.payload as ChatPayload;
+        const prompt = typeof payload.prompt === 'string' ? payload.prompt : '';
+        const now = new Date();
+        const parentProcessId = payload.context?.spawnedFromProcessId;
+        const model = typeof task.config.model === 'string' ? task.config.model : payload.model;
+        await this.store.addProcess({
+            id: processId,
+            type: task.type,
+            promptPreview: prompt.length > 200 ? `${prompt.slice(0, 200)}…` : prompt,
+            fullPrompt: prompt,
+            status: 'failed',
+            startTime: new Date(task.createdAt),
+            endTime: now,
+            error: error instanceof Error ? error.message : String(error),
+            workingDirectory: payload.workingDirectory,
+            ...(payload.customTitle ? { customTitle: payload.customTitle } : {}),
+            ...(parentProcessId ? { parentProcessId } : {}),
+            metadata: {
+                type: task.type,
+                queueTaskId: task.id,
+                workspaceId: payload.workspaceId || task.repoId,
+                ...(model ? { model } : {}),
+                ...(payload.mode ? { mode: payload.mode } : {}),
+                ...(payload.provider ? { provider: payload.provider } : {}),
+            },
+            conversationTurns: [{
+                role: 'user', content: prompt, timestamp: new Date(task.createdAt), turnIndex: 0, timeline: [],
+                ...(model ? { model } : {}),
+            }],
+        } as AIProcess);
+        task.processId = processId;
     }
 
     /** Failed/cancelled execution does not pass through successful Ralph orchestration. */
@@ -990,44 +1044,46 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     async answerAskUserQuestions(processId: string, batchId: string, answers: AskUserAnswerInput[]): Promise<boolean> {
         const handles = this.executors.getAskUserHandles(processId);
         const proc = await getProcessInfo(this.store, processId);
-        const pendingBatchId = proc?.pendingAskUser?.[0]?.batchId;
-        // A detached batch outlived its turn: no resolver waits on it, even
-        // when a later turn's handles are registered.
-        const detached = proc?.pendingAskUser?.[0]?.detached === true;
+        // Several batches can be open at once (posted ask_user calls); the
+        // answer names the one it answers.
+        const batch = (proc?.pendingAskUser ?? []).filter(question => question.batchId === batchId);
+        if (!proc || batch.length === 0) return false;
+        // A posted (detached) batch has no tool call waiting on it, even when a
+        // later turn's handles are registered.
+        const detached = batch[0].detached === true;
 
-        // Live fast path (AC-07): the in-memory resolver is still present (no
-        // restart). Resolve the awaiting Promise directly; a batchId mismatch or
-        // an already-answered batch still returns false (→ 404). No resume task.
+        // Live fast path (AC-07): a blocking batch (approval, sensitive-input)
+        // whose in-memory resolver is still present. Resolve the awaiting
+        // Promise directly; an already-answered batch returns false (→ 404).
         if (handles && !detached) {
-            if (pendingBatchId !== batchId) return false;
             const resolved = handles.answerQuestions(answers);
             if (resolved) {
-                await this.store.updateProcess(processId, { pendingAskUser: undefined });
+                await this.store.updateProcess(processId, { pendingAskUser: withoutBatch(proc.pendingAskUser, batchId) });
             }
             return resolved;
         }
 
-        // Resume path (AC-01/AC-02): the live handles are gone (executor torn
-        // down by a restart) or the batch is detached, but the persisted batch
-        // matches. Persist the
-        // answer durably, clear the pending question (so the UI stops showing it
-        // and it can't be double-submitted), and enqueue a resume task.
+        // Wake path (AC-01/AC-02): the batch was posted (detached), or its live
+        // handles are gone after a restart. Persist the answer durably, clear
+        // the answered batch (so the UI stops showing it and it can't be
+        // double-submitted), and enqueue a resume turn.
         //
         // `pendingAskUser` is persisted in the shared ProcessStore, so a bridge
         // for a *different* repo sees a matching batch too. Without the
         // ownership test it would claim the answer and enqueue the resume onto
         // its own queue — the answer would surface under the wrong workspace
         // while the genuinely waiting turn hung forever.
-        if (!proc || pendingBatchId !== batchId) return false;
         if (!this.ownsProcess(proc)) return false;
         return this.persistAndEnqueueAskUserResume(proc, batchId, answers);
     }
 
     /**
-     * Convert a post-restart ask_user submission into a durable
-     * `pendingAskUserAnswer` record, clear the live `pendingAskUser`, and
-     * enqueue an ask_user-resume follow-up task. Returns false (→ 404) when the
-     * submission does not validly answer the persisted batch.
+     * Convert an answer to a posted (or post-restart) batch into a durable
+     * `pendingAskUserAnswer` record, clear the answered batch, and enqueue an
+     * ask_user-resume follow-up task. Answers to several batches that land
+     * before the resume turn starts are merged into one record, so the chat
+     * wakes once with all of them. Returns false (→ 404) when the submission
+     * does not validly answer the persisted batch.
      *
      * Precondition: the caller has confirmed this bridge owns `proc`
      * (see `ownsProcess`). The resume task is enqueued onto *this* bridge's
@@ -1046,23 +1102,42 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             new Date().toISOString(),
         );
         if (!record) return false;
+        const remaining = withoutBatch(proc.pendingAskUser, batchId);
+        const detached = proc.pendingAskUser?.find(question => question.batchId === batchId)?.detached === true;
         // Skipping a detached batch needs no turn: nothing is waiting on it.
-        if (proc.pendingAskUser?.[0]?.detached && record.answers.every(entry => entry.skipped)) {
-            await this.store.updateProcess(proc.id, { pendingAskUser: undefined });
+        if (detached && record.answers.every(entry => entry.skipped)) {
+            await this.store.updateProcess(proc.id, { pendingAskUser: remaining });
+            this.showNextAskUserBatch(proc.id, remaining);
             return true;
         }
         if (!this.queueManager) return false;
 
-        // Persist the durable answer and clear the live question atomically so a
-        // further restart resumes from the durable record and the question can't
-        // be re-submitted.
+        // Persist the durable answer and clear the answered batch atomically so
+        // a further restart resumes from the durable record and the batch
+        // can't be re-submitted.
+        const earlier = proc.pendingAskUserAnswer;
         await this.store.updateProcess(proc.id, {
-            pendingAskUserAnswer: record,
-            pendingAskUser: undefined,
+            pendingAskUserAnswer: earlier ? { ...record, answers: [...earlier.answers, ...record.answers] } : record,
+            pendingAskUser: remaining,
         });
+        this.showNextAskUserBatch(proc.id, remaining);
 
-        this.enqueueAskUserResumeTask(proc);
+        // One queued resume consumes every merged answer.
+        const queued = collectInFlightAskUserResumeProcessIds(this.queueManager.getQueued());
+        if (!earlier || !queued.has(proc.id)) this.enqueueAskUserResumeTask(proc);
         return true;
+    }
+
+    /** After a batch is answered, show the next open one, or clear the card. */
+    private showNextAskUserBatch(processId: string, remaining: PendingAskUserQuestion[] | undefined): void {
+        if (!remaining) {
+            this.store.emitProcessEvent(processId, { type: 'ask-user-cleared' });
+            return;
+        }
+        const next = remaining[0].batchId;
+        for (const question of remaining.filter(q => q.batchId === next)) {
+            this.store.emitProcessEvent(processId, { type: 'ask-user', askUser: question });
+        }
     }
 
     /** Enqueue (or re-enqueue) an ask_user-resume follow-up task for a process. */
@@ -1439,4 +1514,10 @@ export function createQueueExecutorBridge(queueManager: TaskQueueManager, store:
         executor.start();
     }
     return { executor, bridge };
+}
+
+/** The open questions minus one answered batch, or undefined when none remain. */
+function withoutBatch(pending: PendingAskUserQuestion[] | undefined, batchId: string): PendingAskUserQuestion[] | undefined {
+    const remaining = (pending ?? []).filter(question => question.batchId !== batchId);
+    return remaining.length > 0 ? remaining : undefined;
 }

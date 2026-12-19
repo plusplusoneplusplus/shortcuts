@@ -1,0 +1,66 @@
+/**
+ * ThreadQuestionCard — a project thread's open ask_user questions, shown
+ * under its "Needs your answer" result in the project chat, like the Claude
+ * app. The card reads the thread's questions from the server that runs it
+ * and answers them there, so the thread's own card and this one answer the
+ * same question set: whichever is used first wins, and the other closes.
+ *
+ * It re-reads when the view's listing counts a different number of open
+ * questions (answered in the thread, or a new set asked), and shows
+ * "Answered" once nothing is open.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import { chatReads } from '../../../api/chatReads';
+import { useCocClient } from '../../../repos/cloneRouting';
+import { AskUserInline } from '../AskUserInline';
+import { hydrateAskUserBatch } from '../hooks/hydrateAskUserBatch';
+import type { AskUserBatch, AskUserQuestion } from '../hooks/useChatSSE';
+import { useRelayThreadHost, type RelayThreadQuestions, type RelayThreadRef } from './relayThreadContext';
+
+/**
+ * The card for one waiting thread; nothing outside a view that lists the thread.
+ * `batchId`: the question set the result reported. Once that set is answered the
+ * card says so, and a later set shows under the result that reported it.
+ */
+export function ThreadQuestionCard({ thread, batchId }: { thread: RelayThreadRef; batchId?: string }) {
+    const source = useRelayThreadHost()?.questionsFor?.(thread);
+    return source ? <ThreadQuestions source={source} batchId={batchId} /> : null;
+}
+
+type CardState = { kind: 'loading' } | { kind: 'open'; batch: AskUserBatch } | { kind: 'answered' } | { kind: 'unreadable' };
+
+function ThreadQuestions({ source, batchId }: { source: RelayThreadQuestions; batchId?: string }) {
+    const client = useCocClient(source.route);
+    const [state, setState] = useState<CardState>({ kind: 'loading' });
+    const [reads, setReads] = useState(0);
+    const reread = useCallback(() => setReads(n => n + 1), []);
+    const { chatId, workspaceId, open } = source;
+
+    useEffect(() => {
+        let cancelled = false;
+        chatReads(client).get(chatId, { workspace: workspaceId, exclude: ['conversation'] })
+            .then(data => {
+                if (cancelled) return;
+                const pending: AskUserQuestion[] = data?.process?.pendingAskUser ?? [];
+                const batch = hydrateAskUserBatch(batchId ? pending.filter(q => q.batchId === batchId) : pending, null);
+                setState(prev => batch
+                    ? { kind: 'open', batch: prev.kind === 'open' && prev.batch.batchId === batch.batchId ? prev.batch : batch }
+                    : { kind: 'answered' });
+            })
+            .catch(() => { if (!cancelled) setState(prev => prev.kind === 'loading' ? { kind: 'unreadable' } : prev); });
+        return () => { cancelled = true; };
+    }, [client, chatId, workspaceId, batchId, open, reads]);
+
+    if (state.kind === 'open') {
+        return (
+            <div className="mt-1.5" data-testid="thread-question-card">
+                <AskUserInline key={state.batch.batchId} batch={state.batch} processId={chatId} workspaceId={source.route} onAnswered={reread} />
+            </div>
+        );
+    }
+    if (state.kind === 'answered') {
+        return <div className="mt-0.5 text-[12.5px] text-[#8a8a8a] dark:text-[#7d7d7d]" data-testid="thread-question-answered">Answered</div>;
+    }
+    return null;
+}

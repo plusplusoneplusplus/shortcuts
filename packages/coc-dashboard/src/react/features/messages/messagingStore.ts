@@ -1,7 +1,7 @@
 /**
  * Teams chats for the Messages view, over the server's Connect
  * MessagingService: status, chat list, open-chat history and one live
- * WatchMessages stream that keeps them current. A module-level store so the
+ * EventService messages subscription that keeps them current. A module-level store so the
  * sidebar badge and the view share one stream.
  */
 
@@ -200,8 +200,7 @@ export class MessagingStore {
         if (!chatId) {return;}
         await this.reloadMessages(chatId, generation);
         if (generation !== this.openGeneration) {return;}
-        this.markOpenChatRead();
-        this.client.viewConversation({ conversationId: chatId }).catch(() => undefined);
+        this.markOpenChatRead(true);
     }
 
     /** Reads the user's teams and channels; `refresh` skips the server's cache. */
@@ -299,13 +298,13 @@ export class MessagingStore {
     }
 
     async setMuted(chatId: string, muted: boolean): Promise<void> {
-        await this.action(() => this.client.setConversationMuted({ conversationId: chatId, muted }));
+        await this.action(() => this.client.updateConversation({ conversationId: chatId, muted, updateMask: { paths: ['muted'] } }));
         this.set({ conversations: this.snapshot.conversations.map(c => c.id === chatId ? { ...c, muted } : c) });
     }
 
     async setNotifyPolicy(groups: GroupAlerts, doNotDisturb: boolean): Promise<void> {
         await this.action(async () => {
-            const res = await this.client.updateNotifyPolicy({ notifyPolicy: { groups, doNotDisturb } });
+            const res = await this.client.updateConversation({ notifyPolicy: { groups, doNotDisturb }, updateMask: { paths: ['notify_policy'] } });
             this.set({ groups: res.notifyPolicy?.groups ?? groups, doNotDisturb: res.notifyPolicy?.doNotDisturb ?? doNotDisturb });
         });
     }
@@ -449,16 +448,23 @@ export class MessagingStore {
         }
     }
 
-    private markOpenChatRead(): void {
+    private markOpenChatRead(viewed = false): void {
         const s = this.snapshot;
         const chatId = s.openChatId;
         const last = [...s.messages].reverse().find(m => !m.deleted);
-        if (!chatId || !last || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) {return;}
+        if (!chatId) {return;}
+        const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+        const updateMask: string[] = [];
+        if (last && visible) {updateMask.push('read_message_id');}
+        if (viewed) {updateMask.push('viewed');}
+        if (updateMask.length === 0) {return;}
         const conversation = s.conversations.find(c => c.id === chatId);
         if (conversation?.unread) {
             this.set({ conversations: s.conversations.map(c => c.id === chatId ? { ...c, unread: false } : c) });
         }
-        this.client.markRead({ conversationId: chatId, messageId: last.id }).catch(() => undefined);
+        this.client.updateConversation({
+            conversationId: chatId, readMessageId: last?.id ?? '', viewed, updateMask: { paths: updateMask },
+        }).catch(() => undefined);
     }
 
     private expireTyping(): void {

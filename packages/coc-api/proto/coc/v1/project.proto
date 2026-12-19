@@ -63,19 +63,16 @@ service ProjectService {
 
   // Chat list layout of one repo or project (scope_id: a repo id or a
   // project id). Folders are a manual organizing layer over its chats; a chat
-  // is filed with ChatService.UpdateChat folder_id.
-  rpc ListChatFolders(ListChatFoldersRequest) returns (ListChatFoldersResponse);
+  // is filed with ChatService.UpdateChat folder_id. GetChatList reads the
+  // whole layout in one call.
   // CreateChatFolder puts the new folder at the top.
   rpc CreateChatFolder(CreateChatFolderRequest) returns (CreateChatFolderResponse);
   rpc UpdateChatFolder(UpdateChatFolderRequest) returns (UpdateChatFolderResponse);
   // DeleteChatFolder unfiles its chats and chat groups; they stay.
   rpc DeleteChatFolder(DeleteChatFolderRequest) returns (DeleteChatFolderResponse);
-  // ListChatGroupPlacements returns the chat groups (Ralph sessions, spawned
-  // trees)
-  // that are pinned or filed in a folder.
-  rpc ListChatGroupPlacements(ListChatGroupPlacementsRequest) returns (ListChatGroupPlacementsResponse);
   rpc UpdateChatGroupPlacement(UpdateChatGroupPlacementRequest) returns (UpdateChatGroupPlacementResponse);
-  // GetChatList returns which chats were read, and when.
+  // GetChatList returns the folders, the pinned or filed chat groups and
+  // which chats were read, and when.
   rpc GetChatList(GetChatListRequest) returns (GetChatListResponse);
   // UpdateChatList reorders the Pinned section or records chats as read.
   rpc UpdateChatList(UpdateChatListRequest) returns (UpdateChatListResponse);
@@ -156,6 +153,16 @@ message Project {
   // Which of this project's events notify the user; "notifications" in the
   // UpdateProject mask writes all three. Unset switches keep their defaults.
   ProjectNotificationSettings notifications = 25;
+  // Pinned sandbox threads, keyed by thread id as in thread_marks (a chat on
+  // this server pins on the chat itself: Chat.pinned). UpdateProject with
+  // "pinned_threads" merges the given entries: one with pinned_at set pins
+  // the thread (the server stamps the time), one without unpins it.
+  map<string, ThreadPin> pinned_threads = 26;
+}
+
+// When a thread was pinned.
+message ThreadPin {
+  google.protobuf.Timestamp pinned_at = 1;
 }
 
 // A thread's Resolve / Reopen mark, or a reminder that sets it aside.
@@ -288,8 +295,8 @@ message UpdateProjectRequest {
   Project project = 1;
   // Fields of project to write, for example "name" or "pinned". repos takes
   // the full list of repo ids in project.repos, with each repo's description
-  // and read_only applied when set. adopted_at, thread_marks and
-  // sandbox_setup work as their field comments say.
+  // and read_only applied when set. adopted_at, thread_marks,
+  // pinned_threads and sandbox_setup work as their field comments say.
   google.protobuf.FieldMask update_mask = 2;
 }
 
@@ -639,15 +646,6 @@ message ChatFolder {
   google.protobuf.Timestamp updated_at = 6;
 }
 
-message ListChatFoldersRequest {
-  string scope_id = 1;
-}
-
-message ListChatFoldersResponse {
-  // In display order.
-  repeated ChatFolder folders = 1;
-}
-
 message CreateChatFolderRequest {
   string scope_id = 1;
   // name and, optionally, color.
@@ -693,15 +691,6 @@ message ChatGroupPlacement {
   string folder_id = 4;
 }
 
-message ListChatGroupPlacementsRequest {
-  string scope_id = 1;
-}
-
-message ListChatGroupPlacementsResponse {
-  // Groups that are pinned or filed.
-  repeated ChatGroupPlacement groups = 1;
-}
-
 message UpdateChatGroupPlacementRequest {
   string scope_id = 1;
   // type and id plus the fields to change.
@@ -742,6 +731,11 @@ message GetChatListRequest {
 
 message GetChatListResponse {
   ChatList chat_list = 1;
+  // In display order.
+  repeated ChatFolder folders = 2;
+  // Chat groups (Ralph sessions, spawned trees) that are pinned or filed in
+  // a folder.
+  repeated ChatGroupPlacement groups = 3;
 }
 
 message UpdateChatListRequest {

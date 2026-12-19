@@ -31,6 +31,11 @@ export interface ChatPullRequests {
     forChat(chatId: string): PullRequest[];
     /** Re-read stale bindings and PR states; resolves when done. */
     refresh(): Promise<void>;
+    /**
+     * A chat's PRs as of now: re-reads the bindings, and the states of its
+     * PRs not yet merged or closed (each at most once per state interval).
+     */
+    current(chatId: string): Promise<PullRequest[]>;
 }
 
 interface Known { identity: PrIdentity; pr: PullRequest; readAt: number }
@@ -154,14 +159,23 @@ export function createChatPullRequests(deps: ChatPullRequestsDeps): ChatPullRequ
         return running;
     }
 
+    const entriesOf = (chatId: string) => (byTask.get(bareTaskIdForProcess(chatId)) ?? []).flatMap(url => {
+        const entry = known.get(url);
+        return entry ? [entry] : [];
+    });
+
     return {
         refresh,
         forChat(chatId) {
             void refresh();
-            return (byTask.get(bareTaskIdForProcess(chatId)) ?? []).flatMap(url => {
-                const entry = known.get(url);
-                return entry ? [entry.pr] : [];
-            });
+            return entriesOf(chatId).map(entry => entry.pr);
+        },
+        async current(chatId) {
+            bindingsReadAt = now();
+            await readBindings();
+            const entries = entriesOf(chatId);
+            await Promise.all(entries.filter(entry => !settled(entry) && now() - entry.readAt >= stateMs).map(readState));
+            return entries.map(entry => entry.pr);
         },
     };
 }

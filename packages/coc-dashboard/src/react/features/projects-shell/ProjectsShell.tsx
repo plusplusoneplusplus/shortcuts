@@ -43,7 +43,8 @@ import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, projectSources, unreachableServers, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats } from './useProjectChats';
 import { inboxReadSettled, mergeProjectStatuses, type ProjectStatus } from './projectStatus';
-import { ProjectPinsContext } from './ThreadList';
+import { usePinnedThreads, type PinnedThread } from './usePinnedThreads';
+import { setChatPinned } from '../../api/chatUpdates';
 import { ProjectActivityFeed } from './ProjectActivityFeed';
 import { DashboardChatReferenceRoute } from '../../layout/DashboardChatReferenceRoute';
 import { ProcessLinkRoute } from '../../layout/ProcessLinkRoute';
@@ -59,6 +60,7 @@ import {
     isGlobalSelection,
     isMarkedResolved,
     newChatHash,
+    notifyThreadPinsChanged,
     parseShellRoute,
     pinKey,
     projectHash,
@@ -170,9 +172,10 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // What the Artifacts and Scheduled pages read: this machine's global chats,
     // its projects and repos, and those on connected servers that answer.
     const pageSources = useMemo<ArtifactSource[]>(() => [GLOBAL_ARTIFACT_SOURCE, ...projectSources(allProjects)], [allProjects]);
-    // Connected servers those pages name as unreadable without trying: offline ones and ones whose project list failed.
-    const unreachable = useMemo(() => unreachableServers(allProjects, sections.filter(s => s.remote && s.error).map(s => s.label)),
+    // Connected servers those pages name without trying: offline ones, and online ones whose project list failed.
+    const unreachable = useMemo(() => unreachableServers(allProjects, sections.filter(s => s.remote && s.error?.unreachable).map(s => s.label)),
         [allProjects, sections]);
+    const unreadable = useMemo(() => sections.filter(s => s.remote && s.error && !s.error.unreachable).map(s => s.label), [sections]);
     // Where "New schedule" can add one: local, not archived projects and repos (the ones the Scheduled page lists).
     const scheduleTargets = useMemo<ScheduleTarget[]>(() => allProjects.filter(p => !p.baseUrl && !p.archived)
         .map(p => ({ workspaceId: p.workspaceId, name: p.name, kind: p.kind })), [allProjects]);
@@ -224,7 +227,22 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             .catch(err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not save the project order.')))
             .finally(refreshProjectsRef.current);
     }, []);
-    const pinsValue = useMemo(() => ({ pinned, togglePin }), [pinned, togglePin]);
+    // Chat pins this browser kept before servers did: move them to this server once.
+    useEffect(() => {
+        const chatIds = localPinned.filter(key => key.startsWith('chat:')).map(key => key.slice('chat:'.length));
+        if (chatIds.length === 0) {return;}
+        let live = true;
+        void Promise.all(chatIds.map(id => setChatPinned(id, true).then(() => true, (err: { status?: number; message?: string }) =>
+            // A chat that is gone has nothing to pin.
+            /not found/i.test(err?.message ?? ''))))
+            .then(moved => {
+                const done = new Set(chatIds.filter((_, i) => moved[i]).map(id => pinKey({ kind: 'chat', taskId: id })));
+                if (done.size === 0) {return;}
+                setPinned(prev => { const next = prev.filter(k => !done.has(k)); writePinned(next); return next; });
+                if (live) {notifyThreadPinsChanged();}
+            });
+        return () => { live = false; };
+    }, [localPinned]);
     // Each project's chat-feed status (running, queued, waiting on you, latest
     // activity, repos). Sidebar rows say "Running" from it; Projects cards show it.
     const [feedStatuses, setFeedStatuses] = useState<ReadonlyMap<string, ProjectStatus>>(() => new Map());
@@ -291,6 +309,16 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const [inboxRead, setInboxRead] = useState<InboxReadState | undefined>(undefined);
     const inbox = useInbox(allProjects, route.kind === 'inbox', setInboxRead);
     const projectStatuses = useMemo(() => mergeProjectStatuses(feedStatuses, inbox, inboxRead?.activity), [feedStatuses, inbox, inboxRead?.activity]);
+    // Pinned threads (sidebar Pinned): chats pinned here, and pinned sandbox threads from the Inbox's listings.
+    const pinnedThreads = usePinnedThreads(allProjects, inboxRead?.sandboxes, inboxRead?.retry);
+    const unpinThread = useCallback((thread: PinnedThread) => {
+        setMenuError(null);
+        pinnedThreads.unpin(thread).catch(err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not unpin the thread.')));
+    }, [pinnedThreads.unpin]);
+    const pinChat = useCallback((chatId: string) => {
+        setMenuError(null);
+        setChatPinned(chatId, true).then(notifyThreadPinsChanged, err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not pin the chat.')));
+    }, []);
     // Projects with chats running or queued, on a server that answers.
     const running = useMemo(() => new Set(allProjects.filter(p => {
         const status = feedStatuses.get(p.selectionId);
@@ -307,15 +335,15 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
 
     let main: JSX.Element;
     if (route.kind === 'inbox') {
-        main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={unreachable} />;
+        main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={unreachable} unreadable={unreadable} />;
     } else if (route.kind === 'messages') {
         main = <MessagesView chatId={route.chatId} isMobile={isMobile} />;
     } else if (route.kind === 'artifacts') {
-        main = <ArtifactsView sources={pageSources} unreachable={unreachable} open={route.open ?? null} />;
+        main = <ArtifactsView sources={pageSources} unreachable={unreachable} unreadable={unreadable} open={route.open ?? null} />;
     } else if (route.kind === 'search') {
         main = <SearchView />;
     } else if (route.kind === 'scheduled') {
-        main = <ScheduledView sources={pageSources} unreachable={unreachable} targets={scheduleTargets} />;
+        main = <ScheduledView sources={pageSources} unreachable={unreachable} unreadable={unreadable} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
         main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} statusesReady={inboxReadSettled(inboxRead, allProjects, reposLoading)} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
     } else if (route.kind === 'process-link') {
@@ -358,8 +386,11 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             inboxCount={inboxCount}
             messagesUnread={messagesUnread}
             pinned={pinned}
+            pinnedThreads={pinnedThreads.threads}
             runningProjects={running}
             onTogglePin={togglePin}
+            onPinChat={pinChat}
+            onUnpinThread={unpinThread}
             onReorderProjects={onReorderProjects}
             onNewProject={() => setNewProjectOpen(true)}
             onRetryProjects={() => fetchRepos()}
@@ -377,7 +408,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
 
     return (
         <ProjectListStatusContext.Provider value={listStatus}>
-        <ProjectPinsContext.Provider value={pinsValue}>
         <ProjectsNavMenuContext.Provider value={navMenu}>
         <div className={cn('flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
             data-testid="projects-shell">
@@ -469,7 +499,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             />
         </div>
         </ProjectsNavMenuContext.Provider>
-        </ProjectPinsContext.Provider>
         </ProjectListStatusContext.Provider>
     );
 }

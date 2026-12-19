@@ -19,11 +19,6 @@ const mocks = vi.hoisted(() => ({
         getWorkspaceConfig: vi.fn(),
         listWorkspace: vi.fn(),
     },
-    // RepoSettingsTab loads its MCP policy through the typed workspaces domain.
-    workspaces: {
-        getMcpConfig: vi.fn(),
-        updateMcpConfig: vi.fn(),
-    },
 }));
 
 const mockFetchApi = vi.fn();
@@ -32,7 +27,7 @@ vi.mock('../../../src/react/hooks/useApi', () => ({
 }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ preferences: mocks.preferences, skills: mocks.skills, workspaces: mocks.workspaces }),
+    getSpaCocClient: () => ({ preferences: mocks.preferences, skills: mocks.skills }),
     getSpaCocClientErrorMessage: (error: unknown, fallback: string) =>
         error instanceof Error ? error.message : fallback,
 }));
@@ -88,8 +83,6 @@ beforeEach(() => {
     mocks.preferences.updateTaskSettings.mockImplementation((_workspaceId: string, data: { folderPaths: string[] }) =>
         Promise.resolve(mockPatchOk(data.folderPaths))
     );
-    mocks.workspaces.getMcpConfig.mockResolvedValue({ availableServers: [], enabledMcpServers: null });
-    mocks.workspaces.updateMcpConfig.mockResolvedValue({});
     mocks.skills.getWorkspaceConfig.mockResolvedValue({ disabledSkills: [], extraSkillFolders: [] });
     mocks.skills.listWorkspace.mockResolvedValue([]);
 });
@@ -297,7 +290,6 @@ describe('RepoSettingsTab tasks nav item', () => {
     it('shows the Tasks nav item', async () => {
         mockFetchApi.mockImplementation((url: string) => {
             if (url.includes('/tasks/settings')) return Promise.resolve(mockSettingsGet());
-            if (url.includes('/mcp-config')) return Promise.resolve({ availableServers: [], enabledMcpServers: null });
             if (url.includes('/skills-config')) return Promise.resolve({ disabledSkills: [], extraSkillFolders: [] });
             if (url.includes('/preferences')) return Promise.resolve({});
             if (url.includes('/processes')) return Promise.resolve({ processes: [] });

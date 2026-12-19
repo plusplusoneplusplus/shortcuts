@@ -67,7 +67,7 @@ import {
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-executor';
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';
 import { ChatBaseExecutor } from './chat-base-executor';
-import { executionSandbox, sandboxExecutionPath } from '../sandboxes/sandbox-execution-path';
+import { assertSandboxFolderExists, executionSandbox, sandboxExecutionPath, sandboxPrepareFailure } from '../sandboxes/sandbox-execution-path';
 import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
 import { buildChatTurnContext } from './chat-turn-context-builder';
 import type { ChatTurnContext } from './chat-turn-context-builder';
@@ -287,10 +287,11 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 process.metadata?.workspaceId as string | undefined, this.runtime.prepareChatWorkspace, preparedSandbox,
             );
             if (sandbox) {sandboxExecutionPath(sandbox, process.workingDirectory);}
+            else {assertSandboxFolderExists(process.metadata?.workspaceId as string | undefined, process.workingDirectory);}
         } catch (error) {
             await this.store.updateProcess(processId, {
                 status: 'failed', endTime: new Date(),
-                error: `Could not restore this chat's sandbox: ${error instanceof Error ? error.message : String(error)}`,
+                error: sandboxPrepareFailure("Could not restore this chat's sandbox: ", error),
             });
             throw error;
         }

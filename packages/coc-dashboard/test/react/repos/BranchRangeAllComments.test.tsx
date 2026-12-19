@@ -30,6 +30,9 @@ vi.mock('../../../src/react/features/git/diff/diffSource', () => ({
 
 import { BranchRangeAllComments } from '../../../src/react/features/git/branches/BranchRangeAllComments';
 
+// Comments: the CommentsApi fake on the client each call was made through.
+vi.mock('../../../src/react/api/comments', () => ({ commentsApi: (client: { comments: unknown }) => client.comments }));
+
 class MockWebSocket {
     addEventListener() { /* not used */ }
     send() { /* not used */ }

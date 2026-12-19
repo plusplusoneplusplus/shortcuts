@@ -5,7 +5,7 @@ import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
 import {
-    ModelChoiceSchema, ProjectNotificationSchema, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
+    ModelChoiceSchema, ProjectNotificationSchema, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema, ThreadPinSchema,
     moveProjectToFront, moveProjectToPlace, sortProjectsByOrder,
     type Repo,
     type GetProjectUsageResponse, type ModelChoice, type Project, type ProjectWatches, type TokenUsage as TokenUsageMessage, type WatchProjectsResponse,
@@ -37,7 +37,7 @@ import type { TasksFileOps } from '../tasks/tasks-file-ops';
 import type { TaskFolder } from '@plusplusoneplusplus/forge';
 import {
     REPO_GROUP_FILE_NAME, RepoGroupValidationError, createRepoGroup, deleteRepoGroup, isProjectAppearanceKey, isRepoGroupWorkspaceId,
-    readRepoGroup, resolveRepoGroupMembers, updateRepoGroup, updateRepoGroupThreads,
+    readRepoGroup, resolveRepoGroupMembers, updateRepoGroup, updateRepoGroupThreadPins, updateRepoGroupThreads,
     type RepoGroupFile, type RepoGroupModelChoice,
 } from '../workspaces/repo-group-workspace';
 
@@ -52,6 +52,8 @@ export interface ProjectServiceDeps {
     onProjectChanged?: (projectId: string, action: 'added' | 'updated' | 'removed') => void;
     /** Tell open dashboards the project order changed (sort_order, pin or unpin). */
     onProjectsReordered?: () => void;
+    /** Tell open dashboards a project's pinned sandbox threads changed, so its sandbox thread listings read again. */
+    onThreadPinsChanged?: (projectId: string) => void;
     /** Read the repo-group exclusive-writer flag the REST routes honour. */
     exclusiveWriter?: () => boolean;
     /** Registered remote CoC servers: where a project's chats may run (run_server_id). */
@@ -172,6 +174,7 @@ const UPDATABLE = new Set([
     'name',
     'paused_at',
     'pinned',
+    'pinned_threads',
     'project_chat_model',
     'repos',
     'sandbox_setup',
@@ -309,6 +312,8 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             adoptedAt: toTimestamp(file.adoptedAt),
             threadMarks: Object.fromEntries(Object.entries(file.threadMarks ?? {}).map(([threadId, mark]) =>
                 [threadId, create(ThreadMarkSchema, { resolved: mark.resolved, markedAt: toTimestamp(mark.at), remindAt: toTimestamp(mark.remindAt) })])),
+            pinnedThreads: Object.fromEntries(Object.entries(file.pinnedThreads ?? {}).map(([threadId, at]) =>
+                [threadId, create(ThreadPinSchema, { pinnedAt: toTimestamp(at) })])),
             sandboxSetup: Object.fromEntries(Object.entries(file.sandboxSetup ?? {}).map(([repoId, setup]) =>
                 [repoId, create(RepoSandboxSetupSchema, { command: setup.command ?? '', copy: setup.copy ?? [] })])),
             memberChatsInRepos: file.memberChatsInRepos === true,
@@ -470,6 +475,12 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     for (const [threadId, mark] of markEntries) {
                         await updateRepoGroupThreads(dataDir, input.id, { adopt: has('adopted_at'), mark: { threadId, resolved: mark.resolved, ...(mark.remindAt ? { remindAt: timestampDate(mark.remindAt).toISOString() } : {}) } });
                     }
+                }
+                if (has('pinned_threads')) {
+                    // A set pinned_at pins (the server stamps the time); an unset one unpins.
+                    await updateRepoGroupThreadPins(dataDir, input.id,
+                        Object.fromEntries(Object.entries(input.pinnedThreads).map(([threadId, pin]) => [threadId, !!pin.pinnedAt])));
+                    deps.onThreadPinsChanged?.(input.id);
                 }
             } catch (err) {
                 rethrow(err);

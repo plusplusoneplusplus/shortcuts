@@ -159,7 +159,7 @@ describe('Connect RPC: PullRequestService', () => {
 
     it('creates, replies to and resolves review threads', async () => {
         answers.createReviewThread = { id: 41, status: 'active', comments: [{ id: 41, body: 'hi', author: { id: 1, login: 'me' } }], threadContext: { filePath: 'src/a.ts', line: 3, side: 'right' } };
-        const { thread } = await client().createReviewThread({ repoId: 'ws1', number: 3, body: 'hi', position: { path: 'src/a.ts', endLine: 3 } });
+        const { thread } = await client().createReviewComment({ repoId: 'ws1', number: 3, body: 'hi', position: { path: 'src/a.ts', endLine: 3 } });
         expect([thread?.id, thread?.path, thread?.startLine, thread?.comments[0]?.author?.login]).toEqual(['41', 'src/a.ts', 3, 'me']);
         expect([thread?.kind, thread?.canReply, thread?.canResolve]).toEqual([ReviewThreadKind.DISCUSSION, true, true]);
         answers.threads = { threads: [{ id: 'review-9', kind: 'review-summary', canReply: false, canResolve: false, comments: [{ id: 'review-9', body: 'Split this' }] }] };
@@ -167,20 +167,22 @@ describe('Connect RPC: PullRequestService', () => {
         expect([summary?.id, summary?.kind, summary?.canReply, summary?.canResolve]).toEqual(['review-9', ReviewThreadKind.REVIEW_SUMMARY, false, false]);
         actionCalls.pop();
         answers.replyToThread = { id: 42, body: 'ok', createdAt: new Date('2026-12-01T00:00:00Z') };
-        const { comment } = await client().replyToReviewThread({ repoId: 'ws1', number: 3, threadId: '41', body: 'ok' });
+        const { comment } = await client().createReviewComment({ repoId: 'ws1', number: 3, parentId: '41', body: 'ok' });
         expect([comment?.id, comment?.body, comment?.createdAt?.seconds]).toEqual(['42', 'ok', BigInt(Date.parse('2026-12-01T00:00:00Z') / 1000)]);
-        await client().resolveReviewThread({ repoId: 'ws1', number: 3, threadId: '41', resolved: true });
-        await client().resolveReviewThread({ repoId: 'ws1', number: 3, threadId: '41', status: 'wont-fix' });
+        await client().updateReviewThread({ repoId: 'ws1', number: 3, thread: { id: '41', resolved: true }, updateMask: { paths: ['resolved'] } });
+        await client().updateReviewThread({ repoId: 'ws1', number: 3, thread: { id: '41', status: 'wont-fix' }, updateMask: { paths: ['status'] } });
         expect(actionCalls.slice(1)).toEqual([
             ['replyToThread', 'ws1', '3', '41', 'ok'],
             ['setThreadStatus', 'ws1', '3', '41', 'resolved'],
             ['setThreadStatus', 'ws1', '3', '41', 'wont-fix'],
         ]);
-        await expect(client().resolveReviewThread({ repoId: 'ws1', number: 3, threadId: '41', status: 'done' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client().updateReviewThread({ repoId: 'ws1', number: 3, thread: { id: '41', status: 'done' }, updateMask: { paths: ['status'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         answers.threads = { threads: [{ id: 5, status: 'by-design', comments: [] }, { id: 6, status: 'pending', comments: [] }] };
         const states = (await client().listReviewThreads({ repoId: 'ws1', number: 3 })).threads.map(t => [t.status, t.resolved]);
         expect(states).toEqual([['by-design', true], ['pending', false]]);
-        await expect(client().replyToReviewThread({ repoId: 'ws1', number: 3, threadId: '41', body: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client().updateReviewThread({ repoId: 'ws1', number: 3, thread: { id: '41', resolved: true } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client().updateReviewThread({ repoId: 'ws1', number: 3, thread: { id: '41' }, updateMask: { paths: ['body'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(client().createReviewComment({ repoId: 'ws1', number: 3, parentId: '41', body: ' ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('flags the reviewer who is the server account by id (Azure DevOps) or login (GitHub)', async () => {

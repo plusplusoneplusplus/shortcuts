@@ -3,7 +3,7 @@
  *
  * Focus: switching workspaces never reuses another repo's detail, discovery,
  * allow-list, or OAuth state; async results that resolve after a switch are
- * dropped; mutations hit the REST client with the expected payloads.
+ * dropped; mutations send the expected ExtensionService requests.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -11,50 +11,55 @@ import { renderHook, act, waitFor, cleanup } from '@testing-library/react';
 import type { McpServerToolsResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { useMcpServerInspectorController } from '../../../../src/react/features/skills/useMcpServerInspectorController';
 import { McpOAuthFlowController } from '../../../../src/react/features/skills/mcpOAuthFlowController';
-import { rpcRequestBody } from '../../../helpers/rpc-fetch';
+import { rpcError, rpcFetch } from '../../../helpers/rpc-fetch';
+import { MCP_KIND, mcpToolsJson } from '../../../helpers/mcp-rpc';
 
-const discoverMcpTools = vi.hoisted(() => vi.fn());
-const updateMcpConfig = vi.hoisted(() => vi.fn());
-const getMcpServerDetail = vi.hoisted(() => vi.fn());
-const addMcpServer = vi.hoisted(() => vi.fn());
-const deleteMcpServer = vi.hoisted(() => vi.fn());
-const migrateMcpServer = vi.hoisted(() => vi.fn());
-const updateMcpServer = vi.hoisted(() => vi.fn());
+/**
+ * ExtensionService fakes. ListExtensions with tool discovery is
+ * `discoverMcpTools(repoId, reload?)`, answering `{ servers }` (results by
+ * server name); GetExtension is `getMcpServerDetail(repoId, name)`; the
+ * writes get the request JSON.
+ */
+const discoverMcpTools = vi.fn();
+const getMcpServerDetail = vi.fn();
+const updateExtension = vi.fn();
+const installExtension = vi.fn();
+const deleteExtension = vi.fn();
+const createMcpAuthRequest = vi.fn();
 
 vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({
-        workspaces: {
-            discoverMcpTools: (...a: unknown[]) => discoverMcpTools(...a),
-            updateMcpConfig: (...a: unknown[]) => updateMcpConfig(...a),
-            getMcpServerDetail: (...a: unknown[]) => getMcpServerDetail(...a),
-            addMcpServer: (...a: unknown[]) => addMcpServer(...a),
-            deleteMcpServer: (...a: unknown[]) => deleteMcpServer(...a),
-            migrateMcpServer: (...a: unknown[]) => migrateMcpServer(...a),
-            updateMcpServer: (...a: unknown[]) => updateMcpServer(...a),
-        },
-    }),
+    getSpaCocClient: () => ({ options: {} }),
     getSpaCocClientErrorMessage: (_e: unknown, fallback: string) => fallback,
 }));
 
 const okResult: McpServerToolsResult = { status: 'ok', tools: [{ name: 'a' }, { name: 'b' }] };
+/** A GetExtension answer for an MCP server whose description is `description`. */
+const detailJson = (name: string, description: string) => ({ extension: { id: `mcp:${name}`, kind: MCP_KIND, name, description, mcp: { toolScope: 'all', source: 'workspace' } } });
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: ReturnType<typeof rpcFetch>;
 
-/** ExtensionService.CreateMcpAuthRequest answers (proto JSON), fresh per call. */
-const started = (authorizationUrl: string) => async () => new Response(JSON.stringify({
+/** ExtensionService.CreateMcpAuthRequest answers (proto JSON). */
+const started = (authorizationUrl: string) => () => ({
     request: { id: 'r1', serverName: 'srv', authorizationUrl, status: 'MCP_AUTH_STATUS_PENDING' },
-}), { headers: { 'content-type': 'application/json' } });
-const START = '/rpc/coc.v1.ExtensionService/CreateMcpAuthRequest';
+});
+const START = 'ExtensionService/CreateMcpAuthRequest';
+const callsTo = (method: string) => fetchMock.calls.filter(c => c.method === method).map(c => c.body);
 
 beforeEach(() => {
     discoverMcpTools.mockResolvedValue({ servers: {} });
-    updateMcpConfig.mockResolvedValue({ workspace: {} });
-    getMcpServerDetail.mockResolvedValue({ description: 'd', envKeys: [], args: [], toolScope: 'all', source: 'workspace', rawJson: {} });
-    addMcpServer.mockResolvedValue({ name: 'x', scope: 'workspace' });
-    deleteMcpServer.mockResolvedValue({ name: 'x', deleted: true });
-    migrateMcpServer.mockResolvedValue({ name: 'x', scope: 'global' });
-    updateMcpServer.mockResolvedValue({ name: 'x', updated: true });
-    fetchMock = vi.fn();
+    getMcpServerDetail.mockImplementation(async (_ws: string, name: string) => detailJson(name, 'd'));
+    updateExtension.mockResolvedValue({});
+    installExtension.mockResolvedValue({});
+    deleteExtension.mockResolvedValue({});
+    createMcpAuthRequest.mockImplementation(started('https://auth'));
+    fetchMock = rpcFetch({
+        'ExtensionService/ListExtensions': async req => mcpToolsJson((await discoverMcpTools(req.repoId, req.refresh ? { forceReload: true } : undefined)).servers ?? {}),
+        'ExtensionService/GetExtension': req => getMcpServerDetail(req.repoId, String(req.id).replace(/^mcp:/, '')),
+        'ExtensionService/UpdateExtension': req => updateExtension(req),
+        'ExtensionService/InstallExtension': req => installExtension(req),
+        'ExtensionService/DeleteExtension': req => deleteExtension(req),
+        [START]: req => createMcpAuthRequest(req),
+    });
     vi.stubGlobal('fetch', fetchMock);
     vi.spyOn(window, 'open').mockReturnValue(null);
     // Stub the real interval-based poller so no background timer survives the
@@ -90,8 +95,7 @@ describe('useMcpServerInspectorController — workspace isolation', () => {
     it('resets detail, discovery, allow-list and expanded row on workspace switch', async () => {
         discoverMcpTools.mockImplementation((ws: string) =>
             Promise.resolve({ servers: ws === 'ws-1' ? { github: okResult } : {} }));
-        getMcpServerDetail.mockImplementation((ws: string, name: string) =>
-            Promise.resolve({ description: `${ws}:${name}`, envKeys: [], args: [], toolScope: 'all', source: 'workspace', rawJson: {} }));
+        getMcpServerDetail.mockImplementation(async (ws: string, name: string) => detailJson(name, `${ws}:${name}`));
 
         const { result, rerender } = renderHook(
             ({ ws, tools }) => useMcpServerInspectorController(ws, { enabledMcpTools: tools }),
@@ -141,7 +145,7 @@ describe('useMcpServerInspectorController — workspace isolation', () => {
     });
 
     it('clears the OAuth flow state on workspace switch', async () => {
-        fetchMock.mockImplementation(started('https://auth'));
+        createMcpAuthRequest.mockImplementation(started('https://auth'));
         const { result, rerender } = renderHook(
             ({ ws }) => useMcpServerInspectorController(ws, {}),
             { initialProps: { ws: 'ws-1' } },
@@ -156,29 +160,26 @@ describe('useMcpServerInspectorController — workspace isolation', () => {
 
 describe('useMcpServerInspectorController — OAuth', () => {
     it('starts a flow, opens the auth url and enters the authorizing phase', async () => {
-        fetchMock.mockImplementation(started('https://auth.example'));
+        createMcpAuthRequest.mockImplementation(started('https://auth.example'));
         const { result } = renderHook(() => useMcpServerInspectorController('ws-1', {}));
 
         await act(async () => { result.current.authenticate('srv'); await new Promise(r => setTimeout(r, 0)); });
 
         expect(result.current.authFlow.srv?.phase).toBe('authorizing');
         expect(window.open).toHaveBeenCalledWith('https://auth.example', '_blank', 'noopener,noreferrer');
-        const startCall = fetchMock.mock.calls.find(c => String(c[0]).includes(START));
-        expect(startCall).toBeTruthy();
-        expect(rpcRequestBody(startCall![1] as RequestInit)).toEqual({
+        expect(callsTo(START)[0]).toEqual({
             serverName: 'srv',
             repoId: 'ws-1',
         });
     });
 
     it('requests a forced flow when the user explicitly re-authenticates', async () => {
-        fetchMock.mockImplementation(started('https://auth.example'));
+        createMcpAuthRequest.mockImplementation(started('https://auth.example'));
         const { result } = renderHook(() => useMcpServerInspectorController('ws-1', {}));
 
         await act(async () => { result.current.authenticate('srv', true); await new Promise(r => setTimeout(r, 0)); });
 
-        const startCall = fetchMock.mock.calls.find(c => String(c[0]).includes(START));
-        expect(rpcRequestBody(startCall![1] as RequestInit)).toEqual({
+        expect(callsTo(START)[0]).toEqual({
             serverName: 'srv',
             repoId: 'ws-1',
             force: true,
@@ -189,7 +190,7 @@ describe('useMcpServerInspectorController — OAuth', () => {
         let finishOldProbe!: (result: unknown) => void;
         discoverMcpTools.mockImplementationOnce(() => new Promise(resolve => { finishOldProbe = resolve; }))
             .mockResolvedValueOnce({ servers: { srv: okResult } });
-        fetchMock.mockImplementation(async () => new Response(JSON.stringify({ alreadyAuthenticated: true }), { headers: { 'content-type': 'application/json' } }));
+        createMcpAuthRequest.mockImplementation(() => ({ alreadyAuthenticated: true }));
         const onRefresh = vi.fn();
         const { result } = renderHook(() => useMcpServerInspectorController('ws-1', { onRefresh }));
         await act(async () => { result.current.authenticate('srv'); await new Promise(r => setTimeout(r, 0)); });
@@ -201,7 +202,7 @@ describe('useMcpServerInspectorController — OAuth', () => {
     });
 
     it('marks the flow failed when the start request is rejected', async () => {
-        fetchMock.mockImplementation(async () => new Response(JSON.stringify({ code: 'internal', message: 'server error' }), { status: 500, headers: { 'content-type': 'application/json' } }));
+        createMcpAuthRequest.mockImplementation(() => { throw rpcError('internal', 'server error'); });
         const { result } = renderHook(() => useMcpServerInspectorController('ws-1', {}));
         await act(async () => { result.current.authenticate('srv'); await new Promise(r => setTimeout(r, 0)); });
         expect(result.current.authFlow.srv?.phase).toBe('failed');
@@ -209,18 +210,19 @@ describe('useMcpServerInspectorController — OAuth', () => {
 });
 
 describe('useMcpServerInspectorController — mutations', () => {
-    it('addServer calls the client and refreshes the parent', async () => {
+    it('addServer installs the server and refreshes the parent', async () => {
         const onMutate = vi.fn();
         const onRefresh = vi.fn();
         const { result } = renderHook(() => useMcpServerInspectorController('ws-1', { onMutate, onRefresh }));
         await act(async () => { await result.current.addServer({ name: 'x', type: 'stdio', scope: 'workspace' }); });
-        expect(addMcpServer).toHaveBeenCalledWith('ws-1', { name: 'x', type: 'stdio', scope: 'workspace' });
+        expect(installExtension).toHaveBeenCalledWith({
+            kind: MCP_KIND, repoId: 'ws-1', extension: { name: 'x', mcp: { transport: 'stdio', source: 'workspace' } },
+        });
         expect(onMutate).toHaveBeenCalledTimes(1);
         expect(onRefresh).toHaveBeenCalledTimes(1);
     });
 
     it('deleteServer removes the server, collapses the row and refreshes', async () => {
-        getMcpServerDetail.mockResolvedValue({ description: 'd', envKeys: [], args: [], toolScope: 'all', source: 'workspace', rawJson: {} });
         const onMutate = vi.fn();
         const onRefresh = vi.fn();
         const { result } = renderHook(() => useMcpServerInspectorController('ws-1', { onMutate, onRefresh }));
@@ -228,7 +230,7 @@ describe('useMcpServerInspectorController — mutations', () => {
         await waitFor(() => expect(result.current.expandedServer).toBe('srv'));
 
         await act(async () => { await result.current.deleteServer('srv'); });
-        expect(deleteMcpServer).toHaveBeenCalledWith('ws-1', 'srv');
+        expect(deleteExtension).toHaveBeenCalledWith({ id: 'mcp:srv', repoId: 'ws-1' });
         expect(result.current.expandedServer).toBeNull();
         expect(onMutate).toHaveBeenCalledTimes(1);
         expect(onRefresh).toHaveBeenCalledTimes(1);
@@ -240,7 +242,7 @@ describe('useMcpServerInspectorController — mutations', () => {
         await waitFor(() => expect(result.current.getDetail('srv')).toMatchObject({ description: 'd' }));
 
         await act(async () => { await result.current.updateServer('srv', { args: ['--flag'] }); });
-        expect(updateMcpServer).toHaveBeenCalledWith('ws-1', 'srv', { args: ['--flag'] });
+        expect(updateExtension).toHaveBeenCalledWith({ repoId: 'ws-1', updateMask: 'mcp.args', extension: { id: 'mcp:srv', mcp: { args: ['--flag'] } } });
         expect(result.current.getDetail('srv')).toBeNull(); // invalidated
 
         act(() => { result.current.toggleExpand('srv'); }); // collapse
@@ -248,7 +250,7 @@ describe('useMcpServerInspectorController — mutations', () => {
         await waitFor(() => expect(result.current.getDetail('srv')).toMatchObject({ description: 'd' }));
 
         await act(async () => { await result.current.migrateServer('srv', 'global'); });
-        expect(migrateMcpServer).toHaveBeenCalledWith('ws-1', 'srv', 'global');
+        expect(updateExtension).toHaveBeenLastCalledWith({ repoId: 'ws-1', updateMask: 'mcp.source', extension: { id: 'mcp:srv', mcp: { source: 'global' } } });
         expect(result.current.getDetail('srv')).toBeNull();
     });
 });
@@ -268,7 +270,7 @@ describe('useMcpServerInspectorController — allow-list', () => {
 
         expect(onSaveTools).toHaveBeenCalledWith({ github: ['b'] });
         expect(result.current.toolsAllowList).toEqual({ github: ['b'] }); // optimistic
-        expect(updateMcpConfig).not.toHaveBeenCalled();
+        expect(updateExtension).not.toHaveBeenCalled();
     });
 
     it('adopts the owner’s rollback when a save fails', async () => {

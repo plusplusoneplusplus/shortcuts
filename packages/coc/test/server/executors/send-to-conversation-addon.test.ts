@@ -37,6 +37,11 @@ describe('buildSendToConversationAddon', () => {
         expect(addon.tools.map(t => t.name)).toEqual(['send_message', 'cancel_thread', 'list_workspaces', 'list_projects']);
     });
 
+    it('leaves out cancel_thread for a project thread', () => {
+        const addon = buildSendToConversationAddon(makeStore(), 'group-p', vi.fn(), PARENT_ID, undefined, undefined, undefined, { projectChat: () => 'queue_orch' });
+        expect(addon.tools.map(t => t.name)).toEqual(['send_message', 'list_workspaces', 'list_projects']);
+    });
+
     it('adds list_remote_servers when the runtime lists servers', async () => {
         const rows = [{ id: 'local', name: 'laptop', kind: 'local' as const, connection: 'online' as const }];
         const addon = buildSendToConversationAddon(makeStore(), WS_ID, vi.fn(), undefined, undefined, { listServers: async () => rows });

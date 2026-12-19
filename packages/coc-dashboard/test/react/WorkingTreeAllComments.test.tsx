@@ -31,6 +31,9 @@ vi.mock('../../src/react/features/git/diff/diffSource', () => ({
 import { emitServerChange } from '../helpers/server-changes';
 import { WorkingTreeAllComments } from '../../src/react/features/git/working-tree/WorkingTreeAllComments';
 
+// Comments: the CommentsApi fake on the client each call was made through.
+vi.mock('../../src/react/api/comments', () => ({ commentsApi: (client: { comments: unknown }) => client.comments }));
+
 function comment(id: string, filePath: string, overrides: Record<string, any> = {}) {
     return {
         id, status: 'open', comment: `fix ${id}`, selectedText: 'const x = 1;',

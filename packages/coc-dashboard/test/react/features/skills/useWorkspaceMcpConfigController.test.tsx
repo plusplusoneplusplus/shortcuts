@@ -21,17 +21,31 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor, cleanup } from '@testing-library/react';
+import { ConnectError } from '@connectrpc/connect';
 import { useWorkspaceMcpConfigController } from '../../../../src/react/features/skills/useWorkspaceMcpConfigController';
+import { mcpListJson, mcpPolicyPatch, mcpRpcOptions, type McpServerFixture } from '../../../helpers/mcp-rpc';
 
 vi.mock('../../../../src/react/api/cocClient', () => ({
     getSpaCocClientErrorMessage: (e: unknown, fallback: string) =>
-        e instanceof Error ? e.message : fallback,
+        e instanceof ConnectError ? e.rawMessage : e instanceof Error ? e.message : fallback,
 }));
 
-const TWO_SERVERS = [
+const TWO_SERVERS: McpServerFixture[] = [
     { name: 'github', type: 'stdio' },
     { name: 'search', type: 'sse' },
 ];
+/** The panel rows TWO_SERVERS become. */
+const TWO_ROWS = [
+    { name: 'github', type: 'stdio', effective: true },
+    { name: 'search', type: 'sse', effective: true },
+];
+
+/** A ListExtensions answer: the server catalog and the policy lists. */
+const config = (
+    servers: McpServerFixture[],
+    enabledMcpServers: string[] | null = null,
+    enabledMcpTools: Record<string, string[]> | null = null,
+) => mcpListJson(servers, { enabledMcpServers, enabledMcpTools });
 
 function deferred<T>() {
     let resolve!: (value: T) => void;
@@ -40,12 +54,16 @@ function deferred<T>() {
     return { promise, resolve, reject };
 }
 
+/** ExtensionService.ListExtensions, by repo id and whether it asked for a reload. */
 const getMcpConfig = vi.fn();
+/** ExtensionService.UpdateExtension, by repo id and the policy fields it changes. */
 const updateMcpConfig = vi.fn();
+const options = mcpRpcOptions({
+    ListExtensions: req => getMcpConfig(req.repoId, req.refresh ? { forceReload: true } : undefined),
+    UpdateExtension: req => updateMcpConfig(req.repoId, mcpPolicyPatch(req)),
+});
 /** Stable across renders, like the module-level resolvers the parents pass. */
-const resolveClient = vi.fn((_workspaceId: string) => ({
-    workspaces: { getMcpConfig, updateMcpConfig },
-})) as any;
+const resolveClient = vi.fn((_workspaceId: string) => ({ options })) as any;
 
 function renderController(workspaceId = 'ws-1') {
     return renderHook(
@@ -62,12 +80,7 @@ async function renderLoaded(workspaceId = 'ws-1') {
 
 beforeEach(() => {
     vi.clearAllMocks();
-    getMcpConfig.mockResolvedValue({
-        availableServers: TWO_SERVERS,
-        enabledMcpServers: null,
-        enabledMcpTools: null,
-        sources: undefined,
-    });
+    getMcpConfig.mockResolvedValue(config(TWO_SERVERS));
     updateMcpConfig.mockResolvedValue({});
 });
 
@@ -81,7 +94,7 @@ describe('useWorkspaceMcpConfigController — loading', () => {
 
         expect(resolveClient).toHaveBeenCalledWith('ws-1');
         expect(getMcpConfig).toHaveBeenCalledWith('ws-1', undefined);
-        expect(result.current.availableServers).toEqual(TWO_SERVERS);
+        expect(result.current.availableServers).toEqual(TWO_ROWS);
         expect(result.current.enabledMcpServers).toBeNull();
         expect(result.current.enabledMcpTools).toBeNull();
         expect(result.current.isEnabled('github')).toBe(true);
@@ -113,11 +126,7 @@ describe('useWorkspaceMcpConfigController — field-specific writes', () => {
     });
 
     it('enabling the last disabled server collapses back to null', async () => {
-        getMcpConfig.mockResolvedValueOnce({
-            availableServers: TWO_SERVERS,
-            enabledMcpServers: ['github'],
-            enabledMcpTools: null,
-        });
+        getMcpConfig.mockResolvedValueOnce(config(TWO_SERVERS, ['github']));
         const { result } = await renderLoaded();
 
         await act(async () => { result.current.toggleServer('search', true); });
@@ -281,25 +290,17 @@ describe('useWorkspaceMcpConfigController — refresh racing optimistic state', 
         act(() => { result.current.toggleServer('github', false); });
 
         await act(async () => {
-            reload.resolve({
-                availableServers: TWO_SERVERS,
-                enabledMcpServers: null, // the stale, pre-toggle view
-                enabledMcpTools: null,
-            });
+            reload.resolve(config(TWO_SERVERS, null)); // the stale, pre-toggle view
         });
 
         expect(result.current.enabledMcpServers).toEqual(['search']);
         // The server catalog, which no local command owns, is still adopted.
-        expect(result.current.availableServers).toEqual(TWO_SERVERS);
+        expect(result.current.availableServers).toEqual(TWO_ROWS);
     });
 
     it('a reload with no pending mutation adopts the canonical policy', async () => {
         const { result } = await renderLoaded();
-        getMcpConfig.mockResolvedValueOnce({
-            availableServers: TWO_SERVERS,
-            enabledMcpServers: ['github'],
-            enabledMcpTools: { github: ['create_issue'] },
-        });
+        getMcpConfig.mockResolvedValueOnce(config(TWO_SERVERS, ['github'], { github: ['create_issue'] }));
 
         await act(async () => { result.current.refresh(true); });
 
@@ -323,16 +324,8 @@ describe('useWorkspaceMcpConfigController — multi-repo scoping', () => {
 
     it('switching workspaces resets policy state instead of leaking the previous repo’s', async () => {
         getMcpConfig
-            .mockResolvedValueOnce({
-                availableServers: TWO_SERVERS,
-                enabledMcpServers: ['github'],
-                enabledMcpTools: { github: ['create_issue'] },
-            })
-            .mockResolvedValueOnce({
-                availableServers: [{ name: 'other', type: 'stdio' }],
-                enabledMcpServers: null,
-                enabledMcpTools: null,
-            });
+            .mockResolvedValueOnce(config(TWO_SERVERS, ['github'], { github: ['create_issue'] }))
+            .mockResolvedValueOnce(config([{ name: 'other', type: 'stdio' }]));
         const { result, rerender } = await renderLoaded('ws-a');
         expect(result.current.enabledMcpServers).toEqual(['github']);
 
@@ -341,7 +334,7 @@ describe('useWorkspaceMcpConfigController — multi-repo scoping', () => {
 
         expect(result.current.enabledMcpServers).toBeNull();
         expect(result.current.enabledMcpTools).toBeNull();
-        expect(result.current.availableServers).toEqual([{ name: 'other', type: 'stdio' }]);
+        expect(result.current.availableServers).toEqual([{ name: 'other', type: 'stdio', effective: true }]);
     });
 
     it('regression: a write settling after a workspace switch never touches the new workspace', async () => {
@@ -352,11 +345,7 @@ describe('useWorkspaceMcpConfigController — multi-repo scoping', () => {
         act(() => { result.current.toggleServer('github', false); });
         await act(async () => { await Promise.resolve(); });
 
-        getMcpConfig.mockResolvedValue({
-            availableServers: TWO_SERVERS,
-            enabledMcpServers: ['github'],
-            enabledMcpTools: null,
-        });
+        getMcpConfig.mockResolvedValue(config(TWO_SERVERS, ['github']));
         rerender({ id: 'ws-b' });
         await waitFor(() => expect(result.current.enabledMcpServers).toEqual(['github']));
 

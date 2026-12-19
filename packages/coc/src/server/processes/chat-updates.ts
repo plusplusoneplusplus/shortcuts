@@ -8,6 +8,7 @@
  */
 
 import { clearAuthRefusal } from '../llm-tools/decision-tools';
+import { cancelThreadResolveRequest } from './thread-auto-resolve';
 import * as crypto from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
@@ -24,7 +25,7 @@ export class ChatUpdateError extends Error {
     }
 }
 
-export interface ChatUpdateStore extends Pick<ProcessStore, 'getProcess' | 'updateProcess' | 'getWorkspaces'>, Partial<Pick<ProcessStore, 'forkProcess' | 'onProcessChange'>> {
+export interface ChatUpdateStore extends Pick<ProcessStore, 'getProcess' | 'updateProcess' | 'getWorkspaces'>, Partial<Pick<ProcessStore, 'forkProcess' | 'onProcessChange' | 'getDatabase'>> {
     pinProcess(id: string, pinnedAt: string): void;
     unpinProcess(id: string): void;
     archiveProcess(id: string): void;
@@ -103,6 +104,8 @@ export function createChatUpdates({ store, folders, getWsServer }: ChatUpdateDep
             // A turn after `at` shows the chat in its live state again.
             const threadResolution = { resolved, at: new Date().toISOString() };
             await store.updateProcess(process.id, { metadata: { ...(process.metadata ?? {}), threadResolution } as AIProcess['metadata'] });
+            // A Resolve or Reopen by hand settles the thread's own request either way.
+            cancelThreadResolveRequest(store, process.id);
             // Resolving the thread ends a "GitHub refused the push" mark: the user has seen it.
             if (resolved) await clearAuthRefusal(store, process.id).catch(() => undefined);
         },

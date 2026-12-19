@@ -21,7 +21,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getRepoDataPath } from '../paths';
 import { CHAT_PADS_DIR_NAME } from '../pad/pad-store';
 import { CHAT_SIDENOTES_DIR_NAME, sidenoteFileName } from '../processes/chat-sidenotes/chat-sidenotes-manager';
-import { ensureDocumentsTable, DOCUMENTS_TABLE } from '../storage/document-collection';
+import { ensureDocumentsTable, DOCUMENTS_TABLE, noteDocumentsWritten } from '../storage/document-collection';
 import type { CanvasStore } from '../canvas/canvas-store';
 import { isRepoGroupWorkspaceId, readRepoGroup, REPO_GROUP_ID_PREFIX } from './repo-group-workspace';
 
@@ -122,6 +122,7 @@ export async function reconcileProjectChats(deps: ProjectChatOwnershipDeps): Pro
         const changed = moveChat.run(move.to, move.origin, move.to, move.to, move.origin, move.id, move.from, ...BUSY_STATUSES).changes > 0;
         if (!changed) return false;
         moveWakeups.run(move.to, move.id, move.from);
+        noteDocumentsWritten();
         movePad.run(move.to, CHAT_PADS_DIR_NAME, move.from, move.id);
         return true;
     }))();

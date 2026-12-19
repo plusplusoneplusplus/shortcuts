@@ -90,9 +90,10 @@ export interface SandboxFirstChat {
  * makes the shared bare repo (first use) and `fetch` updates it, `base`
  * resolves the base commit and checkout size, `worktree` is `git worktree add`,
  * `copy` brings in ignored files, `setup` runs the repo's setup command and
- * `finish` is the host's own last step (Git credentials and the like).
+ * `finish` is the host's own last step (Git credentials and the like), and
+ * `warm` resets a prewarmed spare checkout in place of `worktree`.
  */
-export type SandboxStartupStepName = 'slot' | 'clone' | 'fetch' | 'base' | 'worktree' | 'copy' | 'setup' | 'finish';
+export type SandboxStartupStepName = 'slot' | 'clone' | 'fetch' | 'base' | 'worktree' | 'copy' | 'setup' | 'finish' | 'warm';
 
 export interface SandboxStartupStep {
     step: SandboxStartupStepName;
@@ -242,6 +243,8 @@ export interface SandboxChat {
     endTime?: string;
     /** Unanswered ask-user questions: the chat is waiting on the user. */
     pendingAskUserCount?: number;
+    /** Batch id of the oldest unanswered question set, while `pendingAskUserCount` is set. */
+    pendingAskUserBatchId?: string;
     /** Open decision cards (request_decision) waiting on the user, whether or not a turn runs. */
     openDecisionCount?: number;
     /** One line on why the chat needs the user besides a question or decision (GitHub refused its push). */
@@ -250,6 +253,8 @@ export interface SandboxChat {
     lastReplyPreview?: string;
     /** What the running chat is doing now (its intent or current todo step). */
     liveStatus?: string;
+    /** ISO time of the running chat's last stream output (now while a tool call is open). */
+    lastOutputAt?: string;
     /** When the chat was resolved (closing its sandbox resolves it), if it has not run since. */
     resolvedAt?: string;
     /**
@@ -538,6 +543,10 @@ export interface RemoteProjectChat {
     availableRepos?: string[];
     sandboxStatus?: SandboxStatus;
     chatStatus?: string;
+    /** Its server answers that the chat does not exist (lost, for example in a restart). `chatStatus` is `failed` and `error` says why. */
+    chatLost?: boolean;
+    /** The thread's first message, sent again by "Start again"; set only while `chatLost`. */
+    brief?: string;
     /** The linked chat's last activity, from the remote's live listing. */
     activityAt?: string;
     /** The linked chat's unanswered ask-user questions (waiting on the user). */
@@ -551,6 +560,7 @@ export interface RemoteProjectChat {
     /** The linked chat's latest reply and live status, for its thread row. */
     lastReplyPreview?: string;
     liveStatus?: string;
+    lastOutputAt?: string;
     /** Artifacts the linked chat saved, newest first. */
     artifacts?: SandboxChatArtifact[];
     /** When the linked chat was resolved on its server (e.g. its sandbox was closed), if it has not run since. */

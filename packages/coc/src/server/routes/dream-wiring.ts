@@ -10,7 +10,6 @@ import { serializeTask } from './queue-shared';
 import { readRepoPreferences } from '../preferences-handler';
 import { syncDreamRunToTaskGroup } from '../task-groups/feature-sync';
 import type { TaskGroupService } from '../task-groups/task-group-service';
-import { TERMINAL_WORK_ITEM_STATUSES, WORK_ITEM_STATUSES, type WorkItemStore } from '../work-items/types';
 import { type ChatProvider } from '../tasks/task-types';
 import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import { createDreamOps, type DreamOps } from '../dreams/dream-ops';
@@ -28,7 +27,6 @@ export interface DreamAreaDeps {
     bridge: RegisterRoutesOptions['bridge'];
     queueFacade: TaskQueueManager;
     dataDir: string;
-    workItemStore: WorkItemStore;
     aiService: RegisterRoutesOptions['resolvedAiService'];
     /** Concrete provider for the internal analysis steps. */
     defaultProvider: ChatProvider;
@@ -38,7 +36,7 @@ export interface DreamAreaDeps {
     backgroundScheduler: RegisterRoutesOptions['backgroundScheduler'];
 }
 
-export function registerDreamArea({ config, store, bridge, queueFacade, dataDir, workItemStore, aiService, defaultProvider, resolveAiServiceForProvider, taskGroupService, prepareEnqueueTask, backgroundScheduler }: DreamAreaDeps): { dreamIdleScheduler: DreamIdleScheduler; dreamOps: DreamOps } {
+export function registerDreamArea({ config, store, bridge, queueFacade, dataDir, aiService, defaultProvider, resolveAiServiceForProvider, taskGroupService, prepareEnqueueTask, backgroundScheduler }: DreamAreaDeps): { dreamIdleScheduler: DreamIdleScheduler; dreamOps: DreamOps } {
     const dreamStore = new DreamStore({
         dataDir,
         db: store.getDatabase(),
@@ -48,7 +46,6 @@ export function registerDreamArea({ config, store, bridge, queueFacade, dataDir,
     const getDreamsEnabled = config.runtimeConfigService
         ? () => config.runtimeConfigService!.config.dreams?.enabled ?? false
         : () => config.resolvedConfig?.dreams?.enabled ?? false;
-    const activeWorkItemStatuses = WORK_ITEM_STATUSES.filter(status => !TERMINAL_WORK_ITEM_STATUSES.has(status));
     const dreamInternalProcessExecutor = new DreamInternalProcessExecutor({
         store,
         aiService,
@@ -64,22 +61,6 @@ export function registerDreamArea({ config, store, bridge, queueFacade, dataDir,
         getDreamsEnabled,
         getWorkspaceDreamsEnabled: (workspaceId) => readRepoPreferences(dataDir, workspaceId).dreams?.enabled === true,
         listWorkspaceTasks: () => queueFacade.getAll(),
-        getRelatedRecords: async (workspaceId) => {
-            const result = await workItemStore.listWorkItems({
-                repoId: workspaceId,
-                status: activeWorkItemStatuses,
-            });
-            return result.items
-                .filter(item => !item.archivedAt)
-                .map(item => ({
-                    kind: 'work-item' as const,
-                    id: item.id,
-                    status: item.status,
-                    title: item.title,
-                    summary: item.description?.trim() || item.title,
-                    recommendation: item.title,
-                }));
-        },
     });
     bridge.setDreamRunExecutor(dreamRunExecutor);
     const getDefaultDreamRunOptions = (): DreamRunRequestOptions => {

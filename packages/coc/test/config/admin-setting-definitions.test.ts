@@ -964,6 +964,7 @@ describe('feature toggle settings-tab placement', () => {
         'sandboxes.maxPerRepo': 'sandboxes',
         'sandboxes.repoLimits': 'sandboxes',
         'sandboxes.minFreeGb': 'sandboxes',
+    'sandboxes.prewarm': 'sandboxes',
         // Voice — its own Admin page
         'voice.enabled': 'voice',
         'voice.sounds': 'voice',

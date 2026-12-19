@@ -102,7 +102,7 @@ export interface UnifiedPanelOpenMenuProps {
     /** The panel can host the target repo's Git tab; see `openMenuActions`. */
     gitAvailable?: boolean;
     /** Open one of the workspace-owned views against the current target. */
-    onOpenWorkspaceResource: (action: 'git' | 'work-items' | 'pull-requests' | 'explorer' | 'notes') => void;
+    onOpenWorkspaceResource: (action: 'git' | 'pull-requests' | 'explorer' | 'notes') => void;
     /** Dismiss the menu and hand focus back to the "+" trigger. */
     onClose: () => void;
     /**
@@ -546,8 +546,8 @@ export function UnifiedPanelOpenMenu({
             }
             return;
         }
-        if (item.action.id === 'coc-work-items' || item.action.id === 'coc-pull-requests') {
-            onOpenWorkspaceResource(item.action.id === 'coc-work-items' ? 'work-items' : 'pull-requests');
+        if (item.action.id === 'coc-pull-requests') {
+            onOpenWorkspaceResource('pull-requests');
             onClose();
             return;
         }
@@ -933,7 +933,6 @@ const FLYOUT_MARGIN = 4;
 const ACTION_ICONS: Readonly<Record<OpenMenuActionId, ReactNode>> = {
     'work-items': TODO_ICON,
     'pull-requests': PULL_REQUESTS_ICON,
-    'coc-work-items': TODO_ICON,
     'coc-pull-requests': PULL_REQUESTS_ICON,
     settings: SETTINGS_ICON,
     terminal: '▶',

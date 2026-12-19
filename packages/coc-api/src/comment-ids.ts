@@ -2,7 +2,7 @@
  * Opaque comment ids: base64url of the target (workspace, kind, key, params)
  * plus the comment id and, for a reply, the reply id. Browser-safe.
  */
-import { fromBase64Url, toBase64Url } from './automation-compat';
+import { fromBase64Url, toBase64Url } from './base64url';
 import { create, type JsonObject } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { CommentSchema, CommentTargetSchema, type Comment, type CommentTarget } from './gen/coc/v1/comment_pb';

@@ -23,15 +23,16 @@ import type { MouseEvent as ReactMouseEvent, MutableRefObject } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import { ChatDetail } from '../chat/ChatDetail';
 import { releaseBackgroundReads } from '../../api/backgroundReads';
-import { RelayThreadProvider, type RelayThreadHost } from '../chat/conversation/relayThreadContext';
+import { RelayThreadProvider, type RelayThreadHost, type RelayThreadQuestions, type RelayThreadRef } from '../chat/conversation/relayThreadContext';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { moveChat, setChatArchived, setChatResolved } from '../../api/chatUpdates';
-import { isResidualTasksStatus, LOCAL_SANDBOX_SERVER_ID, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
+import { moveChat, setChatArchived, setChatPinned, setChatResolved } from '../../api/chatUpdates';
+import { rpcTargetForBaseUrl } from '../../api/rpc';
+import { isResidualTasksStatus, isSandboxClosedFailure, LOCAL_SANDBOX_SERVER_ID, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxPullRequestState, SandboxState, SandboxThreadState, type Project, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { isoTime } from '../../utils/protoTime';
-import { getRepoGroup, projectThreadMark, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
+import { getRepoGroup, projectThreadMark, setProjectThreadPinned, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
 import { aiSelectionFromModelChoice, type ResolvedComposerAiSelection } from '../../utils/providerSelection';
 import { NewThreadButton, RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, isLocalSandboxChat, commitCountText, remoteChatNote, runServerLabel, unpushedCommitCount, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
 import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
@@ -110,6 +111,7 @@ import {
     panelThreadPageHash,
     projectThreadIdForChat,
     projectThreadPageHash,
+    notifyThreadPinsChanged,
 } from './projectsModel';
 import type { ProjectStatus } from './projectStatus';
 import { chatRpc } from '../../api/chatRpc';
@@ -351,8 +353,8 @@ export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scop
 
 
 /** A sandbox link's state as a thread state. */
-export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState' | 'liveStatus'> & { usageLimitRetryAt?: SandboxThread['usageLimitRetryAt'] }): ShellChat['state'] {
-    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingQuestions, chat.openDecisions, chat.liveStatus, isoTime(chat.usageLimitRetryAt));
+export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState' | 'liveStatus' | 'lastReplyPreview'> & { usageLimitRetryAt?: SandboxThread['usageLimitRetryAt'] }): ShellChat['state'] {
+    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingQuestions, chat.openDecisions, chat.liveStatus, isoTime(chat.usageLimitRetryAt), chat.lastReplyPreview);
     if (chat.state === SandboxThreadState.PREPARING) return 'queued';
     if (chat.state === SandboxThreadState.FAILED || chat.state === SandboxThreadState.UNCERTAIN) return 'failed';
     // Nothing runs in a closed or deleted sandbox.
@@ -384,13 +386,16 @@ function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
  * on a question or decision, or Still running when its reply is done but
  * background work it started still runs.
  */
-export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string, usageLimitRetryAt?: string): ShellChat['state'] {
+export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string, usageLimitRetryAt?: string, lastReply?: string): ShellChat['state'] {
     if ((openDecisionCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
-    if ((status === 'running' || status === 'cancelling') && (pendingAskUserCount ?? 0) > 0) return 'needs-you';
+    if ((pendingAskUserCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
     if (status === 'running' && isResidualTasksStatus(liveStatus)) return 'residual';
     switch (status) {
         case 'queued': return 'queued';
-        case 'failed': return usageLimitWaiting(usageLimitRetryAt) ? 'limited' : 'failed';
+        case 'failed':
+            if (usageLimitWaiting(usageLimitRetryAt)) return 'limited';
+            // A closed sandbox ended the run, not a fault in the work.
+            return isSandboxClosedFailure(lastReply) ? 'done' : 'failed';
         case 'cancelled': return 'cancelled';
         case 'completed': return 'done';
         default: return 'working';
@@ -430,9 +435,11 @@ export function sandboxChildThreads(link: SandboxThread, project?: ShellProject 
             title,
             subtitle: threadStatusLine({ ...c, usageLimitRetryAt: isoTime(c.usageLimitRetryAt) }),
             ...accountsFixLink(host, c.needsYouNote),
-            state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus, isoTime(c.usageLimitRetryAt)),
+            state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus, isoTime(c.usageLimitRetryAt), c.lastReplyPreview),
+            lastOutputAt: c.lastOutputAt,
             activityAt: isoTime(c.activityAt) ?? isoTime(link.updatedAt),
             ...(resolvedAt ? { resolution: { resolved: true, at: resolvedAt } } : {}),
+            ...pinOf(isoTime(c.pinnedAt)),
             ...(artifacts.length ? { artifacts } : {}),
             location,
             ...(host ? { host } : {}),
@@ -450,6 +457,31 @@ export function sandboxArtifacts(project: ShellProject | null | undefined, link:
     if (!route) return [];
     const source = { workspaceId: link.workspaceId, ...(route.baseUrl ? { baseUrl: route.baseUrl, selectionId: route.selectionId ?? link.workspaceId } : {}) };
     return artifacts.map(a => ({ id: a.id, title: a.title, kind: a.kind, source }));
+}
+
+/**
+ * Where a relay row reads and answers a project thread's open questions: a
+ * sandbox thread on the server that hosts it, else a thread chat of the project.
+ */
+export function threadQuestionsSource(
+    project: Pick<ShellProject, 'baseUrl' | 'serverId' | 'workspaceId'>,
+    thread: RelayThreadRef,
+    chats: readonly ShellChat[],
+    links: readonly SandboxThread[],
+): RelayThreadQuestions | undefined {
+    const link = thread.threadId ? links.find(l => l.id === thread.threadId)
+        : thread.chatId ? links.find(l => l.chatId === thread.chatId || l.sandboxChats.some(c => c.chatId === thread.chatId)) : undefined;
+    if (link) {
+        const chatId = thread.chatId ?? link.chatId;
+        const route = chatId ? sandboxChatRoute(project, link) : null;
+        if (!chatId || !route) return undefined;
+        const listed = link.sandboxChats.find(c => c.chatId === chatId);
+        return { chatId, workspaceId: link.workspaceId, route: route.selectionId ?? link.workspaceId, open: listed?.pendingQuestions ?? link.pendingQuestions };
+    }
+    const found = thread.chatId ? findChatForTask(chats, thread.chatId) : undefined;
+    const summary = found ? (found.thread ?? found.chat).summary : undefined;
+    if (!summary) return undefined;
+    return { chatId: summary.id, workspaceId: summary.workspaceId ?? project.workspaceId, route: project.workspaceId, open: summary.pendingAskUserCount ?? 0 };
 }
 
 function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): string {
@@ -509,10 +541,10 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     for (const chat of source) {
         const isOrchestrator = !!options.orchestratorId && chat.summary.id === options.orchestratorId;
         if (group && !isOrchestrator) {
-            items.push(pausedItem({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost }, chat.summary.id));
+            items.push(pausedItem({ id: chat.summary.id, title: chat.title, subtitle: subtitleFor(chat.summary), state: chat.state, lastOutputAt: chat.summary.lastOutputAt, activityAt: chat.summary.activityAt ?? chat.summary.startTime, startedAt: chat.summary.startTime, resolution: chat.summary.resolution, location: here, ...onHost, ...pinOf(chat.summary.pinnedAt) }, chat.summary.id));
         }
         for (const t of chat.threads) {
-            items.push(pausedItem({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost }, t.summary.id));
+            items.push(pausedItem({ id: t.summary.id, title: t.title, subtitle: subtitleFor(t.summary), state: t.state, lastOutputAt: t.summary.lastOutputAt, activityAt: t.summary.activityAt ?? t.summary.startTime, startedAt: t.summary.startTime, resolution: t.summary.resolution, location: here, ...onHost, ...pinOf(t.summary.pinnedAt) }, t.summary.id));
         }
     }
     if (group) {
@@ -526,10 +558,12 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 subtitle: notPushedLine(link) ?? remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt), needsYouNote: link.needsYouNote }),
                 ...accountsFixLink(host, link.needsYouNote),
                 state: sandboxThreadState(link),
+                lastOutputAt: link.lastOutputAt,
                 activityAt: isoTime(link.activityAt) ?? isoTime(link.updatedAt),
                 ...(link.pullRequests.length ? { pullRequests: threadPullRequests(link) } : {}),
                 ...(artifacts.length ? { artifacts } : {}),
                 ...(link.resolvedAt ? { resolution: { resolved: true, at: isoTime(link.resolvedAt)! } } : {}),
+                ...pinOf(isoTime(link.pinnedAt)),
                 location: withStartup(sandboxRunLocation(project, link), threadStartupTimes(link)),
                 ...(host ? { host } : {}),
             }, link.chatId || undefined));
@@ -543,10 +577,36 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
         const resolution = options.resolutions?.[item.id] ?? latestResolution(item.resolution, marks[item.id]);
         const next = resolution ? { ...item, resolution } : item;
         if (!resolution) delete next.resolution;
-        if (isThreadResolved(next, adoptedAt)) return { ...next, resolved: true };
+        if (isThreadResolved(next, adoptedAt) || endedBySandboxClosing(next)) return { ...next, resolved: true };
         const remindAt = activeReminder(marks[item.id], item);
         return remindAt ? { ...next, remindAt } : next;
     });
+}
+
+/** A row's pin field: set only when the thread is pinned. */
+function pinOf(pinnedAt: string | undefined): Pick<ThreadItem, 'pinnedAt'> {
+    return pinnedAt ? { pinnedAt } : {};
+}
+
+/**
+ * Pins and unpins made here, shown at once (ISO pin time, or null for an
+ * unpin) until the chat list or sandbox listing reads the saved state.
+ */
+export function withPinOverrides(items: readonly ThreadItem[], overrides: Readonly<Record<string, string | null>>): ThreadItem[] {
+    if (Object.keys(overrides).length === 0) return [...items];
+    return items.map(item => {
+        if (!(item.id in overrides)) return item;
+        const at = overrides[item.id];
+        if (at) return { ...item, pinnedAt: item.pinnedAt ?? at };
+        const { pinnedAt: _drop, ...rest } = item;
+        return rest;
+    });
+}
+
+/** A thread whose sandbox closed after its pull requests merged: its work is done. */
+function endedBySandboxClosing(item: ThreadItem): boolean {
+    return item.state === 'done' && isSandboxClosedFailure(item.subtitle)
+        && !!item.pullRequests?.length && item.pullRequests.every(pr => pr.state === 'merged');
 }
 
 /**
@@ -632,6 +692,8 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         ? <NewThreadButton project={project} serverId={runServerId === LOCAL_SANDBOX_SERVER_ID ? undefined : runServerId} serverLabel={runServerLabel(runServerId, sandbox.chats)} />
         : null;
     const [resolutions, markChat] = useChatResolutions();
+    // Pins and unpins show at once, ahead of the next chat list or sandbox listing read.
+    const [pinOverrides, setPinOverrides] = useState<Record<string, string | null>>({});
     // Renames and archives show at once, ahead of the next chat list refresh.
     const [titles, setTitles] = useState<Record<string, string>>({});
     const [archived, setArchived] = useState<ReadonlySet<string>>(() => new Set());
@@ -639,7 +701,15 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const summaries = useMemo(() => new Map(chats.flatMap(chat => [chat.summary, ...chat.threads.map(t => t.summary)]).map(sm => [sm.id, sm])), [chats]);
     const owners = useMemo(() => [...new Set([...summaries.values()].map(sm => sm.workspaceId ?? scopeWorkspace(scope)))], [summaries, scope]);
     const seen = useSeenMap(owners, baseUrlOf(scope), chats.length);
-    const items = panelThreads(chats, scope, taskId, { orchestratorId, sandbox: sandbox.chats, threads: threadsState, resolutions, ...(paused ? { pausedChatIds: paused.chatIds } : {}) })
+    const listed = panelThreads(chats, scope, taskId, { orchestratorId, sandbox: sandbox.chats, threads: threadsState, resolutions, ...(paused ? { pausedChatIds: paused.chatIds } : {}) });
+    // An override is done once the listing says the same.
+    const settledPins = Object.entries(pinOverrides).filter(([id, at]) => listed.some(i => i.id === id && !!i.pinnedAt === !!at)).map(([id]) => id).join('|');
+    useEffect(() => {
+        if (!settledPins) return;
+        const done = new Set(settledPins.split('|'));
+        setPinOverrides(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => !done.has(id))));
+    }, [settledPins]);
+    const items = withPinOverrides(listed, pinOverrides)
         .filter(item => !archived.has(item.id))
         .map(item => {
             const summary = summaries.get(item.id);
@@ -705,9 +775,21 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
             : deleteSeenEntry(owner, id, { baseUrl });
         done.catch(err => toast?.addToast(getSpaCocClientErrorMessage(err, 'Could not change the read state.'), 'error'));
     };
+    const pinThread = (id: string, pinned: boolean) => {
+        setPinOverrides(prev => ({ ...prev, [id]: pinned ? new Date().toISOString() : null }));
+        const sandboxRow = id.startsWith('sandbox:');
+        const saved = sandboxRow
+            ? (project ? setProjectThreadPinned(project.workspaceId, id, pinned, baseUrl).then(() => sandbox.reload()) : Promise.reject(new Error('Sandbox threads pin in their project.')))
+            : setChatPinned(id, pinned, rpcTargetForBaseUrl(baseUrl)).then(() => undefined);
+        saved.then(() => notifyThreadPinsChanged(), err => {
+            setPinOverrides(prev => { const next = { ...prev }; delete next[id]; return next; });
+            toast?.addToast(getSpaCocClientErrorMessage(err, pinned ? 'Could not pin the thread.' : 'Could not unpin the thread.'), 'error');
+        });
+    };
     const actions: ThreadActions = {
         onOpen: id => { setOpenId(id); if (summaries.has(id)) markRead(id, true); },
         onMarkRead: markRead,
+        onPin: pinThread,
         onOpenArtifact: setOpenArtifact,
         ...(group ? { onRemind: remindThread } : {}),
         ...(local ? {
@@ -750,6 +832,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         <div className="flex min-h-0 flex-1 flex-col outline-none" data-testid="projects-panel-thread" tabIndex={-1}
             onKeyDown={event => backOnEscape(event, back)}>
             <ThreadPanelHeader title={open.title} stage={itemStage(open)} failed={open.state === 'failed'} meta={openMeta} onBack={back} location={open.location}
+                pinned={!!open.pinnedAt} onTogglePin={rows.some(r => r.id === open.id) ? () => pinThread(open.id, !open.pinnedAt) : undefined}
                 actionsRef={open.linkId ? setHeaderActions : undefined}
                 outputs={<ThreadOutputsBar item={open} onOpenArtifact={actions.onOpenArtifact} />}
                 href={open.linkId ? remoteChatHash(selection, open.linkId, open.processId) : chatHash(selection, open.id)} />
@@ -1519,6 +1602,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             const id = chatId ?? linkedChatProcessId(href);
             return !!id && openChatInPanel(id, href);
         },
+        questionsFor: thread => groupScope ? threadQuestionsSource(groupScope, thread, chats, sandboxLinks ?? []) : undefined,
     } : null;
     // Narrow screens hide the Threads panel: a `?thread=` link (a shared link, a
     // narrow Threads list row) opens that thread's full page instead.

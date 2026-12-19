@@ -221,8 +221,12 @@ hidden. It is laid out like the Claude app and is UI only:
   `#search` remains a deep link), Projects (`#projects` card grid), Artifacts (`#artifacts`: every local
   project's and global chat's artifacts, searchable, opened in `CanvasPanel`
   beside the list), Scheduled (`#scheduled`: the same sources' schedules, active
-  first by next run, with Run now and Pause/Resume), Inbox; then Pinned (projects and global chats pinned from
-  their rows, kept in localStorage; pinned chats leave Recents); projects per
+  first by next run, with Run now and Pause/Resume), Inbox; then Pinned (pinned projects, then pinned
+  threads newest pin first: `usePinnedThreads` merges this server's pinned chats, from ListChats
+  `all_projects` + `pinned_only` + `include_detail`, with the pinned sandbox threads in the Inbox's
+  sandbox listings; a project thread opens in its project's panel with its project name beside it,
+  a no-project chat full width; pinned chats leave Recents; chat pins an older browser kept in
+  localStorage move to the server once); projects per
   server; Recents; and a collapsed Repos section (open state in localStorage).
 - Chats are global by default: a new chat with no project runs in the built-in
   Global workspace (`global-workspace-00`), and Recents lists its chats.
@@ -266,14 +270,20 @@ hidden. It is laid out like the Claude app and is UI only:
   Artifacts strip from `artifacts.list` for the whole local project; a card
   opens `CanvasPanel` in the panel. Then `ThreadList.tsx`: search, a view
   options menu (group by Status, Date or None; sort by date updated or created;
-  saved in localStorage `coc-projects-thread-view`), and by default the stage
+  saved in localStorage `coc-projects-thread-view`), Pinned on top (pinned
+  threads leave their stage or date group, newest pin first; with None they
+  lead the list), and by default the stage
   groups Ready for review (done with an open or draft PR), Failed, Waiting (a usage-limit
   wait, below), Waiting on you (question), Working, Idle, Resolved (collapsed). A group shows five rows, then
   Show more / Show less (`GROUP_PAGE_SIZE`). Each row has a ⋯ menu
   (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
-  (`customTitle`), Mark as read/unread, Pin (sidebar pins via
-  `ProjectPinsContext`), Resolve/Reopen, Archive; sandbox threads get only
-  Resolve. A blue dot marks an unread thread: a finished (completed/failed),
+  (`customTitle`), Mark as read/unread, Pin/Unpin (`ThreadActions.onPin`; a
+  chat on the project's server pins on the chat, `UpdateChat` `pinned`; a
+  sandbox thread pins in its project, `UpdateProject` `pinned_threads`, which
+  `ListSandboxThreads` returns as `pinned_at` on each thread and sandbox chat;
+  remote projects pin on their own server), Resolve/Reopen, Archive; sandbox
+  threads get only Pin, Resolve and reminders. An opened thread's header has
+  a pin toggle too. A blue dot marks an unread thread: a finished (completed/failed),
   unresolved chat whose seen stamp (`useSeenMap`, the owners' seen-state maps,
   live via `SEEN_STATE_CHANGED_EVENT`) differs from its `endTime`
   (`projectsModel.isUnread`, the server's unread rule); opening a thread marks
@@ -360,7 +370,14 @@ hidden. It is laid out like the Claude app and is UI only:
   activity reopens a chat by itself. Resolve / Reopen on Threads rows (⋯ menu)
   and hover on repo home rows (resolved chats collapse under "Show resolved"); chats marked
   resolved leave sidebar Recents (`isMarkedResolved`), and Inbox skips resolved
-  chats.
+  chats. Threads also resolve themselves: a project thread's
+  `set_thread_resolved` records a request (`processes/thread-auto-resolve.ts`,
+  table `thread_resolve_requests`), and the `threads:auto-resolve` job writes
+  `metadata.threadResolution` once the turn has ended 30s, nothing waits on the
+  user and every bound PR merged (`ChatPullRequests.current`); all PRs closed
+  unmerged, a failed/stopped run, the user's next message or a manual
+  Resolve / Reopen drop the request. The orchestrator's `set_thread_resolved`
+  writes the group's `threadMarks` at once.
 - Project settings (`ProjectSettingsDialog.tsx`, from the project ⋯ menu's
   Settings and the orchestrator header gear): left nav General / Environment /
   Advanced. General saves each field on its own through

@@ -51,6 +51,9 @@ import { useDiffComments } from '../../../src/react/features/git/hooks/useDiffCo
 import { useTaskComments } from '../../../src/react/tasks/hooks/useTaskComments';
 import { emitServerChange, serverChangesFake } from '../../helpers/server-changes';
 
+// Comments: the CommentsApi fake on the client each call was made through.
+vi.mock('../../../src/react/api/comments', () => ({ commentsApi: (client: { comments: unknown }) => client.comments }));
+
 function deferred<T>() {
     let resolve!: (value: T) => void;
     let reject!: (error: Error) => void;

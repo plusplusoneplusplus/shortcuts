@@ -65,6 +65,11 @@ export interface RepoGroupFile {
     adoptedAt?: string;
     /** Per-thread Resolve / Reopen, keyed by thread id; `at` overrides {@link adoptedAt} as that thread's cutoff. */
     threadMarks?: Record<string, RepoGroupThreadMark>;
+    /**
+     * Pinned sandbox threads: ISO pin time keyed by thread id, as in {@link threadMarks}.
+     * Chats on this server pin on the chat itself (`AIProcess.pinnedAt`).
+     */
+    pinnedThreads?: Record<string, string>;
     /** How each member's fresh sandbox is prepared, keyed by member workspace ID. */
     sandboxSetup?: Record<string, RepoGroupSandboxSetup>;
     /** Dashboard icon key (e.g. `code`); absent = the default project icon. */
@@ -459,6 +464,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(file.orchestratorProcessId ? { orchestratorProcessId: file.orchestratorProcessId } : {}),
         ...(file.adoptedAt ? { adoptedAt: file.adoptedAt } : {}),
         ...(file.threadMarks && Object.keys(file.threadMarks).length > 0 ? { threadMarks: file.threadMarks } : {}),
+        ...(file.pinnedThreads && Object.keys(file.pinnedThreads).length > 0 ? { pinnedThreads: file.pinnedThreads } : {}),
         ...(sandboxSetup ? { sandboxSetup } : {}),
         ...(file.icon ? { icon: file.icon } : {}),
         ...(file.color ? { color: file.color } : {}),
@@ -496,6 +502,16 @@ function parseReadOnlyMembers(value: unknown, members: readonly string[]): strin
         members,
     );
     return parsed.length > 0 ? parsed : undefined;
+}
+
+/** Read-side tolerance: only thread ids with an ISO pin time are kept. */
+function parsePinnedThreads(value: unknown): Record<string, string> | undefined {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+    const parsed: Record<string, string> = {};
+    for (const [key, at] of Object.entries(value as Record<string, unknown>)) {
+        if (key && typeof at === 'string' && Number.isFinite(Date.parse(at))) parsed[key] = at;
+    }
+    return Object.keys(parsed).length > 0 ? parsed : undefined;
 }
 
 function parseThreadMarks(value: unknown): Record<string, RepoGroupThreadMark> | undefined {
@@ -669,6 +685,7 @@ export function readRepoGroup(
         const orchestrator = (parsed as { orchestratorProcessId?: unknown }).orchestratorProcessId;
         const adoptedAt = (parsed as { adoptedAt?: unknown }).adoptedAt;
         const threadMarks = parseThreadMarks((parsed as { threadMarks?: unknown }).threadMarks);
+        const pinnedThreads = parsePinnedThreads((parsed as { pinnedThreads?: unknown }).pinnedThreads);
         const sandboxSetup = parseSandboxSetup((parsed as { sandboxSetup?: unknown }).sandboxSetup, members);
         const icon = parseAppearanceKey(parsed.icon);
         const color = parseAppearanceKey(parsed.color);
@@ -695,6 +712,7 @@ export function readRepoGroup(
             ...(typeof orchestrator === 'string' && orchestrator ? { orchestratorProcessId: orchestrator } : {}),
             ...(typeof adoptedAt === 'string' && adoptedAt ? { adoptedAt } : {}),
             ...(threadMarks ? { threadMarks } : {}),
+            ...(pinnedThreads ? { pinnedThreads } : {}),
             ...(sandboxSetup ? { sandboxSetup } : {}),
             ...(icon ? { icon } : {}),
             ...(color ? { color } : {}),
@@ -874,6 +892,7 @@ async function updateRepoGroupUnlocked(
         orchestratorProcessId: current.orchestratorProcessId,
         adoptedAt: current.adoptedAt,
         threadMarks: current.threadMarks,
+        pinnedThreads: current.pinnedThreads,
         sandboxSetup: patchSandboxSetup(current.sandboxSetup, updates.sandboxSetup),
         icon: updates.icon === null ? undefined : updates.icon !== undefined ? checkAppearanceKey('icon', updates.icon) : current.icon,
         color: updates.color === null ? undefined : updates.color !== undefined ? checkAppearanceKey('color', updates.color) : current.color,
@@ -1060,6 +1079,39 @@ export async function updateRepoGroupThreads(
             writeGroupFile(dataDir, groupId, { ...current, adoptedAt, threadMarks });
         }
         return { ...(adoptedAt ? { adoptedAt } : {}), ...(threadMarks ? { threadMarks } : {}) };
+    });
+}
+
+/** Most pinned threads a project keeps; the oldest pins drop first past it. */
+export const MAX_PINNED_THREADS = 500;
+
+/**
+ * Pin (`true`, stamped now) or unpin (`false`) a project's threads by thread
+ * id. Pinning a pinned thread keeps its first pin time. Returns the group's
+ * resulting pins, or `undefined` when the group does not exist.
+ */
+export async function updateRepoGroupThreadPins(
+    dataDir: string,
+    groupId: string,
+    pins: Readonly<Record<string, boolean>>,
+    now: () => Date = () => new Date(),
+): Promise<Record<string, string> | undefined> {
+    return withRepoGroupMutation(dataDir, async () => {
+        const current = readRepoGroup(dataDir, groupId);
+        if (!current) return undefined;
+        const stamp = now().toISOString();
+        const next: Record<string, string> = { ...current.pinnedThreads };
+        for (const [threadId, pinned] of Object.entries(pins)) {
+            if (!threadId) continue;
+            if (!pinned) delete next[threadId];
+            else if (!next[threadId]) next[threadId] = stamp;
+        }
+        const kept = Object.entries(next).sort((a, b) => Date.parse(b[1]) - Date.parse(a[1])).slice(0, MAX_PINNED_THREADS);
+        const pinnedThreads = Object.fromEntries(kept);
+        const before = current.pinnedThreads ?? {};
+        const changed = kept.length !== Object.keys(before).length || kept.some(([id, at]) => before[id] !== at);
+        if (changed) writeGroupFile(dataDir, groupId, { ...current, pinnedThreads });
+        return pinnedThreads;
     });
 }
 

@@ -221,6 +221,14 @@ async function countArchivedChats(deps: ProjectThreadsDeps): Promise<number> {
     return Math.max(0, all.total - live.total);
 }
 
+/**
+ * Summaries count only questions that still wait on the user (a running
+ * turn's, or posted ones after it ended), so any count means waiting.
+ */
+function waitsOnUser(status: string | undefined, pendingAskUserCount: number | undefined): boolean {
+    return status !== 'cancelled' && (pendingAskUserCount ?? 0) > 0;
+}
+
 export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<ProjectThreadRow[]> {
     const marks = deps.readMarks?.() ?? {};
     const rows: ProjectThreadRow[] = [];
@@ -240,7 +248,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             ...(startedBy ? { startedBy } : {}),
             where: 'project folder',
             status: isPaused(entry.id, entry.status) ? 'paused (continues when the project resumes)'
-                : ((entry.status === 'running' || entry.status === 'cancelling') && (entry.pendingAskUserCount ?? 0) > 0) || (entry.openDecisionCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
+                : waitsOnUser(entry.status, entry.pendingAskUserCount) || (entry.openDecisionCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
             resolved: !isPaused(entry.id, entry.status) && isResolvedThread({ status: entry.status, activityAt, mark: entry.resolution ?? marks.threadMarks?.[entry.id] }, marks.adoptedAt),
         });
     }
@@ -250,7 +258,8 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
         const chatStatus = link.chatStatus ?? (closed ? 'completed' : link.state);
         const linkPaused = isPaused(link.processId, chatStatus);
         const status = linkPaused ? 'paused (continues when the project resumes)'
-            : (chatStatus === 'running' || chatStatus === 'cancelling') && link.pendingAskUserCount ? 'waiting for the user' : chatStatus;
+            : link.chatLost ? 'failed (its chat was lost; start the thread again)'
+                : waitsOnUser(chatStatus, link.pendingAskUserCount) ? 'waiting for the user' : chatStatus;
         // The thread's own mark (its chat's, or its sandbox's removal) and the project's: the later one wins.
         const mark = latestMark(link.resolvedAt ? { resolved: true, at: link.resolvedAt } : undefined, marks.threadMarks?.[`sandbox:${link.id}`]);
         rows.push({
@@ -263,7 +272,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             status,
             resolved: !linkPaused && isResolvedThread({ status: chatStatus, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
             ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
-            ...(link.error && !link.chatStatus ? { error: link.error } : {}),
+            ...(link.error && (!link.chatStatus || link.chatLost) ? { error: link.error } : {}),
             ...(link.report ? { report: link.report } : {}),
         });
         // Chats the thread started inside its sandbox.
@@ -274,7 +283,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
                 processId: chat.processId,
                 startedBy: link.title,
                 where: 'sandbox',
-                status: (chat.status === 'running' || chat.status === 'cancelling') && chat.pendingAskUserCount ? 'waiting for the user' : chat.status,
+                status: waitsOnUser(chat.status, chat.pendingAskUserCount) ? 'waiting for the user' : chat.status,
                 resolved: isResolvedThread({
                     status: chat.status,
                     activityAt: chat.activityAt,

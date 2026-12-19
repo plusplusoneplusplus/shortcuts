@@ -61,6 +61,21 @@ describe('createChatPullRequests', () => {
         expect(fetchStatus.mock.calls.map(([pr]) => pr.number)).toEqual([12, 11, 12]);
     });
 
+    it('reads one chat\'s bindings and unsettled states on demand', async () => {
+        let clock = 0;
+        const fetchStatus = vi.fn(async (pr: { number: number; url: string }) => ({
+            status: pr.number === 12 ? 'open' as const : 'merged' as const, title: `PR ${pr.number}`, url: pr.url,
+        }));
+        const prs = createChatPullRequests({ store, dataDir: '/tmp', fetchStatus, fetchChecks: vi.fn(async () => []), now: () => clock });
+        expect((await prs.current('task-1')).map(p => [p.number, p.state])).toEqual([[12, PullRequestState.OPEN], [11, PullRequestState.MERGED]]);
+        // Within the state interval nothing is re-read; after it only the open PR is.
+        await prs.current('task-1');
+        clock = 61_000;
+        await prs.current('task-1');
+        expect(fetchStatus.mock.calls.map(([pr]) => pr.number)).toEqual([12, 11, 12]);
+        expect(await prs.current('task-2')).toEqual([]);
+    });
+
     it('keeps the last known state when a read fails', async () => {
         const fetchStatus = vi.fn().mockRejectedValue(new Error('not signed in'));
         const prs = createChatPullRequests({ store, dataDir: '/tmp', fetchStatus, fetchChecks: vi.fn(), now: () => 0 });

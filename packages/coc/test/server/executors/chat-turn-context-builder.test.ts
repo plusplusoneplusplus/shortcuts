@@ -10,6 +10,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
+import { THREAD_RESOLVE_GUIDANCE } from '../../../src/server/processes/thread-auto-resolve';
 
 // ============================================================================
 // Mocks
@@ -29,6 +30,12 @@ const mockBuildChatToolBundle = vi.fn();
 vi.mock('../../../src/server/executors/chat-tool-builder', () => ({
     buildChatToolBundle: (...args: any[]) => mockBuildChatToolBundle(...args),
     isToolScriptingMcpEnabled: () => false,
+}));
+
+const mockReadRepoGroup = vi.fn();
+vi.mock('../../../src/server/workspaces/repo-group-workspace', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../src/server/workspaces/repo-group-workspace')>()),
+    readRepoGroup: (...args: any[]) => mockReadRepoGroup(...args),
 }));
 
 // ============================================================================
@@ -90,7 +97,8 @@ describe('buildChatTurnContext', () => {
         expect(ctx.tools.map(t => t.name)).toEqual(expect.arrayContaining(['ask_user', 'request_decision', 'close_decision']));
         expect(ctx.toolGuidance).toContain('project\'s orchestrator');
         expect(ctx.toolGuidance).toContain('add_project_repo');
-        expect(ctx.toolGuidance).toContain('Use `ask_user` for a blocking clarification or explicit approval');
+        expect(ctx.toolGuidance).toContain('Use `ask_user` for a clarification or explicit approval');
+        expect(ctx.toolGuidance).not.toContain(THREAD_RESOLVE_GUIDANCE);
         expect(ctx.orchestrator).toBe(true);
     });
 
@@ -100,6 +108,32 @@ describe('buildChatTurnContext', () => {
         const ctx = await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't' });
         expect(mockBuildChatToolBundle.mock.calls[0][0].canvasToolsEnabled).toBe(true);
         expect(ctx.toolGuidance).toContain(PROJECT_ARTIFACT_GUIDANCE);
+        // ...and lets them resolve themselves once their work is done.
+        expect(ctx.tools.map(t => t.name)).toContain('set_thread_resolved');
+        expect(ctx.toolGuidance).toContain(THREAD_RESOLVE_GUIDANCE);
+    });
+
+    it('marks a project-folder thread so it reaches its project chat instead of starting threads', async () => {
+        mockReadRepoGroup.mockReturnValue({ name: 'P', members: [], orchestratorProcessId: 'queue_orch' });
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
+        await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 't', dataDir: '/data' });
+        const projectThread = mockBuildChatToolBundle.mock.calls[0][0].projectThread;
+        expect(projectThread.projectChat()).toBe('queue_orch');
+        expect(mockReadRepoGroup).toHaveBeenCalledWith('/data', 'group-p');
+    });
+
+    it('gives a sandbox thread hosted for another server no project chat here', async () => {
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
+        await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't', dataDir: '/data' });
+        expect(mockBuildChatToolBundle.mock.calls[0][0].projectThread.projectChat()).toBeUndefined();
+    });
+
+    it('does not mark the project chat itself or chats outside projects as threads', async () => {
+        const orch = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 'orch', metadata: { orchestrator: true } }) };
+        await buildChatTurnContext({ store: orch, workspaceId: 'group-p', processId: 'orch' });
+        await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
+        expect(mockBuildChatToolBundle.mock.calls[0][0]).not.toHaveProperty('projectThread');
+        expect(mockBuildChatToolBundle.mock.calls[1][0]).not.toHaveProperty('projectThread');
     });
 
     it('leaves the Artifacts setting in charge outside projects', async () => {

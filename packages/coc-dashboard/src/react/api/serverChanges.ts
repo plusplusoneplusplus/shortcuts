@@ -11,7 +11,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { CHANGE_TOPICS, type ChangeTopic } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import { rpcTargetOf as targetOf } from './rpc';
-import { watchPageEvents } from './pageWatch';
+import { nextWatchRetryMs, watchPageEvents } from './pageWatch';
 import { invalidateRpcReads } from './rpcReadDedupe';
 
 export type { ChangeTopic };
@@ -24,9 +24,8 @@ export interface ServerChange {
 
 type Listener = (topic: ChangeTopic, change: ServerChange) => void;
 
-/** First reconnect delay; doubles up to {@link MAX_RETRY_MS}. */
+/** First reconnect delay; doubles up to the cap in {@link nextWatchRetryMs}. */
 export const CHANGES_RETRY_MS = 3_000;
-const MAX_RETRY_MS = 30_000;
 
 /** Codes an old server ends the subscription with when it has no `changes` target. */
 const UNSUPPORTED = new Set(['unimplemented', 'invalid_argument']);
@@ -45,6 +44,7 @@ const feeds = new Map<string, Feed>();
 
 function run(key: string, client: CocClient, feed: Feed): void {
     let retryMs = CHANGES_RETRY_MS;
+    let failures = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let abort: AbortController | undefined;
     let stopped = false;
@@ -58,7 +58,7 @@ function run(key: string, client: CocClient, feed: Feed): void {
         feed.live = false;
         if (stopped || feed.unsupported) return;
         timer = setTimeout(connect, retryMs);
-        retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
+        retryMs = nextWatchRetryMs(retryMs, ++failures);
     };
     const connect = () => {
         if (stopped) return;
@@ -74,6 +74,7 @@ function run(key: string, client: CocClient, feed: Feed): void {
                     () => {
                         feed.live = true;
                         retryMs = CHANGES_RETRY_MS;
+                        failures = 0;
                         invalidateRpcReads();
                         for (const listener of [...feed.connectListeners]) listener(true);
                         for (const topic of CHANGE_TOPICS) {
@@ -86,6 +87,7 @@ function run(key: string, client: CocClient, feed: Feed): void {
                     if (event.case === 'synced') {
                         feed.live = true;
                         retryMs = CHANGES_RETRY_MS;
+                        failures = 0;
                         // The first connect follows reads made seconds ago; a reconnect follows unsignalled changes.
                         const reconnect = feed.everSynced === true;
                         if (reconnect) invalidateRpcReads();

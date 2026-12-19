@@ -15,6 +15,7 @@ import {
     deleteRepoGroup,
     REPO_GROUP_DESCRIPTION_MAX_LENGTH,
     claimRepoGroupOrchestrator,
+    updateRepoGroupThreadPins,
     updateRepoGroupThreads,
 } from '../../src/server/workspaces/repo-group-workspace';
 
@@ -554,6 +555,32 @@ describe('repo-group-workspace', () => {
             await claimRepoGroupOrchestrator(tmpDir, store, ws.id, 'queue_one');
             expect(readRepoGroup(tmpDir, ws.id)?.adoptedAt).toMatch(/^\d{4}-/);
             expect(await updateRepoGroupThreads(tmpDir, 'group-missing', { adopt: true })).toBeUndefined();
+        });
+    });
+
+    describe('updateRepoGroupThreadPins', () => {
+        const at = (iso: string) => () => new Date(iso);
+
+        it('pins with the server time, keeps a first pin time, unpins, and survives other updates', async () => {
+            const ws = await createRepoGroup(tmpDir, store, { name: 'Proj', members: ['ws-v2-aaa'] });
+            expect(await updateRepoGroupThreadPins(tmpDir, ws.id, { 'sandbox:l1': true, 'sandbox:l1:c2': true }, at('2026-12-12T06:00:00Z')))
+                .toEqual({ 'sandbox:l1': '2026-12-12T06:00:00.000Z', 'sandbox:l1:c2': '2026-12-12T06:00:00.000Z' });
+            const next = await updateRepoGroupThreadPins(tmpDir, ws.id, { 'sandbox:l1': true, 'sandbox:l1:c2': false }, at('2026-12-12T07:00:00Z'));
+            expect(next).toEqual({ 'sandbox:l1': '2026-12-12T06:00:00.000Z' });
+            await updateRepoGroup(tmpDir, store, ws.id, { name: 'Renamed' });
+            await updateRepoGroupThreads(tmpDir, ws.id, { mark: { threadId: 'sandbox:l1', resolved: true } });
+            expect(readRepoGroup(tmpDir, ws.id)?.pinnedThreads).toEqual({ 'sandbox:l1': '2026-12-12T06:00:00.000Z' });
+            expect(await updateRepoGroupThreadPins(tmpDir, ws.id, { 'sandbox:l1': false })).toEqual({});
+            expect(readRepoGroup(tmpDir, ws.id)?.pinnedThreads).toBeUndefined();
+        });
+
+        it('drops junk entries on read, and answers undefined for an unknown project', async () => {
+            const ws = await createRepoGroup(tmpDir, store, { name: 'Proj', members: ['ws-v2-aaa'] });
+            const file = path.join(ws.rootPath, REPO_GROUP_FILE_NAME);
+            const raw = JSON.parse(fs.readFileSync(file, 'utf-8'));
+            fs.writeFileSync(file, JSON.stringify({ ...raw, pinnedThreads: { good: '2026-12-12T06:00:00.000Z', bad: 3, worse: 'not a time' } }));
+            expect(readRepoGroup(tmpDir, ws.id)?.pinnedThreads).toEqual({ good: '2026-12-12T06:00:00.000Z' });
+            expect(await updateRepoGroupThreadPins(tmpDir, 'group-missing', { a: true })).toBeUndefined();
         });
     });
 });

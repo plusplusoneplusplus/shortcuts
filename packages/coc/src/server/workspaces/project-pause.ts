@@ -10,7 +10,8 @@
  *
  * Restart stops the project chat's turn and closes its warm provider process,
  * so its next turn starts a new process on the same session. Reset requires
- * an idle orchestrator and clears its transcript and session binding in place.
+ * an idle orchestrator and clears its transcript and session binding in place;
+ * its next turn starts on the project's orchestrator model when one is set.
  *
  * Every effect is injected so this module stays free of server wiring.
  */
@@ -136,7 +137,12 @@ export function createProjectPauseOps(deps: ProjectPauseDeps): ProjectPauseOps {
                     throw new Error('the orchestrator must be idle with no queued messages before resetting');
                 }
                 await deps.closeWarm?.(chatId);
-                if (!await reset(chatId)) throw new Error('the project chat is unavailable');
+                // A fresh session can start anywhere: use the project's orchestrator pick.
+                const pick = project.models?.orchestrator;
+                const start = pick?.provider && !pick.autoProviderRouting
+                    ? { provider: pick.provider, model: pick.model, reasoningEffort: pick.reasoningEffort }
+                    : undefined;
+                if (!await reset(chatId, start)) throw new Error('the project chat is unavailable');
                 log(`[ProjectPause] reset project chat ${chatId} of ${projectId}`);
             });
         },

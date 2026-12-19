@@ -6,8 +6,9 @@
  *
  * Bugs fixed here:
  *  - ResolveContextDialog fetched the `/skill` autocomplete list via the bare
- *    getSpaCocClient(). GET /workspaces/:id/skills/all resolves the workspace and
- *    404s, and the dialog swallows the error — a remote clone showed zero skills.
+ *    getSpaCocClient(). The local server does not know the remote repo and
+ *    refuses, and the dialog swallows the error — a remote clone showed zero
+ *    skills. The list (ExtensionService.ListExtensions) now goes to the clone.
  *  - ModalJobAiControls read/wrote the `lastChatProvider` repo preference via the
  *    bare client. That route is keyed by id only (no workspace resolve), so it
  *    silently read from and wrote to the LOCAL server's preference file for a
@@ -92,7 +93,8 @@ describe('shared dialogs — remote-clone request routing', () => {
         vi.clearAllMocks();
     });
 
-    const skillsUrl = (wsId: string) => urls.find(u => u.includes(`/workspaces/${wsId}/skills/all`));
+    /** The skill list read (one dialog per test, so the first one). */
+    const skillsUrl = () => urls.find(u => u.includes('/rpc/coc.v1.ExtensionService/ListExtensions'));
     const prefsUrl = (wsId: string) => urls.find(u => u.includes(`/workspaces/${wsId}/preferences`));
 
     it('regression: ResolveContextDialog loads skills from the remote clone server', async () => {
@@ -108,8 +110,8 @@ describe('shared dialogs — remote-clone request routing', () => {
             />,
         );
 
-        await waitFor(() => expect(skillsUrl(REMOTE_WS)).toBeTruthy());
-        expect(skillsUrl(REMOTE_WS)!.startsWith(REMOTE_BASE)).toBe(true);
+        await waitFor(() => expect(skillsUrl()).toBeTruthy());
+        expect(skillsUrl()!.startsWith(REMOTE_BASE)).toBe(true);
     });
 
     it('ResolveContextDialog for a local (unregistered) workspace keeps the local origin', async () => {
@@ -123,8 +125,8 @@ describe('shared dialogs — remote-clone request routing', () => {
             />,
         );
 
-        await waitFor(() => expect(skillsUrl(LOCAL_WS)).toBeTruthy());
-        expect(skillsUrl(LOCAL_WS)!.startsWith(REMOTE_BASE)).toBe(false);
+        await waitFor(() => expect(skillsUrl()).toBeTruthy());
+        expect(skillsUrl()!.startsWith(REMOTE_BASE)).toBe(false);
     });
 
     it('regression: the modal job AI controls read the repo preference from the remote clone', async () => {

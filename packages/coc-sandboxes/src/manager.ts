@@ -23,6 +23,13 @@
  * pass. Unused clones leave the cache after 30 days. `recover()` cleans up
  * after a restart.
  *
+ * Prewarming (`prewarm` on): every repo a sandbox used keeps one spare
+ * checkout of its default branch, already set up, at `<location>/<id>/<repo>/`
+ * (state in `warm/<clone slug>.json`). A new sandbox for that repo takes the
+ * spare's id and folder, fetches, and resets it hard onto the latest base on
+ * its own branch; the setup command runs again only when the commit moved.
+ * A fresh spare is then warmed in the background.
+ *
  * The manager knows nothing about chats. The host supplies three things: a
  * record store, an activity source (is a chat running, when was the last one)
  * and hooks that run when a sandbox becomes ready or is removed (CoC uses them
@@ -127,7 +134,27 @@ export interface SandboxManagerOptions {
     now?: () => string;
     /** Milliseconds for step timings (tests replace it). Default `Date.now`. */
     clock?: () => number;
+    /** Keep one set-up spare checkout per recently used repo (`sandboxes.prewarm`). Default off. */
+    prewarm?: () => boolean;
 }
+
+/** A spare checkout kept ready for a repo's next sandbox (`warm/<clone slug>.json`). */
+interface WarmSpare {
+    /** Sandbox id the spare's folder (`<location>/<id>/<name>`) was made for. */
+    id: string;
+    url: string;
+    name: string;
+    path: string;
+    /** `warming` while it is being made; a leftover one is deleted. */
+    state: 'warming' | 'ready';
+    baseSha?: string;
+    environmentId?: string;
+    setup?: SandboxRepo['setup'];
+    createdAt: string;
+}
+
+/** Folder (under a sandbox location) holding the spare checkouts' state files. */
+const WARM_DIR = 'warm';
 
 /** One checked-out worktree of a sandbox repo, and the work it holds. */
 export interface SandboxWorktreeWork {
@@ -244,6 +271,8 @@ export class SandboxManager {
     /** Preparations running now, and those waiting for a slot. */
     private preparing = 0;
     private readonly waiting: Array<() => void> = [];
+    /** Spares being made, by state file. */
+    private readonly warming = new Map<string, Promise<void>>();
 
     constructor(private readonly options: SandboxManagerOptions) {
         this.git = options.git ?? defaultGit;
@@ -344,7 +373,9 @@ export class SandboxManager {
         const available = this.planAvailable(request, planned);
         this.assertCapacity(planned.map(repo => repo.parsed));
 
-        const id = `sb${randomBytes(6).toString('hex')}`;
+        // A spare checkout of one of the repos lends the sandbox its id and folder.
+        const warm = this.takeSpare(planned);
+        const id = warm?.spare.id ?? `sb${randomBytes(6).toString('hex')}`;
         const title = (typeof request.title === 'string' && request.title.trim()) ? request.title.trim().slice(0, 120) : planned[0].parsed.name;
         const rootPath = path.join(this.sandboxesDir, id);
         const now = this.now();
@@ -372,7 +403,7 @@ export class SandboxManager {
         };
         this.save(sandbox);
 
-        const work = this.prepare(sandbox, planned, this.clock()).finally(() => this.pending.delete(id));
+        const work = this.prepare(sandbox, planned, this.clock(), warm).finally(() => this.pending.delete(id));
         this.pending.set(id, work);
         return sandbox;
     }
@@ -1118,15 +1149,16 @@ export class SandboxManager {
         this.reservedBytes += bytes;
     }
 
-    private async prepare(sandbox: SandboxInfo, planned: PlannedRepo[], startedAt: number): Promise<void> {
+    private async prepare(sandbox: SandboxInfo, planned: PlannedRepo[], startedAt: number, warm?: { index: number; spare: WarmSpare }): Promise<void> {
         // Each step's time, kept on the record so slow starts can be told apart (clone, setup, queueing...).
         const steps: SandboxStartupStep[] = [];
         const timed = this.stepTimer(steps);
         const startup = () => ({ startup: { steps, totalMs: Math.max(0, this.clock() - startedAt) } });
         await timed('slot', undefined, () => this.takePrepareSlot());
+        let ready: SandboxInfo | undefined;
         try {
             await fs.promises.mkdir(sandbox.rootPath, { recursive: true });
-            const resolved: Array<{ clone: string; baseSha: string }> = [];
+            const resolved: Array<{ clone: string; baseSha: string; size: number }> = [];
             let sizeBytes = 0;
             for (const [index, repo] of planned.entries()) {
                 const name = sandbox.repos[index].name;
@@ -1138,37 +1170,219 @@ export class SandboxManager {
                     return { baseSha: sha, size: await this.checkoutSize(clone, sha) };
                 });
                 sizeBytes += size;
-                resolved.push({ clone, baseSha });
+                resolved.push({ clone, baseSha, size });
             }
-            await this.reserveSpace(path.dirname(sandbox.rootPath), sizeBytes);
+            // The spare's checkout is already on disk.
+            const newBytes = sizeBytes - (warm ? resolved[warm.index].size : 0);
+            await this.reserveSpace(path.dirname(sandbox.rootPath), newBytes);
             const repos: SandboxRepo[] = [];
+            let claimed: WarmSpare | undefined;
             try {
                 for (const [index, repo] of planned.entries()) {
                     const { clone, baseSha } = resolved[index];
                     const target = sandbox.repos[index].path;
-                    await timed('worktree', sandbox.repos[index].name, () => this.withCloneLock(clone, () => addWorktree(clone, repo.readOnly
-                        ? { path: target, base: baseSha, detach: true }
-                        : { path: target, base: baseSha, branch: sandbox.branch }, this.worktreeGit)));
+                    if (warm?.index === index && await timed('warm', sandbox.repos[index].name, () => this.claimSpare(clone, warm.spare, target, baseSha, repo.readOnly ? undefined : sandbox.branch))) {
+                        claimed = warm.spare;
+                    } else {
+                        await timed('worktree', sandbox.repos[index].name, () => this.withCloneLock(clone, () => addWorktree(clone, repo.readOnly
+                            ? { path: target, base: baseSha, detach: true }
+                            : { path: target, base: baseSha, branch: sandbox.branch }, this.worktreeGit)));
+                    }
                     repos.push({ ...sandbox.repos[index], baseSha });
                 }
             } finally {
-                this.reservedBytes -= sizeBytes;
+                this.reservedBytes -= newBytes;
             }
             for (const [index, repo] of planned.entries()) {
-                repos[index] = await this.setUp(repos[index], repo, sandbox, steps);
+                repos[index] = await this.setUp(repos[index], repo, sandbox, steps, warm?.index === index ? claimed : undefined);
             }
             sandbox = { ...sandbox, sizeBytes };
             if (this.options.onPrepared) {
                 const prepared = sandbox;
                 await timed('finish', undefined, async () => { await this.options.onPrepared?.(prepared); });
             }
-            this.save({ ...sandbox, repos, status: 'ready', ...startup(), updatedAt: this.now() });
+            ready = { ...sandbox, repos, status: 'ready', ...startup(), updatedAt: this.now() };
+            this.save(ready);
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             this.save({ ...sandbox, status: 'failed', error: message.slice(0, 2000), ...startup(), updatedAt: this.now() });
         } finally {
             this.givePrepareSlot();
         }
+        // Ready the next sandbox for these repos (their spares were just used, or never made).
+        if (ready) {for (const repo of ready.repos) {this.warmLater(ready, repo);}}
+    }
+
+    /**
+     * Keep one spare checkout per repo that a sandbox used in the last
+     * `cacheDays` (one whose shared clone is still cached): make the missing
+     * ones, in the background, and delete spares that are no longer wanted
+     * (prewarming off, repo unused, clone gone) or were left half-made.
+     * Spares are made only when a prepare slot is free; the next call retries.
+     */
+    async prewarm(): Promise<void> {
+        const location = this.sandboxesDir;
+        const enabled = this.options.prewarm?.() === true;
+        const clones = new Set(await this.listClones());
+        const cutoff = Date.parse(this.now()) - (this.options.cacheDays ?? 30) * DAY_MS;
+        // Newest sandbox per shared clone: its repo's setup command and environment are the spare's.
+        const latest = new Map<string, { record: SandboxInfo; repo: SandboxRepo }>();
+        for (const record of this.options.records.list()) {
+            if (path.dirname(record.rootPath) !== location || record.status === 'preparing' || record.status === 'failed') {continue;}
+            if ((Date.parse(record.updatedAt) || 0) <= cutoff) {continue;}
+            for (const repo of record.repos) {
+                const clone = tryClonePath(location, repo.url);
+                if (!clone || !clones.has(clone)) {continue;}
+                const seen = latest.get(clone);
+                if (!seen || seen.record.updatedAt < record.updatedAt) {latest.set(clone, { record, repo });}
+            }
+        }
+        for (const [file, spare] of await this.listSpares(location)) {
+            if (this.warming.has(file)) {continue;}
+            const clone = tryClonePath(location, spare.url);
+            const wanted = enabled && spare.state === 'ready' && !!clone && latest.has(clone) && fs.existsSync(spare.path);
+            if (!wanted) {await this.dropSpare(location, file, spare).catch(() => undefined);}
+        }
+        if (!enabled) {return;}
+        for (const { record, repo } of latest.values()) {this.warmLater(record, repo);}
+    }
+
+    /** Wait for spares being made (tests, shutdown). */
+    async waitForWarm(): Promise<void> {
+        while (this.warming.size > 0) {await Promise.all([...this.warming.values()]);}
+    }
+
+    /** Start making a spare for `repo` (as `record` set it up), unless one exists or is being made. */
+    private warmLater(record: SandboxInfo, repo: SandboxRepo): void {
+        if (this.options.prewarm?.() !== true) {return;}
+        const location = this.sandboxesDir;
+        if (path.dirname(record.rootPath) !== location) {return;}
+        const clone = tryClonePath(location, repo.url);
+        if (!clone) {return;}
+        const file = warmStatePath(location, clone);
+        if (this.warming.has(file) || fs.existsSync(file)) {return;}
+        // Only with a free slot: sandboxes someone is waiting for go first.
+        if (this.preparing >= Math.max(1, this.options.maxPreparing ?? 2)) {return;}
+        this.preparing++;
+        const work = this.warm(location, clone, file, record, repo)
+            .catch(() => undefined)
+            .finally(() => {
+                this.warming.delete(file);
+                this.givePrepareSlot();
+            });
+        this.warming.set(file, work);
+    }
+
+    /** Check out the default branch for a future sandbox and run the repo's setup command there. */
+    private async warm(location: string, clone: string, file: string, record: SandboxInfo, repo: SandboxRepo): Promise<void> {
+        const parsed = parseSandboxRepoUrl(repo.url);
+        if (!parsed.ok) {return;}
+        const id = `sb${randomBytes(6).toString('hex')}`;
+        const target = path.join(location, id, parsed.value.name);
+        const spare: WarmSpare = {
+            id, url: parsed.value.url, name: parsed.value.name, path: target, state: 'warming',
+            ...(record.environmentId ? { environmentId: record.environmentId } : {}),
+            createdAt: this.now(),
+        };
+        await fs.promises.mkdir(path.dirname(file), { recursive: true });
+        await fs.promises.writeFile(file, JSON.stringify(spare));
+        try {
+            await this.ensureClone(location, parsed.value);
+            const baseSha = await this.resolveBase(clone);
+            const size = await this.checkoutSize(clone, baseSha);
+            const free = await this.freeBytes(location);
+            if (free !== undefined && free - this.reservedBytes - size < this.minFreeBytes()) {throw new Error('Not enough disk space for a spare checkout');}
+            await fs.promises.mkdir(path.dirname(target), { recursive: true });
+            await this.withCloneLock(clone, () => addWorktree(clone, { path: target, base: baseSha, detach: true }, this.worktreeGit));
+            let setup: SandboxRepo['setup'];
+            const command = repo.setup?.command;
+            if (command) {
+                const env = await this.options.setupEnv?.(record).catch(() => undefined);
+                const result = await this.runSetup(command, target, env)
+                    .catch(error => ({ ok: false, output: error instanceof Error ? error.message : String(error) }));
+                const output = result.output.trim().slice(-SETUP_OUTPUT_CHARS);
+                setup = { command, ok: result.ok, ...(output ? { output } : {}) };
+            }
+            // A spare taken meanwhile (its state file gone) is no longer ours to finish.
+            if (!fs.existsSync(file)) {return;}
+            await fs.promises.writeFile(file, JSON.stringify({ ...spare, state: 'ready', baseSha, ...(setup ? { setup } : {}) } satisfies WarmSpare));
+        } catch (error) {
+            await this.dropSpare(location, file, spare).catch(() => undefined);
+            throw error;
+        }
+    }
+
+    /** Ready spares, by state file. */
+    private async listSpares(location: string): Promise<Array<[string, WarmSpare]>> {
+        const dir = path.join(location, WARM_DIR);
+        const names = await fs.promises.readdir(dir).catch(() => [] as string[]);
+        const found: Array<[string, WarmSpare]> = [];
+        for (const name of names.filter(n => n.endsWith('.json'))) {
+            const file = path.join(dir, name);
+            const spare = readSpare(file);
+            if (spare) {found.push([file, spare]);} else {await fs.promises.rm(file, { force: true }).catch(() => undefined);}
+        }
+        return found;
+    }
+
+    /**
+     * Take the ready spare of the first planned repo that has one (and keeps
+     * its folder name), so no other sandbox can. Synchronous, so two creates
+     * never take the same spare.
+     */
+    private takeSpare(planned: PlannedRepo[]): { index: number; spare: WarmSpare } | undefined {
+        if (this.options.prewarm?.() !== true) {return undefined;}
+        const location = this.sandboxesDir;
+        for (const [index, repo] of planned.entries()) {
+            const clone = tryClonePath(location, repo.parsed.url);
+            if (!clone) {continue;}
+            const file = warmStatePath(location, clone);
+            if (this.warming.has(file)) {continue;}
+            const spare = readSpare(file);
+            if (!spare || spare.state !== 'ready' || spare.name !== repo.name || this.get(spare.id) || !fs.existsSync(spare.path)) {continue;}
+            try {
+                fs.rmSync(file, { force: true });
+            } catch {
+                continue;
+            }
+            return { index, spare };
+        }
+        return undefined;
+    }
+
+    /**
+     * Turn a taken spare into the sandbox's checkout: hard reset onto `baseSha`
+     * on `branch` (detached when absent), and remove untracked files that are
+     * not ignored, so dependencies and build output stay. False when the
+     * spare is unusable; its folder is then removed.
+     */
+    private async claimSpare(clone: string, spare: WarmSpare, target: string, baseSha: string, branch: string | undefined): Promise<boolean> {
+        if (path.resolve(spare.path) !== path.resolve(target) || !fs.existsSync(target)) {return false;}
+        try {
+            await this.withCloneLock(clone, async () => {
+                await this.git(['checkout', '--force', '--quiet', ...(branch ? ['-B', branch] : ['--detach']), baseSha], target);
+                await this.git(['reset', '--hard', '--quiet', baseSha], target);
+                await this.git(['clean', '-fd', '--quiet'], target);
+            });
+            return true;
+        } catch {
+            await this.withCloneLock(clone, async () => {
+                await fs.promises.rm(target, { recursive: true, force: true });
+                await this.git(['worktree', 'prune'], clone).catch(() => undefined);
+            }).catch(() => undefined);
+            return false;
+        }
+    }
+
+    /** Delete a spare's checkout (and its sandbox folder) and state file. */
+    private async dropSpare(location: string, file: string, spare: WarmSpare): Promise<void> {
+        await fs.promises.rm(file, { force: true });
+        if (this.get(spare.id)) {return;}
+        const root = path.join(location, spare.id);
+        if (path.dirname(path.resolve(spare.path)) !== path.resolve(root) || !/^sb[0-9a-f]+$/.test(spare.id)) {return;}
+        const clone = tryClonePath(location, spare.url);
+        await fs.promises.rm(root, { recursive: true, force: true });
+        if (clone && fs.existsSync(clone)) {await this.withCloneLock(clone, () => this.git(['worktree', 'prune'], clone)).catch(() => undefined);}
     }
 
     /** Runs a step and records its time (and whether it threw, or `failed` says it failed) in `steps`. */
@@ -1189,7 +1403,7 @@ export class SandboxManager {
     }
 
     /** Copy the repo's ignored files in, then run its setup command. Failures are recorded, not thrown. */
-    private async setUp(repo: SandboxRepo, planned: PlannedRepo, sandbox: SandboxInfo, steps: SandboxStartupStep[] = []): Promise<SandboxRepo> {
+    private async setUp(repo: SandboxRepo, planned: PlannedRepo, sandbox: SandboxInfo, steps: SandboxStartupStep[] = [], spare?: WarmSpare): Promise<SandboxRepo> {
         const timed = this.stepTimer(steps);
         let next = repo;
         let copyError: string | undefined;
@@ -1201,7 +1415,14 @@ export class SandboxManager {
                 copyError = `Copying ignored files failed: ${error instanceof Error ? error.message : String(error)}`;
             }
         }
-        if (planned.setupCommand) {
+        // A spare set up on this very commit, with this command and environment, needs no second run.
+        const warmSetup = spare?.setup && spare.setup.ok && spare.baseSha === repo.baseSha
+            && spare.setup.command === planned.setupCommand && (spare.environmentId ?? '') === (sandbox.environmentId ?? '')
+            ? spare.setup : undefined;
+        if (planned.setupCommand && warmSetup) {
+            const output = [copyError, warmSetup.output?.trim()].filter(Boolean).join('\n').slice(-SETUP_OUTPUT_CHARS);
+            next = { ...next, setup: { command: warmSetup.command, ok: !copyError, ...(output ? { output } : {}) } };
+        } else if (planned.setupCommand) {
             const command = planned.setupCommand;
             const result = await timed('setup', repo.name, async () => {
                 const env = await this.options.setupEnv?.(sandbox).catch(() => undefined);
@@ -1311,6 +1532,28 @@ export function clonePath(location: string, url: string): string {
     const legacy = path.join(location, 'repos', parsed.value.host, ...segments);
     if (fs.existsSync(path.join(legacy, 'HEAD'))) {return legacy;}
     return path.join(location, 'repos', cloneSlug(parsed.value));
+}
+
+function tryClonePath(location: string, url: string): string | undefined {
+    try {
+        return clonePath(location, url);
+    } catch {
+        return undefined;
+    }
+}
+
+/** `<location>/warm/<clone slug>.json`: the state of a shared clone's spare checkout. */
+function warmStatePath(location: string, clone: string): string {
+    return path.join(location, WARM_DIR, `${path.basename(clone).replace(/\.git$/, '')}.json`);
+}
+
+function readSpare(file: string): WarmSpare | undefined {
+    try {
+        const value = JSON.parse(fs.readFileSync(file, 'utf-8')) as WarmSpare;
+        return value && typeof value.id === 'string' && typeof value.url === 'string' && typeof value.path === 'string' && typeof value.name === 'string' ? value : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 /** `<name>-<8 hex>.git` for a repo: lowercased name, safe characters only, at most 40 of them. */

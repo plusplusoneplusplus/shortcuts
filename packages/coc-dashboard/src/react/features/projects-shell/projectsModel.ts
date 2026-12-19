@@ -11,7 +11,7 @@
  */
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import { formatUsageLimitRetryTime, isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
+import { formatUsageLimitRetryTime, isSandboxClosedFailure, plainChatFailure, isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
@@ -236,8 +236,12 @@ export interface ProcessSummaryLike {
     lastReplyPreview?: string;
     /** What a running chat is doing now: its intent or current todo step (summaries only). */
     liveStatus?: string;
+    /** Running chats: ISO time of the last stream output (now while a tool call is open). */
+    lastOutputAt?: string;
     /** When CoC retries a chat that hit a provider usage limit (set only while the retry is pending). */
     usageLimitRetryAt?: string;
+    /** When the user pinned the chat (ISO time); absent = not pinned. */
+    pinnedAt?: string;
 }
 
 /** A Resolve or Reopen mark: `at` is when it was set; later activity reopens a resolved chat. */
@@ -323,12 +327,16 @@ export function summaryStageInput(summary: ProcessSummaryLike): StageInput {
 
 export function threadState(summary: ProcessSummaryLike): ThreadState {
     if ((summary.openDecisionCount ?? 0) > 0 && summary.status !== 'cancelled') {return 'needs-you';}
-    if ((summary.status === 'running' || summary.status === 'cancelling') && (summary.pendingAskUserCount ?? 0) > 0) {return 'needs-you';}
+    // A posted ask_user question outlives its turn, so it needs the user whatever the status.
+    if ((summary.pendingAskUserCount ?? 0) > 0 && summary.status !== 'cancelled') {return 'needs-you';}
     if (summary.status === 'running' && isResidualTasksStatus(summary.liveStatus)) {return 'residual';}
     switch (summary.status) {
         case 'running': case 'cancelling': return 'working';
         case 'queued': return 'queued';
-        case 'failed': return usageLimitWaiting(summary.usageLimitRetryAt) ? 'limited' : 'failed';
+        case 'failed':
+            if (usageLimitWaiting(summary.usageLimitRetryAt)) {return 'limited';}
+            // A closed sandbox ended the run, not a fault in the work.
+            return isSandboxClosedFailure(summary.lastReplyPreview) ? 'done' : 'failed';
         case 'cancelled': return 'cancelled';
         default: return 'done';
     }
@@ -670,6 +678,13 @@ export const NEW_GLOBAL_CHAT_HASH = newChatHash(GLOBAL_WORKSPACE_ID);
 
 // ── Pinned ───────────────────────────────────────────────────────────────────
 
+/** A thread was pinned or unpinned in this window: the sidebar's Pinned list reads again. */
+export const THREAD_PINS_CHANGED_EVENT = 'coc-projects-thread-pins-changed';
+
+export function notifyThreadPinsChanged(): void {
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(THREAD_PINS_CHANGED_EVENT));
+}
+
 /**
  * Pinned chats, kept per browser. Projects pin on their server
  * (`ShellProject.pinned`); project keys stay here only for servers too old to
@@ -837,7 +852,7 @@ export function isUnread(summary: Pick<ProcessSummaryLike, 'id' | 'status' | 'en
  * markdown markers a preview keeps (headings, bold, a leading bullet or quote).
  */
 export function statusLine(preview: string | undefined): string {
-    return (preview ?? '')
+    return plainChatFailure(preview ?? '')
         .replace(/(\*\*|__)/g, '')
         .replace(/(^|\s)#{1,6}\s+/g, '$1')
         .replace(/^\s*(?:[-*>]|\d+\.)\s+/, '')

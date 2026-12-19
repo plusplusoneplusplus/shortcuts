@@ -1,10 +1,8 @@
-import { useUnifiedPanelHost } from '../repo-detail/unified-right-panel/unifiedPanelHost';
-import { buildWorkResourceHash } from '../../layout/workResourceRoute';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { AutomationRunStatus, AutomationService, type AutomationRun, type DreamCard as DreamCardMessage, type DreamCardSchema, type DreamSourceRange } from '@plusplusoneplusplus/coc-api';
-import type { ConvertDreamCardRequest, DreamCardCategory, DreamCardStatus, DreamConversionArtifactType, PerRepoPreferences, WorkItemPriority, WorkItemType } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ConvertDreamCardRequest, DreamCardCategory, DreamCardStatus, DreamConversionArtifactType, PerRepoPreferences } from '@plusplusoneplusplus/coc-shared/coc';
 import { DREAM_CONVERSION_ARTIFACT_TYPES } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button, Card, Spinner, cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
@@ -13,10 +11,8 @@ import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
 import { isDreamsEnabled } from '../../utils/config';
 import { toQueueProcessId } from '../../utils/queue-process-id';
-import { resolveWorkItemOriginId } from '../work-items/workItemOriginScope';
 import { usePanelWorkspaceResourceOpener } from '../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 import { notesFiles } from '../notes/notesFiles';
-import { workItemsApi } from '../../api/workItems';
 import { enqueueTask } from '../../queue/queueRpc';
 
 /** A dream card as AutomationService answers it; category and status are one of the known names. */
@@ -35,11 +31,10 @@ async function reviewCard(card: MessageInitShape<typeof DreamCardSchema>): Promi
 const isoOf = (t: Timestamp | undefined) => (t ? timestampDate(t).toISOString() : undefined);
 
 type DreamFilterId = 'visible' | 'approved' | 'dismissed' | 'converted' | 'superseded' | 'all';
-type DreamNextActionKind = 'skill-hardening-task' | 'note' | 'work-item-create' | 'work-item-update';
+type DreamNextActionKind = 'skill-hardening-task' | 'note';
 
 interface DreamsPanelProps {
     workspaceId: string;
-    originId?: string;
 }
 
 const FILTERS: Array<{ id: DreamFilterId; label: string; statuses?: DreamCardStatus[]; includeHidden?: boolean }> = [
@@ -95,8 +90,6 @@ const STATUS_LABELS: Record<DreamCardStatus, string> = {
     superseded: 'Superseded',
 };
 
-const WORK_ITEM_TYPES: WorkItemType[] = ['work-item', 'bug', 'goal', 'pbi', 'feature', 'epic'];
-const WORK_ITEM_PRIORITIES: WorkItemPriority[] = ['normal', 'high', 'low'];
 
 function formatConfidence(confidence: number): string {
     return `${Math.round(confidence * 100)}%`;
@@ -115,10 +108,6 @@ function statusLabel(status: DreamCardStatus): string {
 
 function sourceHash(workspaceId: string, processId: string): string {
     return '#repos/' + encodeURIComponent(selectionIdForWorkspace(workspaceId)) + '/activity/' + encodeURIComponent(processId);
-}
-
-function workItemHash(workspaceId: string, workItemId: string): string {
-    return buildWorkResourceHash(workspaceId, 'work-items', workspaceId, encodeURIComponent(workItemId));
 }
 
 function nextActionCopy(category: DreamCardCategory): string {
@@ -234,32 +223,6 @@ function renderSkillHardeningPrompt(card: DreamCard): string {
     ].join('\n');
 }
 
-function defaultWorkItemTitle(card: DreamCard): string {
-    return truncateText(card.recommendation, 96);
-}
-
-function renderWorkItemDescription(card: DreamCard): string {
-    return [
-        renderDreamMarkdown(card),
-        '',
-        'This work item was created from an explicitly approved dream card.',
-    ].join('\n');
-}
-
-function renderWorkItemUpdateAppendix(card: DreamCard): string {
-    return [
-        `## Dream recommendation ${card.id}`,
-        '',
-        `Observed pattern: ${card.observedPattern}`,
-        '',
-        `Recommendation: ${card.recommendation}`,
-        '',
-        `Expected impact: ${card.expectedImpact}`,
-        '',
-        `Source ranges: ${card.sourceRanges.map(range => `${range.chatId}:${range.startTurnIndex}-${range.endTurnIndex}`).join(', ')}`,
-    ].join('\n');
-}
-
 function defaultNextActionKind(card: DreamCard): DreamNextActionKind {
     switch (card.category) {
         case 'skill-or-prompt-improvement':
@@ -267,7 +230,7 @@ function defaultNextActionKind(card: DreamCard): DreamNextActionKind {
         case 'user-workflow-suggestion':
             return 'note';
         case 'product-improvement':
-            return 'work-item-create';
+            return 'note';
     }
 }
 
@@ -278,10 +241,7 @@ function availableNextActions(card: DreamCard): Array<{ kind: DreamNextActionKin
         case 'user-workflow-suggestion':
             return [{ kind: 'note', label: 'Save to notes' }];
         case 'product-improvement':
-            return [
-                { kind: 'work-item-create', label: 'Create work item' },
-                { kind: 'work-item-update', label: 'Update existing work item' },
-            ];
+            return [{ kind: 'note', label: 'Save to notes' }];
     }
 }
 
@@ -337,11 +297,7 @@ interface ConvertDialogProps {
 
 function ConvertDialog({ card, onClose, onSubmit }: ConvertDialogProps) {
     const [artifactType, setArtifactType] = useState<DreamConversionArtifactType>(
-        card.category === 'product-improvement'
-            ? 'work-item'
-            : card.category === 'user-workflow-suggestion'
-                ? 'note'
-                : 'skill-hardening-task',
+        card.category === 'skill-or-prompt-improvement' ? 'skill-hardening-task' : 'note',
     );
     const [artifactId, setArtifactId] = useState('');
     const [artifactUrl, setArtifactUrl] = useState('');
@@ -391,7 +347,7 @@ function ConvertDialog({ card, onClose, onSubmit }: ConvertDialogProps) {
                             onChange={event => setArtifactType(event.target.value as DreamConversionArtifactType)}
                             data-testid="dream-convert-artifact-type"
                         >
-                            {DREAM_CONVERSION_ARTIFACT_TYPES.map(type => (
+                            {DREAM_CONVERSION_ARTIFACT_TYPES.filter(type => type !== 'work-item').map(type => (
                                 <option key={type} value={type}>{CONVERSION_LABELS[type]}</option>
                             ))}
                         </select>
@@ -432,24 +388,15 @@ function ConvertDialog({ card, onClose, onSubmit }: ConvertDialogProps) {
 interface NextActionDialogProps {
     card: DreamCard;
     workspaceId: string;
-    originId?: string;
     onClose: () => void;
     onConverted: (request: ConvertDreamCardRequest) => Promise<void>;
 }
 
-function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }: NextActionDialogProps) {
-    const panelHost = useUnifiedPanelHost();
-    const routeOwner = panelHost?.workspaceId === workspaceId ? panelHost.routingRef ?? workspaceId : workspaceId;
-    const workItemOriginId = originId ?? resolveWorkItemOriginId({ workspaceId });
+function NextActionDialog({ card, workspaceId, onClose, onConverted }: NextActionDialogProps) {
     const [actionKind, setActionKind] = useState<DreamNextActionKind>(defaultNextActionKind(card));
     const [skillPrompt, setSkillPrompt] = useState(renderSkillHardeningPrompt(card));
     const [notePath, setNotePath] = useState(`Dreams/${card.id}.md`);
     const [noteContent, setNoteContent] = useState(renderDreamMarkdown(card));
-    const [workItemTitle, setWorkItemTitle] = useState(defaultWorkItemTitle(card));
-    const [workItemDescription, setWorkItemDescription] = useState(renderWorkItemDescription(card));
-    const [workItemType, setWorkItemType] = useState<WorkItemType>('work-item');
-    const [workItemPriority, setWorkItemPriority] = useState<WorkItemPriority>('normal');
-    const [existingWorkItemId, setExistingWorkItemId] = useState('');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -484,7 +431,7 @@ function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }:
                     artifactType: 'skill-hardening-task',
                     artifactId: result.task.id,
                 });
-            } else if (actionKind === 'note') {
+            } else {
                 const path = notePath.trim();
                 const content = noteContent.trim();
                 if (!path) throw new Error('Note path is required.');
@@ -494,41 +441,6 @@ function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }:
                 await onConverted({
                     artifactType: 'note',
                     artifactId: path,
-                });
-            } else if (actionKind === 'work-item-create') {
-                const title = workItemTitle.trim();
-                if (!title) throw new Error('Work item title is required.');
-                const item = await workItemsApi(client).createForOrigin(workItemOriginId, {
-                    title,
-                    description: workItemDescription.trim() || undefined,
-                    type: workItemType,
-                    priority: workItemPriority,
-                    tags: ['dream'],
-                    source: 'manual',
-                    sourceId: card.id,
-                }, { workspaceId });
-                await onConverted({
-                    artifactType: 'work-item',
-                    artifactId: item.id,
-                    artifactUrl: workItemHash(routeOwner, item.id),
-                });
-            } else {
-                const workItemId = existingWorkItemId.trim();
-                if (!workItemId) throw new Error('Existing work item ID is required.');
-                const existing = await workItemsApi(client).getForOrigin(workItemOriginId, workItemId, { workspaceId });
-                const appendix = renderWorkItemUpdateAppendix(card);
-                const description = existing.description.trim()
-                    ? `${existing.description.trim()}\n\n---\n\n${appendix}`
-                    : appendix;
-                const tags = Array.from(new Set([...(existing.tags ?? []), 'dream']));
-                const item = await workItemsApi(client).updateForOrigin(workItemOriginId, workItemId, {
-                    description,
-                    tags,
-                }, { workspaceId });
-                await onConverted({
-                    artifactType: 'work-item',
-                    artifactId: item.id,
-                    artifactUrl: workItemHash(routeOwner, item.id),
                 });
             }
             onClose();
@@ -600,69 +512,6 @@ function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }:
                                 />
                             </label>
                         </>
-                    )}
-
-                    {actionKind === 'work-item-create' && (
-                        <>
-                            <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                                Work item title
-                                <input
-                                    className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
-                                    value={workItemTitle}
-                                    onChange={event => setWorkItemTitle(event.target.value)}
-                                    data-testid="dream-next-action-work-item-title"
-                                />
-                            </label>
-                            <div className="grid gap-3 md:grid-cols-2">
-                                <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                                    Type
-                                    <select
-                                        className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
-                                        value={workItemType}
-                                        onChange={event => setWorkItemType(event.target.value as WorkItemType)}
-                                        data-testid="dream-next-action-work-item-type"
-                                    >
-                                        {WORK_ITEM_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
-                                    </select>
-                                </label>
-                                <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                                    Priority
-                                    <select
-                                        className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
-                                        value={workItemPriority}
-                                        onChange={event => setWorkItemPriority(event.target.value as WorkItemPriority)}
-                                        data-testid="dream-next-action-work-item-priority"
-                                    >
-                                        {WORK_ITEM_PRIORITIES.map(priority => <option key={priority} value={priority}>{priority}</option>)}
-                                    </select>
-                                </label>
-                            </div>
-                            <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                                Description
-                                <textarea
-                                    className="mt-1 h-56 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 font-mono text-xs text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
-                                    value={workItemDescription}
-                                    onChange={event => setWorkItemDescription(event.target.value)}
-                                    data-testid="dream-next-action-work-item-description"
-                                />
-                            </label>
-                        </>
-                    )}
-
-                    {actionKind === 'work-item-update' && (
-                        <label className="block text-xs font-medium text-[#616161] dark:text-[#999]">
-                            Existing work item ID
-                            <input
-                                className="mt-1 w-full rounded border border-[#d0d7de] bg-white px-2 py-1 text-sm text-[#1e1e1e] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
-                                value={existingWorkItemId}
-                                onChange={event => setExistingWorkItemId(event.target.value)}
-                                placeholder="WI-123 or work item UUID"
-                                data-testid="dream-next-action-existing-work-item-id"
-                            />
-                            <span className="mt-1 block text-[11px] text-[#848484]">
-                                The dream recommendation will be appended to the existing description and tagged for history.
-                            </span>
-                        </label>
                     )}
 
                     {error && <div className="text-xs text-red-600 dark:text-red-400" role="alert">{error}</div>}
@@ -859,7 +708,7 @@ function DreamCardView({
     );
 }
 
-export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
+export function DreamsPanel({ workspaceId }: DreamsPanelProps) {
     const globalEnabled = isDreamsEnabled();
     const [preferencesLoading, setPreferencesLoading] = useState(globalEnabled);
     const [preferencesError, setPreferencesError] = useState<string | null>(null);
@@ -1173,7 +1022,6 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                 <NextActionDialog
                     card={nextActionCard}
                     workspaceId={workspaceId}
-                    originId={originId}
                     onClose={() => setNextActionCard(null)}
                     onConverted={async request => {
                         await performCardAction(

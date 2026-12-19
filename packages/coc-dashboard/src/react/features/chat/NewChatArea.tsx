@@ -117,7 +117,7 @@ import { queueJobHash } from '../../queue/queueJobRoute';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { inheritDraftPanelTabs } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
-import { skillsApi } from '../../api/skills';
+import { listSkills } from '../skills/skillExtensions';
 import { enqueueTask } from '../../queue/queueRpc';
 import { useNewChatFocus } from './newChatFocus';
 
@@ -740,14 +740,8 @@ export function InitialChatComposer({
     useEffect(() => {
         setSkills([]);
         if (!workspaceId) return;
-        skillsApi(cloneClient).listAllWorkspace(workspaceId)
-            .then((data: any) => {
-                if (data?.merged && Array.isArray(data.merged)) {
-                    setSkills(data.merged);
-                } else if (data?.skills && Array.isArray(data.skills)) {
-                    setSkills(data.skills);
-                }
-            })
+        listSkills(cloneClient, workspaceId)
+            .then(setSkills)
             .catch(() => { /* ignore */ });
     }, [workspaceId, cloneClient]);
 
