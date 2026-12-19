@@ -157,7 +157,8 @@ impl AdoIdentityResolver {
             }
         }
         let cache = self.cache.clone();
-        let (org_url, token, cancel) = (org_url.to_string(), bearer_token.to_string(), cancel.cloned());
+        let (org_url, token, cancel) =
+            (org_url.to_string(), bearer_token.to_string(), cancel.cloned());
         let timeout = self.timeout.unwrap_or(IDENTITY_TIMEOUT);
         tokio::spawn(async move {
             let result = lookup(&org_url, &token, cancel.as_ref(), timeout).await;
@@ -228,7 +229,9 @@ mod tests {
         }
 
         fn ok(id: &'static str) -> Server {
-            Server::start(move |_| Some((200, format!(r#"{{"authenticatedUser":{{"id":"{id}"}}}}"#))))
+            Server::start(move |_| {
+                Some((200, format!(r#"{{"authenticatedUser":{{"id":"{id}"}}}}"#)))
+            })
         }
 
         fn hits(&self) -> usize {
@@ -246,7 +249,9 @@ mod tests {
     #[tokio::test]
     async fn uses_the_bearer_token_and_strips_the_trailing_slash() {
         let server = Server::ok(ID);
-        let got = resolve_ado_user_id_from_connection_data(&format!("{}/", server.org), BEARER, None).await;
+        let got =
+            resolve_ado_user_id_from_connection_data(&format!("{}/", server.org), BEARER, None)
+                .await;
         assert_eq!(got, Ok(Some(ID.to_string())));
         let request = server.requests.lock()[0].to_lowercase();
         assert!(request.starts_with("get /example-org/_apis/connectiondata "));
@@ -256,24 +261,38 @@ mod tests {
 
     #[tokio::test]
     async fn invalid_responses_are_null() {
-        for body in ["{}", r#"{"authenticatedUser":{}}"#, r#"{"authenticatedUser":{"id":42}}"#, r#"{"authenticatedUser":{"id":""}}"#, "not JSON"] {
+        for body in [
+            "{}",
+            r#"{"authenticatedUser":{}}"#,
+            r#"{"authenticatedUser":{"id":42}}"#,
+            r#"{"authenticatedUser":{"id":""}}"#,
+            "not JSON",
+        ] {
             let body = body.to_string();
             let server = Server::start(move |_| Some((200, body.clone())));
-            let got = AdoIdentityResolver::new().get_or_resolve_ado_user_id(&server.org, BEARER, None).await;
+            let got = AdoIdentityResolver::new()
+                .get_or_resolve_ado_user_id(&server.org, BEARER, None)
+                .await;
             assert_eq!(got, Ok(None));
         }
     }
 
     #[tokio::test]
     async fn failed_http_status_is_null() {
-        let server = Server::start(|_| Some((401, format!(r#"{{"authenticatedUser":{{"id":"{ID}"}}}}"#))));
-        assert_eq!(AdoIdentityResolver::new().get_or_resolve_ado_user_id(&server.org, BEARER, None).await, Ok(None));
+        let server =
+            Server::start(|_| Some((401, format!(r#"{{"authenticatedUser":{{"id":"{ID}"}}}}"#))));
+        assert_eq!(
+            AdoIdentityResolver::new().get_or_resolve_ado_user_id(&server.org, BEARER, None).await,
+            Ok(None)
+        );
     }
 
     #[tokio::test]
     async fn request_failure_is_null() {
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let got = AdoIdentityResolver::new().get_or_resolve_ado_user_id(&format!("http://127.0.0.1:{port}/o"), BEARER, None).await;
+        let got = AdoIdentityResolver::new()
+            .get_or_resolve_ado_user_id(&format!("http://127.0.0.1:{port}/o"), BEARER, None)
+            .await;
         assert_eq!(got, Ok(None));
     }
 
@@ -282,7 +301,9 @@ mod tests {
         let server = Server::ok(ID);
         let token = CancellationToken::new();
         token.cancel();
-        let got = AdoIdentityResolver::new().get_or_resolve_ado_user_id(&server.org, BEARER, Some(&token)).await;
+        let got = AdoIdentityResolver::new()
+            .get_or_resolve_ado_user_id(&server.org, BEARER, Some(&token))
+            .await;
         assert_eq!(got, Err(ProviderError::Aborted));
         assert_eq!(server.hits(), 0);
     }
@@ -290,7 +311,11 @@ mod tests {
     #[tokio::test]
     async fn remembers_per_org_and_token_but_not_a_miss() {
         let server = Server::start(|req| {
-            let body = if req.contains("no-user") { "{}".to_string() } else { format!(r#"{{"authenticatedUser":{{"id":"{ID}"}}}}"#) };
+            let body = if req.contains("no-user") {
+                "{}".to_string()
+            } else {
+                format!(r#"{{"authenticatedUser":{{"id":"{ID}"}}}}"#)
+            };
             Some((200, body))
         });
         let resolver = AdoIdentityResolver::new();
@@ -300,12 +325,18 @@ mod tests {
             resolver.get_or_resolve_ado_user_id(&slashed, BEARER, None),
         );
         assert_eq!((a, b), (Ok(Some(ID.into())), Ok(Some(ID.into()))));
-        assert_eq!(resolver.get_or_resolve_ado_user_id(&server.org, BEARER, None).await, Ok(Some(ID.into())));
+        assert_eq!(
+            resolver.get_or_resolve_ado_user_id(&server.org, BEARER, None).await,
+            Ok(Some(ID.into()))
+        );
         assert_eq!(server.hits(), 1);
         // A renewed token asks again.
         resolver.get_or_resolve_ado_user_id(&server.org, "renewed-token", None).await.unwrap();
         assert_eq!(server.hits(), 2);
-        assert_eq!(resolver.get_or_resolve_ado_user_id(&server.org, "no-user", None).await, Ok(None));
+        assert_eq!(
+            resolver.get_or_resolve_ado_user_id(&server.org, "no-user", None).await,
+            Ok(None)
+        );
         resolver.get_or_resolve_ado_user_id(&server.org, "no-user", None).await.unwrap();
         assert_eq!(server.hits(), 4);
         resolver.reset();
@@ -316,7 +347,8 @@ mod tests {
     #[tokio::test]
     async fn gives_up_on_a_stalled_request() {
         let server = Server::start(|_| None);
-        let resolver = AdoIdentityResolver { timeout: Some(Duration::from_millis(200)), ..Default::default() };
+        let resolver =
+            AdoIdentityResolver { timeout: Some(Duration::from_millis(200)), ..Default::default() };
         assert_eq!(resolver.get_or_resolve_ado_user_id(&server.org, BEARER, None).await, Ok(None));
     }
 }

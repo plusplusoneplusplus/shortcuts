@@ -379,7 +379,7 @@ impl AdoClient {
         if let Some(body) = &request.body {
             builder = builder.body(body.clone());
         }
-        let response = builder.send().await.map_err(&fail)?;
+        let response = builder.send().await.map_err(fail)?;
         let status = response.status().as_u16();
         let mut headers: Vec<(String, String)> = Vec::new();
         for (name, value) in response.headers() {
@@ -392,7 +392,7 @@ impl AdoClient {
                 None => headers.push((name.as_str().to_string(), value)),
             }
         }
-        let bytes = response.bytes().await.map_err(&fail)?.to_vec();
+        let bytes = response.bytes().await.map_err(fail)?.to_vec();
         Ok((status, headers, bytes))
     }
 }

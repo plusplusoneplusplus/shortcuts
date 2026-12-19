@@ -58,7 +58,8 @@ fn serve(handler: impl Fn(&Req) -> Reply + Send + Sync + 'static) -> (String, Lo
                 let mut line = String::new();
                 reader.read_line(&mut line).unwrap();
                 let mut parts = line.split_whitespace();
-                let (method, path) = (parts.next().unwrap().to_string(), parts.next().unwrap().to_string());
+                let (method, path) =
+                    (parts.next().unwrap().to_string(), parts.next().unwrap().to_string());
                 let mut length = 0;
                 loop {
                     let mut header = String::new();
@@ -187,7 +188,10 @@ async fn list_defaults_and_clamps() {
     service.list_pull_requests("o/r", Some(&c)).await.unwrap();
     assert_eq!(
         paths(&log),
-        ["GET /repos/o/r/pulls?state=open&per_page=30", "GET /repos/o/r/pulls?state=open&per_page=100"]
+        [
+            "GET /repos/o/r/pulls?state=open&per_page=30",
+            "GET /repos/o/r/pulls?state=open&per_page=100"
+        ]
     );
 }
 
@@ -204,7 +208,11 @@ async fn author_search_and_fallback() {
         }
         ok(json!([pr_json()]))
     });
-    let c = SearchCriteria { author_id: Some("alice".into()), status: Some("closed".into()), ..Default::default() };
+    let c = SearchCriteria {
+        author_id: Some("alice".into()),
+        status: Some("closed".into()),
+        ..Default::default()
+    };
     let list = prs(&base).list_pull_requests("o/r", Some(&c)).await.unwrap();
     assert_eq!(
         paths(&log),
@@ -242,7 +250,10 @@ async fn auto_merge_mapping_follows_mergeability() {
     assert_eq!(blocked(json!({ "mergeable": false })).as_deref(), Some("conflicts"));
     assert_eq!(blocked(json!({ "mergeable_state": "dirty" })).as_deref(), Some("conflicts"));
     assert_eq!(blocked(json!({ "mergeable_state": "blocked" })).as_deref(), Some("pending-review"));
-    assert_eq!(blocked(json!({ "mergeable_state": "unstable" })).as_deref(), Some("failing-checks"));
+    assert_eq!(
+        blocked(json!({ "mergeable_state": "unstable" })).as_deref(),
+        Some("failing-checks")
+    );
     assert_eq!(blocked(json!({ "mergeable_state": "behind" })), None);
     let mut pr = pr_json();
     pr["auto_merge"] = json!({ "merge_method": "octopus" });
@@ -287,15 +298,24 @@ async fn get_create_update_pull_request() {
     let log = log.lock().unwrap();
     assert_eq!(log[0].route(), "GET /repos/o/r/pulls/7");
     assert_eq!(log[1].body, r#"{"title":"T","head":"feat","base":"main","draft":true}"#);
-    assert_eq!((log[2].route().as_str(), log[2].body.as_str()), ("PATCH /repos/o/r/pulls/7", r#"{"title":"New"}"#));
+    assert_eq!(
+        (log[2].route().as_str(), log[2].body.as_str()),
+        ("PATCH /repos/o/r/pulls/7", r#"{"title":"New"}"#)
+    );
 }
 
 #[tokio::test]
 async fn reads_file_bytes_through_content_and_blob_api() {
     let (base, log) = serve(|req| match req.route().as_str() {
-        "GET /repos/o/r/contents/src/a.txt" => ok(json!({ "type": "file", "encoding": "base64", "content": "aGVs\nbG8=\n", "size": 5, "sha": "s" })),
-        "GET /repos/o/r/contents/big.bin" => ok(json!({ "type": "file", "encoding": "none", "content": "", "size": 2000000, "sha": "blobsha" })),
-        "GET /repos/o/r/git/blobs/blobsha" => ok(json!({ "content": "AAEC", "encoding": "base64" })),
+        "GET /repos/o/r/contents/src/a.txt" => ok(
+            json!({ "type": "file", "encoding": "base64", "content": "aGVs\nbG8=\n", "size": 5, "sha": "s" }),
+        ),
+        "GET /repos/o/r/contents/big.bin" => ok(
+            json!({ "type": "file", "encoding": "none", "content": "", "size": 2000000, "sha": "blobsha" }),
+        ),
+        "GET /repos/o/r/git/blobs/blobsha" => {
+            ok(json!({ "content": "AAEC", "encoding": "base64" }))
+        }
         "GET /repos/o/r/contents/dir" => ok(json!([{ "type": "file" }])),
         _ => status(404, "Not Found"),
     });
@@ -311,7 +331,9 @@ async fn reads_file_bytes_through_content_and_blob_api() {
 async fn reviewers_read_every_page_and_honour_cancellation() {
     let (base, log) = serve(|req| {
         let page = if req.path.contains("&page=1") {
-            (0..100).map(|i| json!({ "id": i, "user": user(i, "u"), "state": "APPROVED" })).collect()
+            (0..100)
+                .map(|i| json!({ "id": i, "user": user(i, "u"), "state": "APPROVED" }))
+                .collect()
         } else {
             vec![json!({ "id": 100, "user": user(100, "z"), "state": "CHANGES_REQUESTED" })]
         };
@@ -320,7 +342,10 @@ async fn reviewers_read_every_page_and_honour_cancellation() {
     let service = prs(&base);
     let reviewers = service.get_reviewers("o/r", &Id::Num(7), None).await.unwrap();
     assert_eq!(reviewers.len(), 101);
-    assert_eq!((reviewers[0].vote.as_str(), reviewers[100].vote.as_str()), ("approved", "rejected"));
+    assert_eq!(
+        (reviewers[0].vote.as_str(), reviewers[100].vote.as_str()),
+        ("approved", "rejected")
+    );
     assert!(!reviewers[0].is_required);
     let token = CancellationToken::new();
     token.cancel();
@@ -372,8 +397,12 @@ async fn diff_and_commits() {
 fn checks_server(runs: Option<Value>, statuses: Option<Value>) -> (String, Log) {
     serve(move |req| match req.route().as_str() {
         "GET /repos/o/r/pulls/7" => ok(pr_json()),
-        "GET /repos/o/r/commits/headsha/check-runs" => runs.clone().map_or_else(|| status(403, "nope"), ok),
-        "GET /repos/o/r/commits/headsha/status" => statuses.clone().map_or_else(|| status(500, "boom"), ok),
+        "GET /repos/o/r/commits/headsha/check-runs" => {
+            runs.clone().map_or_else(|| status(403, "nope"), ok)
+        }
+        "GET /repos/o/r/commits/headsha/status" => {
+            statuses.clone().map_or_else(|| status(500, "boom"), ok)
+        }
         _ => status(404, "Not Found"),
     })
 }
@@ -398,7 +427,12 @@ async fn checks_map_runs_and_statuses() {
     let summary: Vec<_> = checks.iter().map(|c| (c.id.as_str(), c.status.as_str())).collect();
     assert_eq!(
         summary,
-        [("check-11", "failure"), ("check-12", "pending"), ("check-13", "warning"), ("status-21", "failure")]
+        [
+            ("check-11", "failure"),
+            ("check-12", "pending"),
+            ("check-13", "warning"),
+            ("status-21", "failure")
+        ]
     );
     assert_eq!(checks[0].group.as_deref(), Some("GitHub Actions"));
     assert_eq!(checks[0].description.as_deref(), Some("S"));
@@ -426,7 +460,8 @@ async fn checks_are_best_effort_unless_pinned() {
     let token = CancellationToken::new();
     token.cancel();
     let (base, _) = checks_server(None, None);
-    let err = prs(&base).get_checks("o/r", &Id::Num(7), Some("headsha"), Some(&token)).await.unwrap_err();
+    let err =
+        prs(&base).get_checks("o/r", &Id::Num(7), Some("headsha"), Some(&token)).await.unwrap_err();
     assert_eq!(err, ProviderError::Aborted);
 }
 
@@ -449,7 +484,8 @@ fn graphql_server(reply: Value) -> (String, Log) {
 
 #[tokio::test]
 async fn enables_auto_merge_through_graphql() {
-    let (base, log) = graphql_server(json!({ "data": { "enablePullRequestAutoMerge": { "pullRequest": {
+    let (base, log) =
+        graphql_server(json!({ "data": { "enablePullRequestAutoMerge": { "pullRequest": {
         "id": "x", "autoMergeRequest": { "enabledAt": "t", "mergeMethod": "REBASE" } } } } }));
     let service = prs(&base);
     service.set_auto_merge("o/r", &Id::Num(7), true, Some("rebase")).await.unwrap();
@@ -463,7 +499,9 @@ async fn enables_auto_merge_through_graphql() {
 
 #[tokio::test]
 async fn disables_auto_merge() {
-    let (base, log) = graphql_server(json!({ "data": { "disablePullRequestAutoMerge": { "pullRequest": { "id": "x" } } } }));
+    let (base, log) = graphql_server(
+        json!({ "data": { "disablePullRequestAutoMerge": { "pullRequest": { "id": "x" } } } }),
+    );
     prs(&base).set_auto_merge("o/r", &Id::Num(7), false, None).await.unwrap();
     let body = log.lock().unwrap()[1].body_json();
     assert!(body["query"].as_str().unwrap().contains("disablePullRequestAutoMerge"));
@@ -475,9 +513,14 @@ async fn auto_merge_refusals_are_classified() {
     let (base, _) = graphql_server(json!({ "data": null, "errors": [
         { "type": "UNPROCESSABLE", "message": "Pull request is in clean status" }] }));
     let err = prs(&base).set_auto_merge("o/r", &Id::Num(7), true, None).await.unwrap_err();
-    assert_eq!(err, ProviderError::auto_merge_refused("Pull request is in clean status", "clean", true));
+    assert_eq!(
+        err,
+        ProviderError::auto_merge_refused("Pull request is in clean status", "clean", true)
+    );
 
-    let (base, _) = graphql_server(json!({ "data": { "enablePullRequestAutoMerge": { "pullRequest": { "id": "x", "autoMergeRequest": null } } } }));
+    let (base, _) = graphql_server(
+        json!({ "data": { "enablePullRequestAutoMerge": { "pullRequest": { "id": "x", "autoMergeRequest": null } } } }),
+    );
     let err = prs(&base).set_auto_merge("o/r", &Id::Num(7), true, None).await.unwrap_err();
     assert_eq!(
         err,
@@ -488,9 +531,8 @@ async fn auto_merge_refusals_are_classified() {
         )
     );
 
-    let (base, _) = serve(|req| {
-        if req.method == "POST" { status(502, "Bad Gateway") } else { ok(pr_json()) }
-    });
+    let (base, _) =
+        serve(|req| if req.method == "POST" { status(502, "Bad Gateway") } else { ok(pr_json()) });
     let err = prs(&base).set_auto_merge("o/r", &Id::Num(7), true, None).await.unwrap_err();
     assert_eq!(err.status(), Some(502));
 }
@@ -505,7 +547,10 @@ fn classifies_refusal_messages() {
     assert_eq!(reason("Pull request Pull request is in clean status"), r("clean", true));
     assert_eq!(reason("Pull request is in unknown status"), r("not-ready", true));
     assert_eq!(reason("mergeability is being computed"), r("not-ready", true));
-    assert_eq!(reason("Pull request Auto merge is not allowed for this repository"), r("not-allowed", false));
+    assert_eq!(
+        reason("Pull request Auto merge is not allowed for this repository"),
+        r("not-allowed", false)
+    );
     assert_eq!(reason("Pull request is in draft state"), r("draft", false));
     assert_eq!(reason("Merge method squash merging is not allowed"), r("merge-method", false));
     assert_eq!(reason("Resource not accessible: must have write access"), r("permission", false));
@@ -528,11 +573,21 @@ async fn submits_a_review_with_line_comments() {
                 body: Some("Please fix".into()),
                 comments: Some(vec![
                     NewReviewComment {
-                        position: ReviewCommentPosition { file_path: "/src/a.ts".into(), end_line: 4, start_line: None, side: None },
+                        position: ReviewCommentPosition {
+                            file_path: "/src/a.ts".into(),
+                            end_line: 4,
+                            start_line: None,
+                            side: None,
+                        },
                         body: "one".into(),
                     },
                     NewReviewComment {
-                        position: ReviewCommentPosition { file_path: "src/b.ts".into(), end_line: 5, start_line: Some(2), side: Some("left".into()) },
+                        position: ReviewCommentPosition {
+                            file_path: "src/b.ts".into(),
+                            end_line: 5,
+                            start_line: Some(2),
+                            side: Some("left".into()),
+                        },
                         body: "range".into(),
                     },
                 ]),
@@ -542,7 +597,11 @@ async fn submits_a_review_with_line_comments() {
         .unwrap();
     assert_eq!(review, SubmittedReview { id: "55".into(), url: Some("https://r/55".into()) });
     service
-        .submit_review("o/r", &Id::Num(7), &SubmitReviewInput { event: "approve".into(), body: None, comments: None })
+        .submit_review(
+            "o/r",
+            &Id::Num(7),
+            &SubmitReviewInput { event: "approve".into(), body: None, comments: None },
+        )
         .await
         .unwrap();
     let log = log.lock().unwrap();
@@ -563,12 +622,17 @@ async fn refuses_reviews_github_cannot_take() {
         body: body.map(str::to_string),
         comments: None,
     };
-    let err = service.submit_review("o/r", &Id::Num(7), &submit("request-changes", Some("  "))).await.unwrap_err();
+    let err = service
+        .submit_review("o/r", &Id::Num(7), &submit("request-changes", Some("  ")))
+        .await
+        .unwrap_err();
     assert_eq!(err, ProviderError::precondition("GitHub needs a review body to request changes"));
     let err = service.submit_review("o/r", &Id::Num(7), &submit("reject", None)).await.unwrap_err();
     assert_eq!(
         err,
-        ProviderError::precondition("GitHub has no \"reject\" review; use approve, request changes or comment")
+        ProviderError::precondition(
+            "GitHub has no \"reject\" review; use approve, request changes or comment"
+        )
     );
     assert!(log.lock().unwrap().is_empty());
 }
@@ -588,7 +652,12 @@ async fn creates_line_and_general_threads() {
             &Id::Num(7),
             &CreateReviewThreadInput {
                 body: "hi".into(),
-                position: Some(ReviewCommentPosition { file_path: "/a.ts".into(), end_line: 3, start_line: None, side: None }),
+                position: Some(ReviewCommentPosition {
+                    file_path: "/a.ts".into(),
+                    end_line: 3,
+                    start_line: None,
+                    side: None,
+                }),
             },
         )
         .await
@@ -597,12 +666,19 @@ async fn creates_line_and_general_threads() {
     assert_eq!(line.kind.as_deref(), Some("discussion"));
     assert_eq!(line.thread_context.unwrap().side.as_deref(), Some("right"));
     let general = service
-        .create_review_thread("o/r", &Id::Num(7), &CreateReviewThreadInput { body: "x".into(), position: None })
+        .create_review_thread(
+            "o/r",
+            &Id::Num(7),
+            &CreateReviewThreadInput { body: "x".into(), position: None },
+        )
         .await
         .unwrap();
     assert_eq!((general.id, general.can_reply), (Id::Str("comment-32".into()), Some(false)));
     let log = log.lock().unwrap();
-    assert_eq!(log[1].body, r#"{"commit_id":"headsha","body":"hi","path":"a.ts","line":3,"side":"RIGHT"}"#);
+    assert_eq!(
+        log[1].body,
+        r#"{"commit_id":"headsha","body":"hi","path":"a.ts","line":3,"side":"RIGHT"}"#
+    );
 }
 
 #[tokio::test]
@@ -625,7 +701,10 @@ fn threads_server() -> (String, Log) {
         "GET /repos/o/r/pulls/7/comments" => ok(json!([
             comment_json(10, json!({ "created_at": "2024-01-01T00:00:10Z" })),
             comment_json(11, json!({ "in_reply_to_id": 10, "created_at": "2024-01-01T00:00:20Z" })),
-            comment_json(12, json!({ "created_at": "2024-01-01T00:00:05Z", "line": null, "original_line": 8, "side": "LEFT" })),
+            comment_json(
+                12,
+                json!({ "created_at": "2024-01-01T00:00:05Z", "line": null, "original_line": 8, "side": "LEFT" })
+            ),
         ])),
         "GET /repos/o/r/pulls/7/reviews" => ok(json!([
             { "id": 90, "user": user(2, "bob"), "state": "APPROVED", "body": "LGTM", "submitted_at": "2024-01-01T00:00:01Z", "html_url": "rv" },
@@ -657,7 +736,9 @@ async fn threads_group_replies_and_list_the_conversation_oldest_first() {
     let threads = prs(&base).get_threads("o/r", &Id::Num(7)).await.unwrap();
     let summary: Vec<_> = threads
         .iter()
-        .map(|t| (t.id.as_string(), t.status.as_str(), t.kind.as_deref().unwrap(), t.comments.len()))
+        .map(|t| {
+            (t.id.as_string(), t.status.as_str(), t.kind.as_deref().unwrap(), t.comments.len())
+        })
         .collect();
     assert_eq!(
         summary,
@@ -732,7 +813,12 @@ fn check(id: &str) -> PullRequestCheck {
 async fn reads_the_tail_of_an_actions_log() {
     let (base, log) = serve(|req| {
         if req.path.contains("/jobs/12/") {
-            (200, "text/plain", "2026-12-15T02:01:33.1234567Z one\r\n2026-12-15T02:01:34Z two\r\nthree\r\n".to_string())
+            (
+                200,
+                "text/plain",
+                "2026-12-15T02:01:33.1234567Z one\r\n2026-12-15T02:01:34Z two\r\nthree\r\n"
+                    .to_string(),
+            )
         } else {
             status(404, "Not Found")
         }
@@ -741,12 +827,20 @@ async fn reads_the_tail_of_an_actions_log() {
     let out = service.get_check_log("o/r", &Id::Num(7), &check("check-12"), 2).await.unwrap();
     assert_eq!(out.lines, ["two", "three"]);
     assert_eq!(out.total_lines, 3);
-    assert_eq!((out.step.as_deref(), out.url.as_deref()), (Some("Linux tests"), Some("https://x/job")));
+    assert_eq!(
+        (out.step.as_deref(), out.url.as_deref()),
+        (Some("Linux tests"), Some("https://x/job"))
+    );
     assert_eq!(paths(&log), ["GET /repos/o/r/actions/jobs/12/logs"]);
     let err = service.get_check_log("o/r", &Id::Num(7), &check("status-3"), 2).await.unwrap_err();
     assert_eq!(err.message(), "Linux tests is a commit status, which has no log on GitHub");
     let err = service.get_check_log("o/r", &Id::Num(7), &check("check-13"), 2).await.unwrap_err();
-    assert_eq!(err, ProviderError::precondition("Linux tests is not a GitHub Actions job, or its log has expired"));
+    assert_eq!(
+        err,
+        ProviderError::precondition(
+            "Linux tests is not a GitHub Actions job, or its log has expired"
+        )
+    );
 }
 
 #[test]
@@ -760,7 +854,9 @@ fn tail_log_lines_handles_empty_and_crlf() {
 async fn merges_and_deletes_the_source_branch() {
     let (base, log) = serve(|req| match req.route().as_str() {
         "PUT /repos/o/r/pulls/7/merge" => ok(json!({ "merged": true, "sha": "mergesha" })),
-        "GET /repos/o/r/pulls/7" => ok(json!({ "head": { "ref": "feat/x", "repo": { "full_name": "O/R" } } })),
+        "GET /repos/o/r/pulls/7" => {
+            ok(json!({ "head": { "ref": "feat/x", "repo": { "full_name": "O/R" } } }))
+        }
         _ => (204, "application/json", String::new()),
     });
     let out = prs(&base)
@@ -776,7 +872,10 @@ async fn merges_and_deletes_the_source_branch() {
         )
         .await
         .unwrap();
-    assert_eq!(out, MergePullRequestResult { merged: true, merge_commit_sha: Some("mergesha".into()) });
+    assert_eq!(
+        out,
+        MergePullRequestResult { merged: true, merge_commit_sha: Some("mergesha".into()) }
+    );
     let log = log.lock().unwrap();
     assert_eq!(log[0].body, r#"{"merge_method":"squash","sha":"abc"}"#);
     assert_eq!(log[2].route(), "DELETE /repos/o/r/git/refs/heads/feat/x");
@@ -786,14 +885,24 @@ async fn merges_and_deletes_the_source_branch() {
 async fn merge_refusals_are_preconditions() {
     for code in [405, 409, 422] {
         let (base, _) = serve(move |_| status(code, "Pull Request is not mergeable"));
-        let err = prs(&base).merge_pull_request("o/r", &Id::Num(7), &MergePullRequestInput::default()).await.unwrap_err();
+        let err = prs(&base)
+            .merge_pull_request("o/r", &Id::Num(7), &MergePullRequestInput::default())
+            .await
+            .unwrap_err();
         assert_eq!(err, ProviderError::precondition("Pull Request is not mergeable"));
     }
     let (base, _) = serve(|_| status(500, "boom"));
-    let err = prs(&base).merge_pull_request("o/r", &Id::Num(7), &MergePullRequestInput::default()).await.unwrap_err();
+    let err = prs(&base)
+        .merge_pull_request("o/r", &Id::Num(7), &MergePullRequestInput::default())
+        .await
+        .unwrap_err();
     assert_eq!(err.status(), Some(500));
-    let (base, _) = serve(|_| ok(json!({ "merged": false, "message": "Head branch was modified" })));
-    let err = prs(&base).merge_pull_request("o/r", &Id::Num(7), &MergePullRequestInput::default()).await.unwrap_err();
+    let (base, _) =
+        serve(|_| ok(json!({ "merged": false, "message": "Head branch was modified" })));
+    let err = prs(&base)
+        .merge_pull_request("o/r", &Id::Num(7), &MergePullRequestInput::default())
+        .await
+        .unwrap_err();
     assert_eq!(err, ProviderError::precondition("Head branch was modified"));
 }
 
@@ -804,7 +913,11 @@ async fn reads_the_viewer_once_and_retries_failures() {
     let (base, log) = serve(move |_| {
         let mut n = seen.lock().unwrap();
         *n += 1;
-        if *n == 1 { status(500, "boom") } else { ok(json!({ "id": 42, "login": "yiheng" })) }
+        if *n == 1 {
+            status(500, "boom")
+        } else {
+            ok(json!({ "id": 42, "login": "yiheng" }))
+        }
     });
     let service = prs(&base);
     assert!(service.get_viewer().await.is_err());
@@ -849,7 +962,10 @@ async fn maps_issues_to_work_items() {
     let service = issues(&base);
     let item = service.get_work_item(&Id::Str("3".into()), None).await.unwrap();
     assert_eq!(item.id, Id::Num(300));
-    assert_eq!((item.kind.as_str(), item.state.as_str(), item.description.as_str()), ("Issue", "open", ""));
+    assert_eq!(
+        (item.kind.as_str(), item.state.as_str(), item.description.as_str()),
+        ("Issue", "open", "")
+    );
     assert_eq!(item.author.login, None);
     assert_eq!(item.assignees[0].display_name, "Bob");
     assert_eq!(item.labels, ["bug"]);
@@ -875,16 +991,28 @@ async fn creates_updates_and_searches_issues() {
         .create_work_item(
             "p",
             "Issue",
-            &CreateWorkItemInput { title: "T".into(), description: Some("D".into()), ..Default::default() },
+            &CreateWorkItemInput {
+                title: "T".into(),
+                description: Some("D".into()),
+                ..Default::default()
+            },
         )
         .await
         .unwrap();
     service
-        .update_work_item(&Id::Num(3), &UpdateWorkItemInput { state: Some("closed".into()), ..Default::default() }, None)
+        .update_work_item(
+            &Id::Num(3),
+            &UpdateWorkItemInput { state: Some("closed".into()), ..Default::default() },
+            None,
+        )
         .await
         .unwrap();
     service
-        .update_work_item(&Id::Num(3), &UpdateWorkItemInput { state: Some("weird".into()), ..Default::default() }, None)
+        .update_work_item(
+            &Id::Num(3),
+            &UpdateWorkItemInput { state: Some("weird".into()), ..Default::default() },
+            None,
+        )
         .await
         .unwrap();
     assert_eq!(service.search_work_items("crash", None, None).await.unwrap().len(), 1);

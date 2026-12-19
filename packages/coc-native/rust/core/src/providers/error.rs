@@ -44,11 +44,7 @@ impl ProviderError {
         ProviderError::Other { message: message.into() }
     }
 
-    pub fn auto_merge_refused(
-        message: impl Into<String>,
-        reason: &str,
-        transient: bool,
-    ) -> Self {
+    pub fn auto_merge_refused(message: impl Into<String>, reason: &str, transient: bool) -> Self {
         ProviderError::AutoMergeRefused {
             message: message.into(),
             reason: reason.to_string(),

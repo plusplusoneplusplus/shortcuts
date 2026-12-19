@@ -90,16 +90,19 @@ async fn strict_commit_statuses_read_every_page_with_latest_only() {
     let full = page(1000);
     f.route(
         "git.getStatuses",
-        vec![list_reply(full.clone()), list_reply(full.clone()), list_reply(vec![json!({ "id": 2000, "state": 3 })])],
+        vec![
+            list_reply(full.clone()),
+            list_reply(full.clone()),
+            list_reply(vec![json!({ "id": 2000, "state": 3 })]),
+        ],
     );
     let statuses = rest(&f).get_commit_statuses("repo-1", "sha-1", true, None).await.unwrap();
     assert_eq!(statuses.len(), 2001);
     let calls = f.calls("git.getStatuses");
-    let view: Vec<_> = calls
-        .iter()
-        .map(|c| (c.query("top"), c.query("skip"), c.query("latestOnly")))
-        .collect();
-    let expect = |skip: &str| (Some("1000".to_string()), Some(skip.to_string()), Some("true".to_string()));
+    let view: Vec<_> =
+        calls.iter().map(|c| (c.query("top"), c.query("skip"), c.query("latestOnly"))).collect();
+    let expect =
+        |skip: &str| (Some("1000".to_string()), Some(skip.to_string()), Some("true".to_string()));
     assert_eq!(view, vec![expect("0"), expect("1000"), expect("2000")]);
     assert!(calls[0].url.contains("sha-1") && calls[0].url.contains("repo-1"), "{}", calls[0].url);
 }
@@ -155,7 +158,10 @@ async fn commit_statuses_best_effort_reads_one_unpaged_request() {
 #[tokio::test]
 async fn file_content_reads_text_at_the_commit_version() {
     let f = fixture();
-    f.route("git.getItemText", vec![Reply { status: 200, body: b"hello world".to_vec(), content_type: "text/plain" }]);
+    f.route(
+        "git.getItemText",
+        vec![Reply { status: 200, body: b"hello world".to_vec(), content_type: "text/plain" }],
+    );
     let text = rest(&f).get_file_content("repo-1", "/src/foo.ts", "abc123", false).await.unwrap();
     assert_eq!(text, "hello world");
     let call = f.call("git.getItemText");
@@ -172,14 +178,20 @@ async fn file_content_is_empty_on_failure_unless_strict() {
     assert_eq!(r.get_file_content("repo-1", "/new.ts", "abc", false).await.unwrap(), "");
     let err = r.get_file_content("repo-1", "/new.ts", "abc", true).await.unwrap_err();
     assert!(err.message().contains("TF401174") || err.status() == Some(404), "{err:?}");
-    f.route("git.getItemText", vec![Reply { status: 200, body: vec![], content_type: "text/plain" }]);
+    f.route(
+        "git.getItemText",
+        vec![Reply { status: 200, body: vec![], content_type: "text/plain" }],
+    );
     assert_eq!(r.get_file_content("repo-1", "/empty", "sha", true).await.unwrap(), "");
 }
 
 #[tokio::test]
 async fn file_bytes_keep_binary_content_and_fail_on_errors() {
     let f = fixture();
-    f.route("git.getItemContent", vec![Reply { status: 200, body: vec![0, 1, 2], content_type: "application/octet-stream" }]);
+    f.route(
+        "git.getItemContent",
+        vec![Reply { status: 200, body: vec![0, 1, 2], content_type: "application/octet-stream" }],
+    );
     let r = rest(&f);
     assert_eq!(r.get_file_bytes("repo-1", "/bin", "sha").await.unwrap(), vec![0, 1, 2]);
     let call = f.call("git.getItemContent");
@@ -192,11 +204,18 @@ async fn file_bytes_keep_binary_content_and_fail_on_errors() {
 async fn pull_request_reads_and_writes() {
     let f = fixture();
     let r = rest(&f);
-    f.route("git.getPullRequests", vec![list_reply(vec![json!({ "pullRequestId": 1 }), json!({ "pullRequestId": 2 })])]);
-    let prs = r.list_pull_requests("repo-id", json!({ "status": 1 }), Some(10), Some(5)).await.unwrap();
+    f.route(
+        "git.getPullRequests",
+        vec![list_reply(vec![json!({ "pullRequestId": 1 }), json!({ "pullRequestId": 2 })])],
+    );
+    let prs =
+        r.list_pull_requests("repo-id", json!({ "status": 1 }), Some(10), Some(5)).await.unwrap();
     assert_eq!(prs.len(), 2);
     let call = f.call("git.getPullRequests");
-    assert_eq!((call.query("$top").as_deref(), call.query("$skip").as_deref()), (Some("10"), Some("5")));
+    assert_eq!(
+        (call.query("$top").as_deref(), call.query("$skip").as_deref()),
+        (Some("10"), Some("5"))
+    );
     assert_eq!(call.query("searchCriteria.status").as_deref(), Some("1"));
 
     f.route("git.getPullRequests", vec![ok(Value::Null)]);
@@ -226,20 +245,35 @@ async fn pull_request_reads_and_writes() {
 async fn iterations_changes_and_commits_wrap_failures() {
     let f = fixture();
     let r = rest(&f);
-    f.route("git.getPullRequestIterations", vec![list_reply(vec![json!({ "id": 1 }), json!({ "id": 2 })])]);
+    f.route(
+        "git.getPullRequestIterations",
+        vec![list_reply(vec![json!({ "id": 1 }), json!({ "id": 2 })])],
+    );
     assert_eq!(r.get_pull_request_iterations("repo-1", 42, false, None).await.unwrap().len(), 2);
-    assert_eq!(f.call("git.getPullRequestIterations").query("includeCommits").as_deref(), Some("false"));
+    assert_eq!(
+        f.call("git.getPullRequestIterations").query("includeCommits").as_deref(),
+        Some("false")
+    );
     f.route("git.getPullRequestIterations", vec![ok(Value::Null)]);
     assert!(r.get_pull_request_iterations("repo-1", 42, false, None).await.unwrap().is_empty());
 
-    f.route("git.getPullRequestIterationChanges", vec![ok(json!({ "changeEntries": [{ "changeTrackingId": 1 }] }))]);
+    f.route(
+        "git.getPullRequestIterationChanges",
+        vec![ok(json!({ "changeEntries": [{ "changeTrackingId": 1 }] }))],
+    );
     let changes = r.get_pull_request_iteration_changes("repo-1", 42, 3, None, None).await.unwrap();
     assert_eq!(changes["changeEntries"][0]["changeTrackingId"], 1);
     f.route("git.getPullRequestIterationChanges", vec![ok(Value::Null)]);
-    assert_eq!(r.get_pull_request_iteration_changes("repo-1", 42, 3, None, None).await.unwrap(), json!({ "changeEntries": [] }));
+    assert_eq!(
+        r.get_pull_request_iteration_changes("repo-1", 42, 3, None, None).await.unwrap(),
+        json!({ "changeEntries": [] })
+    );
     f.route("git.getPullRequestIterationChanges", vec![status(500, "timeout")]);
     let err = r.get_pull_request_iteration_changes("repo-1", 42, 3, None, None).await.unwrap_err();
-    assert!(err.message().starts_with("Failed to get iteration changes for PR 42, iteration 3"), "{err:?}");
+    assert!(
+        err.message().starts_with("Failed to get iteration changes for PR 42, iteration 3"),
+        "{err:?}"
+    );
 
     f.route("git.getPullRequestCommits", vec![list_reply(vec![json!({ "commitId": "a" })])]);
     assert_eq!(r.get_pull_request_commits("repo-id", 42).await.unwrap().len(), 1);
@@ -269,7 +303,10 @@ async fn threads_and_reviewers_delegate() {
 #[tokio::test]
 async fn git_client_failures_are_wrapped() {
     let bad = Connection::new("http://127.0.0.1:1", "tok").unwrap();
-    let err = PullRequestsRest::new(bad, None).list_pull_requests("repo-id", json!({}), None, None).await.unwrap_err();
+    let err = PullRequestsRest::new(bad, None)
+        .list_pull_requests("repo-id", json!({}), None, None)
+        .await
+        .unwrap_err();
     assert!(matches!(err, Fail::Wrapped { .. }), "{err:?}");
     assert!(err.message().contains("Failed to get Git API client"), "{err:?}");
 }

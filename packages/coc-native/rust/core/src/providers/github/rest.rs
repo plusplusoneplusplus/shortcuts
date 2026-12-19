@@ -63,12 +63,7 @@ pub(crate) fn json_to_value(json: &Json) -> Value {
 
 /// An object whose `None` entries are dropped, as Octokit drops `undefined`.
 pub(crate) fn obj(entries: Vec<(&str, Option<Json>)>) -> Json {
-    Json::Obj(
-        entries
-            .into_iter()
-            .filter_map(|(k, v)| v.map(|v| (k.to_string(), v)))
-            .collect(),
-    )
+    Json::Obj(entries.into_iter().filter_map(|(k, v)| v.map(|v| (k.to_string(), v))).collect())
 }
 
 pub(crate) fn jstr(s: &str) -> Json {
@@ -130,7 +125,9 @@ impl Api {
     pub async fn graphql(&self, query: &str, variables: Json) -> ProviderResult<Value> {
         match self.client.graphql(query, &variables).await {
             Err(message) => Err(ProviderError::other(message)),
-            Ok(Ok(response)) => Ok(response.data.as_ref().map(json_to_value).unwrap_or(Value::Null)),
+            Ok(Ok(response)) => {
+                Ok(response.data.as_ref().map(json_to_value).unwrap_or(Value::Null))
+            }
             Ok(Err(GraphqlError::Request(error))) => Err(http_error(error)),
             Ok(Err(GraphqlError::Response(error))) => {
                 let errors: Vec<Value> = match error.errors().map(json_to_value) {

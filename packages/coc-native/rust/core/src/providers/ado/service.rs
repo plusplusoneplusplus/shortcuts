@@ -51,7 +51,10 @@ impl PullRequestsRest {
     async fn git(&self) -> Res<Arc<AreaApi>> {
         self.git
             .get_or_try_init(|| async {
-                self.connection.area(GIT_AREA_ID).await.map_err(Fail::wrapper("Failed to get Git API client"))
+                self.connection
+                    .area(GIT_AREA_ID)
+                    .await
+                    .map_err(Fail::wrapper("Failed to get Git API client"))
             })
             .await
             .cloned()
@@ -94,7 +97,8 @@ impl PullRequestsRest {
     pub async fn get_pull_request_by_id(&self, id: i64) -> Res<Value> {
         let api = self.git().await?;
         let params = json!({"project": self.proj(), "pullRequestId": id});
-        match api.json("git.getPullRequestById", params, None, Some(&GIT_PULL_REQUEST), false).await {
+        match api.json("git.getPullRequestById", params, None, Some(&GIT_PULL_REQUEST), false).await
+        {
             Ok(Some(value)) if !value.is_null() => Ok(value),
             Ok(_) => Err(Fail::NotFound(format!("ADO pull request #{id} not found"))),
             Err(e) => Err(Fail::wrap(format!("Failed to get pull request {id}"), e)),
@@ -103,26 +107,44 @@ impl PullRequestsRest {
 
     pub async fn create_pull_request(&self, repo: &str, payload: Value) -> Res<Value> {
         let api = self.git().await?;
-        api.json("git.createPullRequest", self.repo_params(repo), Some(payload), Some(&GIT_PULL_REQUEST), false)
-            .await
-            .map(|v| v.unwrap_or(Value::Null))
-            .map_err(Fail::wrapper(format!("Failed to create pull request in repo {repo}")))
+        api.json(
+            "git.createPullRequest",
+            self.repo_params(repo),
+            Some(payload),
+            Some(&GIT_PULL_REQUEST),
+            false,
+        )
+        .await
+        .map(|v| v.unwrap_or(Value::Null))
+        .map_err(Fail::wrapper(format!("Failed to create pull request in repo {repo}")))
     }
 
     pub async fn update_pull_request(&self, repo: &str, id: i64, update: Value) -> Res<Value> {
         let api = self.git().await?;
-        api.json("git.updatePullRequest", self.pr_params(repo, id), Some(update), Some(&GIT_PULL_REQUEST), false)
-            .await
-            .map(|v| v.unwrap_or(Value::Null))
-            .map_err(Fail::wrapper(format!("Failed to update pull request {id}")))
+        api.json(
+            "git.updatePullRequest",
+            self.pr_params(repo, id),
+            Some(update),
+            Some(&GIT_PULL_REQUEST),
+            false,
+        )
+        .await
+        .map(|v| v.unwrap_or(Value::Null))
+        .map_err(Fail::wrapper(format!("Failed to update pull request {id}")))
     }
 
     pub async fn create_thread(&self, repo: &str, id: i64, thread: Value) -> Res<Value> {
         let api = self.git().await?;
-        api.json("git.createThread", self.pr_params(repo, id), Some(thread), Some(&GIT_THREAD), false)
-            .await
-            .map(|v| v.unwrap_or(Value::Null))
-            .map_err(Fail::wrapper(format!("Failed to create thread on PR {id}")))
+        api.json(
+            "git.createThread",
+            self.pr_params(repo, id),
+            Some(thread),
+            Some(&GIT_THREAD),
+            false,
+        )
+        .await
+        .map(|v| v.unwrap_or(Value::Null))
+        .map_err(Fail::wrapper(format!("Failed to create thread on PR {id}")))
     }
 
     pub async fn get_threads(&self, repo: &str, id: i64) -> Res<Vec<Value>> {
@@ -133,7 +155,13 @@ impl PullRequestsRest {
             .map_err(Fail::wrapper(format!("Failed to get threads for PR {id}")))
     }
 
-    pub async fn update_thread(&self, repo: &str, id: i64, thread_id: i64, update: Value) -> Res<Value> {
+    pub async fn update_thread(
+        &self,
+        repo: &str,
+        id: i64,
+        thread_id: i64,
+        update: Value,
+    ) -> Res<Value> {
         let api = self.git().await?;
         let mut params = self.pr_params(repo, id);
         params["threadId"] = json!(thread_id);
@@ -143,7 +171,13 @@ impl PullRequestsRest {
             .map_err(Fail::wrapper(format!("Failed to update thread {thread_id} on PR {id}")))
     }
 
-    pub async fn create_comment(&self, repo: &str, id: i64, thread_id: i64, comment: Value) -> Res<Value> {
+    pub async fn create_comment(
+        &self,
+        repo: &str,
+        id: i64,
+        thread_id: i64,
+        comment: Value,
+    ) -> Res<Value> {
         let api = self.git().await?;
         let mut params = self.pr_params(repo, id);
         params["threadId"] = json!(thread_id);
@@ -153,7 +187,14 @@ impl PullRequestsRest {
             .map_err(Fail::wrapper(format!("Failed to reply on thread {thread_id} of PR {id}")))
     }
 
-    async fn put_reviewer(&self, repo: &str, id: i64, reviewer_id: &str, body: Value, failure: String) -> Res<Value> {
+    async fn put_reviewer(
+        &self,
+        repo: &str,
+        id: i64,
+        reviewer_id: &str,
+        body: Value,
+        failure: String,
+    ) -> Res<Value> {
         let api = self.git().await?;
         let mut params = self.pr_params(repo, id);
         params["reviewerId"] = json!(reviewer_id);
@@ -163,9 +204,21 @@ impl PullRequestsRest {
             .map_err(Fail::wrapper(failure))
     }
 
-    pub async fn set_reviewer_vote(&self, repo: &str, id: i64, reviewer_id: &str, vote: i64) -> Res<Value> {
-        self.put_reviewer(repo, id, reviewer_id, json!({"vote": vote}), format!("Failed to vote on PR {id}"))
-            .await
+    pub async fn set_reviewer_vote(
+        &self,
+        repo: &str,
+        id: i64,
+        reviewer_id: &str,
+        vote: i64,
+    ) -> Res<Value> {
+        self.put_reviewer(
+            repo,
+            id,
+            reviewer_id,
+            json!({"vote": vote}),
+            format!("Failed to vote on PR {id}"),
+        )
+        .await
     }
 
     pub async fn set_reviewer_required(
@@ -177,11 +230,22 @@ impl PullRequestsRest {
         vote: i64,
     ) -> Res<Value> {
         let body = json!({"vote": vote, "isRequired": is_required});
-        self.put_reviewer(repo, id, reviewer_id, body, format!("Failed to update a reviewer on PR {id}"))
-            .await
+        self.put_reviewer(
+            repo,
+            id,
+            reviewer_id,
+            body,
+            format!("Failed to update a reviewer on PR {id}"),
+        )
+        .await
     }
 
-    pub async fn add_reviewers(&self, repo: &str, id: i64, reviewers: Vec<Value>) -> Res<Vec<Value>> {
+    pub async fn add_reviewers(
+        &self,
+        repo: &str,
+        id: i64,
+        reviewers: Vec<Value>,
+    ) -> Res<Vec<Value>> {
         let api = self.git().await?;
         api.json(
             "git.createPullRequestReviewers",
@@ -225,11 +289,8 @@ impl PullRequestsRest {
     ) -> Res<Vec<Value>> {
         check(cancel)?;
         let read = async {
-            let api = self
-                .policy
-                .get_or_try_init(|| self.connection.area(POLICY_AREA_ID))
-                .await?
-                .clone();
+            let api =
+                self.policy.get_or_try_init(|| self.connection.area(POLICY_AREA_ID)).await?.clone();
             check(cancel)?;
             let project = self.project.clone().unwrap_or_else(|| project_id.to_string());
             let params = json!({
@@ -293,7 +354,13 @@ impl PullRequestsRest {
         params["$top"] = json!(top);
         params["$skip"] = json!(skip);
         match api
-            .json("git.getPullRequestIterationChanges", params, None, Some(&GIT_ITERATION_CHANGES), false)
+            .json(
+                "git.getPullRequestIterationChanges",
+                params,
+                None,
+                Some(&GIT_ITERATION_CHANGES),
+                false,
+            )
             .await
         {
             Ok(Some(value)) if !value.is_null() => Ok(value),
@@ -319,15 +386,24 @@ impl PullRequestsRest {
             .and_then(|found| get_str(found, "objectId"))
             .filter(|tip| !tip.is_empty())
             .map(str::to_string)
-            .ok_or_else(|| Fail::Wrapped { message: "PR branch tip is unavailable".into(), cause: None })
+            .ok_or_else(|| Fail::Wrapped {
+                message: "PR branch tip is unavailable".into(),
+                cause: None,
+            })
     }
 
     pub async fn get_pull_request_commits(&self, repo: &str, id: i64) -> Res<Vec<Value>> {
         let api = self.git().await?;
-        api.json("git.getPullRequestCommits", self.pr_params(repo, id), None, Some(&GIT_COMMIT_REF), true)
-            .await
-            .map(list)
-            .map_err(Fail::wrapper(format!("Failed to get commits for PR {id}")))
+        api.json(
+            "git.getPullRequestCommits",
+            self.pr_params(repo, id),
+            None,
+            Some(&GIT_COMMIT_REF),
+            true,
+        )
+        .await
+        .map(list)
+        .map_err(Fail::wrapper(format!("Failed to get commits for PR {id}")))
     }
 
     pub async fn get_pull_request_statuses(
@@ -341,7 +417,13 @@ impl PullRequestsRest {
         let api = self.git().await?;
         check(cancel)?;
         let result = api
-            .json("git.getPullRequestStatuses", self.pr_params(repo, id), None, Some(&GIT_PULL_REQUEST_STATUS), true)
+            .json(
+                "git.getPullRequestStatuses",
+                self.pr_params(repo, id),
+                None,
+                Some(&GIT_PULL_REQUEST_STATUS),
+                true,
+            )
             .await;
         let failure = match result {
             Ok(Some(value)) if !value.is_null() => return Ok(list(Some(value))),
@@ -377,7 +459,8 @@ impl PullRequestsRest {
                     "top": strict.then_some(PAGE_SIZE), "skip": strict.then_some(statuses.len()),
                     "latestOnly": true,
                 });
-                let result = api.json("git.getStatuses", params, None, Some(&GIT_STATUS), true).await?;
+                let result =
+                    api.json("git.getStatuses", params, None, Some(&GIT_STATUS), true).await?;
                 check(cancel)?;
                 let result = match result {
                     Some(value) if !value.is_null() => Some(list(Some(value))),
@@ -407,7 +490,13 @@ impl PullRequestsRest {
         })
     }
 
-    pub async fn get_file_content(&self, repo: &str, path: &str, commit_id: &str, strict: bool) -> Res<String> {
+    pub async fn get_file_content(
+        &self,
+        repo: &str,
+        path: &str,
+        commit_id: &str,
+        strict: bool,
+    ) -> Res<String> {
         let api = self.git().await?;
         match api.raw("git.getItemText", self.item_params(repo, path, commit_id)).await {
             Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),

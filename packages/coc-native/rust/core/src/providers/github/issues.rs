@@ -75,7 +75,9 @@ async fn join_all<T>(
                         *result = Some(value);
                         *slot = None;
                     }
-                    std::task::Poll::Ready(Err(error)) => return std::task::Poll::Ready(Err(error)),
+                    std::task::Poll::Ready(Err(error)) => {
+                        return std::task::Poll::Ready(Err(error))
+                    }
                     std::task::Poll::Pending => pending = true,
                 }
             }
@@ -104,18 +106,12 @@ impl GitHubIssues {
     }
 
     pub fn with_client(client: GitHubClient, owner: &str, repo: &str) -> Self {
-        Self {
-            api: Api::from_client(client),
-            owner: owner.to_string(),
-            repo: repo.to_string(),
-        }
+        Self { api: Api::from_client(client), owner: owner.to_string(), repo: repo.to_string() }
     }
 
     fn params(&self, rest: Vec<(&str, Option<Json>)>) -> Json {
-        let mut entries = vec![
-            ("owner".to_string(), jstr(&self.owner)),
-            ("repo".to_string(), jstr(&self.repo)),
-        ];
+        let mut entries =
+            vec![("owner".to_string(), jstr(&self.owner)), ("repo".to_string(), jstr(&self.repo))];
         if let Json::Obj(more) = obj(rest) {
             entries.extend(more);
         }

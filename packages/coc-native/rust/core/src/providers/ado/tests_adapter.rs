@@ -17,7 +17,8 @@ fn list_fixture(prs: Vec<Value>) -> Fixture {
 }
 
 fn with_repo(f: &Fixture, repo: &str) -> AdoPullRequests {
-    AdoPullRequests::new(&f.base, "tok".into(), Some("my-project".into()), Some(repo.into()), None).unwrap()
+    AdoPullRequests::new(&f.base, "tok".into(), Some("my-project".into()), Some(repo.into()), None)
+        .unwrap()
 }
 
 fn with_user(f: &Fixture, user: &str) -> AdoPullRequests {
@@ -106,7 +107,10 @@ async fn list_passes_criteria_and_defaults_status() {
     };
     adapter.list_pull_requests("repo-id", Some(&criteria)).await.unwrap();
     let call = f.call("git.getPullRequests");
-    assert_eq!(call.query("searchCriteria.sourceRefName").as_deref(), Some("refs/heads/feature/fix"));
+    assert_eq!(
+        call.query("searchCriteria.sourceRefName").as_deref(),
+        Some("refs/heads/feature/fix")
+    );
     assert_eq!(call.query("searchCriteria.targetRefName").as_deref(), Some("refs/heads/main"));
     assert_eq!(call.query("searchCriteria.status").as_deref(), Some("1"));
     assert_eq!(call.query("$top").as_deref(), Some("5"));
@@ -121,13 +125,9 @@ async fn list_passes_criteria_and_defaults_status() {
 
 #[tokio::test]
 async fn list_maps_status_names() {
-    for (status, expected) in [
-        ("open", "1"),
-        ("merged", "3"),
-        ("closed", "2"),
-        ("all", "4"),
-        ("unknown-value", "1"),
-    ] {
+    for (status, expected) in
+        [("open", "1"), ("merged", "3"), ("closed", "2"), ("all", "4"), ("unknown-value", "1")]
+    {
         let f = list_fixture(vec![]);
         let criteria = SearchCriteria { status: Some(status.into()), ..Default::default() };
         adapter(&f).list_pull_requests("repo-id", Some(&criteria)).await.unwrap();
@@ -172,8 +172,11 @@ async fn list_filters_by_current_user_and_scope() {
     assert_eq!(creator(&f).as_deref(), Some("me-guid"));
 
     let f = list_fixture(vec![]);
-    let criteria =
-        SearchCriteria { scope: Some("all".into()), author_id: Some("specific".into()), ..Default::default() };
+    let criteria = SearchCriteria {
+        scope: Some("all".into()),
+        author_id: Some("specific".into()),
+        ..Default::default()
+    };
     with_user(&f, "me-guid").list_pull_requests("r", Some(&criteria)).await.unwrap();
     assert_eq!(creator(&f).as_deref(), Some("specific"));
 }
@@ -200,7 +203,8 @@ async fn lazy_user_is_resolved_only_when_needed_and_once() {
     let f = list_fixture(vec![pr_json(42)]);
     f.route("git.getPullRequestById", vec![ok(pr_json(42))]);
     let (lazy, count) = counting_user(vec![Some("me-id")]);
-    let a = AdoPullRequests::new(&f.base, "t".into(), Some("my-project".into()), None, Some(lazy)).unwrap();
+    let a = AdoPullRequests::new(&f.base, "t".into(), Some("my-project".into()), None, Some(lazy))
+        .unwrap();
     a.get_pull_request("repo-id", &id(42), false).await.unwrap();
     let _ = a.get_checks("repo-id", &id(42), None, None).await;
     assert_eq!(count.load(Ordering::SeqCst), 0);
@@ -208,18 +212,25 @@ async fn lazy_user_is_resolved_only_when_needed_and_once() {
     let criteria = SearchCriteria { scope: Some("mine".into()), ..Default::default() };
     a.list_pull_requests("repo-id", Some(&criteria)).await.unwrap();
     assert_eq!(count.load(Ordering::SeqCst), 1);
-    assert_eq!(f.call("git.getPullRequests").query("searchCriteria.creatorId").as_deref(), Some("me-id"));
+    assert_eq!(
+        f.call("git.getPullRequests").query("searchCriteria.creatorId").as_deref(),
+        Some("me-id")
+    );
 }
 
 #[tokio::test]
 async fn lazy_user_retries_a_lookup_that_found_nobody() {
     let f = list_fixture(vec![pr_json(42)]);
     let (lazy, count) = counting_user(vec![None, Some("me-id")]);
-    let a = AdoPullRequests::new(&f.base, "t".into(), Some("my-project".into()), None, Some(lazy)).unwrap();
+    let a = AdoPullRequests::new(&f.base, "t".into(), Some("my-project".into()), None, Some(lazy))
+        .unwrap();
     a.list_pull_requests("repo-id", None).await.unwrap();
     a.list_pull_requests("repo-id", None).await.unwrap();
     assert_eq!(count.load(Ordering::SeqCst), 2);
-    assert_eq!(f.call("git.getPullRequests").query("searchCriteria.creatorId").as_deref(), Some("me-id"));
+    assert_eq!(
+        f.call("git.getPullRequests").query("searchCriteria.creatorId").as_deref(),
+        Some("me-id")
+    );
 }
 
 #[tokio::test]
@@ -268,7 +279,10 @@ async fn update_passes_title_and_description() {
         ..Default::default()
     };
     adapter(&f).update_pull_request("repo-id", &id(42), &update).await.unwrap();
-    assert_eq!(f.call("git.updatePullRequest").body, json!({ "title": "Updated", "description": "New desc" }));
+    assert_eq!(
+        f.call("git.updatePullRequest").body,
+        json!({ "title": "Updated", "description": "New desc" })
+    );
 }
 
 #[tokio::test]
@@ -351,7 +365,10 @@ async fn thread_mapping_and_create_thread() {
     );
     let created = a.create_thread("repo-id", &id(42), "Hello").await.unwrap();
     assert_eq!(created.id, id(1));
-    assert_eq!(f.call("git.createThread").body, json!({ "comments": [{ "content": "Hello", "commentType": 1 }] }));
+    assert_eq!(
+        f.call("git.createThread").body,
+        json!({ "comments": [{ "content": "Hello", "commentType": 1 }] })
+    );
 }
 
 #[tokio::test]
@@ -380,7 +397,9 @@ async fn reviewers_fall_back_to_the_reviewers_endpoint() {
     f.route("git.getPullRequestById", vec![ok(pr)]);
     f.route(
         "git.getPullRequestReviewers",
-        vec![ok(one(json!({ "id": "user-2", "displayName": "Bob", "vote": 10, "isRequired": true })))],
+        vec![ok(one(
+            json!({ "id": "user-2", "displayName": "Bob", "vote": 10, "isRequired": true }),
+        ))],
     );
     let reviewers = adapter(&f).get_reviewers("repo-id", &id(42), None).await.unwrap();
     assert_eq!(reviewers.len(), 1);
@@ -408,9 +427,15 @@ async fn add_reviewers_maps_ids() {
         vec![ok(json!({ "count": 2, "value": [
             { "id": "user-3", "displayName": "C", "vote": 0 }, { "id": "user-4", "displayName": "D", "vote": 0 } ] }))],
     );
-    let got = adapter(&f).add_reviewers("repo-id", &id(42), &["user-3".into(), "user-4".into()]).await.unwrap();
+    let got = adapter(&f)
+        .add_reviewers("repo-id", &id(42), &["user-3".into(), "user-4".into()])
+        .await
+        .unwrap();
     assert_eq!(got.len(), 2);
-    assert_eq!(f.call("git.createPullRequestReviewers").body, json!([{ "id": "user-3" }, { "id": "user-4" }]));
+    assert_eq!(
+        f.call("git.createPullRequestReviewers").body,
+        json!([{ "id": "user-3" }, { "id": "user-4" }])
+    );
 }
 
 // ── getDiff ──────────────────────────────────────────────────
@@ -452,7 +477,11 @@ async fn diff_fails_without_iterations() {
     let f = fixture();
     f.route("git.getPullRequestIterations", vec![ok(empty())]);
     let err = adapter(&f).get_diff("repo-id", &id(42)).await.unwrap_err();
-    assert!(err.message().contains("PR #42") && err.message().contains("no iterations"), "{}", err.message());
+    assert!(
+        err.message().contains("PR #42") && err.message().contains("no iterations"),
+        "{}",
+        err.message()
+    );
     assert!(f.calls("git.getPullRequestIterationChanges").is_empty());
     assert!(f.calls("git.getItemText").is_empty());
 }
@@ -460,7 +489,10 @@ async fn diff_fails_without_iterations() {
 #[tokio::test]
 async fn diff_fails_when_iteration_lacks_commits() {
     let f = fixture();
-    f.route("git.getPullRequestIterations", vec![ok(one(json!({ "id": 1, "sourceRefCommit": { "commitId": "h" } })))]);
+    f.route(
+        "git.getPullRequestIterations",
+        vec![ok(one(json!({ "id": 1, "sourceRefCommit": { "commitId": "h" } })))],
+    );
     let err = adapter(&f).get_diff("repo-id", &id(42)).await.unwrap_err();
     assert!(err.message().contains("no base commit"), "{}", err.message());
 }
@@ -512,7 +544,11 @@ async fn diff_retries_dropped_reads_but_not_404s() {
     let f = diff_fixture(json!([{ "item": { "path": "/a.ts" }, "changeType": "add" }]));
     f.route("git.getItemText", vec![status(500, "socket hang up")]);
     let err = adapter(&f).get_diff("repo-id", &id(42)).await.unwrap_err();
-    assert!(err.message().contains("PR #42: ") && err.message().contains("socket hang up"), "{}", err.message());
+    assert!(
+        err.message().contains("PR #42: ") && err.message().contains("socket hang up"),
+        "{}",
+        err.message()
+    );
     assert_eq!(f.calls("git.getItemText").len(), 3);
 
     let f = diff_fixture(json!([{ "item": { "path": "/a.ts" }, "changeType": "add" }]));
@@ -538,7 +574,8 @@ async fn diff_added_and_deleted_files_read_one_side() {
     assert_eq!(reads.load(Ordering::SeqCst), 1);
     assert!(diff.contains("/dev/null"));
 
-    let f = diff_fixture(json!([{ "item": { "path": "/src/old-file.ts" }, "changeType": "delete" }]));
+    let f =
+        diff_fixture(json!([{ "item": { "path": "/src/old-file.ts" }, "changeType": "delete" }]));
     let reads = content_by_commit(&f, "deleted content\n", "");
     let diff = adapter(&f).get_diff("repo-id", &id(42)).await.unwrap();
     assert_eq!(reads.load(Ordering::SeqCst), 1);
@@ -568,7 +605,9 @@ async fn diff_uses_the_repo_override_for_every_call() {
     let f = diff_fixture(json!([{ "item": { "path": "/src/foo.ts" }, "changeType": "edit" }]));
     content_by_commit(&f, "a\n", "b\n");
     with_repo(&f, "my-repo").get_diff("ws-48cyxk", &id(99)).await.unwrap();
-    for name in ["git.getPullRequestIterations", "git.getPullRequestIterationChanges", "git.getItemText"] {
+    for name in
+        ["git.getPullRequestIterations", "git.getPullRequestIterationChanges", "git.getItemText"]
+    {
         let url = f.call(name).url;
         assert!(url.contains("my-repo") && !url.contains("ws-48cyxk"), "{name}: {url}");
     }
@@ -642,13 +681,19 @@ fn checks_fixture(statuses: Vec<Value>, commit_statuses: Vec<Value>) -> Fixture 
     let mut pr = pr_json(42);
     pr.as_object_mut().unwrap().remove("lastMergeSourceCommit");
     f.route("git.getPullRequestById", vec![ok(pr)]);
-    f.route("git.getPullRequestStatuses", vec![ok(json!({ "count": statuses.len(), "value": statuses }))]);
+    f.route(
+        "git.getPullRequestStatuses",
+        vec![ok(json!({ "count": statuses.len(), "value": statuses }))],
+    );
     f.route(
         "git.getPullRequestIterations",
         vec![ok(one(json!({ "id": 1, "sourceRefCommit": { "commitId": "head-sha-checks" },
             "commonRefCommit": { "commitId": "base-sha-checks" } })))],
     );
-    f.route("git.getStatuses", vec![ok(json!({ "count": commit_statuses.len(), "value": commit_statuses }))]);
+    f.route(
+        "git.getStatuses",
+        vec![ok(json!({ "count": commit_statuses.len(), "value": commit_statuses }))],
+    );
     f
 }
 
@@ -799,20 +844,23 @@ async fn mapped_url(patch: impl FnOnce(&mut Value)) -> String {
     adapter(&f).list_pull_requests("repo-id", None).await.unwrap().remove(0).url
 }
 
-const API_URL: &str = "https://dev.azure.com/org/proj/_apis/git/repositories/repo-guid/pullRequests/42";
+const API_URL: &str =
+    "https://dev.azure.com/org/proj/_apis/git/repositories/repo-guid/pullRequests/42";
 
 #[tokio::test]
 async fn web_url_mapping() {
     let url = mapped_url(|pr| {
         pr["url"] = json!(API_URL);
-        pr["_links"] = json!({ "web": { "href": "https://dev.azure.com/org/proj/_git/repo/pullrequest/42" } });
+        pr["_links"] =
+            json!({ "web": { "href": "https://dev.azure.com/org/proj/_git/repo/pullrequest/42" } });
     })
     .await;
     assert_eq!(url, "https://dev.azure.com/org/proj/_git/repo/pullrequest/42");
 
     let url = mapped_url(|pr| {
         pr["url"] = json!(API_URL);
-        pr["repository"] = json!({ "webUrl": "https://dev.azure.com/org/proj/_git/my-repo", "name": "my-repo" });
+        pr["repository"] =
+            json!({ "webUrl": "https://dev.azure.com/org/proj/_git/my-repo", "name": "my-repo" });
     })
     .await;
     assert_eq!(url, "https://dev.azure.com/org/proj/_git/my-repo/pullrequest/42");
@@ -859,9 +907,12 @@ async fn vote_mapping() {
 
 #[tokio::test]
 async fn status_mapping() {
-    for (status, draft, expected) in
-        [("active", false, "open"), ("completed", false, "merged"), ("abandoned", false, "closed"), ("active", true, "draft")]
-    {
+    for (status, draft, expected) in [
+        ("active", false, "open"),
+        ("completed", false, "merged"),
+        ("abandoned", false, "closed"),
+        ("active", true, "draft"),
+    ] {
         let mut pr = pr_json(42);
         pr["status"] = json!(status);
         pr["isDraft"] = json!(draft);
@@ -935,19 +986,27 @@ fn auto_merge_mapping() {
     let off = auto(json!({}));
     assert_eq!((off.enabled, off.state.as_str()), (false, "not-enabled"));
 
-    let armed = auto(json!({ "autoCompleteSetBy": set_by(), "completionOptions": { "mergeStrategy": 2 }, "mergeStatus": 3 }));
+    let armed = auto(
+        json!({ "autoCompleteSetBy": set_by(), "completionOptions": { "mergeStrategy": 2 }, "mergeStatus": 3 }),
+    );
     assert!(armed.enabled);
     assert_eq!(armed.state, "armed");
     assert_eq!(armed.merge_method.as_deref(), Some("squash"));
     let by = armed.enabled_by.unwrap();
-    assert_eq!((by.id.as_str(), by.display_name.as_str(), by.email.as_deref()), ("user-9", "Dana", Some("dana@example.com")));
+    assert_eq!(
+        (by.id.as_str(), by.display_name.as_str(), by.email.as_deref()),
+        ("user-9", "Dana", Some("dana@example.com"))
+    );
     assert!(by.avatar_url.is_none());
     assert!(armed.blocked_reason.is_none());
 
-    let unknown = auto(json!({ "autoCompleteSetBy": set_by(), "completionOptions": { "mergeStrategy": 1 } }));
+    let unknown =
+        auto(json!({ "autoCompleteSetBy": set_by(), "completionOptions": { "mergeStrategy": 1 } }));
     assert_eq!((unknown.state.as_str(), unknown.merge_method.as_deref()), ("armed", Some("merge")));
 
-    let legacy = auto(json!({ "autoCompleteSetBy": set_by(), "completionOptions": { "squashMerge": true }, "mergeStatus": 3 }));
+    let legacy = auto(
+        json!({ "autoCompleteSetBy": set_by(), "completionOptions": { "squashMerge": true }, "mergeStatus": 3 }),
+    );
     assert_eq!(legacy.merge_method.as_deref(), Some("squash"));
 
     let queued = auto(json!({ "autoCompleteSetBy": set_by(), "mergeStatus": 1 }));
@@ -970,7 +1029,10 @@ async fn auto_merge_surfaces_through_get_pull_request() {
     f.route("git.getPullRequestById", vec![ok(pr)]);
     let got = adapter(&f).get_pull_request("repo-id", &id(42), false).await.unwrap();
     let auto = got.auto_merge.unwrap();
-    assert_eq!((auto.enabled, auto.state.as_str(), auto.merge_method.as_deref()), (true, "queued", Some("rebase")));
+    assert_eq!(
+        (auto.enabled, auto.state.as_str(), auto.merge_method.as_deref()),
+        (true, "queued", Some("rebase"))
+    );
 }
 
 // ── build validation policies ────────────────────────────────
@@ -1017,20 +1079,26 @@ async fn build_validation_policies_become_checks() {
     assert_eq!(c.group.as_deref(), Some("Build validation"));
     assert_eq!(c.status, "failure");
     assert_eq!(c.source, "check");
-    assert_eq!(c.details_url.as_deref(), Some("https://dev.azure.com/org/proj/_build/results?buildId=555"));
+    assert_eq!(
+        c.details_url.as_deref(),
+        Some("https://dev.azure.com/org/proj/_build/results?buildId=555")
+    );
     assert_eq!(c.duration_ms, Some(300_000));
 }
 
 #[test]
 fn policy_check_mapping() {
-    let status = |v: Value| map_policy_check(&build_policy(json!({ "status": v })), None).map(|c| c.status);
+    let status =
+        |v: Value| map_policy_check(&build_policy(json!({ "status": v })), None).map(|c| c.status);
     assert_eq!(status(json!(1)).as_deref(), Some("running"));
     assert_eq!(status(json!(0)).as_deref(), Some("pending"));
     assert_eq!(status(json!(2)).as_deref(), Some("success"));
     assert_eq!(status(json!(4)), None);
 
     let expired = map_policy_check(
-        &build_policy(json!({ "status": "approved", "context": { "buildId": 1, "isExpired": true } })),
+        &build_policy(
+            json!({ "status": "approved", "context": { "buildId": 1, "isExpired": true } }),
+        ),
         None,
     )
     .unwrap();
@@ -1061,7 +1129,10 @@ async fn policies_are_skipped_when_pinned_or_when_the_read_fails() {
     f.route("git.getPullRequestById", vec![ok(pr_json(42))]);
     f.route("git.getPullRequestStatuses", vec![ok(empty())]);
     f.route("git.getStatuses", vec![ok(empty())]);
-    f.route("git.getPullRequestIterations", vec![ok(one(json!({ "id": 1, "sourceRefCommit": { "commitId": "h" } })))]);
+    f.route(
+        "git.getPullRequestIterations",
+        vec![ok(one(json!({ "id": 1, "sourceRefCommit": { "commitId": "h" } })))],
+    );
     f.route("policy.getPolicyEvaluations", vec![ok(json!([build_policy(json!({}))]))]);
     adapter(&f).get_checks("repo-id", &id(42), Some("h"), None).await.unwrap();
     assert!(f.calls("policy.getPolicyEvaluations").is_empty());

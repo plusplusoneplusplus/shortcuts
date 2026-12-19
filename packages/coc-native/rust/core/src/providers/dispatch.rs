@@ -14,7 +14,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
 
-use super::accounts::{self, AzRunner, AccountsFetch, FetchRequest, FetchResponse};
+use super::accounts::{self, AccountsFetch, AzRunner, FetchRequest, FetchResponse};
 use super::ado::{AdoCurrentUserId, AdoPullRequests, AdoWorkItems};
 use super::error::{ProviderError, ProviderResult};
 use super::github::{GitHubConfig, GitHubIssues, GitHubPullRequests};
@@ -48,6 +48,7 @@ fn to_json<T: Serialize>(value: T) -> ProviderResult<Value> {
 }
 
 /// A pull request service: GitHub or Azure DevOps.
+#[allow(clippy::large_enum_variant)]
 pub enum Service {
     GitHub(GitHubPullRequests),
     Ado(AdoPullRequests),
@@ -209,7 +210,11 @@ impl WorkItems {
     }
 }
 
-async fn call_work_items<S: WorkItemsService>(s: &S, method: &str, args: &Value) -> ProviderResult<Value> {
+async fn call_work_items<S: WorkItemsService>(
+    s: &S,
+    method: &str,
+    args: &Value,
+) -> ProviderResult<Value> {
     match method {
         "getWorkItem" => {
             let project: Option<String> = opt(args, 1)?;
@@ -380,13 +385,17 @@ pub async fn call_account_function(
         }
         "parseGitHubRemote" => {
             let url: String = arg(args, 0)?;
-            to_json(super::factory::parse_github_remote(&url).map(|r| json!({"owner": r.owner, "repo": r.repo})))
+            to_json(
+                super::factory::parse_github_remote(&url)
+                    .map(|r| json!({"owner": r.owner, "repo": r.repo})),
+            )
         }
         "parseAdoRemote" => {
             let url: String = arg(args, 0)?;
-            to_json(super::factory::parse_ado_remote(&url).map(
-                |r| json!({"orgUrl": r.org_url, "project": r.project, "repo": r.repo}),
-            ))
+            to_json(
+                super::factory::parse_ado_remote(&url)
+                    .map(|r| json!({"orgUrl": r.org_url, "project": r.project, "repo": r.repo})),
+            )
         }
         other => Err(ProviderError::other(format!("unknown provider function: {other}"))),
     }

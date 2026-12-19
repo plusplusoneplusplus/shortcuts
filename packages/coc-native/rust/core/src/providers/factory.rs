@@ -44,7 +44,8 @@ pub struct GitHubRemote {
 pub fn parse_github_remote(url: &str) -> Option<GitHubRemote> {
     static HTTPS: OnceLock<Regex> = OnceLock::new();
     static SSH: OnceLock<Regex> = OnceLock::new();
-    let pick = |c: regex::Captures| GitHubRemote { owner: c[1].to_string(), repo: c[2].to_string() };
+    let pick =
+        |c: regex::Captures| GitHubRemote { owner: c[1].to_string(), repo: c[2].to_string() };
     if let Some(c) = re(&HTTPS, r"github\.com[/:]([^/]+)/([^/.]+?)(?:\.git)?\s*$").captures(url) {
         return Some(pick(c));
     }
@@ -68,7 +69,8 @@ pub fn parse_ado_remote(url: &str) -> Option<AdoRemote> {
     static VS: OnceLock<Regex> = OnceLock::new();
     let url = re(&VIEW, r"(?i)(/_git)/_(?:optimized|full)(/[^/?#])").replace(url, "$1$2");
     let url = url.as_ref();
-    if let Some(c) = re(&DEV, r"https://dev\.azure\.com/([^/]+)/([^/]+)/_git/([^/]+)").captures(url) {
+    if let Some(c) = re(&DEV, r"https://dev\.azure\.com/([^/]+)/([^/]+)/_git/([^/]+)").captures(url)
+    {
         return Some(AdoRemote {
             org_url: format!("https://dev.azure.com/{}", &c[1]),
             project: c[2].to_string(),
@@ -81,7 +83,8 @@ pub fn parse_ado_remote(url: &str) -> Option<AdoRemote> {
         repo: c[3].to_string(),
     };
     if let Some(c) =
-        re(&VS_COLLECTION, r"https://([^.]+)\.visualstudio\.com/[^/]+/([^/]+)/_git/([^/]+)").captures(url)
+        re(&VS_COLLECTION, r"https://([^.]+)\.visualstudio\.com/[^/]+/([^/]+)/_git/([^/]+)")
+            .captures(url)
     {
         return Some(vs(c));
     }
@@ -120,7 +123,11 @@ impl<T> ServiceCache<T> {
     }
 
     /// Like [`Self::get_or_insert_with`], but a build that yields `None` is not cached.
-    pub fn get_or_insert_with_fallible(&self, key: &str, build: impl FnOnce() -> Option<T>) -> Option<Arc<T>> {
+    pub fn get_or_insert_with_fallible(
+        &self,
+        key: &str,
+        build: impl FnOnce() -> Option<T>,
+    ) -> Option<Arc<T>> {
         let mut entries = self.entries.lock().unwrap();
         let service = match entries.iter().position(|(k, _)| k == key) {
             Some(i) => entries.remove(i).unwrap().1,
@@ -193,7 +200,11 @@ pub struct ProviderServices {
 
 impl ProviderServices {
     pub fn new(tokens: AdoTokenResolver) -> Self {
-        Self { cache: ServiceCache::new(MAX_REUSED_SERVICES), tokens, identity: AdoIdentityResolver::new() }
+        Self {
+            cache: ServiceCache::new(MAX_REUSED_SERVICES),
+            tokens,
+            identity: AdoIdentityResolver::new(),
+        }
     }
 
     pub fn reset(&self) {
@@ -208,7 +219,8 @@ impl ProviderServices {
     ) -> ProviderResult<CreateOutcome> {
         match detect_provider_type(remote_url) {
             Some(ProviderType::GitHub) => {
-                let Some(token) = options.github_token.clone().or_else(|| credentials.github_token.clone())
+                let Some(token) =
+                    options.github_token.clone().or_else(|| credentials.github_token.clone())
                 else {
                     return Ok(CreateOutcome::None);
                 };
@@ -228,8 +240,10 @@ impl ProviderServices {
             }
             Some(ProviderType::Ado) => {
                 let parsed = parse_ado_remote(remote_url);
-                let Some(org_url) =
-                    credentials.ado_org_url.clone().or_else(|| parsed.as_ref().map(|p| p.org_url.clone()))
+                let Some(org_url) = credentials
+                    .ado_org_url
+                    .clone()
+                    .or_else(|| parsed.as_ref().map(|p| p.org_url.clone()))
                 else {
                     return Ok(CreateOutcome::NoAdoCredentials);
                 };
@@ -258,9 +272,14 @@ impl ProviderServices {
                         repo,
                         // Only listing "my" PRs and auto-complete need it.
                         Some(AdoCurrentUserId::lazy(move || {
-                            let (identity, org, token) = (identity.clone(), org.clone(), token.clone());
+                            let (identity, org, token) =
+                                (identity.clone(), org.clone(), token.clone());
                             async move {
-                                identity.get_or_resolve_ado_user_id(&org, &token, None).await.ok().flatten()
+                                identity
+                                    .get_or_resolve_ado_user_id(&org, &token, None)
+                                    .await
+                                    .ok()
+                                    .flatten()
                             }
                         })),
                     )
@@ -271,7 +290,11 @@ impl ProviderServices {
         }
     }
 
-    fn reuse(&self, key: &str, build: impl FnOnce() -> ProviderResult<Service>) -> ProviderResult<Arc<Service>> {
+    fn reuse(
+        &self,
+        key: &str,
+        build: impl FnOnce() -> ProviderResult<Service>,
+    ) -> ProviderResult<Arc<Service>> {
         let mut error = None;
         let service = self.cache.get_or_insert_with_fallible(key, || match build() {
             Ok(s) => Some(s),
@@ -294,10 +317,19 @@ mod tests {
 
     #[test]
     fn detects_providers() {
-        assert_eq!(detect_provider_type("https://github.com/org/repo.git"), Some(ProviderType::GitHub));
+        assert_eq!(
+            detect_provider_type("https://github.com/org/repo.git"),
+            Some(ProviderType::GitHub)
+        );
         assert_eq!(detect_provider_type("git@github.com:org/repo.git"), Some(ProviderType::GitHub));
-        assert_eq!(detect_provider_type("https://dev.azure.com/org/proj/_git/repo"), Some(ProviderType::Ado));
-        assert_eq!(detect_provider_type("https://org.visualstudio.com/proj/_git/repo"), Some(ProviderType::Ado));
+        assert_eq!(
+            detect_provider_type("https://dev.azure.com/org/proj/_git/repo"),
+            Some(ProviderType::Ado)
+        );
+        assert_eq!(
+            detect_provider_type("https://org.visualstudio.com/proj/_git/repo"),
+            Some(ProviderType::Ado)
+        );
         assert_eq!(detect_provider_type("https://gitlab.com/org/repo.git"), None);
         assert_eq!(detect_provider_type(""), None);
     }
@@ -336,7 +368,9 @@ mod tests {
         );
         for collection in ["DefaultCollection", "MyCollection"] {
             assert_eq!(
-                parse_ado_remote(&format!("https://myorg.visualstudio.com/{collection}/myproject/_git/myrepo")),
+                parse_ado_remote(&format!(
+                    "https://myorg.visualstudio.com/{collection}/myproject/_git/myrepo"
+                )),
                 ado("https://myorg.visualstudio.com", "myproject", "myrepo")
             );
         }

@@ -18,8 +18,12 @@
 use std::future::Future;
 use std::sync::{Arc, OnceLock};
 
-use coc_native_core::providers::dispatch::{call_account_function, HostCallback, Service, WorkItems};
-use coc_native_core::providers::factory::{CreateOutcome, Credentials, ProviderServices, ServiceOptions};
+use coc_native_core::providers::dispatch::{
+    call_account_function, HostCallback, Service, WorkItems,
+};
+use coc_native_core::providers::factory::{
+    CreateOutcome, Credentials, ProviderServices, ServiceOptions,
+};
 use coc_native_core::providers::github::GitHubConfig;
 use coc_native_core::providers::token::{
     AccessToken, AdoCliAccount, AdoTokenResolver, ResolveAdoAccessTokenOptions, TokenFetcher,
@@ -43,7 +47,8 @@ fn envelope(result: ProviderResult<Value>) -> String {
 }
 
 fn parse_args(text: &str) -> ProviderResult<Value> {
-    serde_json::from_str(text).map_err(|e| ProviderError::other(format!("arguments are not valid JSON: {e}")))
+    serde_json::from_str(text)
+        .map_err(|e| ProviderError::other(format!("arguments are not valid JSON: {e}")))
 }
 
 type HostFunction<'a> = Function<'a, String, Promise<String>>;
@@ -51,11 +56,13 @@ type HostFunction<'a> = Function<'a, String, Promise<String>>;
 /// A host function (JSON text in, a promise of JSON text out) as a callback
 /// the Rust code can await.
 fn host_callback(function: HostFunction<'_>) -> Result<HostCallback> {
-    let tsfn = Arc::new(function.build_threadsafe_function::<String>().callee_handled::<false>().build()?);
+    let tsfn =
+        Arc::new(function.build_threadsafe_function::<String>().callee_handled::<false>().build()?);
     Ok(Arc::new(move |request: Value| {
         let tsfn = tsfn.clone();
         Box::pin(async move {
-            let promise = tsfn.call_async(request.to_string()).await.map_err(|e| e.reason.to_string())?;
+            let promise =
+                tsfn.call_async(request.to_string()).await.map_err(|e| e.reason.to_string())?;
             let text = promise.await.map_err(|e| e.reason.to_string())?;
             serde_json::from_str(&text).map_err(|e| e.to_string())
         })
@@ -138,7 +145,12 @@ impl ProviderServiceHandle {
 
     /// An Azure DevOps service (`createAdoPullRequestsAdapter`).
     #[napi(factory)]
-    pub fn ado(org_url: String, token: String, project: Option<String>, repo: Option<String>) -> Self {
+    pub fn ado(
+        org_url: String,
+        token: String,
+        project: Option<String>,
+        repo: Option<String>,
+    ) -> Self {
         match Service::ado(&org_url, token, project, repo, None) {
             Ok(service) => Self::of(Arc::new(service)),
             Err(error) => Self::failed(error),
@@ -182,7 +194,11 @@ pub struct WorkItemsHandle {
 impl WorkItemsHandle {
     #[napi(factory)]
     pub fn github(token: String, owner: String, repo: String, base_url: Option<String>) -> Self {
-        Self { service: WorkItems::github(GitHubConfig { token, owner, repo, base_url }).ok().map(Arc::new) }
+        Self {
+            service: WorkItems::github(GitHubConfig { token, owner, repo, base_url })
+                .ok()
+                .map(Arc::new),
+        }
     }
 
     #[napi(factory)]
@@ -236,17 +252,16 @@ pub fn providers_call_sync(name: String, args_json: String) -> String {
     let mut context = std::task::Context::from_waker(std::task::Waker::noop());
     match future.as_mut().poll(&mut context) {
         std::task::Poll::Ready(result) => envelope(result),
-        std::task::Poll::Pending => envelope(Err(ProviderError::other("function is not synchronous"))),
+        std::task::Poll::Pending => {
+            envelope(Err(ProviderError::other("function is not synchronous")))
+        }
     }
 }
 
 static SERVICES: OnceLock<Arc<ProviderServices>> = OnceLock::new();
 
 fn services() -> ProviderResult<Arc<ProviderServices>> {
-    SERVICES
-        .get()
-        .cloned()
-        .ok_or_else(|| ProviderError::other("providers are not configured"))
+    SERVICES.get().cloned().ok_or_else(|| ProviderError::other("providers are not configured"))
 }
 
 /// Register the Azure DevOps token callback (once per process). It receives
@@ -257,7 +272,8 @@ pub fn providers_configure(token: HostFunction<'_>) -> Result<()> {
     if SERVICES.get().is_some() {
         return Ok(());
     }
-    let tsfn = Arc::new(token.build_threadsafe_function::<String>().callee_handled::<false>().build()?);
+    let tsfn =
+        Arc::new(token.build_threadsafe_function::<String>().callee_handled::<false>().build()?);
     let fetch_tsfn = tsfn.clone();
     let fetcher: TokenFetcher = Arc::new(move |request: TokenRequest| {
         let tsfn = fetch_tsfn.clone();
@@ -274,17 +290,28 @@ pub fn providers_configure(token: HostFunction<'_>) -> Result<()> {
                 .await
                 .map_err(|e| ProviderError::other(e.reason.to_string()))?;
             let text = promise.await.map_err(|e| ProviderError::other(e.reason.to_string()))?;
-            let reply: Value = serde_json::from_str(&text).map_err(|e| ProviderError::other(e.to_string()))?;
+            let reply: Value =
+                serde_json::from_str(&text).map_err(|e| ProviderError::other(e.to_string()))?;
             if let Some(message) = reply.get("error").and_then(Value::as_str) {
                 return Err(match reply.get("code").and_then(Value::as_str) {
-                    Some(code) => ProviderError::Auth { message: message.into(), code: code.into() },
+                    Some(code) => {
+                        ProviderError::Auth { message: message.into(), code: code.into() }
+                    }
                     None => ProviderError::other(message),
                 });
             }
             Ok(AccessToken {
-                access_token: reply.get("accessToken").and_then(Value::as_str).unwrap_or_default().into(),
+                access_token: reply
+                    .get("accessToken")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .into(),
                 expires_at: reply.get("expiresAt").and_then(Value::as_i64).unwrap_or(0),
-                account_id: reply.get("accountId").and_then(Value::as_str).unwrap_or_default().into(),
+                account_id: reply
+                    .get("accountId")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .into(),
             })
         })
     });
@@ -307,7 +334,9 @@ fn token_options(args: &Value) -> ResolveAdoAccessTokenOptions {
     let first = args.get(0).cloned().unwrap_or(Value::Null);
     ResolveAdoAccessTokenOptions {
         data_dir: first.get("dataDir").and_then(Value::as_str).map(Into::into),
-        account: first.get("account").and_then(|a| serde_json::from_value::<AdoCliAccount>(a.clone()).ok()),
+        account: first
+            .get("account")
+            .and_then(|a| serde_json::from_value::<AdoCliAccount>(a.clone()).ok()),
     }
 }
 
@@ -327,9 +356,13 @@ pub fn providers_token_call<'env>(
                 .map_err(|e| ProviderError::other(e.to_string())),
             "resolveValue" => Ok(Value::String(tokens.resolve_value(&token_options(&args)).await?)),
             "adoUserId" => {
-                let org_url: String = args.get(0).and_then(Value::as_str).unwrap_or_default().into();
+                let org_url: String =
+                    args.get(0).and_then(Value::as_str).unwrap_or_default().into();
                 let bearer: String = args.get(1).and_then(Value::as_str).unwrap_or_default().into();
-                let id = services()?.identity.get_or_resolve_ado_user_id(&org_url, &bearer, None).await?;
+                let id = services()?
+                    .identity
+                    .get_or_resolve_ado_user_id(&org_url, &bearer, None)
+                    .await?;
                 Ok(id.map(Value::String).unwrap_or(Value::Null))
             }
             other => Err(ProviderError::other(format!("unknown token operation: {other}"))),
@@ -353,7 +386,9 @@ pub fn providers_token_sync(op: String, args_json: String) -> String {
             }
             "invalidate" => {
                 let data_dir = args.get(0).and_then(Value::as_str).map(std::path::PathBuf::from);
-                let account = args.get(1).and_then(|a| serde_json::from_value::<AdoCliAccount>(a.clone()).ok());
+                let account = args
+                    .get(1)
+                    .and_then(|a| serde_json::from_value::<AdoCliAccount>(a.clone()).ok());
                 tokens.invalidate(data_dir.as_deref(), account.as_ref());
                 Ok(Value::Null)
             }
@@ -399,9 +434,14 @@ pub fn providers_create_service<'env>(
     env.spawn_future(async move {
         let handle = match services() {
             Err(error) => ProviderServiceHandle::failed(error),
-            Ok(services) => match services.create_pull_requests_service(&remote_url, &credentials, &options).await {
+            Ok(services) => match services
+                .create_pull_requests_service(&remote_url, &credentials, &options)
+                .await
+            {
                 Ok(CreateOutcome::Service(service)) => ProviderServiceHandle::of(service),
-                Ok(CreateOutcome::NoAdoCredentials) => ProviderServiceHandle::without("no-ado-credentials"),
+                Ok(CreateOutcome::NoAdoCredentials) => {
+                    ProviderServiceHandle::without("no-ado-credentials")
+                }
                 Ok(CreateOutcome::None) => ProviderServiceHandle::without("none"),
                 Err(error) => ProviderServiceHandle::failed(error),
             },

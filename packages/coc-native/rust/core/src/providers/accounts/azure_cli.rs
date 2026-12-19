@@ -73,7 +73,9 @@ pub fn parse_az_account_list(stdout: &str) -> Vec<AzureCliAccount> {
     order.into_iter().filter_map(|key| by_key.remove(&key)).collect()
 }
 
-pub async fn list_azure_cli_accounts(run: &AzRunner) -> Result<Vec<AzureCliAccount>, ProviderError> {
+pub async fn list_azure_cli_accounts(
+    run: &AzRunner,
+) -> Result<Vec<AzureCliAccount>, ProviderError> {
     let args = ["account", "list", "--all", "--output", "json"].map(String::from).to_vec();
     Ok(parse_az_account_list(&run(args).await?))
 }
@@ -87,7 +89,8 @@ pub struct AzDeviceCode {
 
 /// Pull the device code out of `az login --use-device-code` output.
 pub fn parse_az_device_code_message(text: &str) -> Option<AzDeviceCode> {
-    let re = Regex::new(r"(?i)(https://\S*devicelogin\S*)\s+and enter the code\s+([A-Z0-9-]+)").ok()?;
+    let re =
+        Regex::new(r"(?i)(https://\S*devicelogin\S*)\s+and enter the code\s+([A-Z0-9-]+)").ok()?;
     let m = re.captures(text)?;
     let uri = &m[1];
     let uri = uri.strip_suffix(['.', ',']).unwrap_or(uri);
@@ -114,8 +117,20 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                AzureCliAccount { upn: "Alice@contoso.test".into(), tenant: "T1".into(), subscription: "sub-2".into(), label: Some("Prod".into()), is_active: true },
-                AzureCliAccount { upn: "bob@fabrikam.test".into(), tenant: "T2".into(), subscription: "T2".into(), label: Some("N/A(tenant level account)".into()), is_active: false },
+                AzureCliAccount {
+                    upn: "Alice@contoso.test".into(),
+                    tenant: "T1".into(),
+                    subscription: "sub-2".into(),
+                    label: Some("Prod".into()),
+                    is_active: true
+                },
+                AzureCliAccount {
+                    upn: "bob@fabrikam.test".into(),
+                    tenant: "T2".into(),
+                    subscription: "T2".into(),
+                    label: Some("N/A(tenant level account)".into()),
+                    is_active: false
+                },
             ]
         );
     }
@@ -143,7 +158,10 @@ mod tests {
         let text = "WARNING: To sign in, use a web browser to open the page https://microsoft.com/devicelogin and enter the code ABCD12345 to authenticate.";
         assert_eq!(
             parse_az_device_code_message(text),
-            Some(AzDeviceCode { verification_uri: "https://microsoft.com/devicelogin".into(), user_code: "ABCD12345".into() })
+            Some(AzDeviceCode {
+                verification_uri: "https://microsoft.com/devicelogin".into(),
+                user_code: "ABCD12345".into()
+            })
         );
         assert_eq!(parse_az_device_code_message("nothing here"), None);
     }

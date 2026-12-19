@@ -356,9 +356,7 @@ fn map_check_run(run: &Value) -> PullRequestCheck {
     PullRequestCheck {
         id: format!("check-{}", field(run, "id").and_then(id_string).unwrap_or_default()),
         name: fstr(run, "name").unwrap_or("").to_string(),
-        group: app
-            .and_then(|a| fstr(a, "name").or_else(|| fstr(a, "slug")))
-            .map(str::to_string),
+        group: app.and_then(|a| fstr(a, "name").or_else(|| fstr(a, "slug"))).map(str::to_string),
         status: map_check_run_status(run).to_string(),
         source: "check".to_string(),
         description: output
@@ -586,10 +584,8 @@ impl GitHubPullRequests {
 
     /// `owner` and `repo` first, as every call passes them.
     fn params(&self, rest: Vec<(&str, Option<Json>)>) -> Json {
-        let mut entries = vec![
-            ("owner".to_string(), jstr(&self.owner)),
-            ("repo".to_string(), jstr(&self.repo)),
-        ];
+        let mut entries =
+            vec![("owner".to_string(), jstr(&self.owner)), ("repo".to_string(), jstr(&self.repo))];
         if let Json::Obj(more) = obj(rest) {
             entries.extend(more);
         }
@@ -601,9 +597,7 @@ impl GitHubPullRequests {
     }
 
     async fn pull(&self, id: &Id) -> ProviderResult<Value> {
-        self.api
-            .json("pulls.get", self.params(vec![("pull_number", Some(Self::number(id)))]))
-            .await
+        self.api.json("pulls.get", self.params(vec![("pull_number", Some(Self::number(id)))])).await
     }
 
     async fn list_by_author(&self, criteria: &SearchCriteria) -> ProviderResult<Vec<PullRequest>> {
@@ -697,7 +691,8 @@ impl GitHubPullRequests {
                     root_id: node.pointer("/comments/nodes/0/databaseId").and_then(Value::as_i64),
                 });
             }
-            let has_next = page.pointer("/pageInfo/hasNextPage").and_then(Value::as_bool) == Some(true);
+            let has_next =
+                page.pointer("/pageInfo/hasNextPage").and_then(Value::as_bool) == Some(true);
             if !has_next {
                 break;
             }
@@ -808,10 +803,8 @@ impl GitHubPullRequests {
         let result: ProviderResult<()> = async {
             let pr = self.pull(&Id::Num(pull_number)).await?;
             let head = pr.get("head").unwrap_or(&Value::Null);
-            let full_name = head
-                .get("repo")
-                .and_then(|r| fstr(r, "full_name"))
-                .map(str::to_lowercase);
+            let full_name =
+                head.get("repo").and_then(|r| fstr(r, "full_name")).map(str::to_lowercase);
             if full_name != Some(format!("{}/{}", self.owner, self.repo).to_lowercase()) {
                 return Ok(());
             }
@@ -855,7 +848,8 @@ impl PullRequestsService for GitHubPullRequests {
         _repository_id: &str,
         criteria: Option<&SearchCriteria>,
     ) -> ProviderResult<Vec<PullRequest>> {
-        if let Some(c) = criteria.filter(|c| c.author_id.as_deref().is_some_and(|a| !a.is_empty())) {
+        if let Some(c) = criteria.filter(|c| c.author_id.as_deref().is_some_and(|a| !a.is_empty()))
+        {
             return self.list_by_author(c).await;
         }
         let state = match criteria.and_then(|c| c.status.as_deref()) {
@@ -863,10 +857,7 @@ impl PullRequestsService for GitHubPullRequests {
             _ => "open",
         };
         let per_page = criteria.and_then(|c| c.top).unwrap_or(30).clamp(1, 100);
-        let page = criteria
-            .and_then(|c| c.skip)
-            .filter(|s| *s > 0)
-            .map(|s| s / per_page + 1);
+        let page = criteria.and_then(|c| c.skip).filter(|s| *s > 0).map(|s| s / per_page + 1);
         let source = criteria.and_then(|c| c.source_branch.as_deref()).filter(|s| !s.is_empty());
         let data = self
             .api
@@ -952,7 +943,8 @@ impl PullRequestsService for GitHubPullRequests {
     ) -> ProviderResult<Vec<CommentThread>> {
         let pull_number = pull_request_id.as_number().unwrap_or(0);
         // One after another, so the requests go out in a fixed order.
-        let comments = self.read_all_pages("pulls.listReviewComments", "pull_number", pull_number).await?;
+        let comments =
+            self.read_all_pages("pulls.listReviewComments", "pull_number", pull_number).await?;
         let reviews = self
             .read_all_pages("pulls.listReviews", "pull_number", pull_number)
             .await
@@ -973,7 +965,8 @@ impl PullRequestsService for GitHubPullRequests {
                 threads[at].comments.push(map_comment(c));
                 continue;
             }
-            let is_resolved = resolved.as_ref().and_then(|m| m.get(&root)).copied().unwrap_or(false);
+            let is_resolved =
+                resolved.as_ref().and_then(|m| m.get(&root)).copied().unwrap_or(false);
             let mut thread = map_review_thread(c, is_resolved);
             thread.id = Id::Num(root);
             by_root.insert(root, threads.len());
@@ -1247,7 +1240,9 @@ impl PullRequestsService for GitHubPullRequests {
         let body = input.body.as_deref().filter(|b| !b.is_empty());
         if event == "REQUEST_CHANGES" && input.body.as_deref().is_none_or(|b| b.trim().is_empty()) {
             // Keep the words "body" and "request changes": the iOS app matches them to ask for a comment.
-            return Err(ProviderError::precondition("GitHub needs a review body to request changes"));
+            return Err(ProviderError::precondition(
+                "GitHub needs a review body to request changes",
+            ));
         }
         let comments = input.comments.as_ref().filter(|c| !c.is_empty()).map(|list| {
             Json::Arr(
@@ -1290,7 +1285,10 @@ impl PullRequestsService for GitHubPullRequests {
         let pr = self.pull(pull_request_id).await?;
         let mut rest = vec![
             ("pull_number", Some(Self::number(pull_request_id))),
-            ("commit_id", Some(jstr(pr.pointer("/head/sha").and_then(Value::as_str).unwrap_or("")))),
+            (
+                "commit_id",
+                Some(jstr(pr.pointer("/head/sha").and_then(Value::as_str).unwrap_or(""))),
+            ),
             ("body", Some(jstr(&input.body))),
         ];
         rest.extend(github_position(position));
@@ -1378,7 +1376,10 @@ impl PullRequestsService for GitHubPullRequests {
             .api
             .request(
                 "GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs",
-                self.params(vec![("job_id", Some(Json::Num(job_id.parse::<f64>().unwrap_or(f64::NAN))))]),
+                self.params(vec![(
+                    "job_id",
+                    Some(Json::Num(job_id.parse::<f64>().unwrap_or(f64::NAN))),
+                )]),
             )
             .await
             .map_err(|error| {

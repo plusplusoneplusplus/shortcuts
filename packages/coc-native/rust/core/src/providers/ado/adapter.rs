@@ -82,7 +82,9 @@ fn date_or_epoch(value: &Value, key: &str) -> String {
 }
 
 fn resolve_web_url(pr: &Value) -> String {
-    if let Some(href) = get_path(pr, &["_links", "web", "href"]).and_then(Value::as_str).filter(|s| !s.is_empty()) {
+    if let Some(href) =
+        get_path(pr, &["_links", "web", "href"]).and_then(Value::as_str).filter(|s| !s.is_empty())
+    {
         return href.to_string();
     }
     let id = get(pr, "pullRequestId").map(js_number);
@@ -90,8 +92,11 @@ fn resolve_web_url(pr: &Value) -> String {
     if let (Some(web), Some(id)) = (repository.and_then(|r| tstr(r, "webUrl")), &id) {
         return format!("{web}/pullrequest/{id}");
     }
-    if let (Some(url), Some(name), Some(id)) = (tstr(pr, "url"), repository.and_then(|r| tstr(r, "name")), &id) {
-        let pattern = Regex::new(r"^(https?://.+?/.+?/.+?)/_apis/git/repositories/").expect("valid regex");
+    if let (Some(url), Some(name), Some(id)) =
+        (tstr(pr, "url"), repository.and_then(|r| tstr(r, "name")), &id)
+    {
+        let pattern =
+            Regex::new(r"^(https?://.+?/.+?/.+?)/_apis/git/repositories/").expect("valid regex");
         if let Some(prefix) = pattern.captures(url) {
             return format!("{}/_git/{name}/pullrequest/{id}", &prefix[1]);
         }
@@ -185,7 +190,9 @@ fn map_mergeability(merge_status: Option<i64>) -> Mergeability {
         Some(3) => Mergeability { state: "mergeable".into(), blocked_reason: None },
         Some(4) | Some(5) => Mergeability {
             state: "blocked".into(),
-            blocked_reason: Some("Provider policy or merge preview failure requires attention".into()),
+            blocked_reason: Some(
+                "Provider policy or merge preview failure requires attention".into(),
+            ),
         },
         _ => Mergeability { state: "unknown".into(), blocked_reason: None },
     }
@@ -218,12 +225,25 @@ fn map_pull_request(pr: &Value, repository_id: &str) -> PullRequest {
         closed_at: closed.filter(|_| status == "closed"),
         url: resolve_web_url(pr),
         repository_id: repository_id.to_string(),
-        reviewers: get_array(pr, "reviewers").map(|r| r.iter().map(map_reviewer).collect()).unwrap_or_default(),
-        labels: get_array(pr, "labels")
-            .map(|labels| labels.iter().filter_map(|l| get_str(l, "name")).filter(|n| !n.is_empty()).map(str::to_string).collect())
+        reviewers: get_array(pr, "reviewers")
+            .map(|r| r.iter().map(map_reviewer).collect())
             .unwrap_or_default(),
-        head_sha: get_path(pr, &["lastMergeSourceCommit", "commitId"]).and_then(Value::as_str).map(str::to_string),
-        base_sha: get_path(pr, &["lastMergeTargetCommit", "commitId"]).and_then(Value::as_str).map(str::to_string),
+        labels: get_array(pr, "labels")
+            .map(|labels| {
+                labels
+                    .iter()
+                    .filter_map(|l| get_str(l, "name"))
+                    .filter(|n| !n.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        head_sha: get_path(pr, &["lastMergeSourceCommit", "commitId"])
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        base_sha: get_path(pr, &["lastMergeTargetCommit", "commitId"])
+            .and_then(Value::as_str)
+            .map(str::to_string),
         mergeability: Some(map_mergeability(get_i64(pr, "mergeStatus"))),
         auto_merge: Some(map_ado_auto_merge(pr)),
         raw: Some(pr.clone()),
@@ -245,7 +265,8 @@ fn map_commit(commit: &Value) -> PullRequestCommit {
     let sha = opt(commit, "commitId").unwrap_or_default();
     let message = opt(commit, "comment").unwrap_or_default();
     let authored = date(get_path(commit, &["author", "date"])).unwrap_or_else(epoch_iso);
-    let committed = date(get_path(commit, &["committer", "date"])).unwrap_or_else(|| authored.clone());
+    let committed =
+        date(get_path(commit, &["committer", "date"])).unwrap_or_else(|| authored.clone());
     PullRequestCommit {
         short_id: sha.chars().take(7).collect(),
         id: sha,
@@ -286,7 +307,16 @@ fn map_thread_context(thread: &Value) -> Option<ThreadContext> {
         line,
         start_line: line_of("rightFileStart").or_else(|| line_of("leftFileStart")),
         end_line: line_of("rightFileEnd").or_else(|| line_of("leftFileEnd")).or(line),
-        side: Some(if right.is_some() { "right" } else if left.is_some() { "left" } else { "unknown" }.into()),
+        side: Some(
+            if right.is_some() {
+                "right"
+            } else if left.is_some() {
+                "left"
+            } else {
+                "unknown"
+            }
+            .into(),
+        ),
     })
 }
 
@@ -366,19 +396,27 @@ fn map_check(status: &Value, source: &str, prefix: &str) -> PullRequestCheck {
 }
 
 fn project_web_url(pr: &Value) -> Option<String> {
-    let web = get_path(pr, &["repository", "webUrl"]).and_then(Value::as_str).filter(|s| !s.is_empty())?;
+    let web = get_path(pr, &["repository", "webUrl"])
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())?;
     web.find("/_git/").filter(|at| *at > 0).map(|at| web[..at].to_string())
 }
 
-pub fn map_policy_check(evaluation: &Value, project_web_url: Option<&str>) -> Option<PullRequestCheck> {
+pub fn map_policy_check(
+    evaluation: &Value,
+    project_web_url: Option<&str>,
+) -> Option<PullRequestCheck> {
     let config = get(evaluation, "configuration")?;
-    let is_build = get_path(config, &["type", "id"]).and_then(Value::as_str) == Some(BUILD_POLICY_TYPE)
+    let is_build = get_path(config, &["type", "id"]).and_then(Value::as_str)
+        == Some(BUILD_POLICY_TYPE)
         || config.get("settings").and_then(|s| s.get("buildDefinitionId")).is_some();
     if !is_build || get_bool(config, "isEnabled") == Some(false) {
         return None;
     }
     let status_name = match get(evaluation, "status") {
-        Some(Value::Number(n)) => n.as_u64().and_then(|i| POLICY_STATUS_BY_NUMBER.get(i as usize)).map(|s| s.to_string()),
+        Some(Value::Number(n)) => {
+            n.as_u64().and_then(|i| POLICY_STATUS_BY_NUMBER.get(i as usize)).map(|s| s.to_string())
+        }
         Some(Value::String(s)) => Some(s.clone()),
         _ => None,
     }
@@ -398,7 +436,8 @@ pub fn map_policy_check(evaluation: &Value, project_web_url: Option<&str>) -> Op
     };
     let started = date(get(evaluation, "startedDate"));
     let completed = date(get(evaluation, "completedDate"));
-    let build_id = context.and_then(|c| get(c, "buildId")).filter(|v| v.as_f64().is_some_and(|f| f != 0.0));
+    let build_id =
+        context.and_then(|c| get(c, "buildId")).filter(|v| v.as_f64().is_some_and(|f| f != 0.0));
     let mut notes = Vec::new();
     if expired {
         notes.push("Expired, queue it again");
@@ -412,7 +451,10 @@ pub fn map_policy_check(evaluation: &Value, project_web_url: Option<&str>) -> Op
         .or_else(|| context.and_then(|c| tstr(c, "buildDefinitionName")))
         .or_else(|| get(config, "type").and_then(|t| tstr(t, "displayName")))
         .unwrap_or("Build");
-    let id = get(evaluation, "evaluationId").or_else(|| get(config, "id")).map(js_number).unwrap_or_else(|| "0".into());
+    let id = get(evaluation, "evaluationId")
+        .or_else(|| get(config, "id"))
+        .map(js_number)
+        .unwrap_or_else(|| "0".into());
     Some(PullRequestCheck {
         id: format!("policy-{id}"),
         name: name.to_string(),
@@ -421,7 +463,9 @@ pub fn map_policy_check(evaluation: &Value, project_web_url: Option<&str>) -> Op
         source: "check".into(),
         description: (!notes.is_empty()).then(|| notes.join(" · ")),
         details_url: match (build_id, project_web_url) {
-            (Some(build), Some(web)) => Some(format!("{web}/_build/results?buildId={}", js_number(build))),
+            (Some(build), Some(web)) => {
+                Some(format!("{web}/_build/results?buildId={}", js_number(build)))
+            }
             _ => None,
         },
         duration_ms: duration(&started, &completed),
@@ -458,8 +502,11 @@ fn thread_context_value(position: &ReviewCommentPosition) -> Value {
     let end = position.end_line;
     let start = position.start_line.filter(|s| *s > 0).unwrap_or(end);
     let file_path = format!("/{}", position.file_path.trim_start_matches('/'));
-    let (start_key, end_key) =
-        if position.side.as_deref() == Some("left") { ("leftFileStart", "leftFileEnd") } else { ("rightFileStart", "rightFileEnd") };
+    let (start_key, end_key) = if position.side.as_deref() == Some("left") {
+        ("leftFileStart", "leftFileEnd")
+    } else {
+        ("rightFileStart", "rightFileEnd")
+    };
     json!({
         "filePath": file_path,
         start_key: {"line": start, "offset": 1},
@@ -509,7 +556,8 @@ fn merge_strategy(method: Option<&str>) -> Option<i64> {
 
 pub fn ado_build_id_from_url(url: Option<&str>) -> Option<i64> {
     let url = url.filter(|u| !u.is_empty())?;
-    let patterns = [r"(?i)[?&]buildId=(\d+)", r"(?i)/_build/results/(\d+)", r"(?i)/builds/(\d+)(?:[/?#]|$)"];
+    let patterns =
+        [r"(?i)[?&]buildId=(\d+)", r"(?i)/_build/results/(\d+)", r"(?i)/builds/(\d+)(?:[/?#]|$)"];
     patterns.iter().find_map(|pattern| {
         Regex::new(pattern).expect("valid regex").captures(url).and_then(|c| c[1].parse().ok())
     })
@@ -524,9 +572,12 @@ fn is_failed(record: &Value) -> bool {
 }
 
 pub fn pick_ado_failed_log_record(records: &[Value]) -> Option<&Value> {
-    let with_log: Vec<&Value> = records.iter().filter(|r| get_path(r, &["log", "id"]).is_some()).collect();
+    let with_log: Vec<&Value> =
+        records.iter().filter(|r| get_path(r, &["log", "id"]).is_some()).collect();
     fn sorted(mut items: Vec<&Value>) -> Option<&Value> {
-        items.sort_by_key(|r| get_str(r, "finishTime").and_then(iso).and_then(|s| millis(&s)).unwrap_or(0));
+        items.sort_by_key(|r| {
+            get_str(r, "finishTime").and_then(iso).and_then(|s| millis(&s)).unwrap_or(0)
+        });
         items.last().copied()
     }
     let failed_tasks: Vec<&Value> = with_log
@@ -586,7 +637,8 @@ where
 
 /// Run the futures together and answer in input order.
 async fn join_all<'a, T>(futures: Vec<Pin<Box<dyn Future<Output = T> + Send + 'a>>>) -> Vec<T> {
-    let mut pending: Vec<Option<Pin<Box<dyn Future<Output = T> + Send + 'a>>>> = futures.into_iter().map(Some).collect();
+    let mut pending: Vec<Option<Pin<Box<dyn Future<Output = T> + Send + 'a>>>> =
+        futures.into_iter().map(Some).collect();
     let mut done: Vec<Option<T>> = pending.iter().map(|_| None).collect();
     std::future::poll_fn(|cx| {
         let mut all = true;
@@ -601,18 +653,26 @@ async fn join_all<'a, T>(futures: Vec<Pin<Box<dyn Future<Output = T> + Send + 'a
                 }
             }
         }
-        if all { Poll::Ready(()) } else { Poll::Pending }
+        if all {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
     })
     .await;
     done.into_iter().map(|v| v.expect("future completed")).collect()
 }
 
 fn num(id: &Id) -> Res<i64> {
-    id.as_number().ok_or_else(|| Fail::plain(format!("Invalid pull request id: {}", id.as_string())))
+    id.as_number()
+        .ok_or_else(|| Fail::plain(format!("Invalid pull request id: {}", id.as_string())))
 }
 
 fn iteration_commit(iteration: Option<&Value>, key: &str) -> Option<String> {
-    iteration.and_then(|i| get_path(i, &[key, "commitId"])).and_then(Value::as_str).map(str::to_string)
+    iteration
+        .and_then(|i| get_path(i, &[key, "commitId"]))
+        .and_then(Value::as_str)
+        .map(str::to_string)
 }
 
 impl AdoPullRequests {
@@ -680,12 +740,20 @@ impl AdoPullRequests {
 
     // ── reads ────────────────────────────────────────────────
 
-    async fn list(&self, repository_id: &str, criteria: Option<&SearchCriteria>) -> Res<Vec<PullRequest>> {
+    async fn list(
+        &self,
+        repository_id: &str,
+        criteria: Option<&SearchCriteria>,
+    ) -> Res<Vec<PullRequest>> {
         let mut ado = Map::new();
-        if let Some(branch) = criteria.and_then(|c| c.source_branch.as_deref()).filter(|b| !b.is_empty()) {
+        if let Some(branch) =
+            criteria.and_then(|c| c.source_branch.as_deref()).filter(|b| !b.is_empty())
+        {
             ado.insert("sourceRefName".into(), json!(format!("refs/heads/{branch}")));
         }
-        if let Some(branch) = criteria.and_then(|c| c.target_branch.as_deref()).filter(|b| !b.is_empty()) {
+        if let Some(branch) =
+            criteria.and_then(|c| c.target_branch.as_deref()).filter(|b| !b.is_empty())
+        {
             ado.insert("targetRefName".into(), json!(format!("refs/heads/{branch}")));
         }
         let status = match criteria.and_then(|c| c.status.as_deref()).unwrap_or("open") {
@@ -706,7 +774,10 @@ impl AdoPullRequests {
         }
         let top = criteria.and_then(|c| c.top).map(|t| t.max(0) as usize);
         let skip = criteria.and_then(|c| c.skip).map(|t| t.max(0) as usize);
-        let prs = self.rest.list_pull_requests(self.effective(repository_id), Value::Object(ado), top, skip).await?;
+        let prs = self
+            .rest
+            .list_pull_requests(self.effective(repository_id), Value::Object(ado), top, skip)
+            .await?;
         Ok(prs.iter().map(|pr| map_pull_request(pr, repository_id)).collect())
     }
 
@@ -715,13 +786,16 @@ impl AdoPullRequests {
         let mut mapped = map_pull_request(&pr, repository_id);
         if fresh_refs && (mapped.status == "open" || mapped.status == "draft") {
             let repo = self.effective(repository_id);
-            let (Some(source), Some(target)) = (tstr(&pr, "sourceRefName"), tstr(&pr, "targetRefName")) else {
+            let (Some(source), Some(target)) =
+                (tstr(&pr, "sourceRefName"), tstr(&pr, "targetRefName"))
+            else {
                 return Err(Fail::plain("PR source/target branch is unavailable"));
             };
             let head = self.rest.get_ref_tip(repo, source).await?;
             let base = self.rest.get_ref_tip(repo, target).await?;
             if Some(&head) != mapped.head_sha.as_ref() || Some(&base) != mapped.base_sha.as_ref() {
-                mapped.mergeability = Some(Mergeability { state: "unknown".into(), blocked_reason: None });
+                mapped.mergeability =
+                    Some(Mergeability { state: "unknown".into(), blocked_reason: None });
             }
             mapped.head_sha = Some(head);
             mapped.base_sha = Some(base);
@@ -731,7 +805,11 @@ impl AdoPullRequests {
 
     async fn reviewers(&self, repository_id: &str, id: &Id) -> Res<Vec<Reviewer>> {
         let n = num(id)?;
-        let from_pr = self.read_pull_request(n).await.ok().and_then(|pr| get_array(&pr, "reviewers").cloned());
+        let from_pr = self
+            .read_pull_request(n)
+            .await
+            .ok()
+            .and_then(|pr| get_array(&pr, "reviewers").cloned());
         let reviewers = match from_pr {
             Some(reviewers) => reviewers,
             None => self.rest.get_reviewers(self.effective(repository_id), n).await?,
@@ -753,7 +831,9 @@ impl AdoPullRequests {
         let (iterations, pr_statuses) = tokio::join!(
             async {
                 match pinned {
-                    Some(_) => self.rest.get_pull_request_iterations(repo, n, true, cancel).await.map(Some),
+                    Some(_) => {
+                        self.rest.get_pull_request_iterations(repo, n, true, cancel).await.map(Some)
+                    }
                     None => Ok(None),
                 }
             },
@@ -763,14 +843,18 @@ impl AdoPullRequests {
         let iteration = iterations.as_ref().and_then(|list| list.last());
         if let Some(head) = pinned {
             if iteration_commit(iteration, "sourceRefCommit").as_deref() != Some(head) {
-                return Err(Fail::plain("PR head changed while reading checks; waiting for the current iteration"));
+                return Err(Fail::plain(
+                    "PR head changed while reading checks; waiting for the current iteration",
+                ));
             }
         }
 
         let mut out = Vec::new();
         for status in pr_statuses? {
             if pinned.is_some() {
-                let iteration_id = iteration.and_then(|i| get(i, "id")).filter(|v| v.as_f64().is_some_and(|f| f != 0.0));
+                let iteration_id = iteration
+                    .and_then(|i| get(i, "id"))
+                    .filter(|v| v.as_f64().is_some_and(|f| f != 0.0));
                 if iteration_id.is_none() || get(&status, "iterationId") != iteration_id {
                     continue;
                 }
@@ -783,22 +867,31 @@ impl AdoPullRequests {
                 Some(_) => iteration_commit(iteration, "sourceRefCommit"),
                 None => {
                     let shared = self.read_pull_request(n).await?;
-                    match get_path(&shared, &["lastMergeSourceCommit", "commitId"]).and_then(Value::as_str) {
+                    match get_path(&shared, &["lastMergeSourceCommit", "commitId"])
+                        .and_then(Value::as_str)
+                    {
                         Some(head) => Some(head.to_string()),
                         None => {
-                            let all = self.rest.get_pull_request_iterations(repo, n, false, cancel).await?;
+                            let all = self
+                                .rest
+                                .get_pull_request_iterations(repo, n, false, cancel)
+                                .await?;
                             iteration_commit(all.last(), "sourceRefCommit")
                         }
                     }
                 }
             };
             match head {
-                Some(head) => self.rest.get_commit_statuses(repo, &head, pinned.is_some(), cancel).await,
+                Some(head) => {
+                    self.rest.get_commit_statuses(repo, &head, pinned.is_some(), cancel).await
+                }
                 None => Ok(Vec::new()),
             }
         };
         match commit_statuses.await {
-            Ok(statuses) => out.extend(statuses.iter().map(|s| map_check(s, "status", "commit-status"))),
+            Ok(statuses) => {
+                out.extend(statuses.iter().map(|s| map_check(s, "status", "commit-status")))
+            }
             Err(err) => {
                 check(cancel)?;
                 if pinned.is_some() {
@@ -814,27 +907,48 @@ impl AdoPullRequests {
         Ok(dedupe_checks(out))
     }
 
-    async fn policy_checks(&self, _repo: &str, n: i64, cancel: Option<&CancellationToken>) -> Vec<PullRequestCheck> {
+    async fn policy_checks(
+        &self,
+        _repo: &str,
+        n: i64,
+        cancel: Option<&CancellationToken>,
+    ) -> Vec<PullRequestCheck> {
         let read = async {
             let pr = self.read_pull_request(n).await?;
-            let Some(project_id) = get_path(&pr, &["repository", "project", "id"]).and_then(Value::as_str).filter(|s| !s.is_empty()) else {
+            let Some(project_id) = get_path(&pr, &["repository", "project", "id"])
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            else {
                 return Ok(Vec::new());
             };
             let evaluations = self.rest.get_policy_evaluations(project_id, n, cancel).await?;
             let web = project_web_url(&pr);
-            Ok::<_, Fail>(evaluations.iter().filter_map(|e| map_policy_check(e, web.as_deref())).collect())
+            Ok::<_, Fail>(
+                evaluations.iter().filter_map(|e| map_policy_check(e, web.as_deref())).collect(),
+            )
         };
         read.await.unwrap_or_default()
     }
 
     // ── diff ─────────────────────────────────────────────────
 
-    async fn all_iteration_changes(&self, repo: &str, n: i64, iteration_id: i64) -> Res<Vec<Value>> {
+    async fn all_iteration_changes(
+        &self,
+        repo: &str,
+        n: i64,
+        iteration_id: i64,
+    ) -> Res<Vec<Value>> {
         let mut entries = Vec::new();
         let mut skip = 0usize;
         for _ in 0..MAX_CHANGE_PAGES {
             let changes = with_retry(|| {
-                self.rest.get_pull_request_iteration_changes(repo, n, iteration_id, Some(ITERATION_CHANGES_PAGE), Some(skip))
+                self.rest.get_pull_request_iteration_changes(
+                    repo,
+                    n,
+                    iteration_id,
+                    Some(ITERATION_CHANGES_PAGE),
+                    Some(skip),
+                )
             })
             .await?;
             let page = get_array(&changes, "changeEntries").cloned().unwrap_or_default();
@@ -846,16 +960,24 @@ impl AdoPullRequests {
             }
             skip = next as usize;
         }
-        Err(Fail::plain(format!("more than {} changed files", MAX_CHANGE_PAGES * ITERATION_CHANGES_PAGE)))
+        Err(Fail::plain(format!(
+            "more than {} changed files",
+            MAX_CHANGE_PAGES * ITERATION_CHANGES_PAGE
+        )))
     }
 
     async fn diff_inner(&self, repo: &str, n: i64) -> Res<String> {
-        let iterations = with_retry(|| self.rest.get_pull_request_iterations(repo, n, true, None)).await?;
+        let iterations =
+            with_retry(|| self.rest.get_pull_request_iterations(repo, n, true, None)).await?;
         let last = iterations.last().ok_or_else(|| Fail::plain("the PR has no iterations"))?;
         let head = iteration_commit(Some(last), "sourceRefCommit");
         let base = iteration_commit(Some(last), "commonRefCommit");
         let (Some(head), Some(base)) = (head, base) else {
-            let missing = if iteration_commit(Some(last), "sourceRefCommit").is_some() { "base" } else { "head" };
+            let missing = if iteration_commit(Some(last), "sourceRefCommit").is_some() {
+                "base"
+            } else {
+                "head"
+            };
             let id = get(last, "id").map(js_number).unwrap_or_else(|| "undefined".into());
             return Err(Fail::plain(format!("iteration {id} has no {missing} commit")));
         };
@@ -875,20 +997,28 @@ impl AdoPullRequests {
                     let (head, base) = (head.clone(), base.clone());
                     let read = &read;
                     Box::pin(async move {
-                        let path = get_path(entry, &["item", "path"]).and_then(Value::as_str).unwrap_or("").to_string();
+                        let path = get_path(entry, &["item", "path"])
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string();
                         let original = tstr(entry, "originalPath")
                             .or_else(|| get(entry, "item").and_then(|i| tstr(i, "originalPath")))
                             .map(str::to_string);
                         let kind = get_i64(entry, "changeType").unwrap_or(0);
                         let (is_add, is_delete) = (kind & 1 != 0, kind & 16 != 0);
-                        let binary = get_path(entry, &["item", "contentMetadata", "isBinary"]).and_then(Value::as_bool);
+                        let binary = get_path(entry, &["item", "contentMetadata", "isBinary"])
+                            .and_then(Value::as_bool);
                         let skip_content = binary == Some(true);
                         let before = if is_add || skip_content {
                             String::new()
                         } else {
                             read(original.clone().unwrap_or_else(|| path.clone()), base).await?
                         };
-                        let after = if is_delete || skip_content { String::new() } else { read(path.clone(), head).await? };
+                        let after = if is_delete || skip_content {
+                            String::new()
+                        } else {
+                            read(path.clone(), head).await?
+                        };
                         Ok::<_, Fail>(RemotePatchInput {
                             path,
                             original_path: original,
@@ -900,7 +1030,8 @@ impl AdoPullRequests {
                             after_mode: None,
                             is_binary: binary,
                         })
-                    }) as Pin<Box<dyn Future<Output = Res<RemotePatchInput>> + Send + '_>>
+                    })
+                        as Pin<Box<dyn Future<Output = Res<RemotePatchInput>> + Send + '_>>
                 })
                 .collect();
             for result in join_all(work).await {
@@ -912,7 +1043,12 @@ impl AdoPullRequests {
 
     // ── writes ───────────────────────────────────────────────
 
-    async fn update_inner(&self, repository_id: &str, id: &Id, update: &UpdatePullRequestInput) -> Res<PullRequest> {
+    async fn update_inner(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        update: &UpdatePullRequestInput,
+    ) -> Res<PullRequest> {
         let n = num(id)?;
         self.forget(n);
         let mut body = Map::new();
@@ -922,11 +1058,20 @@ impl AdoPullRequests {
         if let Some(description) = &update.description {
             body.insert("description".into(), json!(description));
         }
-        let pr = self.rest.update_pull_request(self.effective(repository_id), n, Value::Object(body)).await?;
+        let pr = self
+            .rest
+            .update_pull_request(self.effective(repository_id), n, Value::Object(body))
+            .await?;
         Ok(map_pull_request(&pr, repository_id))
     }
 
-    async fn set_auto_merge_inner(&self, repository_id: &str, id: &Id, enabled: bool, method: Option<&str>) -> Res<()> {
+    async fn set_auto_merge_inner(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        enabled: bool,
+        method: Option<&str>,
+    ) -> Res<()> {
         let n = num(id)?;
         let user = if enabled { self.current_user_id().await } else { None };
         let update = if enabled {
@@ -946,16 +1091,25 @@ impl AdoPullRequests {
         Ok(())
     }
 
-    async fn submit_review_inner(&self, repository_id: &str, id: &Id, input: &SubmitReviewInput) -> Res<SubmittedReview> {
+    async fn submit_review_inner(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        input: &SubmitReviewInput,
+    ) -> Res<SubmittedReview> {
         let repo = self.effective(repository_id);
         let n = num(id)?;
         let vote = review_vote(&input.event);
         let user = if vote.is_some() { self.current_user_id().await } else { None };
         if vote.is_some() && user.is_none() {
-            return Err(Fail::plain("Could not resolve the signed-in Azure DevOps user to cast the vote"));
+            return Err(Fail::plain(
+                "Could not resolve the signed-in Azure DevOps user to cast the vote",
+            ));
         }
         for comment in input.comments.iter().flatten() {
-            self.rest.create_thread(repo, n, new_thread(&comment.body, Some(&comment.position))).await?;
+            self.rest
+                .create_thread(repo, n, new_thread(&comment.body, Some(&comment.position)))
+                .await?;
         }
         if let Some(body) = input.body.as_deref().filter(|b| !b.trim().is_empty()) {
             self.rest.create_thread(repo, n, new_thread(body, None)).await?;
@@ -967,7 +1121,13 @@ impl AdoPullRequests {
         Ok(SubmittedReview { id: String::new(), url: None })
     }
 
-    async fn set_reviewer_required_inner(&self, repository_id: &str, id: &Id, reviewer_id: &str, required: bool) -> Res<Reviewer> {
+    async fn set_reviewer_required_inner(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        reviewer_id: &str,
+        required: bool,
+    ) -> Res<Reviewer> {
         let repo = self.effective(repository_id);
         let n = num(id)?;
         let current = self.rest.get_reviewers(repo, n).await?;
@@ -992,18 +1152,25 @@ impl AdoPullRequests {
 
     async fn check_log_inner(&self, check: &PullRequestCheck, tail_lines: usize) -> Res<CheckLog> {
         let target = check.raw.as_ref().and_then(|raw| get_str(raw, "targetUrl"));
-        let build_id = ado_build_id_from_url(check.details_url.as_deref()).or_else(|| ado_build_id_from_url(target));
+        let build_id = ado_build_id_from_url(check.details_url.as_deref())
+            .or_else(|| ado_build_id_from_url(target));
         let Some(build_id) = build_id else {
-            return Err(Fail::Provider(ProviderError::precondition("This check has no Azure Pipelines log")));
+            return Err(Fail::Provider(ProviderError::precondition(
+                "This check has no Azure Pipelines log",
+            )));
         };
         let timeline = self.rest.get_build_timeline(build_id).await?;
-        let records = timeline.as_ref().and_then(|t| get_array(t, "records")).cloned().unwrap_or_default();
+        let records =
+            timeline.as_ref().and_then(|t| get_array(t, "records")).cloned().unwrap_or_default();
         let record = pick_ado_failed_log_record(&records);
         let log_id = record.and_then(|r| get_path(r, &["log", "id"])).and_then(Value::as_i64);
         let (Some(record), Some(log_id)) = (record, log_id.filter(|id| *id != 0)) else {
-            return Err(Fail::Provider(ProviderError::precondition(format!("Build {build_id} has no logs yet"))));
+            return Err(Fail::Provider(ProviderError::precondition(format!(
+                "Build {build_id} has no logs yet"
+            ))));
         };
-        let timestamp = Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?").expect("valid regex");
+        let timestamp =
+            Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?").expect("valid regex");
         let all: Vec<String> = self
             .rest
             .get_build_log_lines(build_id, log_id)
@@ -1011,7 +1178,10 @@ impl AdoPullRequests {
             .iter()
             .map(|line| {
                 let line = timestamp.replace(line, "");
-                line.strip_suffix("\r\n").or_else(|| line.strip_suffix('\n')).unwrap_or(&line).to_string()
+                line.strip_suffix("\r\n")
+                    .or_else(|| line.strip_suffix('\n'))
+                    .unwrap_or(&line)
+                    .to_string()
             })
             .collect();
         let tail = tail_lines.max(1);
@@ -1023,12 +1193,18 @@ impl AdoPullRequests {
         })
     }
 
-    async fn merge_inner(&self, repository_id: &str, id: &Id, input: &MergePullRequestInput) -> Res<MergePullRequestResult> {
+    async fn merge_inner(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        input: &MergePullRequestInput,
+    ) -> Res<MergePullRequestResult> {
         let repo = self.effective(repository_id);
         let n = num(id)?;
         self.forget(n);
         let pr = self.rest.get_pull_request_by_id(n).await?;
-        let precondition = |message: &str| Err(Fail::Provider(ProviderError::precondition(message)));
+        let precondition =
+            |message: &str| Err(Fail::Provider(ProviderError::precondition(message)));
         if get_i64(&pr, "status") != Some(1) {
             return precondition("Pull request is not active");
         }
@@ -1041,8 +1217,12 @@ impl AdoPullRequests {
             Some(5) => return precondition("The merge preview failed"),
             _ => {}
         }
-        let head = get_path(&pr, &["lastMergeSourceCommit", "commitId"]).and_then(Value::as_str).map(str::to_string);
-        if let (Some(expected), Some(head)) = (input.expected_head_sha.as_deref().filter(|e| !e.is_empty()), &head) {
+        let head = get_path(&pr, &["lastMergeSourceCommit", "commitId"])
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        if let (Some(expected), Some(head)) =
+            (input.expected_head_sha.as_deref().filter(|e| !e.is_empty()), &head)
+        {
             if head != expected {
                 return precondition("Pull request head changed; reload and try again");
             }
@@ -1088,9 +1268,18 @@ impl AdoPullRequests {
         })
     }
 
-    async fn set_thread_status_inner(&self, repository_id: &str, id: &Id, thread_id: &str, status: &str) -> Res<()> {
+    async fn set_thread_status_inner(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        thread_id: &str,
+        status: &str,
+    ) -> Res<()> {
         let n = num(id)?;
-        let thread = thread_id.trim().parse::<i64>().map_err(|_| Fail::plain(format!("Invalid thread id: {thread_id}")))?;
+        let thread = thread_id
+            .trim()
+            .parse::<i64>()
+            .map_err(|_| Fail::plain(format!("Invalid thread id: {thread_id}")))?;
         let update = json!({"status": thread_status_number(status)});
         self.rest.update_thread(self.effective(repository_id), n, thread, update).await?;
         Ok(())
@@ -1125,11 +1314,20 @@ impl PullRequestsService for AdoPullRequests {
         Ok(self.list(repository_id, criteria).await?)
     }
 
-    async fn get_pull_request(&self, repository_id: &str, id: &Id, fresh_refs: bool) -> ProviderResult<PullRequest> {
+    async fn get_pull_request(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        fresh_refs: bool,
+    ) -> ProviderResult<PullRequest> {
         Ok(self.get(repository_id, id, fresh_refs).await?)
     }
 
-    async fn create_pull_request(&self, repository_id: &str, input: &CreatePullRequestInput) -> ProviderResult<PullRequest> {
+    async fn create_pull_request(
+        &self,
+        repository_id: &str,
+        input: &CreatePullRequestInput,
+    ) -> ProviderResult<PullRequest> {
         let reviewers: Vec<Value> =
             input.reviewer_ids.iter().flatten().map(|id| json!({"id": id})).collect();
         let mut payload = json!({
@@ -1155,14 +1353,24 @@ impl PullRequestsService for AdoPullRequests {
         Ok(self.update_inner(repository_id, id, update).await?)
     }
 
-    async fn get_threads(&self, repository_id: &str, id: &Id) -> ProviderResult<Vec<CommentThread>> {
+    async fn get_threads(
+        &self,
+        repository_id: &str,
+        id: &Id,
+    ) -> ProviderResult<Vec<CommentThread>> {
         let threads = self.rest.get_threads(self.effective(repository_id), num(id)?).await?;
         Ok(threads.iter().map(map_thread).collect())
     }
 
-    async fn create_thread(&self, repository_id: &str, id: &Id, body: &str) -> ProviderResult<CommentThread> {
+    async fn create_thread(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        body: &str,
+    ) -> ProviderResult<CommentThread> {
         let thread = json!({"comments": [{"content": body, "commentType": 1}]});
-        let created = self.rest.create_thread(self.effective(repository_id), num(id)?, thread).await?;
+        let created =
+            self.rest.create_thread(self.effective(repository_id), num(id)?, thread).await?;
         Ok(map_thread(&created))
     }
 
@@ -1176,7 +1384,12 @@ impl PullRequestsService for AdoPullRequests {
         Ok(self.reviewers(repository_id, id).await?)
     }
 
-    async fn add_reviewers(&self, repository_id: &str, id: &Id, reviewer_ids: &[String]) -> ProviderResult<Vec<Reviewer>> {
+    async fn add_reviewers(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        reviewer_ids: &[String],
+    ) -> ProviderResult<Vec<Reviewer>> {
         let n = num(id)?;
         self.forget(n);
         let reviewers = reviewer_ids.iter().map(|id| json!({"id": id})).collect();
@@ -1188,12 +1401,22 @@ impl PullRequestsService for AdoPullRequests {
         let n = num(id)?;
         match self.diff_inner(self.effective(repository_id), n).await {
             Ok(diff) => Ok(diff),
-            Err(err) => Err(Fail::plain(format!("Could not load the changes of PR #{}: {}", id.as_string(), err.message())).into()),
+            Err(err) => Err(Fail::plain(format!(
+                "Could not load the changes of PR #{}: {}",
+                id.as_string(),
+                err.message()
+            ))
+            .into()),
         }
     }
 
-    async fn get_commits(&self, repository_id: &str, id: &Id) -> ProviderResult<Vec<PullRequestCommit>> {
-        let commits = self.rest.get_pull_request_commits(self.effective(repository_id), num(id)?).await?;
+    async fn get_commits(
+        &self,
+        repository_id: &str,
+        id: &Id,
+    ) -> ProviderResult<Vec<PullRequestCommit>> {
+        let commits =
+            self.rest.get_pull_request_commits(self.effective(repository_id), num(id)?).await?;
         Ok(commits.iter().map(map_commit).collect())
     }
 
@@ -1207,7 +1430,12 @@ impl PullRequestsService for AdoPullRequests {
         Ok(self.checks(repository_id, id, head_sha, cancel).await?)
     }
 
-    async fn get_file_bytes(&self, repository_id: &str, file_path: &str, commit_sha: &str) -> ProviderResult<Vec<u8>> {
+    async fn get_file_bytes(
+        &self,
+        repository_id: &str,
+        file_path: &str,
+        commit_sha: &str,
+    ) -> ProviderResult<Vec<u8>> {
         let path = format!("/{}", file_path.trim_start_matches('/'));
         Ok(self.rest.get_file_bytes(self.effective(repository_id), &path, commit_sha).await?)
     }
@@ -1222,7 +1450,12 @@ impl PullRequestsService for AdoPullRequests {
         Ok(self.set_auto_merge_inner(repository_id, id, enabled, merge_method).await?)
     }
 
-    async fn submit_review(&self, repository_id: &str, id: &Id, input: &SubmitReviewInput) -> ProviderResult<SubmittedReview> {
+    async fn submit_review(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        input: &SubmitReviewInput,
+    ) -> ProviderResult<SubmittedReview> {
         Ok(self.submit_review_inner(repository_id, id, input).await?)
     }
 
@@ -1233,23 +1466,48 @@ impl PullRequestsService for AdoPullRequests {
         input: &CreateReviewThreadInput,
     ) -> ProviderResult<CommentThread> {
         let thread = new_thread(&input.body, input.position.as_ref());
-        let created = self.rest.create_thread(self.effective(repository_id), num(id)?, thread).await?;
+        let created =
+            self.rest.create_thread(self.effective(repository_id), num(id)?, thread).await?;
         Ok(map_thread(&created))
     }
 
-    async fn reply_to_thread(&self, repository_id: &str, id: &Id, thread_id: &str, body: &str) -> ProviderResult<Comment> {
-        let thread = thread_id.trim().parse::<i64>().map_err(|_| ProviderError::other(format!("Invalid thread id: {thread_id}")))?;
+    async fn reply_to_thread(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        thread_id: &str,
+        body: &str,
+    ) -> ProviderResult<Comment> {
+        let thread = thread_id
+            .trim()
+            .parse::<i64>()
+            .map_err(|_| ProviderError::other(format!("Invalid thread id: {thread_id}")))?;
         let comment = json!({"content": body, "parentCommentId": 1, "commentType": 1});
-        let created = self.rest.create_comment(self.effective(repository_id), num(id)?, thread, comment).await?;
+        let created = self
+            .rest
+            .create_comment(self.effective(repository_id), num(id)?, thread, comment)
+            .await?;
         Ok(map_comment(&created))
     }
 
-    async fn set_thread_resolved(&self, repository_id: &str, id: &Id, thread_id: &str, resolved: bool) -> ProviderResult<()> {
+    async fn set_thread_resolved(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        thread_id: &str,
+        resolved: bool,
+    ) -> ProviderResult<()> {
         let status = if resolved { "resolved" } else { "active" };
         Ok(self.set_thread_status_inner(repository_id, id, thread_id, status).await?)
     }
 
-    async fn set_thread_status(&self, repository_id: &str, id: &Id, thread_id: &str, status: &str) -> ProviderResult<()> {
+    async fn set_thread_status(
+        &self,
+        repository_id: &str,
+        id: &Id,
+        thread_id: &str,
+        status: &str,
+    ) -> ProviderResult<()> {
         Ok(self.set_thread_status_inner(repository_id, id, thread_id, status).await?)
     }
 

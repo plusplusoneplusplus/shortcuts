@@ -200,7 +200,11 @@ mod tests {
             login: login.into(),
             display_name: None,
             avatar_url: None,
-            source: if provider == AccountProvider::Ado { AccountSource::AzureCli } else { AccountSource::Oauth },
+            source: if provider == AccountProvider::Ado {
+                AccountSource::AzureCli
+            } else {
+                AccountSource::Oauth
+            },
             tenant: None,
             subscription: None,
             scopes: None,
@@ -221,8 +225,14 @@ mod tests {
             ("git@github.com:octo/repo.git", remote("github.com", "octo", Github)),
             ("ssh://git@github.com/octo/repo", remote("github.com", "octo", Github)),
             ("https://ghe.corp.test/team/repo", remote("ghe.corp.test", "team", Github)),
-            ("https://user@dev.azure.com/Contoso/Proj/_git/repo", remote("dev.azure.com", "contoso", Ado)),
-            ("https://contoso.visualstudio.com/Proj/_git/repo", remote("dev.azure.com", "contoso", Ado)),
+            (
+                "https://user@dev.azure.com/Contoso/Proj/_git/repo",
+                remote("dev.azure.com", "contoso", Ado),
+            ),
+            (
+                "https://contoso.visualstudio.com/Proj/_git/repo",
+                remote("dev.azure.com", "contoso", Ado),
+            ),
             ("git@ssh.dev.azure.com:v3/Contoso/Proj/repo", remote("dev.azure.com", "contoso", Ado)),
             ("not a url", None),
             ("https://github.com/", None),
@@ -265,8 +275,18 @@ mod tests {
             AccountRule { pattern: "github.com/microsoft".into(), login: "work-login".into() },
         ];
         file.bindings = vec![
-            AccountBinding { scope: BindingScope::Project, key: "p1".into(), host: "github.com".into(), login: "Work-Login".into() },
-            AccountBinding { scope: BindingScope::Repo, key: "r1".into(), host: "github.com".into(), login: "me".into() },
+            AccountBinding {
+                scope: BindingScope::Project,
+                key: "p1".into(),
+                host: "github.com".into(),
+                login: "Work-Login".into(),
+            },
+            AccountBinding {
+                scope: BindingScope::Repo,
+                key: "r1".into(),
+                host: "github.com".into(),
+                login: "me".into(),
+            },
         ];
         (file, work, personal)
     }
@@ -287,37 +307,65 @@ mod tests {
     fn resolution_order() {
         use AccountChoiceReason::*;
         let (file, work, personal) = base();
-        assert_eq!(resolve_account(&file, &ctx("https://github.com/microsoft/x", Some("r1"), Some("p1"))), hit(&personal, Repo));
-        assert_eq!(resolve_account(&file, &ctx("https://github.com/someone/x", None, Some("p1"))), hit(&work, Project));
-        assert_eq!(resolve_account(&file, &ctx("git@github.com:Microsoft/x.git", None, None)), hit(&work, Rule));
-        assert_eq!(resolve_account(&file, &ctx("https://github.com/other/x", None, None)), hit(&personal, Rule));
+        assert_eq!(
+            resolve_account(&file, &ctx("https://github.com/microsoft/x", Some("r1"), Some("p1"))),
+            hit(&personal, Repo)
+        );
+        assert_eq!(
+            resolve_account(&file, &ctx("https://github.com/someone/x", None, Some("p1"))),
+            hit(&work, Project)
+        );
+        assert_eq!(
+            resolve_account(&file, &ctx("git@github.com:Microsoft/x.git", None, None)),
+            hit(&work, Rule)
+        );
+        assert_eq!(
+            resolve_account(&file, &ctx("https://github.com/other/x", None, None)),
+            hit(&personal, Rule)
+        );
         let mut no_rules = file.clone();
         no_rules.rules.clear();
-        assert_eq!(resolve_account(&no_rules, &ctx("https://github.com/other/x", None, None)), hit(&personal, Default));
+        assert_eq!(
+            resolve_account(&no_rules, &ctx("https://github.com/other/x", None, None)),
+            hit(&personal, Default)
+        );
     }
 
     #[test]
     fn other_hosts_missing_and_none() {
         let (file, _, personal) = base();
         assert_eq!(
-            resolve_account(&file, &ctx("https://dev.azure.com/contoso/p/_git/r", Some("r1"), None)),
+            resolve_account(
+                &file,
+                &ctx("https://dev.azure.com/contoso/p/_git/r", Some("r1"), None)
+            ),
             AccountResolution::None { host: Some("dev.azure.com".into()) }
         );
         let mut only_personal = file.clone();
         only_personal.accounts = vec![personal];
         assert_eq!(
             resolve_account(&only_personal, &ctx("https://github.com/microsoft/x", None, None)),
-            AccountResolution::Missing { host: "github.com".into(), login: "work-login".into(), reason: AccountChoiceReason::Rule }
+            AccountResolution::Missing {
+                host: "github.com".into(),
+                login: "work-login".into(),
+                reason: AccountChoiceReason::Rule
+            }
         );
         assert_eq!(
             resolve_account(&empty_accounts_file(), &ctx("https://github.com/a/b", None, None)),
             AccountResolution::None { host: Some("github.com".into()) }
         );
-        assert_eq!(resolve_account(&file, &ctx("", None, None)), AccountResolution::None { host: None });
+        assert_eq!(
+            resolve_account(&file, &ctx("", None, None)),
+            AccountResolution::None { host: None }
+        );
     }
 
     #[test]
     fn account_id_includes_lowercased_tenant() {
-        assert_eq!(account_id(AccountProvider::Ado, "dev.azure.com", "A@x", Some("T")), "ado:dev.azure.com:a@x:t");
+        assert_eq!(
+            account_id(AccountProvider::Ado, "dev.azure.com", "A@x", Some("T")),
+            "ado:dev.azure.com:a@x:t"
+        );
     }
 }

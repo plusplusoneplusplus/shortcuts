@@ -87,7 +87,11 @@ pub trait PullRequestsService {
         reviewer_ids: &[String],
     ) -> ProviderResult<Vec<Reviewer>>;
 
-    async fn get_diff(&self, _repository_id: &str, _pull_request_id: &Id) -> ProviderResult<String> {
+    async fn get_diff(
+        &self,
+        _repository_id: &str,
+        _pull_request_id: &Id,
+    ) -> ProviderResult<String> {
         unsupported()
     }
     async fn get_commits(
@@ -200,7 +204,11 @@ pub trait PullRequestsService {
 #[allow(async_fn_in_trait)]
 pub trait WorkItemsService {
     async fn get_work_item(&self, id: &Id, project_id: Option<&str>) -> ProviderResult<WorkItem>;
-    async fn get_work_items(&self, ids: &[Id], project_id: Option<&str>) -> ProviderResult<Vec<WorkItem>>;
+    async fn get_work_items(
+        &self,
+        ids: &[Id],
+        project_id: Option<&str>,
+    ) -> ProviderResult<Vec<WorkItem>>;
     async fn create_work_item(
         &self,
         project_id: &str,
@@ -219,7 +227,11 @@ pub trait WorkItemsService {
         project_id: Option<&str>,
         top: Option<usize>,
     ) -> ProviderResult<Vec<WorkItem>>;
-    async fn get_comments(&self, work_item_id: &Id, project_id: Option<&str>) -> ProviderResult<Vec<Comment>>;
+    async fn get_comments(
+        &self,
+        work_item_id: &Id,
+        project_id: Option<&str>,
+    ) -> ProviderResult<Vec<Comment>>;
     async fn add_comment(
         &self,
         work_item_id: &Id,

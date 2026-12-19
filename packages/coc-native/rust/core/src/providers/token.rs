@@ -345,7 +345,10 @@ impl AdoTokenResolver {
         Self::wait(self.ask(&scope, &host)).await
     }
 
-    pub async fn resolve_value(&self, options: &ResolveAdoAccessTokenOptions) -> ProviderResult<String> {
+    pub async fn resolve_value(
+        &self,
+        options: &ResolveAdoAccessTokenOptions,
+    ) -> ProviderResult<String> {
         Ok(self.resolve(options).await?.token)
     }
 
@@ -499,7 +502,11 @@ mod tests {
             ResolvedAdoAccessToken {
                 token: "test-access-token".into(),
                 expires_at: EXPIRES,
-                account: AdoAccountInfo { upn: "account@example.test".into(), display_name: "account@example.test".into(), ado_id: None },
+                account: AdoAccountInfo {
+                    upn: "account@example.test".into(),
+                    display_name: "account@example.test".into(),
+                    ado_id: None
+                },
             }
         );
         let requests = h.requests.lock();
@@ -513,10 +520,23 @@ mod tests {
     #[tokio::test]
     async fn explicit_account_is_kept_apart_from_the_active_account() {
         let h = harness();
-        let account = AdoCliAccount { upn: "alice@contoso.test".into(), tenant: "tenant-a".into(), subscription: "sub-a".into() };
-        let with = |a: &AdoCliAccount| ResolveAdoAccessTokenOptions { data_dir: None, account: Some(a.clone()) };
+        let account = AdoCliAccount {
+            upn: "alice@contoso.test".into(),
+            tenant: "tenant-a".into(),
+            subscription: "sub-a".into(),
+        };
+        let with = |a: &AdoCliAccount| ResolveAdoAccessTokenOptions {
+            data_dir: None,
+            account: Some(a.clone()),
+        };
         h.resolver.resolve_value(&with(&account)).await.unwrap();
-        h.resolver.resolve_value(&with(&AdoCliAccount { upn: "ALICE@contoso.test".into(), ..account.clone() })).await.unwrap();
+        h.resolver
+            .resolve_value(&with(&AdoCliAccount {
+                upn: "ALICE@contoso.test".into(),
+                ..account.clone()
+            }))
+            .await
+            .unwrap();
         h.value().await.unwrap();
         assert_eq!(h.calls(), 2);
         assert_eq!(h.requests.lock()[0].account, Some(account));
@@ -528,7 +548,10 @@ mod tests {
     async fn concurrent_callers_share_one_call() {
         let h = harness();
         let (a, b, c) = tokio::join!(h.value(), h.value(), h.value());
-        assert_eq!((a.unwrap(), b.unwrap(), c.unwrap()), (token().access_token, token().access_token, token().access_token));
+        assert_eq!(
+            (a.unwrap(), b.unwrap(), c.unwrap()),
+            (token().access_token, token().access_token, token().access_token)
+        );
         assert_eq!(h.calls(), 1);
     }
 
@@ -563,7 +586,11 @@ mod tests {
     async fn renews_inside_the_expiry_margin() {
         let h = harness();
         h.value().await.unwrap();
-        h.script.lock().push_back(Step::Now(Ok(AccessToken { access_token: "renewed-token".into(), expires_at: EXPIRES + 3_600_000, ..token() })));
+        h.script.lock().push_back(Step::Now(Ok(AccessToken {
+            access_token: "renewed-token".into(),
+            expires_at: EXPIRES + 3_600_000,
+            ..token()
+        })));
         h.clock.store(EXPIRES - 299_000, Ordering::SeqCst);
         let got = h.resolver.resolve(&Default::default()).await.unwrap();
         assert_eq!((got.token.as_str(), got.expires_at), ("renewed-token", EXPIRES + 3_600_000));
@@ -628,7 +655,10 @@ mod tests {
     #[tokio::test]
     async fn data_dirs_are_normalized_and_isolated() {
         let h = harness();
-        let opts = |p: &str| ResolveAdoAccessTokenOptions { data_dir: Some(PathBuf::from(p)), account: None };
+        let opts = |p: &str| ResolveAdoAccessTokenOptions {
+            data_dir: Some(PathBuf::from(p)),
+            account: None,
+        };
         h.value().await.unwrap();
         h.resolver.resolve_value(&opts("/default-data/nested/..")).await.unwrap();
         assert_eq!(h.calls(), 1);
@@ -653,7 +683,10 @@ mod tests {
     #[tokio::test]
     async fn dispose_is_scoped_and_selects_afresh() {
         let h = harness();
-        let opts = |p: &str| ResolveAdoAccessTokenOptions { data_dir: Some(PathBuf::from(p)), account: None };
+        let opts = |p: &str| ResolveAdoAccessTokenOptions {
+            data_dir: Some(PathBuf::from(p)),
+            account: None,
+        };
         h.resolver.resolve_value(&opts("/host-one")).await.unwrap();
         h.resolver.resolve_value(&opts("/host-two")).await.unwrap();
         let first_ns = h.requests.lock()[0].namespace.clone();

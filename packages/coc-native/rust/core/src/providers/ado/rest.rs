@@ -25,9 +25,15 @@ pub enum Fail {
     /// typed-rest-client's rejection.
     Ado(AdoError),
     /// `AdoHttpError`: a raw read that answered with an error status.
-    Http { status: u16, message: String },
+    Http {
+        status: u16,
+        message: String,
+    },
     /// `AdoPullRequestError` / `AdoWorkItemError`.
-    Wrapped { message: String, cause: Option<Box<Fail>> },
+    Wrapped {
+        message: String,
+        cause: Option<Box<Fail>>,
+    },
     /// `AdoPullRequestNotFoundError`.
     NotFound(String),
     /// A plain `Error`.
@@ -214,7 +220,10 @@ impl AreaApi {
             AdoResponse::Raw { status, body, .. } => {
                 let head = String::from_utf8_lossy(&body[..body.len().min(300)]).trim().to_string();
                 let detail = if head.is_empty() { String::new() } else { format!(": {head}") };
-                Err(Fail::Http { status, message: format!("{method} failed with HTTP {status}{detail}") })
+                Err(Fail::Http {
+                    status,
+                    message: format!("{method} failed with HTTP {status}{detail}"),
+                })
             }
             AdoResponse::Rest { .. } => Ok(Vec::new()),
         }

@@ -46,7 +46,10 @@ async fn get_work_item_maps_the_canonical_fields() {
     f.route("wit.getWorkItem", vec![ok(mock_item())]);
     let wi = service(&f).get_work_item(&id(100), Some("MyProject")).await.unwrap();
     assert_eq!(wi.id, id(100));
-    assert_eq!((wi.title.as_str(), wi.kind.as_str(), wi.state.as_str()), ("Fix memory leak", "Bug", "Active"));
+    assert_eq!(
+        (wi.title.as_str(), wi.kind.as_str(), wi.state.as_str()),
+        ("Fix memory leak", "Bug", "Active")
+    );
     assert_eq!(wi.author.id, "user-1");
     assert_eq!(wi.author.email.as_deref(), Some("alice@example.com"));
     assert_eq!(wi.assignees.len(), 1);
@@ -148,7 +151,11 @@ async fn update_work_item_builds_the_patch_document() {
 async fn search_returns_nothing_when_wiql_finds_no_work_items() {
     let f = fixture();
     f.route("wit.queryByWiql", vec![ok(json!({ "workItems": [] }))]);
-    assert!(service(&f).search_work_items("SELECT * FROM WorkItems", None, None).await.unwrap().is_empty());
+    assert!(service(&f)
+        .search_work_items("SELECT * FROM WorkItems", None, None)
+        .await
+        .unwrap()
+        .is_empty());
     assert!(f.calls("wit.getWorkItems").is_empty());
 }
 
@@ -157,7 +164,10 @@ async fn search_fetches_the_ids_wiql_returned() {
     let f = fixture();
     f.route("wit.queryByWiql", vec![ok(json!({ "workItems": [{ "id": 100 }, { "id": 101 }] }))]);
     f.route("wit.getWorkItems", vec![items(2)]);
-    let got = service(&f).search_work_items("SELECT [System.Id] FROM WorkItems", Some("MyProject"), Some(10)).await.unwrap();
+    let got = service(&f)
+        .search_work_items("SELECT [System.Id] FROM WorkItems", Some("MyProject"), Some(10))
+        .await
+        .unwrap();
     assert_eq!(got.len(), 2);
     let wiql = f.call("wit.queryByWiql");
     assert_eq!(wiql.body, json!({ "query": "SELECT [System.Id] FROM WorkItems" }));
@@ -219,7 +229,8 @@ async fn get_comments_maps_canonical_comments() {
 async fn add_comment_sends_text_and_maps_the_reply() {
     let f = fixture();
     f.route("wit.addComment", vec![ok(comment_list()["comments"][0].clone())]);
-    let comment = service(&f).add_comment(&id(100), "New comment", Some("MyProject")).await.unwrap();
+    let comment =
+        service(&f).add_comment(&id(100), "New comment", Some("MyProject")).await.unwrap();
     assert_eq!((comment.id, comment.body.as_str()), (id(5), "This is a comment"));
     let call = f.call("wit.addComment");
     assert_eq!(call.body, json!({ "text": "New comment" }));

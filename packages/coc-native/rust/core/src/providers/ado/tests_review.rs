@@ -43,10 +43,23 @@ fn review_fixture() -> Fixture {
 }
 
 fn voter(f: &Fixture) -> AdoPullRequests {
-    AdoPullRequests::new(&f.base, "tok".into(), Some("proj".into()), Some("repo".into()), Some(AdoCurrentUserId::Fixed("me".into()))).unwrap()
+    AdoPullRequests::new(
+        &f.base,
+        "tok".into(),
+        Some("proj".into()),
+        Some("repo".into()),
+        Some(AdoCurrentUserId::Fixed("me".into())),
+    )
+    .unwrap()
 }
 
-fn comment_at(file: &str, start: Option<i64>, end: i64, side: Option<&str>, body: &str) -> NewReviewComment {
+fn comment_at(
+    file: &str,
+    start: Option<i64>,
+    end: i64,
+    side: Option<&str>,
+    body: &str,
+) -> NewReviewComment {
     NewReviewComment {
         position: ReviewCommentPosition {
             file_path: file.into(),
@@ -58,7 +71,11 @@ fn comment_at(file: &str, start: Option<i64>, end: i64, side: Option<&str>, body
     }
 }
 
-fn review(event: &str, body: Option<&str>, comments: Option<Vec<NewReviewComment>>) -> SubmitReviewInput {
+fn review(
+    event: &str,
+    body: Option<&str>,
+    comments: Option<Vec<NewReviewComment>>,
+) -> SubmitReviewInput {
     SubmitReviewInput { event: event.into(), body: body.map(str::to_string), comments }
 }
 
@@ -73,7 +90,10 @@ async fn get_threads_marks_system_threads_as_taking_no_replies() {
         ] }))],
     );
     let threads = voter(&f).get_threads("repo", &id(42)).await.unwrap();
-    let view: Vec<_> = threads.iter().map(|t| (t.id.as_string(), t.kind.clone(), t.can_reply, t.can_resolve)).collect();
+    let view: Vec<_> = threads
+        .iter()
+        .map(|t| (t.id.as_string(), t.kind.clone(), t.can_reply, t.can_resolve))
+        .collect();
     assert_eq!(
         view,
         vec![
@@ -118,7 +138,9 @@ async fn submit_review_posts_line_comments_the_body_and_the_approve_vote() {
 async fn request_changes_votes_waiting_for_author_and_comment_does_not_vote() {
     let f = review_fixture();
     let a = voter(&f);
-    a.submit_review("repo", &id(42), &review("request-changes", Some("fix it"), None)).await.unwrap();
+    a.submit_review("repo", &id(42), &review("request-changes", Some("fix it"), None))
+        .await
+        .unwrap();
     assert_eq!(f.call("git.createPullRequestReviewer").body["vote"], -5);
     let before = f.calls("git.createPullRequestReviewer").len();
     a.submit_review("repo", &id(42), &review("comment", Some("fyi"), None)).await.unwrap();
@@ -128,7 +150,10 @@ async fn request_changes_votes_waiting_for_author_and_comment_does_not_vote() {
 #[tokio::test]
 async fn request_changes_without_a_body_only_casts_the_vote() {
     let f = review_fixture();
-    voter(&f).submit_review("repo", &id(42), &review("request-changes", Some(""), None)).await.unwrap();
+    voter(&f)
+        .submit_review("repo", &id(42), &review("request-changes", Some(""), None))
+        .await
+        .unwrap();
     assert_eq!(f.call("git.createPullRequestReviewer").body["vote"], -5);
     assert!(f.calls("git.createThread").is_empty());
 }
@@ -155,7 +180,12 @@ async fn create_review_thread_maps_the_created_thread() {
     let f = review_fixture();
     let input = CreateReviewThreadInput {
         body: "hi".into(),
-        position: Some(ReviewCommentPosition { file_path: "x.ts".into(), end_line: 3, start_line: None, side: None }),
+        position: Some(ReviewCommentPosition {
+            file_path: "x.ts".into(),
+            end_line: 3,
+            start_line: None,
+            side: None,
+        }),
     };
     let thread = voter(&f).create_review_thread("repo", &id(42), &input).await.unwrap();
     assert_eq!(thread.id.as_string(), "7");
@@ -196,11 +226,14 @@ async fn set_thread_status_sends_every_state_and_get_threads_reads_them_back() {
     for s in states {
         a.set_thread_status("repo", &id(42), "7", s).await.unwrap();
     }
-    let sent: Vec<_> = f.calls("git.updateThread").iter().map(|c| c.body["status"].clone()).collect();
+    let sent: Vec<_> =
+        f.calls("git.updateThread").iter().map(|c| c.body["status"].clone()).collect();
     assert_eq!(sent, (1..=6).map(|n| json!(n)).collect::<Vec<_>>());
-    let value: Vec<Value> = (1..=6).map(|n| json!({ "id": n, "status": n, "comments": [] })).collect();
+    let value: Vec<Value> =
+        (1..=6).map(|n| json!({ "id": n, "status": n, "comments": [] })).collect();
     f.route("git.getThreads", vec![ok(json!({ "count": 6, "value": value }))]);
-    let read: Vec<_> = a.get_threads("repo", &id(42)).await.unwrap().into_iter().map(|t| t.status).collect();
+    let read: Vec<_> =
+        a.get_threads("repo", &id(42)).await.unwrap().into_iter().map(|t| t.status).collect();
     assert_eq!(read, states.map(String::from).to_vec());
 }
 
@@ -211,7 +244,8 @@ async fn casts_the_extra_ado_votes() {
     for event in ["approve-with-suggestions", "reject", "reset-vote"] {
         a.submit_review("repo", &id(42), &review(event, None, None)).await.unwrap();
     }
-    let votes: Vec<_> = f.calls("git.createPullRequestReviewer").iter().map(|c| c.body["vote"].clone()).collect();
+    let votes: Vec<_> =
+        f.calls("git.createPullRequestReviewer").iter().map(|c| c.body["vote"].clone()).collect();
     assert_eq!(votes, vec![json!(5), json!(-10), json!(0)]);
 }
 
@@ -245,7 +279,10 @@ fn check(details_url: Option<&str>, raw: Option<Value>) -> PullRequestCheck {
         description: None,
         details_url: details_url.map(str::to_string),
         raw,
-        ..serde_json::from_value(json!({ "id": "x", "name": "x", "status": "x", "source": "check" })).unwrap()
+        ..serde_json::from_value(
+            json!({ "id": "x", "name": "x", "status": "x", "source": "check" }),
+        )
+        .unwrap()
     }
 }
 
@@ -275,7 +312,11 @@ async fn check_log_reads_the_last_failed_task_and_strips_timestamps() {
     let url = "https://dev.azure.com/o/p/_build/results?buildId=77&view=logs";
     let log = voter(&f).get_check_log("repo", &id(42), &check(Some(url), None), 2).await.unwrap();
     assert!(f.call("build.getBuildTimeline").url.contains("/proj/77"));
-    assert!(f.call("build.getBuildLogLines").url.contains("/proj/77/5"), "{}", f.call("build.getBuildLogLines").url);
+    assert!(
+        f.call("build.getBuildLogLines").url.contains("/proj/77/5"),
+        "{}",
+        f.call("build.getBuildLogLines").url
+    );
     assert_eq!(log.lines, vec!["line 2", "line 3"]);
     assert_eq!(log.total_lines, 3);
     assert_eq!(log.step.as_deref(), Some("Build"));
@@ -285,7 +326,12 @@ async fn check_log_reads_the_last_failed_task_and_strips_timestamps() {
 #[tokio::test]
 async fn check_log_falls_back_to_the_raw_status_target_url() {
     let f = review_fixture();
-    f.route("build.getBuildTimeline", vec![timeline(json!([{ "name": "Only", "type": "Task", "result": "succeeded", "log": { "id": 1 } }]))]);
+    f.route(
+        "build.getBuildTimeline",
+        vec![timeline(
+            json!([{ "name": "Only", "type": "Task", "result": "succeeded", "log": { "id": 1 } }]),
+        )],
+    );
     f.route("build.getBuildLogLines", vec![ok(json!({ "count": 1, "value": ["a"] }))]);
     let raw = json!({ "targetUrl": "https://x/_build/results?buildId=5" });
     let log = voter(&f).get_check_log("repo", &id(42), &check(None, Some(raw)), 10).await.unwrap();
@@ -296,7 +342,10 @@ async fn check_log_falls_back_to_the_raw_status_target_url() {
 #[tokio::test]
 async fn check_log_rejects_checks_without_a_build() {
     let f = review_fixture();
-    let err = voter(&f).get_check_log("repo", &id(42), &check(Some("https://example.com/status"), None), 10).await.unwrap_err();
+    let err = voter(&f)
+        .get_check_log("repo", &id(42), &check(Some("https://example.com/status"), None), 10)
+        .await
+        .unwrap_err();
     assert!(matches!(err, ProviderError::Precondition { .. }), "{err:?}");
 }
 
@@ -304,13 +353,19 @@ async fn check_log_rejects_checks_without_a_build() {
 async fn check_log_rejects_builds_without_logs() {
     let f = review_fixture();
     f.route("build.getBuildTimeline", vec![timeline(json!([{ "name": "Queued", "type": "Job" }]))]);
-    let err = voter(&f).get_check_log("repo", &id(42), &check(Some("https://x?buildId=1"), None), 10).await.unwrap_err();
+    let err = voter(&f)
+        .get_check_log("repo", &id(42), &check(Some("https://x?buildId=1"), None), 10)
+        .await
+        .unwrap_err();
     assert!(matches!(err, ProviderError::Precondition { .. }), "{err:?}");
 }
 
 #[test]
 fn check_log_helpers() {
-    assert_eq!(ado_build_id_from_url(Some("https://dev.azure.com/o/p/_build/results?buildId=12")), Some(12));
+    assert_eq!(
+        ado_build_id_from_url(Some("https://dev.azure.com/o/p/_build/results?buildId=12")),
+        Some(12)
+    );
     assert_eq!(ado_build_id_from_url(Some("https://x/_apis/build/builds/34")), Some(34));
     assert_eq!(ado_build_id_from_url(None), None);
     let records = vec![json!({ "name": "a", "log": { "id": 1 }, "result": 2, "type": "Task" })];
@@ -336,14 +391,20 @@ async fn merge_completes_with_the_head_commit_and_options() {
             "completionOptions": { "mergeStrategy": 2, "deleteSourceBranch": true, "mergeCommitMessage": "Title\n\nBody" },
         })
     );
-    assert_eq!(result, MergePullRequestResult { merged: true, merge_commit_sha: Some("merged1".into()) });
+    assert_eq!(
+        result,
+        MergePullRequestResult { merged: true, merge_commit_sha: Some("merged1".into()) }
+    );
 }
 
 #[tokio::test]
 async fn merge_reports_not_merged_when_ado_finishes_later() {
     let f = review_fixture();
     f.route("git.updatePullRequest", vec![ok(json!({ "status": 1 }))]);
-    let result = voter(&f).merge_pull_request("repo", &id(42), &MergePullRequestInput::default()).await.unwrap();
+    let result = voter(&f)
+        .merge_pull_request("repo", &id(42), &MergePullRequestInput::default())
+        .await
+        .unwrap();
     assert_eq!(result, MergePullRequestResult { merged: false, merge_commit_sha: None });
 }
 
@@ -359,7 +420,10 @@ async fn merge_refuses_unmergeable_pull_requests() {
         let mut pr = active_pr();
         pr.as_object_mut().unwrap().extend(patch.as_object().unwrap().clone());
         f.route("git.getPullRequestById", vec![ok(pr)]);
-        let err = voter(&f).merge_pull_request("repo", &id(42), &MergePullRequestInput::default()).await.unwrap_err();
+        let err = voter(&f)
+            .merge_pull_request("repo", &id(42), &MergePullRequestInput::default())
+            .await
+            .unwrap_err();
         assert!(err.to_string().contains(message), "{message}: {err}");
         assert!(f.calls("git.updatePullRequest").is_empty());
     }
@@ -368,7 +432,8 @@ async fn merge_refuses_unmergeable_pull_requests() {
 #[tokio::test]
 async fn merge_refuses_when_the_head_moved() {
     let f = review_fixture();
-    let input = MergePullRequestInput { expected_head_sha: Some("other".into()), ..Default::default() };
+    let input =
+        MergePullRequestInput { expected_head_sha: Some("other".into()), ..Default::default() };
     let err = voter(&f).merge_pull_request("repo", &id(42), &input).await.unwrap_err();
     assert!(matches!(err, ProviderError::Precondition { .. }), "{err:?}");
 }
@@ -377,8 +442,14 @@ async fn merge_refuses_when_the_head_moved() {
 async fn merge_maps_provider_400_and_409_to_a_precondition_with_its_message() {
     for code in [400, 409] {
         let f = review_fixture();
-        f.route("git.updatePullRequest", vec![status(code, r#"{"message":"TF401181: policies not met"}"#)]);
-        let err = voter(&f).merge_pull_request("repo", &id(42), &MergePullRequestInput::default()).await.unwrap_err();
+        f.route(
+            "git.updatePullRequest",
+            vec![status(code, r#"{"message":"TF401181: policies not met"}"#)],
+        );
+        let err = voter(&f)
+            .merge_pull_request("repo", &id(42), &MergePullRequestInput::default())
+            .await
+            .unwrap_err();
         assert!(matches!(err, ProviderError::Precondition { .. }), "{err:?}");
         assert!(err.to_string().contains("TF401181: policies not met"), "{err}");
     }
@@ -388,6 +459,9 @@ async fn merge_maps_provider_400_and_409_to_a_precondition_with_its_message() {
 async fn merge_passes_other_provider_errors_through() {
     let f = review_fixture();
     f.route("git.updatePullRequest", vec![status(500, "boom")]);
-    let err = voter(&f).merge_pull_request("repo", &id(42), &MergePullRequestInput::default()).await.unwrap_err();
+    let err = voter(&f)
+        .merge_pull_request("repo", &id(42), &MergePullRequestInput::default())
+        .await
+        .unwrap_err();
     assert!(!matches!(err, ProviderError::Precondition { .. }), "{err:?}");
 }

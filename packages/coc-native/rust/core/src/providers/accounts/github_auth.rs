@@ -80,7 +80,9 @@ pub fn reqwest_fetch() -> AccountsFetch {
             let headers = response
                 .headers()
                 .iter()
-                .filter_map(|(k, v)| Some((k.as_str().to_lowercase(), v.to_str().ok()?.to_string())))
+                .filter_map(|(k, v)| {
+                    Some((k.as_str().to_lowercase(), v.to_str().ok()?.to_string()))
+                })
                 .collect();
             let body = response.text().await.map_err(|e| e.to_string())?;
             Ok(FetchResponse { status, headers, body })
@@ -115,10 +117,15 @@ pub enum GitHubDevicePoll {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         interval: Option<i64>,
     },
-    Approved { token: String, scopes: Vec<String> },
+    Approved {
+        token: String,
+        scopes: Vec<String>,
+    },
     Expired,
     Denied,
-    Error { message: String },
+    Error {
+        message: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -178,7 +185,11 @@ fn js_number(value: Option<&Value>) -> Option<f64> {
         Value::Number(n) => n.as_f64(),
         Value::String(s) => {
             let t = s.trim();
-            if t.is_empty() { Some(0.0) } else { t.parse().ok() }
+            if t.is_empty() {
+                Some(0.0)
+            } else {
+                t.parse().ok()
+            }
         }
         Value::Bool(b) => Some(f64::from(u8::from(*b))),
         Value::Null => Some(0.0),
@@ -314,16 +325,12 @@ pub async fn poll_github_device_flow(options: PollDeviceFlowOptions) -> GitHubDe
         Ok(body) => body,
         Err(error) => return GitHubDevicePoll::Error { message: error.message },
     };
-    if let Some(token) = body.get("access_token").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+    if let Some(token) = body.get("access_token").and_then(Value::as_str).filter(|t| !t.is_empty())
+    {
         let scopes = body
             .get("scope")
             .and_then(Value::as_str)
-            .map(|s| {
-                s.split([' ', ','])
-                    .filter(|p| !p.is_empty())
-                    .map(str::to_string)
-                    .collect()
-            })
+            .map(|s| s.split([' ', ',']).filter(|p| !p.is_empty()).map(str::to_string).collect())
             .unwrap_or_default();
         return GitHubDevicePoll::Approved { token: token.to_string(), scopes };
     }
@@ -350,7 +357,9 @@ pub struct FetchUserOptions {
 }
 
 /// Who a token belongs to. A revoked or bad token fails with status 401.
-pub async fn fetch_github_user(options: FetchUserOptions) -> Result<GitHubAccountUser, GitHubAuthError> {
+pub async fn fetch_github_user(
+    options: FetchUserOptions,
+) -> Result<GitHubAccountUser, GitHubAuthError> {
     let host = options.host.unwrap_or_else(|| "github.com".into());
     let fetch = options.fetch.unwrap_or_else(reqwest_fetch);
     let response = fetch(FetchRequest {
@@ -383,11 +392,17 @@ pub async fn fetch_github_user(options: FetchUserOptions) -> Result<GitHubAccoun
     let scopes = response
         .headers
         .get("x-oauth-scopes")
-        .map(|s| s.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect())
+        .map(|s| {
+            s.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect()
+        })
         .unwrap_or_default();
     Ok(GitHubAccountUser {
         login: login.to_string(),
-        name: body.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).map(str::to_string),
+        name: body
+            .get("name")
+            .and_then(Value::as_str)
+            .filter(|n| !n.is_empty())
+            .map(str::to_string),
         avatar_url: body.get("avatar_url").and_then(Value::as_str).map(str::to_string),
         scopes,
     })
@@ -425,9 +440,28 @@ mod tests {
 
     #[tokio::test]
     async fn starts_with_client_id_and_scopes() {
-        let (fetch, calls) = fake(200, json!({ "device_code": "dc", "user_code": "ABCD-1234", "verification_uri": "https://github.com/login/device", "expires_in": 899, "interval": 5 }), &[]);
-        let code = start_github_device_flow(StartDeviceFlowOptions { client_id: "cid".into(), fetch: Some(fetch), ..Default::default() }).await.unwrap();
-        assert_eq!(code, GitHubDeviceCode { device_code: "dc".into(), user_code: "ABCD-1234".into(), verification_uri: "https://github.com/login/device".into(), expires_in: 899, interval: 5 });
+        let (fetch, calls) = fake(
+            200,
+            json!({ "device_code": "dc", "user_code": "ABCD-1234", "verification_uri": "https://github.com/login/device", "expires_in": 899, "interval": 5 }),
+            &[],
+        );
+        let code = start_github_device_flow(StartDeviceFlowOptions {
+            client_id: "cid".into(),
+            fetch: Some(fetch),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            code,
+            GitHubDeviceCode {
+                device_code: "dc".into(),
+                user_code: "ABCD-1234".into(),
+                verification_uri: "https://github.com/login/device".into(),
+                expires_in: 899,
+                interval: 5
+            }
+        );
         let calls = calls.lock();
         assert_eq!(calls[0].url, "https://github.com/login/device/code");
         assert_eq!(form(&calls[0])["client_id"], "cid");
@@ -436,8 +470,19 @@ mod tests {
 
     #[tokio::test]
     async fn enterprise_host_and_disabled_flow() {
-        let (fetch, calls) = fake(400, json!({ "error": "device_flow_disabled", "error_description": "Device Flow must be explicitly enabled" }), &[]);
-        let error = start_github_device_flow(StartDeviceFlowOptions { client_id: "cid".into(), host: Some("ghe.test".into()), fetch: Some(fetch), ..Default::default() }).await.unwrap_err();
+        let (fetch, calls) = fake(
+            400,
+            json!({ "error": "device_flow_disabled", "error_description": "Device Flow must be explicitly enabled" }),
+            &[],
+        );
+        let error = start_github_device_flow(StartDeviceFlowOptions {
+            client_id: "cid".into(),
+            host: Some("ghe.test".into()),
+            fetch: Some(fetch),
+            ..Default::default()
+        })
+        .await
+        .unwrap_err();
         assert!(error.message.contains("Device Flow must be explicitly enabled"));
         assert_eq!(calls.lock()[0].url, "https://ghe.test/login/device/code");
     }
@@ -445,33 +490,81 @@ mod tests {
     #[tokio::test]
     async fn poll_states() {
         let cases = [
-            (json!({ "error": "authorization_pending" }), GitHubDevicePoll::Pending { interval: None }),
-            (json!({ "error": "slow_down", "interval": 10 }), GitHubDevicePoll::Pending { interval: Some(10) }),
+            (
+                json!({ "error": "authorization_pending" }),
+                GitHubDevicePoll::Pending { interval: None },
+            ),
+            (
+                json!({ "error": "slow_down", "interval": 10 }),
+                GitHubDevicePoll::Pending { interval: Some(10) },
+            ),
             (json!({ "error": "expired_token" }), GitHubDevicePoll::Expired),
             (json!({ "error": "access_denied" }), GitHubDevicePoll::Denied),
-            (json!({ "access_token": "gho_x", "scope": "repo,read:org" }), GitHubDevicePoll::Approved { token: "gho_x".into(), scopes: vec!["repo".into(), "read:org".into()] }),
-            (json!({ "error": "weird", "error_description": "odd" }), GitHubDevicePoll::Error { message: "odd".into() }),
+            (
+                json!({ "access_token": "gho_x", "scope": "repo,read:org" }),
+                GitHubDevicePoll::Approved {
+                    token: "gho_x".into(),
+                    scopes: vec!["repo".into(), "read:org".into()],
+                },
+            ),
+            (
+                json!({ "error": "weird", "error_description": "odd" }),
+                GitHubDevicePoll::Error { message: "odd".into() },
+            ),
         ];
         for (body, expected) in cases {
             let (fetch, calls) = fake(200, body.clone(), &[]);
-            let got = poll_github_device_flow(PollDeviceFlowOptions { client_id: "cid".into(), device_code: "dc".into(), fetch: Some(fetch), ..Default::default() }).await;
+            let got = poll_github_device_flow(PollDeviceFlowOptions {
+                client_id: "cid".into(),
+                device_code: "dc".into(),
+                fetch: Some(fetch),
+                ..Default::default()
+            })
+            .await;
             assert_eq!(got, expected, "{body}");
-            assert_eq!(form(&calls.lock()[0])["grant_type"], "urn:ietf:params:oauth:grant-type:device_code");
+            assert_eq!(
+                form(&calls.lock()[0])["grant_type"],
+                "urn:ietf:params:oauth:grant-type:device_code"
+            );
         }
     }
 
     #[tokio::test]
     async fn poll_network_failure_is_an_error_state() {
         let fetch: AccountsFetch = Arc::new(|_| Box::pin(async { Err("offline".to_string()) }));
-        let got = poll_github_device_flow(PollDeviceFlowOptions { client_id: "cid".into(), device_code: "dc".into(), fetch: Some(fetch), ..Default::default() }).await;
+        let got = poll_github_device_flow(PollDeviceFlowOptions {
+            client_id: "cid".into(),
+            device_code: "dc".into(),
+            fetch: Some(fetch),
+            ..Default::default()
+        })
+        .await;
         assert_eq!(got, GitHubDevicePoll::Error { message: "offline".into() });
     }
 
     #[tokio::test]
     async fn reads_user() {
-        let (fetch, calls) = fake(200, json!({ "login": "octo", "name": "Octo Cat", "avatar_url": "https://a/x.png" }), &[("x-oauth-scopes", "repo, workflow")]);
-        let user = fetch_github_user(FetchUserOptions { token: "t".into(), fetch: Some(fetch), ..Default::default() }).await.unwrap();
-        assert_eq!(user, GitHubAccountUser { login: "octo".into(), name: Some("Octo Cat".into()), avatar_url: Some("https://a/x.png".into()), scopes: vec!["repo".into(), "workflow".into()] });
+        let (fetch, calls) = fake(
+            200,
+            json!({ "login": "octo", "name": "Octo Cat", "avatar_url": "https://a/x.png" }),
+            &[("x-oauth-scopes", "repo, workflow")],
+        );
+        let user = fetch_github_user(FetchUserOptions {
+            token: "t".into(),
+            fetch: Some(fetch),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            user,
+            GitHubAccountUser {
+                login: "octo".into(),
+                name: Some("Octo Cat".into()),
+                avatar_url: Some("https://a/x.png".into()),
+                scopes: vec!["repo".into(), "workflow".into()]
+            }
+        );
         let calls = calls.lock();
         assert_eq!(calls[0].url, "https://api.github.com/user");
         assert!(calls[0].headers.contains(&("Authorization".into(), "Bearer t".into())));
@@ -480,7 +573,13 @@ mod tests {
     #[tokio::test]
     async fn revoked_token_is_401() {
         let (fetch, calls) = fake(401, json!({}), &[]);
-        let error = fetch_github_user(FetchUserOptions { token: "t".into(), host: Some("ghe.test".into()), fetch: Some(fetch) }).await.unwrap_err();
+        let error = fetch_github_user(FetchUserOptions {
+            token: "t".into(),
+            host: Some("ghe.test".into()),
+            fetch: Some(fetch),
+        })
+        .await
+        .unwrap_err();
         assert_eq!(error.status, Some(401));
         assert_eq!(error.message, "The GitHub token is invalid or was revoked.");
         assert_eq!(calls.lock()[0].url, "https://ghe.test/api/v3/user");

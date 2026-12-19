@@ -100,7 +100,8 @@ impl Fixture {
 
     pub(super) fn call(&self, name: &str) -> Seen {
         self.calls(name).pop().unwrap_or_else(|| {
-            let seen: Vec<_> = self.state.lock().unwrap().seen.iter().map(|s| s.url.clone()).collect();
+            let seen: Vec<_> =
+                self.state.lock().unwrap().seen.iter().map(|s| s.url.clone()).collect();
             panic!("no call to {name}: {seen:?}")
         })
     }
@@ -367,7 +368,11 @@ async fn get_commits_and_file_bytes() {
     );
     f.route(
         "git.getItemContent",
-        vec![Reply { status: 200, body: vec![1, 2, 3, 255], content_type: "application/octet-stream" }],
+        vec![Reply {
+            status: 200,
+            body: vec![1, 2, 3, 255],
+            content_type: "application/octet-stream",
+        }],
     );
     let adapter = adapter(&f);
     let commits = adapter.get_commits("repo", &id(7)).await.unwrap();
@@ -381,7 +386,11 @@ async fn get_commits_and_file_bytes() {
 async fn diff_wraps_failures() {
     let f = fixture();
     let err = adapter(&f).get_diff("repo", &id(7)).await.unwrap_err();
-    assert!(err.message().starts_with("Could not load the changes of PR #7: "), "{}", err.message());
+    assert!(
+        err.message().starts_with("Could not load the changes of PR #7: "),
+        "{}",
+        err.message()
+    );
 }
 
 #[tokio::test]
@@ -410,12 +419,16 @@ async fn set_reviewer_required_sends_flag() {
     let f = fixture();
     f.route("git.getPullRequestById", vec![ok(pr_json(7))]);
     let reply = ok(json!({ "id": "r1", "displayName": "Rev", "vote": 0, "isRequired": true }));
-    f.route("git.getPullRequestReviewers", vec![ok(json!({ "count": 1, "value": [{ "id": "r1", "displayName": "Rev", "vote": 0 }] }))]);
+    f.route(
+        "git.getPullRequestReviewers",
+        vec![ok(json!({ "count": 1, "value": [{ "id": "r1", "displayName": "Rev", "vote": 0 }] }))],
+    );
     f.route("git.createPullRequestReviewer", vec![reply.clone()]);
     f.route("git.updatePullRequestReviewer", vec![reply]);
     let reviewer = adapter(&f).set_reviewer_required("repo", &id(7), "r1", true).await.unwrap();
     assert!(reviewer.is_required);
-    let calls = f.calls("git.createPullRequestReviewer").len() + f.calls("git.updatePullRequestReviewer").len();
+    let calls = f.calls("git.createPullRequestReviewer").len()
+        + f.calls("git.updatePullRequestReviewer").len();
     assert!(calls >= 1);
 }
 
@@ -438,7 +451,8 @@ async fn merge_failure_surfaces_an_error() {
     let f = fixture();
     f.route("git.getPullRequestById", vec![ok(pr_json(7))]);
     f.route("git.updatePullRequest", vec![status(409, "conflict")]);
-    let result = adapter(&f).merge_pull_request("repo", &id(7), &MergePullRequestInput::default()).await;
+    let result =
+        adapter(&f).merge_pull_request("repo", &id(7), &MergePullRequestInput::default()).await;
     assert!(result.is_err());
 }
 

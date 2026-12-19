@@ -86,10 +86,8 @@ const COMMENT_FORMAT: Enum = &[("markdown", 0), ("html", 1)];
 const COMMENT_REACTION_TYPE: Enum =
     &[("like", 0), ("dislike", 1), ("heart", 2), ("hooray", 3), ("smile", 4), ("confused", 5)];
 
-static TEAM_PROJECT_REFERENCE: Ty = Ty(&[
-    ("lastUpdateTime", Field::Date),
-    ("visibility", Field::Enum(PROJECT_VISIBILITY)),
-]);
+static TEAM_PROJECT_REFERENCE: Ty =
+    Ty(&[("lastUpdateTime", Field::Date), ("visibility", Field::Enum(PROJECT_VISIBILITY))]);
 static GIT_REPOSITORY_REF: Ty = Ty(&[("project", Field::Type(&TEAM_PROJECT_REFERENCE))]);
 static GIT_REPOSITORY: Ty = Ty(&[
     ("creationDate", Field::Date),
@@ -122,10 +120,8 @@ pub static GIT_COMMIT_REF: Ty = Ty(&[
 ]);
 static COMPLETION_OPTIONS: Ty =
     Ty(&[("mergeStrategy", Field::Enum(GIT_PULL_REQUEST_MERGE_STRATEGY))]);
-static GIT_FORK_REF: Ty = Ty(&[
-    ("repository", Field::Type(&GIT_REPOSITORY)),
-    ("statuses", Field::List(&GIT_STATUS)),
-]);
+static GIT_FORK_REF: Ty =
+    Ty(&[("repository", Field::Type(&GIT_REPOSITORY)), ("statuses", Field::List(&GIT_STATUS))]);
 pub static GIT_PULL_REQUEST: Ty = Ty(&[
     ("closedDate", Field::Date),
     ("commits", Field::List(&GIT_COMMIT_REF)),
@@ -257,7 +253,9 @@ pub fn format_response(data: Option<Value>, ty: Option<&Ty>, is_collection: bool
     }
     if is_collection {
         let inner = match &mut result {
-            Value::Object(map) if matches!(map.get("value"), Some(Value::Array(_))) => map.remove("value"),
+            Value::Object(map) if matches!(map.get("value"), Some(Value::Array(_))) => {
+                map.remove("value")
+            }
             _ => None,
         };
         if let Some(inner) = inner {

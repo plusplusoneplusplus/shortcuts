@@ -110,13 +110,17 @@ pub fn map_work_item(wi: &Value, project_id: Option<&str>) -> WorkItem {
     let empty = json!({});
     let fields = get(wi, "fields").unwrap_or(&empty);
     let text = |key: &str| get_str(fields, key).unwrap_or("").to_string();
-    let truthy = |key: &str| get(fields, key).filter(|v| !matches!(v, Value::Bool(false)) && v.as_str() != Some(""));
+    let truthy = |key: &str| {
+        get(fields, key).filter(|v| !matches!(v, Value::Bool(false)) && v.as_str() != Some(""))
+    };
     WorkItem {
         id: Id::Num(get_i64(wi, "id").unwrap_or(0)),
         title: text("System.Title"),
         kind: text("System.WorkItemType"),
         state: text("System.State"),
-        assignees: truthy("System.AssignedTo").map(|a| vec![map_identity(Some(a))]).unwrap_or_default(),
+        assignees: truthy("System.AssignedTo")
+            .map(|a| vec![map_identity(Some(a))])
+            .unwrap_or_default(),
         author: map_identity(get(fields, "System.CreatedBy")),
         description: text("System.Description"),
         priority: get_i64(fields, "Microsoft.VSTS.Common.Priority"),
@@ -130,7 +134,9 @@ pub fn map_work_item(wi: &Value, project_id: Option<&str>) -> WorkItem {
             .unwrap_or("")
             .to_string(),
         repository_id: None,
-        project_id: get_str(fields, "System.TeamProject").map(str::to_string).or(project_id.map(str::to_string)),
+        project_id: get_str(fields, "System.TeamProject")
+            .map(str::to_string)
+            .or(project_id.map(str::to_string)),
         raw: Some(wi.clone()),
     }
 }
@@ -158,7 +164,11 @@ impl WorkItemsService for AdoWorkItems {
         single(self.fetch_one(id, project_id).await?, project_id)
     }
 
-    async fn get_work_items(&self, ids: &[Id], project_id: Option<&str>) -> ProviderResult<Vec<WorkItem>> {
+    async fn get_work_items(
+        &self,
+        ids: &[Id],
+        project_id: Option<&str>,
+    ) -> ProviderResult<Vec<WorkItem>> {
         let numbers: Vec<Value> = ids.iter().map(id_number).collect();
         let items = self.fetch_many(&numbers, project_id).await?;
         Ok(items.iter().map(|wi| map_work_item(wi, project_id)).collect())
@@ -225,7 +235,13 @@ impl WorkItemsService for AdoWorkItems {
         let project = project_id.filter(|p| !p.is_empty());
         let params = json!({"project": project, "team": Value::Null, "$top": top});
         let result = api
-            .json("wit.queryByWiql", params, Some(json!({"query": query})), Some(&WIQL_RESULT), false)
+            .json(
+                "wit.queryByWiql",
+                params,
+                Some(json!({"query": query})),
+                Some(&WIQL_RESULT),
+                false,
+            )
             .await
             .map_err(Fail::wrapper("Failed to execute WIQL query"))?
             .ok_or_else(|| missing("workItems"))?;
@@ -240,7 +256,11 @@ impl WorkItemsService for AdoWorkItems {
         Ok(items.iter().map(|wi| map_work_item(wi, project_id)).collect())
     }
 
-    async fn get_comments(&self, work_item_id: &Id, project_id: Option<&str>) -> ProviderResult<Vec<Comment>> {
+    async fn get_comments(
+        &self,
+        work_item_id: &Id,
+        project_id: Option<&str>,
+    ) -> ProviderResult<Vec<Comment>> {
         let api = self.client().await?;
         let n = id_number(work_item_id);
         let params = json!({"project": project_id.unwrap_or(""), "workItemId": n});
