@@ -82,6 +82,18 @@ describe('SqliteProcessStore search — injected prompt blocks', () => {
         expect((await store.searchConversations('hiddenword')).total).toBe(0);
     });
 
+    it('does not match or snippet the Ralph question-format template, but still finds the goal', async () => {
+        const store = open();
+        const prompt = '<coc-ralph-instructions>\nEmit RALPH_NEEDS_INPUT only for a critical blocker. Include options for select.\n'
+            + '</coc-ralph-instructions>\n\n<goal>\nFix stale restart options\n</goal>';
+        await addChat(store, 'ralph', [['user', prompt]]);
+
+        expect((await store.searchConversations('RALPH_NEEDS_INPUT')).total).toBe(0);
+        const page = await store.searchConversations('restart options');
+        expect(page.total).toBe(1);
+        expect(unmark(page.results[0].snippet)).toBe('<goal>\nFix stale restart options\n</goal>');
+    });
+
     it('keeps real user text and assistant text searchable', async () => {
         const store = open();
         await addChat(store, 'chat', [

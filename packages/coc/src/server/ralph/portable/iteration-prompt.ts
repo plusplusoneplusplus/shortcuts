@@ -1,3 +1,4 @@
+import { RALPH_INSTRUCTIONS_BLOCK_TAG } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { formatHumanAnswersBlock } from './human-input';
 import type { RalphHumanInput } from './types';
 
@@ -72,16 +73,18 @@ export function buildRalphIterationPrompt(input: BuildRalphIterationPromptInput 
         parts.push(`Iteration ${current} of ${max}.`);
     }
 
-    if (input.humanInput) {
-        parts.push(formatHumanAnswersBlock(input.humanInput));
-    }
-
     parts.push(NEEDS_INPUT_INSTRUCTION);
+    // Chat search and titles skip this leading block; the answers and goal stay visible.
+    const blocks = [`<${RALPH_INSTRUCTIONS_BLOCK_TAG}>\n${parts.join('\n\n')}\n</${RALPH_INSTRUCTIONS_BLOCK_TAG}>`];
+
+    if (input.humanInput) {
+        blocks.push(formatHumanAnswersBlock(input.humanInput));
+    }
 
     const goal = (input.originalGoal ?? '').trim();
     if (goal) {
-        parts.push(`<goal>\n${goal}\n</goal>`);
+        blocks.push(`<goal>\n${goal}\n</goal>`);
     }
 
-    return parts.join('\n\n');
+    return blocks.join('\n\n');
 }

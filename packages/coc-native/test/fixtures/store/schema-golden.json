@@ -12,7 +12,7 @@
         null
       ],
       "expected": {
-        "userVersion": 47,
+        "userVersion": 48,
         "master": [
           {
             "tbl_name": "commit_chat_bindings",
@@ -670,7 +670,7 @@
         null
       ],
       "expected": {
-        "userVersion": 47,
+        "userVersion": 48,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -1331,7 +1331,7 @@
         null
       ],
       "expected": {
-        "userVersion": 47,
+        "userVersion": 48,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -1992,7 +1992,7 @@
         null
       ],
       "expected": {
-        "userVersion": 47,
+        "userVersion": 48,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -2657,7 +2657,7 @@
         null
       ],
       "expected": {
-        "userVersion": 47,
+        "userVersion": 48,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -3527,7 +3527,7 @@
         }
       ],
       "expected": {
-        "userVersion": 47,
+        "userVersion": 48,
         "master": [
           {
             "sql": "CREATE INDEX idx_commit_chat_bindings_workspace\n                ON commit_chat_bindings(workspace_id)",
@@ -4415,7 +4415,7 @@
         null
       ],
       "expected": {
-        "userVersion": 47,
+        "userVersion": 48,
         "master": [
           {
             "type": "index",

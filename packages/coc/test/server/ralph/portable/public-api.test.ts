@@ -133,7 +133,7 @@ describe('buildRalphIterationPrompt', () => {
             maxIterations: 20,
         });
 
-        expect(prompt).toMatch(/^Load and follow the `ultra-ralph` skill/);
+        expect(prompt).toMatch(/^<coc-ralph-instructions>\nLoad and follow the `ultra-ralph` skill/);
         expect(prompt).toContain('Progress journal: /tmp/session/progress.md');
         expect(prompt).toContain('Context map: /tmp/session/context.md');
         expect(prompt).toContain('read this first');

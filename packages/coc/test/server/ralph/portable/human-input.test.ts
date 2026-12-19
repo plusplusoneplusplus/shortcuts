@@ -1,3 +1,4 @@
+import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { describe, expect, it } from 'vitest';
 import {
     buildRalphIterationPrompt,
@@ -67,6 +68,14 @@ describe('human answers in the iteration prompt', () => {
         const answersAt = prompt.indexOf('<human_answers>');
         expect(answersAt).toBeGreaterThan(prompt.indexOf('Iteration 4 of 10.'));
         expect(answersAt).toBeLessThan(prompt.indexOf('<goal>'));
+    });
+
+    it('hides the instructions from the visible prompt text but keeps answers and goal', () => {
+        const prompt = buildRalphIterationPrompt({ originalGoal: 'Do the thing', humanInput: input });
+        const visible = visiblePromptText(prompt);
+        expect(visible).not.toContain('RALPH_NEEDS_INPUT');
+        expect(visible.startsWith('<human_answers>')).toBe(true);
+        expect(visible.endsWith('<goal>\nDo the thing\n</goal>')).toBe(true);
     });
 
     it('leaves the prompt unchanged without humanInput', () => {

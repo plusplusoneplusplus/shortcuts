@@ -27,8 +27,13 @@
 
 /// Must match `INJECTED_PROMPT_BLOCK_TAGS` in coc-shared
 /// `src/chat/visible-prompt-text.ts`. forge's search tests check each tag.
-const INJECTED_PROMPT_BLOCK_TAGS: [&str; 4] =
-    ["chat-style", "coc-chat-mode", "selected_skills", "coc-ask-user-resume"];
+const INJECTED_PROMPT_BLOCK_TAGS: [&str; 5] = [
+    "chat-style",
+    "coc-chat-mode",
+    "selected_skills",
+    "coc-ask-user-resume",
+    "coc-ralph-instructions",
+];
 
 /// The server adds each block at most once, so one pass per tag is enough.
 const STRIP_PASSES: usize = INJECTED_PROMPT_BLOCK_TAGS.len();
@@ -210,7 +215,7 @@ pub(super) const DROP_RAW_CONTENT_TRIGGERS: &str = "
         ";
 
 /// Re-index user turns that start with an injected block, so turns indexed
-/// before schema v44 (v46 for `<coc-ask-user-resume>`) stop matching and
+/// before schema v44 (v46 for `<coc-ask-user-resume>`, v48 for `<coc-ralph-instructions>`) stop matching and
 /// showing the hidden text. Thread result
 /// turns are left to [`reindex_thread_result_turns`].
 pub(super) fn reindex_user_turns_with_injected_blocks() -> String {
