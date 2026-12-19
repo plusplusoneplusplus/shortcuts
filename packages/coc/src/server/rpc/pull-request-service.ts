@@ -4,7 +4,7 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import {
     AutoMergeState, CheckSchema, CheckState, Mergeability, PullRequestAccessErrorSchema, PullRequestFilter, PullRequestSchema,
     PullRequestService, PullRequestState, RecentPullRequestSchema, ReviewEvent, ReviewProgressSchema, ReviewThreadKind, ReviewThreadSchema, ReviewVote,
-    checkLogTailLines, isResolvedThreadStatus, requestedThreadStatus, validateUpdateReviewer, validateCreateReviewThread, validateReplyToReviewThread, validateResolveReviewThread, validateSubmitReview,
+    checkLogTailLines, isResolvedThreadStatus, requestedThreadStatus, validateUpdateReviewer, validateCreateReviewComment, validateUpdateReviewThread, validateSubmitReview,
     type ReviewComment, type ReviewCommentPosition as ApiReviewCommentPosition,
     type Check, type Person, type PullRequest, type PullRequestCommit, type PullRequestFileSide, type Reviewer, type ReviewThread,
 } from '@plusplusoneplusplus/coc-api';
@@ -377,23 +377,21 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
             return { reviewId: review.id, url: review.url ?? '' };
         },
 
-        async createReviewThread(req) {
-            validateCreateReviewThread(req);
-            const thread = await act(a => a.createReviewThread(req.repoId, pr(req.number), {
+        async createReviewComment(req) {
+            validateCreateReviewComment(req);
+            if (req.parentId) {
+                const comment = toComment(await act(a => a.replyToThread(req.repoId, pr(req.number), req.parentId, req.body)) as CommentJson);
+                return { comment };
+            }
+            const thread = toThread(await act(a => a.createReviewThread(req.repoId, pr(req.number), {
                 body: req.body, ...(req.position ? { position: position(req.position) } : {}),
-            }));
-            return { thread: toThread(thread as ThreadJson) };
+            })) as ThreadJson);
+            return { comment: thread.comments[0], thread };
         },
 
-        async replyToReviewThread(req) {
-            validateReplyToReviewThread(req);
-            const comment = await act(a => a.replyToThread(req.repoId, pr(req.number), req.threadId, req.body));
-            return { comment: toComment(comment as CommentJson) };
-        },
-
-        async resolveReviewThread(req) {
-            validateResolveReviewThread(req);
-            await act(a => a.setThreadStatus(req.repoId, pr(req.number), req.threadId, requestedThreadStatus(req)));
+        async updateReviewThread(req) {
+            validateUpdateReviewThread(req);
+            await act(a => a.setThreadStatus(req.repoId, pr(req.number), req.thread!.id, requestedThreadStatus(req)));
             return {};
         },
 
