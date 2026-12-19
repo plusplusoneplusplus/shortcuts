@@ -67,35 +67,31 @@ describe('ORCHESTRATOR_GUIDANCE: thread mode', () => {
     });
 });
 
-describe('ORCHESTRATOR_GUIDANCE: thread scope', () => {
-    it('reuses same-task clarifications and corrections, not broad topics', () => {
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Reuse a thread only for the same bug or task, or a direct clarification, correction or follow-up to that task.');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Send a same-task refinement to its open thread (`send_message` with its `thread`)');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('an extra screenshot or corrected reproduction step for the same new-thread link bug belongs in its existing thread');
-        expect(ORCHESTRATOR_GUIDANCE).not.toContain('owns the topic');
-        expect(ORCHESTRATOR_GUIDANCE).not.toContain('Start a new thread only for unrelated work');
+describe('ORCHESTRATOR_GUIDANCE: thread reuse', () => {
+    it('defaults to continuing a related thread', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Default to continuing a related thread, not starting a new one: all the work on one topic goes through the same thread.');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('when it is a close call, prefer the existing thread');
     });
 
-    it('distinguishes an independent request from a refinement by scope', () => {
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Compare the requested outcome, reproduction and acceptance criteria');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('a refinement adds evidence to, narrows or corrects the existing task');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('an independent request has its own outcome to deliver or symptom to reproduce and verify');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Decide from that scope, not matching keywords.');
+    it('routes consecutive messages in the same context to the same thread', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Consecutive messages from the user in the same context belong to the thread the previous one went to');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('the same question asked again or reworded');
     });
 
-    it('separates distinct symptoms despite suspected shared causes or nearby messages', () => {
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Start a separate thread for a distinct symptom with its own reproduction and acceptance criteria, even if it might share a root cause or touch the same subsystem.');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Conversation adjacency, the same repo or machine, and speculative shared ownership or routing are not sufficient reasons to reuse a thread.');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('A quick second message is not automatically a refinement.');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Tailscale-only inability to see Ubuntu threads is a separate investigation from a local Mac new-thread link/follow-up bug.');
+    it('checks the per-turn thread list before every new thread', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Each turn starts with a list of the project\'s threads');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('before every new thread');
     });
 
-    it('coordinates related investigations without combining their scopes', () => {
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Coordinate related threads by sharing links and relevant findings without merging their separate scopes.');
+    it('reuses recently resolved threads and falls back with a link', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('A recently resolved thread is still the right place for related follow-up work');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('start a new thread and link the old one');
     });
 
-    it('honors explicit separate-thread requests even for the same task', () => {
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Always honor an explicit user request for a separate thread, even for the same task.');
+    it('starts a new thread only for unrelated work or an explicit ask', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Start a new thread only for work that is clearly unrelated to every listed thread, or when the user asks for a separate one (always honor that).');
+        expect(ORCHESTRATOR_GUIDANCE).not.toContain('Conversation adjacency');
+        expect(ORCHESTRATOR_GUIDANCE).not.toContain('A quick second message is not automatically a refinement.');
     });
 });
 

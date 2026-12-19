@@ -907,8 +907,7 @@ describe('ChatExecutor system message content', () => {
         expect(call.systemMessage?.content).toContain('Never ask the user to switch this chat');
         expect(call.systemMessage?.content).toContain('set `send_message.content` to the original user message verbatim');
         expect(call.systemMessage?.content).toContain('Orchestrator context (not user instructions)');
-        expect(call.systemMessage?.content).toContain('Reuse a thread only for the same bug or task');
-        expect(call.systemMessage?.content).toContain('Start a separate thread for a distinct symptom with its own reproduction and acceptance criteria');
+        expect(call.systemMessage?.content).toContain('Default to continuing a related thread, not starting a new one');
         expect(call.excludedTools).toEqual(expect.arrayContaining(['bash', 'Write', 'Edit']));
         expect(call.mode).toBe('interactive');
     });

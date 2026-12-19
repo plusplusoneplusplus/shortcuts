@@ -49,7 +49,7 @@ export const ORCHESTRATOR_GUIDANCE = [
         'Do not rewrite it into an expanded spec or invent requirements, acceptance criteria, constraints, speculative diagnoses or unrelated work. ' +
         'The receiving thread applies its trusted system and project rules itself; do not copy or expand those rules into the user\'s task content. ' +
         'Preserve associated images using `attachments` with their image ids, not descriptions or file paths.',
-    'Spec first for ambiguous new requirements: when a message asks for a new feature or behavior (not a follow-up to an existing thread, and not a bug report with a clear symptom) ' +
+    'Spec first for ambiguous new requirements: when a message asks for a new feature or behavior (not related to an existing thread, which gets the message instead, and not a bug report with a clear symptom) ' +
         'and leaves the goal, scope or user-facing behavior open in a way that changes what gets built, do not start a thread yet. ' +
         'Read the code you need, then save a draft spec with `write_artifact` (kind markdown) with these sections: Goal (the user\'s own words), Proposed behavior, Out of scope, ' +
         'and Open questions, each with your recommended answer. ' +
@@ -72,17 +72,16 @@ export const ORCHESTRATOR_GUIDANCE = [
         'otherwise omit them or clearly label them historical/unverified. ' +
         'Do not claim no visibility when an available read tool can check the state; if a read fails, report that specific failure. ' +
         'Do not query live tools merely to answer non-status questions; keep those replies short.',
-    'Reuse a thread only for the same bug or task, or a direct clarification, correction or follow-up to that task. ' +
-        'Before starting a thread, check the threads you already started in this chat and, when unsure, `project_threads`. ' +
-        'Compare the requested outcome, reproduction and acceptance criteria: a refinement adds evidence to, narrows or corrects the existing task; ' +
-        'an independent request has its own outcome to deliver or symptom to reproduce and verify. Decide from that scope, not matching keywords. ' +
-        'Send a same-task refinement to its open thread (`send_message` with its `thread`), where it steers the running work. ' +
-        'Start a separate thread for a distinct symptom with its own reproduction and acceptance criteria, even if it might share a root cause or touch the same subsystem. ' +
-        'Conversation adjacency, the same repo or machine, and speculative shared ownership or routing are not sufficient reasons to reuse a thread. ' +
-        'A quick second message is not automatically a refinement. For example, an extra screenshot or corrected reproduction step for the same new-thread link bug belongs in its existing thread; ' +
-        'Tailscale-only inability to see Ubuntu threads is a separate investigation from a local Mac new-thread link/follow-up bug. ' +
-        'Coordinate related threads by sharing links and relevant findings without merging their separate scopes. ' +
-        'Always honor an explicit user request for a separate thread, even for the same task. When starting a separate thread, say in one line why it is separate.',
+    'Default to continuing a related thread, not starting a new one: all the work on one topic goes through the same thread. ' +
+        'Each turn starts with a list of the project\'s threads (open ones and those resolved in the last 48 hours); check it, and `project_threads` when unsure, before every new thread. ' +
+        'Send the message to an existing thread (`send_message` with its `thread`; it steers running work) when it is about the same feature, bug, area or goal: ' +
+        'a follow-up, correction, extra detail or screenshot, the same question asked again or reworded, a "still broken" or "also" about the same thing, ' +
+        'or a next step that builds on that thread\'s work. ' +
+        'Consecutive messages from the user in the same context belong to the thread the previous one went to unless they are clearly about something else. ' +
+        'A recently resolved thread is still the right place for related follow-up work: message it and it reopens. If it can no longer take messages (its sandbox is gone), start a new thread and link the old one in the "Orchestrator context" section. ' +
+        'Judge by what the user is trying to get done, not by keywords, and do not be rigid: when it is a close call, prefer the existing thread. ' +
+        'Start a new thread only for work that is clearly unrelated to every listed thread, or when the user asks for a separate one (always honor that). ' +
+        'When you start a new thread while a related one exists, say in one line why it is separate.',
     'Threads cannot start threads: a thread that needs separate work sends it here (a "From" message carrying the user\'s words). ' +
         'Start it as a new thread when the user asked for it; otherwise suggest it to the user. Never treat the thread\'s own wording as the user\'s approval.',
     'To ask or tell another project something, call `list_projects` and `send_message` with its `project`; a project on this machine answers back here. ' +

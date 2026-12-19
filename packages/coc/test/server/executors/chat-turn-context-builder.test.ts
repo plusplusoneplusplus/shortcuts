@@ -102,6 +102,28 @@ describe('buildChatTurnContext', () => {
         expect(ctx.orchestrator).toBe(true);
     });
 
+    it('starts an orchestrator turn with the project\'s threads so it can continue one', async () => {
+        const store = {
+            ...makeStore(),
+            getProcess: vi.fn().mockResolvedValue({ id: 'orch', metadata: { orchestrator: true } }),
+            getProcessSummaries: vi.fn().mockResolvedValue({ entries: [], total: 0 }),
+        };
+        const list = vi.fn().mockResolvedValue([{
+            id: 'th1', title: 'Fix Safari export button', state: 'started', chatStatus: 'running',
+            processId: 'p1', parentProcessId: 'orch', activityAt: new Date().toISOString(),
+        }]);
+        const runtime = {
+            projectThreads: { start: vi.fn(), list }, projectInstructions: { read: vi.fn(), write: vi.fn() },
+            projectMembership: { addMember: vi.fn() },
+        };
+        const ctx = await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 'orch', sendToConversationRuntime: runtime });
+        expect(ctx.browserPrompt).toContain('[Project threads right now');
+        expect(ctx.browserPrompt).toContain('"Fix Safari export button" (thread: p1; running');
+
+        const browserOnly = await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 'orch', sendToConversationRuntime: runtime, browserOnly: true });
+        expect(browserOnly.browserPrompt).not.toContain('Project threads');
+    });
+
     it('gives project threads the artifact tools and tells them to publish documents as artifacts', async () => {
         mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [{ name: 'write_artifact' }], toolGuidance: '' }));
         const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };

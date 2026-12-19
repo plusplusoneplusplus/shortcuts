@@ -1,10 +1,15 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { createProjectThreadsTool, isResolvedThread, listProjectThreads } from '../../../src/server/llm-tools/project-threads-tool';
+import { createProjectThreadsTool, formatProjectThreadsDigest, isResolvedThread, listProjectThreads } from '../../../src/server/llm-tools/project-threads-tool';
 
 const ADOPTED = '2026-12-12T00:00:00.000Z';
 const BEFORE = '2026-12-11T00:00:00.000Z';
 const AFTER = '2026-12-13T00:00:00.000Z';
+
+/** Rows without `activityAt` (checked by the digest tests). */
+function withoutActivity<T extends { activityAt?: string }>({ activityAt: _activityAt, ...row }: T): Omit<T, 'activityAt'> {
+    return row;
+}
 
 function summaryStore(entries: object[]): ProcessStore {
     return {
@@ -46,7 +51,7 @@ describe('project_threads', () => {
         const rows = await listProjectThreads({ projectId: 'group-p', orchestratorProcessId: 'orch', store, threads, readMarks });
         expect(store.getProcessSummaries).toHaveBeenCalledWith({ workspaceId: 'group-p', archived: false });
         expect(threads.list).toHaveBeenCalledWith('group-p');
-        expect(rows).toEqual([
+        expect(rows.map(withoutActivity)).toEqual([
             { title: 'Add login test', processId: 'queue_a', startedBy: 'the orchestrator', where: 'project folder', status: 'running', resolved: false },
             { title: 'Look into CI', processId: 'queue_b', where: 'project folder', status: 'completed', resolved: false },
             { title: 'Sub task', processId: 'queue_e', startedBy: 'Look into CI', where: 'project folder', status: 'completed', resolved: false },
@@ -79,7 +84,7 @@ describe('project_threads', () => {
                 sandboxChats: [{ processId: 'queue_d', promptPreview: 'Write tests', status: 'completed', parentProcessId: 'queue_c' }],
             }]) },
         });
-        expect(rows).toEqual([
+        expect(rows.map(withoutActivity)).toEqual([
             { title: 'Fix export', threadId: 'rc1', processId: 'queue_c', where: 'sandbox', status: 'waiting for the user', resolved: false },
             { title: 'Write tests', threadId: 'rc1', processId: 'queue_d', startedBy: 'Fix export', where: 'sandbox', status: 'completed', resolved: false },
         ]);
@@ -113,7 +118,7 @@ describe('project_threads', () => {
             const plain = await tool.handler({} as never, {} as never) as { threads: unknown[]; resolvedCount: number };
             expect(plain).toEqual({ threads: [], resolvedCount: 1 });
             const all = await tool.handler({ include_resolved: true } as never, {} as never) as { resolved: unknown[] };
-            expect(all.resolved).toEqual([{ title: 'Deleted', threadId: 'rc1', processId: 'queue_c', where: 'sandbox', status: 'completed', resolved: true }]);
+            expect(all.resolved?.map(withoutActivity)).toEqual([{ title: 'Deleted', threadId: 'rc1', processId: 'queue_c', where: 'sandbox', status: 'completed', resolved: true }]);
         });
 
         it('keeps an older server\'s deleted-sandbox thread with no resolve time open, but a project Resolve mark resolves it', async () => {
@@ -174,5 +179,37 @@ describe('isResolvedThread', () => {
         // A Reopen mark wins over adoptedAt; a Resolve mark is the cutoff.
         expect(isResolvedThread({ status: 'completed', activityAt: BEFORE, mark: { resolved: false, at: AFTER } }, ADOPTED)).toBe(false);
         expect(isResolvedThread({ status: 'completed', activityAt: BEFORE, mark: { resolved: true, at: ADOPTED } })).toBe(true);
+    });
+});
+
+describe('formatProjectThreadsDigest', () => {
+    const now = Date.parse('2026-12-19T12:00:00.000Z');
+    const row = (title: string, ago: number, resolved = false, status = 'completed') => ({
+        title, processId: `p-${title}`, where: 'sandbox' as const, status, resolved,
+        activityAt: new Date(now - ago * 60_000).toISOString(),
+    });
+
+    it('is empty when there is nothing to continue', () => {
+        expect(formatProjectThreadsDigest([], now)).toBe('');
+        expect(formatProjectThreadsDigest([row('old', 3 * 24 * 60, true)], now)).toBe('');
+    });
+
+    it('lists open threads, then recently resolved ones, newest first', () => {
+        const text = formatProjectThreadsDigest([
+            row('a', 90, false, 'running'), row('b', 5, false, 'waiting for the user'),
+            row('c', 30, true), row('d', 3 * 24 * 60, true),
+        ], now);
+        const lines = text.split('\n');
+        expect(lines[0]).toContain('Before starting a new thread');
+        expect(lines.slice(1)).toEqual([
+            '- "b" (thread: p-b; waiting for the user, active 5m ago)',
+            '- "a" (thread: p-a; running, active 2h ago)',
+            '- "c" (thread: p-c; resolved, active 30m ago)',
+        ]);
+    });
+
+    it('caps the list', () => {
+        const rows = Array.from({ length: 30 }, (_, i) => row(`t${i}`, i, false, 'running'));
+        expect(formatProjectThreadsDigest(rows, now).split('\n')).toHaveLength(16);
     });
 });
