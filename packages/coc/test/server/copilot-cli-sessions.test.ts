@@ -190,12 +190,18 @@ describe('createCopilotCliSessionOps', () => {
         expect(all.total).toBe(2);
         expect((await ops.list('ws1', { query: 'OTHER' })).sessions.map(s => s.id)).toEqual(['elsewhere']);
         expect((await ops.list('ws1', { limit: 1, offset: 1 })).sessions).toHaveLength(1);
-        // A repo reached through a symlink still matches sessions recorded at the real path.
+        await expect(ops.list('nope')).rejects.toMatchObject({ code: 5 });
+    });
+
+    // macOS: a repo under /tmp is /private/tmp in the CLI's workspace.yaml.
+    it.skipIf(process.platform === 'win32')('matches a repo reached through a symlink against the real folder', async () => {
+        writeSession({ id: 'here', cwd: path.join(fs.realpathSync(repoRoot), 'src') });
         const link = path.join(tmp, 'repo-link');
         fs.symlinkSync(repoRoot, link, 'dir');
+        const store = storeWithRepo();
         (store.getWorkspaces as ReturnType<typeof vi.fn>).mockResolvedValue([{ id: 'ws1', name: 'repo', rootPath: link }]);
+        const ops = createCopilotCliSessionOps({ store, sessionStateDir: stateDir });
         expect((await ops.list('ws1', { repoFolderOnly: true })).sessions.map(s => s.id)).toEqual(['here']);
-        await expect(ops.list('nope')).rejects.toMatchObject({ code: 5 });
     });
 
     it('imports a session once per repo and returns the same chat afterwards', async () => {
