@@ -158,6 +158,18 @@ export interface RustFront {
  * is ready.
  */
 export async function startRustFront(host = '127.0.0.1'): Promise<RustFront> {
+    // The front picks the Node server's port, frees it and then spawns the
+    // server, so another process can take it in between. Retry that race.
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await startRustFrontOnce(host);
+        } catch (err) {
+            if (attempt >= 3 || !/is already in use/.test(String(err))) {throw err;}
+        }
+    }
+}
+
+async function startRustFrontOnce(host: string): Promise<RustFront> {
     const binary = findCocServerBinary();
     if (!binary) {throw new Error(`rust-front: ${rustFrontUnavailable()}`);}
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
@@ -193,6 +205,7 @@ export async function startRustFront(host = '127.0.0.1'): Promise<RustFront> {
         child.stdout!.on('data', (chunk: Buffer) => { output += chunk.toString(); });
         void exited.then(code => {
             clearTimeout(timer);
+            fs.rmSync(dataDir, { recursive: true, force: true });
             reject(new Error(`rust-front exited with ${code} before it was ready:\n${output}`));
         });
     });
