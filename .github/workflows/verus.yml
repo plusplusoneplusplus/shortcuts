@@ -59,7 +59,7 @@ jobs:
           # Verus runs on one pinned rustup toolchain and names it when missing.
           out=$("$bin" --version 2>&1 || true)
           echo "$out"
-          toolchain=$(grep -oP 'rustup (toolchain )?install \K[^ `]+' <<<"$out" | head -1 || true)
+          toolchain=$(grep -oP 'rustup (toolchain )?install \K[0-9A-Za-z._-]+' <<<"$out" | head -1 || true)
           if [ -n "$toolchain" ]; then
             rustup toolchain install "$toolchain" --profile minimal
             "$bin" --version
