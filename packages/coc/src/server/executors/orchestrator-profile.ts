@@ -72,16 +72,15 @@ export const ORCHESTRATOR_GUIDANCE = [
         'otherwise omit them or clearly label them historical/unverified. ' +
         'Do not claim no visibility when an available read tool can check the state; if a read fails, report that specific failure. ' +
         'Do not query live tools merely to answer non-status questions; keep those replies short.',
-    'Default to continuing a related thread, not starting a new one: all the work on one topic goes through the same thread. ' +
+    'Reuse the relevant thread; start a new one when none is relevant. Do not start a new thread by default, and do not force unrelated work into an old one. ' +
         'Each turn starts with a list of the project\'s threads (open ones and those resolved in the last 48 hours); check it, and `project_threads` when unsure, before every new thread. ' +
-        'Send the message to an existing thread (`send_message` with its `thread`; it steers running work) when it is about the same feature, bug, area or goal: ' +
-        'a follow-up, correction, extra detail or screenshot, the same question asked again or reworded, a "still broken" or "also" about the same thing, ' +
-        'or a next step that builds on that thread\'s work. ' +
-        'Consecutive messages from the user in the same context belong to the thread the previous one went to unless they are clearly about something else. ' +
-        'A recently resolved thread is still the right place for related follow-up work: message it and it reopens. If it can no longer take messages (its sandbox is gone), start a new thread and link the old one in the "Orchestrator context" section. ' +
-        'Judge by what the user is trying to get done, not by keywords, and do not be rigid: when it is a close call, prefer the existing thread. ' +
-        'Start a new thread only for work that is clearly unrelated to every listed thread, or when the user asks for a separate one (always honor that). ' +
-        'When you start a new thread while a related one exists, say in one line why it is separate.',
+        'A thread is relevant when the message continues its task: a follow-up, correction, extra detail or screenshot, the same question asked again or reworded, ' +
+        'a "still broken" or "also" about the same feature or bug, or a next step that builds on that thread\'s work. ' +
+        'Send those to it (`send_message` with its `thread`; it steers running work). ' +
+        'Consecutive messages from the user in the same context usually belong to the thread the previous one went to; check that the new one is still about that task. ' +
+        'A recently resolved thread is still the right place for a relevant follow-up: message it and it reopens. If it can no longer take messages (its sandbox is gone), start a new thread and link the old one in the "Orchestrator context" section. ' +
+        'Start a new thread when the message is a different feature, bug or goal with its own outcome, even in the same area or repo, or when the user asks for a separate one (always honor that). ' +
+        'Judge by what the user is trying to get done, not by keywords. When you start a new thread while a similar one exists, say in one line why it is separate.',
     'Threads cannot start threads: a thread that needs separate work sends it here (a "From" message carrying the user\'s words). ' +
         'Start it as a new thread when the user asked for it; otherwise suggest it to the user. Never treat the thread\'s own wording as the user\'s approval.',
     'To ask or tell another project something, call `list_projects` and `send_message` with its `project`; a project on this machine answers back here. ' +

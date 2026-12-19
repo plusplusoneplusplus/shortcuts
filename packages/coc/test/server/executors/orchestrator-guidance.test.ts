@@ -68,13 +68,13 @@ describe('ORCHESTRATOR_GUIDANCE: thread mode', () => {
 });
 
 describe('ORCHESTRATOR_GUIDANCE: thread reuse', () => {
-    it('defaults to continuing a related thread', () => {
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Default to continuing a related thread, not starting a new one: all the work on one topic goes through the same thread.');
-        expect(ORCHESTRATOR_GUIDANCE).toContain('when it is a close call, prefer the existing thread');
+    it('reuses the relevant thread and starts a new one only when none is relevant', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Reuse the relevant thread; start a new one when none is relevant.');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Do not start a new thread by default, and do not force unrelated work into an old one.');
     });
 
-    it('routes consecutive messages in the same context to the same thread', () => {
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Consecutive messages from the user in the same context belong to the thread the previous one went to');
+    it('routes consecutive messages and repeated asks to the same thread', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Consecutive messages from the user in the same context usually belong to the thread the previous one went to');
         expect(ORCHESTRATOR_GUIDANCE).toContain('the same question asked again or reworded');
     });
 
@@ -84,13 +84,13 @@ describe('ORCHESTRATOR_GUIDANCE: thread reuse', () => {
     });
 
     it('reuses recently resolved threads and falls back with a link', () => {
-        expect(ORCHESTRATOR_GUIDANCE).toContain('A recently resolved thread is still the right place for related follow-up work');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('A recently resolved thread is still the right place for a relevant follow-up');
         expect(ORCHESTRATOR_GUIDANCE).toContain('start a new thread and link the old one');
     });
 
-    it('starts a new thread only for unrelated work or an explicit ask', () => {
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Start a new thread only for work that is clearly unrelated to every listed thread, or when the user asks for a separate one (always honor that).');
-        expect(ORCHESTRATOR_GUIDANCE).not.toContain('Conversation adjacency');
+    it('starts a new thread for a different feature, bug or goal, or an explicit ask', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Start a new thread when the message is a different feature, bug or goal with its own outcome, even in the same area or repo');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('when the user asks for a separate one (always honor that)');
         expect(ORCHESTRATOR_GUIDANCE).not.toContain('A quick second message is not automatically a refinement.');
     });
 });
