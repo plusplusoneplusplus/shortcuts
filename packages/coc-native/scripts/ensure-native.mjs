@@ -50,6 +50,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { cocServerBinaryName } from './build-coc-server.mjs';
 import { nativeBinaryName } from './build-native.mjs';
 import { sdksBinaryName } from './build-native-sdks.mjs';
 import { symbolsLspBinaryName } from './build-symbols-lsp.mjs';
@@ -81,14 +82,14 @@ export function symbolsLspBinaryPath(root = packageRoot) {
 }
 
 /**
- * Every artifact `build-native.mjs` produces. Both are gated together because
- * one command builds both: a tree with a current addon and no language server
+ * Every artifact `build-native.mjs` produces. They are gated together because
+ * one command builds them all: a tree with a current addon and no language server
  * is exactly the state a partial build leaves behind, and it has to count as
  * stale or nothing will ever rebuild it.
  */
 export function builtBinaryPaths(root = packageRoot, platform = process.platform, arch = process.arch) {
     return [
-        nativeBinaryPath(root), symbolsLspBinaryPath(root),
+        nativeBinaryPath(root), symbolsLspBinaryPath(root), path.join(root, cocServerBinaryName(platform, arch)),
         ...(supportsWebView2(platform, arch) ? [path.join(root, WEBVIEW2_BINARY_NAME)] : []),
         ...(supportsWkWebView(platform, arch) ? [path.join(root, wkWebViewBinaryName(arch))] : []),
     ];

@@ -145,10 +145,11 @@ describe('checkStaleness', () => {
 });
 
 describe('builtBinaryPaths', () => {
-    it('gates on both artifacts the native build produces', () => {
+    it('gates on every artifact the native build produces', () => {
         const paths = builtBinaryPaths('/pkg').map((p: string) => path.basename(p));
         expect(paths.some((name: string) => name.endsWith('.node'))).toBe(true);
         expect(paths.some((name: string) => name.startsWith('coc-symbols-lsp'))).toBe(true);
+        expect(paths.some((name: string) => name.startsWith('coc-server.'))).toBe(true);
     });
 });
 

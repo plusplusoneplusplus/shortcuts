@@ -1,11 +1,13 @@
 /**
  * Compile the Rust addon and regenerate the TypeScript view of it.
  *
- * Produces three artifacts:
+ * Produces four artifacts:
  *   - `coc-native.<platform>-<arch>[-abi].node`, next to the loader.
  *   - `src/native-bindings.ts`, the `#[napi]` type surface as TypeScript.
  *   - `coc-symbols-lsp.<triple>[.exe]`, the stdio language server, via
  *     `build-symbols-lsp.mjs` (a plain cargo build, no napi involved).
+ *   - `coc-server.<triple>[.exe]`, the Rust front of the CoC server, via
+ *     `build-coc-server.mjs` (the same kind of build).
  *
  * `@napi-rs/cli` drives both, because the `.d.ts` is derived from the Rust
  * macros during compilation — a hand-written mirror of the `#[napi]` structs
@@ -29,6 +31,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { buildCocServer } from './build-coc-server.mjs';
 import { buildSymbolsLsp } from './build-symbols-lsp.mjs';
 import { buildWebView2 } from './build-webview2.mjs';
 import { buildWkWebView } from './build-wkwebview.mjs';
@@ -157,6 +160,7 @@ export function buildNative(options = {}) {
     // `target/<profile>` and compile every dependency a second time.
     const sharedTarget = target ?? (options.hostTriple ?? hostTriple)();
     (options.buildSymbolsLsp ?? buildSymbolsLsp)({ profile, target: sharedTarget });
+    (options.buildCocServer ?? buildCocServer)({ profile, target: sharedTarget });
     (options.buildWebView2 ?? buildWebView2)({ profile, target: sharedTarget });
     (options.buildWkWebView ?? buildWkWebView)({ profile, target: sharedTarget });
 }

@@ -4,8 +4,9 @@
  *
  * The artifacts per triple, each triple-qualified by its build:
  * `coc-native.<triple>.node` (the N-API addon),
- * `coc-native-sdks.<triple>.node` (the auth and messaging SDKs' addon) and
- * `coc-symbols-lsp.<triple>[.exe]` (the stdio language server). They share this
+ * `coc-native-sdks.<triple>.node` (the auth and messaging SDKs' addon),
+ * `coc-symbols-lsp.<triple>[.exe]` (the stdio language server) and
+ * `coc-server.<triple>[.exe]` (the Rust front of the CoC server). They share this
  * step because they share a resolution rule — package root first, then
  * `prebuilt/<triple>/` — so there is one place to look when either goes missing.
  *
@@ -41,14 +42,15 @@ export function tripleFromBinaryName(fileName) {
     if (wkwebview) return wkwebview[1];
     const addon = /^coc-native(?:-sdks)?\.(.+)\.node$/.exec(fileName);
     if (addon) return addon[1];
-    const lsp = /^coc-symbols-lsp\.(.+?)(\.exe)?$/.exec(fileName);
-    return lsp ? lsp[1] : null;
+    const executable = /^coc-(?:symbols-lsp|server)\.(.+?)(\.exe)?$/.exec(fileName);
+    return executable ? executable[1] : null;
 }
 
 /** Whether this file is one of the artifacts a release stages. */
 export function isStageableBinary(fileName) {
     return fileName.startsWith('coc-native.') || fileName.startsWith('coc-native-sdks.')
-        || fileName.startsWith('coc-symbols-lsp.') || fileName.startsWith('skiff.');
+        || fileName.startsWith('coc-symbols-lsp.') || fileName.startsWith('coc-server.')
+        || fileName.startsWith('skiff.');
 }
 
 /** Every stageable binary under `dir`, at any depth. */
@@ -87,10 +89,10 @@ function main() {
         fs.mkdirSync(destinationDir, { recursive: true });
         const destination = path.join(destinationDir, name);
         fs.copyFileSync(source, destination);
-        // Artifact download does not preserve the executable bit, and the
-        // language server is spawned rather than dlopen'd — without this it
-        // fails at exec with EACCES on the user's machine, not here.
-        if ((name.startsWith('coc-symbols-lsp') || name.startsWith('skiff.')) && process.platform !== 'win32') {
+        // Artifact download does not preserve the executable bit, and these
+        // are spawned rather than dlopen'd — without this they fail at exec
+        // with EACCES on the user's machine, not here.
+        if (!name.endsWith('.node') && process.platform !== 'win32') {
             fs.chmodSync(destination, 0o755);
         }
         console.log(`[stage-native] staged prebuilt/${triple}/${name}`);

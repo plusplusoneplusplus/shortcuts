@@ -94,7 +94,7 @@ test("release runs the in-repo Rust suites once before building the addon", () =
     assert.match(command, /--locked\b/);
     assert.match(command, /--manifest-path packages\/coc-native\/rust\/Cargo\.toml\b/);
     assert.deepEqual([...command.matchAll(/-p (\S+)/g)].map(match => match[1]).sort(),
-        ["coc-native-core"]);
+        ["coc-native-core", "coc-server"]);
     assert.doesNotMatch(command, /--all-features|--no-default-features|--features/);
     assert.ok(job.indexOf(command) < job.indexOf("npm run build:native -w packages/coc-native"));
 });
@@ -121,6 +121,37 @@ test("release workflow ships the symbols language server with the addon", () => 
             new RegExp(`prebuilt/${triple}/coc-symbols-lsp\\.${triple}${suffix}`),
             `${name} must verify the staged ${triple} language server`,
         );
+    }
+});
+
+test("release ships coc-server, the Rust front, in every desktop app", () => {
+    // The desktop app starts the server through it. Built by build:native in
+    // build-native, smoke-run there as the release binary, uploaded, staged
+    // under prebuilt/<triple>/ and found executable inside each packaged app.
+    const native = jobBlock("build-native");
+    assert.match(native, /ls "packages\/coc-native\/coc-server\.\$\{\{ matrix\.triple \}\}"\*/, "the build must verify it exists");
+    assert.match(native, /packages\/coc-native\/coc-server\.\$\{\{ matrix\.triple \}\}\n/, "the binary must be uploaded");
+    assert.match(native, /packages\/coc-native\/coc-server\.\$\{\{ matrix\.triple \}\}\.exe/, "Windows names it .exe");
+    const smoke = native.indexOf("Smoke the coc-server binary");
+    assert.ok(smoke > native.indexOf("npm run build:native -w packages/coc-native"), "smoke after the build");
+    assert.ok(smoke < native.indexOf("Upload the native binaries"), "smoke before the upload");
+    assert.match(native, /--help \| grep -F "Usage: coc-server"/);
+
+    for (const [name, triple] of [
+        ["build-mac", "darwin-arm64"],
+        ["build-win", "win32-x64-msvc"],
+        ["build-linux", "linux-x64-gnu"],
+    ]) {
+        const job = jobBlock(name);
+        const suffix = triple.startsWith("win32") ? "\\.exe" : "";
+        assert.match(job, new RegExp(`test -f packages/coc-native/prebuilt/${triple}/coc-server\\.${triple}${suffix}\n`),
+            `${name} must verify the staged ${triple} coc-server`);
+        const verify = job.indexOf(`bash scripts/verify-packaged-coc-server.sh packages/coc-desktop/release ${triple}`);
+        assert.ok(verify > job.indexOf("npm run dist:"), `${name} must check the packaged app after building it`);
+        assert.ok(verify < job.indexOf("actions/upload-artifact@v4"), `${name} must check it before uploading`);
+    }
+    for (const triple of ["linux-x64-gnu", "linux-arm64-gnu"]) {
+        assert.match(jobBlock("build-docker"), new RegExp(`prebuilt/${triple}/coc-server\\.${triple}\n`));
     }
 });
 
@@ -275,4 +306,29 @@ test("release refuses to publish when checksum generation fails", { skip: proces
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /checksum read failed/);
     assert.equal(existsSync(path.join(dir, "args")), false);
+});
+
+test("verify-packaged-coc-server.sh finds and runs the unpacked binary", { skip: process.platform === "win32" && "needs a POSIX shell" }, () => {
+    const script = new URL("verify-packaged-coc-server.sh", import.meta.url).pathname;
+    const root = mkdtempSync(path.join(tmpdir(), "coc-packaged-"));
+    try {
+        const run = () => spawnSync("bash", [script, root, "linux-x64-gnu"], { encoding: "utf8" });
+        assert.notEqual(run().status, 0, "an app without the binary fails");
+
+        const dir = path.join(root, "linux-unpacked/resources/app.asar.unpacked/node_modules/@plusplusoneplusplus/coc-native/prebuilt/linux-x64-gnu");
+        mkdirSync(dir, { recursive: true });
+        const bin = path.join(dir, "coc-server.linux-x64-gnu");
+        writeFileSync(bin, "#!/bin/sh\necho 'Usage: coc-server [options]'\n");
+        chmodSync(bin, 0o644);
+        assert.notEqual(run().status, 0, "a binary that is not executable fails");
+        chmodSync(bin, 0o755);
+        const ok = run();
+        assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+        assert.match(ok.stdout, /found .*coc-server\.linux-x64-gnu/);
+
+        writeFileSync(bin, "#!/bin/sh\nexit 0\n");
+        assert.notEqual(run().status, 0, "a binary that does not answer --help fails");
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
 });

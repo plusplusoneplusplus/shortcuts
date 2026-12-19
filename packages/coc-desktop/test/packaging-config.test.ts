@@ -182,6 +182,22 @@ describe('electron-builder packaging config', () => {
             expect(buildConfig().asarUnpack ?? []).toContain('**/coc-symbols-lsp*');
         });
 
+        it('packs and unpacks the coc-server front for every desktop triple', () => {
+            // The desktop starts the server through it; a file inside an asar
+            // archive cannot be spawned.
+            const config = buildConfig();
+            const excludes = [...(config.files ?? []), ...(config.mac?.files ?? []), ...(config.win?.files ?? []), ...(config.linux?.files ?? [])]
+                .filter((glob) => glob.startsWith('!')).map((glob) => glob.slice(1));
+            for (const name of ['darwin-arm64/coc-server.darwin-arm64', 'win32-x64-msvc/coc-server.win32-x64-msvc.exe', 'linux-x64-gnu/coc-server.linux-x64-gnu']) {
+                const binary = `node_modules/@plusplusoneplusplus/coc-native/prebuilt/${name}`;
+                expect((config.files ?? []).some((glob) => !glob.startsWith('!') && path.matchesGlob(binary, glob))).toBe(true);
+                expect(excludes.some((glob) => path.matchesGlob(binary, glob))).toBe(false);
+                expect((config.asarUnpack ?? []).some((glob) => path.matchesGlob(binary, glob))).toBe(true);
+            }
+            // Only the binary: nothing else named like it leaves the archive.
+            expect((config.asarUnpack ?? []).some((glob) => path.matchesGlob('node_modules/@plusplusoneplusplus/coc/dist/coc-server.js', glob))).toBe(false);
+        });
+
         it('declares coc-native as a production dependency of the server package', () => {
             const cocPkg = JSON.parse(
                 fs.readFileSync(path.resolve(__dirname, '../../coc/package.json'), 'utf8'),

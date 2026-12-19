@@ -37,9 +37,9 @@ export function symbolsLspBinaryName(platform = process.platform, arch = process
     return `${CRATE}.${nativeTriple(platform, arch)}${suffix}`;
 }
 
-/** Arguments for `cargo build`. */
-export function cargoArgs({ profile, target }) {
-    const args = ['build', '--manifest-path', path.join('rust', 'Cargo.toml'), '-p', CRATE];
+/** Arguments for `cargo build` of a bin crate in the `rust/` workspace. */
+export function cargoArgs({ profile, target, crate = CRATE }) {
+    const args = ['build', '--manifest-path', path.join('rust', 'Cargo.toml'), '-p', crate];
     if (profile === 'release') args.push('--release');
     if (target) args.push('--target', target);
     return args;
@@ -49,7 +49,7 @@ export function cargoArgs({ profile, target }) {
  * Where cargo wrote the binary. `--target` adds a triple directory to the path;
  * without it the profile directory sits straight under `target/`.
  */
-export function cargoOutputPath({ profile, target, platform = process.platform }) {
+export function cargoOutputPath({ profile, target, platform = process.platform, crate = CRATE }) {
     const exe = platform === 'win32' ? '.exe' : '';
     return path.join(
         packageRoot,
@@ -57,36 +57,51 @@ export function cargoOutputPath({ profile, target, platform = process.platform }
         'target',
         ...(target ? [target] : []),
         profile,
-        `${CRATE}${exe}`,
+        `${crate}${exe}`,
     );
+}
+
+/**
+ * `cargo build` the bin crate `crate` (its bin target has the crate's name)
+ * and copy it next to the addon as `name`, executable. Returns the destination.
+ * `label` prefixes the log line. Shared by the language server and coc-server.
+ */
+export function buildRustBinary({ crate, name, label, profile, target, run, logger = console }) {
+    run(cargoArgs({ profile, target, crate }));
+
+    const source = cargoOutputPath({ profile, target, crate });
+    if (!fs.existsSync(source)) {
+        throw new Error(
+            `cargo build did not produce ${path.relative(packageRoot, source)}. ` +
+                `The bin target name in the crate's Cargo.toml and ${crate} here must agree.`,
+        );
+    }
+
+    const destination = path.join(packageRoot, name);
+    fs.copyFileSync(source, destination);
+    // copyFileSync preserves no mode on every platform, and a binary nobody
+    // can exec fails at spawn with EACCES.
+    if (process.platform !== 'win32') fs.chmodSync(destination, 0o755);
+
+    logger.log(`${label}: built ${path.relative(packageRoot, destination)}`);
+    return destination;
+}
+
+/** `profile` and `target` defaults every bin build shares, and the cargo runner. */
+export function binaryBuildDefaults(options = {}) {
+    return {
+        profile: options.profile ?? (process.env.COC_NATIVE_PROFILE === 'debug' ? 'debug' : 'release'),
+        target: options.target ?? process.env.CARGO_BUILD_TARGET,
+        run: options.run ?? ((args) => execFileSync('cargo', args, { cwd: packageRoot, stdio: 'inherit' })),
+        logger: options.logger ?? console,
+    };
 }
 
 /** Build the server and copy it next to the addon. Returns the destination. */
 export function buildSymbolsLsp(options = {}) {
-    const profile = options.profile ?? (process.env.COC_NATIVE_PROFILE === 'debug' ? 'debug' : 'release');
-    const target = options.target ?? process.env.CARGO_BUILD_TARGET;
-    const run =
-        options.run ?? ((args) => execFileSync('cargo', args, { cwd: packageRoot, stdio: 'inherit' }));
-    const logger = options.logger ?? console;
-
-    run(cargoArgs({ profile, target }));
-
-    const source = cargoOutputPath({ profile, target });
-    if (!fs.existsSync(source)) {
-        throw new Error(
-            `cargo build did not produce ${path.relative(packageRoot, source)}. ` +
-                'The bin target name in rust/lsp/Cargo.toml and CRATE here must agree.',
-        );
-    }
-
-    const destination = path.join(packageRoot, symbolsLspBinaryName());
-    fs.copyFileSync(source, destination);
-    // copyFileSync preserves no mode on every platform, and a binary the
-    // language-server manager cannot exec fails at spawn with EACCES.
-    if (process.platform !== 'win32') fs.chmodSync(destination, 0o755);
-
-    logger.log(`symbols lsp: built ${path.relative(packageRoot, destination)}`);
-    return destination;
+    return buildRustBinary({
+        crate: CRATE, name: symbolsLspBinaryName(), label: 'symbols lsp', ...binaryBuildDefaults(options),
+    });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

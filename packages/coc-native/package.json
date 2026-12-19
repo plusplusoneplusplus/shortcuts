@@ -19,6 +19,7 @@
     "prebuilt",
     "*.node",
     "coc-symbols-lsp.*",
+    "coc-server.*",
     "skiff.*.exe",
     "skiff.darwin-*"
   ],
@@ -28,6 +29,7 @@
     "build:native:core": "node scripts/build-native.mjs",
     "build:native:sdks": "node scripts/build-native-sdks.mjs",
     "build:symbols-lsp": "node scripts/build-symbols-lsp.mjs",
+    "build:coc-server": "node scripts/build-coc-server.mjs",
     "ensure:native": "node scripts/ensure-native.mjs",
     "bench:git": "node scripts/bench-git.mjs",
     "bench:symbol-index": "node scripts/bench-symbol-index.mjs",
