@@ -97,6 +97,7 @@ pub fn admit(active: &Vec<Vec<u64>>, max_total: u64, requested: &Vec<u64>, limit
             i <= requested.len(),
             requested.len() == limits.len(),
             active.len() < u64::MAX,
+            active.len() < max_total,
             forall|j: int| 0 <= j < i ==> count_with(active@, requested@[j]) < limits@[j],
         decreases requested.len() - i,
     {
