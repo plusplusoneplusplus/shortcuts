@@ -129,6 +129,12 @@ export {
 
 export {
     chunkWhatsAppText,
+    hasRasterImageSignature,
+    imageDownloadErrorMessage,
+    isRasterImageMimeType,
+    validateWhatsAppMedia,
+    whatsAppBotStatus,
+    whatsAppMediaErrorMessage,
     formatMessagingHelp,
     formatMessagingHelpCommands,
     formatWhatsAppOutbound,

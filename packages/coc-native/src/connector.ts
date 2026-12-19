@@ -95,12 +95,19 @@ export interface NativeConnectorAddon {
     formatWhatsAppQuestion: typeof Bindings.formatWhatsAppQuestion;
     chunkWhatsAppText: typeof Bindings.chunkWhatsAppText;
     stripWhatsAppGlobalPrefix: typeof Bindings.stripWhatsAppGlobalPrefix;
+    isRasterImageMimeType: typeof Bindings.isRasterImageMimeType;
+    hasRasterImageSignature: typeof Bindings.hasRasterImageSignature;
+    validateWhatsAppMedia: typeof Bindings.validateWhatsAppMedia;
+    imageDownloadErrorMessage: typeof Bindings.imageDownloadErrorMessage;
+    whatsAppMediaErrorMessage: typeof Bindings.whatsAppMediaErrorMessage;
+    whatsAppBotStatus: typeof Bindings.whatsAppBotStatus;
 }
 
 const FUNCTIONS = [
     'parseMessagingCommand', 'messagingCommandSpecs', 'messagingModeSpecs', 'messagingHelpSegments',
     'messagingHelpCommandSegments', 'formatWhatsAppOutbound', 'formatWhatsAppQuestion', 'chunkWhatsAppText',
-    'stripWhatsAppGlobalPrefix',
+    'stripWhatsAppGlobalPrefix', 'isRasterImageMimeType', 'hasRasterImageSignature', 'validateWhatsAppMedia',
+    'imageDownloadErrorMessage', 'whatsAppMediaErrorMessage', 'whatsAppBotStatus',
 ] as const;
 
 function isConnectorAddon(addon: unknown): addon is NativeConnectorAddon {
@@ -228,4 +235,34 @@ export function chunkWhatsAppText(text: string, limit = 4096): string[] {
 /** Container bridge's account-wide session prefix, kept separate from CoC commands. */
 export function stripWhatsAppGlobalPrefix(text: string): string | null {
     return loadNativeConnector().stripWhatsAppGlobalPrefix(text) ?? null;
+}
+
+/** Whether the MIME type names a PNG, JPEG, GIF or WebP image (lowercase). */
+export function isRasterImageMimeType(mimeType: string): boolean {
+    return loadNativeConnector().isRasterImageMimeType(mimeType);
+}
+
+/** Whether the bytes start with the signature of the declared raster type. */
+export function hasRasterImageSignature(mimeType: string, data: Buffer): boolean {
+    return loadNativeConnector().hasRasterImageSignature(mimeType, data);
+}
+
+/** `invalid` or `size-limit` for an outbound attachment that must not be sent. */
+export function validateWhatsAppMedia(bytes: Buffer, filename: string, mimeType: string): 'invalid' | 'size-limit' | null {
+    return loadNativeConnector().validateWhatsAppMedia(bytes, filename, mimeType) as 'invalid' | 'size-limit' | null;
+}
+
+/** User-safe text of an image download error code. */
+export function imageDownloadErrorMessage(code: string): string {
+    return loadNativeConnector().imageDownloadErrorMessage(code) ?? 'Could not download the image. Send the image again.';
+}
+
+/** User-safe text of a WhatsApp attachment error code. */
+export function whatsAppMediaErrorMessage(code: string): string {
+    return loadNativeConnector().whatsAppMediaErrorMessage(code) ?? 'WhatsApp attachment send failed; delivery is unknown.';
+}
+
+/** The WhatsApp bot status for a connector status. */
+export function whatsAppBotStatus(status: string): string {
+    return loadNativeConnector().whatsAppBotStatus(status);
 }

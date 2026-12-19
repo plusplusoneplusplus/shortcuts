@@ -1,5 +1,8 @@
 import type { Readable } from 'node:stream';
 
+import {
+    hasRasterImageSignature, imageDownloadErrorMessage, isRasterImageMimeType,
+} from '@plusplusoneplusplus/coc-native';
 import type { ImageDownloadOptions } from '@plusplusoneplusplus/coc-native';
 export type {
     ImageDownloadOptions,
@@ -11,34 +14,12 @@ export type ImageDownloadErrorCode = 'unsupported' | 'size-limit' | 'timeout' | 
 /** Safe to show to users: never includes provider bodies, URLs or credentials. */
 export class ImageDownloadError extends Error {
     constructor(readonly code: ImageDownloadErrorCode) {
-        const messages: Record<ImageDownloadErrorCode, string> = {
-            unsupported: 'Unsupported image. Send a PNG, JPEG, GIF or WebP image.',
-            'size-limit': 'Image is too large. Send a smaller image.',
-            timeout: 'Image download timed out. Send the image again.',
-            cancelled: 'Image download was cancelled. Send the image again.',
-            download: 'Could not download the image. Send the image again.',
-            'access-denied': 'Image access was denied. Check read permissions or paste the image directly into the message.',
-        };
-        super(messages[code]);
+        super(imageDownloadErrorMessage(code));
         this.name = 'ImageDownloadError';
     }
 }
 
-const IMAGE_SIGNATURES: Record<string, (data: Buffer) => boolean> = {
-    'image/png': data => data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
-    'image/jpeg': data => data[0] === 255 && data[1] === 216 && data[2] === 255,
-    'image/gif': data => ['GIF87a', 'GIF89a'].includes(data.subarray(0, 6).toString('ascii')),
-    'image/webp': data => data.subarray(0, 4).toString('ascii') === 'RIFF'
-        && data.subarray(8, 12).toString('ascii') === 'WEBP',
-};
-
-export function isRasterImageMimeType(mimeType: string): boolean {
-    return Object.hasOwn(IMAGE_SIGNATURES, mimeType);
-}
-
-export function hasRasterImageSignature(mimeType: string, data: Buffer): boolean {
-    return isRasterImageMimeType(mimeType) && IMAGE_SIGNATURES[mimeType](data);
-}
+export { isRasterImageMimeType, hasRasterImageSignature };
 
 /** Bound acquisition and streaming together, including transports that stall before returning a stream. */
 export async function downloadInboundImage(
