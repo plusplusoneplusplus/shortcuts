@@ -59,6 +59,28 @@ pub fn vec_contains(v: &Vec<u64>, x: u64) -> (b: bool)
     false
 }
 
+/// Pushing `x` adds exactly `x` to what a sequence contains.
+pub proof fn lemma_push_contains(s: Seq<u64>, x: u64)
+    ensures
+        forall|y: u64| #[trigger] s.push(x).contains(y) <==> (s.contains(y) || y == x),
+{
+    assert forall|y: u64| #[trigger] s.push(x).contains(y) <==> (s.contains(y) || y == x) by {
+        if s.push(x).contains(y) {
+            let k = choose|k: int| 0 <= k < s.push(x).len() && s.push(x)[k] == y;
+            if k < s.len() {
+                assert(s[k] == y);
+            }
+        }
+        if s.contains(y) {
+            let k = choose|k: int| 0 <= k < s.len() && s[k] == y;
+            assert(s.push(x)[k] == y);
+        }
+        if y == x {
+            assert(s.push(x)[s.len() as int] == y);
+        }
+    }
+}
+
 /// `scope` widened by one signal: `add` is the keys it named, `None` when it
 /// named none.
 pub fn merge_scope(scope: Scope, add: Option<&Vec<u64>>) -> (r: Scope)
@@ -85,33 +107,28 @@ pub fn merge_scope(scope: Scope, add: Option<&Vec<u64>>) -> (r: Scope)
                     decreases a.len() - i,
                 {
                     let x = a[i];
-                    assert(a@.subrange(0, i as int + 1) =~= a@.subrange(0, i as int).push(x));
+                    let ghost sub = a@.subrange(0, i as int);
+                    assert(a@.subrange(0, i as int + 1) =~= sub.push(x));
+                    proof { lemma_push_contains(sub, x); }
+                    let ghost before = out@;
                     if !vec_contains(&out, x) {
-                        let ghost before = out@;
                         out.push(x);
+                        assert(out@ =~= before.push(x));
+                        proof { lemma_push_contains(before, x); }
                         assert forall|p: int, q: int| 0 <= p < out@.len() && 0 <= q < out@.len() && p != q
                             implies out@[p] != out@[q] by {
                             if p == before.len() as int {
+                                assert(out@[q] == before[q]);
                                 assert(before.contains(before[q]));
                             } else if q == before.len() as int {
+                                assert(out@[p] == before[p]);
                                 assert(before.contains(before[p]));
                             }
                         }
-                        assert forall|y: u64| out@.contains(y) <==> (before.contains(y) || y == x) by {
-                            if out@.contains(y) {
-                                let k = choose|k: int| 0 <= k < out@.len() && out@[k] == y;
-                                if k < before.len() {
-                                    assert(before[k] == y);
-                                }
-                            }
-                            if before.contains(y) {
-                                let k = choose|k: int| 0 <= k < before.len() && before[k] == y;
-                                assert(out@[k] == y);
-                            }
-                            if y == x {
-                                assert(out@[before.len() as int] == y);
-                            }
-                        }
+                    }
+                    assert forall|y: u64| out@.contains(y) <==> (s0.contains(y) || a@.subrange(0, i as int + 1).contains(y)) by {
+                        assert(sub.push(x).contains(y) <==> (sub.contains(y) || y == x));
+                        assert(before.contains(y) <==> (s0.contains(y) || sub.contains(y)));
                     }
                     i += 1;
                 }
