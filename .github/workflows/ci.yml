@@ -854,7 +854,8 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ${{ matrix.os }}
-          executables: ${{ runner.os == 'macOS' && 'skiff.darwin-*' || '' }}
+          # coc-server: the desktop starts the server through it (server-front tests).
+          executables: ${{ runner.os == 'macOS' && 'skiff.darwin-* coc-server.*' || 'coc-server.*' }}
 
       - uses: actions/download-artifact@v4
         with:

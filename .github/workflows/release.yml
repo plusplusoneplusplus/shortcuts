@@ -252,9 +252,10 @@ jobs:
           # trying to auto-discover a macOS signing identity.
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
-      - name: Verify the app carries an executable coc-server
-        shell: bash
-        run: bash scripts/verify-packaged-coc-server.sh packages/coc-desktop/release darwin-arm64
+      # The packaged app's own server, started the way the app starts it:
+      # Electron-as-Node behind the bundled coc-server, drained over stdin.
+      - name: Smoke the packaged server through coc-server
+        run: node scripts/smoke-packaged-coc-server.mjs packages/coc-desktop/release darwin-arm64
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
@@ -321,9 +322,10 @@ jobs:
         run: npm run dist:win
         working-directory: packages/coc-desktop
 
-      - name: Verify the app carries an executable coc-server
-        shell: bash
-        run: bash scripts/verify-packaged-coc-server.sh packages/coc-desktop/release win32-x64-msvc
+      # The packaged app's own server, started the way the app starts it:
+      # Electron-as-Node behind the bundled coc-server, drained over stdin.
+      - name: Smoke the packaged server through coc-server
+        run: node scripts/smoke-packaged-coc-server.mjs packages/coc-desktop/release win32-x64-msvc
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
@@ -387,9 +389,10 @@ jobs:
         run: npm run dist:linux
         working-directory: packages/coc-desktop
 
-      - name: Verify the app carries an executable coc-server
-        shell: bash
-        run: bash scripts/verify-packaged-coc-server.sh packages/coc-desktop/release linux-x64-gnu
+      # The packaged app's own server, started the way the app starts it:
+      # Electron-as-Node behind the bundled coc-server, drained over stdin.
+      - name: Smoke the packaged server through coc-server
+        run: node scripts/smoke-packaged-coc-server.mjs packages/coc-desktop/release linux-x64-gnu
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4

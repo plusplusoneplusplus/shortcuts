@@ -17,6 +17,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, shell, clipboard, ipcMain, globalShortcut, powerMonitor } from 'electron';
 import { attachOrStart, buildServerEnv, defaultDataDir, ServerHandle } from './server-controller';
+import { rustFrontBinary } from './server-front';
 import {
     createRotatingFileLogger,
     installConsoleTee,
@@ -1148,10 +1149,15 @@ async function bootstrap(): Promise<void> {
         // tee its stdout/stderr into the desktop log (packaged/no-TTY only).
         // Read once per start: a saved change applies on the next app start.
         const executableSearchPaths = readExecutableSearchPaths(defaultDataDir()).paths;
+        // Through coc-server, the Rust front, when it is bundled (server-front.ts).
+        const frontBinary = rustFrontBinary(process.env, () =>
+            (require('@plusplusoneplusplus/coc-native') as typeof import('@plusplusoneplusplus/coc-native')).findCocServerBinary());
         serverHandle = await attachOrStart({
             attachPort: devTunnelPort,
             tunnelProfileFile: devTunnelProfileFile,
             executableSearchPaths,
+            frontBinary,
+            onFrontFallback: (error) => process.stderr.write(`[coc-desktop] ${error.message}; starting the server directly\n`),
             onServerOutput: desktopLogger
                 ? (chunk) => desktopLogger?.write(chunk)
                 : undefined,
@@ -1160,7 +1166,7 @@ async function bootstrap(): Promise<void> {
             ? { ownership: 'owned', appliedPaths: executableSearchPaths }
             : { ownership: 'external', appliedPaths: null };
         process.stdout.write(
-            `[coc-desktop] server ${serverHandle.started ? 'started (forked)' : 'attached (external)'} at ${serverHandle.url}\n`,
+            `[coc-desktop] server ${!serverHandle.started ? 'attached (external)' : serverHandle.requestShutdown ? 'started (through coc-server)' : 'started (forked)'} at ${serverHandle.url}\n`,
         );
         if (!serverHandle.started && devTunnelProfileFile) {
             process.stderr.write('[coc-desktop] External server profile is unchanged. Start it with the matching SHORTCUTS_PROFILE for consistent tunnel pairing.\n');

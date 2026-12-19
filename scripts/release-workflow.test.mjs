@@ -127,7 +127,8 @@ test("release workflow ships the symbols language server with the addon", () => 
 test("release ships coc-server, the Rust front, in every desktop app", () => {
     // The desktop app starts the server through it. Built by build:native in
     // build-native, smoke-run there as the release binary, uploaded, staged
-    // under prebuilt/<triple>/ and found executable inside each packaged app.
+    // under prebuilt/<triple>/, and each packaged app's server is smoked
+    // through its bundled copy.
     const native = jobBlock("build-native");
     assert.match(native, /ls "packages\/coc-native\/coc-server\.\$\{\{ matrix\.triple \}\}"\*/, "the build must verify it exists");
     assert.match(native, /packages\/coc-native\/coc-server\.\$\{\{ matrix\.triple \}\}\n/, "the binary must be uploaded");
@@ -146,9 +147,9 @@ test("release ships coc-server, the Rust front, in every desktop app", () => {
         const suffix = triple.startsWith("win32") ? "\\.exe" : "";
         assert.match(job, new RegExp(`test -f packages/coc-native/prebuilt/${triple}/coc-server\\.${triple}${suffix}\n`),
             `${name} must verify the staged ${triple} coc-server`);
-        const verify = job.indexOf(`bash scripts/verify-packaged-coc-server.sh packages/coc-desktop/release ${triple}`);
-        assert.ok(verify > job.indexOf("npm run dist:"), `${name} must check the packaged app after building it`);
-        assert.ok(verify < job.indexOf("actions/upload-artifact@v4"), `${name} must check it before uploading`);
+        const smoke = job.indexOf(`run: node scripts/smoke-packaged-coc-server.mjs packages/coc-desktop/release ${triple}\n`);
+        assert.ok(smoke > job.indexOf("npm run dist:"), `${name} must smoke the packaged app after building it`);
+        assert.ok(smoke < job.indexOf("actions/upload-artifact@v4"), `${name} must smoke it before uploading`);
     }
     for (const triple of ["linux-x64-gnu", "linux-arm64-gnu"]) {
         assert.match(jobBlock("build-docker"), new RegExp(`prebuilt/${triple}/coc-server\\.${triple}\n`));
@@ -308,26 +309,35 @@ test("release refuses to publish when checksum generation fails", { skip: proces
     assert.equal(existsSync(path.join(dir, "args")), false);
 });
 
-test("verify-packaged-coc-server.sh finds and runs the unpacked binary", { skip: process.platform === "win32" && "needs a POSIX shell" }, () => {
-    const script = new URL("verify-packaged-coc-server.sh", import.meta.url).pathname;
+test("the packaged-server smoke finds the app's coc-server, executable and entry", async () => {
+    const { packagedApp } = await import("./smoke-packaged-coc-server.mjs");
     const root = mkdtempSync(path.join(tmpdir(), "coc-packaged-"));
-    try {
-        const run = () => spawnSync("bash", [script, root, "linux-x64-gnu"], { encoding: "utf8" });
-        assert.notEqual(run().status, 0, "an app without the binary fails");
-
-        const dir = path.join(root, "linux-unpacked/resources/app.asar.unpacked/node_modules/@plusplusoneplusplus/coc-native/prebuilt/linux-x64-gnu");
+    const prebuilt = (resources, triple, name) => {
+        const dir = path.join(resources, "app.asar.unpacked/node_modules/@plusplusoneplusplus/coc-native/prebuilt", triple);
         mkdirSync(dir, { recursive: true });
-        const bin = path.join(dir, "coc-server.linux-x64-gnu");
-        writeFileSync(bin, "#!/bin/sh\necho 'Usage: coc-server [options]'\n");
-        chmodSync(bin, 0o644);
-        assert.notEqual(run().status, 0, "a binary that is not executable fails");
-        chmodSync(bin, 0o755);
-        const ok = run();
-        assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-        assert.match(ok.stdout, /found .*coc-server\.linux-x64-gnu/);
-
-        writeFileSync(bin, "#!/bin/sh\nexit 0\n");
-        assert.notEqual(run().status, 0, "a binary that does not answer --help fails");
+        writeFileSync(path.join(dir, name), "");
+        return path.join(dir, name);
+    };
+    try {
+        assert.throws(() => packagedApp(root, "linux-x64-gnu"), /found none/);
+        for (const [triple, resources, executable, name] of [
+            ["linux-x64-gnu", "linux-unpacked/resources", "linux-unpacked/coc", "coc-server.linux-x64-gnu"],
+            ["win32-x64-msvc", "win-unpacked/resources", "win-unpacked/CoC.exe", "coc-server.win32-x64-msvc.exe"],
+            ["darwin-arm64", "mac-arm64/CoC.app/Contents/Resources", "mac-arm64/CoC.app/Contents/MacOS/CoC", "coc-server.darwin-arm64"],
+        ]) {
+            const binary = prebuilt(path.join(root, resources), triple, name);
+            const app = packagedApp(root, triple);
+            assert.equal(app.binary, binary);
+            assert.equal(app.executable, path.join(root, executable));
+            assert.equal(app.entry, path.join(root, resources, "app.asar", "dist", "server-entry.js"));
+            assert.equal(app.windows, triple.startsWith("win32"));
+        }
+        // A copy outside app.asar.unpacked (inside the archive) does not count.
+        mkdirSync(path.join(root, "elsewhere"), { recursive: true });
+        writeFileSync(path.join(root, "elsewhere", "coc-server.linux-x64-gnu"), "");
+        assert.equal(packagedApp(root, "linux-x64-gnu").binary.includes("app.asar.unpacked"), true);
+        prebuilt(path.join(root, "second/resources"), "linux-x64-gnu", "coc-server.linux-x64-gnu");
+        assert.throws(() => packagedApp(root, "linux-x64-gnu"), /expected one/);
     } finally {
         rmSync(root, { recursive: true, force: true });
     }

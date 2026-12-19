@@ -6,7 +6,8 @@
  *   - {@link shutdownServer}: the started-vs-attached drain guard. We only ever
  *     shut down a server WE forked; one we merely attached to (e.g. a CLI
  *     `coc serve`) is left running. For a started server we ask the forked child
- *     to `close({ drain: true })` over IPC and wait for it to exit, force-killing
+ *     (or, behind the Rust front, the server through coc-server's stdin) to
+ *     `close({ drain: true })` and wait for it to exit, force-killing
  *     if the drain overruns so quit can never hang.
  *   - {@link shouldOpenExternally}: external-link routing — decide whether a
  *     navigation target should open in the system browser instead of the app
@@ -82,7 +83,7 @@ export function shutdownServer(
             resolve(outcome);
         };
 
-        // The child responds to the shutdown IPC by draining then exiting(0).
+        // The child responds to the shutdown request by draining then exiting(0).
         child.once('exit', () => finish('drained'));
 
         // Force-kill if the graceful drain overruns, so quit never hangs.
@@ -96,9 +97,14 @@ export function shutdownServer(
         }, timeoutMs);
 
         try {
-            child.send({ type: 'shutdown', drain: true });
+            // Behind the Rust front the request goes over its stdin, else over IPC.
+            if (handle.requestShutdown) {
+                handle.requestShutdown(true);
+            } else {
+                child.send({ type: 'shutdown', drain: true });
+            }
         } catch {
-            // IPC channel already closed — kill so quit proceeds immediately.
+            // Channel already closed — kill so quit proceeds immediately.
             try {
                 child.kill();
             } catch {

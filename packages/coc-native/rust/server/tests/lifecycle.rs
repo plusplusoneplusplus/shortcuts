@@ -43,7 +43,7 @@ impl Front {
             .args(flags)
             .arg("--")
             .args(extra)
-            .stdin(Stdio::null())
+            .stdin(if flags.contains(&"--forward-stdin") { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
@@ -206,4 +206,63 @@ fn serves_non_loopback_clients_with_their_address() {
     assert!(body.contains(&format!(r#""host":"0.0.0.0","port":"{port}""#)), "{body}");
     assert_eq!(get(port, "/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
+}
+
+/// `--forward-stdin`: the parent's lines reach the child, and the end of the
+/// parent's stdin ends the child's.
+#[test]
+fn forwards_stdin_to_the_child() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start(&node, &["--stdin-commands"], &["--forward-stdin"]);
+    front.port();
+    front.line("[coc-server] ready");
+    let mut stdin = front.child.stdin.take().unwrap();
+    stdin.write_all(b"hello\nexit 9\n").unwrap();
+    stdin.flush().unwrap();
+    assert_eq!(front.wait().code(), Some(9));
+
+    let mut front = Front::start(&node, &["--stdin-commands"], &["--forward-stdin"]);
+    front.port();
+    front.line("[coc-server] ready");
+    drop(front.child.stdin.take());
+    assert_eq!(front.wait().code(), Some(45), "stdin's end reaches the child");
+}
+
+/// A parent that kills coc-server (the desktop app's force quit; on Windows
+/// a kill is all there is) takes the child with it: its stdin ends.
+#[cfg(unix)]
+#[test]
+fn a_killed_front_does_not_leave_the_child_running() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start(&node, &["--stdin-commands"], &["--forward-stdin"]);
+    let port = front.port();
+    front.line("[coc-server] ready");
+    let (_, body) = get(port, "/argv");
+    let pid: libc::pid_t = body
+        .split("\"pid\":")
+        .nth(1)
+        .and_then(|rest| rest.split(',').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("no pid in {body}"));
+    front.child.kill().unwrap();
+    front.child.wait().unwrap();
+    let deadline = Instant::now() + WAIT;
+    while alive(pid) {
+        assert!(Instant::now() < deadline, "the child outlived coc-server");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Whether `pid` runs. A dead child of a parent that never reaps it (a
+/// container's PID 1) stays a zombie, which counts as dead.
+#[cfg(unix)]
+fn alive(pid: libc::pid_t) -> bool {
+    // SAFETY: kill(2) with signal 0 only checks that the process exists.
+    if unsafe { libc::kill(pid, 0) } != 0 {
+        return false;
+    }
+    match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Ok(stat) => stat.rsplit(')').next().is_some_and(|rest| !rest.trim_start().starts_with('Z')),
+        Err(_) => !cfg!(target_os = "linux"),
+    }
 }

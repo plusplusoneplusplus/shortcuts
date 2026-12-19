@@ -49,7 +49,12 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
         }
     };
     let upstream = SocketAddr::from(([127, 0, 0, 1], child_port));
-    let command = NodeCommand { node: options.node, entry, extra: options.extra };
+    let command = NodeCommand {
+        node: options.node,
+        entry,
+        extra: options.extra,
+        piped_stdin: options.forward_stdin,
+    };
     let front =
         FrontEnv { secret: secret.clone(), host: options.host.clone(), port: public.port() };
     let mut node = match child::spawn(&command, child_port, &front) {
@@ -63,6 +68,15 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             return 1;
         }
     };
+
+    if let Some(mut child_stdin) = node.stdin.take() {
+        // A parent's control channel (the desktop app's shutdown requests):
+        // copied as is; when this process's stdin ends, or this process dies,
+        // the child's ends too, so it never outlives its parent.
+        tokio::spawn(async move {
+            let _ = tokio::io::copy(&mut tokio::io::stdin(), &mut child_stdin).await;
+        });
+    }
 
     let (ready_tx, ready_rx) = watch::channel(Readiness::Starting);
     let secret =

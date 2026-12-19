@@ -24,6 +24,8 @@ pub struct NodeCommand {
     pub entry: PathBuf,
     /// Passed after `serve -p <port> -H 127.0.0.1 --no-open`.
     pub extra: Vec<OsString>,
+    /// Give the child a stdin pipe (for `--forward-stdin`), else an empty stdin.
+    pub piped_stdin: bool,
 }
 
 /// What the child learns about this front (`packages/coc/src/server/front.ts`):
@@ -58,7 +60,7 @@ pub fn spawn(command: &NodeCommand, port: u16, front: &FrontEnv) -> io::Result<C
         .env("COC_FRONT_SECRET", &front.secret)
         .env("COC_FRONT_HOST", &front.host)
         .env("COC_FRONT_PORT", front.port.to_string())
-        .stdin(Stdio::null())
+        .stdin(if command.piped_stdin { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
         .kill_on_drop(true);
