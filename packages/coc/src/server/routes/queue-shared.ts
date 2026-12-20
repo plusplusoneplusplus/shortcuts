@@ -18,7 +18,7 @@ import type {
 import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
-import { CHAT_STYLES, isChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
+import { CHAT_STYLES, isChatStyle } from '@plusplusoneplusplus/coc-native';
 import { truncateDisplayName } from '../shared/queue-utils';
 import {
     VALID_CHAT_PROVIDERS,

@@ -25,7 +25,7 @@ import type {
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { CHAT_STYLES, DEFAULT_CHAT_STYLE, getRalphContext, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
+import { CHAT_STYLES, DEFAULT_CHAT_STYLE, getRalphContext, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-native';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import type { ChatProvider } from '../tasks/task-types';
 import {

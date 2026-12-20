@@ -1,12 +1,10 @@
+import type { DashboardChatReference } from './generated-reference-types';
+export type { DashboardChatReference } from './generated-reference-types';
+
 const isId = (value: unknown): value is string =>
     typeof value === 'string' && value.trim().length > 0 && value.length <= 512;
 
-export interface DashboardChatReference {
-    serverIdentity: string;
-    workspaceId: string;
-    processId: string;
-    artifactPath?: string;
-}
+
 
 /** Syntax only: the owning server's existing preview guards authorize the path. */
 export function isDashboardArtifactPath(value: unknown): value is string {

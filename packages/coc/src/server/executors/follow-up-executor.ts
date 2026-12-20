@@ -29,7 +29,7 @@ import type {
 } from '@plusplusoneplusplus/forge';
 import type { PermissionHandler } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-native';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
 import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, persistChatStyleOnUserTurn } from './chat-style-prompt';
 import { readActiveProviderSession, advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution } from '../processes/active-provider-session';
 import type { ChatMode, ChatProvider } from '../tasks/task-types';
