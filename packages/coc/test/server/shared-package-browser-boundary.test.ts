@@ -15,6 +15,9 @@
 
 import { describe, it, expect } from 'vitest';
 import * as esbuild from 'esbuild';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import ts from 'typescript';
 
 const BROWSER_SAFE_ENTRY_POINTS = [
     '@plusplusoneplusplus/coc-core/platform/path-utils',
@@ -76,5 +79,41 @@ describe('coc-core/platform', () => {
         // the browser, the assertions above have stopped proving anything.
         expect(() => bundleForBrowser('@plusplusoneplusplus/coc-core/platform'))
             .toThrow(/child_process|"path"/);
+    });
+
+});
+
+describe('server shared-runtime boundary', () => {
+    it('emits no coc-shared runtime imports, reexports or dynamic loads', () => {
+        const packagesRoot = path.resolve(__dirname, '../../..');
+        function files(dir: string): string[] {
+            return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
+                entry.isDirectory() ? files(path.join(dir, entry.name))
+                    : entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')
+                        ? [path.join(dir, entry.name)] : []);
+        }
+        const runtimeLoads: string[] = [];
+        for (const pkg of ['coc', 'forge', 'coc-core', 'coc-api', 'coc-sandboxes', 'coc-agent-sdk', 'coc-native']) {
+            for (const file of files(path.join(packagesRoot, pkg, 'src'))) {
+                const emitted = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+                    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+                }).outputText;
+                const source = ts.createSourceFile(file, emitted, ts.ScriptTarget.Latest, true);
+                function visit(node: ts.Node): void {
+                    if (ts.isCallExpression(node)
+                        && (node.expression.kind === ts.SyntaxKind.ImportKeyword
+                            || ts.isIdentifier(node.expression) && node.expression.text === 'require')) {
+                        const target = node.arguments[0];
+                        if (target && ts.isStringLiteralLike(target)
+                            && /^@plusplusoneplusplus\/coc-shared(?:\/|$)/.test(target.text)) {
+                            runtimeLoads.push(`${path.relative(packagesRoot, file)}: ${target.text}`);
+                        }
+                    }
+                    ts.forEachChild(node, visit);
+                }
+                visit(source);
+            }
+        }
+        expect(runtimeLoads).toEqual([]);
     });
 });

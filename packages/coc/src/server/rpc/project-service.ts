@@ -12,7 +12,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 // Proved with Verus in coc-native's rust/api-core.
 import { moveProjectToFront, moveProjectToPlace } from '@plusplusoneplusplus/coc-native';
-import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { TokenUsage as ForgeTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { RemoteServerSource } from '../servers/workspace-directory';

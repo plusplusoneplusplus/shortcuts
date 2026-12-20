@@ -1,5 +1,7 @@
 /** Generated from Rust reference helpers. Do not edit. */
 
+export const AUTO_COMPACT_MAX_CONSECUTIVE_FAILURES = 2 as const;
+
 export const CHAT_STYLES = [
     "default",
     "human",
@@ -27,6 +29,11 @@ export const CHAT_STYLE_PROMPTS_KEY = "features.chatStylePrompts" as const;
 
 export const CHAT_STYLE_PROMPT_MAX_LENGTH = 4000 as const;
 
+export const DECISION_BACKENDS = [
+    "copilot",
+    "typesafe"
+] as const;
+
 export const DEFAULT_CHAT_STYLE = "default" as const;
 
 export const EDITABLE_CHAT_STYLES = [
@@ -36,7 +43,16 @@ export const EDITABLE_CHAT_STYLES = [
     "structured"
 ] as const;
 
+export const LOCAL_SANDBOX_SERVER_ID = "local" as const;
+
+export const MAX_KUSTO_ROWS = 10000 as const;
+
 export const REMOTE_PROXY_PREFIX = "/remote/" as const;
+
+export const SCHEDULE_CHAT_POLICIES = [
+    "new-per-run",
+    "one-per-item"
+] as const;
 
 export const SENTINEL_COMPLETION_GUIDANCE = "Track the issue, not the investigation. When findings are ready, return it to To do: Investigation ready; awaiting decision. Save findings and next steps; don't implement without approval. Use Done only for resolved issues, explicit closure, or research-only requests. Preserve Deferred. Investigating a reported issue is not a research-only overall request just because the user says investigate or asks for Ask-mode analysis. A genuine research-only overall request may finish when its findings satisfy its completion condition; explicit closure requires a user decision, and resolution requires evidence. For a successful issue investigation awaiting user choice, use `todo` with reason \"Investigation ready; awaiting decision\", not `needs_attention`; preserve `in_progress` if already-authorized work continues. Failed, cancelled, blocked, or incomplete final work still needs `needs_attention` with a reason. Child job completion, commits and PRs alone do not mean resolution. If uncertain, keep the To-do open and ask the user before closing." as const;
 

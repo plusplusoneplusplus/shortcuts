@@ -14,7 +14,8 @@ export type DecisionJsonValue =
   | DecisionJsonValue[]
   | { [key: string]: DecisionJsonValue };
 
-export const DECISION_BACKENDS = ['copilot', 'typesafe'] as const;
+import { DECISION_BACKENDS } from '../generated-reference-types';
+export { DECISION_BACKENDS } from '../generated-reference-types';
 export type DecisionBackendName = typeof DECISION_BACKENDS[number];
 
 export const DECISION_QUESTION_TYPES = ['noul', 'choice', 'score'] as const;

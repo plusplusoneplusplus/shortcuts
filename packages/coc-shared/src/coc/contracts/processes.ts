@@ -442,7 +442,7 @@ export interface CompactResult {
 /** Default absolute context-token threshold; auto-compact is off until explicitly enabled. */
 export const AUTO_COMPACT_THRESHOLD_DEFAULT = 700000;
 /** Consecutive failed or insufficient automatic compactions before auto-compact pauses. */
-export const AUTO_COMPACT_MAX_CONSECUTIVE_FAILURES = 2;
+export { AUTO_COMPACT_MAX_CONSECUTIVE_FAILURES } from '../generated-reference-types';
 
 /** Settled outcome of the latest automatic compaction attempt. */
 export type AutoCompactOutcome = 'succeeded' | 'insufficient' | 'failed' | 'unsupported' | 'cancelled';

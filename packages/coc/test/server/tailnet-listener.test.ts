@@ -105,6 +105,18 @@ describe('Tailscale pairing', () => {
         }
     });
 
+    it('ignores a saved port outside its own range, so phones paired at its own port still connect', async () => {
+        await tailnet.close();
+        const dataDir = path.join(tmp, 'data');
+        fs.mkdirSync(dataDir, { recursive: true });
+        const stale = tailnetPort > 40_000 ? tailnetPort - 1_000 : tailnetPort + 1_000;
+        fs.writeFileSync(path.join(dataDir, 'tailnet.json'), JSON.stringify({ port: stale }));
+        tailnet = createTailnetListener({ main, dataDir, host: '::1', getPort: () => tailnetPort, findAddress: () => address });
+        expect((await tailnet.ensureListening()).port).toBe(tailnetPort);
+        // The stale file is gone, so the next restart starts from its own port too.
+        expect(fs.existsSync(path.join(dataDir, 'tailnet.json'))).toBe(false);
+    });
+
     it('explains when Tailscale is not running', async () => {
         address = undefined;
         await expect(local().createPairing({ mode: PairingMode.TAILSCALE })).rejects.toMatchObject({ code: Code.FailedPrecondition });

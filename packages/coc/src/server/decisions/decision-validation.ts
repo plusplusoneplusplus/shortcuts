@@ -11,7 +11,8 @@
  * distribution yields `1`; a uniform distribution yields `0`.
  */
 
-import { DECISION_BACKENDS, type ChoiceDecisionAnswer, type DecisionAnswer, type DecisionBackendName, type DecisionJsonValue, type NoulDecisionAnswer, type NoulDecisionQuestion, type ScoreDecisionAnswer } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ChoiceDecisionAnswer, DecisionAnswer, DecisionBackendName, DecisionJsonValue, NoulDecisionAnswer, NoulDecisionQuestion, ScoreDecisionAnswer } from '@plusplusoneplusplus/coc-shared/coc';
+import { DECISION_BACKENDS } from '@plusplusoneplusplus/coc-native';
 import {
     DecisionBackendError,
     type ValidatedDecisionQuestion,
