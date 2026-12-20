@@ -11,7 +11,7 @@ are repository-relative; package manifests define public exports and privacy.
 | `coc-dashboard/` | React dashboard, built into the server's client assets; [SPA shell](spa/shell.md) |
 | `coc-desktop/` | Electron host, browser integration and installers; [desktop rules](../../../../packages/coc-desktop/AGENTS.md) |
 | `coc-api/` | Protobuf contracts, generated Connect clients, transports and facades; [API](rest-api.md) |
-| `coc-shared/` | Browser-safe CoC contracts/configuration, Git identity with Rust-generated types, model types and editor helpers |
+| `coc-shared/` | Browser-safe CoC contracts/configuration, Git identity and model reasoning with Rust-generated types, editor helpers |
 | `forge/` | Queue/process stores, Git adapters, skills, policies and utilities |
 | `coc-core/` | Logger, errors and cancellation; Node platform helpers and browser-safe path utilities |
 | `coc-agent-sdk/` | Provider sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
@@ -116,8 +116,9 @@ when unavailable.
 
 Rust owns Git planning/parsing, patch snapshots/truncation, filesystem watch
 batches, native file indexes, server-side Git remote/clone/origin identity,
-PR URL parsing and PR-creation detection.
-The dashboard keeps coc-shared's Git identity implementation with declarations
+PR URL parsing, PR-creation detection and model reasoning selection.
+The dashboard keeps coc-shared's Git identity and model reasoning implementations
+with declarations
 generated from coc-native's Rust bindings. TypeScript owns authenticated provider
 transport, workspace selection, WSL command transport and wire adaptation.
 Patch consumers share Forge `createPatchDiffProvider`; cancellation affects one

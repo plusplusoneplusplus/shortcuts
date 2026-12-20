@@ -12,7 +12,7 @@ import {
     type ProviderQuota, type UpdateExtensionRequest,
 } from '@plusplusoneplusplus/coc-api';
 import type { ProviderQuotaResult } from '@plusplusoneplusplus/coc-shared/coc';
-import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
+import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-native';
 import {
     buildAgentProvidersResponse,
     clearProviderModelCache,

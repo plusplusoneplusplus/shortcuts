@@ -3,7 +3,7 @@
  * features that extend or wrap the SDK's surface.
  */
 
-import type { DeliveryMode, ReasoningEffort } from '@plusplusoneplusplus/coc-shared/models/types';
+import type { DeliveryMode, ReasoningEffort } from '@plusplusoneplusplus/coc-native';
 import type { ToolCall } from './tool-call';
 import type { MidTurnTokenUsageCallback } from './mid-turn-usage';
 export interface AIInvocationResult { success: boolean; response?: string; error?: string; }

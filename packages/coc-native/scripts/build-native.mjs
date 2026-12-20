@@ -36,6 +36,7 @@ import { buildSymbolsLsp } from './build-symbols-lsp.mjs';
 import { buildWebView2 } from './build-webview2.mjs';
 import { buildWkWebView } from './build-wkwebview.mjs';
 import { writeSharedGitTypes } from './shared-git-types.mjs';
+import { writeSharedModelTypes } from './shared-model-types.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cargoCwd = path.join('rust', 'napi');
@@ -272,4 +273,5 @@ export function napiCli() {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     buildNative();
     writeSharedGitTypes(packageRoot);
+    writeSharedModelTypes(packageRoot);
 }

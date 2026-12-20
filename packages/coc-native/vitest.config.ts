@@ -8,6 +8,8 @@ export default defineConfig({
                 `@plusplusoneplusplus/coc-shared/git/${name}`,
                 fileURLToPath(new URL(`../coc-shared/src/git/${name}.ts`, import.meta.url)),
             ])),
+            '@plusplusoneplusplus/coc-shared/models/model-reasoning':
+                fileURLToPath(new URL('../coc-shared/src/models/model-reasoning.ts', import.meta.url)),
             '@plusplusoneplusplus/coc-shared/coc': fileURLToPath(
                 new URL('../coc-shared/src/coc/pull-request-url.ts', import.meta.url),
             ),
