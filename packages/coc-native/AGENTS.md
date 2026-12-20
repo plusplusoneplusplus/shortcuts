@@ -25,6 +25,8 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 
 `rust/core/src/shared_git` owns server-side remote normalization, historical remote hashes, canonical origin IDs and clone matching. `src/shared-git.ts` requires that capability without a TS fallback. The dashboard uses coc-shared's browser implementation and `git/generated-types.ts`, copied from the Rust bindings by `scripts/shared-git-types.mjs` during `build:native:core`. Boundary tests compare both implementations, including persisted IDs and null/omitted fields.
 
+`rust/core/src/shared_models.rs` owns model DTOs and server reasoning capability/selection rules. `src/shared-models.ts` requires the native capability without a TS fallback and maps native null returns to undefined. `scripts/shared-model-types.mjs` generates `src/generated-model-types.ts` and coc-shared's `models/generated-types.ts` from Rust bindings during `build:native:core`. The dashboard keeps the browser reasoning implementation; boundary tests compare capability precedence, defaults, variants, errors and undefined result fields.
+
 ## Binary resolution
 
 1. `COC_NATIVE_PATH`, `COC_NATIVE_SDKS_PATH`, `COC_SYMBOLS_LSP_PATH` or `COC_WEBVIEW2_PATH` / `COC_WKWEBVIEW_PATH`.

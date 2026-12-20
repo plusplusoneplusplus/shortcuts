@@ -26,9 +26,9 @@
  * module changes no observable behavior on either path.
  */
 
-import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
 import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
+import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-native';
 import { getCopilotContextTierForModel } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatProvider } from '../tasks/task-types';
 import { loadConfigFile } from '../../config';

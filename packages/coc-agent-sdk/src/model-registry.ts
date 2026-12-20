@@ -12,7 +12,7 @@
  * - `fetchModelsFromClient` handles live model listing via the SDK client.
  */
 
-import { ModelInfo } from '@plusplusoneplusplus/coc-shared/models/model-info';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Model Definition Interface

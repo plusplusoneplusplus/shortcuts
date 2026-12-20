@@ -1,19 +1,10 @@
-import type { ModelInfo } from './model-info';
 import type { ReasoningEffort } from './types';
+import { KNOWN_REASONING_EFFORTS } from './generated-types';
+import type { ResolveReasoningEffortOptions, ResolvedReasoningSelection, ReasoningModelMetadata } from './generated-types';
 
-export const KNOWN_REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const satisfies readonly ReasoningEffort[];
+export { KNOWN_REASONING_EFFORTS };
+export type { ResolveReasoningEffortOptions, ResolvedReasoningSelection, ReasoningModelMetadata };
 const FALLBACK_REASONING_EFFORT_ORDER = ['high', 'medium'] as const satisfies readonly ReasoningEffort[];
-
-export interface ResolveReasoningEffortOptions {
-    modelId?: string;
-    requestedEffort?: ReasoningEffort;
-    model?: ModelInfo;
-}
-
-export interface ResolvedReasoningSelection {
-    modelId?: string;
-    reasoningEffort?: ReasoningEffort;
-}
 
 function isReasoningEffort(value: unknown): value is ReasoningEffort {
     return typeof value === 'string' && (KNOWN_REASONING_EFFORTS as readonly string[]).includes(value);
@@ -31,16 +22,6 @@ function normalizeReasoningEffortList(values: unknown): ReasoningEffort[] | unde
         }
     }
     return normalized;
-}
-
-export interface ReasoningModelMetadata {
-    capabilities?: {
-        supports?: {
-            reasoningEffort?: boolean;
-            reasoning_effort?: unknown;
-        };
-    };
-    supportedReasoningEfforts?: unknown;
 }
 
 /** SDK opt-out wins over raw provider levels, which may not be configurable through the SDK. */

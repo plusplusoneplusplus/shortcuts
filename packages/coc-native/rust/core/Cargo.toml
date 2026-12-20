@@ -65,7 +65,7 @@ unicode-normalization = "0.1"
 jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 # The `napi` feature lets the addon expose repo-file DTOs as JS objects as is,
 # instead of mirroring each one in the binding crate. Off for the LSP binary.
-napi = { version = "3", default-features = false, features = ["napi5"], optional = true }
+napi = { version = "3", default-features = false, features = ["napi5", "serde-json"], optional = true }
 napi-derive = { version = "3", optional = true }
 # The GitHub REST client. Same HTTP/TLS stack as the SDK addon (auth-sdk and
 # the teams crate): reqwest 0.12 on rustls with webpki roots, no OpenSSL.

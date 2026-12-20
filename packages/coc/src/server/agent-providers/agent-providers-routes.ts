@@ -17,7 +17,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import type { AgentProviderStatus, AgentProvidersResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
+import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-native';
 import type {
     CopilotSDKService,
     IAvailabilityResult,
@@ -25,7 +25,7 @@ import type {
     ClaudeSDKService,
     ISDKService,
 } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
 import { getSDKLogger, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getResolvedInstallState } from '../providers/provider-install';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';

@@ -28,6 +28,7 @@ export {
 } from './loader';
 export type { NativeAddon, NativeAddonStatus } from './types';
 export * from './shared-git';
+export * from './shared-models';
 
 // Auth (Microsoft, Claude, GitHub), Teams and WhatsApp: from the SDK repos.
 export * from './sdks';

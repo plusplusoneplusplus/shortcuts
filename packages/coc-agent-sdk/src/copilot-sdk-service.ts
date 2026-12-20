@@ -33,7 +33,7 @@ import {
     denyAllPermissions,
     type TokenUsage,
 } from './types';
-import { ModelInfo } from '@plusplusoneplusplus/coc-shared/models/model-info';
+import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
 import { fetchModelsFromClient } from './model-registry';
 export type { StreamingResult, IStreamableSession, StreamingState, StreamingSessionRunOptions, BackgroundTasksInfo } from './streaming-session';
 import { SessionManager } from './session-manager';
