@@ -6,6 +6,7 @@ import { ConnectError } from '@connectrpc/connect';
 import { API_VERSION, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerServerService } from '../../src/server/rpc/server-service';
+import { backgroundCommandsTracker } from '../../src/server/streaming/background-tasks-registry';
 
 describe('Connect RPC: ServerService', () => {
     let server: http.Server | undefined;
@@ -41,6 +42,18 @@ describe('Connect RPC: ServerService', () => {
         expect(timestampDate(info!.startedAt!).toISOString()).toBe(startedAt.toISOString());
         expect(info?.apiVersion).toBe(API_VERSION);
         expect(info?.usageLimitAutoRetry).toBe(true);
+        expect(info?.runningBackgroundCommands).toBe(0);
+    });
+
+    it('counts the commands chats left running after their turns', async () => {
+        backgroundCommandsTracker.set('chat-a', [{ id: 'sh1', pid: process.pid }, { id: 'sh2', pid: process.pid }]);
+        try {
+            const { baseUrl } = await start();
+            const client = createCocClient(ServerService, createCocTransport({ baseUrl }));
+            expect((await client.getServer({})).server?.runningBackgroundCommands).toBe(2);
+        } finally {
+            backgroundCommandsTracker.dispose();
+        }
     });
 
     it('runs batched reads through the real handlers and refuses writes', async () => {

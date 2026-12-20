@@ -142,7 +142,8 @@ export interface ISessionEvent {
 /** Snapshot of active background tasks (agents and shells) spawned by the SDK. */
 export interface BackgroundTasksInfo {
     backgroundAgents: Array<{ id: string; type?: string; description?: string }>;
-    backgroundShells: Array<{ id: string; type?: string; description?: string }>;
+    /** `pid` is set when the provider reports the shell's process id. */
+    backgroundShells: Array<{ id: string; type?: string; description?: string; pid?: number }>;
     backgroundTotalActive: number;
     /** True when the session has deferred settlement because of active tasks. */
     backgroundWaitingForDrain: boolean;
@@ -152,6 +153,15 @@ export interface BackgroundTasksInfo {
      * (steered) instead of waiting for the tasks to end.
      */
     agentIdle?: boolean;
+    /**
+     * Sent once as the turn ends, by providers that can tell: the shells that
+     * keep running outside the finished turn (each with a `pid`), so the host
+     * can track them until their process exits. Copilot reports these (see
+     * `listRunningCopilotShells`). Claude holds the turn open while its
+     * background shells run and stops them with it, so it never sends this.
+     * Codex and ACP agents report no background shells at all.
+     */
+    afterTurn?: boolean;
 }
 
 /** Options passed to StreamingSession.run(). */

@@ -32,7 +32,7 @@ import {
     type StreamingTurnState,
     type TurnWriteState,
 } from './process-session-registry';
-import { backgroundTasksRegistry as sharedBackgroundTasksRegistry, type BackgroundTasksRegistry } from '../streaming/background-tasks-registry';
+import { backgroundCommandsTracker as sharedBackgroundCommandsTracker, backgroundTasksRegistry as sharedBackgroundTasksRegistry, type BackgroundCommandsTracker, type BackgroundTasksRegistry } from '../streaming/background-tasks-registry';
 
 // ============================================================================
 // Types
@@ -96,14 +96,19 @@ export abstract class BaseExecutor {
      */
     protected readonly backgroundTasks: BackgroundTasksRegistry;
 
+    /** Shell commands a chat's turn left running, until they exit. Injectable for tests. */
+    protected readonly backgroundCommands: BackgroundCommandsTracker;
+
     constructor(
         store: ProcessStore,
         dataDir?: string,
         backgroundTasks: BackgroundTasksRegistry = sharedBackgroundTasksRegistry,
+        backgroundCommands: BackgroundCommandsTracker = sharedBackgroundCommandsTracker,
     ) {
         this.store = store;
         this.dataDir = dataDir;
         this.backgroundTasks = backgroundTasks;
+        this.backgroundCommands = backgroundCommands;
     }
 
     // ========================================================================
@@ -796,6 +801,15 @@ export abstract class BaseExecutor {
         processId: string,
     ): (tasks: BackgroundTasksInfo) => void {
         return (tasks: BackgroundTasksInfo) => {
+            if (tasks.afterTurn) {
+                // Shells that keep running once the turn ends: tracked until
+                // their process exits; the turn's end writes the status line.
+                this.backgroundCommands.set(processId, tasks.backgroundShells.flatMap(shell =>
+                    typeof shell.pid === 'number'
+                        ? [{ id: shell.id, pid: shell.pid, ...(shell.description ? { description: shell.description } : {}) }]
+                        : []));
+                return;
+            }
             const agentIdle = tasks.agentIdle === true && tasks.backgroundTotalActive > 0;
             try {
                 this.backgroundTasks.record(processId, tasks);

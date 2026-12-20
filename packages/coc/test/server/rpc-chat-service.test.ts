@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { backgroundCommandsTracker } from '../../src/server/streaming/background-tasks-registry';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
@@ -616,6 +617,24 @@ describe('Connect RPC: ChatService', () => {
             ['g1', ChatKind.CHAT, ChatState.IDLE, 'Trip plan'],
             ['g2', ChatKind.CHAT, ChatState.FAILED, 'Failing'],
         ]);
+    });
+
+    it('shows a chat whose turn left a command running as working, with the command on the row', async () => {
+        backgroundCommandsTracker.set('g1', [{ id: 'sh1', description: 'Uninstall .NET', pid: process.pid }]);
+        backgroundCommandsTracker.set('t1', [{ id: 'sh2', pid: process.pid }]);
+        try {
+            const { chats: list } = await chats().listChats({});
+            const g1 = list.find(c => c.id === 'g1');
+            expect(g1?.state).toBe(ChatState.WORKING);
+            expect(g1?.backgroundCommands.map(c => [c.id, c.description, c.pid])).toEqual([['sh1', 'Uninstall .NET', process.pid]]);
+            // A question still wins: the user is needed, and the command shows beside it.
+            const t1 = (await chats().getChat({ id: 't1' })).chat;
+            expect(t1?.state).toBe(ChatState.NEEDS_YOU);
+            expect(t1?.backgroundCommands.map(c => c.id)).toEqual(['sh2']);
+        } finally {
+            backgroundCommandsTracker.dispose();
+        }
+        expect((await chats().getChat({ id: 'g1' })).chat?.backgroundCommands).toEqual([]);
     });
 
     it('marks finished chats unread until their end time is stored as seen', async () => {

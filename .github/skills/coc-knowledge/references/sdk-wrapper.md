@@ -464,6 +464,7 @@ wall-clock timer covers it) and races `session.prompt` against the controller pl
 - **Completion detection:** `session.idle` → `turn_end` → 2s grace timer
 - **Multi-turn MCP loops:** `turn_start` cancels the grace timer
 - **Background tasks:** settlement deferred until `backgroundTasks` drains to zero
+- **Shells that outlive the turn:** a detached/async `bash` shell does not hold `session.idle`, so the turn ends while it runs. After `sendWithStreaming` settles, `RequestRunner` reads the session's experimental `tasks.list` RPC once (`listRunningCopilotShells`, 2s cap, `[]` on a missing RPC or an error) and sends running shell tasks that carry a `pid` as one `onBackgroundTasksChanged` snapshot with `afterTurn: true`. Claude holds its turn open while background shells run and stops them with it, so it never sends `afterTurn`; Codex and ACP agents report no background shells, so a command they leave running is invisible to CoC.
 
 State machine: `Idle → Streaming → Settled | Cancelled`.
 

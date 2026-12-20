@@ -35,6 +35,7 @@ import {
 } from './types';
 import { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import { StreamingSession, StreamingResult } from './streaming-session';
+import { listRunningCopilotShells, type CopilotTasksSession } from './copilot-background-shells';
 import { createMidTurnUsageThrottle } from './mid-turn-usage';
 import { captureCopilotToolInventory } from './copilot-tool-inventory';
 import { attachAutopilotNoProgressGuard, resumeAutopilotContinuation, type AutopilotGuardSession } from './autopilot-no-progress-guard';
@@ -778,6 +779,26 @@ export class RequestRunner {
         return run.finally(() => {
             detachSteer();
             usageThrottle.dispose();
+        }).then(async result => {
+            // A shell the agent left running (async/detached bash) outlives
+            // the turn; tell the host so the chat still reads as busy.
+            if (onBackgroundTasksChanged) {
+                const shells = await listRunningCopilotShells(session as unknown as CopilotTasksSession);
+                if (shells.length > 0) {
+                    try {
+                        onBackgroundTasksChanged({
+                            backgroundAgents: [],
+                            backgroundShells: shells,
+                            backgroundTotalActive: shells.length,
+                            backgroundWaitingForDrain: false,
+                            afterTurn: true,
+                        });
+                    } catch {
+                        // non-fatal
+                    }
+                }
+            }
+            return result;
         });
     }
 

@@ -1,0 +1,163 @@
+/**
+ * Commands a chat's agent left running after its turn ended (a detached
+ * install, a dev server): tracked until their process exits, so the chat, the
+ * server and the queue's running count say work is still running.
+ *
+ * Regression: a chat showed "needs you" while its background uninstall ran;
+ * an idle check saw nothing running and a restart killed the uninstall.
+ */
+
+import { describe, it, expect, vi } from 'vitest';
+import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { BackgroundCommandsTracker, BackgroundTasksRegistry, isPidAlive } from '../../../src/server/streaming/background-tasks-registry';
+import { clearStaleBackgroundCommandStatus, syncBackgroundCommandStatus, watchBackgroundCommandStatus } from '../../../src/server/processes/background-command-status';
+import { countRunningWork, readRunningProcessIds } from '../../../src/server/processes/running-work';
+import { BaseExecutor } from '../../../src/server/executors/base-executor';
+
+function trackerWith(alive: Set<number>) {
+    return new BackgroundCommandsTracker({ isAlive: pid => alive.has(pid) });
+}
+
+function chat(id: string, status: AIProcess['status'], extra: Record<string, unknown> = {}, workspaceId = 'ws-1'): AIProcess {
+    return {
+        id, type: 'clarification', promptPreview: 'p', fullPrompt: 'p', status, startTime: new Date(),
+        metadata: { type: 'chat', workspaceId, ...extra },
+    } as AIProcess;
+}
+
+const liveText = async (store: SqliteProcessStore, id: string) =>
+    ((await store.getProcess(id))?.metadata as { liveStatus?: { text?: string } } | undefined)?.liveStatus?.text;
+
+describe('isPidAlive', () => {
+    it('is true for this process and false for a pid that cannot exist', () => {
+        expect(isPidAlive(process.pid)).toBe(true);
+        expect(isPidAlive(2 ** 22 + 12345)).toBe(false);
+    });
+});
+
+describe('BackgroundCommandsTracker', () => {
+    it('keeps live commands per chat, counts them, and drops them as their process exits', () => {
+        const alive = new Set([10, 11, 20]);
+        const tracker = trackerWith(alive);
+        const changes: Array<[string, number]> = [];
+        tracker.onChange((id, commands) => changes.push([id, commands.length]));
+
+        tracker.set('a', [{ id: 's1', pid: 10, description: 'install' }, { id: 's2', pid: 11 }, { id: 'gone', pid: 99 }]);
+        tracker.set('b', [{ id: 's3', pid: 20 }]);
+        expect(tracker.get('a').map(c => c.id)).toEqual(['s1', 's2']);
+        expect(tracker.total()).toBe(3);
+        expect(tracker.processIds().sort()).toEqual(['a', 'b']);
+
+        alive.delete(11);
+        tracker.sweep();
+        expect(tracker.get('a').map(c => c.id)).toEqual(['s1']);
+        alive.delete(10);
+        alive.delete(20);
+        tracker.sweep();
+        expect(tracker.total()).toBe(0);
+        expect(tracker.processIds()).toEqual([]);
+        expect(changes).toEqual([['a', 2], ['b', 1], ['a', 1], ['a', 0], ['b', 0]]);
+    });
+
+    it('a sweep with nothing exited notifies nobody; a set with nothing alive and nothing before is silent', () => {
+        const tracker = trackerWith(new Set([1]));
+        const listener = vi.fn();
+        tracker.onChange(listener);
+        tracker.set('x', [{ id: 's', pid: 2 }]);
+        expect(listener).not.toHaveBeenCalled();
+        tracker.set('y', [{ id: 's', pid: 1 }]);
+        tracker.sweep();
+        expect(listener).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('BaseExecutor background handler, after the turn', () => {
+    class TestExecutor extends BaseExecutor {
+        readonly idle: string[] = [];
+        handler(processId: string) { return this.buildBackgroundTaskHandler(processId); }
+        protected override onBackgroundAgentIdle(processId: string): void { this.idle.push(processId); }
+    }
+
+    it('records shells with a pid in the tracker and treats the report as no live turn state', () => {
+        const store = { emitProcessEvent: vi.fn() } as never;
+        const registry = new BackgroundTasksRegistry();
+        const tracker = trackerWith(new Set([4242]));
+        const executor = new TestExecutor(store, undefined, registry, tracker);
+        executor.handler('p1')({
+            backgroundAgents: [],
+            backgroundShells: [{ id: 'sh1', description: 'Uninstall .NET', pid: 4242 }, { id: 'sh2', description: 'no pid' }],
+            backgroundTotalActive: 2,
+            backgroundWaitingForDrain: false,
+            afterTurn: true,
+        });
+        expect(tracker.get('p1')).toEqual([{ id: 'sh1', description: 'Uninstall .NET', pid: 4242 }]);
+        expect(registry.get('p1')).toBeUndefined();
+        expect((store as { emitProcessEvent: ReturnType<typeof vi.fn> }).emitProcessEvent).not.toHaveBeenCalled();
+        expect(executor.idle).toEqual([]);
+    });
+});
+
+describe('background command status line', () => {
+    const residual = formatResidualTasksStatus([{ description: 'Uninstall .NET' }]);
+
+    it('rewrites and then removes an idle chat\'s line as its commands exit', async () => {
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        await store.addProcess(chat('p1', 'completed', { liveStatus: { text: formatResidualTasksStatus([{ description: 'a' }, { description: 'b' }]), at: '2026-12-20T00:00:00Z' } }));
+        await syncBackgroundCommandStatus(store, 'p1', [{ id: 's', description: 'b', pid: 1 }]);
+        expect(await liveText(store, 'p1')).toBe(formatResidualTasksStatus([{ description: 'b' }]));
+        await syncBackgroundCommandStatus(store, 'p1', []);
+        expect(await liveText(store, 'p1')).toBeUndefined();
+    });
+
+    it('never touches a running chat or a line that is not a residual one', async () => {
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        await store.addProcess(chat('run', 'running', { liveStatus: { text: residual, at: '2026-12-20T00:00:00Z' } }));
+        await store.addProcess(chat('intent', 'completed', { liveStatus: { text: 'Running tests', at: '2026-12-20T00:00:00Z' } }));
+        await syncBackgroundCommandStatus(store, 'run', []);
+        await syncBackgroundCommandStatus(store, 'intent', []);
+        expect(await liveText(store, 'run')).toBe(residual);
+        expect(await liveText(store, 'intent')).toBe('Running tests');
+    });
+
+    it('follows the tracker once watched', async () => {
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        await store.addProcess(chat('p2', 'completed', { liveStatus: { text: residual, at: '2026-12-20T00:00:00Z' } }));
+        const alive = new Set([7]);
+        const tracker = trackerWith(alive);
+        const stop = watchBackgroundCommandStatus(store, tracker);
+        tracker.set('p2', [{ id: 's', description: 'Uninstall .NET', pid: 7 }]);
+        alive.clear();
+        tracker.sweep();
+        await vi.waitFor(async () => expect(await liveText(store, 'p2')).toBeUndefined());
+        stop();
+    });
+
+    it('at startup clears residual lines left on finished chats, and only those', async () => {
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        await store.addProcess(chat('stale', 'completed', { liveStatus: { text: residual, at: '2026-12-20T00:00:00Z' } }));
+        await store.addProcess(chat('run', 'running', { liveStatus: { text: residual, at: '2026-12-20T00:00:00Z' } }));
+        await store.addProcess(chat('plain', 'completed'));
+        expect(await clearStaleBackgroundCommandStatus(store)).toBe(1);
+        expect(await liveText(store, 'stale')).toBeUndefined();
+        expect(await liveText(store, 'run')).toBe(residual);
+    });
+});
+
+describe('running work counts chats with commands left running', () => {
+    it('adds tracked chats to the running ids, each once, scoped to a workspace when asked', async () => {
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        await store.addProcess(chat('busy', 'running'));
+        await store.addProcess(chat('idle-cmd', 'completed'));
+        await store.addProcess(chat('other-ws', 'completed', {}, 'ws-2'));
+        const tracker = trackerWith(new Set([1]));
+        tracker.set('idle-cmd', [{ id: 's', pid: 1 }]);
+        tracker.set('busy', [{ id: 's', pid: 1 }]);
+        tracker.set('other-ws', [{ id: 's', pid: 1 }]);
+
+        const all = await readRunningProcessIds(store, undefined, tracker);
+        expect(all.sort()).toEqual(['busy', 'idle-cmd', 'other-ws']);
+        expect(countRunningWork([], all)).toBe(3);
+        expect((await readRunningProcessIds(store, 'ws-1', tracker)).sort()).toEqual(['busy', 'idle-cmd']);
+    });
+});

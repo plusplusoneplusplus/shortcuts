@@ -74,6 +74,7 @@ import { buildChatTurnContext } from './chat-turn-context-builder';
 import { isMessagingJobOrigin } from '../messaging/job-notices';
 import { sandboxExecutionPaths, executionSandbox } from '../sandboxes/sandbox-execution-path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import { closeAskUserQuestions } from '../llm-tools/ask-user-close';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
@@ -772,7 +773,10 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             }
         }
         // An idle chat is doing nothing: its intent or tool line is stale.
-        this.clearLiveStatus(processId);
+        // Unless a command the agent started still runs: say so instead.
+        const commands = this.backgroundCommands.get(processId);
+        if (commands.length > 0) this.writeResidualLiveStatus(processId, formatResidualTasksStatus(commands));
+        else this.clearLiveStatus(processId);
         // Rejected images never reached the provider, so no child can need them.
         if (opts.imagesAccepted) cleanupChatAttachmentTempDir(opts.imageTempDir, opts.attachments, opts.images);
         else if (opts.imageTempDir) cleanupTempDir(opts.imageTempDir);
