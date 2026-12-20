@@ -118,6 +118,8 @@ Rust owns Git planning/parsing, patch snapshots/truncation, filesystem watch
 batches, native file indexes, server-side Git remote/clone/origin identity,
 PR URL parsing, PR-creation detection, stable created-time PR ordering, model
 reasoning selection, Markdown structural parsing and comment-anchor relocation.
+Lifecycle metadata validation, checklist folding, status wording and draft/folder
+rules also live in Rust, with generated browser contracts and a TS dashboard copy.
 The dashboard keeps coc-shared's Git identity, model reasoning, editor parsing and anchor implementations
 with declarations
 generated from coc-native's Rust bindings. TypeScript owns authenticated provider

@@ -12,7 +12,7 @@
  */
 
 import { getProcessInfo, type AIProcessStatus, type GenericProcessMetadata, type ProcessStore } from '@plusplusoneplusplus/forge';
-import { formatResidualTasksStatus, isResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { formatResidualTasksStatus, isResidualTasksStatus } from '@plusplusoneplusplus/coc-native';
 import { backgroundCommandsTracker, type BackgroundCommand, type BackgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import { ACTIVE_PROCESS_STATUSES } from './running-work';
 

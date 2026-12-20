@@ -8,7 +8,7 @@ import {
     resolveChatProvider,
     resolveChatProviderOrDefault,
 } from '../tasks/task-types';
-import { TaskDefs, getTaskDef } from '@plusplusoneplusplus/coc-shared/coc';
+import { TaskDefs, getTaskDef } from '@plusplusoneplusplus/coc-native';
 import { applyFollowUpToTask, truncateDisplayName } from '../shared/queue-utils';
 import { processToQueuedTask } from '../shared/process-history-mapper';
 import type { AIProcess, ConversationTurn, ProcessStore, QueuedTask, QueueExecutor, TaskExecutionResult, TaskExecutor, TaskQueueManager, TurnSource } from '@plusplusoneplusplus/forge';

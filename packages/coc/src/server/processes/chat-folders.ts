@@ -17,11 +17,12 @@ import {
     type TaskGroupRecord,
     type TaskGroupSummaryRecord,
 } from '@plusplusoneplusplus/forge';
-import { DEFAULT_CHAT_FOLDER_COLOR, normalizeChatFolderColor, normalizeChatFolderName, type ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
+import { type ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
+import { DEFAULT_CHAT_FOLDER_COLOR, normalizeChatFolderColor, normalizeChatFolderName } from '@plusplusoneplusplus/coc-native';
 
 // The name/color rules live in a dependency-free module because the SPA's
 // inline create/rename row enforces exactly the same ones.
-export { CHAT_FOLDER_COLORS, DEFAULT_CHAT_FOLDER_COLOR, MAX_CHAT_FOLDER_NAME_LENGTH, clampChatFolderNameInput, normalizeChatFolderColor, normalizeChatFolderName } from '@plusplusoneplusplus/coc-shared/coc';
+export { CHAT_FOLDER_COLORS, DEFAULT_CHAT_FOLDER_COLOR, MAX_CHAT_FOLDER_NAME_LENGTH, clampChatFolderNameInput, normalizeChatFolderColor, normalizeChatFolderName } from '@plusplusoneplusplus/coc-native';
 export type { ChatFolderColor, ValidationResult } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ============================================================================

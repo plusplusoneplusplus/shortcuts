@@ -1,28 +1,8 @@
-/**
- * Chat folder validation — the shared, dependency-free rules for a folder's
- * name and color.
- *
- * This module is imported by BOTH the server (`chat-list-ops.ts`)
- * and the SPA's inline create/rename row, so there is exactly one place that
- * decides what a legal folder name is. The spec requires the same validation
- * client-side and server-side; two copies would drift the first time the limit
- * changes.
- *
- * Keep this file free of node built-ins and server imports — it is bundled into
- * the browser.
- */
+import type { ChatFolderColor, ValidationResult } from './generated-runtime-types';
+export type { ChatFolderColor, ValidationResult } from './generated-runtime-types';
+import { CHAT_FOLDER_COLORS, DEFAULT_CHAT_FOLDER_COLOR, MAX_CHAT_FOLDER_NAME_LENGTH } from './generated-runtime-types';
+export { CHAT_FOLDER_COLORS, DEFAULT_CHAT_FOLDER_COLOR, MAX_CHAT_FOLDER_NAME_LENGTH } from './generated-runtime-types';
 
-/** The six preset folder colors, stored by name so theming stays possible. */
-export const CHAT_FOLDER_COLORS = ['purple', 'green', 'amber', 'blue', 'red', 'pink'] as const;
-
-export type ChatFolderColor = (typeof CHAT_FOLDER_COLORS)[number];
-
-export const DEFAULT_CHAT_FOLDER_COLOR: ChatFolderColor = 'blue';
-
-/** Folder names are a label, not a document — long ones just truncate in the tree. */
-export const MAX_CHAT_FOLDER_NAME_LENGTH = 60;
-
-export type ValidationResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 /**
  * Trim, strip newlines (paste), and length-check a folder name. An empty name

@@ -1,4 +1,4 @@
-import { SANDBOX_CLOSED_MESSAGE } from '@plusplusoneplusplus/coc-shared/coc';
+import { SANDBOX_CLOSED_MESSAGE } from '@plusplusoneplusplus/coc-native';
 import { APIError } from '../errors';
 
 /**

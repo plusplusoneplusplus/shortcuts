@@ -20,7 +20,8 @@
 
 import type { Attachment, MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
-import { readCommitChatContext, readPullRequestChatContext, type CommitChatContext, type PostAction, type PullRequestChatContext } from '@plusplusoneplusplus/coc-shared/coc';
+import { type CommitChatContext, type PostAction, type PullRequestChatContext } from '@plusplusoneplusplus/coc-shared/coc';
+import { readCommitChatContext, readPullRequestChatContext } from '@plusplusoneplusplus/coc-native';
 import type { RalphContext } from '@plusplusoneplusplus/coc-shared/coc';
 import type { MessagingJobOrigin } from '../messaging/job-notices';
 import type { ChatRelaySource } from '@plusplusoneplusplus/forge';

@@ -1,66 +1,8 @@
-/**
- * Task kinds and task metadata readers shared by the coc server and the
- * dashboard: the task type table, post-action shape, commit and pull-request
- * chat anchors, and the stopped-chat resume rule. Browser-safe, no imports.
- */
+import type { TaskTypeDef, CommitChatContext, PullRequestChatContext, StoppedChatResumeState } from './generated-runtime-types';
+export type { TaskTypeDef, CommitChatContext, PullRequestChatContext, StoppedChatResumeState } from './generated-runtime-types';
+import { TaskDefs, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON, STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE } from './generated-runtime-types';
+export { TaskDefs, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON, STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE } from './generated-runtime-types';
 
-// ============================================================================
-// Task Type Definitions (Single Source of Truth)
-// ============================================================================
-
-/** Metadata for a single task type. */
-export interface TaskTypeDef {
-    /** The wire-format string used in QueuedTask.type and payload.kind */
-    readonly kind: string;
-    /** Human-readable label for UI display */
-    readonly label: string;
-    /** Whether this task type runs in the exclusive (serial) queue slot */
-    readonly exclusive: boolean;
-    /** Whether this task type appears in the activity list / filter UI */
-    readonly visible: boolean;
-}
-
-/**
- * Single source of truth for all CoC task types.
- *
- * Usage:
- *   TaskDefs.chat.kind              // 'chat'
- *   TaskDefs.backgroundReview.kind  // 'background-review'
- *   TaskDefs.runWorkflow.label      // 'Run Workflow'
- */
-export const TaskDefs = {
-    chat: {
-        kind: 'chat',
-        label: 'Chat',
-        exclusive: false,
-        visible: true,
-    },
-    runWorkflow: {
-        kind: 'run-workflow',
-        label: 'Run Workflow',
-        exclusive: true,
-        visible: true,
-    },
-    runScript: {
-        kind: 'run-script',
-        label: 'Run Script',
-        exclusive: true,
-        visible: true,
-    },
-    /** Retired: diff classification was removed; stored records of this kind stay hidden. */
-    prClassification: {
-        kind: 'pr-classification',
-        label: 'PR Classification',
-        exclusive: false,
-        visible: false,
-    },
-    dreamRun: {
-        kind: 'dream-run',
-        label: 'Dream Run',
-        exclusive: false,
-        visible: true,
-    },
-} as const satisfies Record<string, TaskTypeDef>;
 
 /** Union of all task type kind strings, derived from TaskDefs. */
 export type CocTaskKind = typeof TaskDefs[keyof typeof TaskDefs]['kind'];
@@ -79,39 +21,6 @@ export const VISIBLE_TASK_TYPE_LABELS: Record<string, string> = Object.fromEntri
 export const VALID_ENQUEUE_TYPES: ReadonlySet<string> = new Set(
     Object.values(TaskDefs).filter(d => d.visible).map(d => d.kind),
 );
-
-// ============================================================================
-// Commit Chat
-// ============================================================================
-
-/**
- * The commit a conversation is anchored to. Carried on `ChatPayload.context`
- * when the chat is created and denormalized onto `AIProcess.metadata.commitChat`
- * so the association survives HEAD moves, restarts, and archived bindings.
- */
-export interface CommitChatContext {
-    commitHash: string;
-    commitMessage?: string;
-}
-
-/**
- * The pull request a conversation is anchored to. Carried on
- * `ChatPayload.context` when the chat is created and denormalized onto
- * `AIProcess.metadata.pullRequestChat` so follow-up turns can recognise a PR
- * chat without re-reading the queue payload.
- */
-export interface PullRequestChatContext {
-    /** Stable per-provider PR identifier (numeric for GitHub/ADO). */
-    prId: string;
-    /** Optional repo identifier (workspace ID) the PR belongs to. */
-    repoId?: string;
-    /** Human-readable PR number (typically equal to prId for GitHub/ADO). */
-    prNumber?: number;
-    /** PR title - used to enrich the AI prompt. */
-    prTitle?: string;
-    /** Optional PR origin (remote) identifier for multi-origin workspaces. */
-    originId?: string;
-}
 
 /**
  * Validate an arbitrary value as pull-request-chat context. Returns a fresh
@@ -156,18 +65,6 @@ export function readCommitChatContext(value: unknown): CommitChatContext | undef
 export type PostAction =
     | { type: 'script'; script: string }
     | { type: 'skill'; skillName: string; prompt?: string };
-
-export const STOPPED_CHAT_STRICT_RESUME_FAILED_REASON = 'strict-resume-failed' as const;
-export const STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE =
-    'This stopped chat cannot be continued because the saved SDK session could not be resumed. Start a new chat manually.';
-
-export interface StoppedChatResumeState {
-    resumable: boolean;
-    reason?: typeof STOPPED_CHAT_STRICT_RESUME_FAILED_REASON;
-    message?: string;
-    failedAt?: string;
-    sdkSessionId?: string;
-}
 
 export function getStoppedChatResumeState(
     source: { metadata?: unknown } | null | undefined,
