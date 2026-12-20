@@ -11,8 +11,7 @@
  * (`deferSteeringCuts`), so one answer is never split around a steer. Same projection as the dashboard's `projectSteeringSections`.
  */
 
-import type { ConversationTurn, TimelineItem } from '@plusplusoneplusplus/forge';
-import { deferSteeringCuts } from '@plusplusoneplusplus/coc-shared/coc';
+import { deferSteeringCuts, type ConversationTurn, type TimelineItem } from '@plusplusoneplusplus/forge';
 
 export interface TurnSection {
     /** The turn as one message shows it: a section of an assistant turn, or a whole turn. */

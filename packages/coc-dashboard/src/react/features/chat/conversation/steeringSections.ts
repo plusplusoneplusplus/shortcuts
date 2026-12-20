@@ -1,5 +1,5 @@
-import { deferSteeringCuts } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ClientConversationTurn, ClientTimelineItem } from '../../../types/dashboard';
+import { deferSteeringCuts } from './steeringCuts';
 
 export interface ConversationSection {
     key: string;

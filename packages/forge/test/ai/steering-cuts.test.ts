@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deferSteeringCuts, type SteeringCutItem } from '../../src/coc/steering-cuts';
+import { deferSteeringCuts, type SteeringCutItem } from '../../src/ai/steering-cuts';
 
 const content = (text: string): SteeringCutItem => ({ type: 'content', content: text });
 const marker = (id: string) => ({ type: 'steering', steeringId: id });

@@ -10,8 +10,8 @@
  * event, the next paragraph break (where a new reply message starts), or the end
  * of the turn. A marker that already sits at such a boundary stays put.
  *
- * Shared by the dashboard (`projectSteeringSections`) and the server's
- * ChatService projection (`steerSections`), so both cut replies the same way.
+ * Browser copy of forge's `deferSteeringCuts` (server `steerSections`), used by
+ * `projectSteeringSections`; keep the two in step.
  */
 
 /** The slice of a timeline item this reads. */

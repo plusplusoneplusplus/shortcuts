@@ -799,10 +799,10 @@ describe('Connect RPC: ChatService', () => {
         const earlier = Array.from({ length: 12 }, (_, i) => turn(i, i % 2 ? 'assistant' : 'user', `m${i}`, { timestamp: at(0) }));
         addProcess({ id: 'steered', workspaceId: GLOBAL }, {}, [
             ...earlier,
-            turn(12, 'assistant', 'abc', { timeline: [
-                { type: 'content', timestamp: at(1), content: 'a' },
+            turn(12, 'assistant', 'a\n\nb\n\nc', { timeline: [
+                { type: 'content', timestamp: at(1), content: 'a\n\n' },
                 { type: 'steering', steeringId: 's1', timestamp: at(2) },
-                { type: 'content', timestamp: at(3), content: 'b' },
+                { type: 'content', timestamp: at(3), content: 'b\n\n' },
                 { type: 'steering', steeringId: 's2', timestamp: at(4) },
                 { type: 'content', timestamp: at(5), content: 'c' },
             ] }),
@@ -1645,11 +1645,12 @@ describe('Connect RPC: ChatService', () => {
         const list = turns.get('g1')!;
         const at = (s: number) => new Date(Date.UTC(2026, 11, 19, 16, 0, s));
         const marker = { type: 'steering' as const, steeringId: 's1', timestamp: at(2) };
-        const live = (after: string) => ({ content: `One${after}`, timeline: [
-            { type: 'content' as const, timestamp: at(1), content: 'One' }, marker,
+        // The steer arrived after a finished paragraph, so the reply is cut there.
+        const live = (after: string) => ({ content: `One\n\n${after}`, timeline: [
+            { type: 'content' as const, timestamp: at(1), content: 'One\n\n' }, marker,
             ...(after ? [{ type: 'content' as const, timestamp: at(3), content: after }] : []),
         ] });
-        list.push(turn(2, 'user', 'Next?'), turn(3, 'assistant', 'One', { streaming: true }),
+        list.push(turn(2, 'user', 'Next?'), turn(3, 'assistant', 'One\n\n', { streaming: true }),
             turn(4, 'user', 'Also two', { optimisticId: 's1', steered: true, timeline: [marker] }));
         liveTurns.set('g1', live(''));
         await expect.poll(() => events.includes('message:t3.1::true')).toBe(true);
@@ -1661,7 +1662,7 @@ describe('Connect RPC: ChatService', () => {
         await reading;
         liveTurns.delete('g1');
         expect(events).toEqual([
-            'chat', 'message:t2:Next?:false', 'message:t3:One:false', 'message:t4:Also two:false', 'message:t3.1::true',
+            'chat', 'message:t2:Next?:false', 'message:t3:One\n\n:false', 'message:t4:Also two:false', 'message:t3.1::true',
             'message:t3.1:Sure:true', 'part:t3.1:Sure, two',
         ]);
     });
