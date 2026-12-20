@@ -21,6 +21,3 @@ export function directError(error: unknown): CopilotDirectError {
     return error instanceof CopilotDirectError ? error
         : new CopilotDirectError('DIRECT_UPSTREAM_FAILED', 'Copilot HTTP request failed.');
 }
-export function safeRequestId(value: string | null): string | undefined {
-    return value && /^[a-zA-Z0-9:_-]{1,128}$/.test(value) && !/^(gho_|ghu_|github_pat_|ghp_)/.test(value) ? value : undefined;
-}

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { CopilotHttpClient } from '../../src/copilot-http/client';
 import { readCopilotCredential } from '../../src/copilot-http/credentials';
 import { readCliStoredToken } from '../../src/cli-stored-token';
+import { responsesFixture, startCopilotFixture } from './fixture-server';
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -60,21 +61,15 @@ describe('direct HTTP with built Rust credential acquisition', () => {
             copilotTokens: { 'https://GitHub.COM:fixture': token, 'github.com:fixture': 'gho_wrong' },
         }));
         await write('gho_fixture');
-        const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-            expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer gho_fixture');
-            return new Response(JSON.stringify(String(url).endsWith('/models')
-                ? { data: [{ id: 'gpt-6-luna', supported_endpoints: ['/responses'] }] }
-                : { model: 'gpt-6-luna', status: 'completed', output: [{ type: 'message', role: 'assistant',
-                    status: 'completed', content: [{ type: 'output_text', text: 'Fixture Title' }] }] }));
-        });
+        const fixture = await startCopilotFixture(responsesFixture('gpt-6-luna', 'Fixture Title'));
         const client = new CopilotHttpClient({
-            credential: { source: 'cli-config', account: 'active-cli-account', configPath }, fetch: fetcher,
+            credential: { source: 'cli-config', account: 'active-cli-account', configPath }, ...fixture.endpoint,
         });
         try {
             expect(await client.isAvailable('gpt-6-luna')).toEqual({ available: true });
             expect((await client.complete({ model: 'gpt-6-luna', api: 'responses',
                 messages: [{ role: 'user', content: 'Generate a fixture title' }] })).text).toBe('Fixture Title');
-            expect(fetcher).toHaveBeenCalledTimes(2);
+            expect(fixture.calls.map(call => call.authorization)).toEqual(['Bearer gho_fixture', 'Bearer gho_fixture']);
             await write('ghp_unsupported');
             expect(await client.isAvailable('gpt-6-luna')).toMatchObject({
                 available: false, errorCode: 'DIRECT_CREDENTIAL_UNAVAILABLE',
@@ -82,7 +77,7 @@ describe('direct HTTP with built Rust credential acquisition', () => {
             await expect(client.complete({ model: 'gpt-6-luna', api: 'responses',
                 messages: [{ role: 'user', content: 'Generate another fixture title' }] }))
                 .rejects.toMatchObject({ code: 'DIRECT_CREDENTIAL_UNAVAILABLE', inferenceDispatched: false });
-            expect(fetcher).toHaveBeenCalledTimes(2);
-        } finally { client.dispose(); }
+            expect(fixture.calls).toHaveLength(2);
+        } finally { client.dispose(); await fixture.close(); }
     });
 });

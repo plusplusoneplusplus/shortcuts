@@ -65,6 +65,17 @@ export type {
     NativeAdoRestClientOptions,
 } from './ado';
 export { CodexAppServerConnection, loadNativeCodexAppServer, nativeCodexAppServerStatus } from './codex-app-server';
+export { NativeCopilotHttpClient, copilotHttpDefaultBindings, loadNativeCopilotHttp, nativeCopilotHttpStatus } from './copilot-http';
+export type {
+    CopilotHttpCredential,
+    CopilotHttpFailure,
+    CopilotHttpNativeBinding,
+    CopilotHttpNativeCompletion,
+    CopilotHttpOutcome,
+    CopilotHttpPrepared,
+    NativeCopilotHttpAddon,
+    NativeCopilotHttpOptions,
+} from './copilot-http';
 export type {
     CodexAppServerLogger,
     CodexAppServerSpawnSpec,

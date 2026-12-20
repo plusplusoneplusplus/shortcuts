@@ -45,4 +45,46 @@ describe.skipIf(process.env.COC_COPILOT_HTTP_LIVE !== '1')('live direct Copilot 
             console.info(JSON.stringify({ experiment: 'system-one-live', samples, medianMs: (sorted[1] + sorted[2]) / 2 }));
         } finally { service.dispose(); }
     });
+    it('reports real service and local failures with stable categories', async () => {
+        const ask = { api: 'responses' as const, messages: [{ role: 'user' as const, content: 'Answer exactly: ready' }] };
+        const outcome = async (client: CopilotHttpClient, input: Record<string, unknown>) => {
+            try { const done = await client.complete({ ...ask, model: 'gpt-5.4-mini', ...input } as any); return { ok: true, text: done.text.trim() }; }
+            catch (error: any) { return { ok: false, code: error.code, inferenceDispatched: error.inferenceDispatched, message: error.message }; }
+        };
+        const cases: Record<string, unknown> = {};
+        // A well-formed token the service does not know: rejected at the catalog, before inference.
+        const unknownToken = new CopilotHttpClient({ credential: { source: 'resolver',
+            resolve: async () => ({ token: 'gho_' + '0'.repeat(36), host: 'github.com', login: 'nobody' }) } });
+        const client = new CopilotHttpClient();
+        const absent = new CopilotHttpClient({ credential: { source: 'cli-config', account: 'active-cli-account' },
+            bindings: { 'gpt-0-absent': { api: 'responses', outputLimitField: 'max_output_tokens', reportedModels: ['gpt-0-absent'] } } });
+        try {
+            cases.unknownToken = await outcome(unknownToken, {});
+            cases.absentModel = await outcome(absent, { model: 'gpt-0-absent' });
+            cases.unboundModel = await outcome(client, { model: 'gpt-0-absent' });
+            cases.wrongApi = await outcome(client, { api: 'chat-completions' });
+            cases.agentOption = await outcome(client, { tools: [] });
+            cases.tooLarge = await outcome(client, { messages: [{ role: 'user', content: 'x'.repeat(2 * 1024 * 1024) }] });
+            cases.timeout = await outcome(client, { timeoutMs: 1 });
+            const controller = new AbortController(); setTimeout(() => controller.abort(), 300);
+            cases.cancelled = await outcome(client, { signal: controller.signal, messages: [{ role: 'user', content: 'Count from 1 to 400, one number per line.' }] });
+            cases.schema = await outcome(client, { messages: [{ role: 'user', content: 'Return an object with answer equal to no.' }],
+                jsonSchema: { name: 'answer', strict: true, schema: { type: 'object', properties: { answer: { type: 'string', enum: ['yes', 'no'] } }, required: ['answer'], additionalProperties: false } } });
+            cases.chat = await outcome(client, { model: 'gpt-4.1', api: 'chat-completions', maxOutputTokens: 16 });
+            cases.afterFailures = await outcome(client, {});
+            console.info(JSON.stringify({ experiment: 'direct-live-errors', cases }));
+            expect(cases.unknownToken).toMatchObject({ ok: false, inferenceDispatched: false });
+            expect((cases.unknownToken as any).code).toMatch(/^DIRECT_(AUTH_FAILED|POLICY_DENIED)$/);
+            expect(cases.absentModel).toMatchObject({ ok: false, code: 'DIRECT_UNSUPPORTED_MODEL', inferenceDispatched: false });
+            expect(cases.unboundModel).toMatchObject({ ok: false, code: 'DIRECT_UNSUPPORTED_MODEL', inferenceDispatched: false });
+            expect(cases.wrongApi).toMatchObject({ ok: false, code: 'DIRECT_UNSUPPORTED_MODEL', inferenceDispatched: false });
+            expect(cases.agentOption).toMatchObject({ ok: false, code: 'DIRECT_NOT_ELIGIBLE', inferenceDispatched: false });
+            expect(cases.tooLarge).toMatchObject({ ok: false, code: 'DIRECT_NOT_ELIGIBLE', inferenceDispatched: false });
+            expect(cases.timeout).toMatchObject({ ok: false, code: 'DIRECT_TIMEOUT' });
+            expect(cases.cancelled).toMatchObject({ ok: false, code: 'DIRECT_CANCELLED' });
+            expect(cases.schema).toMatchObject({ ok: true, text: '{"answer":"no"}' });
+            expect(cases.chat).toMatchObject({ ok: true });
+            expect(cases.afterFailures).toMatchObject({ ok: true, text: 'ready' });
+        } finally { unknownToken.dispose(); client.dispose(); absent.dispose(); }
+    });
 });
