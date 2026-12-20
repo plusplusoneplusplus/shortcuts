@@ -5,7 +5,7 @@ import { ChannelTransport } from '../../src/teams/channel-transport';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
 import { GraphCredentialStore } from '../../src/teams/graph/graph-credential';
 import { GraphChannelReader } from '../../src/teams/graph/channel-reader';
-import { Ic3Operations } from '../../src/teams/ic3/operations-ic3';
+import { Ic3Operations } from '@plusplusoneplusplus/coc-native';
 import type { GraphMessage } from '../../src/teams/graph/graph-client';
 import type { TeamsBotOptions, InboundTeamsMessage } from '../../src/teams/types';
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { RoutedTeamsOperations, type TeamsOperations, type TeamsOperationRoutes } from '../../src/teams/operations';
+import { RoutedTeamsOperations, type TeamsOperations, type TeamsOperationRoutes } from '@plusplusoneplusplus/coc-native';
 
 const body = { content: 'hello', contentType: 'text' as const };
 const channel = { kind: 'channel' as const, teamId: 'team', channelId: 'channel' };

@@ -1,13 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 const native = vi.hoisted(() => ({ sendMessage: vi.fn(), setReaction: vi.fn() }));
-vi.mock('@plusplusoneplusplus/coc-native', async original => ({
-    ...await original<typeof import('@plusplusoneplusplus/coc-native')>(),
-    TeamsIc3Session: (await import('./mock-ic3-session')).mockIc3Session(native),
-}));
+import { overrideTeamsNatives, TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-native';
+import { mockIc3Session } from './mock-ic3-session';
+overrideTeamsNatives({ Ic3Session: mockIc3Session(native) });
 import { TeamsBot } from '../../src/teams/bot';
 import { McpClient } from '../../src/teams/mcp/mcp-client';
 import { ChannelTransport } from '../../src/teams/channel-transport';
-import { TeamsAzureCliCredential } from '../../src/teams/azure-cli-credential';
 
 const account = { tenantId: '11111111-1111-4111-8111-111111111111', objectId: '22222222-2222-4222-8222-222222222222' };
 const recipientId = '33333333-3333-4333-8333-333333333333';

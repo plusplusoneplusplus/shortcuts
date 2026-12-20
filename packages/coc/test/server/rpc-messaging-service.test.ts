@@ -10,7 +10,7 @@ import {
     ConversationKind, EventService, GroupAlerts, MessagingService, MessagingState, WatchRequestSchema, createCocClient, createCocTransport,
     createEventService,
 } from '@plusplusoneplusplus/coc-api';
-import { TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
+import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import type {
     StoreAccount, StoredConversation, StoredMessage, StoredMessagesQuery, StoredSearchHit, TeamsIc3LiveEvent, TeamsIc3Message,
     TeamsIc3NotifyPolicy,

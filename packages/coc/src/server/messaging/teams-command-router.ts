@@ -8,7 +8,7 @@
  */
 
 import { isQueueProcessId, toQueueProcessId, toTaskId, type ProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
+import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import { chunkWhatsAppText } from '@plusplusoneplusplus/coc-native';
 import type { MessagingGitStatusReader } from './git-status';
 import {

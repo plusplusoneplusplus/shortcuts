@@ -4,7 +4,7 @@ import { McpTransport } from '../../src/teams/mcp/transport-mcp';
 import { GraphCredentialStore } from '../../src/teams/graph/graph-credential';
 import { GraphClient } from '../../src/teams/graph/graph-client';
 import { GraphOperations } from '../../src/teams/graph/operations-graph';
-import { TeamsOperationError } from '../../src/teams/operations';
+import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 
 const account = { tenantId: '11111111-1111-4111-8111-111111111111', objectId: '22222222-2222-4222-8222-222222222222' };
 const claims = {

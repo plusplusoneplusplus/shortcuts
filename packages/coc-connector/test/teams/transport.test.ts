@@ -18,7 +18,7 @@ vi.stubGlobal('fetch', (url: string, options?: RequestInit) => {
 import { createTransport } from '../../src/teams/bot';
 import { GraphTransport } from '../../src/teams/graph/transport-graph';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
-import { Ic3ReactionClient } from '../../src/teams/ic3/ic3-reaction';
+import { Ic3ReactionClient } from '@plusplusoneplusplus/coc-native';
 import type { TeamsTransport } from '../../src/teams/types';
 
 const primaryToken = `header.${Buffer.from(JSON.stringify({

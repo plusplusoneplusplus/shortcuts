@@ -2,9 +2,9 @@ import { graphHtmlToText } from '@plusplusoneplusplus/coc-native';
 import type { InboundTeamsMessage } from '../types';
 import { GraphClient, GraphHttpError, GraphProtocolError, type GraphListResponse } from './graph-client';
 import { GraphCredentialStore, type GraphOutboundOptions } from './graph-credential';
-import { TeamsOperationError } from '../operations';
+import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import { decodeGraphHtmlEntities, graphChannelImages } from './inbound-image';
-import { TEAMS_AZURE_CLI_TIMEOUT_MS } from '../azure-cli-credential';
+import { TEAMS_AZURE_CLI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-native';
 
 /** Graph pages feed the same ID/thread admission scanner as MCP pages. */
 export class GraphChannelReader {

@@ -1,4 +1,4 @@
-import { teamsValidateAction } from '@plusplusoneplusplus/coc-native';
+import { teamsValidateAction } from '../teams-action-policy';
 
 /** Reader origins include MCP; outbound messaging uses only Graph or IC3. */
 export type TeamsBackend = 'mcp' | 'ic3' | 'graph';

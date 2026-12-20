@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthError, MicrosoftTokenProvider, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import { TeamsAzureCliCredential } from '../../src/teams/azure-cli-credential';
+import {
+    AuthError, Ic3CredentialStore, Ic3ReactionClient, NativeAddonLoadError, TeamsAzureCliCredential, overrideTeamsNatives,
+} from '@plusplusoneplusplus/coc-native';
+import { mockIc3Session } from './mock-ic3-session';
 import { GraphCredentialStore } from '../../src/teams/graph/graph-credential';
 import { GraphChannelReader } from '../../src/teams/graph/channel-reader';
-import { Ic3CredentialStore } from '../../src/teams/ic3/ic3-credential';
-import { Ic3ReactionClient } from '../../src/teams/ic3/ic3-reaction';
 import { TeamsBot } from '../../src/teams/bot';
 import { McpClient } from '../../src/teams/mcp/mcp-client';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
@@ -13,15 +13,15 @@ const cli = vi.hoisted(() => ({ objectId: '22222222-2222-4222-8222-222222222222'
 const native = vi.hoisted(() => ({
     setReaction: vi.fn(), getToken: vi.fn(), dispose: vi.fn(), cancelOutstanding: vi.fn(),
 }));
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
-    TeamsIc3Session: (await import('./mock-ic3-session')).mockIc3Session(native),
-    MicrosoftTokenProvider: vi.fn(function () { return native; }),
-    azureCliSignedInUserId: vi.fn(async () => {
+const MicrosoftTokenProvider = vi.fn(function () { return native; });
+overrideTeamsNatives({
+    Ic3Session: mockIc3Session(native),
+    TokenProvider: MicrosoftTokenProvider,
+    signedInUserId: vi.fn(async () => {
         if (cli.error || !/^[0-9a-f-]{36}$/i.test(cli.objectId)) throw new Error('IdentityVerificationFailed');
         return cli.objectId;
     }),
-}));
+});
 const account = {
     tenantId: '11111111-1111-4111-8111-111111111111',
     objectId: '22222222-2222-4222-8222-222222222222',
@@ -36,7 +36,7 @@ function token(audience = 'https://graph.microsoft.com', patch: Record<string, u
 const signal = () => new AbortController().signal;
 
 beforeEach(() => {
-    vi.mocked(MicrosoftTokenProvider).mockClear();
+    MicrosoftTokenProvider.mockClear();
     native.getToken.mockReset().mockResolvedValue({ accessToken: token() });
     native.setReaction.mockReset().mockResolvedValue(undefined);
     native.dispose.mockReset();
@@ -319,7 +319,7 @@ describe('Teams resource credential wiring', () => {
             new GraphCredentialStore(account),
             new Ic3CredentialStore({ region: 'amer', expectedAccount: account }),
         ]) {
-            vi.mocked(MicrosoftTokenProvider).mockImplementationOnce(function () {
+            MicrosoftTokenProvider.mockImplementationOnce(function () {
                 throw new NativeAddonLoadError('fixture missing capability');
             });
             await expect(credentials.get(signal())).rejects.toMatchObject({

@@ -1,6 +1,6 @@
-import { TeamsAzureCliCredential } from '../azure-cli-credential';
+import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-native';
 import { AuthError, NativeAddonLoadError, teamsGraphCheck } from '@plusplusoneplusplus/coc-native';
-import { TeamsOperationError } from '../operations';
+import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 
 export interface GraphOutboundOptions {
     acquireToken?: (signal: AbortSignal, forceRefresh?: boolean) => Promise<string>;

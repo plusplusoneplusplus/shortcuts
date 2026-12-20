@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TeamsIc3LiveEvent, TeamsIc3Request, TeamsIc3SessionOptions } from '@plusplusoneplusplus/coc-native';
+import type { TeamsIc3LiveEvent, TeamsIc3Request, TeamsIc3SessionOptions } from '../src/sdks';
 
 const native = vi.hoisted(() => ({
     requests: [] as { kind: string; purpose: string }[],
@@ -7,11 +7,9 @@ const native = vi.hoisted(() => ({
     settings: [] as unknown[],
     fail: undefined as undefined | Error,
 }));
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
-    const original = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return {
-        ...original,
-        TeamsIc3Session: class {
+import { overrideTeamsNatives } from '../src/teams/seams';
+overrideTeamsNatives({
+        Ic3Session: class {
             constructor(private readonly options: TeamsIc3SessionOptions) {}
             async connect(signal = new AbortController().signal) {
                 const credential = await this.options.credentials.getCredential({ purpose: 'read', forceRefresh: false, signal });
@@ -37,7 +35,6 @@ vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
             async backfill(id: string, pages: number) { native.requests.push({ kind: `backfill ${id} ${pages}`, purpose: 'sync' }); return 3; }
             dispose() {}
         },
-    };
 });
 
 const tenantId = '00000000-0000-0000-0000-000000000010';
@@ -45,8 +42,8 @@ const objectId = '00000000-0000-0000-0000-000000000001';
 const token = () => `header.${Buffer.from(JSON.stringify({ aud: 'https://ic3.teams.office.com',
     exp: Math.floor(Date.now() / 1000) + 3600, oid: objectId, tid: tenantId, name: 'Fixture' })).toString('base64url')}.signature`;
 
-import { Ic3ChatClient } from '../../src/teams/ic3/ic3-chat-client';
-import { TeamsOperationError } from '../../src/teams/operations';
+import { Ic3ChatClient } from '../src/teams/ic3/ic3-chat-client';
+import { TeamsOperationError } from '../src/teams/operations';
 
 beforeEach(() => {
     native.requests = []; native.settings = []; native.watch = undefined; native.fail = undefined;

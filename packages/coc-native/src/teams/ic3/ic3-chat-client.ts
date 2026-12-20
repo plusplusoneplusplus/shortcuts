@@ -1,8 +1,8 @@
 import type {
     MessageStore, StoreAccount, TeamsIc3SyncReport, TeamsIc3Account, TeamsIc3Chat, TeamsIc3Cursor, TeamsIc3LiveEvent, TeamsIc3Message, TeamsIc3NotifyPolicy, TeamsIc3Page,
     TeamsIc3Request, TeamsIc3Result, TeamsIc3Session,
-} from '@plusplusoneplusplus/coc-native';
-import { ic3RequestWrites } from '@plusplusoneplusplus/coc-native';
+} from '../../sdks';
+import { ic3RequestWrites } from '../../teams-ic3-policy';
 import { Ic3CredentialStore } from './ic3-credential';
 import type { Ic3DirectMessageOptions } from './ic3-direct-message-config';
 import { TeamsOperationError } from '../operations';

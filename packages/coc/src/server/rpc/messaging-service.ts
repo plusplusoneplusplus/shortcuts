@@ -7,7 +7,7 @@ import {
     WatchMessagesResponseSchema,
     type ChatMessage, type Conversation, type NotifyPolicy, type WatchMessagesRequest, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
-import { TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
+import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import type { StoredConversation, StoredMessage, TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
 import {
     chatIdFromStore, storeConversationId,

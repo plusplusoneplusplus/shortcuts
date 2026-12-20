@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { ic3SourceChatValid, ic3SourceReaction } from '@plusplusoneplusplus/coc-native';
-import { Ic3CredentialStore } from './ic3-credential';
+import { ic3SourceReaction } from '../../teams-ic3-policy';
+import { ic3ChannelReactionCheck, ic3ReactionRetryWait, ic3SourceReactionCheck } from '../../teams-ic3-client';
+import { Ic3CredentialStore, refused } from './ic3-credential';
 import type { Ic3DirectMessageOptions, Ic3TokenProvider } from './ic3-direct-message-config';
 import { TeamsOperationError } from '../operations';
 import type { InboundTeamsMessage } from '../types';
@@ -32,10 +33,9 @@ export class Ic3ReactionClient {
             try {
                 return await this.writeSourceReaction(chatId, messageId, 'eyes', signal, null);
             } catch (error) {
-                if (signal.aborted || attempt === 2 || !(error instanceof TeamsOperationError)
-                    || !error.retryable || error.outcome === 'unknown') throw error;
-                const wait = Math.max(1000 * 2 ** attempt, error.retryAfterMs ?? 0);
-                if (!Number.isFinite(wait) || wait > 60_000) throw error;
+                const wait = error instanceof TeamsOperationError && !signal.aborted
+                    ? ic3ReactionRetryWait(attempt, error.retryable, error.outcome, error.retryAfterMs) : null;
+                if (wait === null) throw error;
                 this.credentials.clear();
                 try {
                     await delay(wait, undefined, { signal });
@@ -59,20 +59,9 @@ export class Ic3ReactionClient {
         chatId: string, messageId: string, reaction: 'eyes' | 'checkmark' | 'crossmark',
         caller?: AbortSignal, timeoutMs?: number | null,
     ): Promise<void> {
-        const emoji = ic3SourceReaction(reaction);
-        if (!emoji) {
-            throw new TeamsOperationError('IC3 source reaction is unsupported',
-                'ic3', 'unsupported', 'not-attempted');
-        }
-        if (!this.sourceAccountPinned) {
-            throw new TeamsOperationError('IC3 source reaction requires a pinned source account',
-                'ic3', 'authentication', 'not-attempted');
-        }
-        if ((chatId !== '48:notes' && !ic3SourceChatValid(chatId))
-            || !messageId.trim()) {
-            throw new TeamsOperationError('IC3 source reaction has an invalid source target',
-                'ic3', 'invalid-target', 'not-attempted');
-        }
+        const rejected = ic3SourceReactionCheck(reaction, this.sourceAccountPinned, chatId, messageId);
+        if (rejected) throw refused(rejected);
+        const emoji = ic3SourceReaction(reaction)!;
         await this.credentials.run(async attempt => {
             const { signal } = attempt;
             await this.credentials.get(signal);
@@ -84,9 +73,8 @@ export class Ic3ReactionClient {
 
     async reactToChannelMessage(msg: InboundTeamsMessage, caller?: AbortSignal): Promise<void> {
         try {
-            if (!msg.channelId?.trim() || !msg.messageId?.trim()) {
-                throw new TeamsOperationError('unavailable: missing message target', 'ic3', 'invalid-target', 'not-attempted');
-            }
+            const rejected = ic3ChannelReactionCheck(msg.channelId, msg.messageId);
+            if (rejected) throw refused(rejected);
             await this.credentials.run(async attempt => {
                 const { signal } = attempt;
                 await this.credentials.get(signal);

@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { ImageDownloadError } from '@plusplusoneplusplus/coc-connector';
-import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
+import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import { TeamsChannelBindings } from '../../../src/server/messaging/teams-channel-binding';
 import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';

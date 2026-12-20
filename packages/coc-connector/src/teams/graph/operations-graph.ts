@@ -4,7 +4,7 @@ import {
     messageReceipt, requireSupport, TeamsOperationError,
     type OperationContext, type OperationSupport, type SendReceipt, type TeamsAction,
     type TeamsDestination, type TeamsMessageBody, type TeamsMessageRef, type TeamsOperations,
-} from '../operations';
+} from '@plusplusoneplusplus/coc-native';
 
 export interface GraphOperationsOptions {
     connectionId: string;

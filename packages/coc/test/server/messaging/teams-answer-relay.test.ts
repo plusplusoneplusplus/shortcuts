@@ -10,7 +10,7 @@ import { formatTeamsOutbound } from '../../../src/server/messaging/teams-outboun
 import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-router';
 import { TeamsMessageNotSentError } from '../../../src/server/messaging/teams-messaging-manager';
 import { getRepoDataPath } from '../../../src/server/paths';
-import { TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
+import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import { createBotControlMetadata } from '../../../src/server/messaging/bot-control-metadata';
 
 describe('TeamsAnswerRelay new topics', () => {

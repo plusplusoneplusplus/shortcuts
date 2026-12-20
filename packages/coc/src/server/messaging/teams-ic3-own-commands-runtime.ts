@@ -1,4 +1,4 @@
-import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-connector/teams';
+import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-native';
 import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
@@ -16,7 +16,8 @@ import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage, TeamsOutboundCom
 import type { TeamsMessagingManager } from './teams-messaging-manager';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { buildTeamsIc3CommandPrompt } from './teams-ic3-command-context';
-import { Ic3ReactionClient, TeamsOperationError, TrouterClient, type Ic3DirectMessageOptions, type TrouterStatus, type TrouterWake } from '@plusplusoneplusplus/coc-connector/teams';
+import { TrouterClient, type TrouterStatus, type TrouterWake } from '@plusplusoneplusplus/coc-connector/teams';
+import { Ic3ReactionClient, TeamsOperationError, type Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
 
 function isCommandChat(chatId: string): boolean {
     return chatId === '48:notes' || /^19:[^\s/\\?#]+@(?:thread\.v2|unq\.gbl\.spaces)$/.test(chatId);

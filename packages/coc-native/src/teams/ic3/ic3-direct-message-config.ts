@@ -1,3 +1,5 @@
+import { ic3RegionValid } from '../../teams-ic3-client';
+
 export const IC3_RESOURCE = 'https://ic3.teams.office.com';
 export const IC3_DIRECT_MESSAGE_TIMEOUT_MS = 10_000;
 /** Two bounded native preparation operations plus the outbound write budget. */
@@ -9,7 +11,7 @@ export const IC3_SELF_CHAT = '48:notes';
 export type Ic3DirectMessageRegion = 'amer' | 'emea' | 'apac';
 
 export function isIc3DirectMessageRegion(value: unknown): value is Ic3DirectMessageRegion {
-    return value === 'amer' || value === 'emea' || value === 'apac';
+    return ic3RegionValid(value);
 }
 
 /** Returns a JWT with IC3 audience, exp, oid, and name for the current account; must honor cancellation. */

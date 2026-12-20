@@ -8,9 +8,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { BotStatus, InboundTeamsMessage, Ic3DirectMessageRegion, TrouterStatus,
-    TeamsDestination, TeamsMessageBody, OperationContext, SendReceipt } from '@plusplusoneplusplus/coc-connector/teams';
-import { TeamsBot, TeamsOperationError, isIc3DirectMessageRegion, validateAction } from '@plusplusoneplusplus/coc-connector/teams';
+import type { BotStatus, TrouterStatus } from '@plusplusoneplusplus/coc-connector/teams';
+import type { InboundTeamsMessage, Ic3DirectMessageRegion, TeamsDestination, TeamsMessageBody, OperationContext, SendReceipt } from '@plusplusoneplusplus/coc-native';
+import { TeamsBot } from '@plusplusoneplusplus/coc-connector/teams';
+import { TeamsOperationError, isIc3DirectMessageRegion, validateAction } from '@plusplusoneplusplus/coc-native';
 import { disposeTeamsOAuthCredentials, disposeTeamsMessagingCredentials, getTeamsMessagingCredential, TEAMS_MESSAGING_AUTH } from './teams-native-auth';
 import type { TeamsOAuthFlow } from './teams-oauth-flow';
 import { GraphClient } from '@plusplusoneplusplus/coc-connector/teams';

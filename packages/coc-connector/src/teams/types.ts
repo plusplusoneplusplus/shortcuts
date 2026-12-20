@@ -2,32 +2,14 @@
  * MS Teams Bot types — standalone, no CoC/forge deps.
  */
 
-import type { Ic3DirectMessageOptions } from './ic3/ic3-direct-message-config';
-import type { RoutedTeamsOperations, TeamsOperationRoutes, TeamsMessageRef } from './operations';
+import type {
+    Ic3DirectMessageOptions, InboundTeamsMessage, RoutedTeamsOperations, TeamsOperationRoutes, TransportSendOptions,
+} from '@plusplusoneplusplus/coc-native';
 import type { TeamsTrouterOptions } from './trouter';
 import type { TeamsReadHints } from '@plusplusoneplusplus/coc-native';
 import type { GraphOutboundOptions } from './graph/graph-credential';
-import type { InboundImage } from '../core/inbound-image';
 
-export interface InboundTeamsMessage {
-    /** Exact reader/backend identity for subsequent typed operations. */
-    reference?: TeamsMessageRef;
-    channelId: string;
-    messageId: string;
-    replyToMessageId?: string;
-    text: string;
-    /** Lazy authenticated images, available when receiveImages is enabled. */
-    images?: InboundImage[];
-    senderName?: string;
-    senderAadId?: string;
-    /** Teams identifies the sender as an application rather than a human user. */
-    botAuthored?: boolean;
-    createdDateTime?: string;
-    /** This tracked reply was discovered while establishing the initial channel watermark. */
-    initializationReplay?: boolean;
-    /** Historic repo/topic control reply from paginated root backfill; restore selection without responding. */
-    historicalSelectionReplay?: boolean;
-}
+export type { InboundTeamsMessage, TransportSendOptions };
 
 /**
  * Transport mode for the Teams bot.
@@ -135,11 +117,6 @@ export interface TeamsChannel {
     displayName: string;
     teamId?: string;
     teamName?: string;
-}
-
-export interface TransportSendOptions {
-    replyToId?: string;
-    mentions?: Array<{ aadId: string; displayName: string }>;
 }
 
 /**

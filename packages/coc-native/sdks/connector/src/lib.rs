@@ -11,6 +11,7 @@ mod credentials;
 mod graph_images;
 mod graph_policy;
 mod graph_request;
+mod ic3_client;
 mod ic3_policy;
 mod mcp_policy;
 mod notification_scheduler;

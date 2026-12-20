@@ -1,4 +1,4 @@
-import { Ic3ReactionClient } from '@plusplusoneplusplus/coc-connector/teams';
+import { Ic3ReactionClient } from '@plusplusoneplusplus/coc-native';
 import { sendTeamsIc3SourceReply, type TeamsIc3CommandSource } from './teams-ic3-own-command-reply';
 import { escapeTeamsHtml, TEAMS_CHANNEL_PREFIX } from './teams-outbound-format';
 

@@ -1,12 +1,10 @@
-import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-connector/teams';
+import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-native';
 import { createHash } from 'node:crypto';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { type ProcessStore } from '@plusplusoneplusplus/forge';
 import { TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
-import {
-    Ic3ReactionClient, TrouterClient,
-    type Ic3DirectMessageOptions, type TrouterStatus,
-} from '@plusplusoneplusplus/coc-connector/teams';
+import { TrouterClient, type TrouterStatus } from '@plusplusoneplusplus/coc-connector/teams';
+import { Ic3ReactionClient, type Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import type { TeamsMessagingManager } from './teams-messaging-manager';
 import type { TeamsIc3CommandSource } from './teams-ic3-own-command-reply';

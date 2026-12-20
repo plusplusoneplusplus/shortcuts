@@ -1,5 +1,5 @@
 import type { TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
-import type { Ic3ReactionClient } from '@plusplusoneplusplus/coc-connector/teams';
+import type { Ic3ReactionClient } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { createTeamsReactionAdmission, type TeamsRobotReactionEvidence } from './teams-reaction-admission';
