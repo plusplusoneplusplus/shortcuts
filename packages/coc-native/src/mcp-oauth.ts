@@ -251,6 +251,13 @@ export async function runMcpOauthMaintenancePass(
         options.expiryWindowSeconds ?? 600,
         [...(skip ?? [])].filter((url): url is string => typeof url === 'string'),
     );
+    if (result.dedup.duplicatesRemoved || result.refresh.succeeded || result.refresh.invalidated || result.refresh.transientFailures) {
+        options.logger?.info?.(
+            `[McpOauthRefresher] pass complete: groups=${result.dedup.groups} duplicatesRemoved=${result.dedup.duplicatesRemoved} ` +
+            `refresh.attempted=${result.refresh.attempted} refresh.succeeded=${result.refresh.succeeded} ` +
+            `refresh.invalidated=${result.refresh.invalidated} refresh.transientFailures=${result.refresh.transientFailures}`,
+        );
+    }
     return {
         dedup: result.dedup,
         refresh: result.refresh,

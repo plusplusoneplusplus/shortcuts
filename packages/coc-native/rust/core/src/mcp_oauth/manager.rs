@@ -152,3 +152,88 @@ impl McpOauthManager {
         self.now_ms = now_ms;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input(id: &str, process: &str, workspace: &str) -> RegisterMcpOAuthInput {
+        RegisterMcpOAuthInput {
+            request_id: Some(id.into()),
+            server_name: "server".into(),
+            server_url: "https://example.com".into(),
+            process_id: Some(process.into()),
+            workspace_id: Some(workspace.into()),
+            original_message: Some("message".into()),
+            original_turn_index: Some(3.0),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn reregistration_retains_optional_fields_and_resets_status() {
+        let mut manager = McpOauthManager::new(Some(10_000.0), 0.0);
+        manager.add_pending(input("a", "p", "w"), 100.0);
+        manager.resolve("a", PendingMcpOAuthStatus::Failed, Some("denied".into()), 200.0);
+        let entry = manager.add_pending(
+            RegisterMcpOAuthInput {
+                request_id: Some("a".into()),
+                server_name: "new".into(),
+                server_url: "url".into(),
+                ..Default::default()
+            },
+            300.0,
+        );
+        assert_eq!((entry.created_at, entry.updated_at), (100.0, 300.0));
+        assert_eq!(entry.status, PendingMcpOAuthStatus::Pending);
+        assert_eq!(entry.error, None);
+        assert_eq!(entry.process_id.as_deref(), Some("p"));
+        assert_eq!(entry.workspace_id.as_deref(), Some("w"));
+        assert_eq!(entry.original_message.as_deref(), Some("message"));
+        assert_eq!(entry.original_turn_index, Some(3.0));
+    }
+
+    #[test]
+    fn filters_resolves_removes_and_expires_entries() {
+        let mut manager = McpOauthManager::new(Some(1000.0), 0.0);
+        manager.add_pending(input("a", "p1", "w"), 0.0);
+        manager.add_pending(input("b", "p2", "w"), 100.0);
+        let failed = manager
+            .resolve("b", PendingMcpOAuthStatus::Failed, Some("denied".into()), 200.0)
+            .unwrap();
+        assert_eq!(failed.error.as_deref(), Some("denied"));
+        assert_eq!(
+            manager.list_pending(Some(PendingMcpOAuthStatus::Failed), Some("p2"), Some("w"), 200.0)
+                [0]
+            .id,
+            "b"
+        );
+        assert!(manager
+            .list_pending(Some(PendingMcpOAuthStatus::Pending), Some("p2"), None, 200.0)
+            .is_empty());
+        assert_eq!(manager.list_pending(None, None, Some("w"), 1000.0).len(), 2);
+        assert!(manager.get_pending("a", 1001.0).is_none());
+        assert!(manager.remove("b"));
+        assert!(!manager.remove("b"));
+        assert!(manager
+            .resolve("missing", PendingMcpOAuthStatus::Completed, None, 1001.0)
+            .is_none());
+        manager.add_pending(input("c", "p", "w"), 1001.0);
+        manager.clear();
+        assert!(manager.list_pending(None, None, None, 1001.0).is_empty());
+    }
+
+    #[test]
+    fn generates_id_when_missing() {
+        let mut manager = McpOauthManager::new(None, 0.0);
+        let entry = manager.add_pending(
+            RegisterMcpOAuthInput {
+                server_name: "s".into(),
+                server_url: "u".into(),
+                ..Default::default()
+            },
+            0.0,
+        );
+        assert!(uuid::Uuid::parse_str(&entry.id).is_ok());
+    }
+}
