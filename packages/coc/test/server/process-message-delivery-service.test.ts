@@ -521,6 +521,47 @@ describe('ProcessMessageDeliveryService.deliver', () => {
             timeline: [{ type: 'steering', steeringId: 'opt-1' }] });
     });
 
+    it('steers attached images and text-file context into the running turn', async () => {
+        const store = makeStore();
+        const steerProcess = vi.fn().mockResolvedValue(true);
+        const bridge = {
+            enqueue: vi.fn(),
+            findTaskByProcessId: vi.fn().mockReturnValue({ id: 't1', type: 'chat', status: 'running' }),
+            steerProcess,
+        };
+        const service = makeService(store, bridge);
+        const attachments = [{ type: 'file' as const, path: '/tmp/coc-attach-x/shot.png' }];
+
+        const result = await service.deliver(makeProc({ status: 'running' }), makeInput({
+            deliveryMode: 'immediate', optimisticId: 'opt-img', attachments,
+            images: ['data:image/png;base64,AAAA'], contentWithContext: 'hello\n\n[notes.txt]',
+        }));
+
+        expect(result.path).toBe('steered');
+        expect(steerProcess).toHaveBeenCalledWith('proc-1', 'hello\n\n[notes.txt]', 'opt-img', attachments);
+        expect(store.turns[0]).toMatchObject({ steered: true, images: ['data:image/png;base64,AAAA'] });
+    });
+
+    it('buffers a message with images when the running turn refuses the steer', async () => {
+        const store = makeStore();
+        const bridge = {
+            enqueue: vi.fn(),
+            findTaskByProcessId: vi.fn().mockReturnValue({ id: 't1', type: 'chat', status: 'running' }),
+            steerProcess: vi.fn().mockResolvedValue(false),
+        };
+        const service = makeService(store, bridge);
+        const attachments = [{ type: 'file' as const, path: '/tmp/coc-attach-x/shot.png' }];
+
+        const result = await service.deliver(makeProc({ status: 'running' }), makeInput({
+            deliveryMode: 'immediate', attachments, images: ['data:image/png;base64,AAAA'],
+        }));
+
+        expect(result.path).toBe('buffered');
+        expect(store.appendPendingMessage).toHaveBeenCalledWith('proc-1', expect.objectContaining({
+            attachments, images: ['data:image/png;base64,AAAA'],
+        }));
+    });
+
     describe('while only background tasks keep the turn open (agent idle)', () => {
         const idleSnapshot = (agentIdle: boolean) => ({
             backgroundAgents: [], backgroundShells: [{ id: 's1', description: 'vitest run' }],

@@ -628,7 +628,7 @@ interface ActiveClaudeSession {
     sessionId: string;
     abortController: AbortController;
     /** Pushes a message into the running turn; false once the turn can no longer take it. */
-    steer?: (prompt: string) => boolean;
+    steer?: (prompt: string, attachments?: Attachment[]) => boolean;
     /** Ends the background tasks of an idle turn and completes it; false when not idle. */
     stopBackgroundTasks?: () => Promise<boolean>;
 }
@@ -1618,12 +1618,19 @@ export class ClaudeSDKService implements ISDKService {
             // turn), so it is not stuck behind shells that may run for hours.
             // A turn already settling (or with nothing holding it open) refuses
             // and the caller queues the message as its own turn.
-            activeSession.steer = (prompt) => {
+            activeSession.steer = (prompt, attachments) => {
                 if (settling || abortController.signal.aborted) return false;
                 if (turnTerminalSignalSeen && backgroundTasks.size === 0) return false;
+                // Images sent mid-turn go in as image blocks, like a new turn's.
+                let content: ClaudeStreamingUserMessage['message']['content'];
+                try {
+                    content = this.buildClaudeUserContent(prompt, attachments, options.workingDirectory);
+                } catch {
+                    return false;
+                }
                 const pushed = !!inputGate?.push({
                     type: 'user',
-                    message: { role: 'user', content: prompt },
+                    message: { role: 'user', content },
                     parent_tool_use_id: null,
                     priority: 'next',
                 });
@@ -2032,13 +2039,30 @@ export class ClaudeSDKService implements ISDKService {
      * text-only case keeps a plain string content value; images use block content.
      */
     private buildClaudeInitialMessages(options: SendMessageOptions, uuid?: string): ClaudeStreamingUserMessage[] {
-        const text = options.prompt ?? '';
+        return [{
+            type: 'user',
+            message: { role: 'user', content: this.buildClaudeUserContent(options.prompt ?? '', options.attachments, options.workingDirectory) },
+            parent_tool_use_id: null,
+            ...(uuid ? { uuid } : {}),
+        }];
+    }
+
+    /**
+     * User message content for `text` plus its image attachments: a plain
+     * string when there are no images, image blocks otherwise. Shared by a
+     * turn's first message and messages steered into a running turn.
+     */
+    private buildClaudeUserContent(
+        text: string,
+        attachments: readonly Attachment[] | undefined,
+        workingDirectory: string | undefined,
+    ): ClaudeStreamingUserMessage['message']['content'] {
         const images: ClaudeImageSource[] = [];
-        for (const attachment of options.attachments ?? []) {
+        for (const attachment of attachments ?? []) {
             if (attachment.type !== 'file') continue;
             const evaluation = evaluateClaudeImageFile(attachment.path);
             if (isSupportedCodexImagePath(attachment.path)
-                && resolveWorkspaceExecutionContext(options.workingDirectory).kind === 'wsl'
+                && resolveWorkspaceExecutionContext(workingDirectory).kind === 'wsl'
                 && !evaluation?.ok) {
                 throw new Error('Cannot read WSL image attachment: send the image again');
             }
@@ -2050,7 +2074,7 @@ export class ClaudeSDKService implements ISDKService {
             }
         }
 
-        const content: ClaudeStreamingUserMessage['message']['content'] = images.length === 0
+        return images.length === 0
             ? text
             : [
                 ...(text ? [{ type: 'text' as const, text }] : []),
@@ -2063,13 +2087,6 @@ export class ClaudeSDKService implements ISDKService {
                     },
                 })),
             ];
-
-        return [{
-            type: 'user',
-            message: { role: 'user', content },
-            parent_tool_use_id: null,
-            ...(uuid ? { uuid } : {}),
-        }];
     }
 
     /**
@@ -3148,8 +3165,8 @@ export class ClaudeSDKService implements ISDKService {
         return this.abortSession(sessionId);
     }
 
-    public async steerSession(sessionId: string, prompt: string): Promise<boolean> {
-        return this.sessions.get(sessionId)?.steer?.(prompt) ?? false;
+    public async steerSession(sessionId: string, prompt: string, attachments?: Attachment[]): Promise<boolean> {
+        return this.sessions.get(sessionId)?.steer?.(prompt, attachments) ?? false;
     }
 
     public async stopBackgroundTasks(sessionId: string): Promise<boolean> {

@@ -7,6 +7,7 @@
  */
 
 import { createSessionLogger } from './logger';
+import type { Attachment } from './types';
 
 /**
  * Minimal interface for a session that can be tracked and aborted.
@@ -20,7 +21,7 @@ export interface IAbortableSession {
 
 /** A running turn that can accept a steered message. */
 export interface SteerTarget {
-    steer(prompt: string): Promise<boolean>;
+    steer(prompt: string, attachments?: Attachment[]): Promise<boolean>;
 }
 
 /**
@@ -61,9 +62,9 @@ export class SessionManager {
      * Send `prompt` into the running turn of `sessionId`. Returns false when no
      * turn is running or the turn is already settling — the caller queues.
      */
-    async steer(sessionId: string, prompt: string): Promise<boolean> {
+    async steer(sessionId: string, prompt: string, attachments?: Attachment[]): Promise<boolean> {
         const target = this.steerTargets.get(sessionId);
-        return target ? target.steer(prompt) : false;
+        return target ? target.steer(prompt, attachments) : false;
     }
 
     /**
