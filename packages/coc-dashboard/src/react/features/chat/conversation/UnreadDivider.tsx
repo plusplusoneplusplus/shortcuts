@@ -16,7 +16,7 @@ function storageKey(chatKey: string): string {
     return STORAGE_PREFIX + chatKey;
 }
 
-function readLastRead(chatKey: string): number | null {
+export function readLastRead(chatKey: string): number | null {
     try {
         const raw = localStorage.getItem(storageKey(chatKey));
         const value = raw == null ? NaN : Number(raw);
