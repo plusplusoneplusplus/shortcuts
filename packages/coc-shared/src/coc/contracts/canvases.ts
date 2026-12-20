@@ -21,7 +21,7 @@ export type CanvasType = 'markdown' | 'code' | 'excalidraw' | 'html' | 'image' |
 // ---------------------------------------------------------------------------
 
 /** Hard cap on the number of result rows stored/rendered per Kusto canvas. */
-export const MAX_KUSTO_ROWS = 10000;
+export { MAX_KUSTO_ROWS } from '../generated-reference-types';
 
 /** A result column: name plus the Kusto column type (e.g. "string", "long", "real"). */
 export interface KustoColumn {

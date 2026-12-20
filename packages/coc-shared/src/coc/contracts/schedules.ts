@@ -1,4 +1,5 @@
 import type { RepoEventKind, RepoEventTrigger } from '../repo-events';
+import { SCHEDULE_CHAT_POLICIES } from '../generated-reference-types';
 
 export type ScheduleStatus = 'active' | 'paused' | 'stopped' | string;
 export type ScheduleOnFailure = 'notify' | 'stop' | string;
@@ -12,8 +13,8 @@ export type ScheduleRunTrigger = 'cron' | 'api' | 'event' | 'manual';
  * time; `one-per-item` sends repo-event runs for the same PR or issue into the
  * chat the first such run started.
  */
-export type ScheduleChatPolicy = 'new-per-run' | 'one-per-item';
-export const SCHEDULE_CHAT_POLICIES: readonly ScheduleChatPolicy[] = ['new-per-run', 'one-per-item'];
+export type ScheduleChatPolicy = typeof SCHEDULE_CHAT_POLICIES[number];
+export { SCHEDULE_CHAT_POLICIES } from '../generated-reference-types';
 
 /** The API trigger, when on. The token itself is shown only when created. */
 export interface ScheduleApiTrigger {
