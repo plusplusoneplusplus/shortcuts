@@ -81,7 +81,8 @@ describe('resolveCodexExecutablePath', () => {
     it('returns a plain (non-asar) path unchanged when the file exists (dev/global install)', () => {
         const devPkgJson =
             '/repo/node_modules/@openai/codex-darwin-arm64/package.json';
-        const devBin = '/repo/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex';
+        // Built with path.join, like the resolver, so it matches on Windows runners too.
+        const devBin = path.join(path.dirname(devPkgJson), 'vendor', 'aarch64-apple-darwin', 'bin', 'codex');
         const exec = resolveCodexExecutablePath({
             platform: 'darwin',
             arch: 'arm64',
