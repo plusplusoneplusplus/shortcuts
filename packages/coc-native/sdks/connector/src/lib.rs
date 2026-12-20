@@ -7,6 +7,7 @@
 
 mod action_policy;
 mod credentials;
+mod graph_images;
 mod graph_policy;
 mod graph_request;
 mod ic3_policy;

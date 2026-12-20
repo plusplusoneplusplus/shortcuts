@@ -19,7 +19,7 @@ const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'(')
     .remove(b')');
 
-fn enc(value: &str) -> String {
+pub(crate) fn enc(value: &str) -> String {
     utf8_percent_encode(value, COMPONENT).to_string()
 }
 

@@ -51,3 +51,37 @@ export const graphPageValid = (page: unknown): boolean => addon().graphPageValid
 /** Retry-After as milliseconds, or `undefined` when absent or unreadable. */
 export const graphRetryAfterMs = (header: string, nowMs = Date.now()): number | undefined =>
     addon().graphRetryAfterMs(header, nowMs) ?? undefined;
+
+interface ImageAddon {
+    graphDecodeHtmlEntities(value: string): string;
+    graphChannelImageUrls(html: string, teamId: string, channelId: string, messageId: string,
+        rootId: string | undefined, attachmentsJson: string | undefined): Array<string | null>;
+}
+
+function imageAddon(): ImageAddon {
+    const native = loadNativeSdksAddon() as Partial<ImageAddon>;
+    if (typeof native.graphChannelImageUrls !== 'function' || typeof native.graphDecodeHtmlEntities !== 'function') {
+        throw new NativeAddonLoadError(
+            '@plusplusoneplusplus/coc-native: the SDK addon does not export the Teams Graph image rules.\n' +
+                'The binary predates them — rebuild it with `npm run build:native:sdks -w packages/coc-native`.',
+        );
+    }
+    return native as ImageAddon;
+}
+
+/** `&amp; &quot; &apos; &nbsp; &lt; &gt;` and numeric references. */
+export const graphDecodeHtmlEntities = (value: string): string => imageAddon().graphDecodeHtmlEntities(value);
+
+/**
+ * One entry per image of a channel message: the Graph URL to fetch, or `null`
+ * when it cannot be fetched. Only hosted content of this message and
+ * SharePoint file references qualify; duplicates are dropped.
+ */
+export function graphChannelImageUrls(
+    html: string,
+    context: { teamId: string; channelId: string; messageId: string; rootId?: string },
+    attachments?: unknown,
+): Array<string | null> {
+    return imageAddon().graphChannelImageUrls(html, context.teamId, context.channelId, context.messageId,
+        context.rootId, attachments === undefined ? undefined : JSON.stringify(attachments));
+}

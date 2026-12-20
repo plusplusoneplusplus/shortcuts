@@ -371,3 +371,4 @@ export {
     graphChannelMessagesUrl, graphChatMessagesUrl, graphMessagePayload, graphPageUrl, graphPageValid, graphReactionUrl, graphRetryAfterMs,
 } from './teams-graph-request';
 export type { GraphMention } from './teams-graph-request';
+export { graphChannelImageUrls, graphDecodeHtmlEntities } from './teams-graph-request';
