@@ -23,8 +23,7 @@ import { clearPrReadInflightForTests, readThroughPrCache } from './pr-read-cache
 import { createCache } from '../cache';
 import type { AdoNoCredentialsSentinel } from '@plusplusoneplusplus/coc-native';
 import { readProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
-import { execGitAsync, gitNetworkEnv, loadComparisonPatch } from '@plusplusoneplusplus/forge';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { loadComparisonPatch } from '@plusplusoneplusplus/forge';
 import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { PullRequestPreconditionError } from '@plusplusoneplusplus/coc-native';
@@ -45,6 +44,7 @@ import { createPrChatBindings } from './pr-chat-bindings';
 import {
     loadPullRequestFileContent,
     PullRequestFileContentError,
+    type PullRequestFileContentRequest,
 } from '../git/pull-request-file-content';
 
 // ============================================================================
@@ -622,7 +622,8 @@ type FullContextUnavailableReason =
     | 'missing-pr-shas'
     | 'missing-local-path'
     | 'git-diff-failed'
-    | 'git-fetch-failed';
+    | 'commits-not-local'
+    | 'file-content-unavailable';
 
 interface FullContextDiffResult {
     diff: string | null;
@@ -632,9 +633,8 @@ interface FullContextDiffResult {
 /**
  * A missing or capability-stale addon is never one of the outcomes below.
  *
- * Every git caller in this file answers a failure with silence — `false` from
- * `hasGitCommit`/`isGitRepo`, a `console.warn` from the fetch loop, an
- * `unavailableReason` code from the diff. None of those words reach the user,
+ * Every git caller in this file answers a failure with silence — a
+ * `console.warn` or an `unavailableReason` code from the diff. None of those words reach the user,
  * so a broken binary would show up as "this PR's commits aren't here" forever
  * rather than as the rebuild instruction it is.
  */
@@ -655,198 +655,15 @@ function isMissingCommitError(err: unknown): boolean {
 }
 
 /**
- * Run a git command against the repo clone at `localPath`.
+ * A full-file-context diff from the local clone: `git diff -U99999` between
+ * the PR's base and head. It never fetches: when either commit is missing it
+ * answers `commits-not-local`, and the caller reads the file's two sides from
+ * the provider instead (a fetch of a large remote could take minutes).
  *
- * Runs in the native addon on a libuv worker rather than as a child process
- * spawned from Node. `git fetch` is a network operation and still shells out to
- * the git CLI — from Rust — so the user's credential helper and SSH agent reach
- * a private remote exactly as before.
- *
- * Rejects with `git <args> failed: <stderr>`, which is what
- * {@link isMissingCommitError} reads: git puts `fatal: bad object <sha>` on
- * stderr, so the substrings it matches survive the move.
- */
-async function runGit(localPath: string, args: string[], timeout = 10_000): Promise<string> {
-    return execGitAsync(args, localPath, { timeout });
-}
-
-async function hasGitCommit(localPath: string, sha: string): Promise<boolean> {
-    try {
-        await runGit(localPath, ['cat-file', '-e', `${sha}^{commit}`]);
-        return true;
-    } catch (err) {
-        rethrowIfAddonUnavailable(err);
-        return false;
-    }
-}
-
-/**
- * Whether `localPath` sits inside a repository.
- *
- * `gitResolvedGitDir` is the exact twin of the `rev-parse --git-dir` this
- * asked before, down to answering for a bare repository, where
- * `--show-toplevel` would not. It resolves with `null` rather than exiting
- * non-zero for a path that is not a repository or does not exist.
- *
- * A clone inside a WSL distro keeps the command, because every other git call
- * on this path goes through {@link runGit} and reaches git through `wsl.exe`.
- */
-async function isGitRepo(localPath: string): Promise<boolean> {
-    try {
-        if (resolveWorkspaceExecutionContext(localPath).kind === 'wsl') {
-            await runGit(localPath, ['rev-parse', '--git-dir']);
-            return true;
-        }
-        return (await loadNativeGit().gitResolvedGitDir(localPath)) !== null;
-    } catch (err) {
-        rethrowIfAddonUnavailable(err);
-        return false;
-    }
-}
-
-function pushUnique(values: string[], value: string | undefined): void {
-    const trimmed = value?.trim();
-    if (trimmed && !values.includes(trimmed)) {
-        values.push(trimmed);
-    }
-}
-
-/** `refs/heads/<name>` for a bare branch name; full refs pass through. */
-function branchRef(branch: string | undefined): string | undefined {
-    const name = branch?.trim();
-    if (!name) return undefined;
-    return name.startsWith('refs/') ? name : `refs/heads/${name}`;
-}
-
-function buildFetchCandidates(remote: string, prId: string, prData: ProviderPullRequest, missingBase: boolean, missingHead: boolean): string[] {
-    const candidates: string[] = [];
-    if (missingBase) {
-        pushUnique(candidates, prData.baseSha);
-        pushUnique(candidates, branchRef(prData.targetBranch));
-    }
-
-    if (missingHead) {
-        pushUnique(candidates, prData.headSha);
-        pushUnique(candidates, branchRef(prData.sourceBranch));
-        // GitHub's PR ref; Azure DevOps has no `refs/pull/<n>/head`.
-        if (!ProviderFactory.parseAdoRemote(remote)) {
-            pushUnique(candidates, `refs/pull/${prId}/head`);
-        }
-    }
-
-    return candidates;
-}
-
-/** Total time one PR's commit fetch may spend across its candidates. */
-const PR_FETCH_BUDGET_MS = 45_000;
-const PR_FETCH_TIMEOUT_MS = 30_000;
-
-// In-flight PR commit fetches, keyed by `localPath:headSha`. Concurrent callers
-// for the same PR head (e.g. several files opened at once, or a view-open
-// warm-up racing the first file click) share one `git fetch` instead of each
-// spawning their own. The entry is removed once the fetch settles.
-const inFlightPrFetches = new Map<string, Promise<boolean>>();
-
-/**
- * Deduplicate concurrent runs that share a key: the first caller starts `run()`,
- * later callers with the same key reuse the same in-flight promise until it
- * settles. Exported for testing.
- */
-export function dedupePrFetch(key: string, run: () => Promise<boolean>): Promise<boolean> {
-    const existing = inFlightPrFetches.get(key);
-    if (existing) return existing;
-    const promise = run();
-    inFlightPrFetches.set(key, promise);
-    // `.finally()` returns a *new* promise that settles the same way, and
-    // nothing awaits this one -- so a rejecting fetch lands as an unhandled
-    // rejection even though every caller handles the promise this returns.
-    // The rejection belongs to them; the cleanup branch only needs the tick.
-    void promise
-        .finally(() => {
-            if (inFlightPrFetches.get(key) === promise) {
-                inFlightPrFetches.delete(key);
-            }
-        })
-        .catch(() => {});
-    return promise;
-}
-
-/**
- * Deduped wrapper around {@link fetchMissingPrCommits}: concurrent callers for
- * the same `localPath + headSha` share a single `git fetch`.
- */
-function fetchMissingPrCommitsDeduped(
-    localPath: string,
-    remote: string,
-    prId: string,
-    prData: ProviderPullRequest,
-): Promise<boolean> {
-    const headSha = prData.headSha?.trim();
-    if (!headSha) {
-        return fetchMissingPrCommits(localPath, remote, prId, prData);
-    }
-    return dedupePrFetch(`${localPath}:${headSha}`, () =>
-        fetchMissingPrCommits(localPath, remote, prId, prData),
-    );
-}
-
-async function fetchMissingPrCommits(
-    localPath: string,
-    remote: string,
-    prId: string,
-    prData: ProviderPullRequest,
-): Promise<boolean> {
-    const baseSha = prData.baseSha;
-    const headSha = prData.headSha;
-    if (!baseSha || !headSha) return false;
-
-    let missingBase = !(await hasGitCommit(localPath, baseSha));
-    let missingHead = !(await hasGitCommit(localPath, headSha));
-    if (!missingBase && !missingHead) return true;
-
-    // Only a real clone can be fetched into. Guards the fire-and-forget warm-up
-    // (which calls this directly) from attempting a network `git fetch` against
-    // a path that isn't a git repo.
-    if (!(await isGitRepo(localPath))) return false;
-
-    const candidates = buildFetchCandidates(remote, prId, prData, missingBase, missingHead);
-    // A remote that stalls stalls every candidate, so the candidates share one budget.
-    const deadline = Date.now() + PR_FETCH_BUDGET_MS;
-    for (const candidate of candidates) {
-        const left = deadline - Date.now();
-        if (left <= 0) {
-            console.warn(`[pr-full-context] giving up fetching pr=${prId} after ${PR_FETCH_BUDGET_MS} ms`);
-            break;
-        }
-        try {
-            await execGitAsync(['fetch', '--no-tags', '--quiet', remote, candidate], localPath, { timeout: Math.min(PR_FETCH_TIMEOUT_MS, left), env: await gitNetworkEnv(localPath) });
-        } catch (err) {
-            rethrowIfAddonUnavailable(err);
-            console.warn(`[pr-full-context] failed to fetch ${candidate}: ${err instanceof Error ? err.message : String(err)}`);
-        }
-
-        missingBase = !(await hasGitCommit(localPath, baseSha));
-        missingHead = !(await hasGitCommit(localPath, headSha));
-        if (!missingBase && !missingHead) return true;
-    }
-
-    return false;
-}
-
-/**
- * Attempt to produce a full-file-context diff by running `git diff -U99999`
- * with the PR's base and head SHAs against the local repo checkout. When the
- * SHAs are missing locally, fetch PR refs/commits into the requested repo
- * without checking out branches or modifying the working tree.
- *
- * Exported only so a test can reach the whole git chain behind it —
- * `hasGitCommit`, `isGitRepo` and the fetch loop are all private and all funnel
- * through here.
+ * Exported for the native-addon tests.
  */
 export async function getFullContextFileDiff(
     localPath: string,
-    remote: string,
-    prId: string,
     prData: ProviderPullRequest,
     filePath: string,
     signal?: AbortSignal,
@@ -865,41 +682,40 @@ export async function getFullContextFileDiff(
     } catch (err) {
         signal?.throwIfAborted();
         rethrowIfAddonUnavailable(err);
-        if (!isMissingCommitError(err)) {
-            console.warn(`[pr-full-context] git diff failed before fetch: ${err instanceof Error ? err.message : String(err)}`);
-            return { diff: null, unavailableReason: 'git-diff-failed' };
+        if (isMissingCommitError(err)) {
+            return { diff: null, unavailableReason: 'commits-not-local' };
         }
-    }
-
-    const fetched = await fetchMissingPrCommitsDeduped(localPath, remote, prId, prData);
-    signal?.throwIfAborted();
-    if (!fetched) {
-        return { diff: null, unavailableReason: 'git-fetch-failed' };
-    }
-
-    try {
-        const { content: { raw: stdout } } = await loadComparisonPatch(localPath, baseSha, headSha, filePath, { contextLines: 99999, signal });
-        signal?.throwIfAborted();
-        return { diff: stdout || null, unavailableReason: stdout ? undefined : 'git-diff-failed' };
-    } catch (err) {
-        signal?.throwIfAborted();
-        rethrowIfAddonUnavailable(err);
-        console.warn(`[pr-full-context] git diff failed after fetch: ${err instanceof Error ? err.message : String(err)}`);
+        console.warn(`[pr-full-context] git diff failed: ${err instanceof Error ? err.message : String(err)}`);
         return { diff: null, unavailableReason: 'git-diff-failed' };
     }
 }
 
 /**
- * Fire-and-forget warm-up of a PR's base/head commits into the local clone.
- * Runs when the PR diff view opens so the commits are usually already present
- * by the time the user clicks a file, hiding the one unavoidable `git fetch`.
- * Best-effort: never blocks the response and never throws.
+ * A full-file-context diff of one file from its two sides, read from local
+ * objects when present and otherwise from the provider (two file reads).
+ * Null when the sides are unavailable, binary or too large.
  */
-function warmFullContextCommits(repo: RepoInfo | undefined, prId: string, prData: ProviderPullRequest | undefined): void {
-    if (!repo?.localPath || !prData) return;
-    fetchMissingPrCommitsDeduped(repo.localPath, repo.remoteUrl ?? 'origin', prId, prData).catch(err => {
-        console.warn(`[pr-full-context] warm-up fetch failed for pr=${prId}: ${err instanceof Error ? err.message : String(err)}`);
+async function fullContextDiffFromSides(request: PullRequestFileContentRequest, signal: AbortSignal): Promise<string | null> {
+    let content: Awaited<ReturnType<typeof loadPullRequestFileContent>>;
+    try {
+        content = await loadPullRequestFileContent(request);
+    } catch (err) {
+        rethrowIfAddonUnavailable(err);
+        console.warn(`[pr-full-context] file sides unavailable for pr=${request.prId}: ${err instanceof Error ? err.message : String(err)}`);
+        return null;
+    }
+    signal.throwIfAborted();
+    if (content.binary || content.tooLarge) return null;
+    const path = request.filePath.replace(/^\/+/, '');
+    const diff = await loadNativeGit().gitDiffNoIndex({
+        before: content.base.content,
+        after: content.head.content,
+        beforeLabel: content.base.exists ? `a/${path}` : '/dev/null',
+        afterLabel: content.head.exists ? `b/${path}` : '/dev/null',
+        contextLines: 99999,
     });
+    signal.throwIfAborted();
+    return diff || null;
 }
 
 async function resolvePullRequestDetailForFullContext(
@@ -1105,9 +921,6 @@ export function createPullRequestActions(
             },
             force,
         );
-        // View-open warm-up: prefetch the PR's commits into the local clone
-        // so the first full-context file open skips its `git fetch`.
-        warmFullContextCommits(options.repo, options.prId, pr);
         return pr;
     }
 
@@ -1249,18 +1062,19 @@ export function createPullRequestActions(
             if (!prData) {
                 unavailableReason = 'pr-detail-unavailable';
             } else if (options.repo.localPath) {
-                const fullCtxDiff = await getFullContextFileDiff(
-                    options.repo.localPath,
-                    options.repo.remoteUrl ?? 'origin',
-                    options.prId,
-                    prData,
-                    options.filePath,
-                    signal,
-                );
+                const fullCtxDiff = await getFullContextFileDiff(options.repo.localPath, prData, options.filePath, signal);
                 if (fullCtxDiff.diff) {
                     return { diff: fullCtxDiff.diff, fullContextUnavailable: false };
                 }
                 unavailableReason = fullCtxDiff.unavailableReason ?? 'git-diff-failed';
+                if (unavailableReason === 'commits-not-local') {
+                    const fromSides = await fullContextDiffFromSides(
+                        fileContentRequest({ ...options, localPath: options.repo.localPath }, prSvc, getDiff, prData), signal);
+                    if (fromSides) {
+                        return { diff: fromSides, fullContextUnavailable: false };
+                    }
+                    unavailableReason = 'file-content-unavailable';
+                }
             } else {
                 unavailableReason = 'missing-local-path';
             }
@@ -1307,16 +1121,26 @@ export function createPullRequestActions(
             options.prId,
             prSvc.getPullRequest.bind(prSvc),
         );
-        const content = await loadPullRequestFileContent({
-            repoRoot: options.repo.localPath,
+        return await loadPullRequestFileContent(fileContentRequest(
+            { ...options, localPath: options.repo.localPath }, prSvc, prSvc.getDiff.bind(prSvc), pullRequest));
+    }
+
+    /** What reading one PR file's two sides needs: local objects first, then the provider. */
+    function fileContentRequest(
+        options: { repoId: string; prId: string; filePath: string; cacheScopeId: string; localPath: string },
+        prSvc: IPullRequestsService,
+        getDiff: (repoId: string, prId: string) => Promise<string>,
+        pullRequest: ProviderPullRequest,
+    ): PullRequestFileContentRequest {
+        return {
+            repoRoot: options.localPath,
             originId: options.cacheScopeId,
             prId: options.prId,
             filePath: options.filePath,
             pullRequest,
-            getProviderDiff: () => prSvc.getDiff!(options.repoId, options.prId),
+            getProviderDiff: () => readPullRequestRawDiff(options.cacheScopeId, options.prId, pullRequest, () => getDiff(options.repoId, options.prId)),
             readFile: prSvc.getFileBytes ? (filePath, sha) => prSvc.getFileBytes!(options.repoId, filePath, sha) : undefined,
-        });
-        return content;
+        };
     }
 
     /** The repo and storage scope a pull request of `repoId` is read under. */

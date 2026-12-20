@@ -14,7 +14,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { Code } from '@connectrpc/connect';
 import { toConnectError } from '../../src/server/rpc/pull-request-service';
-import { createPullRequestActions, PullRequestRouteError, type PullRequestActions, clearPrListCache, setPrListDiffStatsWaitForTests, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
+import { createPullRequestActions, PullRequestRouteError, type PullRequestActions, clearPrListCache, setPrListDiffStatsWaitForTests, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { type IPullRequestsService } from '@plusplusoneplusplus/coc-native';
@@ -1713,7 +1713,7 @@ describe('GET .../diff/files/:path?fullContext=true (AC-02)', () => {
         expect(body.diff).toContain('diff --git a/src/foo.ts');
     });
 
-    it('with ?fullContext=true fetches a missing PR head commit and returns full context', async () => {
+    it('with ?fullContext=true reads a missing PR head from the provider instead of fetching it', async () => {
         const remotePath = path.join(tmpDir, 'remote.git');
         const sourcePath = path.join(tmpDir, 'source');
         const localPath = path.join(tmpDir, 'local');
@@ -1754,6 +1754,13 @@ describe('GET .../diff/files/:path?fullContext=true (AC-02)', () => {
             targetBranch: 'main',
         });
 
+        const before = ['line1', 'line2', 'line3', 'line4', 'line5', ''].join('\n');
+        const after = ['line1', 'line2 changed', 'line3', 'line4', 'line5', ''].join('\n');
+        (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockResolvedValue(
+            'diff --git a/src/foo.ts b/src/foo.ts\n--- a/src/foo.ts\n+++ b/src/foo.ts\n@@ -2 +2 @@\n-line2\n+line2 changed\n');
+        const getFileBytes = vi.fn(async (_repo: string, _file: string, sha: string) =>
+            new TextEncoder().encode(sha === headSha ? after : before));
+        (mockSvc as unknown as { getFileBytes: typeof getFileBytes }).getFileBytes = getFileBytes;
         const localOriginId = resolveCanonicalOriginId({ workspaceId: REPO_ID, remoteUrl: remotePath });
         const res = await fetch(originPullRequestsUrl(`/42/diff/files/${encodeURIComponent('src/foo.ts')}?fullContext=true`, REPO_ID, localOriginId));
         expect(res.status).toBe(200);
@@ -1765,10 +1772,9 @@ describe('GET .../diff/files/:path?fullContext=true (AC-02)', () => {
         expect(body.diff).toContain('+line2 changed');
         expect(body.diff).toContain(' line5');
         expect(mockSvc.getPullRequest).toHaveBeenCalledWith(REPO_ID, '42');
-        // #1 regression: local git is the source of truth for full context, so the
-        // whole-PR combined diff is never fetched from the provider on this path.
-        expect(mockSvc.getDiff).not.toHaveBeenCalled();
-        await git(localPath, ['rev-parse', `${headSha}^{commit}`]);
+        expect(getFileBytes).toHaveBeenCalledTimes(2);
+        // Nothing was fetched: the head commit is still absent from the clone.
+        await expect(execFileAsync('git', ['rev-parse', `${headSha}^{commit}`], { cwd: localPath, encoding: 'utf-8' })).rejects.toThrow();
         expect(await git(localPath, ['branch', '--show-current'])).toBe('main');
         expect(await git(localPath, ['status', '--porcelain'])).toBe('');
     });
@@ -1843,147 +1849,6 @@ describe('GET /api/origins/:originId/pull-requests/:prId/files/:path/content', (
             code: 'content-unavailable',
             error: expect.stringContaining('404 Not Found'),
         });
-    });
-});
-
-// ── dedupePrFetch (in-flight git-fetch dedupe) ────────────────────────────────
-
-describe('dedupePrFetch', () => {
-    it('shares one in-flight run for concurrent callers with the same key', async () => {
-        let calls = 0;
-        let resolveRun!: (v: boolean) => void;
-        const run = () => {
-            calls++;
-            return new Promise<boolean>(resolve => { resolveRun = resolve; });
-        };
-
-        const p1 = dedupePrFetch('/tmp/local:headsha', run);
-        const p2 = dedupePrFetch('/tmp/local:headsha', run);
-
-        // Both callers observe the same in-flight promise; the underlying fetch
-        // (the real one being `git fetch`) runs exactly once.
-        expect(p2).toBe(p1);
-        expect(calls).toBe(1);
-
-        resolveRun(true);
-        await expect(p1).resolves.toBe(true);
-        await expect(p2).resolves.toBe(true);
-    });
-
-    it('starts a fresh run once the previous one settles', async () => {
-        let calls = 0;
-        const run = () => { calls++; return Promise.resolve(true); };
-
-        await dedupePrFetch('/tmp/local:headsha', run);
-        expect(calls).toBe(1);
-
-        // Key freed after settle → next caller runs again.
-        await dedupePrFetch('/tmp/local:headsha', run);
-        expect(calls).toBe(2);
-    });
-
-    it('does not share runs across different keys', async () => {
-        let calls = 0;
-        let resolveA!: (v: boolean) => void;
-        let resolveB!: (v: boolean) => void;
-        const runA = () => { calls++; return new Promise<boolean>(r => { resolveA = r; }); };
-        const runB = () => { calls++; return new Promise<boolean>(r => { resolveB = r; }); };
-
-        const pa = dedupePrFetch('/tmp/local:sha-a', runA);
-        const pb = dedupePrFetch('/tmp/local:sha-b', runB);
-        expect(pb).not.toBe(pa);
-        expect(calls).toBe(2);
-
-        resolveA(true);
-        resolveB(false);
-        await expect(pa).resolves.toBe(true);
-        await expect(pb).resolves.toBe(false);
-    });
-
-    it('lets a failing run reject the caller and still frees the key', async () => {
-        let calls = 0;
-        const boom = () => { calls++; return Promise.reject(new Error('fetch failed')); };
-
-        await expect(dedupePrFetch('/tmp/local:bad', boom)).rejects.toThrow('fetch failed');
-        // Cleanup runs on the failure path too, so the next caller is not stuck
-        // sharing a promise that already settled.
-        await expect(dedupePrFetch('/tmp/local:bad', boom)).rejects.toThrow('fetch failed');
-        expect(calls).toBe(2);
-    });
-
-    // The cleanup used to be a bare `promise.finally(...)`, whose return value
-    // -- a *new* promise settling the same way -- nobody held. A rejecting fetch
-    // therefore surfaced as an unhandled rejection even though the caller
-    // handled the promise it got back, and vitest failed the whole shard with
-    // "Unhandled Rejection" while every test in the file passed.
-    it('does not leak an unhandled rejection when the run fails', async () => {
-        const seen: unknown[] = [];
-        const onUnhandled = (reason: unknown) => seen.push(reason);
-        process.on('unhandledRejection', onUnhandled);
-        try {
-            await expect(
-                dedupePrFetch('/tmp/local:unhandled', () => Promise.reject(new Error('fetch failed'))),
-            ).rejects.toThrow('fetch failed');
-            // Node reports an unhandled rejection after the microtask queue
-            // drains, so give it a macrotask turn to arrive.
-            await new Promise(resolve => setTimeout(resolve, 0));
-        } finally {
-            process.off('unhandledRejection', onUnhandled);
-        }
-        expect(seen).toEqual([]);
-    });
-});
-
-// ── View-open warm-up of PR commits ──────────────────────────────────────────
-
-describe('PR detail view-open warm-up', () => {
-    it('fetches missing PR commits into the local clone on GET detail (best-effort)', async () => {
-        const remotePath = path.join(tmpDir, 'warm-remote.git');
-        const sourcePath = path.join(tmpDir, 'warm-source');
-        const localPath = path.join(tmpDir, 'warm-local');
-
-        fs.mkdirSync(sourcePath, { recursive: true });
-        await initGitRepo(sourcePath);
-        const baseSha = await writeAndCommitFile(sourcePath, 'src/foo.ts', ['a', ''].join('\n'), 'base');
-        await git(sourcePath, ['clone', '--bare', sourcePath, remotePath]);
-        await git(tmpDir, ['clone', remotePath, localPath]);
-
-        await git(sourcePath, ['checkout', '-b', 'feature/warm']);
-        const headSha = await writeAndCommitFile(sourcePath, 'src/foo.ts', ['a changed', ''].join('\n'), 'feature');
-        await git(sourcePath, ['push', remotePath, 'feature/warm']);
-
-        // Head commit is not present in the local clone yet.
-        await expect(execFileAsync('git', ['rev-parse', `${headSha}^{commit}`], { cwd: localPath, encoding: 'utf-8' })).rejects.toThrow();
-
-        mockResolveRepo.mockResolvedValueOnce({ ...mockRepoInfo, localPath, remoteUrl: remotePath });
-        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-            ...mockPr,
-            baseSha,
-            headSha,
-            sourceBranch: 'feature/warm',
-            targetBranch: 'main',
-        });
-
-        const localOriginId = resolveCanonicalOriginId({ workspaceId: REPO_ID, remoteUrl: remotePath });
-        const res = await fetch(originPullRequestsUrl('/42', REPO_ID, localOriginId));
-        expect(res.status).toBe(200);
-
-        // Warm-up is fire-and-forget; poll until the commit lands locally.
-        const deadline = Date.now() + 15_000;
-        let present = false;
-        while (Date.now() < deadline) {
-            try {
-                await git(localPath, ['rev-parse', `${headSha}^{commit}`]);
-                present = true;
-                break;
-            } catch {
-                await new Promise(r => setTimeout(r, 100));
-            }
-        }
-        expect(present).toBe(true);
-        // Warm-up must not touch the checked-out branch or working tree.
-        expect(await git(localPath, ['branch', '--show-current'])).toBe('main');
-        expect(await git(localPath, ['status', '--porcelain'])).toBe('');
     });
 });
 
