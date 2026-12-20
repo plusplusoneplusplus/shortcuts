@@ -4,48 +4,8 @@
  * no side effects, no state, no DOM or editor-host dependencies.
  */
 
-export interface CodeBlock {
-    /** Programming language identifier */
-    language: string;
-    /** Starting line number (1-based) */
-    startLine: number;
-    /** Ending line number (1-based) */
-    endLine: number;
-    /** Code content without the fence markers */
-    code: string;
-    /** Unique identifier for the block */
-    id: string;
-    /** Whether this is a mermaid diagram */
-    isMermaid: boolean;
-}
-
-export interface MarkdownHighlightResult {
-    /** The HTML-formatted line */
-    html: string;
-    /** Whether we're inside a code block after this line */
-    inCodeBlock: boolean;
-    /** Current code block language if inside a block */
-    codeBlockLang: string | null;
-    /** Whether this line is a code fence start */
-    isCodeFenceStart?: boolean;
-    /** Whether this line is a code fence end */
-    isCodeFenceEnd?: boolean;
-}
-
-export interface ParsedTable {
-    /** Starting line number (1-based, inclusive) */
-    startLine: number;
-    /** Ending line number (1-based, exclusive) */
-    endLine: number;
-    /** Header cell values */
-    headers: string[];
-    /** Column alignments */
-    alignments: Array<'left' | 'center' | 'right'>;
-    /** Body row cell values */
-    rows: string[][];
-    /** Unique identifier for the table */
-    id: string;
-}
+import type { CodeBlock, ParsedTable, MarkdownLineType } from '../generated-types';
+export type { CodeBlock, ParsedTable, MarkdownHighlightResult, MarkdownLineType } from '../generated-types';
 
 export function parseCodeBlocks(content: string): CodeBlock[] {
     // Normalize line endings for robust parsing across LF/CRLF/CR.
@@ -397,19 +357,6 @@ export function isExternalImageUrl(url: string): boolean {
 export function isDataUrl(url: string): boolean {
     return /^data:/i.test(url);
 }
-
-export type MarkdownLineType =
-    | 'heading'
-    | 'blockquote'
-    | 'unordered-list'
-    | 'ordered-list'
-    | 'task-list'
-    | 'horizontal-rule'
-    | 'code-fence-start'
-    | 'code-fence-end'
-    | 'table-row'
-    | 'paragraph'
-    | 'empty';
 
 export function detectLineType(line: string, inCodeBlock: boolean): MarkdownLineType {
     if (inCodeBlock) {

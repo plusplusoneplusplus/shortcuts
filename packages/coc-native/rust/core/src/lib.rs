@@ -29,6 +29,7 @@ pub mod queue_scheduler;
 pub mod queue_state;
 pub mod repo_files;
 pub mod repo_index;
+pub mod shared_editor;
 pub mod shared_git;
 pub mod shared_models;
 pub mod skills;

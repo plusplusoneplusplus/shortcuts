@@ -9,7 +9,7 @@ import {
 import { BranchService } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remote-delegation-launch';
-import { levenshteinDistance } from '@plusplusoneplusplus/coc-shared';
+import { levenshteinDistance } from '@plusplusoneplusplus/coc-native';
 
 /** A date, ISO string or epoch ms as a protobuf Timestamp (undefined when missing or invalid). */
 function timestampOf(value: unknown): Timestamp | undefined {

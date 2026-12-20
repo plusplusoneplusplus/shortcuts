@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
     resolve: {
         alias: {
+            'browser-editor-anchor': fileURLToPath(new URL('../coc-shared/src/editor/anchor.ts', import.meta.url)),
+            'browser-editor-parsing': fileURLToPath(new URL('../coc-shared/src/editor/parsing/markdown-parser.ts', import.meta.url)),
+            'browser-text-matching': fileURLToPath(new URL('../coc-shared/src/utils/text-matching.ts', import.meta.url)),
             ...Object.fromEntries(['origin-id', 'repo-identity', 'normalize-url', 'pull-request-detection'].map(name => [
                 `@plusplusoneplusplus/coc-shared/git/${name}`,
                 fileURLToPath(new URL(`../coc-shared/src/git/${name}.ts`, import.meta.url)),
