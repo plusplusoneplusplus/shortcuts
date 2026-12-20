@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TeamsBot } from '../../src/teams/bot';
-import { TrouterClient, type TrouterWake } from '@plusplusoneplusplus/coc-native';
-import { McpHttpError } from '@plusplusoneplusplus/coc-native';
-import { GraphHttpError } from '@plusplusoneplusplus/coc-native';
+import { TrouterClient, type TrouterWake } from '../../src/index';
+import { McpHttpError } from '../../src/index';
+import { GraphHttpError } from '../../src/index';
 import type { TeamsBotOptions } from '../../src/teams/types';
 
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+vi.mock('../../src/teams-notification-scheduler', async importOriginal => {
     const { FakeTimerNotificationScheduler: Scheduler } = await import('./fake-notification-scheduler');
-    return { ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(), TeamsNotificationScheduler: Scheduler };
+    return { ...await importOriginal<typeof import('../../src/teams-notification-scheduler')>(), TeamsNotificationScheduler: Scheduler };
 });
 
 const token = `header.${Buffer.from(JSON.stringify({

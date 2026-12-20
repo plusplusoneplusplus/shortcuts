@@ -9,7 +9,7 @@
  */
 
 import { isQueueProcessId, toTaskId, type ProcessStore, type TaskQueueManager } from '@plusplusoneplusplus/forge';
-import type { MessagingChatMode } from '@plusplusoneplusplus/coc-connector';
+import type { MessagingChatMode } from '@plusplusoneplusplus/coc-native';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import { normalizeChatMode, type ChatMode } from '../tasks/task-types';
 

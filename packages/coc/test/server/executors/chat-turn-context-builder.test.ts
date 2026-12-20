@@ -9,7 +9,7 @@
  * - excludeTools context exclusion respected
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, projectThreadsTurnDigest, THREAD_BLOCKED_GUIDANCE, THREAD_REPLY_GUIDANCE, THREAD_OWN_TASK_GUIDANCE, THREAD_SLICES_GUIDANCE, THREAD_TESTS_GUIDANCE, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
+import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, projectThreadsTurnDigest, THREAD_BLOCKED_GUIDANCE, THREAD_CLEANUP_GUIDANCE, THREAD_REPLY_GUIDANCE, THREAD_OWN_TASK_GUIDANCE, THREAD_SLICES_GUIDANCE, THREAD_TESTS_GUIDANCE, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { THREAD_RESOLVE_GUIDANCE } from '../../../src/server/processes/thread-auto-resolve';
 
@@ -255,6 +255,17 @@ describe('buildChatTurnContext', () => {
         const plain = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
         expect(plain.toolGuidance).not.toContain(THREAD_OWN_TASK_GUIDANCE);
         expect(plain.toolGuidance).not.toContain(THREAD_TESTS_GUIDANCE);
+        expect(plain.toolGuidance).not.toContain(THREAD_CLEANUP_GUIDANCE);
+    });
+
+    it('tells project threads to clean up the simulators and other heavyweight things they created', async () => {
+        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [], toolGuidance: '' }));
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
+        const sandbox = await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't' });
+        expect(sandbox.toolGuidance).toContain(THREAD_CLEANUP_GUIDANCE);
+        expect(THREAD_CLEANUP_GUIDANCE).toContain('shut down and delete');
+        expect(THREAD_CLEANUP_GUIDANCE).toContain('iOS simulators');
+        expect(THREAD_CLEANUP_GUIDANCE).toContain('Never touch ones you did not create');
     });
 
     it('tells project threads to work through a large task in slices until the user\'s done criteria are met', async () => {
@@ -266,8 +277,9 @@ describe('buildChatTurnContext', () => {
         expect(folder.toolGuidance).toContain(THREAD_SLICES_GUIDANCE);
         expect(THREAD_SLICES_GUIDANCE).toContain('keep going until the user\'s own done criteria are met');
         expect(THREAD_SLICES_GUIDANCE).toContain('one slice is not the result');
-        expect(THREAD_SLICES_GUIDANCE).toContain('do not wait for its CI or merge: start the next slice');
-        expect(THREAD_SLICES_GUIDANCE).toContain('always fresh from the latest base once the previous PR merged');
+        expect(THREAD_SLICES_GUIDANCE).toContain('base every PR on the default branch, never on another open PR\'s branch');
+        expect(THREAD_SLICES_GUIDANCE).toContain('open its PR only after the previous one merged');
+        expect(THREAD_SLICES_GUIDANCE).not.toContain('stacked on the previous slice');
         expect(THREAD_SLICES_GUIDANCE).toContain('in a repo with a .gitmodules, run `git submodule update --init --recursive`');
         expect(THREAD_SLICES_GUIDANCE).toContain('A small machine, slow builds or a long session are not reasons to stop');
         expect(THREAD_SLICES_GUIDANCE).toContain('Never push a new slice onto a PR that is already open');

@@ -30,7 +30,6 @@ const SCAN_ROOTS = [
     'packages/coc-dashboard/src',
     'packages/coc-api/src',
     'packages/coc-desktop/src',
-    'packages/coc-connector/src',
     'packages/coc-mobile/src',
     'packages/coc-mobile/App.tsx',
     'packages/coc-mobile/index.ts',

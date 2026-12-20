@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     AuthError, Ic3CredentialStore, Ic3ReactionClient, NativeAddonLoadError, TeamsAzureCliCredential, overrideTeamsNatives,
-} from '@plusplusoneplusplus/coc-native';
+} from '../../src/index';
 import { mockIc3Session } from './mock-ic3-session';
-import { GraphCredentialStore } from '@plusplusoneplusplus/coc-native';
-import { GraphChannelReader } from '@plusplusoneplusplus/coc-native';
+import { GraphCredentialStore } from '../../src/index';
+import { GraphChannelReader } from '../../src/index';
 import { TeamsBot } from '../../src/teams/bot';
-import { McpClient } from '@plusplusoneplusplus/coc-native';
+import { McpClient } from '../../src/index';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
 
 const cli = vi.hoisted(() => ({ objectId: '22222222-2222-4222-8222-222222222222', error: null as Error | null }));

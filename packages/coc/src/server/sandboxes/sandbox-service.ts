@@ -50,6 +50,7 @@ import type { CanvasDescriptor } from '../canvas/canvas-types';
 import { artifactKindOf } from '../artifacts/artifact-types';
 import { getServerLogger } from '../logging/server-logger';
 import { sandboxExecutionPath } from './sandbox-execution-path';
+import { cleanupSandboxSimulators } from './sandbox-simulators';
 import { openAskUserBatchId, openAskUserCount } from '../llm-tools/ask-user-resume';
 import { saveSandboxProjectExtensions } from '../workspaces/project-extensions';
 
@@ -110,6 +111,8 @@ export interface SandboxServiceOptions {
     /** Whether a pull request from `branch` of the repo at `url` was merged (the sandbox's auto-close waits for work on other branches until it is). */
     branchMerged?: (url: string, branch: string) => Promise<boolean>;
     now?: () => string;
+    /** Shuts down and deletes the iOS simulators a closed sandbox's thread made (default: `cleanupSandboxSimulators`, macOS only; tests replace it). */
+    cleanupSimulators?: (sandboxId: string) => Promise<unknown>;
 }
 
 /** A sandbox thread's first chat: the request until it is queued, then its outcome. */
@@ -223,6 +226,11 @@ export class SandboxService {
             },
             onRemoved: async sandbox => {
                 await store.removeWorkspace(sandbox.workspaceId).catch(() => false);
+                // Best effort, in the background: closing never waits on or fails for it.
+                const cleanup = options.cleanupSimulators ?? (id => cleanupSandboxSimulators(id, {
+                    log: (message, details) => getServerLogger().info(details ?? {}, message),
+                }));
+                void Promise.resolve().then(() => cleanup(sandbox.id)).catch(() => undefined);
             },
         });
     }

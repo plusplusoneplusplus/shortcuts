@@ -1,4 +1,4 @@
-import type { TeamsIc3SessionOptions, TeamsIc3Request } from '@plusplusoneplusplus/coc-native';
+import type { TeamsIc3SessionOptions, TeamsIc3Request } from '../../src/index';
 
 /** Fake the session boundary while keeping assertions on concrete protocol commands. */
 export function mockIc3Session(writes: { sendMessage?: (...args: any[]) => any; setReaction?: (...args: any[]) => any }) {

@@ -1,4 +1,4 @@
-import type { TeamsReadHints, TeamsWake } from '@plusplusoneplusplus/coc-native';
+import type { TeamsReadHints, TeamsWake } from '../../src/index';
 
 
 /** JS stand-in for the Rust scheduler so fake timers can drive TeamsBot tests; the rules are unit-tested in Rust. */

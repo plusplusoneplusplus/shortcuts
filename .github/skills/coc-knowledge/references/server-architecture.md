@@ -419,7 +419,7 @@ startup, after project create/update/delete, and every 10 minutes
 
 ### Routing and durable delivery
 
-`messaging/` owns independent Teams and WhatsApp managers over `coc-connector`.
+`messaging/` owns independent Teams and WhatsApp managers over `coc-native`.
 The shared `WhatsAppBot` uses only native `WhatsAppConnector`; Rust owns
 reconnect, quote bodies, programmatic echo suppression and authenticated media.
 The bot revokes callbacks/images on stop, serializes native store closure before
@@ -534,7 +534,7 @@ preserve captured routing and transfer `sourceMessageIds` into durable receipts;
 answer-part ordering stays independent.
 
 Teams and WhatsApp parse inbound text with the shared `parseMessagingCommand`
-grammar from `coc-connector` (slash optional, `help`, `quota`, `git status`,
+grammar from `coc-native` (slash optional, `help`, `quota`, `git status`,
 `compact [instructions]`, `/ask`, `/autopilot`, `/ralph`, `/sentinel`; WhatsApp also supports
 `[chatid]`. Unknown `/word` → "Unknown
 command" + generated help, never sent to the AI). The CoC routers pass `platform: 'whatsapp'`
@@ -1001,7 +1001,7 @@ credentials. MCP polling requires an explicit chat ID and sends no startup probe
 groups/channels, replies/mentions, an inbound DM bot and a dashboard DM composer
 are unsupported. No retry/fallback; unknown delivery requires reconciliation.
 
-Connector contracts live in [coc-connector/AGENTS.md](../../../../packages/coc-connector/AGENTS.md);
+Connector contracts live in [coc-native/AGENTS.md](../../../../packages/coc-native/AGENTS.md);
 server settings and gates belong in [admin-config.md](admin-config.md).
 
 ### Teams notification inbound

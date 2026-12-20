@@ -42,7 +42,7 @@ The server preserves `pipeline-phase/progress` → `workflow-phase/progress` wir
 Process SSE, server integration, task generation, and storage suites use
 `coc/test/helpers/sse-test-utils.ts` to decode JSON through forge. Container relay tests pin both named and unnamed JSON envelopes.
 
-The standalone Teams MCP client in `coc-connector` extracts its last JSON-RPC data line
+The standalone Teams MCP client in `coc-native` extracts its last JSON-RPC data line
 locally. That connector package has no forge dependency and sits outside the shared SSE surface.
 
 ## SSE (per-process)
