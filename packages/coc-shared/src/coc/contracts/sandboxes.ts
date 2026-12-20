@@ -60,6 +60,23 @@ export interface CreateSandboxRequest {
      * setup commands and the sandbox's chats.
      */
     environmentId?: string;
+    /**
+     * The requesting project's own MCP servers and skills and its off lists,
+     * for the sandbox's chats. Kept in the sandbox's data folder.
+     */
+    projectExtensions?: SandboxProjectExtensions;
+}
+
+/** What a project adds to, or turns off for, a sandbox's chats. */
+export interface SandboxProjectExtensions {
+    /** The project's own MCP servers: its `.vscode/mcp.json` `servers` map (env values included). */
+    mcpServers?: Record<string, unknown>;
+    /** MCP server names the project turned off. */
+    mcpOff?: string[];
+    /** Skill names the project turned off. */
+    skillsOff?: string[];
+    /** The project's own skills; file content is base64. */
+    skills?: Array<{ name: string; files: Array<{ path: string; content: string }> }>;
 }
 
 /** The first chat a sandbox thread queues once its sandbox is ready. */

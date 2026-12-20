@@ -12,7 +12,7 @@ import {
     LOCAL_RUN_SERVER_ID, sandboxRunLocation,
     SandboxApplyMode, SandboxApplyOutcome, SandboxApplyResultSchema, SandboxCachedRepoSchema, SandboxCapacityState,
     SandboxChatSchema, SandboxCloseCheckSchema, SandboxFirstChatSchema, SandboxFirstChatState, SandboxFirstChatStatusSchema,
-    SandboxHostLoadSchema, SandboxHostSignInSchema, SandboxOriginSchema, SandboxPullRequestOutcome, SandboxPullRequestResultSchema, SandboxPullRequestSchema,
+    SandboxHostLoadSchema, SandboxHostSignInSchema, SandboxOriginSchema, SandboxProjectExtensionsSchema, SandboxPullRequestOutcome, SandboxPullRequestResultSchema, SandboxPullRequestSchema,
     SandboxPullRequestState, SandboxArtifactSchema, SandboxRepoCloseStateSchema, SandboxRepoSchema, SandboxRepoSpecSchema, SandboxRepoUsageSchema,
     SandboxSchema, SandboxSetupFailureSchema, SandboxSetupSchema, SandboxStartupSchema, SandboxStartupStepSchema, SandboxState, SandboxThreadReportSchema, SandboxThreadReportState,
     SandboxThreadSchema, SandboxThreadState,
@@ -23,7 +23,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import type {
     CreateSandboxRequest, RemoteProjectChat, SandboxApplyResult, SandboxChat, SandboxCloseCheck, SandboxInfo, SandboxManagerStatus,
-    SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestResult, SandboxRepoRequest, SandboxStartup, SandboxStartupStepName,
+    SandboxOverviewRow, SandboxProjectExtensions, SandboxPullRequest, SandboxPullRequestResult, SandboxRepoRequest, SandboxStartup, SandboxStartupStepName,
 } from '@plusplusoneplusplus/coc-shared/coc';
 import { parsePullRequestUrl } from '@plusplusoneplusplus/coc-shared/coc';
 
@@ -279,6 +279,31 @@ export function createSandboxRequestMessage(body: CreateSandboxRequest): Omit<Cr
             attachmentsJson: body.firstChat.attachments?.length ? JSON.stringify(body.firstChat.attachments) : '',
         }) : undefined,
         environmentId: body.environmentId ?? '',
+        projectExtensions: body.projectExtensions ? projectExtensionsMessage(body.projectExtensions) : undefined,
+    };
+}
+
+function projectExtensionsMessage(x: SandboxProjectExtensions) {
+    return create(SandboxProjectExtensionsSchema, {
+        mcpServersJson: x.mcpServers && Object.keys(x.mcpServers).length ? JSON.stringify(x.mcpServers) : '',
+        mcpOff: x.mcpOff ?? [], skillsOff: x.skillsOff ?? [],
+        skills: (x.skills ?? []).map(skill => ({
+            name: skill.name, files: skill.files.map(f => ({ path: f.path, content: Buffer.from(f.content, 'base64') })),
+        })),
+    });
+}
+
+function projectExtensionsJson(x: CreateSandboxRequestMessage['projectExtensions']): SandboxProjectExtensions | undefined {
+    if (!x) {return undefined;}
+    let mcpServers: Record<string, unknown> | undefined;
+    try { mcpServers = x.mcpServersJson ? JSON.parse(x.mcpServersJson) as Record<string, unknown> : undefined; } catch { mcpServers = undefined; }
+    return {
+        ...(mcpServers ? { mcpServers } : {}),
+        ...(x.mcpOff.length ? { mcpOff: [...x.mcpOff] } : {}),
+        ...(x.skillsOff.length ? { skillsOff: [...x.skillsOff] } : {}),
+        ...(x.skills.length ? { skills: x.skills.map(skill => ({
+            name: skill.name, files: skill.files.map(f => ({ path: f.path, content: Buffer.from(f.content).toString('base64') })),
+        })) } : {}),
     };
 }
 
@@ -308,6 +333,7 @@ export function createSandboxRequestJson(req: CreateSandboxRequestMessage): Crea
             ...opt('reasoningEffort', fc.reasoningEffort), ...opt('effortTier', fc.effortTier), ...(attachments ? { attachments } : {}),
         } } : {}),
         ...opt('environmentId', req.environmentId),
+        ...(req.projectExtensions ? { projectExtensions: projectExtensionsJson(req.projectExtensions) } : {}),
     };
 }
 

@@ -51,6 +51,7 @@ import { artifactKindOf } from '../artifacts/artifact-types';
 import { getServerLogger } from '../logging/server-logger';
 import { sandboxExecutionPath } from './sandbox-execution-path';
 import { openAskUserBatchId, openAskUserCount } from '../llm-tools/ask-user-resume';
+import { saveSandboxProjectExtensions } from '../workspaces/project-extensions';
 
 export { SandboxError, matchesCopyPattern, parseRepoLimits, repoKey } from '@plusplusoneplusplus/coc-sandboxes';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@plusplusoneplusplus/coc-sandboxes';
@@ -255,7 +256,7 @@ export class SandboxService {
      */
     async create(request: CreateSandboxRequest, options: { local?: boolean; copy?: Array<SandboxCopySource | undefined> } = {}): Promise<SandboxInfo> {
         if (!options.local) {this.assertEnabled();}
-        const { firstChat: rawFirstChat, ...sandboxRequest } = request ?? ({} as CreateSandboxRequest);
+        const { firstChat: rawFirstChat, projectExtensions, ...sandboxRequest } = request ?? ({} as CreateSandboxRequest);
         const firstChat = rawFirstChat === undefined ? undefined : sanitizeFirstChat(rawFirstChat);
         if (firstChat && !this.options.startChat) {throw new SandboxError(400, 'This server cannot start chats in sandboxes');}
         const origin = sandboxRequest.origin ? sanitizeOrigin(sandboxRequest.origin) : undefined;
@@ -279,6 +280,11 @@ export class SandboxService {
                 if (!(retryError instanceof SandboxError) || retryError.status !== 429) {throw retryError;}
                 throw await this.explainCapacity(retryError, sandboxRequest.repos);
             }
+        }
+        // Another server's project: keep its own MCP servers and skills for the sandbox's chats.
+        if (projectExtensions && !options.local) {
+            await saveSandboxProjectExtensions(this.options.dataDir, sandbox.workspaceId, projectExtensions)
+                .catch(() => undefined);
         }
         // A retried request (same requestId) returns the same sandbox and keeps its first chat.
         if (firstChat && !this.firstChats.get(RECORDS_KEY, sandbox.id)) {

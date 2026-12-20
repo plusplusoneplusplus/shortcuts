@@ -1,75 +1,99 @@
 /**
- * Project settings > Skills and MCP: the skills and MCP servers the project's
- * own repos define (each member repo's skills folder and .vscode/mcp.json),
- * read-only. Global, bundled and server-wide ones are left out: every chat
- * has those. Read from ExtensionService on the server that owns the project,
- * with the project id as the repo, which answers what its chats see.
+ * Project settings > Skills and MCP: the project's own skills and MCP servers
+ * (kept in the project's folder on its server, not in its repos): add, switch
+ * on/off, remove. Global ones come from plugins and are not listed here; a
+ * project server wins over another definition of the same name.
+ *
+ * Everything goes through ExtensionService on the server that owns the
+ * project, with the project id as the repo: a skill's on/off is its
+ * repo_setting, a server's the `enabled` flag in the project's
+ * `.vscode/mcp.json`; adds go to the project's skills folder and
+ * `.vscode/mcp.json` (source "workspace"). The project's sandbox threads get
+ * the same set (server side).
  */
 
-import { useEffect, useState } from 'react';
-import { ExtensionKind, ExtensionService, SkillOrigin, type Extension } from '@plusplusoneplusplus/coc-api';
+import { useCallback, useEffect, useState } from 'react';
+import { create } from '@bufbuild/protobuf';
+import { FieldMaskSchema } from '@bufbuild/protobuf/wkt';
+import { ExtensionKind, ExtensionService, ExtensionSetting, SkillOrigin, type Extension } from '@plusplusoneplusplus/coc-api';
 import { cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 
 const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
 const PILL = 'rounded-full bg-[#ececec] px-1.5 text-[11px] font-medium text-[#616161] dark:bg-[#2d2d2d] dark:text-[#a0a0a0]';
+const BUTTON = 'rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:bg-[#f0f0f0] disabled:opacity-50 dark:border-[#444] dark:hover:bg-[#2d2d2d]';
+const INPUT = 'w-full rounded-md border border-[#d4d4d4] bg-transparent px-2 py-1 text-[12px] dark:border-[#444]';
 
-export interface ProjectRepoSkill {
+export interface ProjectSkill {
     name: string;
     description: string;
-    repo: string;
     enabled: boolean;
 }
 
-export interface ProjectRepoMcpServer {
+export interface ProjectMcpServer {
     name: string;
-    repo: string;
     /** Transport and command line or URL. */
     detail: string;
-    /** Why it isn't used, if it isn't. */
+    enabled: boolean;
+    /** Why it isn't used, or needs attention. */
     note?: string;
+    /** A remote server that needs a sign-in. */
+    needsSignIn: boolean;
 }
 
-const byRepoThenName = (a: { repo: string; name: string }, b: { repo: string; name: string }) =>
-    a.repo.localeCompare(b.repo) || a.name.localeCompare(b.name);
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
-/** Installed skills that come from one of the project's member repos. */
-export function projectRepoSkills(extensions: readonly Extension[]): ProjectRepoSkill[] {
+/** The project's own installed skills (its folder's .github/skills). */
+export function projectSkills(extensions: readonly Extension[]): ProjectSkill[] {
     return extensions
-        .filter(x => x.installed && x.origin === SkillOrigin.PROJECT_REPO)
-        .map(x => ({ name: x.name, description: x.description, repo: x.originRepoName || x.source, enabled: x.enabled }))
-        .sort(byRepoThenName);
+        .filter(x => x.installed && x.origin === SkillOrigin.REPO)
+        .map(x => ({ name: x.name, description: x.description, enabled: x.enabled }))
+        .sort(byName);
 }
 
-/** MCP servers defined in one of the project's member repos' configs. */
-export function projectRepoMcpServers(extensions: readonly Extension[]): ProjectRepoMcpServer[] {
+/** The project's own MCP servers (its folder's .vscode/mcp.json). */
+export function projectMcpServers(extensions: readonly Extension[]): ProjectMcpServer[] {
     return extensions
-        .filter(x => x.mcp?.source === 'member')
-        .map(x => {
+        .filter(x => x.mcp?.source === 'workspace')
+        .map((x): ProjectMcpServer => {
             const m = x.mcp!;
             const stdio = m.transport === 'stdio' || (!m.url && !!m.command);
             const target = stdio ? [m.command, ...m.args].filter(Boolean).join(' ') : m.url;
-            const note = !m.effective ? (m.overriddenBy ? `Overridden by ${m.overriddenBy}` : 'Overridden')
-                : !x.enabled || m.status === 'off' ? 'Off'
-                    : m.status === 'auth' ? 'Needs sign-in'
-                        : m.status === 'err' ? 'Error' : undefined;
+            const needsSignIn = !stdio && x.enabled && (m.status === 'auth' || m.authStatus === 'required' || m.authStatus === 'expired');
+            const note = !x.enabled ? undefined : needsSignIn ? 'Needs sign-in' : m.status === 'err' ? 'Error' : undefined;
             return {
-                name: x.name, repo: m.member?.name || m.member?.workspaceId || '',
+                name: x.name, enabled: x.enabled, needsSignIn,
                 detail: [m.transport, target].filter(Boolean).join(' · '),
                 ...(note ? { note } : {}),
             };
         })
-        .sort(byRepoThenName);
+        .sort(byName);
+}
+
+/** `KEY=value` lines to an env map; blank lines and lines without `=` are skipped. */
+export function parseEnvLines(text: string): Record<string, string> {
+    const env: Record<string, string> = {};
+    for (const line of text.split('\n')) {
+        const at = line.indexOf('=');
+        const key = at > 0 ? line.slice(0, at).trim() : '';
+        if (key) {env[key] = line.slice(at + 1).trim();}
+    }
+    return env;
+}
+
+/** A command line split on spaces, keeping "quoted parts" together. */
+export function splitCommandLine(text: string): string[] {
+    return [...text.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(m => m[1] ?? m[2] ?? m[3]);
 }
 
 type Loaded<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'loaded'; items: T[] };
 
-function useProjectList<T>(projectId: string, baseUrl: string | undefined, kind: ExtensionKind, pick: (x: readonly Extension[]) => T[]): Loaded<T> {
+function useProjectList<T>(projectId: string, baseUrl: string | undefined, kind: ExtensionKind, pick: (x: readonly Extension[]) => T[]) {
     const [loaded, setLoaded] = useState<Loaded<T>>({ state: 'loading' });
+    const [version, setVersion] = useState(0);
     useEffect(() => {
         const controller = new AbortController();
-        setLoaded({ state: 'loading' });
         createRpcClient(ExtensionService, rpcTargetForBaseUrl(baseUrl))
             .listExtensions({ kinds: [kind], repoId: projectId }, { signal: controller.signal })
             .then(res => { if (!controller.signal.aborted) setLoaded({ state: 'loaded', items: pick(res.extensions) }); })
@@ -77,60 +101,204 @@ function useProjectList<T>(projectId: string, baseUrl: string | undefined, kind:
         return () => controller.abort();
         // `pick` is a module-level function.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [projectId, baseUrl, kind]);
-    return loaded;
+    }, [projectId, baseUrl, kind, version]);
+    return { loaded, reload: useCallback(() => setVersion(v => v + 1), []) };
 }
 
-function ListBlock<T>({ title, sub, empty, loaded, testId, row }: {
-    title: string; sub: string; empty: string; loaded: Loaded<T>; testId: string; row: (item: T) => React.ReactNode;
+function Switch({ label, checked, disabled, onChange, testId }: { label: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void; testId: string }) {
+    return <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={disabled} data-testid={testId} onChange={e => onChange(e.target.checked)} />;
+}
+
+function Block<T>({ title, sub, empty, loaded, testId, action, children, row }: {
+    title: string; sub: string; empty: string; loaded: Loaded<T>; testId: string; action: React.ReactNode; children?: React.ReactNode; row: (item: T) => React.ReactNode;
 }) {
     return (
         <div className="flex flex-col gap-1" data-testid={testId}>
-            <div className="text-[13px] font-medium">{title}</div>
+            <div className="flex items-center gap-2">
+                <div className="text-[13px] font-medium">{title}</div>
+                <div className="ml-auto">{action}</div>
+            </div>
             <div className={MUTED}>{sub}</div>
+            {children}
             {loaded.state === 'loading' && <div className={cn('py-2', MUTED)}>Loading…</div>}
             {loaded.state === 'error' && <div role="alert" className="py-2 text-[12px] text-[#dc2626]">{loaded.message}</div>}
             {loaded.state === 'loaded' && loaded.items.length === 0 && <div className={cn('py-2', MUTED)} data-testid={`${testId}-empty`}>{empty}</div>}
             {loaded.state === 'loaded' && loaded.items.length > 0 && (
-                <ul className="m-0 mt-1 flex list-none flex-col divide-y divide-[#ececec] p-0 dark:divide-[#333]">{loaded.items.map(row)}</ul>
+                <ul className="m-0 mt-1 flex list-none flex-col divide-y divide-[#ececec] p-0 dark:divide-[#333]" data-testid={`${testId}-list`}>{loaded.items.map(row)}</ul>
             )}
         </div>
     );
 }
 
+function AddSkillForm({ onAdd, onCancel }: { onAdd: (source: string) => Promise<void>; onCancel: () => void }) {
+    const [source, setSource] = useState('');
+    const [busy, setBusy] = useState(false);
+    return (
+        <form className="my-1 flex flex-col gap-1.5 rounded-md border border-[#e5e5e5] p-2 dark:border-[#3c3c3c]" data-testid="project-settings-add-skill"
+            onSubmit={e => { e.preventDefault(); setBusy(true); void onAdd(source.trim()).finally(() => setBusy(false)); }}>
+            <input className={INPUT} placeholder="GitHub or ClawHub URL, or a folder on the server" value={source} aria-label="Skill source"
+                onChange={e => setSource(e.target.value)} data-testid="project-settings-add-skill-source" autoFocus />
+            <div className="flex justify-end gap-2">
+                <button type="button" className={BUTTON} onClick={onCancel}>Cancel</button>
+                <button type="submit" className={BUTTON} disabled={busy || !source.trim()} data-testid="project-settings-add-skill-submit">{busy ? 'Adding…' : 'Add'}</button>
+            </div>
+        </form>
+    );
+}
+
+function AddServerForm({ onAdd, onCancel }: { onAdd: (x: { name: string; transport: string; commandLine: string; url: string; env: string }) => Promise<void>; onCancel: () => void }) {
+    const [name, setName] = useState('');
+    const [transport, setTransport] = useState<'stdio' | 'http'>('stdio');
+    const [commandLine, setCommandLine] = useState('');
+    const [url, setUrl] = useState('');
+    const [env, setEnv] = useState('');
+    const [busy, setBusy] = useState(false);
+    const ready = name.trim() && (transport === 'stdio' ? commandLine.trim() : url.trim());
+    return (
+        <form className="my-1 flex flex-col gap-1.5 rounded-md border border-[#e5e5e5] p-2 dark:border-[#3c3c3c]" data-testid="project-settings-add-server"
+            onSubmit={e => { e.preventDefault(); setBusy(true); void onAdd({ name: name.trim(), transport, commandLine, url: url.trim(), env }).finally(() => setBusy(false)); }}>
+            <div className="flex gap-2">
+                <input className={INPUT} placeholder="Name" value={name} aria-label="Server name" onChange={e => setName(e.target.value)} data-testid="project-settings-add-server-name" autoFocus />
+                <select className={cn(INPUT, 'w-auto')} value={transport} aria-label="Transport" onChange={e => setTransport(e.target.value as 'stdio' | 'http')} data-testid="project-settings-add-server-transport">
+                    <option value="stdio">Command (stdio)</option>
+                    <option value="http">URL (HTTP)</option>
+                </select>
+            </div>
+            {transport === 'stdio'
+                ? <input className={cn(INPUT, 'font-mono')} placeholder="npx -y @playwright/mcp" value={commandLine} aria-label="Command"
+                    onChange={e => setCommandLine(e.target.value)} data-testid="project-settings-add-server-command" />
+                : <input className={cn(INPUT, 'font-mono')} placeholder="https://example.com/mcp" value={url} aria-label="URL"
+                    onChange={e => setUrl(e.target.value)} data-testid="project-settings-add-server-url" />}
+            <textarea className={cn(INPUT, 'font-mono')} rows={2} placeholder="Environment, one KEY=value per line (optional)" value={env} aria-label="Environment"
+                onChange={e => setEnv(e.target.value)} data-testid="project-settings-add-server-env" />
+            <div className="flex justify-end gap-2">
+                <button type="button" className={BUTTON} onClick={onCancel}>Cancel</button>
+                <button type="submit" className={BUTTON} disabled={busy || !ready} data-testid="project-settings-add-server-submit">{busy ? 'Adding…' : 'Add'}</button>
+            </div>
+        </form>
+    );
+}
+
 export function ProjectRepoExtensions({ projectId, baseUrl }: { projectId: string; baseUrl?: string }) {
-    const skills = useProjectList(projectId, baseUrl, ExtensionKind.SKILL, projectRepoSkills);
-    const servers = useProjectList(projectId, baseUrl, ExtensionKind.MCP_SERVER, projectRepoMcpServers);
+    const skills = useProjectList(projectId, baseUrl, ExtensionKind.SKILL, projectSkills);
+    const servers = useProjectList(projectId, baseUrl, ExtensionKind.MCP_SERVER, projectMcpServers);
+    const [adding, setAdding] = useState<'skill' | 'server' | null>(null);
+    const [busy, setBusy] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [notice, setNotice] = useState<string | null>(null);
+    const client = useCallback(() => createRpcClient(ExtensionService, rpcTargetForBaseUrl(baseUrl)), [baseUrl]);
+
+    const run = async (key: string, action: () => Promise<void>, after: () => void) => {
+        setBusy(key); setError(null); setNotice(null);
+        try {
+            await action();
+            after();
+        } catch (err) {
+            setError(getSpaCocClientErrorMessage(err, 'That did not work.'));
+        } finally {
+            setBusy(null);
+        }
+    };
+    const mask = (...paths: string[]) => create(FieldMaskSchema, { paths });
+
+    const toggleSkill = (skill: ProjectSkill, on: boolean) => run(`skill:${skill.name}`, async () => {
+        await client().updateExtension({
+            extension: { id: `skill:${skill.name}`, kind: ExtensionKind.SKILL, repoSetting: on ? ExtensionSetting.ON : ExtensionSetting.OFF },
+            updateMask: mask('repo_setting'), repoId: projectId,
+        });
+    }, skills.reload);
+    const removeSkill = (skill: ProjectSkill) => run(`skill:${skill.name}`, async () => {
+        await client().deleteExtension({ id: `skill:${skill.name}`, repoId: projectId });
+    }, skills.reload);
+    const addSkill = (source: string) => run('add-skill', async () => {
+        const res = await client().installExtension({ kind: ExtensionKind.SKILL, source, repoId: projectId });
+        const added = res.results.filter(r => r.success).map(r => r.name);
+        const failed = res.results.filter(r => !r.success);
+        if (!added.length && failed.length) {throw new Error(failed.map(r => `${r.name}: ${r.reason}`).join('; '));}
+        if (!added.length) {throw new Error('No skills found there.');}
+        setNotice(`Added ${added.join(', ')}.`);
+    }, () => { setAdding(null); skills.reload(); });
+
+    const toggleServer = (server: ProjectMcpServer, on: boolean) => run(`mcp:${server.name}`, async () => {
+        await client().updateExtension({
+            extension: { id: `mcp:${server.name}`, kind: ExtensionKind.MCP_SERVER, enabled: on },
+            updateMask: mask('enabled'), repoId: projectId,
+        });
+    }, servers.reload);
+    const removeServer = (server: ProjectMcpServer) => run(`mcp:${server.name}`, async () => {
+        await client().deleteExtension({ id: `mcp:${server.name}`, repoId: projectId });
+    }, servers.reload);
+    const addServer = (x: { name: string; transport: string; commandLine: string; url: string; env: string }) => run('add-server', async () => {
+        const [command, ...args] = splitCommandLine(x.commandLine);
+        await client().installExtension({
+            kind: ExtensionKind.MCP_SERVER, repoId: projectId,
+            extension: {
+                name: x.name,
+                mcp: x.transport === 'stdio'
+                    ? { transport: 'stdio', command, args, env: parseEnvLines(x.env), source: 'workspace' }
+                    : { transport: 'http', url: x.url, env: parseEnvLines(x.env), source: 'workspace' },
+            },
+        });
+    }, () => { setAdding(null); servers.reload(); });
+    const signIn = (server: ProjectMcpServer) => run(`mcp:${server.name}`, async () => {
+        const res = await client().createMcpAuthRequest({ serverName: server.name, repoId: projectId });
+        if (res.alreadyAuthenticated) {setNotice(`${server.name} is already signed in.`); return;}
+        if (res.request?.authorizationUrl) {window.open(res.request.authorizationUrl, '_blank', 'noopener,noreferrer');}
+    }, servers.reload);
+
+    const removeButton = (label: string, key: string, onClick: () => void, testId: string) => (
+        <button type="button" className={cn(BUTTON, 'border-transparent text-[#616161] dark:text-[#a0a0a0]')} aria-label={label} title={label}
+            disabled={busy === key} onClick={onClick} data-testid={testId}>Remove</button>
+    );
+
     return (
         <div className="flex flex-col gap-5" data-testid="project-settings-extensions">
             <div>
                 <h3 className="m-0 text-[14px] font-semibold">Skills and MCP</h3>
-                <p className={cn('m-0 mt-1', MUTED)}>What the project's repos bring to every chat here. Change them in each repo.</p>
+                <p className={cn('m-0 mt-1', MUTED)}>
+                    The project's own skills and MCP servers. Every chat and thread in the project uses the ones that are on, and a
+                    project server wins over a global one with the same name. They are kept with the project, not in its repos; global
+                    ones come from plugins.
+                </p>
             </div>
-            <ListBlock title="Skills" sub="From each repo's skills folder." empty="None of the project's repos has skills."
-                loaded={skills} testId="project-settings-skills"
+            {error && <div role="alert" className="text-[12px] text-[#dc2626]" data-testid="project-settings-extensions-error">{error}</div>}
+            {notice && <div className={MUTED} data-testid="project-settings-extensions-notice">{notice}</div>}
+            <Block title="Skills" sub="Instructions the agent loads when a task needs them." empty="This project has no skills of its own yet."
+                loaded={skills.loaded} testId="project-settings-skills"
+                action={adding !== 'skill' && <button type="button" className={BUTTON} onClick={() => setAdding('skill')} data-testid="project-settings-add-skill-btn">Add skill</button>}
                 row={s => (
-                    <li key={`${s.repo}/${s.name}`} className={cn('py-2', !s.enabled && 'opacity-60')} data-testid="project-settings-skill">
+                    <li key={s.name} className="py-2" data-testid="project-settings-skill">
                         <div className="flex items-center gap-2">
-                            <span className="font-mono text-[13px]">{s.name}</span>
-                            {!s.enabled && <span className={PILL}>Off</span>}
-                            <span className={cn('ml-auto', MUTED)}>{s.repo}</span>
+                            <span className={cn('font-mono text-[13px]', !s.enabled && 'opacity-60')}>{s.name}</span>
+                            <span className="ml-auto flex items-center gap-1">
+                                {removeButton(`Remove ${s.name}`, `skill:${s.name}`, () => void removeSkill(s), 'project-settings-skill-remove')}
+                                <Switch label={s.name} checked={s.enabled} disabled={busy === `skill:${s.name}`} onChange={on => void toggleSkill(s, on)} testId="project-settings-skill-switch" />
+                            </span>
                         </div>
-                        {s.description && <div className={cn('mt-0.5 line-clamp-2', MUTED)}>{s.description}</div>}
+                        {s.description && <div className={cn('mt-0.5 line-clamp-2', MUTED, !s.enabled && 'opacity-60')}>{s.description}</div>}
                     </li>
-                )} />
-            <ListBlock title="MCP servers" sub="From each repo's .vscode/mcp.json." empty="None of the project's repos has MCP servers."
-                loaded={servers} testId="project-settings-mcp"
+                )}>
+                {adding === 'skill' && <AddSkillForm onAdd={addSkill} onCancel={() => setAdding(null)} />}
+            </Block>
+            <Block title="MCP servers" sub="Tools the agent can call: a local command or a remote URL." empty="This project has no MCP servers of its own yet."
+                loaded={servers.loaded} testId="project-settings-mcp"
+                action={adding !== 'server' && <button type="button" className={BUTTON} onClick={() => setAdding('server')} data-testid="project-settings-add-server-btn">Add server</button>}
                 row={s => (
-                    <li key={`${s.repo}/${s.name}`} className={cn('py-2', s.note && 'opacity-60')} data-testid="project-settings-mcp-server">
+                    <li key={s.name} className="py-2" data-testid="project-settings-mcp-server">
                         <div className="flex items-center gap-2">
-                            <span className="font-mono text-[13px]">{s.name}</span>
+                            <span className={cn('font-mono text-[13px]', !s.enabled && 'opacity-60')}>{s.name}</span>
                             {s.note && <span className={PILL}>{s.note}</span>}
-                            <span className={cn('ml-auto', MUTED)}>{s.repo}</span>
+                            <span className="ml-auto flex items-center gap-1">
+                                {s.needsSignIn && <button type="button" className={BUTTON} disabled={busy === `mcp:${s.name}`} onClick={() => void signIn(s)} data-testid="project-settings-mcp-sign-in">Sign in</button>}
+                                {removeButton(`Remove ${s.name}`, `mcp:${s.name}`, () => void removeServer(s), 'project-settings-mcp-remove')}
+                                {<Switch label={s.name} checked={s.enabled} disabled={busy === `mcp:${s.name}`} onChange={on => void toggleServer(s, on)} testId="project-settings-mcp-switch" />}
+                            </span>
                         </div>
-                        {s.detail && <div className={cn('mt-0.5 break-all font-mono', MUTED)}>{s.detail}</div>}
+                        {s.detail && <div className={cn('mt-0.5 break-all font-mono', MUTED, !s.enabled && 'opacity-60')}>{s.detail}</div>}
                     </li>
-                )} />
+                )}>
+                {adding === 'server' && <AddServerForm onAdd={addServer} onCancel={() => setAdding(null)} />}
+            </Block>
         </div>
     );
 }

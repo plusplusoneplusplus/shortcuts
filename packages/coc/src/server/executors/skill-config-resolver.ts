@@ -22,6 +22,7 @@ import {
 } from '@plusplusoneplusplus/coc-core/platform';
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
+import { projectSkillsDir, sandboxProjectExtensions } from '../workspaces/project-extensions';
 
 /** Conventional subfolders probed under a user-supplied skill container. */
 export const SKILL_ROOT_SUBDIRS = ['.github/skills', 'skills'] as const;
@@ -259,6 +260,17 @@ export async function resolveSkillConfig(
             if (options?.strict) throw error;
             // Non-fatal: skip repo-local skills when path translation fails (e.g. Linux path on Windows without WSL)
         }
+    }
+
+    // The project's own skills: a project chat that runs in a member folder
+    // reads them from the project root, a sandbox thread through its project.
+    if (workspaceId && isRepoGroupWorkspaceId(workspaceId)) {
+        const ws = (await store.getWorkspaces().catch(() => [])).find(w => w.id === workspaceId);
+        if (ws?.rootPath && ws.rootPath !== root) await tryAddSkillDirectory(projectSkillsDir(ws.rootPath));
+    } else {
+        const project = await sandboxProjectExtensions(store, dataDir, workspaceId).catch(() => undefined);
+        if (project?.skillsDir) await tryAddSkillDirectory(project.skillsDir);
+        if (project?.skillsOff.length) disabledSkills = [...new Set([...(disabledSkills ?? []), ...project.skillsOff])];
     }
 
     if (dataDir) {
