@@ -81,6 +81,7 @@ pub fn pick_next(
     while i < items.len()
         invariant
             i <= items.len(),
+            !(peek && all_cooling),
             forall|j: int| 0 <= j < i ==> !#[trigger] eligible(items@[j], peek, autopilot_paused, autopilot_cooling),
         decreases items.len() - i,
     {
