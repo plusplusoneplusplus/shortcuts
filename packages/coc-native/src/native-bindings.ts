@@ -2992,6 +2992,11 @@ export interface NativeSandboxAdmission {
   index?: number
 }
 
+export interface NativeSandboxRepoLimit {
+  target: string
+  limit: number
+}
+
 export interface NativeSeenEntry {
   processId: string
   /** `null` marks the process unseen. */
@@ -4037,6 +4042,8 @@ export declare function sandboxCloneSlug(name: string, key: string): string
 export declare function sandboxFitsDisk(free: number, held: number, bytes: number, reserve: number): boolean
 
 export declare function sandboxRepoKey(host: string, segments: Array<string>): string
+
+export declare function sandboxRepoLimits(text: string): Array<NativeSandboxRepoLimit>
 
 export declare function sanitizeRequestScope(scope: string): string
 

@@ -43,7 +43,7 @@ import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, sandboxCloneSlug, sandboxRepoKey } from '@plusplusoneplusplus/coc-native';
+import { isPullRequestSettled, sandboxCloneSlug, sandboxRepoKey, sandboxRepoLimits } from '@plusplusoneplusplus/coc-native';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
 import { baseRefError, buildWorktreeBranch } from './refs';
@@ -1702,13 +1702,9 @@ export function repoKey(parsed: ParsedRepoUrl): string {
  */
 export function parseRepoLimits(text: string): Map<string, number> {
     const limits = new Map<string, number>();
-    for (const raw of text.split(/\r?\n/)) {
-        const line = raw.replace(/#.*$/, '').trim();
-        const match = /^(.+?)\s*=\s*(\d+)$/.exec(line);
-        if (!match) {continue;}
-        const target = match[1].trim();
+    for (const { target, limit } of sandboxRepoLimits(text)) {
         const parsed = parseSandboxRepoUrl(/^[a-z][a-z0-9+.-]*:\/\/|^[^/@\s]+@[^:/\s]+:/i.test(target) ? target : `https://${target}`);
-        if (parsed.ok) {limits.set(repoKey(parsed.value), Number(match[2]));}
+        if (parsed.ok) {limits.set(repoKey(parsed.value), limit);}
     }
     return limits;
 }
