@@ -25,7 +25,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { pullRequestGit, type PullRequestGit } from '@plusplusoneplusplus/forge';
-import { ProviderFactory, type AutoMergeRefusalReason, type IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
+import { ProviderFactory, type AutoMergeRefusalReason, type IPullRequestsService } from '@plusplusoneplusplus/coc-native';
 import { readProvidersConfig } from '../providers/providers-config';
 import { AccountNotSignedInError, pullRequestsServiceOptions } from '../accounts/accounts-service';
 
@@ -172,8 +172,8 @@ const RATE_LIMITED = /rate limit|abuse detection|too many requests/i;
 
 /** GitHub answers rate limits with 403/429; those are not a credential refusal. */
 function isRateLimit(err: unknown): boolean {
-    const e = err as { status?: unknown; response?: { headers?: unknown }; headers?: unknown } | null;
-    if (e?.status === 429) return true;
+    const e = err as { status?: unknown; errorKind?: unknown; kind?: unknown; response?: { headers?: unknown }; headers?: unknown } | null;
+    if (e?.status === 429 || e?.errorKind === 'rate-limited' || e?.kind === 'rate-limited') return true;
     if (RATE_LIMITED.test(errorText(err))) return true;
     const headers = (e?.response?.headers ?? e?.headers) as Record<string, unknown> | { get?: (k: string) => string | null } | undefined;
     const read = (k: string): string | undefined => {

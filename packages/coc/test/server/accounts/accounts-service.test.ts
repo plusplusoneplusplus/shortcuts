@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { AccountsFetch } from '@plusplusoneplusplus/coc-git-providers';
+import type { AccountsFetch } from '@plusplusoneplusplus/coc-native';
 import { AccountNotSignedInError, AccountsService, githubClientId, type AzLoginRunner } from '../../../src/server/accounts/accounts-service';
 
 function reply(status: number, body: unknown, headers: Record<string, string> = {}) {

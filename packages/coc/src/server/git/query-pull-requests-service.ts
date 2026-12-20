@@ -18,19 +18,16 @@
 
 import { createHash } from 'crypto';
 import {
-    createAdoConnection,
     createAdoPullRequestsAdapter,
     createGitHubPullRequestsAdapter,
-    createGitHubRestApi,
     getOrResolveAdoUserId,
-    PullRequestAsyncStatus,
-    PullRequestStatus,
+    NativeAdoRestClient,
+    NativeGitHubRestClient,
     resolveAdoAccessTokenValue,
-    type GitPullRequest,
     type ProviderCheckStatus,
     type ProviderPullRequestCheck,
     type Reviewer,
-} from '@plusplusoneplusplus/coc-git-providers';
+} from '@plusplusoneplusplus/coc-native';
 import { readProvidersConfig } from '../providers/providers-config';
 import { AccountNotSignedInError, getAccountsService } from '../accounts/accounts-service';
 
@@ -296,6 +293,9 @@ function statusOf(err: unknown): number | undefined {
 function isRateLimited(err: unknown, status: number | undefined): boolean {
     if (status === 429) return true;
     if (status !== 403 || !err || typeof err !== 'object') return false;
+    // The providers adapter sets `errorKind`; the native GitHub client sets `kind` and `response.headers`.
+    const tagged = err as { errorKind?: unknown; kind?: unknown };
+    if (tagged.errorKind === 'rate-limited' || tagged.kind === 'rate-limited') return true;
     const headers = (err as { response?: { headers?: Record<string, unknown> } }).response?.headers;
     if (headers && String(headers['x-ratelimit-remaining']) === '0') return true;
     const message = (err as { message?: unknown }).message;
@@ -684,20 +684,20 @@ async function createGitHubClient(
     if (!token) {
         throw new PrQueryError('credentials-missing', 'GitHub is not signed in on this server (no token in providers.json).');
     }
-    const github = createGitHubRestApi({ token });
+    const github = new NativeGitHubRestClient({ token });
     const adapter = createGitHubPullRequestsAdapter({ token, owner: identity.owner, repo: identity.repo });
     return {
         async probeRepository() {
             throwIfAborted(signal);
             try {
-                await github.repos.get({ owner: identity.owner, repo: identity.repo });
+                await github.request('repos.get', { owner: identity.owner, repo: identity.repo });
             } catch (err) {
                 throw toPrQueryError(err, 'github', 'repository');
             }
         },
         async resolveCurrentUser() {
             throwIfAborted(signal);
-            const { data } = await github.users.getAuthenticated({});
+            const { data } = await github.request<{ login: string }>('users.getAuthenticated', {});
             if (!data?.login) throw new Error('no login');
             return data.login;
         },
@@ -798,12 +798,59 @@ function latestGitHubVotes(reviewers: readonly Reviewer[]): PrReview[] {
     return [...byUser.values()];
 }
 
-const ADO_STATUS: Record<PrQueryStatus, PullRequestStatus> = {
-    open: PullRequestStatus.Active,
-    merged: PullRequestStatus.Completed,
-    closed: PullRequestStatus.Abandoned,
-    all: PullRequestStatus.All,
+/** Azure DevOps `PullRequestStatus` values, as the search criteria take them. */
+const ADO_STATUS: Record<PrQueryStatus, number> = {
+    open: 1,
+    merged: 3,
+    closed: 2,
+    all: 4,
 };
+
+/** The pull request fields read from an Azure DevOps response (enums arrive as their string names). */
+interface GitPullRequest {
+    pullRequestId?: number;
+    title?: string;
+    status?: string | number;
+    mergeStatus?: string | number;
+    isDraft?: boolean;
+    sourceRefName?: string;
+    targetRefName?: string;
+    creationDate?: string;
+    closedDate?: string;
+    createdBy?: { id?: string; uniqueName?: string; displayName?: string };
+    lastMergeSourceCommit?: { commitId?: string };
+    repository?: { id?: string; name?: string; project?: { id?: string; name?: string } };
+    description?: string;
+    reviewers?: Array<{ id?: string; uniqueName?: string; displayName?: string; vote?: number; isRequired?: boolean }>;
+    [key: string]: unknown;
+}
+
+const ADO_GIT_AREA_ID = '4e080c62-fa21-4fbc-8fef-2a10a2b38049';
+
+/** The three Git calls the query service makes, on the native Azure DevOps client. */
+function adoGitApi(orgUrl: string, token: string, signal?: AbortSignal) {
+    const web = new NativeAdoRestClient({ baseUrl: orgUrl, token });
+    let area: Promise<NativeAdoRestClient> | undefined;
+    const git = () => (area ??= web.resourceAreaUrl(ADO_GIT_AREA_ID).then(baseUrl => new NativeAdoRestClient({ baseUrl, token })));
+    const call = async <T>(method: string, params: Record<string, unknown>): Promise<T | null> =>
+    {
+        const client = await git();
+        throwIfAborted(signal);
+        return (await client.request<T>(method, params)).result;
+    };
+    return {
+        getRepository: (repositoryId: string, project: string) =>
+            call<{ id?: string; project?: { id?: string } }>('git.getRepository', { project, repositoryId }),
+        getPullRequests: async (repositoryId: string, searchCriteria: Record<string, unknown>, project: string, skip: number, top: number) =>
+            (await call<{ value?: GitPullRequest[] }>('git.getPullRequests', { project, repositoryId, searchCriteria, $skip: skip, $top: top }))?.value ?? null,
+        getPullRequestById: (pullRequestId: number, project: string) =>
+            call<GitPullRequest>('git.getPullRequestById', { project, pullRequestId }),
+    };
+}
+
+function adoStatusIs(status: string | number | undefined, name: string, code: number): boolean {
+    return typeof status === 'string' ? status.toLowerCase() === name : status === code;
+}
 
 function stripRefsHeads(ref: string | undefined): string {
     return (ref ?? '').replace(/^refs\/heads\//, '');
@@ -820,15 +867,13 @@ function adoVote(vote: number | undefined): PrReviewVote {
 }
 
 /** Same mapping as forge's ADO adapter. */
-function adoMergeability(status: PullRequestAsyncStatus | undefined): PrMergeability {
-    switch (status) {
-        case PullRequestAsyncStatus.Conflicts: return { state: 'conflicting' };
-        case PullRequestAsyncStatus.Succeeded: return { state: 'mergeable' };
-        case PullRequestAsyncStatus.RejectedByPolicy:
-        case PullRequestAsyncStatus.Failure:
-            return { state: 'blocked', blockedReason: 'Provider policy or merge preview failure requires attention' };
-        default: return { state: 'unknown' };
+function adoMergeability(status: string | number | undefined): PrMergeability {
+    if (adoStatusIs(status, 'conflicts', 2)) return { state: 'conflicting' };
+    if (adoStatusIs(status, 'succeeded', 3)) return { state: 'mergeable' };
+    if (adoStatusIs(status, 'rejectedbypolicy', 4) || adoStatusIs(status, 'failure', 5)) {
+        return { state: 'blocked', blockedReason: 'Provider policy or merge preview failure requires attention' };
     }
+    return { state: 'unknown' };
 }
 
 function sameName(a: string | undefined, b: string | undefined): boolean {
@@ -842,8 +887,8 @@ function adoCandidate(pr: GitPullRequest, webRepoUrl: string): PrCandidate {
         title: pr.title ?? '',
         url: `${webRepoUrl}/pullrequest/${id}`,
         author: toPrAuthor({ id: pr.createdBy?.id, login: pr.createdBy?.uniqueName, displayName: pr.createdBy?.displayName }),
-        lifecycle: pr.status === PullRequestStatus.Completed ? 'merged'
-            : pr.status === PullRequestStatus.Abandoned ? 'closed' : 'open',
+        lifecycle: adoStatusIs(pr.status, 'completed', 3) ? 'merged'
+            : adoStatusIs(pr.status, 'abandoned', 2) ? 'closed' : 'open',
         isDraft: pr.isDraft === true,
         sourceBranch: stripRefsHeads(pr.sourceRefName),
         targetBranch: stripRefsHeads(pr.targetRefName),
@@ -879,7 +924,7 @@ async function createAdoClient(
         throw new PrQueryError('credentials-missing', 'Azure DevOps is not signed in on this server (no Azure CLI account).');
     }
     const orgUrl = `https://dev.azure.com/${encodeURIComponent(identity.organization)}`;
-    const connection = createAdoConnection({ orgUrl, token });
+    const git = adoGitApi(orgUrl, token, signal);
     const webRepoUrl = `${orgUrl}/${encodeURIComponent(identity.project)}/_git/${encodeURIComponent(identity.repo)}`;
     let adapter: ReturnType<typeof createAdoPullRequestsAdapter> | undefined;
     let probed: { id?: string; projectId?: string } = {};
@@ -889,7 +934,6 @@ async function createAdoClient(
             throwIfAborted(signal);
             let repository: { id?: string; project?: { id?: string } } | null;
             try {
-                const git = await connection.getGitApi();
                 throwIfAborted(signal);
                 repository = await git.getRepository(identity.repo, identity.project);
             } catch (err) {
@@ -903,7 +947,8 @@ async function createAdoClient(
         },
         async resolveCurrentUser() {
             throwIfAborted(signal);
-            const id = await getOrResolveAdoUserId(orgUrl, token, signal);
+            const id = await awaitUnlessAborted(getOrResolveAdoUserId(orgUrl, token), signal);
+            throwIfAborted(signal);
             if (!id) throw new Error('no identity');
             return id;
         },
@@ -915,13 +960,11 @@ async function createAdoClient(
             const skip = query.after === undefined ? 0 : Number(query.after);
             let prs: GitPullRequest[] | null;
             try {
-                const git = await connection.getGitApi();
                 throwIfAborted(signal);
                 prs = await git.getPullRequests(
                     identity.repo,
                     { status: ADO_STATUS[query.status], ...(query.author ? { creatorId: query.author } : {}) },
                     identity.project,
-                    undefined,
                     skip,
                     query.pageSize,
                 );
@@ -946,7 +989,6 @@ async function createAdoClient(
         },
         async getPullRequest(id) {
             throwIfAborted(signal);
-            const git = await connection.getGitApi();
             throwIfAborted(signal);
             // Organization-wide lookup; typed-rest-client resolves a 404 as null.
             const pr = await git.getPullRequestById(id, identity.project);

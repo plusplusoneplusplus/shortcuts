@@ -9,10 +9,61 @@ const transport = vi.hoisted(() => ({
     checks: { listForRef: vi.fn() },
     pulls: { get: vi.fn(), listReviews: vi.fn() },
 }));
-// The service and the GitHub adapters call GitHub through coc-native's Rust
-// client; route its Octokit-named endpoints and GraphQL to the fakes.
+// The service reads GitHub through coc-native's Rust client and its pull request
+// adapter. Route the client's Octokit-named endpoints and GraphQL to the fakes, and
+// back the adapter with a fake IPullRequestsService that pages those fakes the way
+// the Rust adapter does (100 per page, cancel between pages, any failure rejects).
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>()),
+    createGitHubPullRequestsAdapter: vi.fn(({ owner, repo }: { owner: string; repo: string }) => {
+        const aborted = (signal?: AbortSignal) => {
+            if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+        };
+        const pages = async (read: (page: number) => Promise<unknown[]>, signal?: AbortSignal) => {
+            const all: unknown[] = [];
+            for (let page = 1; ; page++) {
+                aborted(signal);
+                const items = await read(page);
+                all.push(...items);
+                if (items.length < 100) break;
+            }
+            aborted(signal);
+            return all;
+        };
+        const array = (value: unknown, what: string): unknown[] => {
+            if (!Array.isArray(value)) throw new Error(`${what} is not an array`);
+            return value;
+        };
+        const vote = (state: string) => (state === 'APPROVED' ? 'approved' : state === 'CHANGES_REQUESTED' ? 'rejected' : 'no-vote');
+        const checkStatus = (value: string | null | undefined) => (value === 'success' || value === 'failure' ? value : 'pending');
+        return {
+            getPullRequest: async (_repository: string, id: number) => {
+                const { data } = await transport.pulls.get({ owner, repo, pull_number: id });
+                return {
+                    id, title: data.title, url: '', status: data.state, sourceBranch: data.head.ref, targetBranch: data.base.ref,
+                    headSha: data.head.sha, createdAt: '', updatedAt: '',
+                };
+            },
+            getReviewers: async (_repository: string, id: number, signal?: AbortSignal) => {
+                const reviews = await pages(async page => array(
+                    (await transport.pulls.listReviews({ owner, repo, pull_number: id, per_page: 100, page })).data, 'reviews') as any[], signal);
+                return (reviews as any[]).map(r => ({
+                    identity: { id: String(r.user.id), login: r.user.login, displayName: r.user.login },
+                    vote: vote(r.state), isRequired: false,
+                }));
+            },
+            getChecks: async (_repository: string, _id: number, ref: string, signal?: AbortSignal) => {
+                const runs = await pages(async page => array(
+                    (await transport.checks.listForRef({ owner, repo, ref, per_page: 100, page })).data?.check_runs, 'check_runs'), signal);
+                const statuses = await pages(async page => array(
+                    (await transport.repos.getCombinedStatusForRef({ owner, repo, ref, per_page: 100, page })).data?.statuses, 'statuses'), signal);
+                return [
+                    ...(runs as any[]).map(r => ({ name: r.name, status: checkStatus(r.conclusion) })),
+                    ...(statuses as any[]).map(s => ({ name: s.context, status: checkStatus(s.state) })),
+                ];
+            },
+        };
+    }),
     NativeGitHubRestClient: vi.fn(function () {
         return {
             request: (name: string, params?: Record<string, unknown>) => {
@@ -57,7 +108,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
-describe('GitHub cancellation through the real adapter', () => {
+describe('GitHub cancellation through the service', () => {
     for (const mode of ['query', 'get']) {
         it.each(['checks-empty', 'checks-full', 'checks-error', 'statuses-full'])(
             `starts no requests after a delayed %s completes following ${mode} cancellation`,
@@ -121,7 +172,7 @@ describe('GitHub cancellation through the real adapter', () => {
     });
 });
 
-describe('GitHub checks through the real adapter', () => {
+describe('GitHub checks through the service', () => {
     it.each(['check', 'status'])('includes later-page %s failures in query filters and get summaries', async (source) => {
         transport.checks.listForRef.mockImplementation(async ({ page }) => ({ data: { check_runs:
             page === 1 ? Array.from({ length: 100 }, (_, id) => check(id)) : page === 2 ? [check(100, source === 'check' ? 'failure' : 'success')] : [],
@@ -142,7 +193,7 @@ describe('GitHub checks through the real adapter', () => {
         expect(transport.pulls.get).toHaveBeenCalledTimes(1);
     });
 
-    describe('GitHub review history through the real adapter', () => {
+    describe('GitHub review history through the service', () => {
         it('uses a later-page rejection over approval and includes later reviewers', async () => {
             transport.pulls.listReviews.mockImplementation(async ({ page }) => ({
                 data: page === 1 ? Array.from({ length: 100 }, (_, id) => review(id))

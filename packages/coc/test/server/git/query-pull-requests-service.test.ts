@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-git-providers';
+import { resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-native';
 
 const ghAdapterMocks = vi.hoisted(() => ({
     getPullRequest: vi.fn(),
@@ -24,12 +24,11 @@ const adoMocks = vi.hoisted(() => ({
     resolveUserId: vi.fn(),
 }));
 
-// GitHub and Azure DevOps calls go through coc-git-providers' REST facades on
-// coc-native's Rust clients; route the clients' Octokit/SDK-named calls to the
+// GitHub and Azure DevOps calls go through coc-native's Rust clients; route the clients' Octokit/SDK-named calls to the
 // mocks above, with the SDK's positional arguments for Azure DevOps.
 const adoArguments: Record<string, string[]> = {
     'git.getRepository': ['repositoryId', 'project'],
-    'git.getPullRequests': ['repositoryId', 'searchCriteria', 'project', 'maxCommentLength', '$skip', '$top'],
+    'git.getPullRequests': ['repositoryId', 'searchCriteria', 'project', '$skip', '$top'],
     'git.getPullRequestById': ['pullRequestId', 'project'],
 };
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
@@ -55,22 +54,16 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
                 const names = adoArguments[method];
                 const operation = (adoMocks as unknown as Record<string, ((...args: unknown[]) => unknown) | undefined>)[method.slice('git.'.length)];
                 if (!names || !operation) throw new Error(`unexpected Azure DevOps method ${method}`);
-                return { statusCode: 200, result: await operation(...names.map(name => params[name])) };
+                const result = await operation(...names.map(name => params[name]));
+                return { statusCode: 200, result: method === 'git.getPullRequests' && result ? { value: result } : result };
             },
         };
     }),
+    resolveAdoAccessTokenValue: vi.fn(async () => 'ado-token'),
+    getOrResolveAdoUserId: adoMocks.resolveUserId,
+    createAdoPullRequestsAdapter: vi.fn(() => ({ getChecks: adoMocks.getChecks })),
+    createGitHubPullRequestsAdapter: vi.fn(() => ghAdapterMocks),
 }));
-
-vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>();
-    return {
-        ...actual,
-        resolveAdoAccessTokenValue: vi.fn(async () => 'ado-token'),
-        getOrResolveAdoUserId: adoMocks.resolveUserId,
-        createAdoPullRequestsAdapter: vi.fn(() => ({ getChecks: adoMocks.getChecks })),
-        createGitHubPullRequestsAdapter: vi.fn(() => ghAdapterMocks),
-    };
-});
 
 import {
     createPrProviderClientFactory,
@@ -649,7 +642,7 @@ describe('Azure DevOps client', () => {
     ] as const)('maps status %s to search criteria %i and pages with skip', async (status, adoStatus) => {
         adoMocks.getPullRequests.mockResolvedValue([]);
         await (await client()).listPullRequests({ status, author: GUID, after: '200', pageSize: 100 });
-        expect(adoMocks.getPullRequests).toHaveBeenCalledWith('Repo', { status: adoStatus, creatorId: GUID }, 'Proj', undefined, 200, 100);
+        expect(adoMocks.getPullRequests).toHaveBeenCalledWith('Repo', { status: adoStatus, creatorId: GUID }, 'Proj', 200, 100);
     });
 
     it('maps lifecycle, draft, branches and URL, and leaves CI to loadCi', async () => {
@@ -685,7 +678,7 @@ describe('Azure DevOps client', () => {
         adoMocks.resolveUserId.mockResolvedValueOnce(GUID).mockResolvedValueOnce(null);
         const c = await client();
         expect(await c.resolveCurrentUser()).toBe(GUID);
-        expect(adoMocks.resolveUserId).toHaveBeenCalledWith('https://dev.azure.com/My%20Org', 'ado-token', undefined);
+        expect(adoMocks.resolveUserId).toHaveBeenCalledWith('https://dev.azure.com/My%20Org', 'ado-token');
         await expect(c.resolveCurrentUser()).rejects.toThrow();
     });
 

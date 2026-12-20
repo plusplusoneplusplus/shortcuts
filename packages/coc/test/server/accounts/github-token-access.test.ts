@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AccountsFetch } from '@plusplusoneplusplus/coc-git-providers';
+import type { AccountsFetch } from '@plusplusoneplusplus/coc-native';
 import { githubRepoOfRemote, githubTokenKind, inspectGitHubToken } from '../../../src/server/accounts/github-token-access';
 
 const reply = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, headers: { get: () => null }, json: async () => body, text: async () => '' });

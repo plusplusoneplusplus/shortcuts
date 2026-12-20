@@ -4,8 +4,7 @@
  * Azure CLI token for the account (CoC stores no ADO token).
  */
 
-import { githubApiBase, resolveAdoAccessTokenValue, type AccountsFetch, type AccountsFetchResponse, type AdoCliAccount } from '@plusplusoneplusplus/coc-git-providers';
-import { pageOffset, pageWindow } from '@plusplusoneplusplus/coc-native';
+import { githubApiBase, pageOffset, pageWindow, resolveAdoAccessTokenValue, type AccountsFetch, type AccountsFetchResponse, type AdoCliAccount } from '@plusplusoneplusplus/coc-native';
 import { AccountNotSignedInError, getAccountsService } from '../accounts/accounts-service';
 
 export interface RemoteRepoSummary {

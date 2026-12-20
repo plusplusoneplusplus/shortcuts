@@ -4,8 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { fromJSONSchema } from 'zod';
 
-vi.mock('@plusplusoneplusplus/coc-git-providers', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-git-providers')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return { ...actual, resolveAdoAccessTokenValue: vi.fn(async () => { throw new Error('no az account: secret-detail'); }) };
 });
 
@@ -207,6 +207,8 @@ describe('query_pull_request tool', () => {
             ['401', { status: 401 }, 'auth-failed'],
             ['403', { status: 403 }, 'auth-failed'],
             ['403 rate limit', { status: 403, response: { headers: { 'x-ratelimit-remaining': '0' } } }, 'provider-unavailable'],
+            ['403 rate limit (kind)', { status: 403, kind: 'rate-limited' }, 'provider-unavailable'],
+            ['403 rate limit (errorKind)', { status: 403, errorKind: 'rate-limited' }, 'provider-unavailable'],
             ['429', { status: 429 }, 'provider-unavailable'],
             ['500', { status: 500 }, 'provider-unavailable'],
             ['network', new Error('ECONNRESET'), 'provider-unavailable'],

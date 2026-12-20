@@ -279,6 +279,7 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "serde_json",
 ]
 
 [[package]]
@@ -288,6 +289,7 @@ dependencies = [
  "base64 0.22.1",
  "blake3",
  "coc-api-core",
+ "coc-base",
  "dbus-secret-service",
  "feruca",
  "gix",

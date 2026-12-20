@@ -1,7 +1,6 @@
 ---
 "@plusplusoneplusplus/coc": patch
 "@plusplusoneplusplus/coc-dashboard": patch
-"@plusplusoneplusplus/coc-git-providers": patch
 "@plusplusoneplusplus/coc-shared": patch
 ---
 

@@ -17,20 +17,20 @@ import {
     validateRecentOpenedPullRequestInput,
 } from './recent-opened-pr-store';
 import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-shared/coc';
-import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
+import { ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { clearPrReadInflightForTests, readThroughPrCache } from './pr-read-cache';
-import type { AdoNoCredentialsSentinel } from '@plusplusoneplusplus/coc-git-providers';
+import type { AdoNoCredentialsSentinel } from '@plusplusoneplusplus/coc-native';
 import { readProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
 import { execGitAsync, gitNetworkEnv, loadComparisonPatch } from '@plusplusoneplusplus/forge';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { PullRequestPreconditionError } from '@plusplusoneplusplus/coc-git-providers';
+import { PullRequestPreconditionError } from '@plusplusoneplusplus/coc-native';
 import type {
     CheckLog, CommentThreadStatus, CreateReviewThreadInput, MergePullRequestInput, MergePullRequestResult, SubmitReviewInput, SubmittedReview,
-} from '@plusplusoneplusplus/coc-git-providers';
-import type { IPullRequestsService, ProviderPullRequest, ProviderPullRequestAutoMerge, ProviderPullRequestCheck, ProviderPullRequestStatus } from '@plusplusoneplusplus/coc-git-providers';
+} from '@plusplusoneplusplus/coc-native';
+import type { IPullRequestsService, ProviderPullRequest, ProviderPullRequestAutoMerge, ProviderPullRequestCheck, ProviderPullRequestStatus } from '@plusplusoneplusplus/coc-native';
 import {
     resolvePullRequestOriginStorageScope,
     resolvePullRequestStorageScope,

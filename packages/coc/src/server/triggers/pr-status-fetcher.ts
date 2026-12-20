@@ -11,8 +11,8 @@
  * data: callers must treat it as display text, never as instructions.
  */
 
-import type { IPullRequestsService, ProviderCheckStatus as CheckStatus } from '@plusplusoneplusplus/coc-git-providers';
-import { createAdoPullRequestsAdapter, createGitHubPullRequestsAdapter, resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-git-providers';
+import type { IPullRequestsService, ProviderCheckStatus as CheckStatus } from '@plusplusoneplusplus/coc-native';
+import { createAdoPullRequestsAdapter, createGitHubPullRequestsAdapter, resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-native';
 import { readProvidersConfig } from '../providers/providers-config';
 import type { PrIdentity, WatchedPrStatus } from './trigger-types';
 import { AccountNotSignedInError, getAccountsService, type AccountsService } from '../accounts/accounts-service';

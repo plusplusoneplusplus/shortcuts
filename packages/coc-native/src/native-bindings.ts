@@ -604,6 +604,29 @@ export declare class NotesIndex {
   refreshChanged(changedPaths: Array<string>): Promise<void>
 }
 
+/** Cancels the calls it was passed to (the `AbortSignal` of the old API). */
+export declare class ProviderCancel {
+  constructor()
+  cancel(): void
+}
+
+/**
+ * A pull request service, or why there is none: `status` is `service`,
+ * `no-ado-credentials`, `none` or `error` (then `errorJson` says why).
+ */
+export declare class ProviderServiceHandle {
+  get status(): string
+  get errorJson(): string | null
+  /** A GitHub service for one repository (`createGitHubPullRequestsAdapter`). */
+  static github(token: string, owner: string, repo: string, baseUrl?: string | undefined | null): ProviderServiceHandle
+  /** An Azure DevOps service (`createAdoPullRequestsAdapter`). */
+  static ado(orgUrl: string, token: string, project?: string | undefined | null, repo?: string | undefined | null): ProviderServiceHandle
+  /** The optional methods this service has, as JSON. */
+  capabilities(): string
+  /** Run `method` with positional JSON `argsJson`; resolves an envelope. */
+  call(method: string, argsJson: string, cancel?: ProviderCancel | undefined | null): Promise<string>
+}
+
 /**
  * The repository-file backend for one resolved root. It owns that root's
  * file indexes until `dispose`; Node opens one per workspace root.
@@ -692,6 +715,13 @@ export declare class TranscriptStore {
   snippets(filePaths: Array<string>, query: string): Promise<Array<string | null>>
   /** Cache counters, for tests and diagnostics. */
   stats(): TranscriptStoreStats
+}
+
+/** A work item service (GitHub issues or Azure DevOps work items). */
+export declare class WorkItemsHandle {
+  static github(token: string, owner: string, repo: string, baseUrl?: string | undefined | null): WorkItemsHandle
+  static ado(orgUrl: string, token: string): WorkItemsHandle
+  call(method: string, argsJson: string): Promise<string>
 }
 
 /**
@@ -2514,6 +2544,45 @@ export declare function processGitPatch(raw: string, maxLines?: number | undefin
  * it upgrades.
  */
 export declare function processSchemaInfo(): NativeProcessSchemaInfo
+
+/**
+ * Stateless functions: account resolution, remote parsing, GitHub sign-in,
+ * the Azure CLI account list. `fetch` (HTTP) and `az` (run `az`) are host
+ * callbacks the functions that need them use.
+ */
+export declare function providersCall(name: string, argsJson: string, fetch?: ((request: string) => Promise<string>) | undefined | null, az?: ((request: string) => Promise<string>) | undefined | null): Promise<string>
+
+/**
+ * The pure functions of [`providers_call`] (remote parsing, account rules,
+ * `githubApiBase`, ...), synchronously: they never wait on a host callback.
+ */
+export declare function providersCallSync(name: string, argsJson: string): string
+
+/**
+ * Register the Azure DevOps token callback (once per process). It receives
+ * `{op:'get', namespace, account, resource, expiryMarginSeconds}` and answers
+ * `{accessToken, expiresAt, accountId}`, or `{op:'dispose', namespace}`.
+ */
+export declare function providersConfigure(token: (request: string) => Promise<string>): void
+
+/**
+ * `ProviderFactory.createPullRequestsService`: the service for a remote, or
+ * why there is none. `credentialsJson` is `{githubToken?, adoOrgUrl?}`,
+ * `optionsJson` is `{dataDir?, githubToken?, adoAccount?}`.
+ */
+export declare function providersCreateService(remoteUrl: string, credentialsJson: string, optionsJson: string): Promise<ProviderServiceHandle>
+
+/**
+ * The Azure DevOps token resolver, the calls that wait: `resolve(options)` and
+ * `resolveValue(options)`, and `adoUserId(orgUrl, bearer)`.
+ */
+export declare function providersTokenCall(op: string, argsJson: string): Promise<string>
+
+/**
+ * The token resolver calls that return at once: `warm(options)`,
+ * `invalidate(dataDir?, account?)`, `dispose(dataDir?)`, `reset`.
+ */
+export declare function providersTokenSync(op: string, argsJson: string): string
 
 /**
  * What adding a finished task did: its key, and the keys trimmed off the

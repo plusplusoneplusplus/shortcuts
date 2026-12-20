@@ -11,8 +11,8 @@
  */
 
 import * as path from 'path';
-import type { AccountContext } from '@plusplusoneplusplus/coc-git-providers';
-import { parseAccountRemote, resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-git-providers';
+import type { AccountContext } from '@plusplusoneplusplus/coc-native';
+import { parseAccountRemote, resolveAdoAccessTokenValue } from '@plusplusoneplusplus/coc-native';
 import { execGitAsync, getGitNetworkEnvProvider, setGitNetworkEnvProvider, type GitNetworkEnvProvider, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { getAccountsService } from './accounts-service';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';

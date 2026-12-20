@@ -19,7 +19,6 @@ are repository-relative; package manifests define public exports and privacy.
 | `coc-sandboxes/` | Shared clones, worktrees, quotas, parking and cleanup; [sandbox rules](../../../../packages/coc-sandboxes/AGENTS.md) |
 | `coc-native/` | Rust/N-API capabilities, SDK bindings and native helpers; [native contracts](../../../../packages/coc-native/AGENTS.md) |
 | `coc-connector/` | Messaging facade over native contracts; [connector rules](../../../../packages/coc-connector/AGENTS.md) |
-| `coc-git-providers/` | GitHub/ADO provider contracts and implementations |
 | `coc-mcp-oauth/` | MCP OAuth integration; [OAuth rules](../../../../packages/coc-mcp-oauth/AGENTS.md) |
 | `monaco-kit/` | Shared Monaco integration and workers |
 
@@ -70,7 +69,7 @@ Root `build:packages` runs:
 
 ```text
 coc-native -> coc-core -> coc-shared -> coc-agent-sdk -> forge
--> coc-git-providers -> coc-api -> coc-sandboxes -> monaco-kit
+-> coc-api -> coc-sandboxes -> monaco-kit
 -> coc-connector -> coc-mcp-oauth -> coc -> coc-desktop
 ```
 

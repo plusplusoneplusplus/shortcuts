@@ -3,7 +3,7 @@
  * account the accounts resolver picks for the repo (no gh, no git, no SSH).
  */
 
-import { githubApiBase } from '@plusplusoneplusplus/coc-git-providers';
+import { githubApiBase } from '@plusplusoneplusplus/coc-native';
 
 export type PluginFetch = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal; redirect?: 'follow' }) => Promise<{
     ok: boolean;
