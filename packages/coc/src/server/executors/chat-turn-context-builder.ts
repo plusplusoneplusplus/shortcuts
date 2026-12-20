@@ -32,7 +32,7 @@ import { createExtensionSessionTools } from '../llm-tools/extension-session-tool
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { getProcessInfo, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { Tool, ToolEvent } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
+import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions, SendToConversationToolOptions } from '../llm-tools/send-to-conversation-tool';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { WakeupToolDeps, CronToolDeps } from '../llm-tools/cron-tools';
@@ -275,7 +275,7 @@ export const THREAD_TESTS_GUIDANCE = 'Tests: run the tests related to your chang
  * this server made for one of its own projects names it in its origin. A
  * sandbox hosted for another server's project has no project chat here.
  */
-function projectThreadOf(input: Pick<ChatTurnContextInput, 'workspaceId' | 'store' | 'dataDir'>): { projectChat(): string | undefined } {
+function projectThreadOf(input: Pick<ChatTurnContextInput, 'workspaceId' | 'store' | 'dataDir'>): NonNullable<SendToConversationToolOptions['projectThread']> {
     const workspaceId = input.workspaceId!;
     const projectId = isRepoGroupWorkspaceId(workspaceId) ? workspaceId : (() => {
         const record = readSandboxRecordByWorkspace(input.store, workspaceId);
@@ -283,6 +283,8 @@ function projectThreadOf(input: Pick<ChatTurnContextInput, 'workspaceId' | 'stor
     })();
     return {
         projectChat: () => projectId && input.dataDir ? readRepoGroup(input.dataDir, projectId)?.orchestratorProcessId : undefined,
+        // Its sibling threads are found, on any server, through this project's thread links.
+        ...(projectId ? { projectId } : {}),
     };
 }
 
