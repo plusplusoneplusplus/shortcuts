@@ -1,4 +1,9 @@
 {
+  "AUTO_COMPACT_MAX_CONSECUTIVE_FAILURES": 2,
+  "DECISION_BACKENDS": ["copilot", "typesafe"],
+  "LOCAL_SANDBOX_SERVER_ID": "local",
+  "MAX_KUSTO_ROWS": 10000,
+  "SCHEDULE_CHAT_POLICIES": ["new-per-run", "one-per-item"],
   "CHAT_STYLES": [
     "default",
     "human",

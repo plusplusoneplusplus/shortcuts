@@ -500,7 +500,7 @@ export interface SandboxResponse {
 // ── Local side: a project whose chats run on a remote ─────────────────────────
 
 /** `ProjectRunOn.serverId` for a sandbox on this server rather than on a remote. */
-export const LOCAL_SANDBOX_SERVER_ID = 'local';
+export { LOCAL_SANDBOX_SERVER_ID } from '../generated-reference-types';
 
 /**
  * Where a local project's new chats run (`group.json` `runOn`). Absent = in the
