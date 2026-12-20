@@ -431,7 +431,7 @@ Claude Code expects hyphenated IDs for version aliases (e.g. `claude-sonnet-4-6`
 7. Attach AbortSignal listener for cancellation
 8. sessionManager.track(session)
 9. Route: streaming (timeoutMs>120s or onStreamingChunk) vs race-safe non-streaming send+idle wait
-10. Empty-response handling (turnCount>0 = success)
+10. Empty-response handling (turnCount>0 = success). An intentionally silent turn (main agent's last `assistant.message` has no text and no tool calls) makes the Copilot runtime emit `session.error` `{errorType:'query', message:'No response was returned…'}`; `StreamingSession` settles that as an empty success instead of an error
 11. FINALLY: remove abort listener, untrack + session.disconnect + client.stop
 ```
 

@@ -96,6 +96,8 @@ export interface ISessionEvent {
         reasoningText?: string;
         message?: string;
         stack?: string;
+        // Session error category (session.error), e.g. 'query'
+        errorType?: string;
         turnId?: string;
         // Token usage (assistant.usage)
         inputTokens?: number;
@@ -209,6 +211,8 @@ export class StreamingSession {
 
     // ── Background task tracking ────────────────────────────────────────────
     private waitingForBackgroundTasks = false;
+    /** The main agent's latest assistant.message had no text and no tool calls. */
+    private lastAnswerEmpty = false;
 
     // ── Rewind anchor ────────────────────────────────────────────────────────
     /**
@@ -553,6 +557,7 @@ export class StreamingSession {
             this.messageEnded = true;
         }
         if (!event.agentId && !event.data?.parentToolCallId) {
+            this.lastAnswerEmpty = !messageContent.trim() && !event.data?.toolRequests?.length;
             if (messageContent.trim()) this.answerFallback.onText();
             if (event.data?.reasoningText) this.answerFallback.onThinking(event.data.reasoningText);
             for (const request of event.data?.toolRequests ?? []) {
@@ -701,6 +706,13 @@ export class StreamingSession {
 
     private handleSessionError(event: ISessionEvent): void {
         const errorMessage = event.data?.message || 'Unknown session error';
+        if (this.lastAnswerEmpty && isEmptyAnswerError(event)) {
+            // The model chose to say nothing (e.g. a repeat thread result it was
+            // told not to announce); the Copilot runtime reports that as an error.
+            this.sessionLog.info({ errorMessage }, 'Empty final answer — settling as a silent turn');
+            this.settleWithResult();
+            return;
+        }
         this.sessionLog.error({ errorMessage }, 'Session error');
         this.settleError(new Error(`Copilot session error: ${errorMessage}`));
     }
@@ -875,6 +887,11 @@ interface CopilotCompactionData {
     error?: unknown;
     outcome?: string;
     outcomeReason?: string;
+}
+
+/** Copilot's error for a turn whose final answer came back empty. */
+function isEmptyAnswerError(event: ISessionEvent): boolean {
+    return event.data?.errorType === 'query' && /^No response was returned\b/.test(event.data?.message ?? '');
 }
 
 function compactionData(event: ISessionEvent): CopilotCompactionData {

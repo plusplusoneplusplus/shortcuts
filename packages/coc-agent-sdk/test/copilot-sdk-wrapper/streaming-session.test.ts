@@ -167,6 +167,62 @@ describe('StreamingSession — state transitions', () => {
         expect((ss as any).state).toBe(StreamingState.Cancelled);
     });
 
+    describe('empty final answer', () => {
+        const noResponse = { type: 'session.error', data: { errorType: 'query', message: 'No response was returned. Send your message again to retry.' } };
+
+        it('settles as a silent turn when the model answers with nothing', async () => {
+            const { session, emit } = makeMockSession();
+            const ss = new StreamingSession();
+            const promise = ss.run(session, baseOptions());
+            emit({ type: 'assistant.turn_start', data: {} });
+            emit({ type: 'assistant.message', data: { content: '', toolRequests: [] } });
+            emit({ type: 'assistant.turn_end', data: {} });
+            emit(noResponse);
+            const result = await promise;
+            expect(result.response).toBe('');
+            expect(result.turnCount).toBe(1);
+            expect((ss as any).state).toBe(StreamingState.Settled);
+        });
+
+        it('keeps earlier text when the last answer is empty', async () => {
+            const { session, emit } = makeMockSession();
+            const ss = new StreamingSession();
+            const promise = ss.run(session, baseOptions());
+            emit({ type: 'assistant.message', data: { content: 'Done.' } });
+            emit({ type: 'assistant.message', data: { content: '' } });
+            emit(noResponse);
+            expect((await promise).response).toBe('Done.');
+        });
+
+        it('still fails when the last answer had text or tool calls', async () => {
+            for (const data of [{ content: 'hi' }, { content: '', toolRequests: [{ toolCallId: 't', name: 'bash' }] }]) {
+                const { session, emit } = makeMockSession();
+                const promise = new StreamingSession().run(session, baseOptions());
+                emit({ type: 'assistant.message', data });
+                emit(noResponse);
+                await expect(promise).rejects.toThrow('No response was returned');
+            }
+        });
+
+        it('still fails when no answer arrived or a sub-agent answered empty', async () => {
+            for (const events of [[], [{ type: 'assistant.message', agentId: 'sub', data: { content: '' } }]] as ISessionEvent[][]) {
+                const { session, emit } = makeMockSession();
+                const promise = new StreamingSession().run(session, baseOptions());
+                events.forEach(emit);
+                emit(noResponse);
+                await expect(promise).rejects.toThrow('No response was returned');
+            }
+        });
+
+        it('still fails on other errors after an empty answer', async () => {
+            const { session, emit } = makeMockSession();
+            const promise = new StreamingSession().run(session, baseOptions());
+            emit({ type: 'assistant.message', data: { content: '' } });
+            emit({ type: 'session.error', data: { errorType: 'query', message: 'rate limited' } });
+            await expect(promise).rejects.toThrow('Copilot session error: rate limited');
+        });
+    });
+
     it('run() throws if called a second time', async () => {
         const { session, emit } = makeMockSession();
         const ss = new StreamingSession();
