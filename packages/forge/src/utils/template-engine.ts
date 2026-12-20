@@ -4,6 +4,11 @@
  */
 
 import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-core/errors';
+import {
+    substituteTemplate,
+    templateHasVariables,
+    templateVariables,
+} from '@plusplusoneplusplus/coc-native';
 
 /**
  * Regular expression to match {{variable}} placeholders.
@@ -111,43 +116,18 @@ export function substituteVariables(
         preserveSpecialVariables = true
     } = options;
 
-    // Need to reset lastIndex since we're using a global regex
-    const regex = new RegExp(TEMPLATE_VARIABLE_REGEX.source, 'g');
-
-    return template.replace(regex, (match, variableName: string) => {
-        // Handle special system variables - always preserve them
-        if (preserveSpecialVariables && SPECIAL_VARIABLES.has(variableName)) {
-            return match;
-        }
-
-        // Check if variable exists
-        if (variableName in variables) {
-            const value = variables[variableName];
-            // Handle null/undefined explicitly
-            if (value === null || value === undefined) {
-                return '';
-            }
-            // Handle objects by JSON stringifying them
-            if (typeof value === 'object') {
-                return JSON.stringify(value);
-            }
-            return String(value);
-        }
-
-        // Variable not found
-        if (strict) {
-            throw new TemplateVariableError(
-                `Missing variable "${variableName}" in template`,
-                variableName
-            );
-        }
-
-        // Non-strict: behavior depends on option
-        if (missingValueBehavior === 'preserve') {
-            return match;
-        }
-        return ''; // 'empty' is the default
+    const result = substituteTemplate(template, variables, {
+        strict,
+        preserveMissing: missingValueBehavior === 'preserve',
+        preserveSpecial: preserveSpecialVariables,
     });
+    if ('missingVariable' in result) {
+        throw new TemplateVariableError(
+            `Missing variable "${result.missingVariable}" in template`,
+            result.missingVariable
+        );
+    }
+    return result.text;
 }
 
 /**
@@ -170,19 +150,7 @@ export function substituteVariables(
  * ```
  */
 export function extractVariables(template: string, excludeSpecial: boolean = true): string[] {
-    const variables = new Set<string>();
-    const regex = new RegExp(TEMPLATE_VARIABLE_REGEX.source, 'g');
-    const matches = template.matchAll(regex);
-
-    for (const match of matches) {
-        const varName = match[1];
-        // Optionally exclude special system-provided variables
-        if (!excludeSpecial || !SPECIAL_VARIABLES.has(varName)) {
-            variables.add(varName);
-        }
-    }
-
-    return Array.from(variables);
+    return templateVariables(template, excludeSpecial);
 }
 
 /**
@@ -191,7 +159,7 @@ export function extractVariables(template: string, excludeSpecial: boolean = tru
  * @returns True if the template contains at least one {{variable}} placeholder
  */
 export function hasVariables(template: string): boolean {
-    return TEMPLATE_VARIABLE_REGEX.test(template);
+    return templateHasVariables(template);
 }
 
 /**

@@ -9,6 +9,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
+import {
+    buildPasteFileReference as nativeBuildPasteFileReference,
+    pasteThreshold,
+    separateQuestionFromPaste as nativeSeparateQuestionFromPaste,
+    sniffContentExtension as nativeSniffContentExtension,
+} from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
 
 // ============================================================================
@@ -16,10 +22,7 @@ import { getRepoDataPath } from '../paths';
 // ============================================================================
 
 /** Minimum character count before content is externalized to a temp file. */
-export const PASTE_THRESHOLD = 16_384;
-
-/** Maximum character count for a "question prefix" that precedes pasted content. */
-const MAX_QUESTION_PREFIX_LENGTH = 500;
+export const PASTE_THRESHOLD = pasteThreshold();
 
 /** Default max age for stale paste files (1 hour). */
 const DEFAULT_MAX_AGE_MS = 3_600_000;
@@ -36,26 +39,7 @@ const PASTE_CONTEXT_DIR = 'paste-context';
  * Returns '.json', '.md', or '.txt'.
  */
 export function sniffContentExtension(content: string): string {
-    const trimmed = content.trimStart();
-    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-        try {
-            JSON.parse(trimmed.length > 10_000 ? trimmed.slice(0, 10_000) : trimmed);
-            return '.json';
-        } catch {
-            // After parse fails, only treat as JSON if it looks structural:
-            // Objects always look JSON-ish; arrays need JSON-like first element
-            if (trimmed.startsWith('{')) return '.json';
-            if (/^\[\s*["{[\[]/.test(trimmed)) return '.json';
-        }
-    }
-    // Markdown detection: has headers or fenced code blocks
-    const hasMdHeaders = /^#{1,6}\s/m.test(trimmed);
-    const fencedCodeMarker = '\u0060\u0060\u0060';
-    const hasFencedCode = trimmed.includes(fencedCodeMarker);
-    if (hasMdHeaders || hasFencedCode) {
-        return '.md';
-    }
-    return '.txt';
+    return nativeSniffContentExtension(content);
 }
 
 // ============================================================================
@@ -76,21 +60,7 @@ export interface SeparatedContent {
  * a blank line and then a large block, treat the short block as the question.
  */
 export function separateQuestionFromPaste(text: string): SeparatedContent {
-    // Look for a blank-line boundary (two consecutive newlines)
-    const blankLineIdx = text.search(/\n\s*\n/);
-    if (blankLineIdx === -1 || blankLineIdx > MAX_QUESTION_PREFIX_LENGTH) {
-        return { question: undefined, pastedContent: text };
-    }
-
-    const question = text.slice(0, blankLineIdx).trim();
-    const rest = text.slice(blankLineIdx).trim();
-
-    // Only separate if the question is short and the rest is large
-    if (question.length > 0 && question.length <= MAX_QUESTION_PREFIX_LENGTH && rest.length > PASTE_THRESHOLD) {
-        return { question, pastedContent: rest };
-    }
-
-    return { question: undefined, pastedContent: text };
+    return nativeSeparateQuestionFromPaste(text);
 }
 
 // ============================================================================
@@ -147,16 +117,7 @@ export function buildPasteFileReference(
     charCount: number,
     questionPrefix?: string,
 ): string {
-    const reference = [
-        `The user provided a large text content (approximately ${charCount} characters).`,
-        `It has been saved to: ${filePath}`,
-        `Read the file to examine its contents. Focus on the parts relevant to the user's question.`,
-    ].join('\n');
-
-    if (questionPrefix) {
-        return `${questionPrefix}\n\n${reference}`;
-    }
-    return reference;
+    return nativeBuildPasteFileReference(filePath, charCount, questionPrefix);
 }
 
 /**
