@@ -93,3 +93,9 @@ skippable=()
 [ "$deps_changed" = true ] || skippable+=('"dependency-security"')
 [ "$rust_changed" = true ] || skippable+=('"native-rust-checks"')
 echo "skippable=[$(IFS=,; echo "${skippable[*]}")]"
+# Whether coc-native builds a macOS or Windows leg (coc-native-linux always runs).
+if [ "$macos" = true ] || [ "$windows" = true ]; then
+    echo "native_others=true"
+else
+    echo "native_others=false"
+fi
