@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { McpClient } from '@plusplusoneplusplus/coc-native';
+import { McpClient } from '../../src/index';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
-import { GraphCredentialStore } from '@plusplusoneplusplus/coc-native';
-import { GraphClient } from '@plusplusoneplusplus/coc-native';
-import { GraphOperations } from '@plusplusoneplusplus/coc-native';
-import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
+import { GraphCredentialStore } from '../../src/index';
+import { GraphClient } from '../../src/index';
+import { GraphOperations } from '../../src/index';
+import { TeamsOperationError } from '../../src/index';
 
 const account = { tenantId: '11111111-1111-4111-8111-111111111111', objectId: '22222222-2222-4222-8222-222222222222' };
 const claims = {

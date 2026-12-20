@@ -14,8 +14,7 @@ import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-
 import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '../../../src/server/messaging/teams-answer-format';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { ensureDocumentsTable } from '../../../src/server/storage/document-collection';
-import { TeamsBot } from '@plusplusoneplusplus/coc-connector/teams';
-import { GraphClient, McpClient } from '@plusplusoneplusplus/coc-native';
+import { GraphClient, McpClient, TeamsBot } from '@plusplusoneplusplus/coc-native';
 import { McpOauthManager, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from '../../../src/server/messaging/teams-answer-relay';
 import { getTeamsOAuthCredential, getTeamsMessagingCredential } from '../../../src/server/messaging/teams-native-auth';
@@ -38,8 +37,9 @@ vi.mock('../../../src/server/messaging/teams-native-auth', () => ({
 }));
 
 // Mock the teams-bot package
-vi.mock('@plusplusoneplusplus/coc-connector/teams', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-connector/teams')>(),
+
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     TeamsBot: vi.fn().mockImplementation(function (opts: any) {
         return {
             start: vi.fn().mockImplementation(async () => {
@@ -62,10 +62,6 @@ vi.mock('@plusplusoneplusplus/coc-connector/teams', async importOriginal => ({
             }),
         };
     }),
-}));
-
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     McpClient: vi.fn().mockImplementation(function () {
         return {
             initialize: vi.fn().mockResolvedValue(undefined),

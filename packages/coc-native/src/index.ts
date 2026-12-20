@@ -453,3 +453,8 @@ export type {
 export { McpClient, McpHttpError, McpCredentialError, type McpClientOptions } from './teams/mcp/mcp-client';
 export { extractTenantId, TeamsOAuthCredential, type TeamsOAuthCredentialOptions } from './teams/auth';
 export type { McpToolCall, McpToolResult, McpToolsListResult } from './teams/types';
+export { TeamsBot, createTransport } from './teams/bot';
+export { ChannelTransport, type McpChannelRootPage } from './teams/channel-transport';
+export { McpTransport } from './teams/mcp/transport-mcp';
+export type { TeamsBotOptions, BotStatus as TeamsBotStatus, TeamsAuthConfig, TeamsTransportMode } from './teams/types';
+export type { InboundMessage, SendOptions } from './connector-view';

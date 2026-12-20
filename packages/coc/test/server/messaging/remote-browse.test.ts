@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { parseMessagingCommand, type MessagingControlCommand } from '@plusplusoneplusplus/coc-connector';
+import { parseMessagingCommand, type MessagingControlCommand } from '@plusplusoneplusplus/coc-native';
 import { createCache } from '../../../src/server/cache';
 import { handleMessagingCommand, type MessagingCommandContext } from '../../../src/server/messaging/messaging-commands';
 import { formatRelativeAge, formatTopicList, RemoteRefMemory } from '../../../src/server/messaging/remote-browse';

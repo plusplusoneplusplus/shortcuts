@@ -552,22 +552,18 @@ test('messaging consumer builds and tests follow the matching addon and dependen
     const forge = find((step) => /npm run build -w packages\/forge/.test(step.run ?? ''), 'forge build');
     const download = find((step) => step.uses === 'actions/download-artifact@v4', 'addon download');
     const build = find((step) => step.name === 'Build messaging consumers', 'Build messaging consumers');
-    const connector = find((step) => step.name === 'Run connector contracts and regressions', 'connector suite');
     assert.equal(steps[download].with.name, 'coc-native-${{ matrix.os }}');
     assert.equal(steps[download].with.path, 'packages/coc-native');
-    assert.ok(forge < build && download < build && build < connector);
-    assert.equal(steps[build].run, 'npm run build -w packages/coc-api -w packages/coc-connector');
-    assert.equal(steps[connector].run, 'npm run test:run -w packages/coc-connector');
-    for (const index of [forge, download, build, connector]) {
+    assert.ok(forge < build && download < build);
+    assert.equal(steps[build].run, 'npm run build -w packages/coc-api');
+    for (const index of [forge, download, build]) {
         assert.equal(steps[index].if, undefined, 'consumer validation and its prerequisites must run and fail normally on every platform');
         assert.equal(steps[index]['continue-on-error'], undefined);
     }
 });
 
-test('messaging workflow guard and connector type contract stay in required checks', () => {
+test('messaging workflow guard stays in required checks', () => {
     assert.match(jobBlock(ci, 'lint'), /node --test [^\n]*scripts\/native-addon-workflow\.test\.mjs/);
-    const pkg = JSON.parse(readFileSync(new URL('../packages/coc-connector/package.json', import.meta.url), 'utf8'));
-    assert.equal(pkg.scripts['test:run'], 'npm run test:types && vitest run');
 });
 
 // ── Keeping coc-native off the critical path ──────────────────────────────────

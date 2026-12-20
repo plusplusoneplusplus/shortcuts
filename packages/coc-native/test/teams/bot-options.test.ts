@@ -12,8 +12,7 @@ vi.mock('../../src/teams/mcp/transport-mcp', () => ({
     },
 }));
 
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+vi.mock('../../src/teams/graph/transport-graph', () => ({
     GraphTransport: class {
         constructor(...args: unknown[]) { constructors.graph(...args); }
     },

@@ -1,5 +1,5 @@
 /** Shared types originate in coc-native and its generated Rust DTOs. */
-import type { MessagingConnector as NativeMessagingConnector } from '@plusplusoneplusplus/coc-native';
+import type { MessagingConnector as NativeMessagingConnector } from './sdks';
 
 export type {
     ConnectorStatus,
@@ -7,7 +7,7 @@ export type {
     MessagingSendOptions as SendOptions,
     MessagingTarget,
     MessagingConnectorOptions,
-} from '@plusplusoneplusplus/coc-native';
+} from './sdks';
 
 /**
  * The common surface used by the application. Provider extensions remain on

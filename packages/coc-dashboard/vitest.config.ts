@@ -9,8 +9,7 @@ import { resolveMaxWorkers } from './vitest.workers';
 // The implementation lives in `shared/file-viewer/MonacoFileEditor`, so without
 // this collapse the legacy specifier and the shared one would be two module ids
 // and `vi.mock` on the old path would not cover anything rendering through the
-// shared viewer. Order is preserved, which the coc-connector subpath alias below
-// depends on.
+// shared viewer. Order is preserved.
 const resolveAlias = [
     {
         find: /^.*\/features\/repo-detail\/explorer\/MonacoFileEditor$/,
@@ -23,10 +22,6 @@ const resolveAlias = [
     { find: '@plusplusoneplusplus/coc-agent-sdk/testing', replacement: path.resolve(__dirname, '../coc-agent-sdk/src/testing/index.ts') },
     { find: '@plusplusoneplusplus/coc-api', replacement: path.resolve(__dirname, '../coc-api/src/index.ts') },
     { find: '@plusplusoneplusplus/coc-api', replacement: path.resolve(__dirname, '../coc-api/src/index.ts') },
-    // Subpath aliases must precede the bare package alias: Vite matches aliases
-    // in order and treats a bare package name as a prefix of its subpaths.
-    { find: '@plusplusoneplusplus/coc-connector/teams', replacement: path.resolve(__dirname, '../coc-connector/src/teams/index.ts') },
-    { find: '@plusplusoneplusplus/coc-connector', replacement: path.resolve(__dirname, '../coc-connector/src/index.ts') },
     { find: '@plusplusoneplusplus/coc-sandboxes', replacement: path.resolve(__dirname, '../coc-sandboxes/src/index.ts') },
     { find: '@plusplusoneplusplus/monaco-kit/workers', replacement: path.resolve(__dirname, '../monaco-kit/src/workers.ts') },
     { find: '@plusplusoneplusplus/monaco-kit', replacement: path.resolve(__dirname, '../monaco-kit/src/index.ts') },

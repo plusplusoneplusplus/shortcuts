@@ -178,7 +178,7 @@ function cocWorkspaceImports() {
 // This is the invariant the whole payload list rests on. A specifier the coc
 // suite imports is satisfied either by a vitest alias pointing at src/ (no
 // build needed) or by that package's dist/ riding in the tarball. Adding an
-// import of a package that has neither -- say `coc-connector/other`, which
+// import of a package that has neither -- say `coc-sandboxes/other`, which
 // the current aliases do not cover -- makes every coc-test shard fail with
 // ERR_MODULE_NOT_FOUND on a runner and nowhere else. It fails here instead.
 test("every workspace package the coc suite imports is aliased to src or packed", () => {
@@ -388,7 +388,7 @@ test("prebuild still covers every workspace build-server relies on it for", () =
     );
     const list = /REQUIRED_BUILD_WORKSPACES = \[(?<body>[^\]]+)\]/.exec(prebuild);
     assert.ok(list, "could not read REQUIRED_BUILD_WORKSPACES from prebuild.mjs");
-    for (const pkg of ["coc-core", "coc-native", "coc-agent-sdk", "forge", "coc-connector"]) {
+    for (const pkg of ["coc-core", "coc-native", "coc-agent-sdk", "forge"]) {
         assert.match(
             list.groups.body,
             new RegExp(`@plusplusoneplusplus/${pkg}'`),

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-    MESSAGING_COMMAND_SPECS, MESSAGING_HELP_TEXT, MESSAGING_MODE_SPECS, formatMessagingHelp, isMessagingControlCommand, parseMessagingCommand,
+    messagingCommandSpecs, messagingModeSpecs, formatMessagingHelp, isMessagingControlCommand, parseMessagingCommand,
     type MessagingCommand,
-} from '../../src';
+} from '../src/index';
+
+const MESSAGING_COMMAND_SPECS = messagingCommandSpecs();
+const MESSAGING_MODE_SPECS = messagingModeSpecs();
+const MESSAGING_HELP_TEXT = formatMessagingHelp();
 
 const cases: Array<[string, MessagingCommand]> = [
     ['list repos', { type: 'list-repos', args: '' }],
