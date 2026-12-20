@@ -4,6 +4,7 @@
  * Implements the MCP protocol over HTTP (streamable transport).
  */
 
+import { mcpRetryAfterMs, mcpShouldRestartSession, mcpSseLastData } from '@plusplusoneplusplus/coc-native';
 import type { McpToolCall, McpToolResult, McpToolsListResult } from '../types';
 
 export interface McpClientOptions {
@@ -27,19 +28,6 @@ export class McpHttpError extends Error {
 
 export class McpCredentialError extends Error {
     constructor() { super('Teams MCP credentials unavailable'); this.name = 'McpCredentialError'; }
-}
-
-function parseRetryAfter(value: string | null): number | undefined {
-    if (value === null) return undefined;
-    const trimmed = value.trim();
-    if (/^\d+$/.test(trimmed)) {
-        const ms = Number(trimmed) * 1000;
-        return Number.isSafeInteger(ms) && ms <= Number.MAX_SAFE_INTEGER - Date.now() ? ms : undefined;
-    }
-    const date = Date.parse(trimmed);
-    if (!trimmed || !Number.isFinite(date)) return undefined;
-    const ms = Math.max(0, date - Date.now());
-    return ms <= Number.MAX_SAFE_INTEGER - Date.now() ? ms : undefined;
 }
 
 export class McpClient {
@@ -148,14 +136,13 @@ export class McpClient {
 
         if (!res.ok) {
             await res.body?.cancel();
-            if (res.status === 404 && this.sessionId && retryExpiredSession
-                && body.method !== 'initialize' && body.method !== 'notifications/initialized') {
+            if (mcpShouldRestartSession(res.status, !!this.sessionId, retryExpiredSession, body.method)) {
                 this.sessionId = null;
                 this.protocolVersion = null;
                 await this.initialize(signal);
                 return this.sendRequest(body, notification, false, signal);
             }
-            throw new McpHttpError(res.status, res.statusText, parseRetryAfter(res.headers.get('Retry-After')));
+            throw new McpHttpError(res.status, res.statusText, mcpRetryAfterMs(res.headers.get('Retry-After')));
         }
 
         const newSessionId = res.headers.get('Mcp-Session-Id');
@@ -172,12 +159,7 @@ export class McpClient {
         if (contentType.includes('text/event-stream')) {
             // Parse SSE response — extract the last JSON-RPC message from data lines
             const text = await res.text();
-            let lastData: string | undefined;
-            for (const line of text.split('\n')) {
-                if (line.startsWith('data: ')) {
-                    lastData = line.slice(6);
-                }
-            }
+            const lastData = mcpSseLastData(text);
             if (!lastData) {
                 throw new Error('MCP SSE response contained no data');
             }
