@@ -1,7 +1,7 @@
 import * as http from 'http';
 import * as https from 'https';
 import type { Duplex } from 'stream';
-import { parseRemoteProxyPath, REMOTE_PROXY_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import { parseRemoteProxyPath, REMOTE_PROXY_PREFIX } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
 
 type RemoteSource = () => ReadonlyArray<{ effectiveUrl?: string }>;

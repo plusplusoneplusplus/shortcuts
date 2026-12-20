@@ -49,7 +49,7 @@ import {
     USER_STOP_INTERRUPTION_REASON,
     getProcessInfo,
 } from '@plusplusoneplusplus/forge';
-import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
+import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-native';
 import {
     isChatStyleEligiblePayload,
     buildChatStyleBlock,

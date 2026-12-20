@@ -58,7 +58,7 @@ import { resolveChatProvider, resolveChatProviderOrDefault, VALID_CHAT_PROVIDERS
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { MessagingJobOrigin } from '../messaging/job-notices';
 import { APIError } from '../errors';
-import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
+import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-native';
 import type { ConversationCancellationResult } from '../processes/cancel-conversation';
 import type { RepoGroupModelChoice } from '../workspaces/repo-group-workspace';
 import {

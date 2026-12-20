@@ -16,6 +16,7 @@ import * as images from 'browser-helpers/image-data-url';
 import * as previews from 'browser-helpers/file-preview-formats';
 import * as native from '../src/shared-helpers';
 import * as config from '../src/shared-config';
+import { resolveChatStylePrompt } from '../src/shared-reference';
 import { renderConfigSpec, renderConfigTypes, renderHelperTypes } from '../scripts/shared-helper-types.mjs';
 
 const NOW = Date.parse('2026-12-11T12:00:00Z');
@@ -25,6 +26,16 @@ const pool = (remainingPercentage: number, type = 'weekly', unlimited = false): 
 });
 
 describe('Rust shared helper boundary', () => {
+    it('shares applied config style overrides with the reference prompt capability', () => {
+        const def = config.getAdminSettingDefinition('features.chatStylePrompts')!;
+        const value = { direct: '  Keep this \ud800 exact.  ', human: null };
+        expect(config.validateAdminSettingValue(def,value)).toBeUndefined();
+        const actual: config.CLIConfig = {};
+        config.applyAdminSettingValue(actual,def,value);
+        expect(resolveChatStylePrompt('direct',actual.features?.chatStylePrompts)).toBe('Keep this \ud800 exact.');
+        expect(resolveChatStylePrompt('human',actual.features?.chatStylePrompts)).toBe(resolveChatStylePrompt('human',{}));
+    });
+
     it('preserves every config default, leaf and admin validation/apply contract', () => {
         expect(config.buildSpecDefaults(config.CONFIG_SPEC)).toEqual(browserConfig.buildSpecDefaults(browserConfig.CONFIG_SPEC));
         expect(config.flattenSpec(config.CONFIG_SPEC).map(({key}) => key)).toEqual(browserConfig.flattenSpec(browserConfig.CONFIG_SPEC).map(({key}) => key));

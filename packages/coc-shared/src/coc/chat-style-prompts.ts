@@ -1,3 +1,8 @@
+import { EDITABLE_CHAT_STYLES, CHAT_STYLE_PROMPT_MAX_LENGTH, CHAT_STYLE_PROMPTS_KEY, CHAT_STYLE_FOCUS_LINES } from './generated-reference-types';
+export { EDITABLE_CHAT_STYLES, CHAT_STYLE_PROMPT_MAX_LENGTH, CHAT_STYLE_PROMPTS_KEY, CHAT_STYLE_FOCUS_LINES } from './generated-reference-types';
+import type { EditableChatStyle, ChatStylePromptOverrides } from './generated-reference-types';
+export type { EditableChatStyle, ChatStylePromptOverrides } from './generated-reference-types';
+
 /**
  * Chat-style prompt text — built-in defaults, admin overrides, and resolution.
  *
@@ -7,44 +12,14 @@
  * modules from here (same rule as `admin-setting-definitions.ts`). The injector
  * re-exports {@link CHAT_STYLE_FOCUS_LINES} so server code keeps its old import.
  *
- * Only the three real styles are editable. `'default'` deliberately has no
+ * Only the four real styles are editable. `'default'` deliberately has no
  * prompt at all — Default means the model is told nothing about how to write —
  * so it is rejected as an override key.
  */
 
 import type { ChatStyle } from './contracts/common';
 
-/** The styles that carry prompt text, and are therefore admin-editable. */
-export const EDITABLE_CHAT_STYLES = ['human', 'direct', 'terse', 'structured'] as const;
-
-export type EditableChatStyle = typeof EDITABLE_CHAT_STYLES[number];
-
-/** Per-style override cap. Long enough for a paragraph or two of guidance. */
-export const CHAT_STYLE_PROMPT_MAX_LENGTH = 4000;
-
-/** Flat config key for the overrides map. */
-export const CHAT_STYLE_PROMPTS_KEY = 'features.chatStylePrompts';
-
-/**
- * One focus line per real style — the built-in defaults an admin edits away
- * from. A config with no override must reproduce these byte-for-byte.
- */
-export const CHAT_STYLE_FOCUS_LINES: Readonly<Record<EditableChatStyle, string>> = {
-    human:
-        'Write like a helpful coworker in a normal conversation. Keep the flow natural and let the wording carry the answer instead of structure.',
-    direct:
-        'Lead with the answer or action, then only what the user needs to act on it. '
-        + 'Short sentences, plain words, 80% like ASD-STE100. Avoid defensive language, self-protective disclaimers, unnecessary caveats, and repetitive qualifications.',
-    terse:
-        'Use the fewest words that fully answer the request. Lead with the answer. Default to 1–3 short sentences. '
-        + 'Omit preamble, repetition, background, examples, caveats, and next steps unless essential or requested. '
-        + 'Sentence fragments are fine. Preserve critical warnings and exact technical details.',
-    structured:
-        'Make the answer easy to scan: outcome, key points, decisions, risks, and next steps. Only organize this way when the answer benefits from it, and never pad a one-line answer into a template. Do not invent owners, dates, decisions, risks, or certainty the context does not support.',
-};
-
-/** Admin-set prompt text, keyed by style. An absent key means "built-in". */
-export type ChatStylePromptOverrides = Partial<Record<EditableChatStyle, string>>;
+// Defaults and override contracts above are generated from Rust; browser resolution stays here.
 
 export function isEditableChatStyle(value: unknown): value is EditableChatStyle {
     return typeof value === 'string' && (EDITABLE_CHAT_STYLES as readonly string[]).includes(value);

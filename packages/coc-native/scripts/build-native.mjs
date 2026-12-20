@@ -41,6 +41,7 @@ import { writeSharedEditorTypes } from './shared-editor-types.mjs';
 import { writeSharedChatTypes } from './shared-chat-types.mjs';
 import { writeRuntimeConstants } from './shared-runtime-constants.mjs';
 import { writeSharedHelperTypes } from './shared-helper-types.mjs';
+import { writeReferenceTypes } from './shared-reference-types.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cargoCwd = path.join('rust', 'napi');
@@ -282,4 +283,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     writeSharedChatTypes(packageRoot, nativeBinaryName());
     writeRuntimeConstants(packageRoot, nativeBinaryName());
     writeSharedHelperTypes(packageRoot, nativeBinaryName());
+    writeReferenceTypes(packageRoot, nativeBinaryName());
 }
