@@ -67,10 +67,10 @@ describe('ConversationArea steering sections', () => {
             optimisticId: 'steer-a', provider: 'codex', timestamp, timeline: [],
         };
         const response: ClientConversationTurn = {
-            role: 'assistant', content: 'Before. After.', turnIndex: 1,
+            role: 'assistant', content: 'Before.\n\nAfter.', turnIndex: 1,
             provider: 'codex', segmentId: 'current-segment', streaming: true,
             timeline: [
-                { type: 'content', content: 'Before. ', timestamp },
+                { type: 'content', content: 'Before.\n\n', timestamp },
                 { type: 'steering', steeringId: 'steer-a', timestamp },
                 { type: 'content', content: 'After.', timestamp },
             ],
@@ -102,7 +102,7 @@ describe('ConversationArea steering sections', () => {
         const view = render(<ConversationArea {...props} turns={[accepted, unaccepted, previous]} />);
 
         expect(screen.getAllByTestId('steering-turn').map(node => node.textContent)).toEqual([
-            'Prior provider answer.', 'Before. After.', 'Change direction.',
+            'Prior provider answer.', 'Before.\n\nAfter.', 'Change direction.',
         ]);
 
         view.rerender(<ConversationArea {...props} turns={[accepted, response, previous]} />);
@@ -110,7 +110,7 @@ describe('ConversationArea steering sections', () => {
         const assertSections = (canonicalIndex: number, streaming: boolean) => {
             const bubbles = screen.getAllByTestId('steering-turn');
             expect(bubbles.map(node => node.textContent)).toEqual([
-                'Prior provider answer.', 'Before. ', 'Change direction.', 'After.',
+                'Prior provider answer.', 'Before.\n\n', 'Change direction.', 'After.',
             ]);
             expect(bubbles.map(node => node.getAttribute('data-provider'))).toEqual([
                 'copilot', 'codex', 'codex', 'codex',
@@ -118,7 +118,7 @@ describe('ConversationArea steering sections', () => {
             for (const index of [1, 3]) {
                 expect(bubbles[index].getAttribute('data-index')).toBe(String(canonicalIndex));
                 expect(bubbles[index].getAttribute('data-logical-index')).toBe(String(canonicalIndex));
-                expect(bubbles[index].getAttribute('data-logical-content')).toBe('Before. After.');
+                expect(bubbles[index].getAttribute('data-logical-content')).toBe('Before.\n\nAfter.');
             }
             expect(bubbles[2].getAttribute('data-steered')).toBe('true');
             expect(bubbles[2].getAttribute('data-index')).toBe('2');
@@ -147,6 +147,6 @@ describe('ConversationArea steering sections', () => {
         expect(reloadedBubbles.filter(node => node.getAttribute('data-role') === 'assistant')
             .slice(1).map(node => node.textContent).join('')).toBe(response.content);
         expect(persisted.filter(turn => turn.role === 'assistant')).toHaveLength(2);
-        expect(persisted[2].content).toBe('Before. After.');
+        expect(persisted[2].content).toBe('Before.\n\nAfter.');
     });
 });

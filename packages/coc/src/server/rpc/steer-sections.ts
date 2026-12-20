@@ -7,10 +7,11 @@
  * assistant wrote after each steer sat in one message above the steered user
  * messages. Here the turn is cut at each marker whose user turn is in `turns`:
  * the reply's output before the marker, then the steered user turn, then the
- * output after it. Same projection as the dashboard's `projectSteeringSections`.
+ * output after it. A marker that landed mid-text moves to the end of that text
+ * (`deferSteeringCuts`), so one answer is never split around a steer. Same projection as the dashboard's `projectSteeringSections`.
  */
 
-import type { ConversationTurn, TimelineItem } from '@plusplusoneplusplus/forge';
+import { deferSteeringCuts, type ConversationTurn, type TimelineItem } from '@plusplusoneplusplus/forge';
 
 export interface TurnSection {
     /** The turn as one message shows it: a section of an assistant turn, or a whole turn. */
@@ -67,9 +68,10 @@ export function steerSections(turns: readonly ConversationTurn[]): TurnSection[]
         // so does what a running subagent (task) writes.
         const toolSections = new Map<string, number>();
         const tasks: Array<{ id: string; section: number }> = [];
-        const items = turn.content && !timeline.some(i => i.type === 'content' && i.content)
+        // A steer that arrived mid-text shows after the text it interrupted.
+        const items = deferSteeringCuts(turn.content && !timeline.some(i => i.type === 'content' && i.content)
             ? [...timeline, { type: 'content' as const, content: turn.content, timestamp: turn.timestamp }]
-            : timeline;
+            : timeline);
         for (const item of items) {
             if (item.type === 'steering') {
                 if (item.steeringId && claimed.has(item.steeringId) && !seen.has(item.steeringId)) {

@@ -112,6 +112,7 @@ export {
 
 // Timeline Utilities
 export { mergeConsecutiveContentItems } from './timeline-utils';
+export { deferSteeringCuts, type SteeringCutItem } from './steering-cuts';
 
 // Token Usage Stats
 export { TokenUsageStatsEntry, TokenUsageStatsResponse, aggregateTokenUsageStats, aggregateChatUsage, sumTokenUsage, type ChatTokenUsage, type ChatUsageAggregate } from './token-usage-stats';

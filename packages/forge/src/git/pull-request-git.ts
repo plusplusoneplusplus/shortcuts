@@ -1,7 +1,11 @@
 import { execGitAsync, type ExecGitOptions } from './exec';
 import { gitNetworkEnv } from './network-env';
 import { addWorktree, removeWorktree, worktreeExecutionPath } from './worktrees';
-import { resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
+import {
+    forgeGitIsMergeTreeConflict, forgeGitIsPushUpToDate, forgeGitParseSymrefDefaultBranch,
+    forgeGitParseVersion, forgeGitPushFailureDetail, forgeGitSplitTokens,
+    resolveWorkspaceExecutionContext, translatePathForHostFilesystem,
+} from '@plusplusoneplusplus/coc-native';
 
 const LOCAL_TIMEOUT = 30_000;
 const LONG_RUNNING_TIMEOUT = 600_000;
@@ -15,53 +19,14 @@ export type InMemoryPickResult =
     /** Git is older than 2.40 (no `merge-tree --merge-base`) or a commit is a merge: use a worktree. */
     | { kind: 'unsupported' };
 
-/** `git version` output to [major, minor], or undefined when unreadable. */
-function parseGitVersion(text: string): [number, number] | undefined {
-    const match = text.match(/(\d+)\.(\d+)/);
-    return match ? [Number(match[1]), Number(match[2])] : undefined;
-}
-
-/** A failed `merge-tree --write-tree` with nothing on stderr is a conflict (exit 1); anything else is an error. */
-function isMergeTreeConflict(err: unknown): boolean {
-    return err instanceof Error && /failed:\s*$/.test(err.message);
-}
-
-/**
- * Lines `git push` writes to stderr on success: progress, the `To <url>` /
- * `* [new branch]` report, the upstream note, and host hints such as GitHub's
- * "Create a pull request for '<branch>' on GitHub by visiting: <url>".
- * Real failure lines (`! [rejected]`, `error:`, `fatal:`, `hint:`, and
- * `remote:` lines like "Permission to … denied") are never matched.
- */
-const PUSH_NOISE: readonly RegExp[] = [
-    /^remote:\s*$/,
-    /^remote:\s*Create a pull request for .* by visiting:?\s*$/i,
-    /^remote:\s*To create a merge request for /i,
-    /^remote:\s*https?:\/\/\S+\s*$/,
-    /^remote:\s*(Resolving deltas|Analyzing objects|Storing packfile|Storing index|Counting objects|Compressing objects|Total \d+|Powered by)\b/i,
-    /^(Enumerating objects|Counting objects|Delta compression|Compressing objects|Writing objects|Total \d+)\b/,
-    /^To \S+\s*$/,
-    /^\*\s+\[new (branch|tag)\]/,
-    /^[0-9a-f]{7,}\.\.[0-9a-f]{7,}\s+\S+\s+->\s+\S+$/,
-    /^branch '.*' set up to track /,
-];
-
-/**
- * The failure text of a `git push` with its success noise removed, so a hint
- * such as GitHub's "Create a pull request … by visiting" is never presented
- * as the error. Empty when nothing but noise remains.
- */
+/** Lines `git push` writes to stderr on success are noise; real failure lines are kept. */
 export function pushFailureDetail(text: string): string {
-    return text
-        .split(/\r?\n/)
-        .filter(line => !PUSH_NOISE.some(noise => noise.test(line.trim())))
-        .join('\n')
-        .trim();
+    return forgeGitPushFailureDetail(text);
 }
 
 /** True when `git push` reported nothing to push. */
 export function isPushUpToDate(text: string): boolean {
-    return /^Everything up-to-date\s*$/m.test(text);
+    return forgeGitIsPushUpToDate(text);
 }
 
 /** Runs `git <args>` for `repoRoot` and resolves with trimmed stdout. */
@@ -103,19 +68,19 @@ export function createPullRequestGit(run: PullRequestGitRunner = runNative) {
                 const output = await run(repoRoot, ['ls-remote', '--symref', 'origin', 'HEAD'], {
                     timeout: PROBE_TIMEOUT, env: NO_PROMPT,
                 });
-                const match = output.match(/^ref:\s+refs\/heads\/(\S+)\s+HEAD/m);
-                if (match) return match[1];
+                const branch = forgeGitParseSymrefDefaultBranch(output);
+                if (branch) return branch;
             } catch { /* An offline or inaccessible remote uses the common default. */ }
             return 'main';
         },
         async commitsInRange(repoRoot: string, range: string): Promise<string[]> {
-            return (await run(repoRoot, ['rev-list', '--reverse', range])).split(/\s+/).filter(Boolean);
+            return forgeGitSplitTokens(await run(repoRoot, ['rev-list', '--reverse', range]));
         },
         resolveCommit: (repoRoot: string, ref: string): Promise<string> => run(repoRoot, ['rev-parse', '--verify', `${ref}^{commit}`]),
         async orderCommits(repoRoot: string, shas: string[]): Promise<string[]> {
             const wanted = new Set(shas);
-            return (await run(repoRoot, ['rev-list', '--reverse', '--topo-order', ...shas]))
-                .split(/\s+/).filter(sha => wanted.has(sha));
+            return forgeGitSplitTokens(await run(repoRoot, ['rev-list', '--reverse', '--topo-order', ...shas]))
+                .filter(sha => wanted.has(sha));
         },
         async refExists(repoRoot: string, ref: string): Promise<boolean> {
             try {
@@ -145,11 +110,11 @@ export function createPullRequestGit(run: PullRequestGitRunner = runNative) {
          * is written outside the object database, so a conflict leaves no state.
          */
         async pickCommitsInMemory(repoRoot: string, base: string, commits: string[]): Promise<InMemoryPickResult> {
-            const version = parseGitVersion(await run(repoRoot, ['version']));
+            const version = forgeGitParseVersion(await run(repoRoot, ['version']));
             if (!version || version[0] < 2 || (version[0] === 2 && version[1] < 40)) return { kind: 'unsupported' };
             let tip = await run(repoRoot, ['rev-parse', '--verify', `origin/${base}^{commit}`]);
             for (const sha of commits) {
-                const parents = (await run(repoRoot, ['rev-list', '--parents', '-n', '1', sha])).split(/\s+/).slice(1);
+                const parents = forgeGitSplitTokens(await run(repoRoot, ['rev-list', '--parents', '-n', '1', sha])).slice(1);
                 if (parents.length !== 1) return { kind: 'unsupported' };
                 let tree: string;
                 try {
@@ -157,7 +122,7 @@ export function createPullRequestGit(run: PullRequestGitRunner = runNative) {
                         timeout: LONG_RUNNING_TIMEOUT,
                     })).split(/\s+/)[0];
                 } catch (err) {
-                    if (isMergeTreeConflict(err)) return { kind: 'conflict', sha };
+                    if ((err instanceof Error && forgeGitIsMergeTreeConflict(err.message))) return { kind: 'conflict', sha };
                     throw err;
                 }
                 if (tree === await run(repoRoot, ['rev-parse', `${tip}^{tree}`])) continue;

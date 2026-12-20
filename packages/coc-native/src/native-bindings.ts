@@ -1663,6 +1663,71 @@ export declare function findAllOccurrences(content: string, search: string): Arr
 
 export declare function findFuzzyMatch(content: string, search: string, startLine: number, options?: AnchorMatchConfig | undefined | null): FuzzyMatch | null
 
+export declare function forgeBuildPasteFileReference(filePath: string, charCount: number, questionPrefix?: string | undefined | null): string
+
+/** -1, 0 or 1; null when either side is not a `major[.minor[.patch]]` version. */
+export declare function forgeCompareVersions(a: string, b: string): number | null
+
+/** JSON text found in an AI reply (fenced, inline, repaired or from `key: value` lines). */
+export declare function forgeExtractJson(response: string): string | null
+
+/** Final text of the latest request; null when `turns` has no response to it. */
+export declare function forgeFinalReplyText(turns: Array<any>): string | null
+
+export declare function forgeGitIsMergeTreeConflict(message: string): boolean
+
+export declare function forgeGitIsPushUpToDate(text: string): boolean
+
+export declare function forgeGitIsValidCommitHash(text: string): boolean
+
+export declare function forgeGitParseBehindAhead(output: string): Array<number>
+
+export declare function forgeGitParseConfigValues(output: string): Array<string>
+
+export declare function forgeGitParseSymrefDefaultBranch(output: string): string | null
+
+export declare function forgeGitParseVersion(text: string): Array<number> | null
+
+export declare function forgeGitPushFailureDetail(text: string): string
+
+export declare function forgeGitSplitTokens(text: string): Array<string>
+
+export declare function forgeLatestNoteText(turns: Array<any>): string
+
+export declare function forgeMessagePreview(content: string | undefined | null, maxLength: number): string | null
+
+/** Requested fields of an AI reply, in request order; missing fields are `null`. */
+export declare function forgeParseAiResponse(response: string, fields: Array<string>): Array<ParsedField>
+
+export declare function forgePasteThreshold(): number
+
+export declare function forgeReplyPreview(content?: string | undefined | null): string | null
+
+export declare function forgeReviewAssessment(errors: number, warnings: number): string
+
+export declare function forgeReviewBuildPrompt(source: any, filePaths: Array<string>): string
+
+/** JSON text parsed out of an AI reply; null when nothing in it parses. */
+export declare function forgeReviewExtractJson(text: string): string | null
+
+/** JSON array of comment inputs for the usable findings in an AI reply. */
+export declare function forgeReviewParseFindings(response: string): string
+
+/** `ReviewStats` as JSON text so key order survives the boundary. */
+export declare function forgeReviewStats(comments: Array<any>): string
+
+export declare function forgeSeparateQuestionFromPaste(text: string): SeparatedPaste
+
+/** `.json`, `.md` or `.txt`. */
+export declare function forgeSniffContentExtension(content: string): string
+
+export declare function forgeTemplateHasVariables(templateText: string): boolean
+
+/** Replace `{{name}}` placeholders with already-rendered `values`. */
+export declare function forgeTemplateSubstitute(templateText: string, values: Record<string, string>, strict: boolean, preserveMissing: boolean, preserveSpecial: boolean): TemplateResult
+
+export declare function forgeTemplateVariables(templateText: string, excludeSpecial: boolean): Array<string>
+
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
 
 /** Bold sender, agent/repo/title lines, then the message. */
@@ -3167,6 +3232,12 @@ export declare function parseDevTunnelHttpPorts(output: string): Array<number>
 
 export declare function parseDevTunnelPublicUrl(url: string): DevTunnelPublicUrlParts | null
 
+export interface ParsedField {
+  name: string
+  /** JSON text of the value, so key order and number text survive the boundary. */
+  json: string
+}
+
 /**
  * Parse `--porcelain=v2 --branch` text produced somewhere else.
  *
@@ -3879,6 +3950,11 @@ export interface SearchContentOptions {
 /** The public URL for `port` in captured `devtunnel host` output. */
 export declare function selectDevTunnelUrl(text: string, port: number): string | null
 
+export interface SeparatedPaste {
+  question?: string
+  pastedContent: string
+}
+
 export declare function sharedChatConstants(): SharedChatConstants
 
 export interface SharedChatConstants {
@@ -4031,6 +4107,12 @@ export interface TaskTypeDef {
   label: string
   exclusive: boolean
   visible: boolean
+}
+
+export interface TemplateResult {
+  text?: string
+  /** Set instead of `text` when strict mode hit a variable without a value. */
+  missingVariable?: string
 }
 
 export interface ThreadResultBatch {

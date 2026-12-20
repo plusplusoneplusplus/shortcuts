@@ -84,24 +84,24 @@ describe('projectSteeringSections', () => {
         ['queued', { steered: false, optimisticId: 'queued-message' }],
         ['steered flag without acceptance marker', { steered: true }],
     ])('does not split for a %s user without an accepted marker', (_label, overrides) => {
-        const response = assistant([content('Before. '), content('After.')], { streaming: true });
+        const response = assistant([content('Before.\n\n'), content('After.')], { streaming: true });
         const followUp = { ...user('message'), ...overrides };
         const sections = projectSteeringSections([response, followUp]);
 
         expect(sections).toHaveLength(2);
         expect(sections[0].turn).toBe(response);
         expect(sections[1].turn).toBe(followUp);
-        expect(sections[0].turn.content).toBe('Before. After.');
+        expect(sections[0].turn.content).toBe('Before.\n\nAfter.');
     });
 
     it.each([1, 4])('splits the canonical assistant at index %i without inventing logical turns', turnIndex => {
         const accepted = user('steer-a');
-        const response = assistant([content('Before. '), marker('steer-a'), content('After.')], { turnIndex });
+        const response = assistant([content('Before.\n\n'), marker('steer-a'), content('After.')], { turnIndex });
         const turns = [response, accepted].sort((a, b) => a.turnIndex! - b.turnIndex!);
         const sections = projectSteeringSections(turns);
 
         expect(sections.map(section => [section.turn.role, section.turn.content])).toEqual([
-            ['assistant', 'Before. '],
+            ['assistant', 'Before.\n\n'],
             ['user', 'steer-a'],
             ['assistant', 'After.'],
         ]);
@@ -117,17 +117,32 @@ describe('projectSteeringSections', () => {
         expect(accepted.steered).toBeUndefined();
     });
 
+    it('shows a steer that arrived mid-text after the whole interrupted text (regression: split orchestrator reply)', () => {
+        const response = assistant([
+            content('Opened [shortcuts#2056](https://github.com/o/r/pull/2056'), marker('steer-a'),
+            content('), its first area PR.'), tool('tool-start', 'send'),
+        ]);
+        const sections = projectSteeringSections([response, user('steer-a')]);
+
+        expect(sections.map(section => [section.turn.role, section.turn.content])).toEqual([
+            ['assistant', 'Opened [shortcuts#2056](https://github.com/o/r/pull/2056), its first area PR.'],
+            ['user', 'steer-a'],
+            ['assistant', ''],
+        ]);
+        expect(sections[2].turn.timeline.map(item => item.type)).toEqual(['tool-start']);
+    });
+
     it('correlates multiple users by marker id, not input order, timestamps or the steered flag', () => {
         const first = user('steer-a', 3);
         const second = user('steer-b', 2);
         const unrelated = user('not-accepted', 4);
         const response = assistant([
-            content('First. '), marker('steer-a'), content('Second. '), marker('steer-b'), content('Third.'),
+            content('First.\n\n'), marker('steer-a'), content('Second.\n\n'), marker('steer-b'), content('Third.'),
         ]);
         const sections = projectSteeringSections([response, second, unrelated, first]);
 
         expect(sections.map(section => section.turn.content)).toEqual([
-            'First. ', 'steer-a', 'Second. ', 'steer-b', 'Third.', 'not-accepted',
+            'First.\n\n', 'steer-a', 'Second.\n\n', 'steer-b', 'Third.', 'not-accepted',
         ]);
         expect(sections.filter(section => section.turn.steered).map(section => section.logicalTurn))
             .toEqual([first, second]);
@@ -136,12 +151,12 @@ describe('projectSteeringSections', () => {
 
     it('treats duplicate acceptance markers as idempotent without losing adjacent content', () => {
         const response = assistant([
-            content('Before. '), marker('steer-a'), marker('steer-a'),
+            content('Before.\n\n'), marker('steer-a'), marker('steer-a'),
             content('Middle. '), marker('steer-a'), content('After.'),
         ]);
         const sections = projectSteeringSections([response, user('steer-a')]);
 
-        expect(sections.map(section => section.turn.content)).toEqual(['Before. ', 'steer-a', 'Middle. After.']);
+        expect(sections.map(section => section.turn.content)).toEqual(['Before.\n\n', 'steer-a', 'Middle. After.']);
         expect(sections.flatMap(section => section.turn.timeline).some(item => item.type === 'steering')).toBe(false);
         expect(sections.filter(section => section.turn.role === 'assistant')
             .map(section => section.turn.content).join('')).toBe(response.content);
@@ -156,7 +171,7 @@ describe('projectSteeringSections', () => {
                 error: completionType === 'tool-failed' ? 'Tool failed.' : undefined,
                 endTime: timestamp,
             });
-            const before = content('Before. ');
+            const before = content('Before.\n\n');
             const after = content('After.');
             const response = assistant([before, start, marker('steer-a'), after, completion]);
             const sections = projectSteeringSections([response, user('steer-a')]);
@@ -226,7 +241,7 @@ describe('projectSteeringSections', () => {
     });
 
     it('assigns streaming and response-level completion metadata only to the final section', () => {
-        const response = assistant([content('Before. '), marker('steer-a'), content('After.')], {
+        const response = assistant([content('Before.\n\n'), marker('steer-a'), content('After.')], {
             streaming: true,
             interrupted: true,
             interruptionReason: 'Connection closed.',
@@ -268,25 +283,25 @@ describe('projectSteeringSections', () => {
 
     it('preserves the full canonical answer when a steering user is outside the loaded history page', () => {
         const response = assistant([
-            content('Before unloaded steer. '), marker('not-loaded'), content('After unloaded steer.'),
+            content('Before unloaded steer.\n\n'), marker('not-loaded'), content('After unloaded steer.'),
         ]);
         const sections = projectSteeringSections([response]);
 
         expect(sections).toHaveLength(1);
         expect(sections[0].turn).toBe(response);
-        expect(sections[0].logicalTurn.content).toBe('Before unloaded steer. After unloaded steer.');
+        expect(sections[0].logicalTurn.content).toBe('Before unloaded steer.\n\nAfter unloaded steer.');
         expect(sections[0].turn.timeline).toEqual(response.timeline);
     });
 
     it('does not lose content around unmatched markers when another steer is loaded', () => {
-        const before = content('Before unloaded steer. ');
-        const middle = content('Before loaded steer. ');
+        const before = content('Before unloaded steer.\n\n');
+        const middle = content('Before loaded steer.\n\n');
         const after = content('After loaded steer.');
         const response = assistant([before, marker('not-loaded'), middle, marker('steer-a'), after]);
         const sections = projectSteeringSections([response, user('steer-a')]);
 
         expect(sections.map(section => section.turn.content)).toEqual([
-            'Before unloaded steer. Before loaded steer. ', 'steer-a', 'After loaded steer.',
+            'Before unloaded steer.\n\nBefore loaded steer.\n\n', 'steer-a', 'After loaded steer.',
         ]);
         expect(sections.filter(section => section.turn.role === 'assistant')
             .flatMap(section => section.turn.timeline)).toEqual([before, middle, after]);
@@ -303,7 +318,7 @@ describe('projectSteeringSections', () => {
 
     it('conserves content and events across live snapshots, final transcript ordering and JSON reload', () => {
         const accepted = user('steer-a');
-        const before = content('Before. ');
+        const before = content('Before.\n\n');
         const start = tool('tool-start', 'tool-a');
         const response = assistant([before, start, marker('steer-a'), content('After.')], { streaming: true });
         const initialSnapshot = JSON.stringify([response, accepted]);
@@ -317,8 +332,8 @@ describe('projectSteeringSections', () => {
         const final = projectSteeringSections(persisted);
 
         expect(JSON.stringify([response, accepted])).toBe(initialSnapshot);
-        expect(live.map(section => section.turn.content)).toEqual(['Before. ', 'steer-a', 'After.']);
-        expect(final.map(section => section.turn.content)).toEqual(['Before. ', 'steer-a', 'After. Final.']);
+        expect(live.map(section => section.turn.content)).toEqual(['Before.\n\n', 'steer-a', 'After.']);
+        expect(final.map(section => section.turn.content)).toEqual(['Before.\n\n', 'steer-a', 'After. Final.']);
         expect(reloaded).toEqual(final);
         const responses = reloaded.filter(section => section.turn.role === 'assistant');
         expect(responses.map(section => section.turn.content).join('')).toBe(finalResponse.content);

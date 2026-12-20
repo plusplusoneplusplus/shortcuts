@@ -271,11 +271,11 @@ export class StreamingSession {
      * once the run has started to settle, so the caller can queue instead —
      * an accepted steer is always answered inside this run.
      */
-    async steer(prompt: string): Promise<boolean> {
+    async steer(prompt: string, attachments?: Attachment[]): Promise<boolean> {
         if (!this.stateMachine.isStreaming || !this.session.send) { return false; }
         this.steersAccepted++;
         try {
-            await this.session.send({ prompt, mode: 'immediate' });
+            await this.session.send({ prompt, ...(attachments?.length ? { attachments } : {}), mode: 'immediate' });
             return true;
         } catch (error) {
             this.steersAccepted--;

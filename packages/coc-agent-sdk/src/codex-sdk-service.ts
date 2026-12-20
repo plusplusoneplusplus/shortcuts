@@ -24,7 +24,7 @@
  */
 
 import { prepareWslImageOptions } from './wsl-image-attachments';
-import type { SendMessageOptions, SystemMessageConfig, TokenUsage } from './types';
+import type { Attachment, SendMessageOptions, SystemMessageConfig, TokenUsage } from './types';
 import type { ToolEvent } from './types';
 import { serializeToolResultWithImages } from './tool-result-images';
 import { denyAllPermissions } from './types';
@@ -2524,10 +2524,10 @@ export class CodexSDKService implements ISDKService {
      * when no turn of this thread is live (or Codex refused it as stale), so the
      * caller queues the message instead.
      */
-    public async steerSession(sessionId: string, prompt: string): Promise<boolean> {
+    public async steerSession(sessionId: string, prompt: string, attachments?: Attachment[]): Promise<boolean> {
         const client = this.sessions.get(sessionId)?.client as AppServerTurnClient | undefined;
         if (!client?.steer) return false;
-        return client.steer(sessionId, prompt);
+        return client.steer(sessionId, this.buildCodexInput({ prompt, attachments }));
     }
 
     public hasActiveSession(sessionId: string): boolean {

@@ -76,6 +76,29 @@ describe('CLITaskExecutor.steerProcess()', () => {
         expect(sdkMocks.mockSteerSession).toHaveBeenCalledWith('sess-1', 'steer me');
     });
 
+    it('forwards attachments (images sent mid-turn) to the SDK steer', async () => {
+        store.processes.set('proc-1', createCompletedProcessWithSession('proc-1', 'sess-1'));
+        sdkMocks.mockSteerSession.mockResolvedValue(true);
+        const attachments = [{ type: 'file' as const, path: '/tmp/coc-attach-x/shot.png' }];
+
+        const result = await executor.steerProcess!('proc-1', 'see image', undefined, attachments);
+
+        expect(result).toBe(true);
+        expect(sdkMocks.mockSteerSession).toHaveBeenCalledWith('sess-1', 'see image', attachments);
+    });
+
+    it('refuses to steer attachments into a WSL workspace turn so they queue instead', async () => {
+        const proc = createCompletedProcessWithSession('proc-1', 'sess-1');
+        proc.workingDirectory = '\\\\wsl.localhost\\Ubuntu\\home\\me\\repo';
+        store.processes.set('proc-1', proc);
+        sdkMocks.mockSteerSession.mockResolvedValue(true);
+
+        const result = await executor.steerProcess!('proc-1', 'see image', undefined, [{ type: 'file', path: '/tmp/a.png' }]);
+
+        expect(result).toBe(false);
+        expect(sdkMocks.mockSteerSession).not.toHaveBeenCalled();
+    });
+
     it('returns false when process does not exist', async () => {
         const result = await executor.steerProcess!('nonexistent', 'msg');
         expect(result).toBe(false);

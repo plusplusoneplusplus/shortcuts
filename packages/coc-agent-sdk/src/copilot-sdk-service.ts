@@ -27,6 +27,7 @@ import { createSdkClient, getLastCopilotElectronSpawn } from './sdk-client-facto
 import { resolveCliStoredToken } from './cli-stored-token';
 import {
     SendMessageOptions,
+    type Attachment,
     SDKInvocationResult,
     SDKAvailabilityResult,
     approveAllPermissions,
@@ -572,8 +573,8 @@ export class CopilotSDKService implements ISDKService {
      * Returns true only when the turn accepted it; false when no turn is
      * running or the turn is already settling, so the caller can queue.
      */
-    public async steerSession(sessionId: string, prompt: string): Promise<boolean> {
-        return this.sessionManager.steer(sessionId, prompt);
+    public async steerSession(sessionId: string, prompt: string, attachments?: Attachment[]): Promise<boolean> {
+        return attachments?.length ? this.sessionManager.steer(sessionId, prompt, attachments) : this.sessionManager.steer(sessionId, prompt);
     }
 
     public hasActiveSession(sessionId: string): boolean { return this.sessionManager.has(sessionId); }

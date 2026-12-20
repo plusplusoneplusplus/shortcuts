@@ -3637,6 +3637,18 @@ describe('CopilotSDKService - steerSession', () => {
         await promise;
     });
 
+    it('sends images attached mid-turn with the steered message', async () => {
+        const { session, dispatchEvent } = createStreamingMockSession('active-img');
+        const promise = (service as any).requestRunner.sendWithStreaming(session, 'first', 10000);
+        const attachments = [{ type: 'file' as const, path: '/tmp/coc-attach-x/shot.png' }];
+        await expect(service.steerSession('active-img', 'look', attachments)).resolves.toBe(true);
+        expect(session.send).toHaveBeenLastCalledWith({ prompt: 'look', attachments, mode: 'immediate' });
+        dispatchEvent({ type: 'user.message', id: 'u1' });
+        dispatchEvent({ type: 'user.message', id: 'u2' });
+        dispatchEvent({ type: 'session.idle' });
+        await promise;
+    });
+
     it('returns false without sending once the run has settled or is untracked', async () => {
         const { session, dispatchEvent } = createStreamingMockSession('settled');
         const promise = (service as any).requestRunner.sendWithStreaming(session, 'first', 10000);

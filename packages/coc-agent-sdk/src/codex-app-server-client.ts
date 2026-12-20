@@ -147,7 +147,7 @@ export class CodexAppServerClient {
      * Steer the running turn of `threadId`. Resolves false when no turn is live,
      * or Codex rejects it (the turn just ended), so the caller can queue instead.
      */
-    async steer(threadId: string, text: string): Promise<boolean> {
+    async steer(threadId: string, text: CodexAppServerInput): Promise<boolean> {
         const active = this.activeTurns.get(threadId);
         const connection = this.connection;
         if (!active || !connection?.alive) return false;

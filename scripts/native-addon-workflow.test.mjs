@@ -427,11 +427,20 @@ test('coc:link builds coc-native before packages that import it', () => {
     const root = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     const link = root.scripts['coc:link'];
     const native = link.indexOf('coc-native && npm run build');
-    const sdk = link.indexOf('cd ../coc-agent-sdk && npm run build');
-
     assert.notEqual(native, -1, 'coc:link must build the coc-native TypeScript package');
-    assert.notEqual(sdk, -1, 'coc:link must build coc-agent-sdk');
-    assert.ok(native < sdk, 'coc-native dist must exist before coc-agent-sdk compiles against it');
+
+    // Every linked package that depends on coc-native compiles against its
+    // dist, so it must come after. coc-core started importing coc-native in
+    // #2051 and the serve loop failed with TS2305 until coc-native was built.
+    const steps = [...link.matchAll(/cd (?:packages\/|\.\.\/)([\w-]+) && npm run build/g)].map(m => m[1]);
+    for (const name of steps) {
+        if (name === 'coc-native') continue;
+        const pkg = JSON.parse(readFileSync(new URL(`../packages/${name}/package.json`, import.meta.url), 'utf8'));
+        const deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
+        if (!deps['@plusplusoneplusplus/coc-native']) continue;
+        assert.ok(steps.indexOf('coc-native') < steps.indexOf(name),
+            `coc-native dist must exist before ${name} compiles against it`);
+    }
 });
 
 // The invariant `build-native.mjs` documents in its header: the TypeScript

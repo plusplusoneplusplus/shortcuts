@@ -125,27 +125,27 @@ describe('useChatSSE', () => {
         turns = [{
             role: 'user', content: 'Change', turnIndex: 2, optimisticId: 'steer-1', steered: true,
             timeline: [{
-                type: 'steering', steeringId: 'steer-1', contentOffset: 7, timelineIndex: 1,
+                type: 'steering', steeringId: 'steer-1', contentOffset: 9, timelineIndex: 1,
                 eventOffset: 0, timestamp: '2026-01-01T00:00:01Z',
             }],
         }, {
-            role: 'assistant', content: 'Before.After.', turnIndex: 3, provider: 'copilot', streaming: true,
+            role: 'assistant', content: 'Before.\n\nAfter.', turnIndex: 3, provider: 'copilot', streaming: true,
             timeline: [
-                { type: 'content', content: 'Before.', timestamp: '2026-01-01T00:00:00Z' },
+                { type: 'content', content: 'Before.\n\n', timestamp: '2026-01-01T00:00:00Z' },
                 { type: 'content', content: 'After.', timestamp: '2026-01-01T00:00:01Z' },
             ],
         }];
         act(() => MockEventSource.last._emit('chunk', { content: ' More.' }));
         expect(turns.filter(turn => turn.role === 'assistant')).toHaveLength(1);
-        expect(turns[1]).toMatchObject({ turnIndex: 3, content: 'Before.After. More.' });
+        expect(turns[1]).toMatchObject({ turnIndex: 3, content: 'Before.\n\nAfter. More.' });
         expect(projectSteeringSections(turns).map(section => section.turn.content))
-            .toEqual(['Before.', 'Change', 'After. More.']);
+            .toEqual(['Before.\n\n', 'Change', 'After. More.']);
     });
 
     it('renders raced output below an accepted steer while retaining the canonical assistant', () => {
         let turns: ClientConversationTurn[] = [{
-            role: 'assistant', content: 'Before.', turnIndex: 1, provider: 'copilot', streaming: true,
-            timeline: [{ type: 'content', content: 'Before.', timestamp: '2026-01-01T00:00:00Z' }],
+            role: 'assistant', content: 'Before.\n\n', turnIndex: 1, provider: 'copilot', streaming: true,
+            timeline: [{ type: 'content', content: 'Before.\n\n', timestamp: '2026-01-01T00:00:00Z' }],
         }, { role: 'user', content: 'Change direction', turnIndex: 2, optimisticId: 'steer-1', timeline: [] }];
         renderHook(() => useChatSSE(makeOptions({
             setTurnsAndRef: next => { turns = typeof next === 'function' ? next(turns) : next; },
@@ -157,16 +157,16 @@ describe('useChatSSE', () => {
         act(() => MockEventSource.last._emit('chunk', { content: 'After.' }));
         const acknowledgement = {
             turnIndex: 2, optimisticId: 'steer-1',
-            boundary: { steeringId: 'steer-1', contentOffset: 7, timelineIndex: 1, timestamp: '2026-01-01T00:00:01Z' },
+            boundary: { steeringId: 'steer-1', contentOffset: 9, timelineIndex: 1, timestamp: '2026-01-01T00:00:01Z' },
         };
         act(() => MockEventSource.last._emit('message-steering', acknowledgement));
         act(() => MockEventSource.last._emit('message-steering', acknowledgement));
         act(() => MockEventSource.last._emit('chunk', { content: ' More.' }));
 
         expect(turns.filter(turn => turn.role === 'assistant')).toHaveLength(1);
-        expect(turns[0]).toMatchObject({ content: 'Before.After. More.', turnIndex: 1, provider: 'copilot' });
+        expect(turns[0]).toMatchObject({ content: 'Before.\n\nAfter. More.', turnIndex: 1, provider: 'copilot' });
         expect(projectSteeringSections(turns).map(section => section.turn.content))
-            .toEqual(['Before.', 'Change direction', 'After. More.']);
+            .toEqual(['Before.\n\n', 'Change direction', 'After. More.']);
     });
 
     it('refreshes MCP callbacks when the hydrated chat owner changes', () => {
