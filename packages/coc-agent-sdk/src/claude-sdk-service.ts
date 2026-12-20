@@ -53,7 +53,8 @@ import { dynamicImportModule } from './sdk-esm-loader';
 import { preferUnpackedPath } from './asar-path';
 import { getSDKLogger } from './logger';
 import { createMidTurnUsagePoller, type MidTurnTokenUsage, type MidTurnUsagePoller } from './mid-turn-usage';
-import { IdleWatchdog, idleTimeoutErrorMessage } from './idle-watchdog';
+import { idleTimeoutErrorMessage } from './idle-watchdog';
+import { TurnEngine } from './turn-engine';
 import { screenDangerousCommand, isScreenedShellTool } from './dangerous-command-guard';
 import { CocToolRuntime, type RuntimeToolDescriptor } from './llm-tools/coc-tool-runtime';
 import { captureClaudeToolInventory } from './claude-tool-inventory';
@@ -1328,14 +1329,14 @@ export class ClaudeSDKService implements ISDKService {
         // quiet for the whole window. The flag lets the settle paths report an
         // idle kill instead of a generic abort. The wall-clock budget stays with
         // the background-task drain cap, which owns `options.timeoutMs` here.
-        let idleTimedOut = false;
-        const watchdog = new IdleWatchdog({
+        const watchdog = new TurnEngine({
             idleTimeoutMs: options.idleTimeoutMs,
+        }, {
             // A tool call still in flight (e.g. ask_user blocked on a user
             // widget) or pending background work means the session is quiet on
             // purpose — blocked, not idle. The wall-clock cap still applies.
-            isSuppressed: () => activeToolCalls.size > 0 || backgroundTasks.size > 0,
-            onSuppressed: elapsedMs => {
+            isIdleSuppressed: () => activeToolCalls.size > 0 || backgroundTasks.size > 0,
+            onIdleSuppressed: elapsedMs => {
                 getSDKLogger().debug(
                     {
                         provider: CLAUDE_PROVIDER,
@@ -1347,8 +1348,7 @@ export class ClaudeSDKService implements ISDKService {
                     'Idle timeout suppressed — tool call(s)/background task(s) in flight; rescheduling',
                 );
             },
-            onIdle: elapsedMs => {
-                idleTimedOut = true;
+            onIdleTimeout: elapsedMs => {
                 getSDKLogger().error(
                     { provider: CLAUDE_PROVIDER, event: 'claude_idle_timeout', elapsedMs, sessionId: currentSessionId },
                     'Aborting Claude turn due to idle timeout',
@@ -1720,7 +1720,7 @@ export class ClaudeSDKService implements ISDKService {
             const partialText = new ClaudePartialTextStream();
             for await (const msg of frames) {
                 // Every provider frame counts as activity, whatever its type.
-                watchdog.reset();
+                watchdog.resetIdleTimer();
                 promptDelivery.onFrame(msg);
                 if (abortController.signal.aborted) break;
                 // The stream is not quiet — a re-invocation (or anything else)
@@ -1930,7 +1930,7 @@ export class ClaudeSDKService implements ISDKService {
             // A timed-out turn settles as a failure rather than a partial
             // success: the loop above breaks on abort, so without this an idle
             // kill would be indistinguishable from a clean end-of-stream.
-            if (idleTimedOut) {
+            if (watchdog.idleTimedOut) {
                 return {
                     success: false,
                     error: idleTimeoutErrorMessage(options.idleTimeoutMs ?? 0),
@@ -1961,7 +1961,7 @@ export class ClaudeSDKService implements ISDKService {
         } catch (err) {
             // Ending the background tasks may end the CLI hard (it is part of
             // the tree); the reply was already finished, so that is success.
-            if (backgroundTasksStopped && !abortController.signal.aborted && !idleTimedOut) return completedResult();
+            if (backgroundTasksStopped && !abortController.signal.aborted && !watchdog.idleTimedOut) return completedResult();
             this.logClaudeSDKException(err, {
                 requestedModel: options.model,
                 effectiveModel: model,
@@ -1970,12 +1970,12 @@ export class ClaudeSDKService implements ISDKService {
                 mcpServerNames,
                 sensitiveValues: collectClaudeRequestSensitiveValues(options),
             });
-            const message = idleTimedOut
+            const message = watchdog.idleTimedOut
                 ? idleTimeoutErrorMessage(options.idleTimeoutMs ?? 0)
                 : err instanceof Error ? err.message : String(err);
             return { success: false, error: message, sessionId: currentSessionId, effectiveModel: model };
         } finally {
-            watchdog.dispose();
+            watchdog.cleanup();
             clearDrainCap();
             clearPostDrainSettle();
             midTurnUsagePoll.dispose();
@@ -1988,7 +1988,7 @@ export class ClaudeSDKService implements ISDKService {
             abortController.signal.removeEventListener('abort', onTurnAbort);
             // Stop reports done only once this chat's processes are gone.
             if (treeCleanup) await treeCleanup;
-            const keepLive = !!live && liveTurnSettled && !live.retire && !idleTimedOut
+            const keepLive = !!live && liveTurnSettled && !live.retire && !watchdog.idleTimedOut
                 && !abortController.signal.aborted && !this.disposed;
             if (live && keepLive) {
                 live.busy = false;
