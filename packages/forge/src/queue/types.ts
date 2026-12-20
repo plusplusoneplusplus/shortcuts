@@ -1,3 +1,7 @@
+import {
+    forgeQueueEnsureProcessId, forgeQueueIsProcessId, forgeQueueIsValidPauseHours,
+    forgeQueueIsValidTaskDelay, forgeQueueToProcessId, forgeQueueToTaskId,
+} from '@plusplusoneplusplus/coc-native';
 import type { BotControlMetadata } from '../ai/process-interfaces';
 
 // ============================================================================
@@ -15,10 +19,7 @@ export const MAX_PAUSE_DURATION_HOURS = 24;
 
 /** True when `value` is a finite number in (0, 24]. */
 export function isValidPauseDurationHours(value: unknown): value is PauseDurationHours {
-    return typeof value === 'number'
-        && Number.isFinite(value)
-        && value > 0
-        && value <= MAX_PAUSE_DURATION_HOURS;
+    return forgeQueueIsValidPauseHours(value);
 }
 
 /**
@@ -32,10 +33,7 @@ export const MAX_TASK_DELAY_MINUTES = 1440;
 
 /** True when `value` is an integer number of minutes in [1, 1440]. */
 export function isValidTaskDelayMinutes(value: unknown): value is TaskDelayMinutes {
-    return typeof value === 'number'
-        && Number.isInteger(value)
-        && value >= 1
-        && value <= MAX_TASK_DELAY_MINUTES;
+    return forgeQueueIsValidTaskDelay(value);
 }
 
 /**
@@ -548,23 +546,20 @@ export const QUEUE_PROCESS_PREFIX = 'queue_';
 
 /** Build a process ID from a task ID: `queue_${taskId}`. */
 export function toQueueProcessId(taskId: string): string {
-    return `${QUEUE_PROCESS_PREFIX}${taskId}`;
+    return forgeQueueToProcessId(taskId);
 }
 
 /** Strip the `queue_` prefix and return the task ID. Throws if the prefix is missing. */
 export function toTaskId(processId: string): string {
-    if (!processId.startsWith(QUEUE_PROCESS_PREFIX)) {
-        throw new Error(`Expected process ID to start with "${QUEUE_PROCESS_PREFIX}", got "${processId}"`);
-    }
-    return processId.slice(QUEUE_PROCESS_PREFIX.length);
+    return forgeQueueToTaskId(processId);
 }
 
 /** Check whether an ID is a queue-derived process ID. */
 export function isQueueProcessId(id: string): boolean {
-    return id.startsWith(QUEUE_PROCESS_PREFIX);
+    return forgeQueueIsProcessId(id);
 }
 
 /** Return a queue process ID, adding the prefix only if it is missing. */
 export function ensureQueueProcessId(id: string): string {
-    return id.startsWith(QUEUE_PROCESS_PREFIX) ? id : `${QUEUE_PROCESS_PREFIX}${id}`;
+    return forgeQueueEnsureProcessId(id);
 }

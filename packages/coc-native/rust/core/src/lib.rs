@@ -17,6 +17,7 @@ pub mod cron;
 pub mod dangerous_command;
 pub mod devtunnel;
 pub mod forge_git;
+pub mod forge_queue;
 pub mod forge_review;
 pub mod forge_skills;
 pub mod forge_tasks;

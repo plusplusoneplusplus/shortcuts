@@ -1701,6 +1701,20 @@ export declare function forgeParseAiResponse(response: string, fields: Array<str
 
 export declare function forgePasteThreshold(): number
 
+export declare function forgeQueueBuildFollowPrompt(promptContent?: string | undefined | null, promptFilePath?: string | undefined | null, planFilePath?: string | undefined | null, additionalContext?: string | undefined | null): string
+
+export declare function forgeQueueEnsureProcessId(id: string): string
+
+export declare function forgeQueueIsProcessId(id: string): boolean
+
+export declare function forgeQueueIsValidPauseHours(value: number): boolean
+
+export declare function forgeQueueIsValidTaskDelay(value: number): boolean
+
+export declare function forgeQueueToProcessId(taskId: string): string
+
+export declare function forgeQueueToTaskId(processId: string): string | null
+
 export declare function forgeReplyPreview(content?: string | undefined | null): string | null
 
 export declare function forgeReviewAssessment(errors: number, warnings: number): string
