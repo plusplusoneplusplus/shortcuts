@@ -2,7 +2,7 @@
  * Parses inbound Teams messages into structured commands and dispatches them.
  * Manages per-user state (selected repo, selected chat topic).
  *
- * The command grammar comes from the shared coc-connector parser; repo/topic
+ * The command grammar comes from the shared coc-native parser; repo/topic
  * selection, help and quota replies come from `messaging-commands.ts`. This
  * router keeps Teams threads, relay receipts and per-user state.
  */
@@ -11,7 +11,7 @@ import { isQueueProcessId, toQueueProcessId, toTaskId, type ProcessStore, type A
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import { chunkWhatsAppText } from '@plusplusoneplusplus/coc-native';
 import type { MessagingGitStatusReader } from './git-status';
-import { formatMessagingHelp, isMessagingControlCommand, parseMessagingCommand, type MessagingChatMode, type MessagingCommand, type MessagingControlCommand } from '@plusplusoneplusplus/coc-connector';
+import { formatMessagingHelp, isMessagingControlCommand, parseMessagingCommand, type MessagingChatMode, type MessagingCommand, type MessagingControlCommand } from '@plusplusoneplusplus/coc-native';
 import { ImageDownloadError } from '@plusplusoneplusplus/coc-native';
 import { TeamsUserStateStore } from './teams-user-state';
 import type { TeamsEventType } from './teams-attempt-store';

@@ -5,7 +5,7 @@
  *
  * Synchronous, as the `coc-connector` TypeScript it replaced was; answers are
  * pinned to that code by `rust/core/tests/connector.rs`. There is no
- * JavaScript fallback. `coc-connector` re-exports these under their old names.
+ * JavaScript fallback.
  *
  * Grammar rules (see the Rust `connector::commands` module for the full list):
  * case-insensitive; the leading `/` is optional except for the `/ask`,

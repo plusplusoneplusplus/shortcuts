@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { toQueueProcessId, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { BotControlMetadata } from '@plusplusoneplusplus/forge/ai';
-import { isMessagingControlCommand, parseMessagingCommand, type MessagingChatMode } from '@plusplusoneplusplus/coc-connector';
+import { isMessagingControlCommand, parseMessagingCommand, type MessagingChatMode } from '@plusplusoneplusplus/coc-native';
 import { ImageDownloadError } from '@plusplusoneplusplus/coc-native';
 import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
 import { chunkWhatsAppText } from '@plusplusoneplusplus/coc-native';

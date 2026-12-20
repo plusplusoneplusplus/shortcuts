@@ -172,7 +172,7 @@ import type { WhatsAppMessagingManager } from '../messaging/whatsapp-messaging-m
 import { WhatsAppBindings, WhatsAppBindingReleaseError } from '../messaging/whatsapp-bindings';
 import { incomingImageTaskPayload, type PreparedIncomingImages } from '../messaging/incoming-images';
 import { WhatsAppCommandRouter } from '../messaging/whatsapp-command-router';
-import type { MessagingChatMode } from '@plusplusoneplusplus/coc-connector';
+import type { MessagingChatMode } from '@plusplusoneplusplus/coc-native';
 import { createMessagingChatModeResolver } from '../messaging/messaging-chat-mode';
 import { createProjectOrchestratorLookup, projectOrchestratorContext } from '../messaging/project-orchestrator';
 import { WhatsAppAnswerRelay, createWhatsAppNoticeTransport, createWhatsAppQuestionTransport } from '../messaging/whatsapp-answer-relay';

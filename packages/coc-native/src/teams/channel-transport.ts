@@ -4,14 +4,18 @@
  */
 
 import type { TeamsTransport, InboundTeamsMessage, TeamsChannel, TransportSendOptions } from './types';
-import { McpClient } from '@plusplusoneplusplus/coc-native';
-import { graphHtmlToText, type TeamsReadHints } from '@plusplusoneplusplus/coc-native';
+import { McpClient } from './mcp/mcp-client';
+import { graphHtmlToText } from '../teams-graph-policy';
+import type { TeamsReadHints } from '../teams-notification-scheduler';
 import { randomUUID } from 'node:crypto';
-import type { Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
-import { Ic3Operations } from '@plusplusoneplusplus/coc-native';
-import { GraphChannelReader, GraphClient, GraphCredentialStore, GraphOperations, type GraphOutboundOptions } from '@plusplusoneplusplus/coc-native';
-import { TEAMS_AZURE_CLI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-native';
-import { RoutedTeamsOperations, TeamsOperationError, type TeamsDestination, type TeamsOperationRoutes, type TeamsOperations } from '@plusplusoneplusplus/coc-native';
+import type { Ic3DirectMessageOptions } from './ic3/ic3-direct-message-config';
+import { Ic3Operations } from './ic3/operations-ic3';
+import { GraphChannelReader } from './graph/channel-reader';
+import { GraphClient } from './graph/graph-client';
+import { GraphCredentialStore, type GraphOutboundOptions } from './graph/graph-credential';
+import { GraphOperations } from './graph/operations-graph';
+import { TEAMS_AZURE_CLI_TIMEOUT_MS } from './azure-cli-credential';
+import { RoutedTeamsOperations, TeamsOperationError, type TeamsDestination, type TeamsOperationRoutes, type TeamsOperations } from './operations';
 
 export interface McpChannelRootPage {
     roots: InboundTeamsMessage[];

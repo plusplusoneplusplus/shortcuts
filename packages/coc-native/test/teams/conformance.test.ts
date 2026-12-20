@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { MessagingConnector, ConnectorStatus } from '../../src/core';
-import { TeamsBot } from '../../src/teams';
+import type { MessagingConnector, ConnectorStatus } from '../../src/connector-view';
+import { TeamsBot } from '../../src/index';
 
 const CONNECTOR_STATUSES: ConnectorStatus[] = [
     'disconnected', 'connecting', 'authenticating', 'pairing', 'connected', 'busy', 'error',

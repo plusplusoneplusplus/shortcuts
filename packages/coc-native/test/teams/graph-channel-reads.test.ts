@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TeamsBot } from '../../src/teams/bot';
-import { McpClient } from '@plusplusoneplusplus/coc-native';
+import { McpClient } from '../../src/index';
 import { ChannelTransport } from '../../src/teams/channel-transport';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
-import { GraphCredentialStore } from '@plusplusoneplusplus/coc-native';
-import { GraphChannelReader } from '@plusplusoneplusplus/coc-native';
-import { Ic3Operations } from '@plusplusoneplusplus/coc-native';
-import type { GraphMessage } from '@plusplusoneplusplus/coc-native';
+import { GraphCredentialStore } from '../../src/index';
+import { GraphChannelReader } from '../../src/index';
+import { Ic3Operations } from '../../src/index';
+import type { GraphMessage } from '../../src/index';
 import type { TeamsBotOptions, InboundTeamsMessage } from '../../src/teams/types';
 
 const account = { tenantId: '11111111-1111-4111-8111-111111111111', objectId: '22222222-2222-4222-8222-222222222222' };

@@ -1,6 +1,5 @@
 ---
 "@plusplusoneplusplus/coc": minor
-"@plusplusoneplusplus/coc-connector": minor
 "@plusplusoneplusplus/forge": minor
 ---
 

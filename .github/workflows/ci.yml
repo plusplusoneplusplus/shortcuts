@@ -149,10 +149,7 @@ jobs:
 
       # These consumers share the platform addon and Forge build above.
       - name: Build messaging consumers
-        run: npm run build -w packages/coc-api -w packages/coc-connector
-
-      - name: Run connector contracts and regressions
-        run: npm run test:run -w packages/coc-connector
+        run: npm run build -w packages/coc-api
 
       # coc reaches coc-sandboxes through a vitest alias to src/, so its own
       # typecheck and suite run here. It builds on forge.
@@ -521,8 +518,8 @@ jobs:
           npm run build -w packages/coc-api
           npm run build -w packages/coc-dashboard
 
-      # coc's vitest config aliases coc-connector to src/, so
-      # its dist/ stays out; the others are imported for real. The list is
+      # coc's vitest config aliases some packages to src/, so
+      # their dist/ stays out; the others are imported for real. The list is
       # derived from vitest.config.ts in scripts/shared-build-workflow.test.mjs.
       - name: Pack the shared build output
         run: |

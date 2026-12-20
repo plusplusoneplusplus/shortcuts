@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, RepoQueueRegistry, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
-import { McpTransport } from '@plusplusoneplusplus/coc-connector/teams';
+import { McpTransport } from '@plusplusoneplusplus/coc-native';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';

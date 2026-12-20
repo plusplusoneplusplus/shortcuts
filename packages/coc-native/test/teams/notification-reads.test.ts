@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
-import { GraphClient } from '@plusplusoneplusplus/coc-native';
-import { McpHttpError } from '@plusplusoneplusplus/coc-native';
+import { GraphClient } from '../../src/index';
+import { McpHttpError } from '../../src/index';
 
 const hints = { rootMessageIds: [] as string[], reconcile: false };
 const root = (id: string, time = '2026-01-01T00:00:01Z') => ({ id, createdDateTime: time, body: { content: 'text' } });

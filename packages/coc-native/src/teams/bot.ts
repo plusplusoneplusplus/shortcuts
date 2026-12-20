@@ -11,18 +11,21 @@
 
 import type { TeamsBotOptions, BotStatus, InboundTeamsMessage, TeamsChannel, TeamsTransportMode, TeamsTransport } from './types';
 import { createHash } from 'node:crypto';
-import type { MessagingConnector, MessagingTarget, SendOptions } from '../core';
-import { GraphHttpError, GraphTransport } from '@plusplusoneplusplus/coc-native';
+import type { MessagingConnector, MessagingTarget, SendOptions } from '../connector-view';
+import { GraphHttpError } from './graph/graph-client';
+import { GraphTransport } from './graph/transport-graph';
 import { ChannelTransport } from './channel-transport';
 import { McpTransport } from './mcp/transport-mcp';
-import { McpHttpError, TrouterClient, trouterAccount, type TrouterStatus } from '@plusplusoneplusplus/coc-native';
-import { TeamsNotificationScheduler, type TeamsReadHints } from '@plusplusoneplusplus/coc-native';
-import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-native';
-import type { Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
-import type { GraphOutboundOptions } from '@plusplusoneplusplus/coc-native';
+import { McpHttpError } from './mcp/mcp-client';
+import { TrouterClient, type TrouterStatus } from './trouter';
+import { trouterAccount } from '../teams-trouter-rules';
+import { TeamsNotificationScheduler, type TeamsReadHints } from '../teams-notification-scheduler';
+import { TeamsAzureCliCredential } from './azure-cli-credential';
+import type { Ic3DirectMessageOptions } from './ic3/ic3-direct-message-config';
+import type { GraphOutboundOptions } from './graph/graph-credential';
 import type { TeamsDestination, TeamsMessageBody, TeamsMessageRef, TeamsOperationRoutes,
-    OperationContext, SendReceipt } from '@plusplusoneplusplus/coc-native';
-import { parseMessagingCommand } from '../shared/commands';
+    OperationContext, SendReceipt } from './operations';
+import { parseMessagingCommand } from '../connector';
 
 export function createTransport(mode: TeamsTransportMode, opts: {
     mcpServerUrl?: string; pollChannelReplies?: () => boolean;

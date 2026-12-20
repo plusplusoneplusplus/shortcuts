@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { McpClient, McpHttpError } from '@plusplusoneplusplus/coc-native';
+import { McpClient, McpHttpError } from '../../src/index';
 import { createTransport, TeamsBot } from '../../src/teams/bot';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
