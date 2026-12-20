@@ -16,6 +16,7 @@ pub mod content_search;
 pub mod cron;
 pub mod dangerous_command;
 pub mod devtunnel;
+pub mod forge_connectors;
 pub mod forge_git;
 pub mod forge_queue;
 pub mod forge_review;

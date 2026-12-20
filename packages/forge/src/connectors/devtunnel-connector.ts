@@ -1,3 +1,4 @@
+import { forgeConnectorsClassifyCommandError } from '@plusplusoneplusplus/coc-native';
 import { execFile, spawn } from 'child_process';
 import type { ChildProcess } from 'child_process';
 import { parseDevTunnelForwardedPort, parseDevTunnelHttpPortInfo } from './devtunnel-port-parser';
@@ -50,14 +51,10 @@ function startDevTunnelProcess(command: string, args: string[]): ManagedChildPro
 
 function classifyCommandError(error: unknown): string {
     const err = error as NodeJS.ErrnoException & { stdout?: string; stderr?: string };
-    if (err.code === 'ENOENT') {
-        return 'devtunnel CLI is not installed or not on PATH';
-    }
-    const text = `${err.message ?? ''}\n${err.stdout ?? ''}\n${err.stderr ?? ''}`;
-    if (/login|auth|sign in|unauthori[sz]ed|forbidden/i.test(text)) {
-        return 'devtunnel CLI is not authenticated';
-    }
-    return text.trim() || 'devtunnel command failed';
+    return forgeConnectorsClassifyCommandError(
+        typeof err.code === 'string' ? err.code : undefined,
+        err.message ?? '', err.stdout ?? '', err.stderr ?? '',
+    );
 }
 
 export class DevTunnelConnector {
