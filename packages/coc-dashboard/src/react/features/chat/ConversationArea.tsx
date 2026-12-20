@@ -10,6 +10,8 @@ import { steeredThreadResults } from './conversation/relayMessages';
 import { CompactionBubble, CompactionErrorNote } from './CompactionBubble';
 import { DateDivider, dateDividerFor } from './conversation/DateDivider';
 import { UnreadDivider, useUnreadDivider } from './conversation/UnreadDivider';
+import { AwaySummaryCard, useAwayWindow } from './conversation/AwaySummaryCard';
+import { buildAwaySummary } from './conversation/awaySummary';
 import { CompactionDivider, isCompactionResultTurn } from './conversation/CompactionDivider';
 import { ChatUnreadTurnProvider } from './conversation/tool-calls/ProjectInstructionsLine';
 import { shouldInjectStreamingPlaceholder } from './streaming-placeholder';
@@ -368,7 +370,10 @@ export function ConversationArea({
     const recordOwners = useMemo(() => reportedCanvasOwners(turnsInOrder, scanTurnsForArtifacts(turnsInOrder).map(ref => ref.artifactId)), [turnsInOrder]);
     // The AI's progress checklist (update_checklist): the latest list, shown once after the turns.
     const checklist = useMemo(() => latestChecklist(turnsInOrder), [turnsInOrder]);
+    const awayWindow = useAwayWindow(taskId ? `${sourceBaseUrl ?? ''}|${taskId}` : undefined);
     const unreadTurnIndex = useUnreadDivider(taskId ? `${sourceBaseUrl ?? ''}|${taskId}` : undefined, turnsInOrder, !loading);
+    const [awayExpandedKey, setAwayExpandedKey] = useState<string | null>(null);
+    const awayExpanded = !!awayWindow && awayExpandedKey === awayWindow.key;
     const containerRef = useRef<HTMLDivElement>(null);
     // Opening a chat with unread messages that start above the viewport lands
     // on the "New" divider instead of the bottom. An explicit target (turnIndex
@@ -580,7 +585,13 @@ export function ConversationArea({
                                 .sort(compareConversationTurns));
                             const sortedTurns = sections.map(section => section.turn);
                             const steeredResults = steeredThreadResults(sortedTurns);
+                            // "While you were away": thread results that came while the user was gone, as one card.
+                            const awaySummary = awayWindow && !loading && !isSelecting ? buildAwaySummary(sortedTurns, awayWindow.left, awayWindow.back) : null;
+                            const awayFolded = new Set(awaySummary?.turnIndices.slice(1) ?? []);
+                            const awayHidden = awayExpanded ? new Set<number>() : awayFolded;
                             return sections.map(({ turn, key, logicalTurn }, i) => {
+                                if (turn.turnIndex != null && awayHidden.has(turn.turnIndex)) return null;
+                                const awayCardHere = !!awaySummary && turn.turnIndex === awaySummary.turnIndices[0];
                                 const idx = turn.turnIndex ?? i;
                                 const isSelected = isSelecting && selectedTurns?.has(idx);
                                 const turnProvider = turn.provider ?? provider;
@@ -651,7 +662,8 @@ export function ConversationArea({
                                     }
                                 }
 
-                                const isFirstUnread = unreadTurnIndex != null && turn.turnIndex === unreadTurnIndex;
+                                const isFirstUnread = unreadTurnIndex != null
+                                    && (turn.turnIndex === unreadTurnIndex || (awayCardHere && !awayExpanded && awayFolded.has(unreadTurnIndex)));
                                 const dividerDate = isFirstUnread ? null : dateDividerFor(turn, sortedTurns[i - 1]);
                                 return (
                                     <div key={key} data-conversation-section={key}>
@@ -660,7 +672,11 @@ export function ConversationArea({
                                         {providerBoundary}
                                         {modelDivider}
                                         {modeDivider}
-                                        {isCompactionResultTurn(turn) && !isSelecting ? (
+                                        {awayCardHere && awaySummary && (
+                                            <AwaySummaryCard summary={awaySummary} expanded={awayExpanded}
+                                                onToggle={() => setAwayExpandedKey(awayExpanded ? null : awayWindow?.key ?? null)} />
+                                        )}
+                                        {(!awayCardHere || awayExpanded) && (isCompactionResultTurn(turn) && !isSelecting ? (
                                             <CompactionDivider title={turn.content} summary={turn.compactionSummary} wsId={wsId} />
                                         ) : (
                                         <div
@@ -723,7 +739,7 @@ export function ConversationArea({
                                                 />
                                             </div>
                                         </div>
-                                        )}
+                                        ))}
                                     </div>
                                 );
                             });
