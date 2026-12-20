@@ -70,6 +70,22 @@ describe('TurnEngine', () => {
         expect(cb).toHaveBeenCalledOnce();
     });
 
+    it('reports compaction events without letting observer errors fail the turn', () => {
+        const event = { id: 'compact-1', phase: 'completed', trigger: 'threshold' } as const;
+        const onCompaction = vi.fn(() => { throw new Error('observer failed'); });
+        const onCompactionError = vi.fn();
+        const tm = new TurnEngine({ timeoutMs: 60_000 }, {
+            onIdleTimeout: vi.fn(),
+            onCompaction,
+            onCompactionError,
+        });
+
+        expect(() => tm.reportCompaction(event)).not.toThrow();
+        expect(onCompaction).toHaveBeenCalledWith(event);
+        expect(onCompactionError).toHaveBeenCalledWith(expect.objectContaining({ message: 'observer failed' }));
+        tm.cleanup();
+    });
+
     it('can stop usage polling before the final usage read', async () => {
         const cb = vi.fn();
         const read = vi.fn(async () => ({ currentTokens: 42 }));

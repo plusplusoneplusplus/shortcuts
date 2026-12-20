@@ -16,6 +16,7 @@
 
 import { IdleWatchdog } from './idle-watchdog';
 import { createMidTurnUsagePoller, type MidTurnUsagePoller, type MidTurnUsagePollerOptions } from './mid-turn-usage';
+import type { ProviderCompactionEvent } from './types';
 
 export interface TurnEngineCallbacks {
     /** Called when the overall wall-clock timeout fires. */
@@ -32,6 +33,10 @@ export interface TurnEngineCallbacks {
     isIdleSuppressed?: () => boolean;
     /** Optional: called instead of `onIdleTimeout` when a fire was suppressed. */
     onIdleSuppressed?: (elapsedMs: number) => void;
+    /** Optional compaction event sink. Observer failures never fail the turn. */
+    onCompaction?: (event: ProviderCompactionEvent) => void;
+    /** Optional observer-error sink, used for diagnostics without changing turn outcome. */
+    onCompactionError?: (error: unknown) => void;
 }
 
 export interface TurnEngineConfig {
@@ -106,6 +111,19 @@ export class TurnEngine {
     stopUsagePolling(): void {
         for (const poller of this.usagePollers) poller.dispose();
         this.usagePollers.clear();
+    }
+
+    /** Forward provider-specific compaction events through the shared turn lifecycle. */
+    reportCompaction(event: ProviderCompactionEvent): void {
+        try {
+            this.callbacks.onCompaction?.(event);
+        } catch (error) {
+            try {
+                this.callbacks.onCompactionError?.(error);
+            } catch {
+                // Observer diagnostics must not change the turn outcome.
+            }
+        }
     }
 
     /** Start the turn-end grace timer (call on turn_end). No-op if already active. */
