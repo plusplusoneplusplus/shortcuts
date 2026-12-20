@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { create } from '@bufbuild/protobuf';
 import { FieldMaskSchema } from '@bufbuild/protobuf/wkt';
-import { ExtensionKind, ExtensionService, ExtensionSetting, SkillOrigin, type Extension } from '@plusplusoneplusplus/coc-api';
+import { ExtensionKind, ExtensionService, ExtensionSetting, InstallAction, SkillOrigin, type Extension } from '@plusplusoneplusplus/coc-api';
 import { cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
@@ -212,8 +212,9 @@ export function ProjectRepoExtensions({ projectId, baseUrl }: { projectId: strin
     }, skills.reload);
     const addSkill = (source: string) => run('add-skill', async () => {
         const res = await client().installExtension({ kind: ExtensionKind.SKILL, source, repoId: projectId });
-        const added = res.results.filter(r => r.success).map(r => r.name);
-        const failed = res.results.filter(r => !r.success);
+        const ok = (a: InstallAction) => a === InstallAction.INSTALLED || a === InstallAction.REPLACED;
+        const added = res.results.filter(r => ok(r.action)).map(r => r.name);
+        const failed = res.results.filter(r => !ok(r.action));
         if (!added.length && failed.length) {throw new Error(failed.map(r => `${r.name}: ${r.reason}`).join('; '));}
         if (!added.length) {throw new Error('No skills found there.');}
         setNotice(`Added ${added.join(', ')}.`);

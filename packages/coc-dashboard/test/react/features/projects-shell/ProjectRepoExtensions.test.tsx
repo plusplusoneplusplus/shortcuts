@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { ExtensionKind, ExtensionSetting, SkillOrigin } from '@plusplusoneplusplus/coc-api';
+import { ExtensionKind, ExtensionSetting, InstallAction, SkillOrigin } from '@plusplusoneplusplus/coc-api';
 
 const rpc = {
     listExtensions: vi.fn(),
@@ -76,7 +76,7 @@ describe('ProjectRepoExtensions', () => {
         }));
         rpc.updateExtension.mockResolvedValue({});
         rpc.deleteExtension.mockResolvedValue({});
-        rpc.installExtension.mockResolvedValue({ results: [{ name: 'new-skill', success: true, reason: '' }] });
+        rpc.installExtension.mockResolvedValue({ results: [{ name: 'new-skill', action: InstallAction.INSTALLED, reason: '' }] });
     });
 
     it('lists the project\'s own skills and servers, read with the project id as the repo', async () => {
