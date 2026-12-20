@@ -244,6 +244,23 @@ export const THREAD_SLICES_GUIDANCE = 'Large tasks: when the task is too big for
     + 'A message that reaches you mid-turn comes before the next slice: read it and do what it asks first, even if it changes or stops the plan.';
 
 /**
+ * A new thread's first message is the task the project chat delegated to it.
+ * Wording such as "start ..." or "run it on the MacBook" once read as a
+ * request to start a thread, and the thread sent its task back.
+ */
+export const THREAD_OWN_TASK_GUIDANCE = 'Your task: you are the thread the project chat started for this work. '
+    + 'Your first message is your own task, even when it says to start, port or run something on a machine: do it yourself here. '
+    + 'Never send your own task back to the project chat.';
+
+/**
+ * Hosts can be headless or have a locked screen (for example a Mac overnight);
+ * a thread once blocked on the user to unlock it for unrelated GUI tests.
+ */
+export const THREAD_TESTS_GUIDANCE = 'Tests: run the tests related to your change. '
+    + 'When GUI-only tests (WebView, Electron, headed browser) cannot run on this host (no display, locked screen), skip them locally and let CI cover them. '
+    + 'Never ask the user to unlock a screen or keep a display awake.';
+
+/**
  * A project thread's way back to its project chat, the one chat that starts
  * threads. A thread in the project folder belongs to that project; a sandbox
  * this server made for one of its own projects names it in its origin. A
@@ -507,7 +524,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         tools: toolBundle.tools,
         toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : '')
             + (projectChat && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${PROJECT_ARTIFACT_GUIDANCE}` : '')
-            + (projectThread ? `\n\n${THREAD_REPLY_GUIDANCE}\n\n${THREAD_SLICES_GUIDANCE}` : '')
+            + (projectThread ? `\n\n${THREAD_OWN_TASK_GUIDANCE}\n\n${THREAD_REPLY_GUIDANCE}\n\n${THREAD_SLICES_GUIDANCE}\n\n${THREAD_TESTS_GUIDANCE}` : '')
             + (projectThread && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${UI_SCREENSHOT_GUIDANCE}` : '')
             + (projectThread && toolBundle.tools.some(tool => tool.name === SET_THREAD_RESOLVED_TOOL_NAME) ? `\n\n${THREAD_RESOLVE_GUIDANCE}` : ''),
         excludedTools,
