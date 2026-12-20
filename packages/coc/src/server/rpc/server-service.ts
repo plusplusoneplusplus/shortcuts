@@ -1,4 +1,5 @@
 import { createDelegationMethods, delegationCapabilities } from './delegation-rpc';
+import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import type { RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import { readBuildCommit } from '../core/build-metadata';
 import { create, fromJson, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
@@ -39,6 +40,8 @@ export interface ServerServiceDeps {
     dashboardBuild?: () => string;
     /** Number of chats (processes) in the store. */
     chatCount?: () => Promise<number>;
+    /** Commands chats left running after their turns; the shared tracker's count when unset. */
+    runningBackgroundCommands?: () => number;
     /** Token usage and turn performance aggregates. */
     stats?: StatsOps;
     /** Remote delegation admission (destination side). */
@@ -186,6 +189,7 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     delegation: delegationCapabilities(deps.delegation),
                     voice,
                     timeZone: serverTimeZone(),
+                    runningBackgroundCommands: deps.runningBackgroundCommands?.() ?? backgroundCommandsTracker.total(),
                 }),
             });
         },

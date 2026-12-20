@@ -389,7 +389,8 @@ function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
 export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string, usageLimitRetryAt?: string, lastReply?: string): ShellChat['state'] {
     if ((openDecisionCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
     if ((pendingAskUserCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
-    if (status === 'running' && isResidualTasksStatus(liveStatus)) return 'residual';
+    // Also after the turn ended, while a command it started still runs.
+    if (status !== 'cancelled' && isResidualTasksStatus(liveStatus)) return 'residual';
     switch (status) {
         case 'queued': return 'queued';
         case 'failed':
@@ -498,7 +499,8 @@ export function threadStatusLine(chat: { status?: string; liveStatus?: string; l
     // Why the thread needs the user (GitHub refused its push) beats the latest reply.
     if (chat.needsYouNote) return chat.needsYouNote;
     if (chat.status === 'failed' && chat.usageLimitRetryAt && usageLimitWaiting(chat.usageLimitRetryAt)) return usageLimitRetryLine(chat.usageLimitRetryAt);
-    const live = chat.status === 'running' ? statusLine(chat.liveStatus) : '';
+    // A finished turn keeps its line while a command it started still runs.
+    const live = chat.status === 'running' || isResidualTasksStatus(chat.liveStatus) ? statusLine(chat.liveStatus) : '';
     return live || statusLine(chat.lastReplyPreview);
 }
 

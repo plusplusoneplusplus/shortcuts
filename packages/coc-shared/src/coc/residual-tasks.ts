@@ -1,8 +1,10 @@
 /**
  * A chat whose reply is finished but whose background work (a dev server, a
- * test run, a subagent) is still running. The turn stays open — the provider
- * would report the work when it ends — yet the agent itself is idle, so lists
- * must not show the chat as plain "Working".
+ * test run, a subagent) is still running. Either the turn stays open — the
+ * provider would report the work when it ends — yet the agent itself is idle,
+ * so lists must not show the chat as plain "Working"; or the turn ended and a
+ * shell command it started still runs (the line then stays on the finished
+ * chat until the command exits).
  *
  * The server writes {@link formatResidualTasksStatus} as the chat's live
  * status line (`metadata.liveStatus`); summaries carry it to every list, local

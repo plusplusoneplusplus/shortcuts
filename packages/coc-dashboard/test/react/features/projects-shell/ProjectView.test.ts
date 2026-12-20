@@ -8,7 +8,7 @@ import { create } from '@bufbuild/protobuf';
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread as thread, ts } from '../../../helpers/sandbox-rpc';
-import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, threadQuestionsSource, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
+import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, threadQuestionsSource, threadStatusLine, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
 import { SandboxChatSchema } from '@plusplusoneplusplus/coc-api';
 import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage, threadState } from '../../../../src/react/features/projects-shell/projectsModel';
 
@@ -99,7 +99,11 @@ describe('isThreadResolved', () => {
         const running = { id: 'r', status: 'running' };
         expect(threadState({ ...running, liveStatus: formatResidualTasksStatus([{ description: 'coc serve --port 4917' }]) })).toBe('residual');
         expect(threadState({ ...running, liveStatus: 'Running the checkout suite' })).toBe('working');
-        expect(threadState({ id: 'c', status: 'completed', liveStatus: formatResidualTasksStatus([{}]) })).toBe('done');
+        // The turn ended but a command it started still runs (the server keeps the line until it exits).
+        expect(threadState({ id: 'c', status: 'completed', liveStatus: formatResidualTasksStatus([{}]) })).toBe('residual');
+        expect(threadState({ id: 'x', status: 'cancelled', liveStatus: formatResidualTasksStatus([{}]) })).toBe('cancelled');
+        // A question still comes first.
+        expect(threadState({ id: 'q', status: 'completed', pendingAskUserCount: 1, liveStatus: formatResidualTasksStatus([{}]) })).toBe('needs-you');
         expect(threadStage(item('residual'))).toBe('residual');
         expect(isThreadResolved(item('residual', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(false);
     });
@@ -319,6 +323,10 @@ describe('sandboxThreadState', () => {
         expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, chatStatus: 'running', liveStatus: residual }))).toBe('residual');
         expect(sandboxThreadState(thread({ state: SandboxThreadState.STARTED, chatStatus: 'running', liveStatus: 'Running the suite' }))).toBe('working');
         expect(sandboxChatState('running', 0, 0, residual)).toBe('residual');
+        expect(sandboxChatState('completed', 0, 0, residual)).toBe('residual');
+        // The finished chat's row keeps naming the command, beside "Needs you" too.
+        expect(threadStatusLine({ status: 'completed', liveStatus: residual, lastReplyPreview: 'Approve the next step?' })).toBe(residual);
+        expect(threadStatusLine({ status: 'completed', liveStatus: 'Running the suite', lastReplyPreview: 'Done.' })).toBe('Done.');
         // The other chats in a sandbox follow the same rule.
         const [child] = sandboxChildThreads(thread({ id: 'rc9', chatId: 'p1', chatStatus: 'completed', sandboxChats: [{ chatId: 'p2', status: 'running', liveStatus: residual }] }));
         expect(child).toMatchObject({ processId: 'p2', state: 'residual', subtitle: residual });

@@ -1,4 +1,5 @@
 import { DECISION_ID_PREFIX, decisionMessage, settleDecision, updateDecisions } from '../llm-tools/decision-tools';
+import { backgroundCommandsTracker, type BackgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import * as fs from 'fs';
 import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import type { ChatActivityWatch } from './chat-activity';
@@ -58,6 +59,8 @@ import { chatDetailToProto, chatCompactionToProto } from './chat-detail';
 import { hasStrayedSteer, steerSections } from './steer-sections';
 import { checkUpdateMask, continuePage, offsetOf, slicePage } from './paging';
 export interface ChatServiceDeps {
+    /** Commands chats left running after their turns; the shared tracker when unset. */
+    backgroundCommands?: BackgroundCommandsTracker;
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
     searchWarmupMs?: number;
     dataDir: string;
@@ -291,10 +294,10 @@ function workspaceFor(projectId: string): string {
  * keeps any chat whose metadata could change its state (a waiting question,
  * its own resolution mark).
  */
-export function headIsListedOut(head: ProcessHead, group: RepoGroupFile | undefined, filter: { includeArchived?: boolean; pinnedOnly?: boolean; includeDone: boolean }): boolean {
+export function headIsListedOut(head: ProcessHead, group: RepoGroupFile | undefined, filter: { includeArchived?: boolean; pinnedOnly?: boolean; includeDone: boolean }, runsCommands = false): boolean {
     if (head.archived && !filter.includeArchived) {return true;}
     if (filter.pinnedOnly && !head.pinnedAt) {return true;}
-    if (filter.includeDone || head.hasOpenMarks) {return false;}
+    if (filter.includeDone || head.hasOpenMarks || runsCommands) {return false;}
     if (head.status === 'running' || head.status === 'cancelling' || head.status === 'queued') {return false;}
     const mark = group?.threadMarks?.[head.id];
     const cutoff = mark ? (mark.resolved ? mark.at : undefined) : group?.adoptedAt;
@@ -304,8 +307,10 @@ export function headIsListedOut(head: ProcessHead, group: RepoGroupFile | undefi
     return Number.isFinite(activity) && Number.isFinite(cutoffMs) && activity <= cutoffMs;
 }
 
-function chatState(entry: ProcessIndexEntry, group: RepoGroupFile | undefined): ChatState {
+/** `runsCommands`: a command the chat's agent started still runs after its turn ended. */
+function chatState(entry: ProcessIndexEntry, group: RepoGroupFile | undefined, runsCommands = false): ChatState {
     if ((entry.pendingAskUserCount ?? 0) > 0 || (entry.openDecisionCount ?? 0) > 0) {return ChatState.NEEDS_YOU;}
+    if (runsCommands) {return ChatState.WORKING;}
     switch (entry.status) {
         case 'running': case 'cancelling': case 'queued': return ChatState.WORKING;
         default: break;
@@ -601,6 +606,7 @@ export function entryOf(p: AIProcess): ProcessIndexEntry {
  */
 export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps): ServiceImpl<typeof ChatService> & ChatWatches {
     const { dataDir, store } = deps;
+    const backgroundCommands = deps.backgroundCommands ?? backgroundCommandsTracker;
     const pollMs = deps.pollMs ?? 1000;
     const heartbeatMs = deps.heartbeatMs ?? 15_000;
     const liveIntervalMs = deps.liveIntervalMs ?? 100;
@@ -630,7 +636,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         if (!store.listProcessHeads || !store.getProcessSummaries) {return summaries(workspaceId);}
         const heads = await store.listProcessHeads({ workspaceId });
         const group = groupOf(workspaceId);
-        const ids = heads.filter(head => !headIsListedOut(head, group, filter)).map(head => head.id);
+        const ids = heads.filter(head => !headIsListedOut(head, group, filter, backgroundCommands.get(head.id).length > 0)).map(head => head.id);
         if (ids.length === heads.length) {return summaries(workspaceId);}
         const entries: ProcessIndexEntry[] = [];
         for (let i = 0; i < ids.length; i += SUMMARY_ID_CHUNK) {
@@ -670,10 +676,11 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const pending = process?.pendingAskUser?.[0];
         // Questions asked together share a batch; only the first waiting batch can be answered.
         const batch = pending ? (process?.pendingAskUser ?? []).filter(q => q.batchId === pending.batchId) : [];
+        const commands = backgroundCommands.get(entry.id);
         return create(ChatSchema, {
             id: entry.id,
             kind,
-            state: chatState(entry, group),
+            state: chatState(entry, group, commands.length > 0),
             title: isProjectChat && group && !entry.customTitle ? `${group.name} project chat` : chatDisplayTitle(entry) || 'Untitled chat',
             projectId,
             parentChatId: parent,
@@ -694,6 +701,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             runLocation: runLocationOf(entry.workspaceId),
             compaction: chatCompactionToProto(compactionRecordOf(entry, process)),
             unread: isChatUnread(entry, seen ? seen.at : seenMapOf(entry.workspaceId)?.[entry.id]),
+            backgroundCommands: commands.map(command => ({ id: command.id, description: command.description ?? '', pid: command.pid })),
         });
     }
 

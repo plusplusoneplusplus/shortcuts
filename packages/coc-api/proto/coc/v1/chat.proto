@@ -199,6 +199,22 @@ message Chat {
   // when it never compacted. Set on GetChat and WatchChat. Finished runs
   // also appear in the transcript as a message with a compaction part.
   ChatCompaction compaction = 39;
+  // Shell commands the agent started that still run after its turn ended
+  // (an install, a dev server), oldest first. Set on GetChat, WatchChat and
+  // list rows. A chat with one is still doing work even while it waits on the
+  // user or is idle; the server drops each entry once its process exits.
+  // Only providers that report the process (Copilot) fill it.
+  repeated BackgroundCommand background_commands = 40;
+}
+
+// A shell command running outside the chat's finished turn.
+message BackgroundCommand {
+  // The provider's id for the command.
+  string id = 1;
+  // What it runs, as the provider describes it.
+  string description = 2;
+  // Process id on the server's machine.
+  int32 pid = 3;
 }
 
 message AutoCompact {

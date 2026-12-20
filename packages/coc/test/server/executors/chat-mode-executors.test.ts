@@ -32,8 +32,8 @@ import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper';
-import { backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
-import { SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-shared/coc';
+import { backgroundCommandsTracker, backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
+import { formatResidualTasksStatus, SENTINEL_JOB_REVIEW_INSTRUCTIONS } from '@plusplusoneplusplus/coc-shared/coc';
 import { saveImagesToTempFiles } from '../../../src/server/core/image-utils';
 import * as imageStore from '../../../src/server/executors/image-store';
 import { prepareIncomingImages } from '../../../src/server/messaging/incoming-images';
@@ -2349,6 +2349,44 @@ describe('background-task snapshot teardown', () => {
         const bgEvents = (store.emitProcessEvent as ReturnType<typeof vi.fn>).mock.calls
             .filter(([, e]: [string, { type: string }]) => e.type === 'background-tasks');
         expect(bgEvents).toEqual([]);
+    });
+
+    // Regression: a Copilot turn that posted a question and ended while a
+    // detached uninstall kept running looked idle, and a restart killed it.
+    it('keeps tracking a shell that outlives the turn and leaves "still running" on the finished chat', async () => {
+        backgroundCommandsTracker.dispose();
+        sdkMocks.mockSendMessage.mockImplementation(async (opts: any) => {
+            opts.onBackgroundTasksChanged?.({
+                backgroundAgents: [],
+                backgroundShells: [{ id: 'sh1', type: 'shell', description: 'Uninstall .NET', pid: process.pid }],
+                backgroundTotalActive: 1,
+                backgroundWaitingForDrain: false,
+                afterTurn: true,
+            });
+            return { success: true, response: 'Started the uninstall; approve the next step.', sessionId: 'sess-1', toolCalls: [] };
+        });
+        try {
+            const pid = toQueueProcessId('task-bg-after');
+            await store.addProcess({
+                id: pid, type: 'chat', status: 'running', startTime: new Date(), promptPreview: 'Hello',
+                metadata: { type: 'chat', mode: 'ask' },
+            } as never);
+            const executor = new ChatExecutor(store, makeOptions(store));
+            await executor.execute(makeChatTask('ask', 'task-bg-after'), 'Hello');
+
+            expect(backgroundCommandsTracker.get(pid)).toEqual([{ id: 'sh1', description: 'Uninstall .NET', pid: process.pid }]);
+            await vi.waitFor(async () => {
+                const text = ((await store.getProcess(pid))?.metadata as { liveStatus?: { text?: string } } | undefined)?.liveStatus?.text;
+                expect(text).toBe(formatResidualTasksStatus([{ description: 'Uninstall .NET' }]));
+            });
+            // An after-turn report is not live turn state.
+            const bgEvents = (store.emitProcessEvent as ReturnType<typeof vi.fn>).mock.calls
+                .filter(([id, e]: [string, { type: string }]) => id === pid && e.type === 'background-tasks');
+            expect(bgEvents).toEqual([]);
+            expect(backgroundTasksRegistry.get(pid)).toBeUndefined();
+        } finally {
+            backgroundCommandsTracker.dispose();
+        }
     });
 });
 

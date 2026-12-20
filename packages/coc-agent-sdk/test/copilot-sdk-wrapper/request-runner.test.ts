@@ -119,6 +119,46 @@ describe('RequestRunner.send() — native compaction drain', () => {
     });
 });
 
+describe('RequestRunner.send() — shells left running after the turn', () => {
+    it('reports running shells with their pid once the turn ends, marked afterTurn', async () => {
+        const { runner, mockClient } = makeRunner();
+        const { session, dispatchEvent } = createStreamingMockSession('bg-session');
+        const list = vi.fn(async () => ({ tasks: [{ type: 'shell', id: 'sh1', status: 'running', description: 'Uninstall .NET', command: 'x', pid: 777 }] }));
+        Object.assign(session, { rpc: { tasks: { list } } });
+        mockClient.createSession.mockResolvedValue(session);
+        mockClient.resumeSession.mockResolvedValue(session);
+        const onBackgroundTasksChanged = vi.fn();
+        const run = runner.send({ prompt: 'uninstall', sessionId: 'bg-session', streaming: true, loadDefaultMcpConfig: false, onBackgroundTasksChanged });
+        await vi.waitFor(() => expect(session.send).toHaveBeenCalledOnce());
+        dispatchEvent({ type: 'assistant.message', data: { content: 'Started; approve the next step.' } });
+        expect(list).not.toHaveBeenCalled();
+        dispatchEvent({ type: 'session.idle' });
+        await expect(run).resolves.toMatchObject({ success: true });
+        expect(onBackgroundTasksChanged).toHaveBeenLastCalledWith({
+            backgroundAgents: [],
+            backgroundShells: [{ id: 'sh1', type: 'shell', pid: 777, description: 'Uninstall .NET' }],
+            backgroundTotalActive: 1,
+            backgroundWaitingForDrain: false,
+            afterTurn: true,
+        });
+    });
+
+    it('reports nothing when no shell is left running', async () => {
+        const { runner, mockClient } = makeRunner();
+        const { session, dispatchEvent } = createStreamingMockSession('bg-none');
+        Object.assign(session, { rpc: { tasks: { list: vi.fn(async () => ({ tasks: [] })) } } });
+        mockClient.createSession.mockResolvedValue(session);
+        mockClient.resumeSession.mockResolvedValue(session);
+        const onBackgroundTasksChanged = vi.fn();
+        const run = runner.send({ prompt: 'hi', sessionId: 'bg-none', streaming: true, loadDefaultMcpConfig: false, onBackgroundTasksChanged });
+        await vi.waitFor(() => expect(session.send).toHaveBeenCalledOnce());
+        dispatchEvent({ type: 'assistant.message', data: { content: 'hello' } });
+        dispatchEvent({ type: 'session.idle' });
+        await expect(run).resolves.toMatchObject({ success: true });
+        expect(onBackgroundTasksChanged).not.toHaveBeenCalled();
+    });
+});
+
 describe('RequestRunner.send() — autopilot no-progress guard', () => {
     it('stops autopilot continuations after a nudge that only repeats text, and re-enables them next request', async () => {
         const { runner, mockClient } = makeRunner();

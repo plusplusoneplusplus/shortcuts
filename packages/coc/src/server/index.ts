@@ -54,6 +54,8 @@ import { createProcessWorkspaceResolver } from './processes/process-workspace-re
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
 import { createQueueInfrastructure } from './infrastructure/queue-infrastructure';
 import { sweepOrphanedRunningProcesses, collectResumableFollowUpProcessIds } from './processes/finalize-orphaned-turn';
+import { clearStaleBackgroundCommandStatus, watchBackgroundCommandStatus } from './processes/background-command-status';
+import { backgroundCommandsTracker } from './streaming/background-tasks-registry';
 import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from './processes/restart-intent';
 import { isSandboxWorkspaceId } from './sandboxes/sandbox-service';
 import { reenqueuePendingAskUserResumes } from './processes/resume-pending-ask-user-answers';
@@ -634,6 +636,25 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     } catch {
         // Non-fatal — startup must not be blocked by sweep failures.
     }
+
+    // Commands chats left running after their turns are tracked in memory, so
+    // after a restart none is: drop their status lines, then keep the lines in
+    // step as tracked commands exit (checked every few seconds).
+    try {
+        const cleared = await clearStaleBackgroundCommandStatus(store);
+        if (cleared > 0) {
+            process.stderr.write(`[ExecutionServer] Startup recovery: cleared ${cleared} stale background-command status line(s)\n`);
+        }
+    } catch {
+        // Non-fatal.
+    }
+    watchBackgroundCommandStatus(store);
+    backgroundScheduler.register({
+        id: 'background-commands:sweep',
+        when: { every: 5_000 },
+        enabled: () => backgroundCommandsTracker.total() > 0,
+        run: () => backgroundCommandsTracker.sweep(),
+    });
 
     // Runs the last shutdown recorded as in flight: a turn its SIGTERM failed
     // before the server exited is a restart interruption, not a provider

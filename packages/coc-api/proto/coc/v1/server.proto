@@ -392,6 +392,10 @@ message Server {
   // IANA name of the zone this server's clock uses, e.g. "UTC". Cron
   // schedules run on this clock. Empty on servers older than this field.
   string time_zone = 19;
+  // Shell commands chats left running after their turns ended (see
+  // Chat.background_commands), across all chats. Nonzero means a restart
+  // would kill work even when no turn is running.
+  int32 running_background_commands = 20;
 }
 
 // The server's runtime data and the storage it lives in.

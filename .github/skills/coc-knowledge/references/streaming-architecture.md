@@ -191,8 +191,28 @@ nothing. The replay runs after the terminal-status early return (a finished proc
 a stale indicator), and after the output subscribe, skipped when a live `background-tasks`
 event already went out on this stream — the client is last-write-wins, so the older snapshot
 must not overwrite it. Nothing is sent when there is no snapshot. The `?warm=1` stream returns
-before all replay. State is in-memory on purpose: a background task cannot outlive the server
-process, so a persisted snapshot could only ever be wrong after a restart.
+before all replay. State is in-memory on purpose: a turn cannot outlive the server process, so a
+persisted snapshot could only ever be wrong after a restart.
+
+### Commands left running after the turn
+
+A turn can end (reply done, `ask_user` card posted) while a shell it started keeps running. The
+provider reports such shells once at turn end with their PID (`BackgroundTasksInfo.afterTurn`;
+only Copilot does, see the SDK wrapper reference). `buildBackgroundTaskHandler` puts them in
+`BackgroundCommandsTracker` (same module, singleton `backgroundCommandsTracker`) instead of the
+replay registry, emitting no live event. `finalizeChatTurn` then writes the residual line
+("Reply finished · still running: …") as the finished chat's live status instead of clearing it.
+The `background-commands:sweep` scheduler job (5s, only while something is tracked) drops
+commands whose PID exited (`process.kill(pid, 0)`), and `watchBackgroundCommandStatus`
+(`processes/background-command-status.ts`) rewrites or removes the line on idle chats; a
+running chat's line belongs to its turn and is never touched. Tracking is in-memory, so startup
+clears residual lines on non-running chats (`clearStaleBackgroundCommandStatus`).
+
+While a chat has tracked commands: `Chat.background_commands` lists them and its `ChatState` is
+WORKING unless a question makes it NEEDS_YOU; `Server.running_background_commands` counts them
+across chats; `readRunningProcessIds` adds the chat to running work, so queue stats `running`
+(what busy/drain/update checks read) count it. The dashboard shows a finished, non-cancelled chat
+with a residual line as `residual` ("Finished · still running") with the line as its status.
 
 ## WebSocket (global events)
 
