@@ -22,6 +22,7 @@ mod connector;
 mod cron;
 mod dangerous_command;
 mod devtunnel;
+mod forge_utils;
 mod git;
 mod github;
 mod mcp_oauth;

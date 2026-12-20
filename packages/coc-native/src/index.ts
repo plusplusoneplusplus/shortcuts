@@ -33,6 +33,7 @@ export type { NativeBaseAddon } from './base';
 export * from './shared-git';
 export * from './shared-editor';
 export * from './shared-models';
+export * from './forge-utils';
 export * from './shared-chat';
 export * from './shared-runtime';
 export * from './shared-helpers';
