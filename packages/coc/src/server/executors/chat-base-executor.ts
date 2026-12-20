@@ -74,7 +74,7 @@ import { buildChatTurnContext } from './chat-turn-context-builder';
 import { isMessagingJobOrigin } from '../messaging/job-notices';
 import { sandboxExecutionPaths, executionSandbox } from '../sandboxes/sandbox-execution-path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-native';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import { closeAskUserQuestions } from '../llm-tools/ask-user-close';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';

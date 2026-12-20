@@ -11,7 +11,7 @@ import * as path from 'path';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import { PASTE_THRESHOLD } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
+import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-native';
 import { prepareWorkspaceForSend } from './prepare-send-workspace';
 import { APIError, badRequest, missingFields, notFound } from '../errors';
 import { processMessageAttachments } from '../core/attachment-utils';

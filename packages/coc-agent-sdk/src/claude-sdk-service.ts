@@ -28,7 +28,7 @@
 import { prepareWslImageOptions } from './wsl-image-attachments';
 import { createAnswerFallback } from './answer-fallback';
 import { ClaudePromptDelivery } from './claude-prompt-delivery';
-import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
+import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-native';
 import type {
     SendMessageOptions,
     MCPServerConfig,

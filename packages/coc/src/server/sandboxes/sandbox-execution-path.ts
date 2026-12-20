@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { SANDBOX_CLOSED_MESSAGE, type SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import { type SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
+import { SANDBOX_CLOSED_MESSAGE } from '@plusplusoneplusplus/coc-native';
 
 /** A prepared checkout is passed only within one dispatch, never in task payloads. */
 export async function executionSandbox(

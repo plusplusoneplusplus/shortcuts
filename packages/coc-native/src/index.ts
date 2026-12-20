@@ -31,6 +31,7 @@ export * from './shared-git';
 export * from './shared-editor';
 export * from './shared-models';
 export * from './shared-chat';
+export * from './shared-runtime';
 export * from './pull-requests';
 
 // Auth (Microsoft, Claude, GitHub), Teams and WhatsApp: from the SDK repos.

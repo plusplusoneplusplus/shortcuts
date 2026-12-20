@@ -39,6 +39,7 @@ import { writeSharedGitTypes } from './shared-git-types.mjs';
 import { writeSharedModelTypes } from './shared-model-types.mjs';
 import { writeSharedEditorTypes } from './shared-editor-types.mjs';
 import { writeSharedChatTypes } from './shared-chat-types.mjs';
+import { writeRuntimeConstants } from './shared-runtime-constants.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cargoCwd = path.join('rust', 'napi');
@@ -278,4 +279,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     writeSharedModelTypes(packageRoot);
     writeSharedEditorTypes(packageRoot);
     writeSharedChatTypes(packageRoot, nativeBinaryName());
+    writeRuntimeConstants(packageRoot, nativeBinaryName());
 }

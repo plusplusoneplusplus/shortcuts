@@ -1,43 +1,11 @@
-/**
- * The AI's progress checklist (shared by the dashboard's checklist card and
- * the server's thread status line). It comes from CoC's own `update_checklist`
- * tool or from the provider's native todo list:
- *
- * - Claude: `TodoWrite` (the whole list each call), or `TaskCreate` /
- *   `TaskUpdate` (one task per call, folded in order).
- * - Codex: `todo_list` items, which the SDK wrapper reports as a `todo_list`
- *   call per change.
- * - Copilot: the CLI's SQL todos, which the SDK wrapper reports as an
- *   `update_todos` call each time they change.
- *
- * Whichever wrote last wins, so the latest list is the checklist.
- */
+import type { ChecklistToolCall, ChecklistTurn, ChecklistStepStatus, ChecklistStep, Checklist } from './generated-runtime-types';
+export type { ChecklistToolCall, ChecklistTurn, ChecklistStepStatus, ChecklistStep, Checklist } from './generated-runtime-types';
 
-/** A tool call as the dashboard renders it (`toolName`) or as the store keeps it (`name`). */
-export interface ChecklistToolCall {
-    id?: string;
-    toolName?: string;
-    name?: string;
-    args?: unknown;
-    result?: unknown;
-    status?: string;
-}
-
-/** The parts of a conversation turn the checklist reads. */
-export interface ChecklistTurn {
-    role: string;
-    timeline?: ReadonlyArray<{ toolCall?: ChecklistToolCall } | null | undefined>;
-    toolCalls?: readonly ChecklistToolCall[];
-}
 
 /** A CoC LLM tool name without the MCP bridge prefix providers add. */
 function bareToolName(name: string): string {
     return name.replace(/^mcp__coc_llm_tools__/, '').replace(/^coc_llm_tools-/, '');
 }
-
-export type ChecklistStepStatus = 'done' | 'in_progress' | 'pending';
-export interface ChecklistStep { text: string; status: ChecklistStepStatus }
-export interface Checklist { title?: string; steps: ChecklistStep[] }
 
 /** Tools that replace the whole list on each call. */
 const SNAPSHOT_TOOLS = new Set(['update_checklist', 'TodoWrite', 'todo_list', 'update_todos']);

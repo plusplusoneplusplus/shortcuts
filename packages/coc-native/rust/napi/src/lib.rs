@@ -39,6 +39,7 @@ mod shared_chat;
 mod shared_editor;
 mod shared_git;
 mod shared_models;
+mod shared_runtime;
 mod skills;
 mod sqlite;
 mod task;

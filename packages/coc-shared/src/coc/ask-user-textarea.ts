@@ -1,5 +1,6 @@
-/** Shared plain-text draft contract for the tool, dashboard and messaging relay. */
-export const ASK_USER_TEXTAREA_MAX_BYTES = 32 * 1024;
+import { ASK_USER_TEXTAREA_MAX_BYTES } from './generated-runtime-types';
+export { ASK_USER_TEXTAREA_MAX_BYTES } from './generated-runtime-types';
+
 
 export function normalizeDraftText(value: string): string {
     return value.replace(/\r\n/g, '\n');
