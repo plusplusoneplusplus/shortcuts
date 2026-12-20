@@ -10,7 +10,8 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import childProcess from 'node:child_process';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
     defaultDevTunnelCliRunner,
     ensureDevTunnelHttpBinding,
@@ -87,7 +88,9 @@ afterAll(() => {
 function alive(pid: number): boolean {
     try {
         process.kill(pid, 0);
-        return true;
+        // CI's PID 1 can leave killed orphans as zombies; kill(0) still succeeds.
+        const state = childProcess.execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+        return state.length > 0 && !state.startsWith('Z');
     } catch {
         return false;
     }
@@ -139,7 +142,20 @@ describe('fake devtunnel on PATH', () => {
 });
 
 describe('DevTunnelHostManager supervising a real host child', () => {
-    it('goes Online from the child output, and Stop reaps the whole tree', async () => {
+    it('counts a killed zombie as dead without treating a running grandchild as dead', () => {
+        const ps = vi.spyOn(childProcess, 'execFileSync').mockReturnValue('Z+\n');
+        const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
+        try {
+            expect(alive(4321)).toBe(false);
+            ps.mockReturnValue('S+\n');
+            expect(alive(4321)).toBe(true);
+        } finally {
+            ps.mockRestore();
+            kill.mockRestore();
+        }
+    });
+
+    it('goes Online from the child output, and Stop terminates the whole tree', async () => {
         const states: DevTunnelHostState[] = [];
         const manager = createDevTunnelHostManager({
             ensureBinding: async ({ port }) => ({ ok: true, port }),
