@@ -52,7 +52,7 @@ import { sdkServiceRegistry, CLAUDE_PROVIDER } from './sdk-service-registry';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { preferUnpackedPath } from './asar-path';
 import { getSDKLogger } from './logger';
-import { createMidTurnUsagePoller, type MidTurnTokenUsage, type MidTurnUsagePoller } from './mid-turn-usage';
+import { type MidTurnTokenUsage } from './mid-turn-usage';
 import { idleTimeoutErrorMessage } from './idle-watchdog';
 import { TurnEngine } from './turn-engine';
 import { screenDangerousCommand, isScreenedShellTool } from './dangerous-command-guard';
@@ -1245,9 +1245,6 @@ export class ClaudeSDKService implements ISDKService {
         // first `result` while SDK-native background work is still pending. The
         // `finally` closes it so a thrown/aborted turn never leaks the generator.
         let inputGate: ClaudeInputGate | undefined;
-        // Mid-turn context-usage poll; replaced once the query handle exists and
-        // always disposed in the `finally`, so no timer outlives the turn.
-        let midTurnUsagePoll: MidTurnUsagePoller = { dispose: () => { /* not started yet */ } };
         const closeClaudeInput = () => inputGate?.close();
         abortController.signal.addEventListener('abort', closeClaudeInput);
         // The `claude` CLI's PID. Stop (any abort of this turn) ends the CLI's
@@ -1568,7 +1565,7 @@ export class ClaudeSDKService implements ISDKService {
                 if (!gate || gate.isClosed) return;
                 // Stop polling before the authoritative read, so no mid-turn
                 // value can land after the final one and no poll races teardown.
-                midTurnUsagePoll.dispose();
+                watchdog.stopUsagePolling();
                 if (!contextUsageCaptured) {
                     contextUsageCaptured = true;
                     tokenUsage = addClaudeContextUsage(tokenUsage, await this.safeGetClaudeContextUsage(handle));
@@ -1583,7 +1580,7 @@ export class ClaudeSDKService implements ISDKService {
             // uses — timeout-guarded and failure-swallowed inside
             // `safeGetClaudeContextUsage`. Only while the input gate is open:
             // closing it tears the subprocess down and rejects control requests.
-            midTurnUsagePoll = createMidTurnUsagePoller({
+            watchdog.startUsagePolling({
                 callback: options.onTokenUsage,
                 isActive: () =>
                     !abortController.signal.aborted &&
@@ -1978,7 +1975,6 @@ export class ClaudeSDKService implements ISDKService {
             watchdog.cleanup();
             clearDrainCap();
             clearPostDrainSettle();
-            midTurnUsagePoll.dispose();
             // The turn is over (stopped, aborted or failed), so no task is still its own.
             if (backgroundTasks.size > 0) {
                 backgroundTasks.clear();

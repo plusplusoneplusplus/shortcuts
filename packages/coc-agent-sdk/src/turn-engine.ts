@@ -15,6 +15,7 @@
  */
 
 import { IdleWatchdog } from './idle-watchdog';
+import { createMidTurnUsagePoller, type MidTurnUsagePoller, type MidTurnUsagePollerOptions } from './mid-turn-usage';
 
 export interface TurnEngineCallbacks {
     /** Called when the overall wall-clock timeout fires. */
@@ -49,6 +50,7 @@ export class TurnEngine {
     private _turnEndGraceTimer: ReturnType<typeof setTimeout> | null = null;
     private _idleTimedOut = false;
     private _wallClockTimedOut = false;
+    private readonly usagePollers = new Set<MidTurnUsagePoller>();
 
     private readonly callbacks: TurnEngineCallbacks;
     private readonly config: Required<TurnEngineConfig>;
@@ -94,6 +96,18 @@ export class TurnEngine {
         this.watchdog.reset();
     }
 
+    /** Start a best-effort usage poll owned and cleaned up with this turn. */
+    startUsagePolling(options: MidTurnUsagePollerOptions): void {
+        const poller = createMidTurnUsagePoller(options);
+        this.usagePollers.add(poller);
+    }
+
+    /** Stop all usage polling before an authoritative turn-end usage read. */
+    stopUsagePolling(): void {
+        for (const poller of this.usagePollers) poller.dispose();
+        this.usagePollers.clear();
+    }
+
     /** Start the turn-end grace timer (call on turn_end). No-op if already active. */
     startTurnEndGrace(): void {
         if (this._turnEndGraceTimer) { return; }
@@ -115,5 +129,6 @@ export class TurnEngine {
     cleanup(): void {
         this.watchdog.dispose();
         this.cancelTurnEndGrace();
+        this.stopUsagePolling();
     }
 }

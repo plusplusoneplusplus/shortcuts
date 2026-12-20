@@ -46,7 +46,6 @@ import { getSDKLogger } from '../logger';
 import { CocToolRuntime } from '../llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from '../llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, buildCocLlmToolsMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from '../llm-tools/mcp-config';
-import { createMidTurnUsagePoller } from '../mid-turn-usage';
 import { AcpConnection, AcpConnectionClosedError, AcpRpcError, type AcpNotificationHandler, type AcpRequestHandler } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -201,7 +200,6 @@ export class AcpSDKService implements ISDKService {
         let tokenUsage: TokenUsage | undefined;
         let killTimer: ReturnType<typeof setTimeout> | undefined;
         let toolsCleanup: () => void = () => {};
-        let usagePoll: { dispose(): void } | undefined;
 
         const watchdog = new TurnEngine({
             idleTimeoutMs: options.idleTimeoutMs,
@@ -331,7 +329,7 @@ export class AcpSDKService implements ISDKService {
                 }
             };
             if (usageReader) {
-                usagePoll = createMidTurnUsagePoller({
+                watchdog.startUsagePolling({
                     callback: options.onTokenUsage,
                     read: () => {
                         void reportCompactions();
@@ -343,7 +341,7 @@ export class AcpSDKService implements ISDKService {
             }
             watchdog.start();
             const response = await connection.request<{ stopReason?: string }>('session/prompt', { sessionId, prompt });
-            usagePoll?.dispose();
+            watchdog.stopUsagePolling();
             options.onStreamingChunk?.('');
             await reportCompactions();
             const tracked = usageReader ? await usageReader.read().catch(() => undefined) : undefined;
@@ -365,7 +363,6 @@ export class AcpSDKService implements ISDKService {
             getSDKLogger().error({ provider, sessionId, error: errorText(err) }, 'ACP sendMessage failed');
             return { success: false, error: `${name} error: ${errorText(err)}`, sessionId };
         } finally {
-            usagePoll?.dispose();
             watchdog.cleanup();
             if (killTimer) {clearTimeout(killTimer);}
             options.signal?.removeEventListener('abort', onSignal);
