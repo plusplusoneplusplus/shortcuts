@@ -177,6 +177,15 @@ describe.skipIf(process.platform === 'win32')('runWhisper', () => {
         expect(text).toBe('heard: en model.bin');
     });
 
+    it('passes the context prompt as --prompt', async () => {
+        const dir = tmp();
+        const bin = path.join(dir, 'whisper-cli');
+        fs.writeFileSync(bin, `#!/usr/bin/env node\nconst a = process.argv.slice(2);\nconsole.log(a.includes('--prompt') ? a[a.indexOf('--prompt') + 1] : 'none');\n`);
+        fs.chmodSync(bin, 0o755);
+        expect(await runWhisper({ binary: bin, modelPath: 'm', language: 'en', wav: Buffer.from('RIFF'), prompt: 'Open GitHub' })).toBe('Open GitHub');
+        expect(await runWhisper({ binary: bin, modelPath: 'm', language: 'en', wav: Buffer.from('RIFF') })).toBe('none');
+    });
+
     it('reports a non-zero exit with the tail of stderr', async () => {
         const dir = tmp();
         const bin = path.join(dir, 'whisper-cli');

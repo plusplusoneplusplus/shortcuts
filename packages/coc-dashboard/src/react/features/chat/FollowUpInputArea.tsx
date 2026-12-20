@@ -1347,6 +1347,8 @@ export function FollowUpInputArea({
                                 testIdPrefix="follow-up"
                                 onTranscript={dictation.onTranscript}
                                 onPartial={dictation.onPartial}
+                                getContext={dictation.getContext}
+                                onFinal={dictation.onFinal}
                                 onActiveChange={dictation.onActiveChange}
                                 controlRef={dictation.controlRef}
                             />

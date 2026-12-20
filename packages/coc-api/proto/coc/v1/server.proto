@@ -245,6 +245,10 @@ message DeleteVoiceModelResponse {
 
 message TranscribeVoiceRequest {
   bytes audio = 1;
+  // Text that comes before this clip (what was already said or typed, plus
+  // words likely to come up). The engine uses it as context to pick the
+  // right words; only its last ~1000 characters are used.
+  string prompt = 2;
 }
 
 message TranscribeVoiceResponse {

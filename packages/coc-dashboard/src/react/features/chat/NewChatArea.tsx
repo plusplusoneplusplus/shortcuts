@@ -1934,6 +1934,8 @@ export function InitialChatComposer({
                             testIdPrefix={testIdPrefix}
                             onTranscript={dictation.onTranscript}
                             onPartial={dictation.onPartial}
+                            getContext={dictation.getContext}
+                            onFinal={dictation.onFinal}
                             onActiveChange={dictation.onActiveChange}
                             controlRef={dictation.controlRef}
                         />

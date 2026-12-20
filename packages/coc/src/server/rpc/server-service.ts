@@ -235,7 +235,7 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
         async transcribeVoice(req) {
             const ops = voiceOps();
             try {
-                return { text: await ops.transcribe(Buffer.from(req.audio)) };
+                return { text: await ops.transcribe(Buffer.from(req.audio), req.prompt || undefined) };
             } catch (error) {
                 throw voiceError(error);
             }

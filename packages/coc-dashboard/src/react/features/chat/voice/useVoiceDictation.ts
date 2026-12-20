@@ -9,6 +9,12 @@
  * previews are available, the phrase being spoken is also re-transcribed
  * about once a second and handed to `onPartial`; the next partial or the
  * phrase's commit replaces it.
+ *
+ * Each clip is sent with a prompt: the text before the dictation
+ * (`getContext`) and the phrases already committed, so whisper hears every
+ * phrase in context instead of on its own. When a recording ended up as
+ * several phrases, the whole recording is transcribed once more on stop and
+ * handed to `onFinal`, which may replace the phrase-by-phrase text.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -17,7 +23,7 @@ import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient } from '../../../api/rpc';
 import { getRawApiBase } from '../../../utils/config';
 import { downsample, encodeWav16 } from './wav-encoder';
-import { PhraseSegmenter, chunkLevels } from './live-dictation';
+import { PhraseSegmenter, chunkLevels, dictationPrompt, finalPassAudio } from './live-dictation';
 import { START_CUE_GUARD_MS, playDictationCue } from './dictation-sounds';
 
 export type VoiceDictationState = 'idle' | 'recording' | 'transcribing';
@@ -40,6 +46,10 @@ interface Recorder {
     sentAny: boolean;
     /** Microphone audio before this time (performance.now) may hold the start tone: treated as silence. */
     guardUntil: number;
+    /** The 16 kHz audio of every phrase sent, for the final whole-recording pass. */
+    clips: Float32Array[];
+    /** Text of the phrases committed so far, in order. */
+    committed: string[];
 }
 
 /** How often the phrase being spoken is re-transcribed for the live preview. */
@@ -60,9 +70,9 @@ export async function fetchLiveSupported(): Promise<boolean> {
     }
 }
 
-export async function transcribeWav(wav: ArrayBuffer): Promise<string> {
+export async function transcribeWav(wav: ArrayBuffer, prompt = ''): Promise<string> {
     try {
-        return (await localServer().transcribeVoice({ audio: new Uint8Array(wav) })).text;
+        return (await localServer().transcribeVoice({ audio: new Uint8Array(wav), prompt })).text;
     } catch (err) {
         throw new Error(ConnectError.from(err).rawMessage || 'Transcription failed');
     }
@@ -84,6 +94,13 @@ export interface VoiceDictationCallbacks {
     onTranscript: (text: string) => void;
     /** The phrase being spoken so far; the next call replaces it. */
     onPartial?: (text: string) => void;
+    /** Text before the dictation (e.g. the draft so far), sent as context with every clip. */
+    getContext?: () => string;
+    /**
+     * The whole recording transcribed once more after stop, when it was more
+     * than one phrase: it may replace the text of all its phrases.
+     */
+    onFinal?: (text: string) => void;
 }
 
 export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: string) => void)) {
@@ -118,6 +135,9 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         void rec.context.close().catch(() => {});
     }, []);
 
+    /** Context for the next clip of `rec`. */
+    const promptFor = (rec: Recorder) => dictationPrompt(cbRef.current.getContext?.() ?? '', rec.committed);
+
     /** Queue the phrase so far for transcription; its text is committed in order. */
     const commit = useCallback((rec: Recorder, final = false) => {
         const { samples, hasSpeech } = rec.segmenter.take();
@@ -131,6 +151,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
             return;
         }
         rec.sentAny = true;
+        rec.clips.push(pcm);
         pendingRef.current++;
         // The first phrase after picking a model downloads it; show progress.
         let polling = true;
@@ -144,12 +165,14 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
             }
         })();
         const wav = encodeWav16(pcm);
-        const request = transcribeWav(wav);
         const generation = generationRef.current;
+        // One after another, so each phrase is heard with the ones before it as context.
         chainRef.current = chainRef.current.then(async () => {
             try {
-                const text = (await request).trim();
                 if (generation !== generationRef.current) return;
+                const text = (await transcribeWav(wav, promptFor(rec))).trim();
+                if (generation !== generationRef.current) return;
+                if (text) rec.committed.push(text);
                 cbRef.current.onTranscript(text);
                 setError(null);
             } catch (err) {
@@ -172,7 +195,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         const phrase = rec.phrase;
         rec.previewInFlight = true;
         try {
-            const text = await transcribeWav(encodeWav16(downsample(rec.segmenter.peek(), rec.context.sampleRate)));
+            const text = await transcribeWav(encodeWav16(downsample(rec.segmenter.peek(), rec.context.sampleRate)), promptFor(rec));
             // Drop it when the phrase was committed meanwhile or recording stopped.
             if (recorderRef.current === rec && rec.phrase === phrase && pendingRef.current === 0) {
                 cbRef.current.onPartial?.(text.trim());
@@ -183,6 +206,20 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
             rec.previewInFlight = false;
         }
     }, []);
+
+    /** Transcribe the whole multi-phrase recording once, with only the earlier text as context. */
+    const finalPass = async (rec: Recorder) => {
+        const audio = cbRef.current.onFinal ? finalPassAudio(rec.clips) : null;
+        if (!audio || rec.committed.length === 0) return;
+        const generation = generationRef.current;
+        setState('transcribing');
+        try {
+            const text = (await transcribeWav(encodeWav16(audio), dictationPrompt(cbRef.current.getContext?.() ?? '', []))).trim();
+            if (text && generation === generationRef.current) cbRef.current.onFinal?.(text);
+        } catch {
+            /* the phrase-by-phrase text is already in the draft */
+        }
+    };
 
     const stop = useCallback(async (discard = false) => {
         const rec = recorderRef.current;
@@ -198,6 +235,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
             setState('transcribing');
             await chainRef.current;
         }
+        if (!discard) await finalPass(rec);
         setState('idle');
     }, [release, commit]);
     abortRef.current = () => { void stop(true); };
@@ -248,6 +286,8 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
             previewInFlight: false,
             sentAny: false,
             guardUntil: cued ? performance.now() + START_CUE_GUARD_MS : 0,
+            clips: [],
+            committed: [],
         };
         processor.onaudioprocess = (e) => {
             const chunk = new Float32Array(e.inputBuffer.getChannelData(0));

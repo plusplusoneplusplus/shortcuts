@@ -43,6 +43,8 @@ export interface FoundryTranscribeOptions {
     endpoint: string;
     model: string;
     wav: Buffer;
+    /** Context text before the clip (the transcription API's `prompt`). */
+    prompt?: string;
     fetchImpl?: typeof fetch;
 }
 
@@ -62,6 +64,7 @@ export async function transcribeWithFoundry(opts: FoundryTranscribeOptions): Pro
     const form = new FormData();
     form.append('model', model);
     form.append('file', new Blob([new Uint8Array(opts.wav)], { type: 'audio/wav' }), 'clip.wav');
+    if (opts.prompt) form.append('prompt', opts.prompt);
     const res = await fetchImpl(`${opts.endpoint}/v1/audio/transcriptions`, { method: 'POST', body: form });
     const body = await res.text();
     if (!res.ok) throw new Error(`Foundry Local transcription failed: HTTP ${res.status}`);

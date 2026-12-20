@@ -6,6 +6,10 @@
  * While a recording runs, `phantomStart` is where the dictated text begins in
  * the draft, so the composer can paint it in the "phantom" style. `stop()`
  * ends dictation at once (the composer calls it when the message is sent).
+ *
+ * `getContext` is the draft before the dictation, sent to the speech engine
+ * as context. `onFinal` swaps the recording's phrase-by-phrase text for the
+ * whole-recording transcript, unless the user edited the draft meanwhile.
  */
 
 import { useCallback, useRef, useState } from 'react';
@@ -42,22 +46,33 @@ export function useDictationDraft(getDraft: () => string, setDraft: (next: strin
     }, []);
 
     const [phantomStart, setPhantomStart] = useState<number | null>(null);
+    /** Where this recording's text starts in the draft, and the draft after its last phrase. */
+    const recordingRef = useRef<{ start: number; committed: string | null } | null>(null);
     const controlRef = useRef<DictationControl | null>(null);
 
     /** The mic button reports when dictation starts and ends. */
     const onActiveChange = useCallback((active: boolean) => {
         if (active) {
             const draft = current();
+            recordingRef.current = { start: draft.length, committed: null };
             // A separator space is added before the first phrase when needed.
             setPhantomStart(draft.length + (!draft.trim() || /\s$/.test(draft) ? 0 : 1));
         } else {
+            recordingRef.current = null;
             setPhantomStart(null);
         }
+    }, [current]);
+
+    /** The draft before this recording's text. */
+    const getContext = useCallback(() => {
+        const draft = current();
+        return draft.slice(0, recordingRef.current?.start ?? draft.length);
     }, [current]);
 
     /** End dictation now, e.g. because the message was sent. */
     const stop = useCallback(() => {
         controlRef.current?.cancel();
+        recordingRef.current = null;
         suffixRef.current = '';
         lastRef.current = null;
         setPhantomStart(null);
@@ -76,7 +91,18 @@ export function useDictationDraft(getDraft: () => string, setDraft: (next: strin
         // Committed text stays: the next phrase is appended after it.
         suffixRef.current = '';
         write(before, draft);
+        if (recordingRef.current) recordingRef.current.committed = draft;
     }, [current, write]);
 
-    return { onPartial, onTranscript, onActiveChange, controlRef, phantomStart, stop };
+    const onFinal = useCallback((text: string) => {
+        const rec = recordingRef.current;
+        const before = current();
+        // Only when the draft is exactly as the last phrase left it.
+        if (!rec || rec.committed === null || before !== rec.committed || suffixRef.current) return;
+        const { draft } = replaceLiveText(before.slice(0, rec.start), '', text);
+        rec.committed = draft;
+        write(before, draft);
+    }, [current, write]);
+
+    return { onPartial, onTranscript, onFinal, getContext, onActiveChange, controlRef, phantomStart, stop };
 }
