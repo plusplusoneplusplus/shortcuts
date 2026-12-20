@@ -64,7 +64,8 @@ export class SessionManager {
      */
     async steer(sessionId: string, prompt: string, attachments?: Attachment[]): Promise<boolean> {
         const target = this.steerTargets.get(sessionId);
-        return target ? target.steer(prompt, attachments) : false;
+        if (!target) return false;
+        return attachments?.length ? target.steer(prompt, attachments) : target.steer(prompt);
     }
 
     /**

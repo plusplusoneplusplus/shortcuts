@@ -574,7 +574,7 @@ export class CopilotSDKService implements ISDKService {
      * running or the turn is already settling, so the caller can queue.
      */
     public async steerSession(sessionId: string, prompt: string, attachments?: Attachment[]): Promise<boolean> {
-        return this.sessionManager.steer(sessionId, prompt, attachments);
+        return attachments?.length ? this.sessionManager.steer(sessionId, prompt, attachments) : this.sessionManager.steer(sessionId, prompt);
     }
 
     public hasActiveSession(sessionId: string): boolean { return this.sessionManager.has(sessionId); }
