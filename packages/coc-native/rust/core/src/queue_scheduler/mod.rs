@@ -16,12 +16,14 @@
 //! `comparePriority(a, b) < 0`.
 //!
 //! Which item runs next and which task a new one waits for are decided by the
-//! Verus-proved `coc_api_core::queue_pick`, cooldowns and timed pauses and
+//! Verus-proved `coc_api_core::queue_pick`, insertion points by
+//! `coc_api_core::queue_insert`, cooldowns and timed pauses and
 //! freezes by `coc_api_core::queue_timers`; this module only turns the items'
 //! strings into its facts and keys.
 
 use std::collections::HashMap;
 
+use coc_api_core::queue_insert;
 use coc_api_core::queue_pick::{self, ChainLink, PickFacts};
 use coc_api_core::queue_timers::{self, FreezeFacts};
 
@@ -135,15 +137,13 @@ fn runs_before(a: &QueueEntry, b: &QueueEntry) -> bool {
 /// strictly before. Markers are transparent, except that a task respecting
 /// queue barriers never goes ahead of the last marker.
 pub fn priority_insert_index(queue: &[QueueEntry], task: &QueueEntry) -> usize {
-    let start = if task.respect_barriers {
-        queue.iter().rposition(|item| item.marker).map_or(0, |i| i + 1)
-    } else {
-        0
-    };
-    queue[start..]
-        .iter()
-        .position(|item| !item.marker && runs_before(task, item))
-        .map_or(queue.len(), |i| start + i)
+    let (markers, before) = insert_facts(queue, task);
+    queue_insert::priority_insert(&markers, &before, task.respect_barriers)
+}
+
+/// Per entry: is it a pause marker, and does `task` run strictly before it.
+fn insert_facts(queue: &[QueueEntry], task: &QueueEntry) -> (Vec<bool>, Vec<bool>) {
+    queue.iter().map(|item| (item.marker, !item.marker && runs_before(task, item))).unzip()
 }
 
 /// Insertion index for a newly admitted (or requeued-from-history) task.
@@ -155,27 +155,27 @@ pub fn priority_insert_index(queue: &[QueueEntry], task: &QueueEntry) -> usize {
 ///    stuck behind the exclusive backlog.
 /// 4. Everything else uses priority order.
 pub fn admission_insert_index(queue: &[QueueEntry], task: &QueueEntry) -> usize {
-    if task.respect_barriers {
-        return priority_insert_index(queue, task);
-    }
-    if let Some(session) = task.continuation_of.as_deref() {
-        return queue
-            .iter()
-            .position(|item| {
-                !item.marker
-                    && !item.frozen
-                    && item.exclusive != Some(false)
-                    && item.continuation_of.as_deref() != Some(session)
-            })
-            .unwrap_or_else(|| priority_insert_index(queue, task));
-    }
-    if task.exclusive == Some(false) {
-        return queue
-            .iter()
-            .position(|item| !item.marker && item.exclusive == Some(true))
-            .unwrap_or_else(|| priority_insert_index(queue, task));
-    }
-    priority_insert_index(queue, task)
+    let (markers, before) = insert_facts(queue, task);
+    let (rule_applies, rule): (bool, Vec<bool>) =
+        if let Some(session) = task.continuation_of.as_deref() {
+            (
+                true,
+                queue
+                    .iter()
+                    .map(|item| {
+                        !item.marker
+                            && !item.frozen
+                            && item.exclusive != Some(false)
+                            && item.continuation_of.as_deref() != Some(session)
+                    })
+                    .collect(),
+            )
+        } else if task.exclusive == Some(false) {
+            (true, queue.iter().map(|item| !item.marker && item.exclusive == Some(true)).collect())
+        } else {
+            (false, vec![false; queue.len()])
+        };
+    queue_insert::admission_insert(&markers, &before, task.respect_barriers, rule_applies, &rule)
 }
 
 /// When a scope's cooldown elapses, or `None` when nothing is held back: no
