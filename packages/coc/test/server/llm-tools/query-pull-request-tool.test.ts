@@ -206,7 +206,7 @@ describe('query_pull_request tool', () => {
             ['404', { status: 404 }, 'repository-not-found'],
             ['401', { status: 401 }, 'auth-failed'],
             ['403', { status: 403 }, 'auth-failed'],
-            ['403 rate limit', { status: 403, response: { headers: { 'x-ratelimit-remaining': '0' } } }, 'provider-unavailable'],
+            ['403 rate limit', { status: 403, errorKind: 'rate-limited' }, 'provider-unavailable'],
             ['429', { status: 429 }, 'provider-unavailable'],
             ['500', { status: 500 }, 'provider-unavailable'],
             ['network', new Error('ECONNRESET'), 'provider-unavailable'],
