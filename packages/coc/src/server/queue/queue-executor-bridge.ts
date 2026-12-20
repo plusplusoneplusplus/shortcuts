@@ -47,6 +47,7 @@ import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-us
 import { ASK_USER_RESUME_FAILED_MESSAGE, buildAskUserResumeMessage, buildPendingAskUserAnswerRecord, hasLiveAskUser } from '../llm-tools/ask-user-resume';
 import { buildAskUserResumeTaskInput, collectInFlightAskUserResumeProcessIds } from '../processes/resume-pending-ask-user-answers';
 import { buildOpenQuestionsBlock } from '../llm-tools/ask-user-close';
+import { noteAskUserAnswers, notesFromAnswerRecord } from '../llm-tools/ask-user-answers';
 import type { DreamRunExecutor } from '../dreams/dream-runner';
 import { EMPTY_EXECUTOR_RUNTIME } from '../executors/executor-runtime-contracts';
 import type { ExecutorRuntimeCapabilities, InFlightTurn } from '../executors/executor-runtime-contracts';
@@ -1154,6 +1155,9 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             pendingAskUserAnswer: earlier ? { ...record, answers: [...earlier.answers, ...record.answers] } : record,
             pendingAskUser: remaining,
         });
+        // The answered card stays on its message, showing the picks.
+        await noteAskUserAnswers(this.store, proc.id, notesFromAnswerRecord(batchId, record.answers))
+            .catch(err => getLogger().debug(LogCategory.AI, `[Bridge] Failed to note ask_user answers for ${proc.id}: ${err instanceof Error ? err.message : String(err)}`));
         this.showNextAskUserBatch(proc.id, remaining);
 
         // One queued resume consumes every merged answer.
