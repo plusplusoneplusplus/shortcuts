@@ -122,8 +122,15 @@ describe('ORCHESTRATOR_GUIDANCE: thread reuse', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('start a new thread and link the old one');
     });
 
-    it('starts a new thread for a different feature, bug or goal, or an explicit ask', () => {
-        expect(ORCHESTRATOR_GUIDANCE).toContain('Start a new thread when the message is a different feature, bug or goal with its own outcome, even in the same area or repo');
+    it('sends bug reports for an app or area to that area\'s existing fixes thread', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Bug reports and small fixes go to the thread already fixing things in the same app or area');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('even when it is a different bug');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('keep one fixes thread per area');
+        expect(ORCHESTRATOR_GUIDANCE).not.toContain('different feature, bug or goal with its own outcome, even in the same area');
+    });
+
+    it('starts a new thread for a new feature, a new area, or an explicit ask', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Start a new thread for a new feature or larger change, for an area with no thread yet');
         expect(ORCHESTRATOR_GUIDANCE).toContain('when the user asks for a separate one (always honor that)');
         expect(ORCHESTRATOR_GUIDANCE).not.toContain('A quick second message is not automatically a refinement.');
     });
