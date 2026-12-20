@@ -10,6 +10,7 @@ import type {
     LineRange,
 } from './types';
 import type { DiffSource } from '../diff/types';
+import { forgeReviewAssessment, forgeReviewStats } from '@plusplusoneplusplus/coc-native';
 import type { BaseAnchorData } from '@plusplusoneplusplus/coc-native';
 
 // ── Comment creation ─────────────────────────────────────────
@@ -59,27 +60,8 @@ export function createReviewComment(input: CreateReviewCommentInput): ReviewComm
 
 // ── Stats computation ────────────────────────────────────────
 
-const SEVERITY_KEYS: readonly ReviewSeverity[] = ['error', 'warning', 'info', 'suggestion'];
-
 export function computeReviewStats(comments: readonly ReviewComment[]): ReviewStats {
-    const bySeverity: Record<ReviewSeverity, number> = { error: 0, warning: 0, info: 0, suggestion: 0 };
-    const byCategory: Partial<Record<ReviewCategory, number>> = {};
-    const byRule: Record<string, number> = {};
-
-    for (const c of comments) {
-        bySeverity[c.severity]++;
-        byCategory[c.category] = (byCategory[c.category] ?? 0) + 1;
-        if (c.rule) {
-            byRule[c.rule] = (byRule[c.rule] ?? 0) + 1;
-        }
-    }
-
-    return {
-        totalComments: comments.length,
-        bySeverity,
-        byCategory,
-        byRule,
-    };
+    return forgeReviewStats(comments as unknown as Record<string, unknown>[]);
 }
 
 // ── Assessment ───────────────────────────────────────────────
@@ -92,9 +74,7 @@ export function computeReviewStats(comments: readonly ReviewComment[]): ReviewSt
  * - `pass`            — only info/suggestion or no comments
  */
 export function deriveAssessment(stats: ReviewStats): ReviewAssessment {
-    if (stats.bySeverity.error > 0) return 'fail';
-    if (stats.bySeverity.warning > 0) return 'needs-attention';
-    return 'pass';
+    return forgeReviewAssessment(stats.bySeverity.error, stats.bySeverity.warning);
 }
 
 // ── Result builder ───────────────────────────────────────────

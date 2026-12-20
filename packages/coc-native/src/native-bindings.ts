@@ -1685,6 +1685,19 @@ export declare function forgePasteThreshold(): number
 
 export declare function forgeReplyPreview(content?: string | undefined | null): string | null
 
+export declare function forgeReviewAssessment(errors: number, warnings: number): string
+
+export declare function forgeReviewBuildPrompt(source: any, filePaths: Array<string>): string
+
+/** JSON text parsed out of an AI reply; null when nothing in it parses. */
+export declare function forgeReviewExtractJson(text: string): string | null
+
+/** JSON array of comment inputs for the usable findings in an AI reply. */
+export declare function forgeReviewParseFindings(response: string): string
+
+/** `ReviewStats` as JSON text so key order survives the boundary. */
+export declare function forgeReviewStats(comments: Array<any>): string
+
 export declare function forgeSeparateQuestionFromPaste(text: string): SeparatedPaste
 
 /** `.json`, `.md` or `.txt`. */
