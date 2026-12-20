@@ -19,7 +19,6 @@ import {
     formatMessagingHelpCommands,
     hasRasterImageSignature,
     validateWhatsAppMedia,
-    whatsAppBotStatus,
     formatWhatsAppOutbound,
     formatWhatsAppQuestion,
     isMessagingControlCommand,
@@ -121,6 +120,5 @@ describe('WhatsApp media rules', () => {
         expect(validateWhatsAppMedia(png, 'a.png', 'IMAGE/PNG')).toBeNull();
         expect(validateWhatsAppMedia(Buffer.from('x'), 'a.png', 'image/png')).toBe('invalid');
         expect(validateWhatsAppMedia(Buffer.alloc(10 * 1024 * 1024 + 1), 'a.bin', 'application/pdf')).toBe('size-limit');
-        expect(whatsAppBotStatus('pairing')).toBe('qr-pending');
     });
 });

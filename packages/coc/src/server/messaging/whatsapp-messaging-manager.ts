@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { BotOptions, BotStatus, InboundWAMessage, WhatsAppBot, WhatsAppOutboundMedia } from '@plusplusoneplusplus/coc-connector/whatsapp';
+import type { BotOptions, BotStatus, InboundWAMessage, WhatsAppBot, WhatsAppOutboundMedia } from '@plusplusoneplusplus/coc-native';
 
 export interface WhatsAppMessagingConfig {
     enabled: boolean;
@@ -58,7 +58,7 @@ export class WhatsAppMessagingManager {
         this.configPath = path.join(this.directory, 'config.json');
         this.authPath = path.join(this.directory, 'auth');
         this.createBot = options.createBot ?? (async botOptions => {
-            const { WhatsAppBot } = await import('@plusplusoneplusplus/coc-connector/whatsapp');
+            const { WhatsAppBot } = await import('@plusplusoneplusplus/coc-native');
             return new WhatsAppBot(botOptions);
         });
         this.config = this.loadConfig();

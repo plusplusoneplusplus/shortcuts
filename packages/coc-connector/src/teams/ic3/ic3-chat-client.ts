@@ -2,16 +2,12 @@ import type {
     MessageStore, StoreAccount, TeamsIc3SyncReport, TeamsIc3Account, TeamsIc3Chat, TeamsIc3Cursor, TeamsIc3LiveEvent, TeamsIc3Message, TeamsIc3NotifyPolicy, TeamsIc3Page,
     TeamsIc3Request, TeamsIc3Result, TeamsIc3Session,
 } from '@plusplusoneplusplus/coc-native';
+import { ic3RequestWrites } from '@plusplusoneplusplus/coc-native';
 import { Ic3CredentialStore } from './ic3-credential';
 import type { Ic3DirectMessageOptions } from './ic3-direct-message-config';
 import { TeamsOperationError } from '../operations';
 
 export type Ic3ChatContent = { text: string; html?: boolean };
-
-/** Requests that change Teams state; an interrupted one may have been delivered. */
-const writes = new Set<TeamsIc3Request['kind']>([
-    'sendMessage', 'setReaction', 'editMessage', 'deleteMessage', 'removeReaction', 'sendTyping', 'markRead',
-]);
 
 /**
  * The signed-in user's Teams chats over IC3, with live events and
@@ -182,7 +178,7 @@ export class Ic3ChatClient {
         signal?: AbortSignal): Promise<TeamsIc3Result<K>> {
         return this.credentials.run(async attempt => {
             const session = this.current = await this.credentials.nativeSession(attempt.signal);
-            if (writes.has(request.kind)) {attempt.startWrite();}
+            if (ic3RequestWrites(request.kind)) {attempt.startWrite();}
             return session.request<K>(request, { signal: attempt.signal, timeoutMs: 60_000 });
         }, signal);
     }

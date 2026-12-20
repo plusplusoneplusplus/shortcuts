@@ -1,3 +1,5 @@
+import { teamsValidateAction } from '@plusplusoneplusplus/coc-native';
+
 /** Reader origins include MCP; outbound messaging uses only Graph or IC3. */
 export type TeamsBackend = 'mcp' | 'ic3' | 'graph';
 export type TeamsMessagingBackend = Exclude<TeamsBackend, 'mcp'>;
@@ -85,30 +87,8 @@ export function actionDestination(action: TeamsAction): TeamsDestination {
 
 /** Validate before acquiring credentials or dispatching any write. */
 export function validateAction(action: TeamsAction, backend: TeamsBackend, connectionId: string): void {
-    const destination = actionDestination(action);
-    const validId = (id: string) => typeof id === 'string' && id.trim().length > 0;
-    if (!validId(connectionId) || !['self', 'chat', 'channel'].includes(destination.kind)
-        || (destination.kind === 'self' && 'chatId' in destination)
-        || (destination.kind === 'chat' && (!validId(destination.chatId) || destination.chatId === '48:notes'
-            || (destination.connectionId !== undefined && destination.connectionId !== connectionId)))
-        || (destination.kind === 'channel' && (!validId(destination.teamId) || !validId(destination.channelId)))) {
-        throw new TeamsOperationError('Invalid Teams destination', backend, 'invalid-target', 'not-attempted');
-    }
-    if (action.kind !== 'send') {
-        const ref = action.kind === 'reply' ? action.parent : action.message;
-        if (!validId(ref.messageId) || (ref.rootMessageId !== undefined && !validId(ref.rootMessageId))
-            || ref.connectionId !== connectionId) {
-            throw new TeamsOperationError('Invalid Teams message reference or connection', backend, 'invalid-target', 'not-attempted');
-        }
-    }
-    if (action.kind !== 'react') {
-        const body = action.body;
-        if (typeof body.content !== 'string' || !body.content.trim()
-            || !['text', 'html'].includes(body.contentType)
-            || body.mentions?.some(mention => !validId(mention.id) || !validId(mention.displayName))) {
-            throw new TeamsOperationError('Invalid Teams message body', backend, 'unsupported', 'not-attempted');
-        }
-    }
+    const failure = teamsValidateAction(action, connectionId);
+    if (failure) throw new TeamsOperationError(failure.message, backend, failure.code, 'not-attempted');
 }
 
 export function requireSupport(operations: TeamsOperations, action: TeamsAction): void {

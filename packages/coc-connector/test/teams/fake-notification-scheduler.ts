@@ -1,13 +1,9 @@
-import type { TrouterWake } from './trouter';
+import type { TeamsReadHints, TeamsWake } from '@plusplusoneplusplus/coc-native';
 
-export interface TeamsReadHints {
-    rootMessageIds: readonly string[];
-    reconcile: boolean;
-    signal?: AbortSignal;
-}
 
+/** JS stand-in for the Rust scheduler so fake timers can drive TeamsBot tests; the rules are unit-tested in Rust. */
 /** Bounded wake mailbox; reads are single-flight and fallback is completion-relative. */
-export class TeamsNotificationScheduler {
+export class FakeTimerNotificationScheduler {
     private readonly lifetime = new AbortController();
     private readonly roots = new Set<string>();
     private pending = false;
@@ -28,7 +24,7 @@ export class TeamsNotificationScheduler {
         this.pending = false;
     }
 
-    wake(wake: TrouterWake): void {
+    wake(wake: TeamsWake): void {
         if (this.lifetime.signal.aborted) return;
         this.pending = true;
         if (wake.cause !== 'message' || !wake.rootMessageId) this.reconcile = true;

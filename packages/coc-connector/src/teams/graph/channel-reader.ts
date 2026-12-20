@@ -1,3 +1,4 @@
+import { graphHtmlToText } from '@plusplusoneplusplus/coc-native';
 import type { InboundTeamsMessage } from '../types';
 import { GraphClient, GraphHttpError, GraphProtocolError, type GraphListResponse } from './graph-client';
 import { GraphCredentialStore, type GraphOutboundOptions } from './graph-credential';
@@ -61,8 +62,7 @@ export class GraphChannelReader {
             nextLink: page['@odata.nextLink'],
             messages: page.value.map(message => {
                 const html = message.deletedDateTime ? '' : message.body?.content ?? '';
-                const text = html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n')
-                    .replace(/<[^>]*>/g, '');
+                const text = graphHtmlToText(html);
                 return {
                     channelId, messageId: message.id,
                     replyToMessageId: rootId,

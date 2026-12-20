@@ -1,5 +1,5 @@
 import { marked, type Token, type Tokens } from 'marked';
-import { chunkWhatsAppText } from '@plusplusoneplusplus/coc-connector/whatsapp';
+import { chunkWhatsAppText } from '@plusplusoneplusplus/coc-native';
 
 export function formatLabeledWhatsAppChunks(
     text: string, header: (part: number, total: number) => string,

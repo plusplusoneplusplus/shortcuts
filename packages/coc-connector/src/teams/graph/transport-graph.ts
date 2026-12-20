@@ -6,7 +6,7 @@
  */
 
 import type { TeamsTransport, InboundTeamsMessage, TeamsChannel, TransportSendOptions } from '../types';
-import type { TeamsReadHints } from '../notification-scheduler';
+import type { TeamsReadHints } from '@plusplusoneplusplus/coc-native';
 import { GraphClient } from './graph-client';
 import { randomUUID } from 'node:crypto';
 import { GraphOperations } from './operations-graph';

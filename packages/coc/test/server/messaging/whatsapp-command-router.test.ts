@@ -5,7 +5,7 @@ import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WhatsAppBindings } from '../../../src/server/messaging/whatsapp-bindings';
 import { WhatsAppCommandRouter, type WhatsAppRouterDeps } from '../../../src/server/messaging/whatsapp-command-router';
-import type { InboundWAMessage } from '@plusplusoneplusplus/coc-connector/whatsapp';
+import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 
 const GLOBAL = 'global-workspace-00';

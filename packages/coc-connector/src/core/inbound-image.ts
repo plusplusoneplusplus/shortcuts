@@ -1,24 +1,17 @@
 import type { Readable } from 'node:stream';
 
 import {
-    hasRasterImageSignature, imageDownloadErrorMessage, isRasterImageMimeType,
+    hasRasterImageSignature, ImageDownloadError, isRasterImageMimeType,
 } from '@plusplusoneplusplus/coc-native';
-import type { ImageDownloadOptions } from '@plusplusoneplusplus/coc-native';
+import type { ImageDownloadErrorCode, ImageDownloadOptions } from '@plusplusoneplusplus/coc-native';
 export type {
     ImageDownloadOptions,
     MessagingInboundImage as InboundImage,
 } from '@plusplusoneplusplus/coc-native';
 
-export type ImageDownloadErrorCode = 'unsupported' | 'size-limit' | 'timeout' | 'cancelled' | 'download' | 'access-denied';
 
-/** Safe to show to users: never includes provider bodies, URLs or credentials. */
-export class ImageDownloadError extends Error {
-    constructor(readonly code: ImageDownloadErrorCode) {
-        super(imageDownloadErrorMessage(code));
-        this.name = 'ImageDownloadError';
-    }
-}
-
+export { ImageDownloadError };
+export type { ImageDownloadErrorCode };
 export { isRasterImageMimeType, hasRasterImageSignature };
 
 /** Bound acquisition and streaming together, including transports that stall before returning a stream. */

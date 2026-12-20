@@ -127,13 +127,26 @@ export {
     SymbolsLspBinaryError,
 } from './symbols-lsp';
 
+export { ImageDownloadError, WhatsAppBot, WhatsAppMediaError } from './whatsapp-bot';
+export { teamsGraphCheck, teamsIc3Claims } from './teams-credentials';
+export type { TeamsGraphCheck, TeamsIc3Claims } from './teams-credentials';
+export {
+    ic3DirectTargetValid, ic3FailureMapping, ic3OneOnOneVerified, ic3RequestWrites, ic3SourceChatValid, ic3SourceReaction, ic3ThreadRootValid,
+} from './teams-ic3-policy';
+export type { Ic3FailureMapping, Ic3SourceReaction, Ic3VerifiedChat } from './teams-ic3-policy';
+export { TeamsNotificationScheduler } from './teams-notification-scheduler';
+export type { TeamsReadHints, TeamsWake } from './teams-notification-scheduler';
+export type {
+    BotOptions, BotStatus, ImageDownloadErrorCode, InboundImage, InboundWAMessage, WhatsAppMediaErrorCode,
+    WhatsAppOutboundMedia,
+} from './whatsapp-bot';
+
 export {
     chunkWhatsAppText,
     hasRasterImageSignature,
     imageDownloadErrorMessage,
     isRasterImageMimeType,
     validateWhatsAppMedia,
-    whatsAppBotStatus,
     whatsAppMediaErrorMessage,
     formatMessagingHelp,
     formatMessagingHelpCommands,
@@ -356,3 +369,12 @@ export type {
 export { loadNativeWorkspaceExecution, nativeWorkspaceExecutionStatus } from './workspace-execution';
 export type { NativeWorkspaceExecutionAddon } from './workspace-execution';
 export * from './providers';
+export { teamsValidateAction } from './teams-action-policy';
+export type { TeamsActionFailure } from './teams-action-policy';
+export { graphActionSupported, graphHtmlToText, graphHttpFailure } from './teams-graph-policy';
+export type { GraphHttpFailure } from './teams-graph-policy';
+export {
+    graphChannelMessagesUrl, graphChatMessagesUrl, graphMessagePayload, graphPageUrl, graphPageValid, graphReactionUrl, graphRetryAfterMs,
+} from './teams-graph-request';
+export type { GraphMention } from './teams-graph-request';
+export { graphChannelImageUrls, graphDecodeHtmlEntities } from './teams-graph-request';

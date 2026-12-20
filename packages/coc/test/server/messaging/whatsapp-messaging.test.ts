@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { MessagingRequestOptions } from '@plusplusoneplusplus/coc-native';
-import type { BotOptions } from '@plusplusoneplusplus/coc-connector/whatsapp';
+import type { BotOptions } from '@plusplusoneplusplus/coc-native';
 import { WhatsAppMessagingManager, WhatsAppNotConnectedError } from '../../../src/server/messaging/whatsapp-messaging-manager';
 import { createWhatsAppMessaging } from '../../../src/server/messaging/whatsapp-messaging-handler';
 import { messagingOpsFetch } from '../helpers/messaging-ops-fetch';

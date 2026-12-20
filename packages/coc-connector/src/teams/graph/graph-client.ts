@@ -1,4 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import {
+    graphChannelMessagesUrl, graphChatMessagesUrl, graphMessagePayload, graphPageUrl, graphPageValid, graphReactionUrl,
+    graphRetryAfterMs,
+} from '@plusplusoneplusplus/coc-native';
 /**
  * GraphClient — send and receive Teams messages via Microsoft Graph API.
  *
@@ -84,11 +88,7 @@ export class GraphHttpError extends Error {
     constructor(readonly status: number, retryAfter?: string | null, message = `Graph API POST ${status}`) {
         super(message);
         this.name = 'GraphHttpError';
-        if (retryAfter?.trim()) {
-            const seconds = Number(retryAfter);
-            const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
-            if (Number.isFinite(delay)) this.retryAfterMs = Math.max(0, delay);
-        }
+        if (retryAfter?.trim()) this.retryAfterMs = graphRetryAfterMs(retryAfter);
     }
 }
 
@@ -381,34 +381,17 @@ export class GraphClient {
     /** A single authoritative root/reply page; cursors stay scoped to this collection. */
     async listChannelMessagePage(teamId: string, channelId: string, rootId?: string,
         nextLink?: string, signal?: AbortSignal, top = 50, expandReplies = false): Promise<GraphListResponse> {
-        const collection = `${this.graphBase}/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}`
-            + '/messages' + (rootId ? `/${encodeURIComponent(rootId)}/replies` : '');
-        const url = new URL(nextLink ?? `${collection}?$top=${top}${expandReplies && !rootId ? '&$expand=replies' : ''}`);
-        const path = url.pathname.split('/');
-        const expectedPath = new URL(collection).pathname.split('/');
-        if (url.origin !== new URL(this.graphBase).origin || path.length !== expectedPath.length
-            || path.some((segment, index) => decodeURIComponent(segment) !== decodeURIComponent(expectedPath[index]))
-            || url.username || url.password || url.hash) throw new GraphProtocolError();
+        const href = graphPageUrl(this.graphBase, teamId, channelId, rootId, nextLink, top, expandReplies);
+        if (!href) throw new GraphProtocolError();
         signal?.throwIfAborted();
         let page: GraphListResponse;
-        try { page = await this.get<GraphListResponse>(url.href, signal); }
+        try { page = await this.get<GraphListResponse>(href, signal); }
         catch (error) {
             if (error instanceof SyntaxError) throw new GraphProtocolError();
             throw error;
         }
         signal?.throwIfAborted();
-        if (!page || !Array.isArray(page.value) || page.value.some(message =>
-            !message || typeof message.id !== 'string' || !message.id.trim()
-            || (message.createdDateTime !== undefined && typeof message.createdDateTime !== 'string')
-            || (message.deletedDateTime != null && (typeof message.deletedDateTime !== 'string'
-                || !Number.isFinite(Date.parse(message.deletedDateTime))))
-            || (message.body !== undefined && (typeof message.body !== 'object' || message.body === null
-                || (typeof message.body.content !== 'string'
-                    && !(message.body.content === null && message.deletedDateTime)))))
-            || (page['@odata.nextLink'] !== undefined
-                && (typeof page['@odata.nextLink'] !== 'string' || !page['@odata.nextLink']))) {
-            throw new GraphProtocolError();
-        }
+        if (!graphPageValid(page)) throw new GraphProtocolError();
         return page;
     }
 
@@ -418,15 +401,8 @@ export class GraphClient {
         const teamId = options ? options.teamId : this.teamId;
         if (!channelId) throw new Error('No channelId configured');
         if (!teamId) throw new Error('No teamId configured');
-        const url = `${this.graphBase}/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}/messages`;
-        const body: Record<string, unknown> = { body: { content, contentType: options?.contentType ?? 'html' } };
-        if (mentions && mentions.length > 0) {
-            body['mentions'] = mentions.map((m, idx) => ({
-                id: idx,
-                mentionText: m.displayName,
-                mentioned: { user: { id: m.aadId, displayName: m.displayName } },
-            }));
-        }
+        const url = graphChannelMessagesUrl(this.graphBase, teamId, channelId);
+        const body = graphMessagePayload(content, options?.contentType ?? 'html', mentions);
         const res = await this.post(url, body, options?.signal);
         return res.id;
     }
@@ -437,15 +413,8 @@ export class GraphClient {
         const teamId = options ? options.teamId : this.teamId;
         if (!channelId) throw new Error('No channelId configured');
         if (!teamId) throw new Error('No teamId configured');
-        const url = `${this.graphBase}/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(parentMessageId)}/replies`;
-        const body: Record<string, unknown> = { body: { content, contentType: options?.contentType ?? 'html' } };
-        if (mentions && mentions.length > 0) {
-            body['mentions'] = mentions.map((m, idx) => ({
-                id: idx,
-                mentionText: m.displayName,
-                mentioned: { user: { id: m.aadId, displayName: m.displayName } },
-            }));
-        }
+        const url = graphChannelMessagesUrl(this.graphBase, teamId, channelId, parentMessageId);
+        const body = graphMessagePayload(content, options?.contentType ?? 'html', mentions);
         const res = await this.post(url, body, options?.signal);
         return res.id;
     }
@@ -455,11 +424,7 @@ export class GraphClient {
         const channelId = options ? options.channelId : this.channelId;
         const teamId = options ? options.teamId : this.teamId;
         if (!channelId || !teamId) throw new Error('Teams channel Like reaction unavailable: no channel');
-        const rootId = replyToMessageId ?? messageId;
-        const url = `${this.graphBase}/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}`
-            + `/messages/${encodeURIComponent(rootId)}`
-            + (replyToMessageId ? `/replies/${encodeURIComponent(messageId)}` : '')
-            + '/setReaction';
+        const url = graphReactionUrl(this.graphBase, teamId, channelId, messageId, replyToMessageId);
         const signal = options?.signal ?? AbortSignal.timeout(5_000);
         try {
             signal.throwIfAborted();
@@ -487,8 +452,8 @@ export class GraphClient {
     async postChatMessage(content: string, chatId?: string, options?: GraphWriteOptions): Promise<string> {
         const target = chatId ?? this.chatId;
         if (!target) throw new Error('No chatId configured');
-        const url = `${this.graphBase}/chats/${encodeURIComponent(target)}/messages`;
-        const res = await this.post(url, { body: { content, contentType: options?.contentType ?? 'html' } }, options?.signal);
+        const url = graphChatMessagesUrl(this.graphBase, target);
+        const res = await this.post(url, graphMessagePayload(content, options?.contentType ?? 'html'), options?.signal);
         return res.id;
     }
 

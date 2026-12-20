@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskQueueManager, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { ImageDownloadError, type InboundImage } from '@plusplusoneplusplus/coc-connector';
-import type { InboundWAMessage } from '@plusplusoneplusplus/coc-connector/whatsapp';
+import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
 import { WhatsAppCommandRouter, type WhatsAppRouterDeps } from '../../../src/server/messaging/whatsapp-command-router';
 import { WhatsAppBindings } from '../../../src/server/messaging/whatsapp-bindings';
 import { incomingImageTaskPayload, type PreparedIncomingImages } from '../../../src/server/messaging/incoming-images';

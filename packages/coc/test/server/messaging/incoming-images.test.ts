@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessagingError } from '@plusplusoneplusplus/coc-native';
 import { type InboundImage, ImageDownloadError } from '@plusplusoneplusplus/coc-connector';
-import { createNativeWhatsAppImage } from '../../../../coc-connector/src/whatsapp/inbound-image';
+import { createNativeWhatsAppImage } from '../../helpers/native-whatsapp-image';
 import { GraphChannelReader } from '../../../../coc-connector/src/teams/graph/channel-reader';
 import { MAX_ATTACHMENT_SIZE } from '../../../src/server/core/attachment-utils';
 import * as attachmentUtils from '../../../src/server/core/attachment-utils';

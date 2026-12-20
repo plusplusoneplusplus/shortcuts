@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
-import { chunkWhatsAppText, formatWhatsAppQuestion } from '@plusplusoneplusplus/coc-connector/whatsapp';
+import { chunkWhatsAppText, formatWhatsAppQuestion } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import { WhatsAppBindings, type WhatsAppBinding } from './whatsapp-bindings';
 import { WhatsAppNotConnectedError } from './whatsapp-messaging-manager';

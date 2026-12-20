@@ -1,5 +1,5 @@
 import { TeamsAzureCliCredential } from '../azure-cli-credential';
-import { AuthError, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
+import { AuthError, NativeAddonLoadError, teamsGraphCheck } from '@plusplusoneplusplus/coc-native';
 import { TeamsOperationError } from '../operations';
 
 export interface GraphOutboundOptions {
@@ -61,29 +61,10 @@ export class GraphCredentialStore {
             signal.removeEventListener('abort', onAbort);
         }
         signal.throwIfAborted();
-        let claims: { aud?: unknown; tid?: unknown; oid?: unknown; scp?: unknown; exp?: unknown };
-        try { claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')); }
-        catch { throw this.invalid('Invalid Graph credential'); }
-        if (!claims || !['https://graph.microsoft.com', 'https://graph.microsoft.com/', '00000003-0000-0000-c000-000000000000'].includes(String(claims.aud))
-            || typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now() + 60_000) {
-            throw this.invalid('Invalid Graph credential audience or expiry');
-        }
-        if (typeof claims.tid !== 'string' || typeof claims.oid !== 'string'
-            || claims.tid.toLowerCase() !== this.account.tenantId.toLowerCase()
-            || claims.oid.toLowerCase() !== this.account.objectId.toLowerCase()) {
-            throw this.invalid('Graph account identity mismatch; sign in with the selected messaging account and reconnect');
-        }
-        const scopes = typeof claims.scp === 'string' ? claims.scp.split(/\s+/) : [];
-        if (this.purpose === 'read' && !scopes.some(scope =>
-            ['ChannelMessage.Read.All', 'Group.Read.All', 'Group.ReadWrite.All'].includes(scope))) {
-            throw this.invalid('Graph channel reads require delegated ChannelMessage.Read.All consent, separately from ChannelMessage.Send. Request least-privilege ChannelMessage.Read.All for the Graph client, sign in on the server host with the selected account, then reconnect; Azure CLI sign-in alone does not grant consent');
-        }
-        // Graph documents Group.ReadWrite.All compatibility for both channel posts and replies.
-        if (this.purpose === 'write' && !scopes.includes('ChannelMessage.Send') && !scopes.includes('Group.ReadWrite.All')) {
-            throw this.invalid('Graph outbound requires delegated ChannelMessage.Send or an existing Group.ReadWrite.All grant. Request least-privilege ChannelMessage.Send consent for new Entra public clients; backend selection or Azure CLI sign-in alone does not grant consent');
-        }
+        const check = teamsGraphCheck(token, this.account, this.purpose);
+        if (check.failure) throw this.invalid(check.failure);
         if (!this.nativeCredential) {
-            this.expiresAt = claims.exp * 1000;
+            this.expiresAt = check.expiresAtMs;
             this.token = token;
         }
         return token;
