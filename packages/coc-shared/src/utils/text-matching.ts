@@ -5,23 +5,10 @@
  * anchor systems in both markdown-comments and git-diff-comments.
  */
 
-export interface AnchorMatchConfig {
-    /** Number of characters to capture before the selection */
-    contextCharsBefore: number;
-    /** Number of characters to capture after the selection */
-    contextCharsAfter: number;
-    /** Minimum similarity threshold for fuzzy matching (0-1) */
-    minSimilarityThreshold: number;
-    /** Maximum line distance to search when relocating */
-    maxLineSearchDistance: number;
-}
-
-export const DEFAULT_ANCHOR_MATCH_CONFIG: AnchorMatchConfig = {
-    contextCharsBefore: 100,
-    contextCharsAfter: 100,
-    minSimilarityThreshold: 0.6,
-    maxLineSearchDistance: 50
-};
+import type { AnchorMatchConfig, BaseMatchAnchor } from '../editor/generated-types';
+import { DEFAULT_ANCHOR_MATCH_CONFIG } from '../editor/generated-types';
+export type { AnchorMatchConfig, BaseMatchAnchor } from '../editor/generated-types';
+export { DEFAULT_ANCHOR_MATCH_CONFIG } from '../editor/generated-types';
 
 /**
  * Generate a simple hash for text content
@@ -175,19 +162,6 @@ export function findAllOccurrences(content: string, searchText: string): number[
 /**
  * Base anchor interface for context-based text matching
  */
-export interface BaseMatchAnchor {
-    /** The exact selected/commented text */
-    selectedText: string;
-    /** Text appearing before the selection */
-    contextBefore: string;
-    /** Text appearing after the selection */
-    contextAfter: string;
-    /** Original line number when the anchor was created (for fallback) */
-    originalLine: number;
-    /** Hash/fingerprint of the selected text for quick comparison */
-    textHash: string;
-}
-
 /**
  * Score a potential match based on context similarity
  */

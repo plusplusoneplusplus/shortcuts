@@ -116,8 +116,9 @@ when unavailable.
 
 Rust owns Git planning/parsing, patch snapshots/truncation, filesystem watch
 batches, native file indexes, server-side Git remote/clone/origin identity,
-PR URL parsing, PR-creation detection, stable created-time PR ordering and model reasoning selection.
-The dashboard keeps coc-shared's Git identity and model reasoning implementations
+PR URL parsing, PR-creation detection, stable created-time PR ordering, model
+reasoning selection, Markdown structural parsing and comment-anchor relocation.
+The dashboard keeps coc-shared's Git identity, model reasoning, editor parsing and anchor implementations
 with declarations
 generated from coc-native's Rust bindings. TypeScript owns authenticated provider
 transport, workspace selection, WSL command transport and wire adaptation.

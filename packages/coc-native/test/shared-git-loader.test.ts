@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from '../src/loader';
 import { loadNativeSharedGit, nativeSharedGitStatus, normalizeRemoteUrl } from '../src/shared-git';
 import { loadNativePullRequests, nativePullRequestsStatus, parsePullRequestUrl } from '../src/pull-requests';
+import { loadNativeEditor, nativeEditorStatus, relocateAnchorPosition } from '../src/shared-editor';
 
 vi.mock('../src/loader', async importOriginal => {
     const original = await importOriginal<typeof import('../src/loader')>();
@@ -37,5 +38,15 @@ describe('shared Git capability loading', () => {
         vi.mocked(nativeAddonStatus).mockReturnValue({ loaded: false, reason: 'missing fixture binary' });
         expect(() => parsePullRequestUrl('https://github.com/o/r/pull/1')).toThrow(/missing fixture binary/);
         expect(nativePullRequestsStatus().loaded).toBe(false);
+    });
+
+    it('rejects stale editor addons without claiming an anchor was not found', () => {
+        expect(() => loadNativeEditor()).toThrow(NativeAddonLoadError);
+        expect(nativeEditorStatus().loaded).toBe(false);
+        vi.mocked(loadNativeAddon).mockImplementation(() => {
+            throw new NativeAddonLoadError('missing fixture binary');
+        });
+        expect(() => relocateAnchorPosition('text', { selectedText: 'text', contextBefore: '', contextAfter: '', originalLine: 1, textHash: '' }))
+            .toThrow(/missing fixture binary/);
     });
 });

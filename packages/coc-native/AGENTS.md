@@ -27,6 +27,8 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 
 `rust/core/src/shared_models.rs` owns model DTOs and server reasoning capability/selection rules. `src/shared-models.ts` requires the native capability without a TS fallback and maps native null returns to undefined. `scripts/shared-model-types.mjs` generates `src/generated-model-types.ts` and coc-shared's `models/generated-types.ts` from Rust bindings during `build:native:core`. The dashboard keeps the browser reasoning implementation; boundary tests compare capability precedence, defaults, variants, errors and undefined result fields.
 
+`rust/core/src/shared_editor` owns Markdown structural parsing and text matching plus the five-strategy comment-anchor relocation pipeline. `src/shared-editor.ts` requires this capability; server comment relocation and workspace-name matching call Rust. Anchor strings cross N-API as UTF-16, preserving code-unit offsets, hashes and lone surrogates. `scripts/shared-editor-types.mjs` generates native and browser editor contracts and anchor defaults during `build:native:core`. The dashboard keeps its TS parsing/anchors and browser-only rendering. Parity tests cover selection ranges, context/fuzzy/fallback matching, line endings, fences, tables and inline spans.
+
 ## Binary resolution
 
 1. `COC_NATIVE_PATH`, `COC_NATIVE_SDKS_PATH`, `COC_SYMBOLS_LSP_PATH` or `COC_WEBVIEW2_PATH` / `COC_WKWEBVIEW_PATH`.

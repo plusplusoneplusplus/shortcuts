@@ -14,7 +14,7 @@ import type {
     CommentSelection,
     MarkdownComment,
     MermaidContext,
-} from '@plusplusoneplusplus/coc-shared/editor/types';
+} from '@plusplusoneplusplus/coc-native';
 
 // ---------------------------------------------------------------------------
 // Re-export referenced types for convenience
