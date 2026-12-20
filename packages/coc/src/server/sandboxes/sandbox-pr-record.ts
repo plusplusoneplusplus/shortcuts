@@ -18,7 +18,7 @@ import {
     detectPullRequestsInToolGroup,
     syntheticRemoteUrlForDetectedPr,
     type DetectedPullRequest,
-} from '@plusplusoneplusplus/coc-shared/git/pull-request-detection';
+} from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, updateSandboxRecordByWorkspace } from './sandbox-service';
 import { bareTaskIdForProcess, recordPullRequestBindingForOrigin } from '../processes/record-pull-request-binding';

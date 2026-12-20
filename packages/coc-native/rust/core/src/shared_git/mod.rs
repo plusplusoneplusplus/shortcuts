@@ -7,6 +7,8 @@ use sha2::{Digest, Sha256};
 
 use crate::transcripts::js_trim;
 
+pub mod pull_requests;
+
 macro_rules! pattern {
     ($name:ident, $source:literal, $flags:literal) => {
         static $name: LazyLock<Regex> = LazyLock::new(|| {
@@ -83,6 +85,10 @@ pub fn compute_remote_hash(raw: &str) -> String {
 
 /// `decodeURIComponent` is all-or-nothing, including malformed UTF-8.
 fn decode_segment(segment: &str) -> String {
+    strict_decode_segment(segment).unwrap_or_else(|| segment.into())
+}
+
+pub(super) fn strict_decode_segment(segment: &str) -> Option<String> {
     let bytes = segment.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -93,7 +99,7 @@ fn decode_segment(segment: &str) -> String {
                 let low = (pair[1] as char).to_digit(16)?;
                 Some((high * 16 + low) as u8)
             });
-            let Some(byte) = hex else { return segment.into() };
+            let byte = hex?;
             decoded.push(byte);
             index += 3;
         } else {
@@ -101,7 +107,7 @@ fn decode_segment(segment: &str) -> String {
             index += 1;
         }
     }
-    String::from_utf8(decoded).unwrap_or_else(|_| segment.into())
+    String::from_utf8(decoded).ok()
 }
 
 fn encode_segment(segment: &str) -> String {

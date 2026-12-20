@@ -29,4 +29,44 @@ export interface RepoIdentity {
   repoName: string
 }
 
+export interface PrIdentity {
+  provider: 'github' | 'ado'
+  host: string
+  repoPath: string
+  number: number
+  url: string
+  workspaceId?: string
+  originId?: string
+}
+
+export interface AutoMergeNotice {
+  warning: string
+  reason?: string
+}
+
+export interface DetectedPullRequest {
+  number: number
+  url: string
+  provider: 'github' | 'azure-devops' | 'unknown'
+  owner?: string
+  repo?: string
+  organization?: string
+  project?: string
+  toolCallId: string
+  autoMergeNotice?: AutoMergeNotice
+}
+
+export interface ToolCallLike {
+  id: string
+  toolName?: string
+  name?: string
+  args?: unknown
+  result?: unknown
+  status?: string
+}
+
+export interface PullRequestDetectionOptions {
+  remoteUrl?: string | null
+}
+
 export type CanonicalOriginProvider = CanonicalOriginIdentity['provider'];

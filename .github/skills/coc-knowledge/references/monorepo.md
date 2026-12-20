@@ -115,7 +115,8 @@ Production persistence and indexes require native capabilities and fail visibly
 when unavailable.
 
 Rust owns Git planning/parsing, patch snapshots/truncation, filesystem watch
-batches, native file indexes and server-side Git remote/clone/origin identity.
+batches, native file indexes, server-side Git remote/clone/origin identity,
+PR URL parsing and PR-creation detection.
 The dashboard keeps coc-shared's Git identity implementation with declarations
 generated from coc-native's Rust bindings. TypeScript owns authenticated provider
 transport, workspace selection, WSL command transport and wire adaptation.
