@@ -22,13 +22,15 @@ describe('createAskUserTool', () => {
         expect(params.required).toBeUndefined();
         expect(params.properties.questions.type).toBe('array');
         expect(params.properties.questions.items.required).toEqual(['question', 'type']);
-        expect(params.properties.close.items.required).toEqual(['questionId']);
+        expect(params.properties.close.items.required).toEqual(['questionId', 'answer']);
     });
 
     it('tells the model to close a question the user answered in the chat', () => {
         const { tool } = createAskUserTool(deps);
         expect(tool.description).toContain('typing in the chat instead of on the card');
         expect(tool.description).toContain('`close`');
+        expect(tool.description).toContain('Never close a question the user has not answered');
+        expect(tool.description).not.toMatch(/omit answer/);
     });
 
     it('closes questions through closeQuestions without posting anything', async () => {
