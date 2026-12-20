@@ -13,6 +13,8 @@
 import { describe, it, expect } from 'vitest';
 import {
     CiFailureEvaluator,
+    type CiFailedJob,
+    type CiInfraRerunner,
     type CiPrChecksSnapshot,
 } from '../../../src/server/triggers/ci-failure-evaluator';
 import { buildCiFailurePrompt, buildConflictRepairPrompt } from '../../../src/server/triggers/ci-failure-prompt';
@@ -20,7 +22,7 @@ import type {
     ConditionMonitorEvent,
     Trigger,
 } from '../../../src/server/triggers/trigger-types';
-import { CI_FAILURE_SETTLE_MAX_WAIT_MS, MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS } from '../../../src/server/triggers/trigger-types';
+import { CI_FAILURE_SETTLE_MAX_WAIT_MS, MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS, MAX_INFRA_RERUNS_PER_HEAD } from '../../../src/server/triggers/trigger-types';
 
 // ============================================================================
 // Helpers
@@ -729,6 +731,206 @@ describe('CiFailureEvaluator', () => {
 
             expect(outcome.fire).toBe(false);
             expect(called).toBe(false);
+        });
+    });
+
+    // ========================================================================
+    // CI infrastructure failures: CoC re-runs them itself when they are the
+    // head's only failures, bounded per run and per head.
+    // ========================================================================
+    describe('CI infrastructure failures', () => {
+        const url = (run: number, job: number) => `https://github.com/o/r/actions/runs/${run}/job/${job}`;
+        const job = (name: string, run: number, jobId: number, infraReason?: string, attempt = 1): CiFailedJob => ({
+            name, jobId: String(jobId), ...(infraReason ? { infraReason } : {}),
+            run: { host: 'github.com', owner: 'o', repo: 'r', runId: String(run), attempt, completed: true },
+        });
+        const failingHead = (checks: Array<[string, number, number]>, headSha = 'sha1'): CiPrChecksSnapshot => ({
+            prStatus: 'open', prNumber: '42', headSha, headRef: 'feature',
+            checks: checks.map(([id, run, jobId]) => ({ id, name: id, status: 'failure' as const, detailsUrl: url(run, jobId) })),
+        });
+        const recordingRerunner = (result = true) => {
+            const calls: Array<Parameters<CiInfraRerunner>[0]> = [];
+            const fn: CiInfraRerunner = async args => { calls.push(args); return result; };
+            return Object.assign(fn, { calls });
+        };
+
+        it('re-runs the failed jobs itself when every failure is infra, without waking the thread', async () => {
+            const rerunner = recordingRerunner();
+            const evaluator = new CiFailureEvaluator(
+                queuedFetcher([failingHead([['rust', 100, 1], ['docker', 100, 2]])]),
+                async () => ({ excerpt: 'x', jobs: [job('rust', 100, 1, 'registry limit'), job('docker', 100, 2, 'registry limit')] }),
+                { rerunner },
+            );
+            const outcome = await evaluator.evaluate(makeTrigger({ rust: 'running', docker: 'running' }));
+
+            expect(outcome.fire).toBe(false);
+            expect(outcome.changed).toBe(true);
+            expect(rerunner.calls).toHaveLength(1);
+            expect(rerunner.calls[0]).toMatchObject({ workspaceId: 'ws_a', originId: 'origin_1', prId: '42', run: { runId: '100' } });
+            const event = outcome.event as ConditionMonitorEvent;
+            expect(event.repairStatus).toBe('Re-ran 2 jobs that failed on CI infrastructure (registry limit)');
+            expect(event.infraReruns).toMatchObject({ sha: 'sha1', runs: { 'github.com/o/r/100': 1 } });
+            expect(event.attemptCount).toBe(0);
+            // The failures are now seen: a stale poll of the same check runs does not act again.
+            expect(event.lastSeenChecks).toEqual({ rust: 'failure', docker: 'failure' });
+        });
+
+        it('wakes the thread once the re-run failed on infra again, telling it to report the blocker', async () => {
+            const rerunner = recordingRerunner();
+            const evaluator = new CiFailureEvaluator(
+                queuedFetcher([failingHead([['rust-2', 100, 11]])]),
+                async () => ({ jobs: [job('rust', 100, 11, 'registry limit', 2)] }),
+                { rerunner },
+            );
+            const outcome = await evaluator.evaluate(makeTrigger({}, {}, {
+                attemptSha: 'sha1', infraReruns: { sha: 'sha1', runs: { 'github.com/o/r/100': 1 }, note: 'n' },
+            }));
+
+            expect(rerunner.calls).toHaveLength(0);
+            expect(outcome.fire).toBe(true);
+            expect(outcome.actionPrompt).toContain('CoC already re-ran the failed jobs once automatically');
+            expect(outcome.actionPrompt).toContain('Post ONE comment on PR #42');
+            expect(outcome.actionPrompt).toContain('- rust (registry limit)');
+            expect(outcome.actionPrompt).toContain('rust-2 (CI infrastructure failure: registry limit)');
+        });
+
+        it('waits, without waking the thread, while the provider still reports the attempt it re-ran', async () => {
+            const rerunner = recordingRerunner();
+            const evaluator = new CiFailureEvaluator(
+                queuedFetcher([failingHead([['rust', 100, 1]])]),
+                async () => ({ jobs: [job('rust', 100, 1, 'registry limit', 1)] }),
+                { rerunner },
+            );
+            const outcome = await evaluator.evaluate(makeTrigger({ rust: 'running' }, {}, {
+                attemptSha: 'sha1', infraReruns: { sha: 'sha1', runs: { 'github.com/o/r/100': 1 } },
+            }));
+            expect(outcome.fire).toBe(false);
+            expect(rerunner.calls).toHaveLength(0);
+            // The failure stays new, so the next poll looks again.
+            expect((outcome.event as ConditionMonitorEvent).lastSeenChecks).toEqual({ rust: 'running' });
+        });
+
+        it(`re-runs at most ${MAX_INFRA_RERUNS_PER_HEAD} runs per head`, async () => {
+            const rerunner = recordingRerunner();
+            const evaluator = new CiFailureEvaluator(
+                queuedFetcher([failingHead([['c', 300, 3]])]),
+                async () => ({ jobs: [job('c', 300, 3, 'runner lost')] }),
+                { rerunner },
+            );
+            const outcome = await evaluator.evaluate(makeTrigger({}, {}, {
+                attemptSha: 'sha1', infraReruns: { sha: 'sha1', runs: { 'github.com/o/r/100': 1, 'github.com/o/r/200': 1 } },
+            }));
+            expect(rerunner.calls).toHaveLength(0);
+            expect(outcome.fire).toBe(true);
+            expect(outcome.actionPrompt).toContain('CoC already re-ran');
+        });
+
+        it('forgets the rerun record on a new head', async () => {
+            const rerunner = recordingRerunner();
+            const evaluator = new CiFailureEvaluator(
+                queuedFetcher([failingHead([['rust', 100, 1]], 'sha2')]),
+                async () => ({ jobs: [job('rust', 100, 1, 'network timeout')] }),
+                { rerunner },
+            );
+            const outcome = await evaluator.evaluate(makeTrigger({}, {}, {
+                attemptSha: 'sha1', infraReruns: { sha: 'sha1', runs: { 'github.com/o/r/100': 1 } },
+            }));
+            expect(outcome.fire).toBe(false);
+            expect(rerunner.calls).toHaveLength(1);
+            expect((outcome.event as ConditionMonitorEvent).infraReruns).toMatchObject({ sha: 'sha2', runs: { 'github.com/o/r/100': 1 } });
+        });
+
+        it('wakes the thread for mixed failures, marking the infra ones, and re-runs nothing', async () => {
+            const rerunner = recordingRerunner();
+            const evaluator = new CiFailureEvaluator(
+                queuedFetcher([failingHead([['rust', 100, 1], ['test', 100, 2]])]),
+                async () => ({ excerpt: 'FAIL a.test.ts', jobs: [job('rust', 100, 1, 'registry limit'), job('test', 100, 2)] }),
+                { rerunner },
+            );
+            const outcome = await evaluator.evaluate(makeTrigger({ rust: 'running', test: 'running' }));
+
+            expect(rerunner.calls).toHaveLength(0);
+            expect(outcome.fire).toBe(true);
+            expect(outcome.event).toMatchObject({ attemptCount: 1 });
+            const prompt = outcome.actionPrompt as string;
+            expect(prompt).toContain('CoC classified these failed jobs as CI infrastructure failures');
+            expect(prompt).toContain('- rust (registry limit)');
+            expect(prompt).toContain('your push starts a new CI run. Fix the other failing checks.');
+            expect(prompt).toContain('rust (CI infrastructure failure: registry limit)');
+            expect(prompt).not.toContain('test (CI infrastructure failure');
+            // The section follows the summary line.
+            expect(prompt.indexOf('CoC classified')).toBeLessThan(prompt.indexOf('Failing checks ('));
+        });
+
+        it('treats a failing check it cannot match to a classified job as real', async () => {
+            const rerunner = recordingRerunner();
+            const evaluator = new CiFailureEvaluator(
+                queuedFetcher([{ ...failingHead([['rust', 100, 1]]), checks: [
+                    { id: 'rust', name: 'rust', status: 'failure', detailsUrl: url(100, 1) },
+                    { id: 'status-9', name: 'external/ci', status: 'failure' },
+                ] }]),
+                async () => ({ jobs: [job('rust', 100, 1, 'registry limit')] }),
+                { rerunner },
+            );
+            const outcome = await evaluator.evaluate(makeTrigger({}));
+            expect(rerunner.calls).toHaveLength(0);
+            expect(outcome.fire).toBe(true);
+            expect(outcome.actionPrompt).toContain('CoC classified these failed jobs');
+        });
+
+        it('asks the thread to re-run once when CoC cannot (refused, run not complete, or no rerunner)', async () => {
+            for (const [rerunner, completed] of [[recordingRerunner(false), true], [recordingRerunner(), false], [undefined, true]] as const) {
+                const infraJob = { ...job('rust', 100, 1, 'container pull'), run: { ...job('rust', 100, 1).run, completed } };
+                const evaluator = new CiFailureEvaluator(
+                    queuedFetcher([failingHead([['rust', 100, 1]])]),
+                    async () => ({ jobs: [infraJob] }),
+                    rerunner ? { rerunner } : {},
+                );
+                const outcome = await evaluator.evaluate(makeTrigger({}));
+                expect(outcome.fire).toBe(true);
+                expect(outcome.actionPrompt).toContain('CoC could not re-run it automatically');
+                expect(outcome.actionPrompt).toContain('`gh run rerun <run-id> --failed`');
+                expect((outcome.event as ConditionMonitorEvent).infraReruns).toBeUndefined();
+            }
+        });
+
+        it('records a run that was re-run even when another run was refused', async () => {
+            const rerunner: CiInfraRerunner = async ({ run }) => run.runId === '100';
+            const evaluator = new CiFailureEvaluator(
+                queuedFetcher([failingHead([['a', 100, 1], ['b', 200, 2]])]),
+                async () => ({ jobs: [job('a', 100, 1, 'runner lost'), job('b', 200, 2, 'runner lost')] }),
+                { rerunner },
+            );
+            const outcome = await evaluator.evaluate(makeTrigger({}));
+            expect(outcome.fire).toBe(true);
+            expect(outcome.actionPrompt).toContain('CoC could not re-run it automatically');
+            expect((outcome.event as ConditionMonitorEvent).infraReruns?.runs).toEqual({ 'github.com/o/r/100': 1 });
+        });
+
+        it('never re-runs on a manual "Fix now"; the thread gets the infra marks', async () => {
+            const rerunner = recordingRerunner();
+            const evaluator = new CiFailureEvaluator(
+                queuedFetcher([failingHead([['rust', 100, 1]])]),
+                async () => ({ jobs: [job('rust', 100, 1, 'registry limit')] }),
+                { rerunner },
+            );
+            const outcome = await evaluator.evaluate(makeTrigger({ rust: 'failure' }, {}, { attemptSha: 'sha1' }), { manualCi: true });
+            expect(rerunner.calls).toHaveLength(0);
+            expect(outcome.fire).toBe(true);
+            expect(outcome.actionPrompt).toContain('rust (CI infrastructure failure: registry limit)');
+        });
+
+        it('shows the rerun note while the re-run CI runs under conflict-aware monitoring', async () => {
+            const evaluator = new CiFailureEvaluator(queuedFetcher([{
+                prStatus: 'open', prNumber: 42, headSha: 'sha1', checksHeadSha: 'sha1', headRef: 'feature',
+                mergeability: { state: 'mergeable' }, checks: [{ id: 'rust-2', name: 'rust', status: 'running' }],
+            }]));
+            const outcome = await evaluator.evaluate(makeTrigger({}, {}, {
+                repairScope: 'ci-and-conflicts', attemptSha: 'sha1',
+                infraReruns: { sha: 'sha1', runs: { 'github.com/o/r/100': 1 }, note: 'Re-ran 1 job that failed on CI infrastructure (runner lost)' },
+            }));
+            expect((outcome.event as ConditionMonitorEvent).repairStatus)
+                .toBe('Re-ran 1 job that failed on CI infrastructure (runner lost); waiting for CI');
         });
     });
 });

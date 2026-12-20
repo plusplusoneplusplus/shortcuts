@@ -20,8 +20,9 @@
 
 import { githubApiBase, type AccountsFetch, type AccountsFetchResponse } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import type { CiLogFetcher, CiCheckSnapshot } from './ci-failure-evaluator';
+import type { CiLogFetcher, CiCheckSnapshot, CiFailedJob, CiFailureLogs, CiInfraRerunner, CiRunRef } from './ci-failure-evaluator';
 import { githubTokenFor } from '../accounts/accounts-service';
+import { classifyCiInfraFailure, type CiJobStep } from './ci-infra-classifier';
 
 /** Total lines kept across all failed jobs, so the injected prompt stays small. */
 export const DEFAULT_MAX_LOG_LINES = 300;
@@ -140,49 +141,110 @@ export function perJobLineBudget(jobCount: number, maxLines: number, maxJobLines
     return Math.max(MIN_JOB_LOG_LINES, Math.min(maxJobLines, Math.floor(maxLines / jobCount)));
 }
 
-async function githubGet(fetchImpl: AccountsFetch, url: string, token: string): Promise<AccountsFetchResponse> {
+async function githubRequest(fetchImpl: AccountsFetch, url: string, token: string, method: 'GET' | 'POST' = 'GET'): Promise<AccountsFetchResponse> {
     const response = await fetchImpl(url, {
+        ...(method === 'POST' ? { method } : {}),
         headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' },
         signal: AbortSignal.timeout(LOG_REQUEST_TIMEOUT_MS),
     });
-    if (!response.ok) throw new Error(`GET ${url} returned ${response.status}`);
+    if (!response.ok) throw new Error(`${method} ${url} returned ${response.status}`);
     return response;
 }
 
-/** A failed job of a run and its full log (empty when the log could not be read). */
-interface FailedJobLog { label: string; log: string }
+function repoApiBase(run: { host: string; owner: string; repo: string }): string {
+    return `${githubApiBase(run.host)}/repos/${encodeURIComponent(run.owner)}/${encodeURIComponent(run.repo)}`;
+}
 
-/** Failed jobs of one run with their logs. */
+/** A failed job of a run, its full log (empty when the log could not be read) and its classification. */
+interface FailedJobLog { label: string; log: string; job: CiFailedJob }
+
+interface GithubJob {
+    id: number;
+    name?: string;
+    status?: string;
+    conclusion?: string | null;
+    run_attempt?: number;
+    steps?: CiJobStep[];
+}
+
+/** Check-run annotation messages of a job (best-effort; the runner-lost reason is often only here). */
+async function jobAnnotations(fetchImpl: AccountsFetch, repoApi: string, jobId: number, token: string): Promise<string[]> {
+    try {
+        const response = await githubRequest(fetchImpl, `${repoApi}/check-runs/${jobId}/annotations?per_page=50`, token);
+        const body = await response.json() as Array<{ message?: string }>;
+        return Array.isArray(body) ? body.map(a => a.message ?? '').filter(Boolean) : [];
+    } catch {
+        return [];
+    }
+}
+
+/** Failed jobs of one run with their logs and infrastructure classification. */
 async function failedJobLogs(fetchImpl: AccountsFetch, run: GithubActionsRun, token: string): Promise<FailedJobLog[]> {
-    const repoApi = `${githubApiBase(run.host)}/repos/${encodeURIComponent(run.owner)}/${encodeURIComponent(run.repo)}`;
-    const jobsResponse = await githubGet(fetchImpl, `${repoApi}/actions/runs/${run.runId}/jobs?filter=latest&per_page=100`, token);
-    const { jobs = [] } = await jobsResponse.json() as { jobs?: Array<{ id: number; name?: string; conclusion?: string | null }> };
+    const repoApi = repoApiBase(run);
+    const jobsResponse = await githubRequest(fetchImpl, `${repoApi}/actions/runs/${run.runId}/jobs?filter=latest&per_page=100`, token);
+    const { jobs = [] } = await jobsResponse.json() as { jobs?: GithubJob[] };
+    // `filter=latest` lists the newest attempt's jobs: the run can be re-run once all of them completed.
+    const ref: CiRunRef = {
+        ...run,
+        ...(jobs[0]?.run_attempt !== undefined ? { attempt: jobs[0].run_attempt } : {}),
+        completed: jobs.every(j => j.status === undefined || j.status === 'completed'),
+    };
     const result: FailedJobLog[] = [];
     for (const job of jobs.filter(j => FAILED_CONCLUSIONS.has(j.conclusion ?? ''))) {
-        const label = `${job.name ?? `job ${job.id}`} (run ${run.runId})`;
+        const name = job.name ?? `job ${job.id}`;
+        let log = '';
         try {
-            result.push({ label, log: (await (await githubGet(fetchImpl, `${repoApi}/actions/jobs/${job.id}/logs`, token)).text()).trim() });
+            log = (await (await githubRequest(fetchImpl, `${repoApi}/actions/jobs/${job.id}/logs`, token)).text()).trim();
         } catch (err) {
-            result.push({ label, log: '' });
             getLogger().debug(LogCategory.AI, `[CiLogFetcher] job ${job.id} log failed: ${err instanceof Error ? err.message : String(err)}`);
         }
+        const failurePart = log ? jobFailureExcerpt(log, DEFAULT_MAX_JOB_LOG_LINES) : '';
+        // A lost runner often leaves no log; its reason is in the check-run annotations.
+        const annotations = log ? undefined : await jobAnnotations(fetchImpl, repoApi, job.id, token);
+        const infraReason = classifyCiInfraFailure({ steps: job.steps, log: failurePart, annotations });
+        const label = `${name} (run ${run.runId})${infraReason ? ` [CI infrastructure failure: ${infraReason}]` : ''}`;
+        result.push({ label, log, job: { name, jobId: String(job.id), run: ref, ...(infraReason ? { infraReason } : {}) } });
     }
     return result;
 }
 
 /**
- * Create a {@link CiLogFetcher}. The returned fetcher downloads the failed-job
- * logs of each failing workflow run and returns one bounded section per failed
- * job (or `undefined` when no failed-job log could be read).
+ * Create a {@link CiInfraRerunner}: re-runs the failed jobs of a completed
+ * GitHub Actions run (`POST .../actions/runs/<id>/rerun-failed-jobs`) with the
+ * account connected for the repository. Resolves `false` on any failure.
  */
-export function createCiLogFetcher(options: CreateCiLogFetcherOptions): CiLogFetcher {
+export function createCiInfraRerunner(options: Omit<CreateCiLogFetcherOptions, 'maxLines' | 'maxJobLines'>): CiInfraRerunner {
+    const fetchImpl = options.fetch ?? (fetch as unknown as AccountsFetch);
+    const getToken = options.getToken
+        ?? ((remoteUrl: string, workspaceId: string) => githubTokenFor(options.dataDir, { remoteUrl, repoId: workspaceId }));
+    return async ({ workspaceId, run }) => {
+        try {
+            const token = await getToken(`https://${run.host}/${run.owner}/${run.repo}`, workspaceId);
+            if (!token) return false;
+            await githubRequest(fetchImpl, `${repoApiBase(run)}/actions/runs/${run.runId}/rerun-failed-jobs`, token, 'POST');
+            getLogger().info(LogCategory.AI, `[CiInfraRerunner] re-ran failed jobs of run ${run.runId} (${run.owner}/${run.repo})`);
+            return true;
+        } catch (err) {
+            getLogger().warn(LogCategory.AI, `[CiInfraRerunner] run ${run.runId} rerun failed: ${err instanceof Error ? err.message : String(err)}`);
+            return false;
+        }
+    };
+}
+
+/**
+ * Create a {@link CiLogFetcher}. The returned fetcher downloads the failed-job
+ * logs of each failing workflow run and returns the classified failed jobs plus
+ * one bounded excerpt section per failed job (`excerpt` is absent when no log
+ * could be read; the result is `undefined` when no failed job was found).
+ */
+export function createCiLogFetcher(options: CreateCiLogFetcherOptions): (...args: Parameters<CiLogFetcher>) => Promise<CiFailureLogs | undefined> {
     const maxLines = options.maxLines ?? DEFAULT_MAX_LOG_LINES;
     const maxJobLines = options.maxJobLines ?? DEFAULT_MAX_JOB_LOG_LINES;
     const fetchImpl = options.fetch ?? (fetch as unknown as AccountsFetch);
     const getToken = options.getToken
         ?? ((remoteUrl: string, workspaceId: string) => githubTokenFor(options.dataDir, { remoteUrl, repoId: workspaceId }));
 
-    return async ({ workspaceId, failingChecks }): Promise<string | undefined> => {
+    return async ({ workspaceId, failingChecks }) => {
         const jobs: FailedJobLog[] = [];
         for (const run of collectFailingRuns(failingChecks)) {
             try {
@@ -198,7 +260,9 @@ export function createCiLogFetcher(options: CreateCiLogFetcherOptions): CiLogFet
             }
         }
 
-        if (!jobs.some(job => job.log)) return undefined;
+        if (jobs.length === 0) return undefined;
+        const failedJobs = jobs.map(job => job.job);
+        if (!jobs.some(job => job.log)) return { jobs: failedJobs };
         const budget = perJobLineBudget(jobs.length, maxLines, maxJobLines);
         let left = maxLines;
         const sections = jobs.map(({ label, log }) => {
@@ -207,6 +271,6 @@ export function createCiLogFetcher(options: CreateCiLogFetcherOptions): CiLogFet
             const body = excerpt || (log ? '(log omitted: excerpt budget used up; fetch it yourself)' : '(log unavailable; fetch it yourself)');
             return `===== ${label} =====\n${body}`;
         });
-        return sections.join('\n\n');
+        return { excerpt: sections.join('\n\n'), jobs: failedJobs };
     };
 }

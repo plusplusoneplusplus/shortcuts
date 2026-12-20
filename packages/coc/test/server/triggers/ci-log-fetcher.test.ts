@@ -11,6 +11,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
     createCiLogFetcher,
+    createCiInfraRerunner,
     extractGithubRunId,
     collectFailingRuns,
     parseGithubActionsRun,
@@ -140,11 +141,16 @@ describe('createCiLogFetcher', () => {
         }, { 1: 'step output\nError: boom', 2: 'should not be read', 3: 'tests timed out' });
         const fetcher = createCiLogFetcher({ dataDir: '/unused', fetch, getToken });
 
-        const excerpt = await fetcher(request([
+        const result = await fetcher(request([
             failing('a', 'https://github.com/o/r/actions/runs/100/job/1'),
             failing('b', 'https://github.com/o/r/actions/runs/100/job/2'),
             failing('c', 'https://github.com/o/r/actions/runs/200/job/3'),
         ]));
+        const excerpt = result?.excerpt;
+        expect(result?.jobs.map(job => [job.name, job.jobId, job.run.runId, job.infraReason])).toEqual([
+            ['build', '1', '100', undefined],
+            ['test', '3', '200', undefined],
+        ]);
 
         const urls = fetch.mock.calls.map(call => call[0]);
         expect(urls).toEqual([
@@ -179,10 +185,10 @@ describe('createCiLogFetcher', () => {
         const fetch = fakeGitHub({
             200: [{ id: 3, name: 'test', conclusion: 'failure' }, { id: 4, name: 'e2e', conclusion: 'failure' }],
         }, { 3: new Error('socket hang up'), 4: 'ok output for 200' });
-        const excerpt = await createCiLogFetcher({ dataDir: '/unused', fetch, getToken })(request([
+        const excerpt = (await createCiLogFetcher({ dataDir: '/unused', fetch, getToken })(request([
             failing('a', 'https://github.com/o/r/actions/runs/100/job/1'), // jobs list 404s
             failing('b', 'https://github.com/o/r/actions/runs/200/job/3'),
-        ]));
+        ])))?.excerpt;
         expect(excerpt).toContain('ok output for 200');
         expect(excerpt).not.toContain('run 100');
     });
@@ -195,9 +201,9 @@ describe('createCiLogFetcher', () => {
     it('truncates one job\'s excerpt to the configured maxLines', async () => {
         const big = Array.from({ length: 100 }, (_, i) => `row ${i}`).join('\n');
         const fetch = fakeGitHub({ 100: [{ id: 1, name: 'build', conclusion: 'failure' }] }, { 1: big });
-        const excerpt = await createCiLogFetcher({ dataDir: '/unused', fetch, getToken, maxLines: 10 })(
+        const excerpt = (await createCiLogFetcher({ dataDir: '/unused', fetch, getToken, maxLines: 10 })(
             request([failing('a', 'https://github.com/o/r/actions/runs/100/job/1')]),
-        );
+        ))?.excerpt;
         const lines = (excerpt as string).split('\n');
         expect(lines[0]).toBe('===== build (run 100) =====');
         expect(lines[1]).toMatch(/truncated: showing last 10 of 100/);
@@ -214,11 +220,11 @@ describe('createCiLogFetcher', () => {
             ],
             200: [{ id: 4, name: 'ci', conclusion: 'failure' }],
         }, { 1: huge, 2: 'COPY packages/devtunnel/package.json: not found\n##[error]Process completed with exit code 1.', 4: 'lint error' });
-        const excerpt = await createCiLogFetcher({ dataDir: '/unused', fetch, getToken, maxLines: 60, maxJobLines: 40 })(request([
+        const excerpt = (await createCiLogFetcher({ dataDir: '/unused', fetch, getToken, maxLines: 60, maxJobLines: 40 })(request([
             failing('a', 'https://github.com/o/r/actions/runs/100/job/1'),
             failing('b', 'https://github.com/o/r/actions/runs/100/job/2'),
             failing('c', 'https://github.com/o/r/actions/runs/200/job/4'),
-        ])) as string;
+        ])))?.excerpt as string;
         expect(excerpt).toContain('===== coc-test (ubuntu, 1) (run 100) =====');
         expect(excerpt).toContain('##[error]shard 1 failed');
         expect(excerpt).toContain('===== docker-build-smoke (run 100) =====');
@@ -237,9 +243,9 @@ describe('createCiLogFetcher', () => {
                 { id: 3, name: 'three', conclusion: 'failure' },
             ],
         }, { 1: Array.from({ length: 30 }, (_, i) => `a${i}`).join('\n'), 2: 'b', 3: new Error('reset') });
-        const excerpt = await createCiLogFetcher({ dataDir: '/unused', fetch, getToken, maxLines: 15 })(
+        const excerpt = (await createCiLogFetcher({ dataDir: '/unused', fetch, getToken, maxLines: 15 })(
             request([failing('a', 'https://github.com/o/r/actions/runs/100/job/1')]),
-        ) as string;
+        ))?.excerpt as string;
         expect(excerpt).toContain('===== two (run 100) =====\n(log omitted: excerpt budget used up; fetch it yourself)');
         expect(excerpt).toContain('===== three (run 100) =====\n(log unavailable; fetch it yourself)');
     });
@@ -259,5 +265,80 @@ describe('createCiLogFetcher', () => {
             resetAccountsServicesForTests();
             await fs.rm(dataDir, { recursive: true, force: true });
         }
+    });
+});
+
+describe('createCiLogFetcher — CI infrastructure classification', () => {
+    const getToken = vi.fn(async () => 'tok');
+    type RichJob = Job & { status?: string; run_attempt?: number; steps?: Array<{ name: string; conclusion: string | null }> };
+
+    it('classifies a container-registry failure before checkout and reports the run attempt', async () => {
+        const jobs: RichJob[] = [{
+            id: 1, name: 'rust', conclusion: 'failure', status: 'completed', run_attempt: 1,
+            steps: [{ name: 'Set up job', conclusion: 'success' }, { name: 'Initialize containers', conclusion: 'failure' }],
+        }, { id: 2, name: 'lint', conclusion: 'success', status: 'completed', run_attempt: 1 }];
+        const fetch = fakeGitHub({ 100: jobs }, { 1: 'Error response from daemon: toomanyrequests: Data limit exceeded\n##[error]Docker pull failed with exit code 1' });
+        const result = await createCiLogFetcher({ dataDir: '/unused', fetch, getToken })(
+            request([failing('rust', 'https://github.com/o/r/actions/runs/100/job/1')]));
+        expect(result?.jobs).toEqual([{
+            name: 'rust', jobId: '1', infraReason: 'registry limit',
+            run: { host: 'github.com', owner: 'o', repo: 'r', runId: '100', attempt: 1, completed: true },
+        }]);
+        expect(result?.excerpt).toContain('===== rust (run 100) [CI infrastructure failure: registry limit] =====');
+    });
+
+    it('reads annotations when a lost runner left no log, and reports a run still going as not completed', async () => {
+        const fetch = vi.fn(async (url: string) => {
+            const respond = (status: number, body: unknown) => ({
+                ok: status < 400, status, headers: { get: () => null }, json: async () => body, text: async () => String(body),
+            });
+            if (url.includes('/actions/runs/100/jobs')) {
+                return respond(200, { jobs: [
+                    { id: 1, name: 'test', conclusion: 'failure', status: 'completed', run_attempt: 2, steps: [] },
+                    { id: 2, name: 'e2e', conclusion: null, status: 'in_progress', run_attempt: 2 },
+                ] });
+            }
+            if (url.includes('/check-runs/1/annotations')) {
+                return respond(200, [{ message: 'The runner has received a shutdown signal. This can happen when the runner service is stopped.' }]);
+            }
+            return respond(404, 'missing');
+        });
+        const result = await createCiLogFetcher({ dataDir: '/unused', fetch, getToken })(
+            request([failing('test', 'https://github.com/o/r/actions/runs/100/job/1')]));
+        expect(result?.excerpt).toBeUndefined();
+        expect(result?.jobs[0]).toMatchObject({ infraReason: 'runner lost', run: { attempt: 2, completed: false } });
+    });
+
+    it('leaves a real test failure unclassified', async () => {
+        const fetch = fakeGitHub({ 100: [{ id: 1, name: 'test', conclusion: 'failure' }] }, { 1: 'FAIL a.test.ts\n##[error]Process completed with exit code 1.' });
+        const result = await createCiLogFetcher({ dataDir: '/unused', fetch, getToken })(
+            request([failing('test', 'https://github.com/o/r/actions/runs/100/job/1')]));
+        expect(result?.jobs[0].infraReason).toBeUndefined();
+    });
+});
+
+describe('createCiInfraRerunner', () => {
+    const run = { host: 'github.com', owner: 'o', repo: 'r', runId: '100', attempt: 1, completed: true };
+
+    it('POSTs rerun-failed-jobs for the run with the repository token', async () => {
+        const fetch = vi.fn(async (_url: string, _init?: { method?: string; headers?: Record<string, string> }) =>
+            ({ ok: true, status: 201, headers: { get: () => null }, json: async () => ({}), text: async () => '' }));
+        const getToken = vi.fn(async () => 'tok');
+        const ok = await createCiInfraRerunner({ dataDir: '/unused', fetch, getToken })({ workspaceId: 'ws1', originId: 'o1', prId: '7', run });
+        expect(ok).toBe(true);
+        expect(fetch.mock.calls[0][0]).toBe('https://api.github.com/repos/o/r/actions/runs/100/rerun-failed-jobs');
+        expect(fetch.mock.calls[0][1]?.method).toBe('POST');
+        expect(fetch.mock.calls[0][1]?.headers?.Authorization).toBe('Bearer tok');
+        expect(getToken).toHaveBeenCalledWith('https://github.com/o/r', 'ws1');
+    });
+
+    it('resolves false (never throws) on an HTTP error, a thrown fetch or no token', async () => {
+        const refused = vi.fn(async () => ({ ok: false, status: 403, headers: { get: () => null }, json: async () => ({}), text: async () => '' }));
+        const args = { workspaceId: 'ws1', originId: 'o1', prId: '7', run };
+        expect(await createCiInfraRerunner({ dataDir: '/unused', fetch: refused, getToken: async () => 'tok' })(args)).toBe(false);
+        const thrown = vi.fn(async () => { throw new Error('ECONNRESET'); });
+        expect(await createCiInfraRerunner({ dataDir: '/unused', fetch: thrown, getToken: async () => 'tok' })(args)).toBe(false);
+        expect(await createCiInfraRerunner({ dataDir: '/unused', fetch: refused, getToken: async () => undefined })(args)).toBe(false);
+        expect(refused).toHaveBeenCalledTimes(1);
     });
 });

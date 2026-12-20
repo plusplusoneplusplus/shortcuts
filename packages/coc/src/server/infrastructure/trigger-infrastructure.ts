@@ -20,7 +20,7 @@ import { TriggerStore } from '../triggers/trigger-store';
 import { TriggerManager } from '../triggers/trigger-manager';
 import type { TriggerEventEmit, TriggerManagerDeps } from '../triggers/trigger-manager';
 import { CiFailureEvaluator } from '../triggers/ci-failure-evaluator';
-import type { CiChecksFetcher, CiLogFetcher } from '../triggers/ci-failure-evaluator';
+import type { CiChecksFetcher, CiInfraRerunner, CiLogFetcher } from '../triggers/ci-failure-evaluator';
 import { PrMergedEvaluator } from '../triggers/pr-merged-evaluator';
 import { createPrStatusFetcher, type PrStatusFetcher } from '../triggers/pr-status-fetcher';
 import { QueueActionExecutor } from '../triggers/queue-action-executor';
@@ -72,6 +72,12 @@ export interface TriggerInfrastructureOptions {
      */
     ciLogFetcher?: CiLogFetcher;
     /**
+     * Optional: re-runs a workflow run's failed jobs when every failure of a
+     * PR head is a CI infrastructure failure. Production wiring passes
+     * `createCiInfraRerunner`; when omitted such failures wake the thread.
+     */
+    ciInfraRerunner?: CiInfraRerunner;
+    /**
      * Read a PR's state by URL identity for `pr-merged` watches. Defaults to
      * the server-credential fetcher (`createPrStatusFetcher`).
      */
@@ -99,7 +105,7 @@ export interface TriggerInfrastructureOptions {
 export async function createTriggerInfrastructure(
     options: TriggerInfrastructureOptions,
 ): Promise<TriggerInfrastructure> {
-    const { dataDir, queueFacade, store, emit, ciChecksFetcher, ciLogFetcher, now } = options;
+    const { dataDir, queueFacade, store, emit, ciChecksFetcher, ciLogFetcher, ciInfraRerunner, now } = options;
     // Owner workspace for multi-repo routing: live queue, then persisted process
     // (completed owners are absent from the queue after a restart).
     const resolveWorkspaceId = createProcessWorkspaceResolver(options.deliveryBridge, store);
@@ -109,7 +115,7 @@ export async function createTriggerInfrastructure(
     const triggerStore = new TriggerStore(db);
     const scheduler = options.scheduler ?? new BackgroundScheduler();
 
-    const ciFailureEvaluator = new CiFailureEvaluator(ciChecksFetcher, ciLogFetcher);
+    const ciFailureEvaluator = new CiFailureEvaluator(ciChecksFetcher, ciLogFetcher, { rerunner: ciInfraRerunner });
     const prMergedEvaluator = new PrMergedEvaluator(
         options.prStatusFetcher ?? createPrStatusFetcher({ dataDir }), now);
 

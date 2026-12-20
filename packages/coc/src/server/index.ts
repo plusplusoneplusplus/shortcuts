@@ -70,7 +70,7 @@ import { createEnqueueWakeup } from './cron/enqueue-wakeup';
 import { createTriggerInfrastructure } from './infrastructure/trigger-infrastructure';
 import { wakeOwnerOnPrSettled } from './triggers/pr-settled-wake';
 import { createCiChecksFetcher } from './triggers/ci-checks-fetcher';
-import { createCiLogFetcher } from './triggers/ci-log-fetcher';
+import { createCiInfraRerunner, createCiLogFetcher } from './triggers/ci-log-fetcher';
 import { createMcpOauthInfrastructure } from './mcp-oauth';
 import type { CronInfrastructure } from './infrastructure/cron-infrastructure';
 import type { TriggerInfrastructure } from './infrastructure/trigger-infrastructure';
@@ -783,6 +783,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         },
         ciChecksFetcher: createCiChecksFetcher({ dataDir, store }),
         ciLogFetcher: createCiLogFetcher({ dataDir }),
+        ciInfraRerunner: createCiInfraRerunner({ dataDir }),
         // A thread waiting on its PR (a pending wake-up) continues as soon as it merges.
         onPrSettled: (trigger, settled) => {
             if (cronInfra) wakeOwnerOnPrSettled({ store: cronInfra.wakeupStore, executor: cronInfra.wakeupExecutor }, trigger.action.processId, settled);
