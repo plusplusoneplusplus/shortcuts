@@ -42,11 +42,9 @@ import { StreamErrorGuard, isStreamDestroyedError } from './stream-error-guard';
 import { RequestRunner } from './request-runner';
 import type { ISDKService, TransformOptions, TransformResult, PrewarmOptions, RewindResult, CompactResult } from './sdk-service-interface';
 import { sdkServiceRegistry, COPILOT_PROVIDER } from './sdk-service-registry';
-import { WarmClientRegistry, makeWarmKey, WarmClientFactory } from './warm-client-registry';
+import { makeWarmKey, WarmClientFactory } from './warm-client-registry';
 import type { WarmStateChangeListener, WarmStatus } from './warm-client-registry';
-import { WarmStatusBroadcaster } from './warm-status-broadcaster';
-import { runWithWarmClient } from './warm-client-runner';
-import { resolveWarmClientTtlMs, resolvePinnedWarmMax } from './warm-client-config';
+import { WarmClientEngine } from './warm-client-runner';
 import { DEFAULT_AI_TIMEOUT_MS, DEFAULT_AI_IDLE_TIMEOUT_MS } from './timeout-defaults';
 
 // Re-export types that were previously exported from this file
@@ -137,9 +135,8 @@ export class CopilotSDKService implements ISDKService {
     private readonly sessionManager = new SessionManager();
     private readonly streamErrorGuard = new StreamErrorGuard();
     private readonly requestRunner: RequestRunner;
-    private readonly warmRegistry: WarmClientRegistry;
-    /** Fan-out for warm-client state transitions to external observers (e.g. SSE bridge). */
-    private readonly warmStatus = new WarmStatusBroadcaster();
+    private readonly warmEngine: WarmClientEngine;
+    private readonly warmRegistry: WarmClientEngine['registry'];
 
     private static readonly DEFAULT_TIMEOUT_MS = DEFAULT_AI_TIMEOUT_MS;
     private static readonly DEFAULT_IDLE_TIMEOUT_MS = DEFAULT_AI_IDLE_TIMEOUT_MS;
@@ -157,12 +154,8 @@ export class CopilotSDKService implements ISDKService {
             CopilotSDKService.DEFAULT_TIMEOUT_MS,
             CopilotSDKService.DEFAULT_IDLE_TIMEOUT_MS,
         );
-        this.warmRegistry = new WarmClientRegistry({
-            ttlMs: resolveWarmClientTtlMs(),
-            maxPinned: resolvePinnedWarmMax(),
-            logger: getAIServiceLogger(),
-            onStateChange: this.warmStatus.emit,
-        });
+        this.warmEngine = new WarmClientEngine(COPILOT_PROVIDER, getAIServiceLogger());
+        this.warmRegistry = this.warmEngine.registry;
     }
 
     /** Configure installation-wide one-shot transport at server startup. Agent calls stay on SDK. */
@@ -455,8 +448,7 @@ export class CopilotSDKService implements ISDKService {
         const aiLog = getAIServiceLogger();
         const key = makeWarmKey(COPILOT_PROVIDER, options.warmKey);
 
-        return runWithWarmClient({
-            registry: this.warmRegistry,
+        return this.warmEngine.run({
             key,
             pin: options.pinWarm === true,
             factory: this.buildWarmFactory(options.workingDirectory, options.environmentVariables),
@@ -506,18 +498,9 @@ export class CopilotSDKService implements ISDKService {
      * in-flight warming.
      */
     public async prewarm(options: PrewarmOptions): Promise<void> {
-        if (this.disposed || !this.warmRegistry.warmingEnabled) return;
-        if (!options.warmKey) {
-            getAIServiceLogger().warn(
-                { provider: COPILOT_PROVIDER, workingDirectory: options.workingDirectory },
-                'Prewarm requested without warmKey; skipping',
-            );
-            return;
-        }
-        const availability = await this.isAvailable();
-        if (!availability.available) return;
-        const key = makeWarmKey(COPILOT_PROVIDER, options.warmKey);
-        await this.warmRegistry.prewarm(key, this.buildWarmFactory(options.workingDirectory, options.environmentVariables), { pin: options.pinWarm === true });
+        if (this.disposed) return;
+        await this.warmEngine.prewarm(options, () => this.isAvailable(),
+            () => this.buildWarmFactory(options.workingDirectory, options.environmentVariables));
     }
 
     /**
@@ -527,8 +510,7 @@ export class CopilotSDKService implements ISDKService {
      * subscribed stream sees the live state (`warm`/`active`/`warming`/`cold`).
      */
     public getWarmStatus(options: PrewarmOptions): WarmStatus {
-        if (!options.warmKey) return 'cold';
-        return this.warmRegistry.getStatus(makeWarmKey(COPILOT_PROVIDER, options.warmKey));
+        return this.warmEngine.getStatus(options.warmKey);
     }
 
     /**
@@ -539,7 +521,7 @@ export class CopilotSDKService implements ISDKService {
      * function.
      */
     public onWarmStatusChange(listener: WarmStateChangeListener): () => void {
-        return this.warmStatus.subscribe(listener);
+        return this.warmEngine.subscribe(listener);
     }
 
     /**
@@ -587,9 +569,7 @@ export class CopilotSDKService implements ISDKService {
         aiLog.debug('Cleaning up SDK service');
         await this.sessionManager.abortAll();
         // Stop every warm client so no provider child process outlives the service.
-        await this.warmRegistry.evictAll();
-        // Drop warm-status subscribers so no bridge holds a stale service reference.
-        this.warmStatus.clear();
+        await this.warmEngine.dispose();
         this.streamErrorGuard.remove();
         this.availabilityCache = null;
     }

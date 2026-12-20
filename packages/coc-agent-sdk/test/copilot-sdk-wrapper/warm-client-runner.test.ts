@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { WarmClientRegistry, makeWarmKey } from '../../src/warm-client-registry';
-import { runWithWarmClient } from '../../src/warm-client-runner';
+import { runWithWarmClient, WarmClientEngine } from '../../src/warm-client-runner';
 import {
     resolveWarmClientTtlMs,
     DEFAULT_WARM_CLIENT_TTL_MS,
@@ -130,6 +130,50 @@ describe('runWithWarmClient', () => {
         expect(run).not.toHaveBeenCalled();
         // The registry rolled back its entry — no leak.
         expect(registry.has(KEY)).toBe(false);
+    });
+});
+
+describe('WarmClientEngine', () => {
+    it('owns warm clients and sends status transitions until disposed', async () => {
+        const engine = new WarmClientEngine('copilot', { debug: vi.fn(), warn: vi.fn() });
+        const listener = vi.fn();
+        const handle = makeHandle();
+        engine.subscribe(listener);
+        expect(engine.getStatus()).toBe('cold');
+        await engine.run({
+            key: KEY,
+            factory: async () => handle,
+            coldFallback: async () => 'cold',
+            run: async () => ({ result: 'ok', keepWarm: true }),
+        });
+        expect(engine.getStatus('/repo')).toBe('warm');
+        expect(listener).toHaveBeenCalledWith(KEY, 'warm');
+        await engine.dispose();
+        expect(handle.stop).toHaveBeenCalledOnce();
+        expect(engine.getStatus('/repo')).toBe('cold');
+        expect(listener).toHaveBeenCalledWith(KEY, 'cold');
+        const calls = listener.mock.calls.length;
+        await engine.run({
+            key: KEY,
+            factory: async () => makeHandle(),
+            coldFallback: async () => 'cold',
+            run: async () => ({ result: 'ok', keepWarm: false }),
+        });
+        expect(listener).toHaveBeenCalledTimes(calls);
+        await engine.dispose();
+    });
+
+    it('does not create a client when prewarming without a key or availability', async () => {
+        const logger = { debug: vi.fn(), warn: vi.fn() };
+        const engine = new WarmClientEngine('copilot', logger);
+        const available = vi.fn().mockResolvedValue({ available: false });
+        const factory = vi.fn(() => async () => makeHandle());
+        await engine.prewarm({}, available, factory);
+        expect(logger.warn).toHaveBeenCalledOnce();
+        expect(available).not.toHaveBeenCalled();
+        await engine.prewarm({ warmKey: '/repo' }, available, factory);
+        expect(factory).not.toHaveBeenCalled();
+        await engine.dispose();
     });
 });
 
