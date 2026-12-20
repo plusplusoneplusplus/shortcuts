@@ -371,7 +371,9 @@ test("build-server builds the server and coc-desktop once and packs every dist",
 test("server-booting full-tier jobs download the server build instead of rebuilding it", () => {
     for (const name of SERVER_BUILD_CONSUMERS) {
         const job = jobBlock(name);
-        assert.match(job, /^ {4}needs: \[native-ready, changes, build-server\]$/m, name);
+        // e2e is Linux only, so it waits for the Linux addon alone.
+        const gate = name === "e2e" ? "coc-native-linux" : "native-ready";
+        assert.match(job, new RegExp(`^ {4}needs: \\[${gate}, changes, build-server\\]$`, "m"), name);
         assert.match(job, /name: server-build\n/, name);
         assert.match(job, /tar -xzf server-build\.tar\.gz/, name);
         assert.doesNotMatch(job, /^ {6}- name: Build /m, `${name} must not rebuild the server`);

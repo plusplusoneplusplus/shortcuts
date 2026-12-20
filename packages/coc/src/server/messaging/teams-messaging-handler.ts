@@ -11,7 +11,7 @@
 
 import { APIError } from '../errors';
 import { isQueueProcessId, toTaskId, toQueueProcessId, type ProcessStore, type AIProcess, type ProcessOwnerProjection } from '@plusplusoneplusplus/forge';
-import type { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
+import type { McpOauthManager } from '@plusplusoneplusplus/coc-native';
 import { TeamsMessagingManager } from './teams-messaging-manager';
 import { TeamsCommandRouter } from './teams-command-router';
 import { ImageDownloadError, parseMessagingCommand, type MessagingChatMode } from '@plusplusoneplusplus/coc-connector';

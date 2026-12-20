@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
 import { createMcpOauthOps } from '../../../src/server/mcp-oauth/mcp-oauth-ops';
-import { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
+import { McpOauthManager } from '@plusplusoneplusplus/coc-native';
 import { callMcpOauthOp } from '../helpers/mcp-oauth-ops-request';
 
 const fixture = vi.hoisted(() => ({
@@ -22,8 +22,8 @@ vi.mock('../../../src/server/messaging/teams-native-auth', async original => ({
     ...await original<typeof import('../../../src/server/messaging/teams-native-auth')>(),
     getTeamsOAuthCredential: vi.fn(() => ({ getToken: fixture.getToken })),
 }));
-vi.mock('@plusplusoneplusplus/coc-mcp-oauth', async original => ({
-    ...await original<typeof import('@plusplusoneplusplus/coc-mcp-oauth')>(),
+vi.mock('@plusplusoneplusplus/coc-native', async original => ({
+    ...await original<typeof import('@plusplusoneplusplus/coc-native')>(),
     readMcpServerAuthInfo: fixture.legacyRead,
     clearMcpServerAuth: fixture.legacyClear,
 }));

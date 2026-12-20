@@ -19,9 +19,16 @@ import { expandedSteps, loadWorkflow } from "./ci/workflow.mjs";
 
 // Each job with its local composite actions expanded; steps are rendered as
 // YAML so the checks below read the commands that actually run.
+/** Whether a job can run on a Linux host (only there could it share a container's cache entries). */
+const runsOnLinux = (job) => {
+    const runsOn = String(job["runs-on"] ?? "");
+    const oses = runsOn.includes("matrix.os") ? [].concat(job.strategy?.matrix?.os ?? []) : [runsOn];
+    return oses.some((os) => /ubuntu|linux/.test(os));
+};
 const jobs = Object.entries(loadWorkflow().jobs).map(([name, job]) => ({
     name,
     container: Boolean(job.container),
+    linux: runsOnLinux(job),
     steps: expandedSteps(job).map((step) => ({ step, text: dump([step], { lineWidth: -1 }) })),
 }));
 const parseSteps = (job) => job.steps.map(({ text }) => text);
@@ -37,7 +44,9 @@ const containerJobs = jobs.filter((job) => job.container);
 // container boundary; a cache that one container job alone reads and writes
 // (coc-native's binaries) stays on a single archive format either way.
 const isCache = (step) => /^actions\/cache@/.test(step.uses ?? "");
-const hostKeys = new Set(jobs.filter((job) => !job.container)
+// coc-native's macOS and Windows legs run coc-native-linux's steps, but their
+// runner.os-keyed entries never meet the Linux container's.
+const hostKeys = new Set(jobs.filter((job) => !job.container && job.linux)
     .flatMap((job) => job.steps.filter(({ step }) => isCache(step)).map(({ step }) => step.with.key)));
 const sharedCacheStep = (job) => job.steps.findIndex(({ step }) => isCache(step) && hostKeys.has(step.with.key));
 
