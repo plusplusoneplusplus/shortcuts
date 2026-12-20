@@ -21,7 +21,10 @@
  * (how to run a turn on it and whether the outcome is clean).
  */
 
-import type { WarmClientRegistry, WarmClientFactory, WarmClientHandle } from './warm-client-registry';
+import { WarmClientRegistry, makeWarmKey, type WarmClientFactory, type WarmClientHandle, type WarmClientRegistryOptions, type WarmStateChangeListener, type WarmStatus } from './warm-client-registry';
+import { resolvePinnedWarmMax, resolveWarmClientTtlMs } from './warm-client-config';
+import { WarmStatusBroadcaster } from './warm-status-broadcaster';
+import type { PrewarmOptions } from './sdk-service-interface';
 
 /** Outcome of a warm turn: the provider result plus whether to keep the client warm. */
 export interface WarmRunOutcome<T> {
@@ -85,5 +88,59 @@ export async function runWithWarmClient<T>(params: WarmRunParams<T>): Promise<T>
         // Park on clean completion; tear down on abort/error (keepWarm stays false
         // if `run` threw before reporting an outcome).
         await registry.release(key, { keep: keepWarm });
+    }
+}
+
+/** Service-scoped warm-client lifecycle shared by provider adapters. */
+export class WarmClientEngine {
+    private readonly status = new WarmStatusBroadcaster();
+    readonly registry: WarmClientRegistry;
+
+    constructor(
+        private readonly provider: string,
+        private readonly logger: NonNullable<WarmClientRegistryOptions['logger']> & {
+            warn(obj: unknown, msg?: string): void;
+        },
+    ) {
+        this.registry = new WarmClientRegistry({
+            ttlMs: resolveWarmClientTtlMs(),
+            maxPinned: resolvePinnedWarmMax(),
+            logger,
+            onStateChange: this.status.emit,
+        });
+    }
+
+    run<T>(params: Omit<WarmRunParams<T>, 'registry'>): Promise<T> {
+        return runWithWarmClient({ ...params, registry: this.registry });
+    }
+
+    async prewarm(
+        options: PrewarmOptions,
+        isAvailable: () => Promise<{ available: boolean }>,
+        factory: () => WarmClientFactory,
+    ): Promise<void> {
+        if (!this.registry.warmingEnabled) return;
+        if (!options.warmKey) {
+            this.logger.warn(
+                { provider: this.provider, workingDirectory: options.workingDirectory },
+                'Prewarm requested without warmKey; skipping',
+            );
+            return;
+        }
+        if (!(await isAvailable()).available) return;
+        await this.registry.prewarm(makeWarmKey(this.provider, options.warmKey), factory(), { pin: options.pinWarm === true });
+    }
+
+    getStatus(warmKey?: string): WarmStatus {
+        return warmKey ? this.registry.getStatus(makeWarmKey(this.provider, warmKey)) : 'cold';
+    }
+
+    subscribe(listener: WarmStateChangeListener): () => void {
+        return this.status.subscribe(listener);
+    }
+
+    async dispose(): Promise<void> {
+        await this.registry.evictAll();
+        this.status.clear();
     }
 }

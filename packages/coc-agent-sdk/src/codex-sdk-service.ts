@@ -34,11 +34,9 @@ import type { IAccountQuotaResult, IAccountQuotaSnapshot } from './copilot-sdk-s
 import type { ToolCall } from './tool-call';
 import { randomUUID } from 'crypto';
 import { sdkServiceRegistry, CODEX_PROVIDER } from './sdk-service-registry';
-import { WarmClientRegistry, makeWarmKey, WarmClientFactory } from './warm-client-registry';
+import { makeWarmKey, WarmClientFactory } from './warm-client-registry';
 import type { WarmStateChangeListener, WarmStatus } from './warm-client-registry';
-import { WarmStatusBroadcaster } from './warm-status-broadcaster';
-import { runWithWarmClient } from './warm-client-runner';
-import { resolveWarmClientTtlMs, resolvePinnedWarmMax } from './warm-client-config';
+import { WarmClientEngine } from './warm-client-runner';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
@@ -686,20 +684,8 @@ export class CodexSDKService implements ISDKService {
      * bridge route stays fixed for the client's life and points at each turn's
      * runtime; a changed tool allow-list restarts the process before the turn.
      */
-    /**
-     * Fan-out for warm-client state transitions to external observers (e.g. the
-     * CoC SSE bridge). Declared before {@link warmRegistry} so its field
-     * initializer runs first and `this.warmStatus.emit` is bound when the
-     * registry is constructed below.
-     */
-    private readonly warmStatus = new WarmStatusBroadcaster();
-
-    private readonly warmRegistry = new WarmClientRegistry({
-        ttlMs: resolveWarmClientTtlMs(),
-        maxPinned: resolvePinnedWarmMax(),
-        logger: getSDKLogger(),
-        onStateChange: this.warmStatus.emit,
-    });
+    private readonly warmEngine = new WarmClientEngine(CODEX_PROVIDER, getSDKLogger());
+    private readonly warmRegistry = this.warmEngine.registry;
 
     // ── Auth checker injection (AC-08) ────────────────────────────────────────
 
@@ -1257,8 +1243,7 @@ export class CodexSDKService implements ISDKService {
         const log = getSDKLogger();
         const key = makeWarmKey(CODEX_PROVIDER, options.warmKey);
 
-        return runWithWarmClient<IInvocationResult>({
-            registry: this.warmRegistry,
+        return this.warmEngine.run<IInvocationResult>({
             key,
             pin: options.pinWarm === true,
             factory: this.buildWarmFactory(),
@@ -1315,18 +1300,8 @@ export class CodexSDKService implements ISDKService {
      * in-flight warming.
      */
     public async prewarm(options: PrewarmOptions): Promise<void> {
-        if (this.disposed || !this.warmRegistry.warmingEnabled) return;
-        if (!options.warmKey) {
-            getSDKLogger().warn(
-                { provider: CODEX_PROVIDER, workingDirectory: options.workingDirectory },
-                'Prewarm requested without warmKey; skipping',
-            );
-            return;
-        }
-        const avail = await this.isAvailable();
-        if (!avail.available) return;
-        const key = makeWarmKey(CODEX_PROVIDER, options.warmKey);
-        await this.warmRegistry.prewarm(key, this.buildWarmFactory(), { pin: options.pinWarm === true });
+        if (this.disposed) return;
+        await this.warmEngine.prewarm(options, () => this.isAvailable(), () => this.buildWarmFactory());
     }
 
     /**
@@ -1336,8 +1311,7 @@ export class CodexSDKService implements ISDKService {
      * subscribed stream sees the live state (`warm`/`active`/`warming`/`cold`).
      */
     public getWarmStatus(options: PrewarmOptions): WarmStatus {
-        if (!options.warmKey) return 'cold';
-        return this.warmRegistry.getStatus(makeWarmKey(CODEX_PROVIDER, options.warmKey));
+        return this.warmEngine.getStatus(options.warmKey);
     }
 
     /**
@@ -1347,7 +1321,7 @@ export class CodexSDKService implements ISDKService {
      * to push warm status to the SPA indicator. Returns an unsubscribe function.
      */
     public onWarmStatusChange(listener: WarmStateChangeListener): () => void {
-        return this.warmStatus.subscribe(listener);
+        return this.warmEngine.subscribe(listener);
     }
 
     /**
@@ -2544,9 +2518,7 @@ export class CodexSDKService implements ISDKService {
         this.sessions.clear();
         this.rolloutPathByThread.clear();
         // Stop every warm client so no provider client outlives the service.
-        await this.warmRegistry.evictAll();
-        // Drop warm-status subscribers so no bridge holds a stale service reference.
-        this.warmStatus.clear();
+        await this.warmEngine.dispose();
         this.availabilityCache = null;
         this.sdk = null;
         this.codexCtor = null;
