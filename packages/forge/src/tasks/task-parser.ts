@@ -5,6 +5,7 @@
 import * as fs from 'fs';
 import * as yaml from 'js-yaml';
 import { TaskStatus } from './types';
+import { forgeTasksParseFileName, forgeTasksSanitizeFileName } from '@plusplusoneplusplus/coc-native';
 
 /** Valid task status values */
 export const VALID_TASK_STATUSES: TaskStatus[] = ['pending', 'in-progress', 'done', 'future'];
@@ -107,25 +108,7 @@ export async function updateTaskStatus(filePath: string, status: TaskStatus): Pr
  *   "task1.test.spec.md" -> { baseName: "task1.test", docType: "spec" }
  */
 export function parseFileName(fileName: string): { baseName: string; docType?: string } {
-    // Remove .md extension
-    const withoutMd = fileName.replace(/\.md$/i, '');
-
-    // Split by dot to find potential doc type suffix
-    const parts = withoutMd.split('.');
-
-    if (parts.length >= 2) {
-        const lastPart = parts[parts.length - 1].toLowerCase();
-
-        if (COMMON_DOC_TYPES.includes(lastPart) || /^v\d+$/.test(lastPart)) {
-            return {
-                baseName: parts.slice(0, -1).join('.'),
-                docType: parts[parts.length - 1]
-            };
-        }
-    }
-
-    // No doc type suffix found
-    return { baseName: withoutMd, docType: undefined };
+    return forgeTasksParseFileName(fileName);
 }
 
 /**
@@ -133,10 +116,5 @@ export function parseFileName(fileName: string): { baseName: string; docType?: s
  * collapses consecutive hyphens, and trims leading/trailing hyphens.
  */
 export function sanitizeFileName(name: string): string {
-    return name
-        .replace(/[<>:"/\\|?*]/g, '-')
-        .replace(/\s+/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-|-$/g, '')
-        .trim();
+    return forgeTasksSanitizeFileName(name);
 }

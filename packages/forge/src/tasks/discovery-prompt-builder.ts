@@ -4,6 +4,10 @@
  * keywords, and scope parameters.
  */
 
+import {
+    forgeTasksBuildDiscoveryPrompt, forgeTasksParseDiscoveryResponse,
+} from '@plusplusoneplusplus/coc-native';
+
 // ============================================================================
 // Types
 // ============================================================================
@@ -64,33 +68,9 @@ const DEFAULT_SCOPE: Required<DiscoveryScope> = {
 
 export function buildDiscoveryPrompt(input: DiscoveryPromptInput): string {
     const scope = { ...DEFAULT_SCOPE, ...input.scope };
-
-    const scopeParts: string[] = [];
-    if (scope.includeSourceFiles) { scopeParts.push('source code files'); }
-    if (scope.includeDocs) { scopeParts.push('documentation files'); }
-    if (scope.includeConfigFiles) { scopeParts.push('configuration files'); }
-    if (scope.includeGitHistory) { scopeParts.push(`recent git commits (up to ${scope.maxCommits})`); }
-
-    const keywordsSection = input.keywords && input.keywords.length > 0
-        ? `\nKeywords to guide the search: ${input.keywords.join(', ')}`
-        : '';
-
-    return `Discover files and commits related to this feature in the workspace at "${input.workspaceRoot}".
-
-Feature description: ${input.featureDescription}${keywordsSection}
-
-Search scope: ${scopeParts.join(', ') || 'source code files'}
-
-For each related item found, return a JSON array with objects containing:
-- "name": display name
-- "path": file path relative to workspace root (for files) or null (for commits)
-- "type": "file" or "commit"
-- "category": one of "source", "test", "doc", "config", "commit"
-- "relevance": 0-100 score
-- "reason": one-sentence explanation of relevance
-- "hash": commit hash (for commits only, null for files)
-
-Return ONLY the JSON array, no other text.`;
+    return forgeTasksBuildDiscoveryPrompt(
+        input.featureDescription, input.keywords ?? [], scope, input.workspaceRoot,
+    );
 }
 
 /**
@@ -100,43 +80,5 @@ export function parseDiscoveryResponse(response: string): DiscoveredItem[] {
     if (!response) {
         return [];
     }
-
-    try {
-        // Strip markdown code fences if present
-        let cleaned = response.trim();
-        if (cleaned.startsWith('```json')) {
-            cleaned = cleaned.substring('```json'.length);
-        } else if (cleaned.startsWith('```')) {
-            cleaned = cleaned.substring(3);
-        }
-        if (cleaned.endsWith('```')) {
-            cleaned = cleaned.substring(0, cleaned.length - 3);
-        }
-        cleaned = cleaned.trim();
-
-        const parsed = JSON.parse(cleaned);
-        if (!Array.isArray(parsed)) {
-            return [];
-        }
-
-        return parsed
-            .filter(
-                (item: any) =>
-                    item &&
-                    typeof item.name === 'string' &&
-                    typeof item.type === 'string' &&
-                    (item.type === 'file' || item.type === 'commit')
-            )
-            .map((item: any) => ({
-                name: item.name,
-                path: item.path ?? undefined,
-                type: item.type as 'file' | 'commit',
-                category: item.category ?? (item.type === 'commit' ? 'commit' : 'source'),
-                relevance: typeof item.relevance === 'number' ? item.relevance : 50,
-                reason: item.reason ?? '',
-                hash: item.hash ?? undefined,
-            }));
-    } catch {
-        return [];
-    }
+    return forgeTasksParseDiscoveryResponse(response) as unknown as DiscoveredItem[];
 }
