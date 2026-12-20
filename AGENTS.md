@@ -16,7 +16,7 @@ For CoC, architecture, convention, or build/test/release work, load [coc-knowled
 ## Core rules
 
 - **Implementation:** smallest change that fully achieves the goal. Reuse existing patterns and code; skip unrelated edits and extra abstractions. Use the `impl` skill for any code change.
-- **Git:** never switch branches or detach HEAD. Preserve unrelated edits; destructive actions need explicit approval. Never `git add/commit` files under `.vscode/tasks`.
+- **Git:** never switch branches or detach HEAD in a checkout you were given. Exception: in a CoC sandbox whose PR merged, start new work on a fresh branch from `origin/<base>` (`git switch -c`), as CoC's instructions say. Preserve unrelated edits; destructive actions need explicit approval. Never `git add/commit` files under `.vscode/tasks`.
 - **Compatibility:** assume no backward compatibility unless asked. New in-development feature flags default off.
 - **Writes and links:** mutate work items through `WorkItemService`, never JSON files. Saved-plan links use exact absolute paths, forward slashes, and angle-bracket destinations; preserve access checks.
 - **Package boundaries:** import other packages only through their package.json `exports`; never `/dist/`, `/src/` or relative paths into another package. `npm run lint:boundaries` fails on new violations; see [monorepo](.github/skills/coc-knowledge/references/monorepo.md#node-package-dependencies).
