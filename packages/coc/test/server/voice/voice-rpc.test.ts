@@ -181,7 +181,7 @@ describe('voice over ServerService: warm whisper-server', () => {
             fs.mkdirSync(path.dirname(model), { recursive: true });
             fs.writeFileSync(model, '');
             expect((await client.transcribeVoice({ audio: wav() })).text).toBe('warm text');
-            expect(transcribe).toHaveBeenCalledWith({ binary: path.join(bin, 'whisper-server'), modelPath: model, language: 'en' }, expect.any(Buffer));
+            expect(transcribe).toHaveBeenCalledWith({ binary: path.join(bin, 'whisper-server'), modelPath: model, language: 'en' }, expect.any(Buffer), undefined);
         } finally {
             fs.rmSync(bin, { recursive: true, force: true });
         }

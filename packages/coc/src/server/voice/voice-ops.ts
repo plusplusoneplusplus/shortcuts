@@ -235,9 +235,12 @@ export function trimVoicePrompt(prompt: string | undefined): string | undefined 
     const clean = (prompt ?? '').replace(/\s+/g, ' ').trim();
     if (!clean) return undefined;
     if (clean.length <= MAX_VOICE_PROMPT_CHARS) return clean;
-    const tail = clean.slice(clean.length - MAX_VOICE_PROMPT_CHARS);
+    const cut = clean.length - MAX_VOICE_PROMPT_CHARS;
+    const tail = clean.slice(cut);
+    // Drop a word cut in half, unless it is very long.
+    if (clean[cut - 1] === ' ') return tail;
     const space = tail.indexOf(' ');
-    return space > 0 && space < 40 ? tail.slice(space + 1) : tail;
+    return space >= 0 && space < 40 ? tail.slice(space + 1) : tail;
 }
 
 export interface VoiceOps {
