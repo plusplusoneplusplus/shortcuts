@@ -55,7 +55,7 @@ export interface VoiceOpsDeps {
     dataDir: string;
     getConfig: () => VoiceConfig | undefined;
     /** Test seams. */
-    transcribe?: (wav: Buffer, config: VoiceConfig) => Promise<string>;
+    transcribe?: (wav: Buffer, config: VoiceConfig, prompt?: string) => Promise<string>;
     fetchImpl?: typeof fetch;
     installDeps?: WhisperInstallDeps;
     /** Warm whisper-server for live dictation (defaults to the shared pool). */
@@ -128,11 +128,12 @@ async function defaultTranscribe(
     config: VoiceConfig,
     fetchImpl?: typeof fetch,
     serverPool?: WhisperServerPool,
+    prompt?: string,
 ): Promise<string> {
     if ((config.engine ?? 'whisper-cpp') === 'foundry-local') {
         const endpoint = await discoverFoundryEndpoint();
         if (!endpoint) throw new VoiceUserError('Foundry Local is not running on this machine. Start it with: foundry service start');
-        return transcribeWithFoundry({ endpoint, model: config.foundryModel ?? 'whisper-tiny', wav });
+        return transcribeWithFoundry({ endpoint, model: config.foundryModel ?? 'whisper-tiny', wav, prompt });
     }
     const binary = resolveWhisperBinary(dataDir, config);
     if (!binary) throw new VoiceUserError(WHISPER_INSTALL_HINT);
@@ -144,12 +145,12 @@ async function defaultTranscribe(
     const server = findWhisperServerBinary(binary);
     if (server) {
         try {
-            return await (serverPool ?? sharedWhisperServerPool()).transcribe({ binary: server, modelPath, language }, wav);
+            return await (serverPool ?? sharedWhisperServerPool()).transcribe({ binary: server, modelPath, language }, wav, prompt);
         } catch (err) {
             getServerLogger().warn({ err: err instanceof Error ? err.message : String(err) }, 'whisper-server failed; using whisper-cli');
         }
     }
-    return runWhisper({ binary, modelPath, language, wav });
+    return runWhisper({ binary, modelPath, language, wav, prompt });
 }
 
 export interface VoiceModelEntry {
@@ -226,13 +227,30 @@ export class VoiceOpError extends Error {
     }
 }
 
+/** Whisper reads at most ~224 prompt tokens; keep the latest text, cut at a word. */
+export const MAX_VOICE_PROMPT_CHARS = 1000;
+
+/** The tail of `prompt` that whisper can use as context, or undefined when there is none. */
+export function trimVoicePrompt(prompt: string | undefined): string | undefined {
+    const clean = (prompt ?? '').replace(/\s+/g, ' ').trim();
+    if (!clean) return undefined;
+    if (clean.length <= MAX_VOICE_PROMPT_CHARS) return clean;
+    const cut = clean.length - MAX_VOICE_PROMPT_CHARS;
+    const tail = clean.slice(cut);
+    // Drop a word cut in half, unless it is very long.
+    if (clean[cut - 1] === ' ') return tail;
+    const space = tail.indexOf(' ');
+    return space >= 0 && space < 40 ? tail.slice(space + 1) : tail;
+}
+
 export interface VoiceOps {
     status(): Promise<VoiceStatus>;
     models(): VoiceModelsResponse;
     /** Downloads `model` in the background, or with none starts the whisper.cpp install. */
     install(model?: string): VoiceModelsResponse;
     deleteModel(model: string): VoiceModelsResponse;
-    transcribe(wav: Buffer): Promise<string>;
+    /** `prompt` is text said or typed before the clip, used as context to pick the right words. */
+    transcribe(wav: Buffer, prompt?: string): Promise<string>;
 }
 
 export function createVoiceOps(deps: VoiceOpsDeps): VoiceOps {
@@ -256,15 +274,16 @@ export function createVoiceOps(deps: VoiceOpsDeps): VoiceOps {
             if (!deleteWhisperModel(deps.dataDir, model)) throw new VoiceOpError('downloading', 'The model is downloading');
             return listVoiceModels(deps.dataDir, config());
         },
-        async transcribe(wav) {
+        async transcribe(wav, rawPrompt) {
             const cfg = config();
             if (cfg.enabled !== true) throw new VoiceOpError('disabled', 'Voice dictation is disabled');
             if (wav.length > MAX_VOICE_UPLOAD_BYTES) throw new VoiceOpError('invalid', 'Recording is too long');
             if (!isWav(wav)) throw new VoiceOpError('invalid', 'Expected a WAV recording');
+            const prompt = trimVoicePrompt(rawPrompt);
             try {
                 return deps.transcribe
-                    ? await deps.transcribe(wav, cfg)
-                    : await defaultTranscribe(deps.dataDir, wav, cfg, deps.fetchImpl, deps.serverPool);
+                    ? await deps.transcribe(wav, cfg, prompt)
+                    : await defaultTranscribe(deps.dataDir, wav, cfg, deps.fetchImpl, deps.serverPool, prompt);
             } catch (err) {
                 const message = err instanceof Error ? err.message : String(err);
                 if (err instanceof VoiceUserError) throw new VoiceOpError('engine', message);

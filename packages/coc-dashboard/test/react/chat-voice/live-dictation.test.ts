@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MAX_PHRASE_MS, PhraseSegmenter, replaceLiveText, levelBar, chunkLevels, LEVELS_PER_CHUNK, SILENCE_RMS } from '../../../src/react/features/chat/voice/live-dictation';
+import { MAX_PHRASE_MS, PhraseSegmenter, replaceLiveText, levelBar, chunkLevels, LEVELS_PER_CHUNK, SILENCE_RMS, dictationPrompt, finalPassAudio } from '../../../src/react/features/chat/voice/live-dictation';
 
 const RATE = 16000;
 /** 100 ms of audio at the given level. */
@@ -96,3 +96,25 @@ describe('waveform levels', () => {
         expect(levels[1]).toBeGreaterThan(0.5);
     });
 });
+
+describe('dictation prompt and final pass audio', () => {
+    it('joins the text before the dictation with the committed phrases', () => {
+        expect(dictationPrompt('Fix the', ['TypeScript build.', ' Then '])).toBe('Fix the TypeScript build. Then');
+        expect(dictationPrompt('', [])).toBe('');
+    });
+
+    it('joins two or more phrase clips with short silences', () => {
+        expect(finalPassAudio([new Float32Array(10)])).toBeNull();
+        const joined = finalPassAudio([new Float32Array([1, 1]), new Float32Array([2])])!;
+        expect(joined.length).toBe(2 + 4800 + 1);
+        expect(joined[0]).toBe(1);
+        expect(joined[2]).toBe(0);
+        expect(joined[joined.length - 1]).toBe(2);
+    });
+
+    it('skips the final pass for very long recordings', () => {
+        const minute = new Float32Array(16000 * 61);
+        expect(finalPassAudio([minute, minute])).toBeNull();
+    });
+});
+

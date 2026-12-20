@@ -76,4 +76,40 @@ describe('useDictationDraft', () => {
         // The draft keeps what was shown; the composer sends it.
         expect(c.value()).toBe('hello');
     });
+
+    it('gives the draft before the dictation as context', () => {
+        const c = setup('Please fix');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('the build'));
+        expect(c.value()).toBe('Please fix the build');
+        expect(c.api().getContext()).toBe('Please fix');
+    });
+
+    it('replaces the phrases with the final whole-recording transcript', () => {
+        const c = setup('Note:');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('open the get hub'));
+        act(() => c.api().onTranscript('page.'));
+        act(() => c.api().onFinal('Open the GitHub page.'));
+        expect(c.value()).toBe('Note: Open the GitHub page.');
+    });
+
+    it('keeps the draft when it was edited before the final transcript', () => {
+        const c = setup('');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('open the get hub'));
+        c.type('open the get hub page, edited');
+        act(() => c.api().onFinal('Open the GitHub page.'));
+        expect(c.value()).toBe('open the get hub page, edited');
+    });
+
+    it('ignores a final transcript after dictation ended', () => {
+        const c = setup('');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('hello'));
+        act(() => c.api().onActiveChange(false));
+        act(() => c.api().onFinal('Hello there.'));
+        expect(c.value()).toBe('hello');
+    });
 });
+
