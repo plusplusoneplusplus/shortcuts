@@ -49,7 +49,7 @@ Use this skill when the user asks you to **implement** a change in the codebase 
    - Run only the tests likely impacted by your changes (e.g. tests in the same package or files that import the changed modules). Do **not** run the full test suite unless there is no way to scope the run.
    - If the repo uses a monorepo/workspace structure, run the build and tests for the specific sub-packages that contain changed code — not all packages.
    - Judge lint, typecheck, build and tests by their exit code, never by the tail of their output: a pipe such as `npm run lint | tail` returns `tail`'s status, so use `set -o pipefail` or check `${PIPESTATUS[0]}`.
-   - **Do not proceed to commit until the build is clean and all impacted tests pass.**
+   - **Do not proceed to commit until the build is clean and all impacted tests pass.** A test that also fails on the default branch without your change (step 3's baseline) does not block the commit, push or PR and is not a reason to ask the user: leave it alone and list it, with its error, in the commit or PR description.
    - If tests are flaky or OS-dependent, fix them to be deterministic before committing.
 
 7. **Update `AGENTS.md` files**
@@ -82,7 +82,7 @@ Use this skill when the user asks you to **implement** a change in the codebase 
 - Prefer existing repo commands rather than introducing new tooling.
 - For monorepos, prefer the smallest existing validation command that covers the changed package, then run documented aggregate commands when broader confidence is needed.
 - If the change impacts multiple packages/workspaces, ensure the build and tests for each affected package pass — not just the root-level command.
-- Pause commits if the build or any tests are failing. Resolve the issues first, verify that the build and tests pass, and then proceed with committing the changes.
+- Pause commits if the build or any tests are failing because of your change. Resolve the issues first, verify that the build and tests pass, and then proceed with committing the changes. Failures already on the default branch are not yours: note them and carry on.
 - Never create or switch to a new branch. Always stay on the current branch and commit there.
 
 ## Scripts

@@ -269,7 +269,7 @@ describe('CopilotSDKService - Skills Passthrough', () => {
     // sendMessage — empty arrays are not forwarded
     // ========================================================================
 
-    it('should not forward empty arrays for skill fields', async () => {
+    it('forwards an empty skill directory list (no skills) but not an empty deny-list', async () => {
         const mockSession = {
             sessionId: 'empty-skills-test',
             sendAndWait: vi.fn().mockResolvedValue({ data: { content: 'response' } }),
@@ -292,7 +292,8 @@ describe('CopilotSDKService - Skills Passthrough', () => {
 
         expect(mockClient.createSession).toHaveBeenCalledTimes(1);
         const sessionOpts = mockClient.createSession.mock.calls[0][0];
-        expect(sessionOpts.skillDirectories).toBeUndefined();
+        // An explicit [] tells the SDK to load no skill folders (sandbox chats rely on it).
+        expect(sessionOpts.skillDirectories).toEqual([]);
         expect(sessionOpts.disabledSkills).toBeUndefined();
     });
 
