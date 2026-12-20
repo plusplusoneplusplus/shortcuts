@@ -1,10 +1,7 @@
 /** Server-sent event frame parsing, shared by the dashboard and the server. */
 
-export interface SseFrame {
-    event?: string;
-    data: string;
-    id?: string;
-}
+import type { SseFrame, SseBuffer } from './chat/generated-types';
+export type { SseFrame, SseBuffer } from './chat/generated-types';
 
 /** Parse one block. Metadata and comments alone do not dispatch an event. */
 export function parseSseBlock(block: string): SseFrame | null {
@@ -21,7 +18,7 @@ export function parseSseBlock(block: string): SseFrame | null {
 }
 
 /** Parse complete LF/CRLF frames, leaving the incomplete tail for the next chunk. */
-export function parseSseBuffer(buffer: string): { frames: SseFrame[]; rest: string } {
+export function parseSseBuffer(buffer: string): SseBuffer {
     const blocks = buffer.split(/\r?\n\r?\n/);
     const rest = blocks.pop()!;
     const frames: SseFrame[] = [];

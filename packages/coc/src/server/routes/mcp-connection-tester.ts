@@ -5,7 +5,7 @@
  * Timeout: 10 seconds. Process is always killed after the test.
  */
 
-import { parseSseBlock, parseSseBuffer } from '@plusplusoneplusplus/coc-shared';
+import { parseSseBlock, parseSseBuffer } from '@plusplusoneplusplus/coc-native';
 import { spawn } from 'child_process';
 import * as http from 'http';
 import * as https from 'https';

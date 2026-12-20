@@ -54,7 +54,7 @@ const CHECKPOINT_EVERY_BATCHES = 20;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview, computeReplyPreview } from './utils/message-preview';
 import { finalReplyText, latestNoteText } from './utils/final-reply';
-import { buildPromptPreview, INJECTED_PROMPT_BLOCK_TAGS } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { buildPromptPreview, INJECTED_PROMPT_BLOCK_TAGS } from '@plusplusoneplusplus/coc-native';
 import {
     compactStoredProcessResult,
     compactStoredTurn,

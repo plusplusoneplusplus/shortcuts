@@ -15,6 +15,10 @@ export default defineConfig({
             ])),
             '@plusplusoneplusplus/coc-shared/models/model-reasoning':
                 fileURLToPath(new URL('../coc-shared/src/models/model-reasoning.ts', import.meta.url)),
+            ...Object.fromEntries(['chat/visible-prompt-text', 'sse', 'history-paging'].map(name => [
+                `@plusplusoneplusplus/coc-shared/${name}`,
+                fileURLToPath(new URL(`../coc-shared/src/${name}.ts`, import.meta.url)),
+            ])),
             '@plusplusoneplusplus/coc-shared/coc': fileURLToPath(
                 new URL('../coc-shared/src/coc/pull-request-url.ts', import.meta.url),
             ),

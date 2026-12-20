@@ -16,7 +16,7 @@ import type {
     PendingAskUserQuestion,
 } from '@plusplusoneplusplus/forge';
 import { isDraftEdited } from '@plusplusoneplusplus/coc-shared/coc';
-import { ASK_USER_RESUME_BLOCK_TAG } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { ASK_USER_RESUME_BLOCK_TAG } from '@plusplusoneplusplus/coc-native';
 import type { AskUserAnswerInput } from './ask-user-tool';
 import { validateAskUserAnswers } from './ask-user-answer-validation';
 

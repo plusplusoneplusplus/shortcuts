@@ -97,7 +97,7 @@ import {
     serializeTaskGroupMetadata,
 } from '../tasks/task-types';
 import { deriveScriptTitle } from './title-generator';
-import { buildPromptPreview } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { buildPromptPreview } from '@plusplusoneplusplus/coc-native';
 import { BaseExecutor } from './base-executor';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';
 import type { LifecycleRuntime } from './executor-runtime-contracts';

@@ -898,6 +898,21 @@ export interface AnchorRelocationResult {
   reason: 'exact_match' | 'fuzzy_match' | 'context_match' | 'line_fallback' | 'not_found'
 }
 
+/** One file appended to a stored user prompt. */
+export interface AttachedFileBlock {
+  name: string
+  /** Empty for an inlined text file. */
+  path: string
+  /** Empty when the stored block has no MIME type. */
+  type: string
+  /** Bytes, or -1 when the stored block has no valid size. */
+  size: number
+  /** Empty when the block names a saved path. */
+  content: string
+}
+
+export declare function attachedFileBlocks(text?: string | undefined | null): Array<AttachedFileBlock>
+
 export interface BaseAnchorData {
   selectedText: string
   contextBefore: string
@@ -910,6 +925,8 @@ export declare function batchRelocateAnchorPositions(content: string, anchors: A
 
 /** Recursively build a complete immutable snapshot for one resolved Notes root. */
 export declare function buildNotesIndex(root: string, options?: NotesIndexBuildOptions | undefined | null): Promise<NotesIndex>
+
+export declare function buildPromptPreview(text?: string | undefined | null): string
 
 /** Construct a batch of remote patches on a worker; authentication stays in transport. */
 export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Promise<string>
@@ -946,11 +963,20 @@ export interface CanonicalOriginInput {
  */
 export declare function changedFeedTopics(seen: Array<number>, versions: Array<number>): Array<number>
 
+export declare function chatDisplayTitle(source?: ChatTitleSource | undefined | null): string
+
 /**
  * What a chat a restart left `running` or `cancelling` becomes. Proved in
  * coc-api-core. Any other `status` is returned as is, without a resume.
  */
 export declare function chatRestartRecovery(status: string, compacting: boolean, prior: string, followUpQueued: boolean): NativeChatRecovery
+
+/** Fields a chat title can come from, most explicit first. */
+export interface ChatTitleSource {
+  customTitle?: string | null
+  title?: string | null
+  promptPreview?: string | null
+}
 
 /**
  * Split into chunks of at most `limit` UTF-16 code units on natural
@@ -2850,6 +2876,10 @@ export declare function parsePullRequestUrl(input: string): PrIdentity | null
  */
 export declare function parseSkillMd(content: string): string
 
+export declare function parseSseBlock(block: string): SseFrame | null
+
+export declare function parseSseBuffer(buffer: string): SseBuffer
+
 export declare function parseTable(lines: Array<string>, startIndex: number): ParsedTableAt | null
 
 export declare function parseTableAlignments(line: string): Array<'left' | 'center' | 'right'>
@@ -3351,9 +3381,33 @@ export interface SearchContentOptions {
 /** The public URL for `port` in captured `devtunnel host` output. */
 export declare function selectDevTunnelUrl(text: string, port: number): string | null
 
+export declare function sharedChatConstants(): SharedChatConstants
+
+export interface SharedChatConstants {
+  pageTurns: number
+  promptPreviewMaxLength: number
+  askUserResumeBlockTag: string
+  ralphInstructionsBlockTag: string
+  injectedPromptBlockTags: Array<string>
+}
+
 export declare function sortPullRequestsByCreatedDesc(prs: Array<PullRequestSortFacts>): Array<number>
 
 export declare function splitIntoLines(content: string): Array<string>
+
+export interface SseBuffer {
+  frames: Array<SseFrame>
+  rest: string
+}
+
+/** Parsed SSE metadata and payload; metadata alone never dispatches a frame. */
+export interface SseFrame {
+  event?: string
+  data: string
+  id?: string
+}
+
+export declare function stripAttachedFileBlocks(text: string): string
 
 /** The text after a leading `[global]` (any case) and whitespace, or `null`. */
 export declare function stripWhatsAppGlobalPrefix(text: string): string | null
@@ -3540,6 +3594,8 @@ export declare function validateCronExpression(expr: string): void
  * sent, `null` when it may be.
  */
 export declare function validateWhatsAppMedia(bytes: Buffer, filename: string, mimeType: string): string | null
+
+export declare function visiblePromptText(text?: string | undefined | null): string
 
 /**
  * The next step of a Watch stream that last read at `readAt` (ms since the
