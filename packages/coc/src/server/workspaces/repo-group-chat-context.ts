@@ -155,6 +155,16 @@ function sandboxHasWritableRepo(store: ProcessStore, workspaceId: string): boole
 }
 
 /**
+ * A thread once read "never add commits to the merged branch" next to a repo
+ * rule "never switch branches" (AGENTS.md, or an earlier CI-fix turn) and
+ * stalled, asking the user for a fresh workspace. Those rules guard a user's
+ * own checkout and an open PR's branch; this switch is the expected way on.
+ */
+export const SANDBOX_FRESH_BRANCH_OVERRIDE = 'This branch switch is expected and needs no approval: rules that say never to switch branches '
+    + '(a repo\'s AGENTS.md, or an earlier CI-fix or conflict-repair turn) protect a user\'s own checkout or an open PR\'s branch, not this '
+    + 'sandbox after its PR merged. Do not stop or ask for a fresh workspace; create the branch and carry on, and open the next PR from it.';
+
+/**
  * New work after a sandbox PR merged goes on a fresh branch from the latest
  * base: the merged branch's old commits would show up again in a new PR, or
  * conflict with their squashed copies. Listed while the repo's recorded PR is
@@ -169,7 +179,7 @@ function sandboxMergedPullRequestsSection(store: ProcessStore, workspaceId: stri
         + `and \`git switch -c <new-branch> origin/${repo.baseRef ?? 'HEAD'}\` in ${repo.path}`
         + ' (then `git submodule update --init --recursive` if it has submodules).');
     return [`Pull requests from this sandbox's branch \`${record.branch}\` have merged. Start new work on a fresh branch from the latest base; `
-        + `never add commits to \`${record.branch}\` or reopen its PR:\n${rows.join('\n')}`];
+        + `never add commits to \`${record.branch}\` or reopen its PR:\n${rows.join('\n')}\n${SANDBOX_FRESH_BRANCH_OVERRIDE}`];
 }
 
 /** The project repos a sandbox has not checked out yet, and how to add one. */

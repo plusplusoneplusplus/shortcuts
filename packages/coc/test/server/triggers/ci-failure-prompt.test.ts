@@ -28,6 +28,12 @@ describe('buildBranchDeliveryContract (AC-03)', () => {
         expect(text).toMatch(/Do NOT commit to `main`/i);
     });
 
+    it('scopes "do not switch branches" to this fix, so it never blocks a fresh branch after the PR merged', () => {
+        const text = buildBranchDeliveryContract('feature').join('\n');
+        expect(text).toContain('Do NOT switch branches while fixing this PR');
+        expect(text).toContain('once the PR merges, new work goes on a fresh branch from the latest base');
+    });
+
     describe('conflict repair contract', () => {
         it('binds isolated existing-PR repair, preserved intent, validation and ambiguity escalation', () => {
             const prompt = buildConflictRepairPrompt({ prNumber: 42, prKey: 'github:host:example/repo:42',

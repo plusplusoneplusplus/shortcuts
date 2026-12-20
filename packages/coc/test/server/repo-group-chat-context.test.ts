@@ -25,6 +25,7 @@ import {
     shouldInjectRepoGroupContext,
     resolveOwningProject,
     SANDBOX_PULL_REQUESTS_SECTION,
+    SANDBOX_FRESH_BRANCH_OVERRIDE,
     SANDBOX_PR_WATCH_SENTENCE,
 } from '../../src/server/workspaces/repo-group-chat-context';
 import { DocumentCollection } from '../../src/server/storage/document-collection';
@@ -374,6 +375,7 @@ describe('repo-group-chat-context', () => {
         sandbox([repo({ url: 'https://github.com/o/shortcuts/pull/7', id: 7, state: 'open' })]);
         const open = await block();
         expect(open).not.toContain('have merged');
+        expect(open).not.toContain(SANDBOX_FRESH_BRANCH_OVERRIDE);
 
         sandbox([
             repo({ url: 'https://github.com/o/shortcuts/pull/7', id: 7, state: 'merged' }),
@@ -388,6 +390,11 @@ describe('repo-group-chat-context', () => {
         expect(merged).toContain(`- shortcuts: https://github.com/o/shortcuts/pull/7 merged. Before any new change, run \`git fetch origin\` and \`git switch -c <new-branch> origin/HEAD\` in ${path.join('sb', 'shortcuts')} (then \`git submodule update --init --recursive\` if it has submodules).`);
         expect(merged).toContain(`\`git switch -c <new-branch> origin/release\` in ${path.join('sb', 'docs')} (then`);
         expect(merged).not.toContain('ro/pull/1');
+        // A repo rule "never switch branches" (AGENTS.md, an earlier CI-fix turn) must not stall the thread.
+        expect(merged).toContain(SANDBOX_FRESH_BRANCH_OVERRIDE);
+        expect(SANDBOX_FRESH_BRANCH_OVERRIDE).toContain('needs no approval');
+        expect(SANDBOX_FRESH_BRANCH_OVERRIDE).toContain('Do not stop or ask for a fresh workspace');
+        expect(SANDBOX_FRESH_BRANCH_OVERRIDE).toContain('AGENTS.md');
 
         // A new PR from the fresh branch replaces the merged one: the note goes.
         sandbox([repo({ url: 'https://github.com/o/shortcuts/pull/9', id: 9, state: 'open' })]);
