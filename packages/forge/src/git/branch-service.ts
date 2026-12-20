@@ -24,7 +24,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-    forgeGitIsValidCommitHash, forgeGitParseBehindAhead, forgeGitParseConfigValues, loadNativeGit,
+    forgeGitIsAmConflict, forgeGitIsCherryPickConflict, forgeGitIsValidCommitHash,
+    forgeGitParseBehindAhead, forgeGitParseConfigValues, forgeGitParseNameList, loadNativeGit,
 } from '@plusplusoneplusplus/coc-native';
 import type {
     NativeGitAddon,
@@ -1116,7 +1117,7 @@ export class BranchService {
     }
 
     private isCherryPickConflict(errorMessage: string): boolean {
-        return /CONFLICT|conflict/i.test(errorMessage) || /cherry-pick.*conflict/i.test(errorMessage) || /Merge conflict/i.test(errorMessage);
+        return forgeGitIsCherryPickConflict(errorMessage);
     }
 
     private async abortCherryPickAndRestoreBranch(repoRoot: string): Promise<void> {
@@ -1315,7 +1316,7 @@ export class BranchService {
             const errorMessage = error instanceof Error ? error.message : 'Unknown error';
             const gitState = await this.getRepoState(repoRoot);
             const isConflict = gitState.gitOperation === 'am'
-                || /CONFLICT|conflict|Patch failed|patch does not apply|git am --continue|Resolve all conflicts/i.test(errorMessage);
+                || forgeGitIsAmConflict(errorMessage);
             if (isConflict) {
                 // HEAD has advanced by however many patches landed before the failing one.
                 const appliedCount = await this.countAppliedCommits(repoRoot, preApplyHead);
@@ -1433,7 +1434,7 @@ export class BranchService {
             if (operation !== 'none') {
                 try {
                     const output = await this.runGit(repoRoot, ['diff', '--name-only', '--diff-filter=U']);
-                    conflictFiles = output.trim().split('\n').filter(Boolean);
+                    conflictFiles = forgeGitParseNameList(output);
                 } catch {
                     // Ignore — no conflicts
                 }

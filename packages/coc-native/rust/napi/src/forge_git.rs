@@ -45,3 +45,18 @@ pub fn forge_git_parse_behind_ahead(output: String) -> Vec<f64> {
 pub fn forge_git_is_valid_commit_hash(text: String) -> bool {
     forge_git::is_valid_commit_hash(&text)
 }
+
+#[napi]
+pub fn forge_git_is_cherry_pick_conflict(message: String) -> bool {
+    forge_git::is_cherry_pick_conflict(&message)
+}
+
+#[napi]
+pub fn forge_git_is_am_conflict(message: String) -> bool {
+    forge_git::is_am_conflict(&message)
+}
+
+#[napi]
+pub fn forge_git_parse_name_list(output: String) -> Vec<String> {
+    forge_git::parse_name_list(&output)
+}

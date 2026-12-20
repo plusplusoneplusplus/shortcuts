@@ -143,3 +143,25 @@ pub fn parse_behind_ahead(output: &str) -> [f64; 2] {
 pub fn is_valid_commit_hash(text: &str) -> bool {
     (4..=40).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
+
+/// A `cherry-pick` failure message that mentions a conflict (any case).
+pub fn is_cherry_pick_conflict(message: &str) -> bool {
+    static CONFLICT: LazyLock<Regex> = LazyLock::new(|| re_flags("conflict", "i"));
+    CONFLICT.find(message).is_some()
+}
+
+/// A `git am` failure message that points at a conflict or a patch that did not apply.
+pub fn is_am_conflict(message: &str) -> bool {
+    static AM_CONFLICT: LazyLock<Regex> = LazyLock::new(|| {
+        re_flags(
+            "CONFLICT|conflict|Patch failed|patch does not apply|git am --continue|Resolve all conflicts",
+            "i",
+        )
+    });
+    AM_CONFLICT.find(message).is_some()
+}
+
+/// Non-empty lines of git output after a JS `trim` (`trim().split('\n').filter(Boolean)`).
+pub fn parse_name_list(output: &str) -> Vec<String> {
+    js_trim(output).split('\n').filter(|line| !line.is_empty()).map(str::to_string).collect()
+}

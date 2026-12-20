@@ -57,3 +57,15 @@ fn commit_hash_validation() {
     assert!(!is_valid_commit_hash("abcg"));
     assert!(!is_valid_commit_hash("abcd\n"));
 }
+
+#[test]
+fn conflict_messages_and_name_lists() {
+    assert!(is_cherry_pick_conflict("error: could not apply\nCONFLICT (content)"));
+    assert!(is_cherry_pick_conflict("Merge Conflict"));
+    assert!(!is_cherry_pick_conflict("fatal: bad revision"));
+    assert!(is_am_conflict("Patch failed at 0001"));
+    assert!(is_am_conflict("When you have resolved this problem, run \"git am --continue\"."));
+    assert!(!is_am_conflict("fatal: not a repo"));
+    assert_eq!(parse_name_list("\n a.ts\n\nb.ts\r\n"), vec!["a.ts", "b.ts"]);
+    assert!(parse_name_list("  \n").is_empty());
+}
