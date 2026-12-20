@@ -571,6 +571,18 @@ test('messaging consumer builds and tests follow the matching addon and dependen
     }
 });
 
+// coc's suites mock the agent SDK, so its own suite is the only place its
+// regressions show. It needs the addon (Copilot direct HTTP, credentials).
+test('coc-agent-sdk tests run on all three platforms after the addon arrives', () => {
+    const steps = stepsOf('forge-test');
+    const download = steps.findIndex((step) => step.uses === 'actions/download-artifact@v4' || step.uses === './.github/actions/native-artifact');
+    const run = steps.findIndex((step) => step.run === 'npm run test:run -w packages/coc-agent-sdk');
+    assert.notEqual(run, -1, 'forge-test must run the coc-agent-sdk suite');
+    assert.ok(download !== -1 && download < run, 'the suite runs after the addon download');
+    assert.equal(steps[run].if, undefined);
+    assert.equal(steps[run]['continue-on-error'], undefined);
+});
+
 test('messaging workflow guard stays in required checks', () => {
     assert.match(jobBlock(ci, 'lint'), /node --test [^\n]*scripts\/native-addon-workflow\.test\.mjs/);
 });

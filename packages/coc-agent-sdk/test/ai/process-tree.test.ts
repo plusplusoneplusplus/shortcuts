@@ -186,7 +186,9 @@ describe.skipIf(process.platform === 'win32')('terminateProcessTree with real pr
         dir = undefined;
     });
 
-    const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    // A killed process whose new parent never reaps it (PID 1 in a bare container) stays a zombie: dead.
+    const zombie = (pid: number) => { try { return /^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return false; } };
+    const alive = (pid: number) => { try { process.kill(pid, 0); return !zombie(pid); } catch { return false; } };
 
     it('ends a CLI-like tree with a detached grandchild and keeps a sibling', async () => {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-tree-'));

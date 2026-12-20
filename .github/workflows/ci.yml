@@ -161,6 +161,11 @@ jobs:
       - name: Run coc-shared tests
         run: npm run test:run -w packages/coc-shared
 
+      # The agent SDK (providers, Copilot direct HTTP, process trees) has its
+      # own suite; coc's tests mock it, so only this catches its regressions.
+      - name: Run coc-agent-sdk tests
+        run: npm run test:run -w packages/coc-agent-sdk
+
       - name: Run forge tests
         working-directory: packages/forge
         run: npm run ${{ matrix.os == 'ubuntu-latest' && 'coverage' || 'test:run' }}
