@@ -2772,7 +2772,6 @@ describe('ChatDetail', () => {
                     { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
                     { id: 'codex', label: 'Codex', enabled: true, available: true },
                     { id: 'claude', label: 'Claude', enabled: true, available: true },
-                    { id: 'opencode', label: 'OpenCode', enabled: false, available: false },
                 ] } },
                 '/queue/': (url: string) => {
                     if (url.includes('/retry')) {
@@ -2798,7 +2797,6 @@ describe('ChatDetail', () => {
             expect(codexOption.textContent).toContain('(same)');
             expect(codexOption.textContent).toContain('No quota left');
             expect(screen.getByTestId('restart-with-provider-option-copilot').textContent).toContain('30% left');
-            expect(screen.queryByTestId('restart-with-provider-option-opencode')).toBeNull();
 
             fireEvent.click(screen.getByTestId('restart-with-provider-option-claude'));
             expect((await screen.findByTestId('restart-with-provider-later-messages')).textContent)
@@ -4506,7 +4504,7 @@ describe('ChatDetail context-popover manual compaction', () => {
         { provider: 'copilot', state: 'completed', readOnly: false, disabled: false },
         { provider: 'claude', state: 'completed', readOnly: false, disabled: false },
         { provider: 'codex', state: 'completed', readOnly: false, disabled: false },
-        { provider: 'opencode', state: 'completed', readOnly: false, disabled: true },
+        { provider: 'freehand', state: 'completed', readOnly: false, disabled: true },
         { provider: 'copilot', state: 'queued', readOnly: false, disabled: true },
         { provider: 'copilot', state: 'running', readOnly: false, disabled: true },
         { provider: 'copilot', state: 'completed', readOnly: true, disabled: true },

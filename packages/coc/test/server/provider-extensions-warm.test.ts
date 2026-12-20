@@ -8,7 +8,6 @@ function ctxWith(listModels: () => Promise<unknown[]>): AgentProvidersRouteConte
         runtimeConfigService: new RuntimeConfigService({ fileConfig: { claude: { enabled: true } } as never }),
         getCodexAvailability: async () => ({ available: false }),
         getClaudeAvailability: async () => ({ available: true }),
-        getOpenCodeAvailability: async () => ({ available: false }),
         getClaudeSdkService: () => ({ listModels }) as never,
         loadConfigFile: () => ({}),
         writeConfigFile: () => {},

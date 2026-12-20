@@ -210,13 +210,13 @@ describe('rewind then follow-up: the resumed session is the post-rewind one', ()
         expect(enqueuedPayload().prompt).toBe('edited text');
     });
 
-    it('keeps resuming the same session on an in-place provider (opencode)', async () => {
-        await seedEditableChat(store, 'proc-oc', 'opencode');
+    it('keeps resuming the same session on an in-place provider (copilot)', async () => {
+        await seedEditableChat(store, 'proc-copilot', 'copilot');
         // Staged revert: same session id, history truncated in place.
         mockRewindSession.mockResolvedValue({ eventsRemoved: 2, upToEventId: 'evt-2' });
 
-        expect((await request(baseUrl, '/api/processes/proc-oc/turns/2/rewind', { method: 'POST', body: '{}' })).status).toBe(200);
-        expect((await request(baseUrl, '/api/processes/proc-oc/message', {
+        expect((await request(baseUrl, '/api/processes/proc-copilot/turns/2/rewind', { method: 'POST', body: '{}' })).status).toBe(200);
+        expect((await request(baseUrl, '/api/processes/proc-copilot/message', {
             method: 'POST',
             body: JSON.stringify({ content: 'edited text' }),
         })).status).toBe(202);

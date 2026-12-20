@@ -83,7 +83,7 @@ describe('parseScheduleCreateBody', () => {
         [{ status: 'sleeping' }, 'Invalid status: sleeping. Valid values: active, paused, stopped'],
         [{ targetType: 'pipeline' }, 'Invalid targetType: pipeline. Valid values: prompt, script'],
         [{ mode: 'ralph' }, 'Invalid mode: ralph. Valid values: ask, autopilot'],
-        [{ provider: 'gpt' }, 'Invalid provider: gpt. Valid values: copilot, codex, claude, opencode'],
+        [{ provider: 'gpt' }, 'Invalid provider: gpt. Valid values: copilot, codex, claude, freehand'],
     ])('rejects %j', (overrides, message) => {
         expectError(parseScheduleCreateBody(validBody(overrides)), message);
     });
@@ -189,7 +189,7 @@ describe('parseScheduleUpdateBody', () => {
         [{ status: 'sleeping' }, 'Invalid status: sleeping'],
         [{ targetType: 'pipeline' }, 'Invalid targetType: pipeline. Valid values: prompt, script'],
         [{ mode: 'ralph' }, 'Invalid mode: ralph. Valid values: ask, autopilot'],
-        [{ provider: 'gpt' }, 'Invalid provider: gpt. Valid values: copilot, codex, claude, opencode'],
+        [{ provider: 'gpt' }, 'Invalid provider: gpt. Valid values: copilot, codex, claude, freehand'],
     ])('rejects %j', (body, message) => {
         expectError(parseScheduleUpdateBody(body), message);
     });

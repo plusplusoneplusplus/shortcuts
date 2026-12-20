@@ -85,7 +85,7 @@ describe('canvas extension conversation callbacks', () => {
     });
 
     it.each([
-        ['copilot', 'gpt-6.1-sol'], ['codex', 'gpt-6.1-sol'], ['claude', 'sonnet'], ['opencode', 'provider/model'],
+        ['copilot', 'gpt-6.1-sol'], ['codex', 'gpt-6.1-sol'], ['claude', 'sonnet'], ['freehand', 'provider/model'],
     ] as const)('uses the active %s conversation provider and model with no tools, ambient MCP or conversation turn', async (provider, model) => {
         await store.updateProcess(owner.processId, {
             metadata: { type: 'chat', workspaceId: owner.workspaceId, provider: 'copilot', model },

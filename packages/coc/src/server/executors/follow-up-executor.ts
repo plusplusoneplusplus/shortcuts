@@ -939,7 +939,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // Persist the provider-native id of the user message that produced
             // this exchange onto the preceding user turn. This is the durable
             // anchor used later to rewind the conversation at this turn: a
-            // copilot event id, a claude transcript uuid, or an opencode message
+            // copilot event id or a claude transcript uuid
             // id. Codex has no rewind primitive and never supplies one, so the
             // field is undefined there and we skip. The store guards on
             // role:'user' so a stray index is a safe no-op.

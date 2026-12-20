@@ -126,7 +126,7 @@ export const CONFIG_SPEC = {
     },
     "dreams": {
         "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "dreamsEnabled", "value": {"kind":"boolean"} }),
-        "provider": setting({ "runtime": "live", "value": {"kind":"enum","message":"dreams.provider must be \"copilot\", \"codex\", \"claude\", \"opencode\", or \"freehand\"","nullable":true,"values":["copilot","codex","claude","opencode","freehand"]}, default: undefined } as const),
+        "provider": setting({ "runtime": "live", "value": {"kind":"enum","message":"dreams.provider must be \"copilot\", \"codex\", \"claude\", or \"freehand\"","nullable":true,"values":["copilot","codex","claude","freehand"]}, default: undefined } as const),
         "model": setting({ "runtime": "live", "value": {"clearOnEmpty":true,"kind":"string","nullable":true}, default: undefined }),
         "idleCheckIntervalMs": setting({ "default": 300000, "runtime": "restartRequired", "value": {"gt":0,"integer":true,"kind":"number","message":"dreams.idleCheckIntervalMs must be a positive integer number of milliseconds"} }),
         "minIdleMs": setting({ "default": 900000, "value": {"integer":true,"kind":"number","min":0} }),
@@ -199,7 +199,7 @@ export const CONFIG_SPEC = {
         }
     },
     "LLMToolSystemOne": {
-        "enabled": setting({ "default": true, "runtime": "live", "runtimeFlag": "llmToolSystemOneEnabled", "ui": {"badge":"experimental","group":"review","hint":"Chat AI can call `system_one` for fast yes/no, choice, or score judgments over earlier tool output, files, or short text. Always runs on Copilot (gpt-6-luna), so in Claude, Codex, or OpenCode chats the referenced content is also sent to Copilot.","label":"System One tool","order":64,"testId":"toggle-llm-tool-system-one-enabled"}, "value": {"kind":"boolean"} })
+        "enabled": setting({ "default": true, "runtime": "live", "runtimeFlag": "llmToolSystemOneEnabled", "ui": {"badge":"experimental","group":"review","hint":"Chat AI can call `system_one` for fast yes/no, choice, or score judgments over earlier tool output, files, or short text. Always runs on Copilot (gpt-6-luna), so in Claude, Codex, or ACP chats the referenced content is also sent to Copilot.","label":"System One tool","order":64,"testId":"toggle-llm-tool-system-one-enabled"}, "value": {"kind":"boolean"} })
     },
     "agentProviderRouting": {
         "auto": typed<AutoProviderRoutingConfig, ResolvedAutoProviderRoutingConfig>()(setting({ "customMerge": true, "default": {"fallbackProvider":"copilot","rules":[{"enabled":true,"minimumRemainingPercent":33,"provider":"claude","weeklyGuard":{"enabled":true,"minimumRemainingPercent":33}},{"enabled":true,"minimumRemainingPercent":33,"provider":"codex","weeklyGuard":{"enabled":true,"minimumRemainingPercent":33}},{"enabled":true,"minimumRemainingPercent":10,"provider":"copilot","weeklyGuard":{"enabled":true,"minimumRemainingPercent":10}}]}, "runtime": "restartRequired", "value": { ...{"kind":"custom"}, validate: customValidator("agentProviderRouting.auto") } }))
@@ -211,13 +211,10 @@ export const CONFIG_SPEC = {
     "claude": {
         "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "claudeEnabled", "value": {"kind":"boolean"} })
     },
-    "opencode": {
-        "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "opencodeEnabled", "value": {"kind":"boolean"} })
-    },
     "freehand": {
         "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "freehandEnabled", "value": {"kind":"boolean"} })
     },
-    "defaultProvider": setting({ "default": "copilot", "runtime": "restartRequired", "runtimeFlag": "defaultProvider", "value": {"kind":"enum","message":"defaultProvider must be \"copilot\", \"codex\", \"claude\", \"opencode\", or \"freehand\"","values":["copilot","codex","claude","opencode","freehand"]} } as const),
+    "defaultProvider": setting({ "default": "copilot", "runtime": "restartRequired", "runtimeFlag": "defaultProvider", "value": {"kind":"enum","message":"defaultProvider must be \"copilot\", \"codex\", \"claude\", or \"freehand\"","values":["copilot","codex","claude","freehand"]} } as const),
     "copilot": {
         "transformTransport": setting({ "default": "direct", "runtime": "restartRequired", "ui": {"badge":"restart","control":{"options":[{"label":"SDK","value":"sdk"},{"label":"Direct HTTP","value":"direct"}],"type":"select"},"group":"aiModes","hint":"Used by System One, titles, and other one-shot requests. Direct HTTP uses the Copilot CLI login. Restart the server to apply.","label":"Copilot one-shot transport","order":42,"tab":"ai","testId":"select-copilot-transform-transport"}, "value": {"kind":"enum","values":["sdk","direct"]} } as const)
     },

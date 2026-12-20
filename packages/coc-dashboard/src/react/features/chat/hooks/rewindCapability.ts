@@ -21,7 +21,7 @@ export const REWIND_EARLIER_SEGMENT_TOOLTIP = 'This turn belongs to an earlier p
  * (neither its SDK nor the app-server protocol), so rewind is never offered
  * there rather than being offered and then rejected by the backend.
  */
-const REWIND_CAPABLE_PROVIDERS: ReadonlySet<string> = new Set<ChatProvider>(['copilot', 'claude', 'opencode']);
+const REWIND_CAPABLE_PROVIDERS: ReadonlySet<string> = new Set<ChatProvider>(['copilot', 'claude']);
 
 /**
  * Derive the rewind affordance for a user turn, client-side, from the process

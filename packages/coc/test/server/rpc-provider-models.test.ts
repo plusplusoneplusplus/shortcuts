@@ -49,7 +49,6 @@ describe('Connect RPC: ExtensionService agent providers', () => {
             runtimeConfigService: new RuntimeConfigService({ fileConfig: runtimeConfig as never }),
             getCodexAvailability: async () => ({ available: false, error: 'not signed in' }),
             getClaudeAvailability: async () => ({ available: false }),
-            getOpenCodeAvailability: async () => ({ available: false }),
             getCopilotSdkService: () => ({ sendMessage, getAccountQuota, listModels }) as never,
             loadConfigFile: () => config,
             writeConfigFile: (_p, c) => { config = c; },
@@ -113,7 +112,7 @@ describe('Connect RPC: ExtensionService agent providers', () => {
         const all = await list();
         expect(all.extensions.map(p => [idOf(p.id), p.kind, p.enabled])).toEqual([
             ['copilot', ExtensionKind.PROVIDER, true], ['codex', ExtensionKind.PROVIDER, true], ['claude', ExtensionKind.PROVIDER, false],
-            ['opencode', ExtensionKind.PROVIDER, false], ['freehand', ExtensionKind.PROVIDER, false],
+            ['freehand', ExtensionKind.PROVIDER, false],
         ]);
         expect(all.extensions.slice(0, 2).map(p => [idOf(p.id), p.enabled, p.agentProvider?.available, p.agentProvider?.unavailableReason])).toEqual([
             ['copilot', true, true, ''],

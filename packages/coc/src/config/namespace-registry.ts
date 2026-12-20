@@ -36,7 +36,6 @@ export type ResolvedConfigNamespaceValues = Pick<
     | 'agentProviderRouting'
     | 'codex'
     | 'claude'
-    | 'opencode'
     | 'freehand'
     | 'features'
     | 'teamsIc3OwnCommands'

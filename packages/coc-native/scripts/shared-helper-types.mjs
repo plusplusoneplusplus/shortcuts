@@ -71,7 +71,7 @@ export function renderHelperTypes(data, bindings) {
             return `export const ${key} = ${JSON.stringify(value,null,4)} as const;`;
         }).join('\n\n') +
         '\n\n' + declarations.join('\n\n') + '\n\n' +
-        "export type ConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';\n" +
+        "export type ConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'freehand';\n" +
         "export type AutoProviderAvailabilityMap = ResolveAutoProviderOptions['providerAvailability'];\n" +
         "export type ChatStylePromptOverrides = Partial<Record<'human' | 'direct' | 'terse' | 'structured', string>>;\n";
 }

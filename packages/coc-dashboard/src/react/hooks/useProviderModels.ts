@@ -96,7 +96,7 @@ function mapModelsResponse(data: unknown): ProviderModelInfo[] {
     return Array.isArray(models) ? models.map(mapModel) : [];
 }
 
-export type AgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+export type AgentProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 
 /**
  * Owning server for provider-model reads/writes: `baseUrl` scopes the shared

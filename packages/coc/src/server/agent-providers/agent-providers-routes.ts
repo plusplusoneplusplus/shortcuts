@@ -3,7 +3,7 @@
  * ExtensionService (rpc/provider-extensions.ts, EXTENSION_KIND_PROVIDER) serves these, and account quota
  * (ListProviders `quota`, from quota-cache.ts); there are no REST routes.
  *
- * Provider status covers Copilot, Codex, Claude, OpenCode and Freehand.
+ * Provider status covers Copilot, Codex, Claude and Freehand.
  *
  * Copilot is always enabled, available, and locked.
  * Codex status is derived from:
@@ -26,7 +26,7 @@ import type {
     ISDKService,
 } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
-import { getSDKLogger, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '@plusplusoneplusplus/coc-agent-sdk';
+import { getSDKLogger, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getResolvedInstallState } from '../providers/provider-install';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AgentProvidersQuotaCache, AgentProvidersQuotaContext } from './quota-cache';
@@ -37,8 +37,6 @@ export interface AgentProvidersRouteContext extends AgentProvidersQuotaContext {
     getCodexAvailability: () => Promise<IAvailabilityResult>;
     /** Checks Claude SDK availability. Resolved per-request; the service caches the result. */
     getClaudeAvailability: () => Promise<IAvailabilityResult>;
-    /** Checks OpenCode SDK availability. Resolved per-request; the service caches the result. */
-    getOpenCodeAvailability: () => Promise<IAvailabilityResult>;
     /** Checks Freehand availability (an ACP handshake with `freehand acp`). Optional; the service caches the result. */
     getFreehandAvailability?: () => Promise<IAvailabilityResult>;
     /** Optional: getter for Copilot account quota. Used by the quota endpoint. */
@@ -47,8 +45,6 @@ export interface AgentProvidersRouteContext extends AgentProvidersQuotaContext {
     getCodexSdkService?: () => CodexSDKService | undefined;
     /** Optional: getter for Claude account quota. Used by the quota endpoint. */
     getClaudeSdkService?: () => ClaudeSDKService | undefined;
-    /** Optional: getter for OpenCode SDK service. Used for model queries. OpenCode has no quota API. */
-    getOpenCodeSdkService?: () => ISDKService | undefined;
     /** Optional: getter for the Freehand ACP service. Used for model queries. Freehand has no quota API. */
     getFreehandSdkService?: () => ISDKService | undefined;
     configPath?: string;
@@ -138,40 +134,6 @@ export async function buildAgentProvidersResponse(ctx: AgentProvidersRouteContex
         }
     }
 
-    const opencodeEnabled = config.opencode?.enabled ?? false;
-    const opencodeInstallState = getResolvedInstallState('opencode');
-
-    let opencodeProvider: AgentProviderStatus;
-    if (!opencodeEnabled) {
-        opencodeProvider = {
-            id: 'opencode',
-            label: 'OpenCode',
-            enabled: false,
-            available: false,
-            installStatus: opencodeInstallState.status,
-        };
-    } else {
-        const availability = await ctx.getOpenCodeAvailability();
-        if (availability.available) {
-            opencodeProvider = {
-                id: 'opencode',
-                label: 'OpenCode',
-                enabled: true,
-                available: true,
-                installStatus: opencodeInstallState.status,
-            };
-        } else {
-            opencodeProvider = {
-                id: 'opencode',
-                label: 'OpenCode',
-                enabled: true,
-                available: false,
-                reason: availability.error ?? 'OpenCode SDK is not available.',
-                installStatus: opencodeInstallState.status,
-            };
-        }
-    }
-
     const freehandEnabled = config.freehand?.enabled ?? false;
     let freehandProvider: AgentProviderStatus = { id: 'freehand', label: 'Freehand', enabled: freehandEnabled, available: false };
     if (freehandEnabled) {
@@ -181,7 +143,7 @@ export async function buildAgentProvidersResponse(ctx: AgentProvidersRouteContex
             : { ...freehandProvider, reason: availability.error ?? 'Freehand is not available.' };
     }
 
-    return { providers: [copilot, codexProvider, claudeProvider, opencodeProvider, freehandProvider] };
+    return { providers: [copilot, codexProvider, claudeProvider, freehandProvider] };
 }
 
 // ── Effort-tier types ────────────────────────────────────────────────────────
@@ -198,12 +160,11 @@ const VALID_TIER_KEYS_LABEL = 'very-low, low, medium, high';
 
 // ── Provider-scoped model helpers ────────────────────────────────────────────
 
-const VALID_PROVIDERS = new Set(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
+const VALID_PROVIDERS = new Set(['copilot', 'codex', 'claude', 'freehand']);
 const PROVIDER_SDK_KEYS: Record<string, string> = {
     copilot: SDK_PROVIDER_COPILOT,
     codex: SDK_PROVIDER_CODEX,
     claude: SDK_PROVIDER_CLAUDE,
-    opencode: SDK_PROVIDER_OPENCODE,
     freehand: SDK_PROVIDER_FREEHAND,
 };
 
@@ -257,9 +218,6 @@ function getProviderSdkService(ctx: AgentProvidersRouteContext, provider: string
     }
     if (provider === 'claude') {
         return ctx.getClaudeSdkService?.() as unknown as ISDKService | undefined;
-    }
-    if (provider === 'opencode') {
-        return ctx.getOpenCodeSdkService?.();
     }
     if (provider === 'freehand') {
         return ctx.getFreehandSdkService?.();
@@ -482,9 +440,9 @@ export async function queryProviderModel(
 ): Promise<ModelQueryResult> {
     checkProvider(provider);
     const config = ctx.runtimeConfigService.config;
-    const labels: Record<string, string> = { codex: 'Codex', claude: 'Claude', opencode: 'OpenCode', freehand: 'Freehand' };
+    const labels: Record<string, string> = { codex: 'Codex', claude: 'Claude', freehand: 'Freehand' };
     const enabled: Record<string, boolean | undefined> = {
-        codex: config.codex?.enabled, claude: config.claude?.enabled, opencode: config.opencode?.enabled, freehand: config.freehand?.enabled,
+        codex: config.codex?.enabled, claude: config.claude?.enabled, freehand: config.freehand?.enabled,
     };
     if (provider in labels && !(enabled[provider] ?? false)) {
         throw new ConnectError(`${labels[provider]} provider is not enabled`, Code.FailedPrecondition);

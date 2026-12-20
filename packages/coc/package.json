@@ -49,7 +49,6 @@
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@monaco-editor/react": "^4.7.0",
     "@openai/codex-sdk": "^0.170.0",
-    "@opencode-ai/sdk": "^1.17.11",
     "@plusplusoneplusplus/coc-agent-sdk": "^0.1.0",
     "@plusplusoneplusplus/coc-api": "^0.1.0",
     "@plusplusoneplusplus/coc-core": "^0.1.0",

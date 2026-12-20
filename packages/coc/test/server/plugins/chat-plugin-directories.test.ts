@@ -53,7 +53,6 @@ describe('chatPluginDirectories', () => {
 
     it('returns undefined for providers outside plugin support', async () => {
         expect(await chatPluginDirectories(dataDir, 'codex', {})).toBeUndefined();
-        expect(await chatPluginDirectories(dataDir, 'opencode', {})).toBeUndefined();
     });
 
     it('returns an empty list with no plugins installed', async () => {

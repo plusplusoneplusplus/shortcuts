@@ -188,7 +188,6 @@ const PROVIDERS = [
     { id: 'copilot' as const, label: 'Copilot', enabled: true, available: true },
     { id: 'codex' as const, label: 'Codex', enabled: true, available: true },
     { id: 'claude' as const, label: 'Claude', enabled: true, available: true },
-    { id: 'opencode' as const, label: 'OpenCode', enabled: false, available: false, reason: 'Not configured' },
 ];
 
 describe('FollowUpInputArea – provider switching', () => {
@@ -214,8 +213,7 @@ describe('FollowUpInputArea – provider switching', () => {
 
         expect(screen.queryByTestId('agent-option-auto')).toBeNull();
         expect(screen.getByTestId('agent-option-codex')).toBeEnabled();
-        expect(screen.getByTestId('agent-option-opencode')).toBeDisabled();
-        expect(screen.getByTestId('agent-option-opencode')).toHaveAttribute('title', 'Not configured');
+        expect(screen.queryByTestId('agent-option-freehand')).toBeNull();
     });
 
     it('requires the exact non-lossless warning before changing the pending provider', () => {

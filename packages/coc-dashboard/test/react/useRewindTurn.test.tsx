@@ -149,11 +149,11 @@ describe('useRewindTurn', () => {
  * plus the turn's captured anchor, with no extra API round-trip.
  */
 describe('resolveRewindCapability', () => {
-    it.each(['copilot', 'claude', 'opencode'] as const)('is enabled for %s when the turn has an anchor', (provider) => {
+    it.each(['copilot', 'claude'] as const)('is enabled for %s when the turn has an anchor', (provider) => {
         expect(resolveRewindCapability(provider, 'anchor-1')).toBe('enabled');
     });
 
-    it.each(['copilot', 'claude', 'opencode'] as const)('is disabled for %s when the turn has no anchor', (provider) => {
+    it.each(['copilot', 'claude'] as const)('is disabled for %s when the turn has no anchor', (provider) => {
         expect(resolveRewindCapability(provider, undefined)).toBe('disabled');
         expect(resolveRewindCapability(provider, '')).toBe('disabled');
     });

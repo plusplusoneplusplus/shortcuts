@@ -10,7 +10,7 @@ import {
 
 const MAX_SNAPSHOT_BYTES = 1024 * 1024;
 const SOURCES: readonly ToolInventorySource[] = ['builtin', 'coc', 'mcp'];
-const PROVIDERS = new Set(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
+const PROVIDERS = new Set(['copilot', 'codex', 'claude', 'freehand']);
 
 export interface ConversationToolInventoryTurn {
     readonly workspaceId: string;

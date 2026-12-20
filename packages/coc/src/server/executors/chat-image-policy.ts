@@ -77,8 +77,6 @@ export function assertChatImageTransport(
     const images = getChatImageAttachments(attachments);
     if (!images.length) return;
 
-    // OpenCode currently builds text parts only; file references are not images.
-    if (provider === 'opencode') throw new Error(CHAT_IMAGE_FAILURE_TEXT.provider);
 
     const context = resolveWorkspaceExecutionContext(workingDirectory);
     if (context.kind !== 'wsl') return;

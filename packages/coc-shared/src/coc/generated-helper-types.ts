@@ -492,7 +492,7 @@ export interface AutoProviderQuotaCheck {
 }
 
 export interface AutoProviderRuleDecision {
-  provider: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'
+  provider: 'copilot' | 'codex' | 'claude' | 'freehand'
   ruleEnabled: boolean
   providerEnabled: boolean
   providerAvailable: boolean
@@ -506,7 +506,7 @@ warnings: string[]
 }
 
 export interface AutoProviderFallbackDecision {
-  provider: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'
+  provider: 'copilot' | 'codex' | 'claude' | 'freehand'
   used: boolean
   providerEnabled: boolean
   providerAvailable: boolean
@@ -515,7 +515,7 @@ export interface AutoProviderFallbackDecision {
 }
 
 export interface AutoProviderResolutionResult {
-  provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'
+  provider?: 'copilot' | 'codex' | 'claude' | 'freehand'
   selectedByAuto: boolean
   fallbackUsed: boolean
   error?: string
@@ -525,7 +525,7 @@ export interface AutoProviderResolutionResult {
 }
 
 export interface ResolveAutoProviderOptions {
-  providerAvailability: Partial<Record<'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand', AutoProviderAvailability>>
+  providerAvailability: Partial<Record<'copilot' | 'codex' | 'claude' | 'freehand', AutoProviderAvailability>>
   quotaData?: AgentProvidersQuotaResponse | null
   quotaStale?: boolean
 }
@@ -546,7 +546,7 @@ export interface AgentProvidersQuotaResponse {
 }
 
 export interface ProviderQuotaResult {
-  id: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'
+  id: 'copilot' | 'codex' | 'claude' | 'freehand'
   quotaTypes: ProviderQuotaType[]
   error?: string
 }
@@ -609,6 +609,6 @@ export interface CiFixOtherChecks {
   pendingChecks?: readonly CiFixCheck[]
 }
 
-export type ConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+export type ConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 export type AutoProviderAvailabilityMap = ResolveAutoProviderOptions['providerAvailability'];
 export type ChatStylePromptOverrides = Partial<Record<'human' | 'direct' | 'terse' | 'structured', string>>;

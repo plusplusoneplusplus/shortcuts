@@ -37,7 +37,7 @@ import { TaskProvider } from '../../src/react/contexts/TaskContext';
 const { mockState } = vi.hoisted(() => ({
     mockState: {
         /** Deliberately hostile: an unrecognized provider must not fall back to this. */
-        defaultProvider: 'codex' as 'copilot' | 'codex' | 'claude' | 'opencode',
+        defaultProvider: 'codex' as 'copilot' | 'codex' | 'claude',
     },
 }));
 
@@ -275,7 +275,7 @@ afterEach(() => {
 // ── AC-01: the pencil affordance, through the real provider plumbing ───────
 
 describe('ChatDetail edit-message affordance', () => {
-    it.each(['claude', 'copilot', 'opencode'] as const)(
+    it.each(['claude', 'copilot'] as const)(
         'offers an enabled pencil on an anchored %s turn even when the default provider is codex',
         async (provider) => {
             await renderChat({ provider, sdkEventId: 'evt_1' });

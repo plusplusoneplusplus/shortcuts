@@ -199,8 +199,7 @@ interface ConversationTurnBubbleProps {
      * from {@link ConversationTurnBubbleProps.provider} because that one is a
      * display/model-picker value that callers may collapse onto the user's
      * configured default when the conversation's own provider is not one they
-     * recognize — which would silently hide rewind on an opencode chat owned by
-     * a codex-default user. Falls back to `provider` when omitted.
+     * recognize. Falls back to `provider` when omitted.
      */
     rewindProvider?: ChatProvider;
     /** Authoritative active provider-session segment used to gate rewind/edit. */

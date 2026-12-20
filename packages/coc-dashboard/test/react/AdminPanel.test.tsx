@@ -2216,7 +2216,6 @@ describe('AdminPanel', () => {
                             resolved: {
                                 codex: { enabled: true },
                                 claude: { enabled: true },
-                                opencode: { enabled: false },
                                 defaultProvider: 'copilot',
                                 features: { autoAgentProviderRouting: true },
                                 agentProviderRouting: {
@@ -2225,7 +2224,6 @@ describe('AdminPanel', () => {
                                             { provider: 'claude', enabled: true, minimumRemainingPercent: 33, weeklyGuard: { enabled: true, minimumRemainingPercent: 33 } },
                                             { provider: 'codex', enabled: true, minimumRemainingPercent: 33, weeklyGuard: { enabled: true, minimumRemainingPercent: 33 } },
                                             { provider: 'copilot', enabled: true, minimumRemainingPercent: 10, weeklyGuard: { enabled: true, minimumRemainingPercent: 10 } },
-                                            { provider: 'opencode', enabled: true, minimumRemainingPercent: 25, weeklyGuard: { enabled: true, minimumRemainingPercent: 25 } },
                                         ],
                                         fallbackProvider: 'copilot',
                                     },
@@ -2238,12 +2236,12 @@ describe('AdminPanel', () => {
                 if (url.includes('/admin/providers/availability')) {
                     return Promise.resolve({
                         ok: true,
-                        json: () => Promise.resolve({ codex: { available: true }, claude: { available: true }, opencode: { available: false, error: 'SDK not installed' } }),
+                        json: () => Promise.resolve({ codex: { available: true }, claude: { available: true } }),
                     });
                 }
                 if (url.includes('ExtensionService/ListExtensions') && rpcRequestBody(options).providerQuota) {
                     const window = [snapshot({ type: 'five_hour', usedRequests: 10, remainingPercentage: 0.9 })];
-                    return Promise.resolve(quotaResponse(quotaList(['claude', 'codex', 'copilot', 'opencode'].map(id => ({ id, snapshots: window })), '2026-06-06T17:00:00Z')));
+                    return Promise.resolve(quotaResponse(quotaList(['claude', 'codex', 'copilot'].map(id => ({ id, snapshots: window })), '2026-06-06T17:00:00Z')));
                 }
                 if (url.includes('/agent-providers')) {
                     return Promise.resolve({
@@ -2252,7 +2250,6 @@ describe('AdminPanel', () => {
                             providers: [
                                 { id: 'codex', installStatus: 'installed' },
                                 { id: 'claude', installStatus: 'installed' },
-                                { id: 'opencode', installStatus: 'not-installed' },
                             ],
                         }),
                     });
@@ -2285,7 +2282,6 @@ describe('AdminPanel', () => {
                     expect.objectContaining({ provider: 'claude', minimumRemainingPercent: 35 }),
                     expect.objectContaining({ provider: 'codex', minimumRemainingPercent: 33 }),
                     expect.objectContaining({ provider: 'copilot', minimumRemainingPercent: 10 }),
-                    expect.objectContaining({ provider: 'opencode', minimumRemainingPercent: 25 }),
                 ],
             }));
         });

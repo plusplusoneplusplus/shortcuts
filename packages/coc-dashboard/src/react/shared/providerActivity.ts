@@ -3,7 +3,7 @@ import type { CocClient } from '../api/coc-client';
 import { getSpaCocClient } from '../api/cocClient';
 import { readQueue, readQueueHistory } from '../queue/queueRpc';
 
-const PROVIDER_IDS = new Set<AgentProviderId>(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
+const PROVIDER_IDS = new Set<AgentProviderId>(['copilot', 'codex', 'claude', 'freehand']);
 const ACTIVE_STATUSES = new Set(['queued', 'running']);
 
 export interface AgentProviderWorkActivity {

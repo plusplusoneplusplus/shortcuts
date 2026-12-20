@@ -392,7 +392,7 @@ describe('RuntimeConfigService', () => {
 
             await expect(
                 svc.updateConfig({ defaultProvider: 'auto' }),
-            ).rejects.toThrow('defaultProvider must be "copilot", "codex", "claude", "opencode", or "freehand"');
+            ).rejects.toThrow('defaultProvider must be "copilot", "codex", "claude", or "freehand"');
 
             expect(svc.revision).toBe(0);
             expect(svc.config.defaultProvider).toBe('copilot');
@@ -419,6 +419,29 @@ describe('RuntimeConfigService', () => {
             const raw = yaml.load(fs.readFileSync(configPath, 'utf-8')) as CLIConfig;
             expect(raw.features?.autoAgentProviderRouting).toBe(true);
             expect(raw.defaultProvider).toBe('claude');
+        });
+
+        it('loads and saves routing settings with a retired OpenCode rule on disk', async () => {
+            fs.writeFileSync(configPath, yaml.dump({
+                opencode: { enabled: false },
+                features: { autoAgentProviderRouting: true },
+                agentProviderRouting: {
+                    auto: {
+                        rules: [{ provider: 'opencode' }, { provider: 'claude', minimumRemainingPercent: 42 }],
+                        fallbackProvider: 'copilot',
+                    },
+                },
+            }));
+
+            const svc = new RuntimeConfigService({ configPath });
+            expect(svc.config.agentProviderRouting.auto.rules.map(rule => rule.provider)).toEqual(['claude']);
+            const result = await svc.updateConfig({
+                'agentProviderRouting.auto': svc.getSnapshot().config.agentProviderRouting.auto,
+            });
+            expect(result.config.agentProviderRouting.auto.rules.map(rule => rule.provider)).toEqual(['claude']);
+            const saved = yaml.load(fs.readFileSync(configPath, 'utf-8')) as CLIConfig;
+            expect(saved.agentProviderRouting?.auto?.rules?.map(rule => rule.provider)).toEqual(['claude']);
+            expect(saved).toHaveProperty('opencode.enabled', false);
         });
 
         it('should handle multiple sequential updates correctly', async () => {

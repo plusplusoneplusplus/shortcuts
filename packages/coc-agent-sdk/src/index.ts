@@ -127,12 +127,10 @@ export {
     COPILOT_PROVIDER,
     CODEX_PROVIDER,
     CLAUDE_PROVIDER,
-    OPENCODE_PROVIDER,
     FREEHAND_PROVIDER,
     SDK_PROVIDER_COPILOT,
     SDK_PROVIDER_CODEX,
     SDK_PROVIDER_CLAUDE,
-    SDK_PROVIDER_OPENCODE,
     SDK_PROVIDER_FREEHAND,
 } from './sdk-service-registry';
 
@@ -167,13 +165,6 @@ export type {
     ClaudeRateLimitInfo,
     ClaudeAccountInfo,
 } from './claude-sdk-service';
-
-export {
-    OpenCodeSDKService,
-    registerOpenCodeSDKService,
-    flattenOpenCodeProvidersToModelInfo,
-    parseOpenCodeModelRef,
-} from './opencode-sdk-service';
 
 export {
     AcpSDKService,

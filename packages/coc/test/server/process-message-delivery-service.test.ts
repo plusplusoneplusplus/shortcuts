@@ -264,7 +264,7 @@ describe('normalizeFollowUpInput', () => {
             expect(r.ok && r.value.isProviderSwitch).toBe(false);
         });
         it('accepts every concrete provider', () => {
-            for (const provider of ['copilot', 'codex', 'claude', 'opencode'] as const) {
+            for (const provider of ['copilot', 'codex', 'claude', 'freehand'] as const) {
                 const r = normalizeFollowUpInput({ provider }, 'copilot');
                 expect(r.ok && r.value.requestedProvider).toBe(provider);
             }

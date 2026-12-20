@@ -63,13 +63,13 @@ describe('readActiveProviderSession', () => {
     it('does not treat an unknown stored provider as authoritative', () => {
         const resolved = readActiveProviderSession({
             activeProviderSession: { ...bound, provider: 'gemini' as never },
-            metadata: { provider: 'opencode' },
+            metadata: { provider: 'unknown' },
         });
-        expect(resolved.provider).toBe('opencode');
+        expect(resolved.provider).toBe('copilot');
     });
 
     it('reports no session id when neither binding nor legacy field has one', () => {
-        expect(resolveActiveSessionId({ metadata: { provider: 'opencode' } })).toBeUndefined();
+        expect(resolveActiveSessionId({ metadata: { provider: 'unknown' } })).toBeUndefined();
     });
 });
 

@@ -329,7 +329,6 @@ describe('ScheduleForm — provider selection', () => {
         expect(within(sel).getByText('Copilot')).toBeTruthy();
         expect(within(sel).getByText('Codex')).toBeTruthy();
         expect(within(sel).getByText('Claude')).toBeTruthy();
-        expect(within(sel).getByText('OpenCode')).toBeTruthy();
     });
 
     it('loads models for the default active provider on mount', async () => {

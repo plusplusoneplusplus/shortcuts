@@ -86,7 +86,7 @@ function AutoIcon() {
 }
 
 const PROVIDER_LABELS: Record<string, string> = {
-    auto: 'Auto', copilot: 'Copilot', codex: 'Codex', claude: 'Claude', opencode: 'OpenCode', freehand: 'Freehand',
+    auto: 'Auto', copilot: 'Copilot', codex: 'Codex', claude: 'Claude', freehand: 'Freehand',
 };
 
 /** Display name of a provider: the caller's label when listed, else a built-in name. */

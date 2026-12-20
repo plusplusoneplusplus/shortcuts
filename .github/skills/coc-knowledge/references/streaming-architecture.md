@@ -104,7 +104,7 @@ the hidden grace and brief handoff overlap can temporarily consume the six slots
 `includePartialMessages` and `ClaudePartialTextStream` turns main-agent `stream_event` text
 deltas into chunks, then skips the finished message's already-streamed text. Copilot sessions get
 `streaming: true` whenever `onStreamingChunk` is set, which enables `assistant.message_delta`.
-OpenCode forwards `message.part.updated` text `delta`s, and ACP forwards `agent_message_chunk`.
+ACP forwards `agent_message_chunk`.
 Executors persist the partial turn every 5 s or 400 chunks. Live text reaches the browser through SSE only.
 
 The `conversation-snapshot` carries persisted turns, the authoritative `activeProviderSession`,

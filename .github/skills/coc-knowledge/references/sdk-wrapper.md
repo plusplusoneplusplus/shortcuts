@@ -1,6 +1,6 @@
 # CoC Agent SDK (`coc-agent-sdk`)
 
-Provider-agnostic AI agent SDK for CoC. Manages AI session lifecycle, MCP server configuration, model registry and metadata, reasoning-effort resolution, folder trust, and provider quota snapshots where the backend exposes them. Backends behind one `ISDKService` interface: **Copilot** (`@github/copilot-sdk`), **Codex** (optional `@openai/codex-sdk` plus the bundled `@openai/codex` CLI for quota/model-catalog RPCs), **Claude** (optional `@anthropic-ai/claude-agent-sdk`), **OpenCode** (optional `@opencode-ai/sdk`), and any **ACP** agent (Agent Client Protocol v1 over stdio, no SDK dependency).
+Provider-agnostic AI agent SDK for CoC. Manages AI session lifecycle, MCP server configuration, model registry and metadata, reasoning-effort resolution, folder trust, and provider quota snapshots where the backend exposes them. Backends behind one `ISDKService` interface: **Copilot** (`@github/copilot-sdk`), **Codex** (optional `@openai/codex-sdk` plus the bundled `@openai/codex` CLI for quota/model-catalog RPCs), **Claude** (optional `@anthropic-ai/claude-agent-sdk`), and any **ACP** agent (Agent Client Protocol v1 over stdio, no SDK dependency).
 
 Package: `@plusplusoneplusplus/coc-agent-sdk`
 Location: `packages/coc-agent-sdk/src/`
@@ -15,7 +15,6 @@ Forge imports directly from this package.
 | `codex-sdk-service.ts` | `CodexSDKService` — optional Codex backend. Turns run on `codex app-server` via `codex-app-server-client.ts` (the SDK's `codex exec` has no mid-turn input); `steerSession` sends `turn/steer` to the session's running turn and returns false when none is live. Reply text streams token by token from `agent_message.delta` into `onStreamingChunk`; a completed agent_message whose deltas were sent adds only a missed tail. |
 | `codex-app-server-client.ts` | `CodexAppServerClient` — one `codex app-server --listen stdio://` process speaking the SDK's `startThread`/`resumeThread`/`runStreamed` shape and emitting exec-style events (`thread.started`, `item.*`, `turn.*`; `turn/plan/updated` becomes a `todo_list` item, `thread/tokenUsage/updated` `last` sums into `turn.completed` usage, `item/agentMessage/delta` becomes `agent_message.delta`). Threads stay loaded on the process; a changed thread config (`mcp_servers`, plus a turn's `codexThreadConfig` such as `features.async_compaction`) restarts it. A no-tools turn with `codexThreadConfig` and no warm client gets its own short-lived process, so the shared client never carries it. `steer` uses `turn/steer` with `expectedTurnId`; abort sends `turn/interrupt` (5s grace). `idleClose` stops the process when no turn runs (cold turns). The JSON-RPC connection is coc-native's Rust `CodexAppServerConnection` (process, framing, ids, `initialize` handshake, exit messages, tree kill on close); server-to-client requests are refused there (approvals are `never`). |
 | `claude-sdk-service.ts` | `ClaudeSDKService` — optional Claude backend. Turns stream input through `ClaudeInputGate`; `steerSession` pushes a `priority: 'next'` user message into the running turn's gate and returns false once the turn has a terminal signal or ended. A steer that misses a tool step runs as a follow-on turn inside the same invocation. |
-| `opencode-sdk-service.ts` | `OpenCodeSDKService` — server-backed adapter starting/connecting to a local opencode HTTP server. No warm client (per-turn server requests). `softAbortSession` delegates to `abortSession`; `steerSession` returns false. |
 | `acp/acp-sdk-service.ts` | `AcpSDKService` — generic ACP v1 client driven by an `AcpAgentSpec` (command, args builder for model/effort, model listing, install hint); `registerAcpSDKService(spec)` registers it under `spec.provider`. The wire layer (spawn, JSON-RPC framing, request ids, agent→client requests, exit, tree kill) is coc-native's `AcpConnection` (Rust). Each turn is cold: spawn, `initialize`, `session/new` or `session/load` (replayed history is dropped), `session/prompt`, kill. Maps message chunks, tool calls (start/progress/complete/failed), `usage_update` (overridden by an optional `spec.trackUsage(sessionId, launch)` reader, which is also polled mid-turn for `onTokenUsage`; its optional `compactions()` feeds `onCompaction`) and `session/request_permission` (via the Copilot-shaped `onPermissionRequest`, deny by default); CoC tools reach the agent through the LLM-tools MCP bridge: the `/mcp` Streamable HTTP endpoint when the agent advertises `mcpCapabilities.http`, else the stdio bridge child. Does not host fs/terminal for the agent. `softAbortSession` sends `session/cancel` (kill after 5 s); `abortSession` kills; steer returns false; rewind/compact/fork are unsupported. `isAvailable` probes the ACP handshake. Tests run against `test/fixtures/mock-acp-agent.mjs`. |
 | `acp/freehand-provider.ts` | Freehand (`freehand-ai`, macOS/Linux/WSL) as an ACP agent: spawns `freehand [--model M] [--effort E] acp` (`COC_FREEHAND_PATH` overrides the binary), lists models via `freehand models`, reads token usage from the `model_call` records its session journal (`$FREEHAND_HOME/sessions/<id>/log/journal.jsonl`, default `~/.freehand`) gains during the turn (`acp/freehand-usage.ts`; Freehand sends no ACP usage and calls MCP tools through its single bash tool), registered under `freehand` by `registerFreehandSDKService()`. CoC gates it with `freehand.enabled` (default off); it has no npm install, quota, rewind or compaction, and its CLI resume command is `freehand --resume <id>`. |
 | `sdk-service-interface.ts` | `ISDKService` provider-agnostic contract; `TransformOptions`/`TransformResult` |
@@ -62,14 +61,13 @@ prepares image-bearing turns before initial or resumed inference: resolve the
 workspace distro, reject foreign-distro UNC paths, translate Linux paths and cwd
 to host UNC paths, and retain Windows upload paths. It checks readable, nonempty
 regular files up to 10 MiB and rejects symlinks. Files stay at their admitted
-per-turn paths; transport creates no copies or staging directories. Native turns
-and Copilot's non-image attachment restrictions retain their existing behavior.
-OpenCode's text-only adapter rejects chat images; Copilot also requires catalog
-vision support for the explicit selected model.
+per-turn paths; transport creates no copies or staging directories. Native turns and Copilot's non-image attachment restrictions retain their
+existing behavior. Copilot also requires catalog vision support for the explicit
+selected model.
 
 ## SDKServiceRegistry
 
-`sdkServiceRegistry` registers `ISDKService` instances under `copilot`, `codex`, `claude`, `opencode`, or `freehand`; callers use `getOrThrow(provider)`. Each key has `<NAME>_PROVIDER` and `SDK_PROVIDER_<NAME>` constants. `CopilotSDKService.getInstance()` re-registers the singleton when absent. Hosts can register explicitly constructed providers, including a typed-configured Copilot instance.
+`sdkServiceRegistry` registers `ISDKService` instances under `copilot`, `codex`, `claude`, or `freehand`; callers use `getOrThrow(provider)`. Each key has `<NAME>_PROVIDER` and `SDK_PROVIDER_<NAME>` constants. `CopilotSDKService.getInstance()` re-registers the singleton when absent. Hosts can register explicitly constructed providers, including a typed-configured Copilot instance.
 
 ### Selectable model catalogs
 
@@ -162,11 +160,9 @@ Copilot initializes the active session catalog after mode/model setup and reads 
 
 Codex's turn stream (app-server, translated to the SDK's exec-style events) exposes startup/invocation events without an initialized tool catalog. Each turn reports all categories unavailable on its first runtime frame, after notifying the thread ID when present and before delivering response/tool events; quiet streams report unavailable at completion. Configured bridge tools and invocation history never substitute for discovery. Persistence rejection aborts the runtime and releases the per-turn bridge.
 
-OpenCode's tool APIs expose provider/model catalogs, not a session-effective inventory. Each turn reports all categories unavailable after session/bridge setup and before SSE subscription or inference. Capture runs for streaming and non-streaming requests, including resumed sessions, without probing global catalogs or MCP connections. Persistence rejection prevents inference and releases the per-turn bridge; cancellation during connection/setup or callback waiting suppresses subsequent delivery.
-
 `SessionTelemetry` normalizes streaming tool events into the shared `ToolCall` / `ToolEvent` contract. `parentToolCallId` is preserved from either the start or terminal SDK event; a terminal event supplying or correcting the parent updates the stored `ToolCall`, keeping sub-agent descendants reconstructable from both live timelines and persisted `toolCalls`.
 
-`tool-result-images.ts` preserves inline raster screenshots as one canonical MCP `{ content: [...] }` JSON string in both `ToolEvent.result` and persisted `ToolCall.result`. Copilot captures native `binaryResultsForLlm` and `contents`; Claude normalizes mixed text/image arrays, including Anthropic base64 `source`; Codex retains mixed MCP content rather than extracting text alone. OpenCode captures completed native `tool` parts from response parts and session-qualified `message.part.updated` events, including inline data-URL attachments, and returns per-turn captured calls even without a tool-event callback. Duplicate native image representations are collapsed. Text-only formatting stays unchanged; omitted binary data, unsupported MIME types, file paths and external attachment URLs are not resolved or read.
+`tool-result-images.ts` preserves inline raster screenshots as one canonical MCP `{ content: [...] }` JSON string in both `ToolEvent.result` and persisted `ToolCall.result`. Copilot captures native `binaryResultsForLlm` and `contents`; Claude normalizes mixed text/image arrays, including Anthropic base64 `source`; Codex retains mixed MCP content rather than extracting text alone. Duplicate native image representations are collapsed. Text-only formatting stays unchanged; omitted binary data, unsupported MIME types, file paths and external attachment URLs are not resolved or read.
 
 Copilot's `tool.execution_progress` maps to the optional provider-neutral `tool-progress` `ToolEvent`, carrying one `progressMessage` for a call that is still running. `recordToolProgress` drops a blank message, an unknown or already-settled call, and a repeat of the message already shown, keeping only the latest value on the `ToolCall`; completion or failure clears it. Providers without progress events emit neither the event nor the field. `BaseExecutor` applies it to the buffered running tool snapshot in place — no new timeline item — emits the `tool-progress` process event, and lets the throttled flush persist it so a reconnect restores the running row.
 
@@ -367,7 +363,7 @@ Detection is content-based: `evaluateClaudeImageFile` sniffs magic numbers, so a
 
 ### Additional directories
 
-External directory policy widens filesystem scope beyond the per-request `workingDirectory`/`cwd`. Copilot passes every writable and protected external root (resolved against the working directory, de-duplicated) as the session config's `instructionDirectories` on both create and resume, so member repos' `AGENTS.md`/`.github/copilot-instructions.md` load even though the cwd is elsewhere (e.g. a repo group root). After Copilot creates or resumes the session, `RequestRunner` adds writable and protected external roots through `session.rpc.permissions.paths.add`; when `SendMessageOptions.readOnlyDirectories` is present, it also applies sandbox `readonlyPaths` through `session.rpc.options.update` before sending the prompt. Rejected or unsupported RPC updates fail the turn, and sandbox bypass requests are denied. Claude maps all external roots to the SDK's `additionalDirectories`, enables a required sandbox with `filesystem.denyWrite` for protected roots, preserves writes to the working directory, writable members, `~/.coc`, and the temp directory, and forbids unsandboxed commands. Codex and OpenCode reject protected turns before session creation because their current adapters cannot express mixed access safely. Without protected roots, provider sandbox behavior is unchanged.
+External directory policy widens filesystem scope beyond the per-request `workingDirectory`/`cwd`. Copilot passes every writable and protected external root (resolved against the working directory, de-duplicated) as the session config's `instructionDirectories` on both create and resume, so member repos' `AGENTS.md`/`.github/copilot-instructions.md` load even though the cwd is elsewhere (e.g. a repo group root). After Copilot creates or resumes the session, `RequestRunner` adds writable and protected external roots through `session.rpc.permissions.paths.add`; when `SendMessageOptions.readOnlyDirectories` is present, it also applies sandbox `readonlyPaths` through `session.rpc.options.update` before sending the prompt. Rejected or unsupported RPC updates fail the turn, and sandbox bypass requests are denied. Claude maps all external roots to the SDK's `additionalDirectories`, enables a required sandbox with `filesystem.denyWrite` for protected roots, preserves writes to the working directory, writable members, `~/.coc`, and the temp directory, and forbids unsandboxed commands. Codex rejects protected turns before session creation because its current adapter cannot express mixed access safely. Without protected roots, provider sandbox behavior is unchanged.
 
 ### AskUserQuestion suppression
 
@@ -446,16 +442,13 @@ Step 9 avoids the SDK's `sendAndWait`, whose `session.error` handler can reject 
 `idle-watchdog.ts` implements `idleTimeoutMs` once for every provider: `reset()` is the first
 statement of each service's stream loop, so **any** provider frame is activity. On expiry with
 work in flight the watchdog reschedules instead of firing — suppression is tool calls in flight
-for Copilot/Codex/OpenCode, plus pending background tasks for Claude (a draining session is
+for Copilot/Codex, plus pending background tasks for Claude (a draining session is
 quiet on purpose). `0`/undefined disables it. On fire the turn aborts its `AbortController` and
 settles as a **failure** with `Request idle-timed out after <ms>ms with no activity`; the
 services keep an `idleTimedOut` flag so an idle kill is not reported as a user cancel.
 
 Per provider: Copilot via `SessionTimerManager` (also arms the wall-clock cap); Codex arms both
-idle and `timeoutMs`; Claude arms idle only (`timeoutMs` stays with the background-drain cap);
-OpenCode arms idle only on the streaming path (a non-streaming request emits no events, so the
-wall-clock timer covers it) and races `session.prompt` against the controller plus a server-side
-`session.abort`, since the prompt call carries no signal.
+idle and `timeoutMs`; Claude arms idle only (`timeoutMs` stays with the background-drain cap).
 
 ## Streaming Internals
 
@@ -493,7 +486,7 @@ Workspace MCP loading resolves from the per-request `workingDirectory`, not the 
 
 ## CoC LLM Tools over MCP (provider parity)
 
-CoC LLM tools are assembled in the coc package as `Tool<any>[]` (`buildChatToolBundle()` / `applyLlmToolPreferences()`) and passed to every provider via `SendMessageOptions.tools`. Every provider (Copilot, Codex, Claude, OpenCode, ACP agents) consumes the **same already-filtered array** through one provider-neutral MCP bridge, so `ask_user`, conversation search, work-item/bug creation, wakeups/crons, Tavily, comments, and memory tools work uniformly.
+CoC LLM tools are assembled in the coc package as `Tool<any>[]` (`buildChatToolBundle()` / `applyLlmToolPreferences()`) and passed to every provider via `SendMessageOptions.tools`. Every provider (Copilot, Codex, Claude, ACP agents) consumes the **same already-filtered array** through one provider-neutral MCP bridge, so `ask_user`, conversation search, work-item/bug creation, wakeups/crons, Tavily, comments, and memory tools work uniformly.
 
 The tool contract (`Tool`, `ToolHandler`, `ToolInvocation`, `ToolResultObject`, `ZodSchema`) is owned natively by `coc-agent-sdk/src/types.ts`, keeping runtime + bridge free of a compile-time dependency on `@github/copilot-sdk`. `defineTool()` is a local pure data-merge. A compile-time guard in `types.ts` asserts the contract stays structurally interchangeable with the Copilot SDK's; no `Tool` is handed to the SDK directly. Matching the SDK (>= 1.0.0), `Tool.handler` is optional (declaration-only tools); `CocToolRuntime.callTool` returns an error result for a handler-less tool instead of throwing, while local `defineTool()` still requires one.
 

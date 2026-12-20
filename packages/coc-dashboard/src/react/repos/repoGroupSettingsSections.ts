@@ -22,7 +22,7 @@ export const REPO_GROUP_SETTINGS_NAV: SettingsNavGroup[] = [
                 id: 'members',
                 label: 'Member repos',
                 title: 'Member repos',
-                description: 'Descriptions tell the model what each repo is for. Read-only repos stay searchable and previewable, but provider tools cannot modify them. Codex and OpenCode cannot run projects with read-only members.',
+                description: 'Descriptions tell the model what each repo is for. Read-only repos stay searchable and previewable, but provider tools cannot modify them. Codex cannot run projects with read-only members.',
             },
         ],
     },

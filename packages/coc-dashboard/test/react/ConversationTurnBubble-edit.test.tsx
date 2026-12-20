@@ -69,7 +69,7 @@ describe('ConversationTurnBubble — Edit message pencil', () => {
                 turn={makeTurn()}
                 turnIndex={2}
                 provider="codex"
-                rewindProvider="opencode"
+                rewindProvider="claude"
                 onEditTurn={vi.fn()}
             />,
         );

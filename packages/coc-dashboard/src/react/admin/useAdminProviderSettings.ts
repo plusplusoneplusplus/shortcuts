@@ -21,7 +21,6 @@ export type DefaultProviderSnapshot = {
     provider: AdminDefaultProvider;
     codexEnabled: boolean;
     claudeEnabled: boolean;
-    opencodeEnabled: boolean;
     freehandEnabled: boolean;
     autoAgentProviderRouting: boolean;
     autoRoutingConfig: NormalizedAutoProviderRoutingConfig;
@@ -45,7 +44,6 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
     const [autoAgentProviderRoutingEnabled, setAutoAgentProviderRoutingEnabled] = useState(false);
     const [codexEnabled, setCodexEnabled] = useState(false);
     const [claudeEnabled, setClaudeEnabled] = useState(false);
-    const [opencodeEnabled, setOpencodeEnabled] = useState(false);
     const [freehandEnabled, setFreehandEnabled] = useState(false);
     const [defaultProvider, setDefaultProvider] = useState<AdminDefaultProvider>('copilot');
     const [autoRoutingConfig, setAutoRoutingConfig] = useState<NormalizedAutoProviderRoutingConfig>(() => normalizeAutoProviderRoutingConfig(undefined));
@@ -58,7 +56,6 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         provider: 'copilot',
         codexEnabled: false,
         claudeEnabled: false,
-        opencodeEnabled: false,
         freehandEnabled: false,
         autoAgentProviderRouting: false,
         autoRoutingConfig: normalizeAutoProviderRoutingConfig(undefined),
@@ -76,15 +73,13 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         setCodexEnabled(cxe);
         const cle = resolved.claude?.enabled ?? false;
         setClaudeEnabled(cle);
-        const oce = resolved.opencode?.enabled ?? false;
-        setOpencodeEnabled(oce);
         const fhe = resolved.freehand?.enabled ?? false;
         setFreehandEnabled(fhe);
-        const dp = (resolved.defaultProvider === 'codex' ? 'codex' : resolved.defaultProvider === 'claude' ? 'claude' : resolved.defaultProvider === 'opencode' ? 'opencode' : resolved.defaultProvider === 'freehand' ? 'freehand' : 'copilot') as AdminDefaultProvider;
+        const dp = (resolved.defaultProvider === 'codex' ? 'codex' : resolved.defaultProvider === 'claude' ? 'claude' : resolved.defaultProvider === 'freehand' ? 'freehand' : 'copilot') as AdminDefaultProvider;
         const arc = normalizeAutoProviderRoutingConfig(resolved.agentProviderRouting?.auto);
         setDefaultProvider(dp);
         setAutoRoutingConfig(arc);
-        setDefaultProviderSnapshot({ provider: dp, codexEnabled: cxe, claudeEnabled: cle, opencodeEnabled: oce, freehandEnabled: fhe, autoAgentProviderRouting: aapre, autoRoutingConfig: arc });
+        setDefaultProviderSnapshot({ provider: dp, codexEnabled: cxe, claudeEnabled: cle, freehandEnabled: fhe, autoAgentProviderRouting: aapre, autoRoutingConfig: arc });
     }, []);
 
     /** Refreshes install status for both optional SDK providers from the providers list. */
@@ -114,7 +109,6 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
     const defaultProviderDirty = defaultProvider !== defaultProviderSnapshot.provider ||
         codexEnabled !== defaultProviderSnapshot.codexEnabled ||
         claudeEnabled !== defaultProviderSnapshot.claudeEnabled ||
-        opencodeEnabled !== defaultProviderSnapshot.opencodeEnabled ||
         freehandEnabled !== defaultProviderSnapshot.freehandEnabled ||
         autoAgentProviderRoutingEnabled !== defaultProviderSnapshot.autoAgentProviderRouting ||
         !autoRoutingConfigsEqual(autoRoutingConfig, defaultProviderSnapshot.autoRoutingConfig);
@@ -127,7 +121,6 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
                 defaultProvider,
                 'codex.enabled': codexEnabled,
                 'claude.enabled': claudeEnabled,
-                'opencode.enabled': opencodeEnabled,
                 'freehand.enabled': freehandEnabled,
                 'features.autoAgentProviderRouting': autoAgentProviderRoutingEnabled,
             };
@@ -137,19 +130,18 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
             await updateServerConfig(payload, adminServer.client);
             addToast('AI provider settings saved — restart required to apply changes', 'success');
             setAutoRoutingConfig(normalizedAutoRouting);
-            setDefaultProviderSnapshot({ provider: defaultProvider, codexEnabled, claudeEnabled, opencodeEnabled, freehandEnabled, autoAgentProviderRouting: autoAgentProviderRoutingEnabled, autoRoutingConfig: normalizedAutoRouting });
+            setDefaultProviderSnapshot({ provider: defaultProvider, codexEnabled, claudeEnabled, freehandEnabled, autoAgentProviderRouting: autoAgentProviderRoutingEnabled, autoRoutingConfig: normalizedAutoRouting });
         } catch (err: unknown) {
             addToast(getSpaCocClientErrorMessage(err, 'Save failed'), 'error');
         } finally {
             setDefaultProviderSaving(false);
         }
-    }, [adminServer, defaultProvider, autoAgentProviderRoutingEnabled, codexEnabled, claudeEnabled, opencodeEnabled, freehandEnabled, autoRoutingConfig, addToast]);
+    }, [adminServer, defaultProvider, autoAgentProviderRoutingEnabled, codexEnabled, claudeEnabled, freehandEnabled, autoRoutingConfig, addToast]);
 
     const handleCancelDefaultProvider = useCallback(() => {
         setDefaultProvider(defaultProviderSnapshot.provider);
         setCodexEnabled(defaultProviderSnapshot.codexEnabled);
         setClaudeEnabled(defaultProviderSnapshot.claudeEnabled);
-        setOpencodeEnabled(defaultProviderSnapshot.opencodeEnabled);
         setFreehandEnabled(defaultProviderSnapshot.freehandEnabled);
         setAutoAgentProviderRoutingEnabled(defaultProviderSnapshot.autoAgentProviderRouting);
         setAutoRoutingConfig(defaultProviderSnapshot.autoRoutingConfig);
@@ -209,7 +201,6 @@ export function useAdminProviderSettings({ addToast, quotaActive }: UseAdminProv
         defaultProvider, setDefaultProvider,
         codexEnabled, setCodexEnabled,
         claudeEnabled, setClaudeEnabled,
-        opencodeEnabled, setOpencodeEnabled,
         freehandEnabled, setFreehandEnabled,
         autoAgentProviderRoutingEnabled, setAutoAgentProviderRoutingEnabled,
         autoRoutingConfig, setAutoRoutingConfig,

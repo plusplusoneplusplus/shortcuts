@@ -389,6 +389,46 @@ timeout: 300
             ].join('\n'));
             expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
         });
+
+        it('ignores retired OpenCode routing entries in existing config files', () => {
+            const configPath = path.join(tmpDir, 'retired-opencode.yaml');
+            fs.writeFileSync(configPath, [
+                'opencode:',
+                '  enabled: false',
+                'agentProviderRouting:',
+                '  auto:',
+                '    fallbackProvider: opencode',
+                '    rules:',
+                '      - provider: opencode',
+                '      - provider: claude',
+                '        minimumRemainingPercent: 42',
+            ].join('\n'));
+            const warning = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+            try {
+                const config = loadConfigFile(configPath);
+                expect(config?.agentProviderRouting?.auto).toEqual({
+                    rules: [{ provider: 'claude', minimumRemainingPercent: 42 }],
+                });
+                expect(warning).toHaveBeenCalledWith(expect.stringContaining('Ignoring removed OpenCode provider routing'));
+                const resolved = getResolvedConfigWithSource(configPath).resolved;
+                expect(resolved.agentProviderRouting.auto.rules.map(rule => rule.provider)).toEqual(['claude']);
+                expect(resolved.agentProviderRouting.auto.fallbackProvider).toBe('copilot');
+            } finally {
+                warning.mockRestore();
+            }
+        });
+
+        it('still rejects other invalid providers alongside retired OpenCode rules', () => {
+            const configPath = path.join(tmpDir, 'bad-provider-routing.yaml');
+            fs.writeFileSync(configPath, [
+                'agentProviderRouting:',
+                '  auto:',
+                '    rules:',
+                '      - provider: opencode',
+                '      - provider: unknown',
+            ].join('\n'));
+            expect(() => loadConfigFile(configPath)).toThrow('Invalid config file');
+        });
     });
 
     // ========================================================================
@@ -1182,8 +1222,6 @@ timeout: 300
                 '  backgroundCompaction: true',
                 'claude:',
                 '  enabled: true',
-                'opencode:',
-                '  enabled: true',
                 'freehand:',
                 '  enabled: true',
                 'defaultProvider: codex',
@@ -1685,9 +1723,6 @@ timeout: 300
                     "enabled": true,
                     "todayView": true,
                   },
-                  "opencode": {
-                    "enabled": false,
-                  },
                   "output": "markdown",
                   "parallel": 12,
                   "persist": false,
@@ -1897,7 +1932,6 @@ timeout: 300
                   "model": "file",
                   "myWork.enabled": "file",
                   "myWork.todayView": "file",
-                  "opencode.enabled": "default",
                   "output": "file",
                   "parallel": "file",
                   "persist": "file",

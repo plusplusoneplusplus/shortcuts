@@ -75,7 +75,7 @@ describe('buildChatTurnSystemMessage', () => {
         ]) expect(SENTINEL_JOB_REVIEW_INSTRUCTIONS).toContain(requirement);
     });
 
-    it.each(['copilot', 'claude', 'codex', 'opencode'] as const)(
+    it.each(['copilot', 'claude', 'codex', 'freehand'] as const)(
         'includes default instructions once on initial and follow-up turns for %s', async provider => {
             for (const globalSystemPrompt of [undefined, '', 'Custom instructions']) {
                 const shared = input({ provider, globalSystemPrompt });
@@ -167,7 +167,7 @@ describe('first-turn and follow-up parity', () => {
         expect(followUp!.mode).toBe('append');
     });
 
-    it('emits source-location guidance for Copilot and Claude but not Codex or OpenCode', async () => {
+    it('emits source-location guidance for Copilot and Claude but not Codex or Freehand', async () => {
         const marker = '<citing_rule>';
 
         // Tool guidance keeps the message non-empty for the providers that
@@ -176,7 +176,7 @@ describe('first-turn and follow-up parity', () => {
             const result = await buildChatTurnSystemMessage(input({ provider, toolGuidance: 'TOOL-GUIDANCE' }));
             expect(result!.content).toContain(marker);
         }
-        for (const provider of ['codex', 'opencode'] as const) {
+        for (const provider of ['codex', 'freehand'] as const) {
             const result = await buildChatTurnSystemMessage(input({ provider, toolGuidance: 'TOOL-GUIDANCE' }));
             expect(result!.content).not.toContain(marker);
         }
@@ -209,7 +209,7 @@ describe('Codex ask_user discovery block', () => {
     });
 
     it('omits the block for every non-Codex provider even when ask_user is available', async () => {
-        for (const provider of ['copilot', 'claude', 'opencode'] as const) {
+        for (const provider of ['copilot', 'claude', 'freehand'] as const) {
             const result = await buildChatTurnSystemMessage(input({
                 provider,
                 toolGuidance: 'TOOL-GUIDANCE',
@@ -301,7 +301,7 @@ describe('Codex decision-card discovery block', () => {
             }));
             expect(result!.content).not.toContain(MARKER);
         }
-        for (const provider of ['copilot', 'claude', 'opencode'] as const) {
+        for (const provider of ['copilot', 'claude', 'freehand'] as const) {
             const result = await buildChatTurnSystemMessage(input({
                 provider,
                 toolGuidance: 'TOOL-GUIDANCE',

@@ -158,7 +158,7 @@ describe('metadata cache', () => {
     });
 
     it('rejects an unknown format on first use', () => {
-        const store = new NativeTranscriptStore({ format: 'opencode' as 'codex' });
+        const store = new NativeTranscriptStore({ format: 'unknown' as 'codex' });
         expect(() => store.stats()).toThrow(/unknown transcript format/);
     });
 });

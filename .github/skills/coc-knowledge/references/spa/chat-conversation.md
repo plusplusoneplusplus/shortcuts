@@ -183,7 +183,7 @@ Both chat context popovers share `AutoCompactPanel`. Its manual action calls
 `useSendMessage.compactNow`, sharing `/compact` execution, duplicate admission, loading
 and toast handling while preserving composer drafts and automatic settings. `ChatDetail`
 supplies the exact owner client and raw workspace. Busy, read-only, unresolved-owner,
-queued/running compaction and OpenCode states disable the action; runtime support errors
+queued/running compaction and Freehand states disable the action; runtime support errors
 use the shared toast. Owner changes revoke retained actions and delayed results.
 
 All read-only Markdown is one engine, `shared/markdown/markdownCore.ts` (`createMarkdown`

@@ -47,12 +47,10 @@ function makeProps(overrides: Partial<AIProviderPageProps> = {}): AIProviderPage
         providerAvailability: {
             codex: { available: true },
             claude: { available: false, error: 'SDK not installed' },
-            opencode: { available: false, error: 'SDK not installed' },
         },
         sdkInstallStatuses: {
             codex: 'installed',
             claude: 'not-installed',
-            opencode: 'not-installed',
         },
         sdkInstallErrors: {},
         onInstallSdk: vi.fn(),
@@ -211,7 +209,7 @@ describe('AIProviderPage', () => {
 
     it('shows provider health count', () => {
         renderPage();
-        expect(screen.getByText(/2 \/ 5/)).toBeDefined();
+        expect(screen.getByText(/2 \/ 4/)).toBeDefined();
     });
 
     it('shows "All providers available" when all are available', () => {
@@ -219,7 +217,6 @@ describe('AIProviderPage', () => {
             providerAvailability: {
                 codex: { available: true },
                 claude: { available: true },
-                opencode: { available: true },
                 freehand: { available: true },
             },
         });
@@ -228,16 +225,15 @@ describe('AIProviderPage', () => {
 
     it('shows unavailable count when some providers are down', () => {
         renderPage();
-        expect(screen.getByText(/3 unavailable/)).toBeDefined();
+        expect(screen.getByText(/2 unavailable/)).toBeDefined();
     });
 
     // ────────────── Provider routing table ──────────────
-    it('renders five provider rows in the routing table', () => {
+    it('renders all provider rows in the routing table', () => {
         renderPage();
         expect(screen.getByTestId('provider-row-copilot')).toBeDefined();
         expect(screen.getByTestId('provider-row-codex')).toBeDefined();
         expect(screen.getByTestId('provider-row-claude')).toBeDefined();
-        expect(screen.getByTestId('provider-row-opencode')).toBeDefined();
         expect(screen.getByTestId('provider-row-freehand')).toBeDefined();
     });
 
@@ -345,11 +341,9 @@ describe('AIProviderPage', () => {
         expect(screen.getByTestId('auto-provider-rule-claude')).toBeDefined();
         expect(screen.getByTestId('auto-provider-rule-codex')).toBeDefined();
         expect(screen.getByTestId('auto-provider-rule-copilot')).toBeDefined();
-        expect(screen.getByTestId('auto-provider-rule-opencode')).toBeDefined();
         expect((screen.getByTestId('auto-provider-threshold-claude') as HTMLInputElement).value).toBe('33');
         expect((screen.getByTestId('auto-provider-threshold-codex') as HTMLInputElement).value).toBe('33');
         expect((screen.getByTestId('auto-provider-threshold-copilot') as HTMLInputElement).value).toBe('10');
-        expect((screen.getByTestId('auto-provider-threshold-opencode') as HTMLInputElement).value).toBe('25');
         expect((screen.getByTestId('auto-provider-weekly-threshold-claude') as HTMLInputElement).value).toBe('33');
         expect((screen.getByTestId('auto-provider-fallback') as HTMLSelectElement).value).toBe('copilot');
     });
@@ -388,7 +382,6 @@ describe('AIProviderPage', () => {
                 expect.objectContaining({ provider: 'codex' }),
                 expect.objectContaining({ provider: 'claude' }),
                 expect.objectContaining({ provider: 'copilot' }),
-                expect.objectContaining({ provider: 'opencode' }),
             ]),
         }));
 
@@ -966,7 +959,7 @@ describe('AIProviderPage', () => {
         renderPage();
         expect(screen.getByText('default')).toBeDefined();
         const configLabels = screen.getAllByText('config');
-        expect(configLabels.length).toBe(4);
+        expect(configLabels.length).toBe(3);
     });
 
     // ────────────── Provider notes ──────────────

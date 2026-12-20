@@ -308,8 +308,8 @@ function normalizeRunTrigger(value: unknown): CreateDreamRunInput['trigger'] {
 
 function normalizeRunProvider(value: unknown): ChatProvider | undefined {
     if (value === undefined) return undefined;
-    if (value === 'copilot' || value === 'codex' || value === 'claude' || value === 'opencode' || value === 'freehand') return value;
-    throw new Error('Dream run provider must be copilot, codex, claude, or opencode');
+    if (value === 'copilot' || value === 'codex' || value === 'claude' || value === 'freehand') return value;
+    throw new Error('Dream run provider must be copilot, codex, claude, or freehand');
 }
 
 function normalizeRunReasoningEffort(value: unknown): ReasoningEffort | undefined {

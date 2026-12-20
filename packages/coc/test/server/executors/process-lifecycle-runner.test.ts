@@ -2138,7 +2138,6 @@ describe('ProcessLifecycleRunner — effort tier resolved against the Auto-selec
         ['copilot', 'gpt-6.1-sol', 'medium'],
         ['codex', 'gpt-6.1-sol', 'medium'],
         ['claude', 'opus', 'medium'],
-        ['opencode', 'anthropic/claude-sonnet', 'high'],
     ];
 
     it.each(MEDIUM_TIER_BY_PROVIDER)(

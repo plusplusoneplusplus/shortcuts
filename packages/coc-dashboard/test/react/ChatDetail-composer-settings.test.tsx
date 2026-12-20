@@ -21,7 +21,7 @@ const { mockState, sendFollowUpMock } = vi.hoisted(() => ({
     sendFollowUpMock: vi.fn(),
     mockState: {
         /** The user's configured default provider — the crux of this suite. */
-        defaultProvider: 'codex' as 'copilot' | 'codex' | 'claude' | 'opencode',
+        defaultProvider: 'codex' as 'copilot' | 'codex' | 'claude',
     },
 }));
 

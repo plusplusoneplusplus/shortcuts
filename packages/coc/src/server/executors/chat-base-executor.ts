@@ -179,7 +179,7 @@ export interface ChatModeExecutorOptions {
     /** Resolve workspace ID for a root path */
     resolveWorkspaceIdForPath: (rootPath: string) => Promise<string>;
     /** Active AI provider. Used to detect provider mismatches on follow-up resume. */
-    provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+    provider?: 'copilot' | 'codex' | 'claude' | 'freehand';
     /**
      * Late-bound runtime capabilities (cron, `send_message`, MCP OAuth,
      * the WebSocket server, the global system prompt, provider routing, the
@@ -293,7 +293,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      */
     protected readonly runtime: ChatExecutorRuntime;
     /** Active AI provider — used to guard against provider mismatches on follow-up resume. */
-    protected readonly provider: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+    protected readonly provider: 'copilot' | 'codex' | 'claude' | 'freehand';
     /**
      * Per-provider model-metadata cache for reasoning-effort resolution. The
      * shared `modelMetadataStore` is warmed from the default provider only, so
@@ -1371,7 +1371,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
 
             const availability = await effectiveAiService.isAvailable();
             if (!availability.available) {
-                const label = taskProvider === 'codex' ? 'Codex' : taskProvider === 'claude' ? 'Claude' : taskProvider === 'opencode' ? 'OpenCode' : taskProvider === 'freehand' ? 'Freehand' : 'Copilot';
+                const label = taskProvider === 'codex' ? 'Codex' : taskProvider === 'claude' ? 'Claude' : taskProvider === 'freehand' ? 'Freehand' : 'Copilot';
                 throw new Error(`${label} SDK not available: ${availability.error || 'unknown reason'}`);
             }
 

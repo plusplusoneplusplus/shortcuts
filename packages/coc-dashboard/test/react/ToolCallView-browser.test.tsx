@@ -18,7 +18,7 @@ describe('browser tool presentation', () => {
         expect(screen.getByTestId('tool-call-kind').textContent).toBe('Browser');
     });
 
-    it.each(['copilot', 'claude', 'codex', 'opencode'])('previews a %s screenshot without showing binary JSON', provider => {
+    it.each(['copilot', 'claude', 'codex'])('previews a %s screenshot without showing binary JSON', provider => {
         vi.useFakeTimers();
         const result = JSON.stringify({
             textResultForLlm: 'Screenshot captured',
@@ -27,8 +27,7 @@ describe('browser tool presentation', () => {
         });
         const identity = provider === 'codex'
             ? { toolName: 'browser', parameters: { action: 'screenshot' } }
-            : provider === 'opencode' ? { name: 'browser', args: { action: 'screenshot' } }
-                : { toolName: 'browser', args: '{"action":"screenshot"}' };
+            : { toolName: 'browser', args: '{"action":"screenshot"}' };
         const { container } = render(<ToolCallVariantProvider value={provider === 'copilot' ? 'whisper-row' : 'card'}>
             <ToolCallView toolCall={{ ...identity, result, status: 'completed' }} />
         </ToolCallVariantProvider>);

@@ -305,7 +305,7 @@ describe('resolveChatTurnPolicy', () => {
     });
 
     it('never requests a context tier for a non-Copilot provider, even when the model advertises one', async () => {
-        for (const provider of ['codex', 'claude', 'opencode'] as const) {
+        for (const provider of ['codex', 'claude', 'freehand'] as const) {
             const policy = await resolveChatTurnPolicy({
                 provider,
                 requestedModel: undefined,

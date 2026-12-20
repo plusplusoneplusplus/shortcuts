@@ -224,14 +224,14 @@ describe('Freehand provider', () => {
 // ── Response shape ────────────────────────────────────────────────────────────
 
 describe('response shape', () => {
-    it('always returns five providers in order: copilot, codex, claude, opencode, freehand', async () => {
+    it('returns all providers in order: copilot, codex, claude, freehand', async () => {
         const svc = makeService(false);
         const { providers } = await buildAgentProvidersResponse({
             runtimeConfigService: svc,
             getCodexAvailability: codexUnavailable,
             getClaudeAvailability: claudeUnavailable,
         });
-        expect(providers.map(p => p.id)).toEqual(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
+        expect(providers.map(p => p.id)).toEqual(['copilot', 'codex', 'claude', 'freehand']);
     });
 
     it('codex is visible in the providers list even when disabled', async () => {

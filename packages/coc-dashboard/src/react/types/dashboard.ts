@@ -176,7 +176,7 @@ export interface ClientConversationTurn {
     mode?: string;
     /**
      * Provider-native rewind anchor captured on user turns (copilot event id,
-     * claude transcript uuid, opencode message id). Absent on codex turns and
+     * claude transcript uuid). Absent on codex turns and
      * on turns recorded before anchor capture existed — those are not
      * rewindable. Drives the enabled/disabled state of "Rewind to here".
      */

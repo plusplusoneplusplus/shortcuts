@@ -122,7 +122,7 @@ export interface CLITaskExecutorOptions {
     /** Ignored when `queueConfig` is supplied. */
     askUser?: { enabled: boolean };
     /** Default AI provider name recorded on new processes when the task has no provider override. */
-    provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+    provider?: 'copilot' | 'codex' | 'claude' | 'freehand';
     /** Resolve Auto provider routing when a queued chat task starts execution. */
     resolveDefaultProvider?: ResolveDefaultProviderForExecution;
     /** Live read of admin-configured effort tiers, for execution-time tier resolution. */
@@ -953,7 +953,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     /**
      * Resolve the ISDKService for a provider so cancel/steer reach the same
-     * service that ran the turn (codex/claude/opencode), not just the server
+     * service that ran the turn (codex/claude), not just the server
      * default. Falls back to the default aiService when the provider is
      * missing, the resolver is absent, or the resolver rejects the provider
      * (e.g. disabled mid-turn) — a best-effort abort against the default beats

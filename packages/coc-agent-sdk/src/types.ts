@@ -529,9 +529,7 @@ export interface SendMessageOptions {
      * call in flight (e.g. `ask_user` waiting on a user widget) or, for Claude,
      * pending background tasks. The wall-clock `timeoutMs` still applies.
      *
-     * Honoured by Copilot, Claude and Codex; for OpenCode only on the streaming
-     * path (a non-streaming request emits no events at all, so wall-clock
-     * covers it there).
+     * Honoured by Copilot, Claude and Codex.
      * @default DEFAULT_AI_IDLE_TIMEOUT_MS (1 hour)
      */
     idleTimeoutMs?: number;
@@ -580,8 +578,7 @@ export interface SendMessageOptions {
     /**
      * Extra environment variables for the agent's process and the commands it
      * runs (a saved CoC environment's variables and secrets), laid over the
-     * server's own environment. Honored by Claude, Codex, Copilot and ACP;
-     * OpenCode shares one server process across chats and ignores it.
+     * server's own environment. Honored by Claude, Codex, Copilot and ACP.
      */
     environmentVariables?: Record<string, string>;
 

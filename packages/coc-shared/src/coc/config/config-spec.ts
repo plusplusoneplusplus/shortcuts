@@ -1,7 +1,7 @@
 /** Browser validators for the Rust-generated config registry. */
 import { validateChatStylePromptOverrides } from '../chat-style-prompts';
 export { CONFIG_SPEC, DEFAULT_BUNDLED_SKILLS } from './generated-config-spec';
-const VALID_CONCRETE_PROVIDER_VALUES = ['copilot', 'codex', 'claude', 'opencode', 'freehand'] as const;
+const VALID_CONCRETE_PROVIDER_VALUES = ['copilot', 'codex', 'claude', 'freehand'] as const;
 function isObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

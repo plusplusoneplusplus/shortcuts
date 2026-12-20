@@ -968,13 +968,12 @@
       "runtime": "live",
       "value": {
         "kind": "enum",
-        "message": "dreams.provider must be \"copilot\", \"codex\", \"claude\", \"opencode\", or \"freehand\"",
+        "message": "dreams.provider must be \"copilot\", \"codex\", \"claude\", or \"freehand\"",
         "nullable": true,
         "values": [
           "copilot",
           "codex",
           "claude",
-          "opencode",
           "freehand"
         ]
       },
@@ -1654,7 +1653,7 @@
       "ui": {
         "badge": "experimental",
         "group": "review",
-        "hint": "Chat AI can call `system_one` for fast yes/no, choice, or score judgments over earlier tool output, files, or short text. Always runs on Copilot (gpt-6-luna), so in Claude, Codex, or OpenCode chats the referenced content is also sent to Copilot.",
+        "hint": "Chat AI can call `system_one` for fast yes/no, choice, or score judgments over earlier tool output, files, or short text. Always runs on Copilot (gpt-6-luna), so in Claude, Codex, or ACP chats the referenced content is also sent to Copilot.",
         "label": "System One tool",
         "order": 64,
         "testId": "toggle-llm-tool-system-one-enabled"
@@ -1745,16 +1744,6 @@
       "hasDefault": true
     },
     {
-      "key": "opencode.enabled",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "opencodeEnabled",
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "freehand.enabled",
       "default": false,
       "runtime": "live",
@@ -1771,12 +1760,11 @@
       "runtimeFlag": "defaultProvider",
       "value": {
         "kind": "enum",
-        "message": "defaultProvider must be \"copilot\", \"codex\", \"claude\", \"opencode\", or \"freehand\"",
+        "message": "defaultProvider must be \"copilot\", \"codex\", \"claude\", or \"freehand\"",
         "values": [
           "copilot",
           "codex",
           "claude",
-          "opencode",
           "freehand"
         ]
       },
@@ -2914,7 +2902,7 @@
     "voice"
   ],
   "configContracts": [
-    "export type ConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';",
+    "export type ConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'freehand';",
     "export type DefaultAgentProvider = ConcreteAgentProvider;",
     "export type AutoProviderRoutingRule = {\n    provider: ConcreteAgentProvider;\n    enabled?: boolean;\n    minimumRemainingPercent?: number;\n    weeklyGuard?: {\n        enabled?: boolean;\n        minimumRemainingPercent?: number;\n    };\n};",
     "export interface AutoProviderRoutingConfig {\n    rules?: AutoProviderRoutingRule[];\n    fallbackProvider?: ConcreteAgentProvider;\n}",

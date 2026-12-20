@@ -3,7 +3,7 @@ export type { AutoProviderAvailability, AutoProviderQuotaCheck, AutoProviderRule
 import type { AgentProvidersQuotaResponse, ProviderQuotaResult, ProviderQuotaType } from './contracts/admin';
 import type { ConcreteAgentProvider, ResolvedCLIConfig } from './config/config-types';
 
-const PROVIDERS: readonly ConcreteAgentProvider[] = ['copilot', 'codex', 'claude', 'opencode', 'freehand'];
+const PROVIDERS: readonly ConcreteAgentProvider[] = ['copilot', 'codex', 'claude', 'freehand'];
 const WEEKLY_QUOTA_TYPE_ALIASES = new Set([
     'seven_day',
     '7_day',

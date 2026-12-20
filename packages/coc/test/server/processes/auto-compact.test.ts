@@ -549,7 +549,7 @@ describe('nativeCompactionOptions', () => {
     });
 
     it('returns nothing for providers CoC compacts itself', () => {
-        for (const provider of ['codex', 'opencode', 'freehand'] as const) {
+        for (const provider of ['codex', 'freehand'] as const) {
             expect(nativeCompactionOptions(provider, chat(on(600)))).toEqual({});
         }
         expect(nativeCompactionOptions('codex', chat(on(600)), { codexBackgroundCompaction: false })).toEqual({});
@@ -570,7 +570,6 @@ describe('nativeCompactionOptions', () => {
         }
         // The Codex setting never changes the other providers.
         expect(nativeCompactionOptions('copilot', chat(on(600)), settings)).toEqual({ backgroundCompactionThreshold: 0.6 });
-        expect(nativeCompactionOptions('opencode', chat(on(600)), settings)).toEqual({});
     });
 
     it('reads the Codex setting from the config file, defaulting off', () => {

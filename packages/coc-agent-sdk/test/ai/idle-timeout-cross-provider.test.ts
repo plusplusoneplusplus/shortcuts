@@ -1,8 +1,8 @@
 /**
  * Cross-provider idle timeout — one suite, the same four behaviours asserted
- * against Claude, Codex and OpenCode (Copilot's own implementation is covered
- * by test/copilot-sdk-wrapper/streaming-session.test.ts, which is the reference
- * these three are modelled on):
+ * against Claude and Codex (Copilot's own implementation is covered by
+ * test/copilot-sdk-wrapper/streaming-session.test.ts, which is the reference
+ * these are modelled on):
  *
  *   1. Any provider event is activity, so a busy stream is never killed.
  *   2. Suppressed while a tool call is in flight (the `ask_user` widget case).
@@ -24,7 +24,6 @@ vi.mock('../../src/sdk-esm-loader', () => ({
 
 import { ClaudeSDKService } from '../../src/claude-sdk-service';
 import { CodexSDKService } from '../../src/codex-sdk-service';
-import { OpenCodeSDKService } from '../../src/opencode-sdk-service';
 import { dynamicImportModule } from '../../src/sdk-esm-loader';
 import type { IInvocationResult } from '../../src/sdk-service-interface';
 import { resetSDKLogger } from '../../src/logger';
@@ -153,67 +152,9 @@ const codexHarness: HarnessFactory = idleTimeoutMs => {
     };
 };
 
-// ── OpenCode (streaming path) ────────────────────────────────────────────────
-
-const openCodeHarness: HarnessFactory = idleTimeoutMs => {
-    const svc = new OpenCodeSDKService();
-    const ch = channel<Record<string, unknown>>();
-    let settlePrompt: (() => void) | null = null;
-    const sessionAbort = vi.fn().mockResolvedValue({ data: true });
-    const client = {
-        global: { health: vi.fn().mockResolvedValue({ data: { healthy: true } }) },
-        session: {
-            create: vi.fn().mockResolvedValue({ data: { id: 'session-1' } }),
-            get: vi.fn().mockResolvedValue({ data: { id: 'session-1' } }),
-            abort: sessionAbort,
-            // Like the real long-poll prompt call: resolves only when the turn
-            // ends. It carries no abort signal, so the provider must race it.
-            prompt: vi.fn(async () => {
-                await new Promise<void>(resolve => { settlePrompt = resolve; });
-                return { data: { info: { id: 'msg-1' }, parts: [] } };
-            }),
-        },
-        event: { subscribe: vi.fn(async () => ({ stream: ch.stream() })) },
-    };
-    (svc as unknown as { client: unknown }).client = client;
-    (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
-
-    const result = svc.sendMessage({
-        prompt: 'hi',
-        idleTimeoutMs,
-        // onStreamingChunk selects the streaming path, which is where OpenCode
-        // arms the idle watchdog.
-        onStreamingChunk: () => {},
-        onToolEvent: () => {},
-    });
-
-    return {
-        result,
-        activity: () => ch.push({ type: 'message.chunk', sessionID: 'session-1', content: '' }),
-        startTool: () => ch.push({
-            type: 'tool.start',
-            sessionID: 'session-1',
-            part: { type: 'tool-invocation', toolCallID: 'tool-1', toolName: 'ask_user', state: 'running' },
-        }),
-        finishTool: () => ch.push({
-            type: 'tool.complete',
-            sessionID: 'session-1',
-            part: { type: 'tool-invocation', toolCallID: 'tool-1', toolName: 'ask_user', state: 'completed' },
-        }),
-        finish: () => {
-            ch.push({ type: 'message.chunk', sessionID: 'session-1', content: 'done' });
-            ch.push({ type: 'message.complete', sessionID: 'session-1' });
-            ch.end();
-            settlePrompt?.();
-        },
-        dispose: () => svc.dispose(),
-    };
-};
-
 const PROVIDERS: Array<[name: string, factory: HarnessFactory]> = [
     ['Claude', claudeHarness],
     ['Codex', codexHarness],
-    ['OpenCode', openCodeHarness],
 ];
 
 describe.each(PROVIDERS)('%s idle timeout', (_name, makeHarness) => {

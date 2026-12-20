@@ -52,8 +52,7 @@ describe('messaging quota replies', () => {
             { id: 'copilot', quotaTypes: [unlimited, quota('premium_interactions', 0.62, '2026-11-01T00:00:00Z')] },
             { id: 'codex', quotaTypes: [quota('five_hour', 0.01)], error: 'private error details' },
             { id: 'claude', quotaTypes: [unlimited] },
-            { id: 'opencode', quotaTypes: [] },
-        ] })).toBe('copilot: 62% left (premium_interactions, resets 2026-11-01)\ncodex: unavailable\nclaude: unlimited\nopencode: no quota data');
+        ] })).toBe('copilot: 62% left (premium_interactions, resets 2026-11-01)\ncodex: unavailable\nclaude: unlimited');
     });
 
     it('preserves other finite categories and percentage rounding/clamping', () => {
