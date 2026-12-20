@@ -346,6 +346,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 ? Promise.resolve(false)
                 : this.steerRunningTurn(processId, steeringId, dispatch),
         });
+        this.runtime.onTurnStarted?.(processId);
         return controller;
     }
 

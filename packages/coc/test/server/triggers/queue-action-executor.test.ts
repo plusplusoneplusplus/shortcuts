@@ -31,6 +31,12 @@ function makeProcessStore(seed: Record<string, any> = {}) {
             const existing = procs.get(id) ?? { id };
             procs.set(id, { ...existing, ...patch });
         }),
+        appendPendingMessage: vi.fn(async (id: string, message: any) => {
+            const existing = procs.get(id) ?? { id };
+            const pendingMessages = [...(existing.pendingMessages ?? []), message];
+            procs.set(id, { ...existing, pendingMessages });
+            return pendingMessages;
+        }),
     };
 }
 
@@ -166,11 +172,12 @@ describe('QueueActionExecutor', () => {
             await exec.execute(trigger, trigger.action, 'fix the CI');
 
             expect(queue.enqueue).not.toHaveBeenCalled();
-            expect(store.updateProcess).toHaveBeenCalledTimes(1);
+            expect(store.updateProcess).not.toHaveBeenCalled();
+            expect(store.appendPendingMessage).toHaveBeenCalledTimes(1);
 
-            const patch = store.updateProcess.mock.calls[0][1];
-            expect(patch.pendingMessages).toHaveLength(1);
-            const msg = patch.pendingMessages[0];
+            const pendingMessages = store.procs.get(PROC).pendingMessages;
+            expect(pendingMessages).toHaveLength(1);
+            const msg = pendingMessages[0];
             expect(msg.queuePriority).toBe('high');
             expect(msg.respectQueueBarriers).toBe(true);
             expect(msg.content).toBe('fix the CI');
@@ -187,7 +194,7 @@ describe('QueueActionExecutor', () => {
             await exec.execute(trigger, trigger.action, 'fix the CI');
 
             expect(queue.enqueue).not.toHaveBeenCalled();
-            expect(store.updateProcess).toHaveBeenCalledTimes(1);
+            expect(store.appendPendingMessage).toHaveBeenCalledTimes(1);
         });
 
         it('appends to existing pending messages rather than replacing them', async () => {
@@ -199,10 +206,24 @@ describe('QueueActionExecutor', () => {
 
             await exec.execute(trigger, trigger.action, 'fix the CI');
 
-            const patch = store.updateProcess.mock.calls[0][1];
-            expect(patch.pendingMessages).toHaveLength(2);
-            expect(patch.pendingMessages[0]).toBe(existing);
-            expect(patch.pendingMessages[1].content).toBe('fix the CI');
+            const pendingMessages = store.procs.get(PROC).pendingMessages;
+            expect(pendingMessages).toHaveLength(2);
+            expect(pendingMessages[0]).toBe(existing);
+            expect(pendingMessages[1].content).toBe('fix the CI');
+        });
+
+        it('appends atomically, so a message removed while the trigger buffers is not written back', async () => {
+            // A drain removes m0 between the trigger's read and its write: a
+            // whole-queue write from that read would resurrect m0 and run it twice.
+            const store = makeProcessStore({ [PROC]: { id: PROC, status: 'running', pendingMessages: [
+                { id: 'm0', content: 'keep going', createdAt: '2026-01-01T00:00:00.000Z' },
+            ] } });
+            const stale = store.procs.get(PROC);
+            store.getProcess.mockImplementation(async () => stale);
+            store.procs.set(PROC, { ...stale, pendingMessages: [] });
+            await makeExecutor(store, makeQueueManager()).execute(makeTrigger(), makeTrigger().action, 'fix the CI');
+
+            expect(store.procs.get(PROC).pendingMessages.map((m: any) => m.content)).toEqual(['fix the CI']);
         });
     });
 
