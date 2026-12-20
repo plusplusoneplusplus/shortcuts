@@ -1,5 +1,5 @@
 /**
- * SessionTimerManager — owns all timer types for a streaming session.
+ * TurnEngine — owns the shared timer lifecycle and timeout state for a turn.
  *
  * Timer types:
  *   - overall timeout (wall-clock)
@@ -16,13 +16,13 @@
 
 import { IdleWatchdog } from './idle-watchdog';
 
-export interface SessionTimerCallbacks {
+export interface TurnEngineCallbacks {
     /** Called when the overall wall-clock timeout fires. */
-    onTimeout: () => void;
+    onTimeout?: (elapsedMs: number) => void;
     /** Called when the idle timeout fires (no activity within window). */
-    onIdleTimeout: () => void;
+    onIdleTimeout: (elapsedMs: number) => void;
     /** Called when the turn-end grace period expires without a new turn_start. */
-    onTurnEndGrace: () => void;
+    onTurnEndGrace?: () => void;
     /**
      * Optional: whether the idle timeout should be suppressed at fire time
      * (e.g. tool calls in flight). When it returns true the idle window is
@@ -33,9 +33,9 @@ export interface SessionTimerCallbacks {
     onIdleSuppressed?: (elapsedMs: number) => void;
 }
 
-export interface SessionTimerConfig {
+export interface TurnEngineConfig {
     /** Wall-clock timeout in ms. */
-    timeoutMs: number;
+    timeoutMs?: number;
     /** Idle timeout in ms. 0 or undefined = disabled. */
     idleTimeoutMs?: number;
     /** Turn-end grace period in ms. Default: 2000. */
@@ -44,29 +44,40 @@ export interface SessionTimerConfig {
 
 const DEFAULT_TURN_END_GRACE_MS = 2000;
 
-export class SessionTimerManager {
+export class TurnEngine {
     private readonly watchdog: IdleWatchdog;
     private _turnEndGraceTimer: ReturnType<typeof setTimeout> | null = null;
+    private _idleTimedOut = false;
+    private _wallClockTimedOut = false;
 
-    private readonly callbacks: SessionTimerCallbacks;
-    private readonly config: Required<SessionTimerConfig>;
+    private readonly callbacks: TurnEngineCallbacks;
+    private readonly config: Required<TurnEngineConfig>;
 
-    constructor(config: SessionTimerConfig, callbacks: SessionTimerCallbacks) {
+    constructor(config: TurnEngineConfig, callbacks: TurnEngineCallbacks) {
         this.callbacks = callbacks;
         this.config = {
-            timeoutMs: config.timeoutMs,
+            timeoutMs: config.timeoutMs ?? 0,
             idleTimeoutMs: config.idleTimeoutMs ?? 0,
             turnEndGraceMs: config.turnEndGraceMs ?? DEFAULT_TURN_END_GRACE_MS,
         };
         this.watchdog = new IdleWatchdog({
             timeoutMs: this.config.timeoutMs,
-            onTimeout: () => this.callbacks.onTimeout(),
+            onTimeout: callbacks.onTimeout ? elapsedMs => {
+                this._wallClockTimedOut = true;
+                callbacks.onTimeout!(elapsedMs);
+            } : undefined,
             idleTimeoutMs: this.config.idleTimeoutMs,
             isSuppressed: callbacks.isIdleSuppressed,
             onSuppressed: callbacks.onIdleSuppressed,
-            onIdle: () => this.callbacks.onIdleTimeout(),
+            onIdle: elapsedMs => {
+                this._idleTimedOut = true;
+                callbacks.onIdleTimeout(elapsedMs);
+            },
         });
     }
+
+    get idleTimedOut(): boolean { return this._idleTimedOut; }
+    get wallClockTimedOut(): boolean { return this._wallClockTimedOut; }
 
     /** Whether a turn-end grace timer is currently active. */
     get hasTurnEndGraceTimer(): boolean {
@@ -88,7 +99,7 @@ export class SessionTimerManager {
         if (this._turnEndGraceTimer) { return; }
         this._turnEndGraceTimer = setTimeout(() => {
             this._turnEndGraceTimer = null;
-            this.callbacks.onTurnEndGrace();
+            this.callbacks.onTurnEndGrace?.();
         }, this.config.turnEndGraceMs);
     }
 

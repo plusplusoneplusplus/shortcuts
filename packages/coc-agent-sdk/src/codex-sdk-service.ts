@@ -50,7 +50,8 @@ import { isSupportedCodexImagePath } from './image-converter';
 import { getModelContextWindow } from './model-registry';
 import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutContextUsage, readCodexRolloutModel } from './codex-rollout-usage';
 import { createMidTurnUsagePoller, type MidTurnTokenUsage } from './mid-turn-usage';
-import { IdleWatchdog, idleTimeoutErrorMessage } from './idle-watchdog';
+import { idleTimeoutErrorMessage } from './idle-watchdog';
+import { TurnEngine } from './turn-engine';
 import { resolveCodexExecutablePath } from './codex-exec-path';
 import { CodexAppServerClient } from './codex-app-server-client';
 import type { CocToolBridgeRegistration } from './llm-tools/bridge-server';
@@ -1376,15 +1377,14 @@ export class CodexSDKService implements ISDKService {
 
         // Wall-clock + idle watchdog. Both abort the turn's controller; the flags
         // let the catch path report which one fired instead of a generic abort.
-        let idleTimedOut = false;
-        let wallClockTimedOut = false;
-        const watchdog = new IdleWatchdog({
+        const watchdog = new TurnEngine({
             idleTimeoutMs: options.idleTimeoutMs,
             timeoutMs: options.timeoutMs,
+        }, {
             // A long-running tool (e.g. ask_user blocked on a user widget) emits
             // nothing while it waits; the agent is blocked, not idle.
-            isSuppressed: () => startedToolCalls.size > completedToolCalls.size,
-            onSuppressed: elapsedMs => {
+            isIdleSuppressed: () => startedToolCalls.size > completedToolCalls.size,
+            onIdleSuppressed: elapsedMs => {
                 getSDKLogger().debug(
                     {
                         provider: CODEX_PROVIDER,
@@ -1395,8 +1395,7 @@ export class CodexSDKService implements ISDKService {
                     'Idle timeout suppressed — tool call(s) in flight; rescheduling',
                 );
             },
-            onIdle: elapsedMs => {
-                idleTimedOut = true;
+            onIdleTimeout: elapsedMs => {
                 getSDKLogger().error(
                     { provider: CODEX_PROVIDER, threadId, elapsedMs },
                     'Aborting Codex turn due to idle timeout',
@@ -1404,7 +1403,6 @@ export class CodexSDKService implements ISDKService {
                 abortController.abort();
             },
             onTimeout: elapsedMs => {
-                wallClockTimedOut = true;
                 getSDKLogger().error(
                     { provider: CODEX_PROVIDER, threadId, elapsedMs },
                     'Aborting Codex turn due to wall-clock timeout',
@@ -1510,7 +1508,7 @@ export class CodexSDKService implements ISDKService {
 
             for await (const event of streamed.events) {
                 // Every provider frame counts as activity, whatever its type.
-                watchdog.reset();
+                watchdog.resetIdleTimer();
                 if (event.type === 'thread.started') {
                     notifySessionCreated(event.thread_id);
                 }
@@ -1576,8 +1574,8 @@ export class CodexSDKService implements ISDKService {
 
             // A timed-out turn settles as a failure even when the provider ends
             // the stream quietly on abort instead of throwing.
-            if (idleTimedOut || wallClockTimedOut) {
-                throw new Error(this.codexTimeoutError(options, idleTimedOut));
+            if (watchdog.idleTimedOut || watchdog.wallClockTimedOut) {
+                throw new Error(this.codexTimeoutError(options, watchdog.idleTimedOut));
             }
 
             if (!sessionCreatedNotified && thread.id) notifySessionCreated(thread.id);
@@ -1611,13 +1609,13 @@ export class CodexSDKService implements ISDKService {
         } catch (err) {
             // An idle/wall-clock kill aborts the controller, so without this the
             // failure is indistinguishable from a user cancel in the UI.
-            const message = (idleTimedOut || wallClockTimedOut)
-                ? this.codexTimeoutError(options, idleTimedOut)
+            const message = (watchdog.idleTimedOut || watchdog.wallClockTimedOut)
+                ? this.codexTimeoutError(options, watchdog.idleTimedOut)
                 : err instanceof Error ? err.message : String(err);
             return { success: false, error: message, sessionId: options.sessionId ?? threadId, effectiveModel: this.normalizeCodexModel(options.model) };
         } finally {
             // Idempotent; also covers the error path, so no timer outlives the turn.
-            watchdog.dispose();
+            watchdog.cleanup();
             midTurnUsagePoll.dispose();
             signalCleanup?.();
             mcpCleanup();

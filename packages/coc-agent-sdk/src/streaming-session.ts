@@ -2,7 +2,7 @@
  * StreamingSession — thin orchestrator that wires collaborators.
  *
  * Delegates state management to `StreamingStateMachine`, timer management
- * to `SessionTimerManager`, and telemetry to `SessionTelemetry`.
+ * to `TurnEngine`, and telemetry to `SessionTelemetry`.
  * The session itself handles SDK event dispatch, message sending,
  * and cleanup coordination.
  *
@@ -27,7 +27,7 @@ import type { ToolCall } from './tool-call';
 import type { Attachment, ProviderCompactionEvent, TokenUsage } from './types';
 import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import { StreamingStateMachine, StreamingState } from './streaming-state-machine';
-import { SessionTimerManager } from './session-timer-manager';
+import { TurnEngine } from './turn-engine';
 import { SessionTelemetry } from './session-telemetry';
 import { createAnswerFallback } from './answer-fallback';
 import { separateTextBlock } from './text-blocks';
@@ -198,7 +198,7 @@ import type { ToolEvent } from './types';
 export class StreamingSession {
     // ── Collaborators ────────────────────────────────────────────────────────
     private readonly stateMachine = new StreamingStateMachine();
-    private timers!: SessionTimerManager;
+    private timers!: TurnEngine;
     private telemetry!: SessionTelemetry;
     private readonly answerFallback = createAnswerFallback();
 
@@ -299,7 +299,7 @@ export class StreamingSession {
     // ── Setup ────────────────────────────────────────────────────────────────
 
     private startTimers(): void {
-        this.timers = new SessionTimerManager(
+        this.timers = new TurnEngine(
             {
                 timeoutMs: this.options.timeoutMs,
                 idleTimeoutMs: this.options.idleTimeoutMs,
