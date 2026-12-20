@@ -298,7 +298,7 @@ export class RequestRunner {
             if (options.contextTier && !switchModelAfterSessionCreate) sessionOptions.contextTier = options.contextTier;
             if (options.availableTools) sessionOptions.availableTools = options.availableTools;
             if (options.excludedTools) sessionOptions.excludedTools = options.excludedTools;
-            if (options.skillDirectories) sessionOptions.skillDirectories = options.skillDirectories;
+            if (options.skillDirectories?.length) sessionOptions.skillDirectories = options.skillDirectories;
             if (options.disabledSkills?.length) sessionOptions.disabledSkills = options.disabledSkills;
             // CoC-managed plugins only: an explicit list (even []) also stops the
             // CLI's natively installed plugins (see configurePluginIsolation).
