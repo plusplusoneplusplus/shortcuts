@@ -11,7 +11,7 @@ import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { readCommitChatContext } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BotControlPresentation } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectBotControl } from '../processes/bot-control-read-model';
-import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { chatDisplayTitle } from '@plusplusoneplusplus/coc-native';
 
 export interface HistorySummary {
     id: string;

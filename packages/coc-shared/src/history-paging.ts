@@ -1,1 +1,1 @@
-export const PAGE_TURNS = 30;
+export { PAGE_TURNS } from './chat/generated-types';

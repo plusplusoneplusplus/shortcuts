@@ -1,4 +1,4 @@
-import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { visiblePromptText } from '@plusplusoneplusplus/coc-native';
 
 /**
  * Compute a single-line, markdown-stripped preview of a conversation message

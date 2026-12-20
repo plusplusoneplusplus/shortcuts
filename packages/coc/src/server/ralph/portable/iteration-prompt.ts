@@ -1,4 +1,4 @@
-import { RALPH_INSTRUCTIONS_BLOCK_TAG } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { RALPH_INSTRUCTIONS_BLOCK_TAG } from '@plusplusoneplusplus/coc-native';
 import { formatHumanAnswersBlock } from './human-input';
 import type { RalphHumanInput } from './types';
 

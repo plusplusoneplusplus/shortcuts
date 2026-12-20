@@ -25,15 +25,7 @@
 //! (SQLite inlines subqueries), so each pass is its own `UPDATE` of the one
 //! index row.
 
-/// Must match `INJECTED_PROMPT_BLOCK_TAGS` in coc-shared
-/// `src/chat/visible-prompt-text.ts`. forge's search tests check each tag.
-const INJECTED_PROMPT_BLOCK_TAGS: [&str; 5] = [
-    "chat-style",
-    "coc-chat-mode",
-    "selected_skills",
-    "coc-ask-user-resume",
-    "coc-ralph-instructions",
-];
+use crate::shared_chat::INJECTED_PROMPT_BLOCK_TAGS;
 
 /// The server adds each block at most once, so one pass per tag is enough.
 const STRIP_PASSES: usize = INJECTED_PROMPT_BLOCK_TAGS.len();

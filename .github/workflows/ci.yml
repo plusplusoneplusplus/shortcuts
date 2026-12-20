@@ -350,7 +350,7 @@ jobs:
         if: steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          if ! git diff --exit-code -- packages/coc-native/src/native-bindings.ts packages/coc-native/src/generated-model-types.ts packages/coc-shared/src/models/generated-types.ts packages/coc-shared/src/git/generated-types.ts; then
+          if ! git diff --exit-code -- packages/coc-native/src/native-bindings.ts packages/coc-native/src/generated-model-types.ts packages/coc-shared/src/models/generated-types.ts packages/coc-shared/src/git/generated-types.ts packages/coc-native/src/generated-chat-types.ts packages/coc-shared/src/chat/generated-types.ts; then
             echo "::error::Rust-generated bindings are stale. Run \`npm run build:native:core -w packages/coc-native\` and commit the result."
             exit 1
           fi
