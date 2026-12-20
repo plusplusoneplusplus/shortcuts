@@ -255,6 +255,30 @@ describe('CiFailureEvaluator', () => {
             expect(outcome.fire).toBe(false);
             expect(outcome.autoDisarm).toMatchObject({ status: 'disarmed' });
         });
+
+        it('asks to steer a heads-up when the base moved under an in-flight repair, once per conflict', async () => {
+            const moved = JSON.stringify([prKey, 'head', 'base-2']);
+            const evaluator = new CiFailureEvaluator(queuedFetcher([conflict({ baseSha: 'base-2' })]));
+            const outcome = await evaluator.evaluate(trigger({ conflictAttemptKey: key, conflictSteerKey: key }, { inFlight: true }));
+            expect(outcome.fire).toBe(false);
+            expect(outcome.headsUp).toEqual({ key: moved, text: expect.stringContaining('PR #42 now has a merge conflict with `main`') });
+            expect(outcome.headsUp!.text).toContain('merge the latest `main` into `feature`');
+            const told = await evaluator.evaluate(trigger({ conflictAttemptKey: moved, conflictSteerKey: moved }, { inFlight: true }));
+            expect(told.headsUp).toBeUndefined();
+        });
+
+        it('asks for a heads-up with a fired conflict repair and records the repair as telling the thread', async () => {
+            const outcome = await new CiFailureEvaluator(queuedFetcher([conflict()])).evaluate(trigger());
+            expect(outcome.fire).toBe(true);
+            expect(outcome.headsUp).toMatchObject({ key });
+            expect(outcome.event).toMatchObject({ conflictSteerKey: key });
+        });
+
+        it('asks for no heads-up while the PR merges cleanly', async () => {
+            const outcome = await new CiFailureEvaluator(queuedFetcher([conflict({ mergeability: { state: 'mergeable' } })]))
+                .evaluate(trigger({}, { inFlight: true }));
+            expect(outcome.headsUp).toBeUndefined();
+        });
     });
     it('fires exactly once on a green → failure transition', async () => {
         const fetcher = queuedFetcher([
@@ -393,6 +417,7 @@ describe('CiFailureEvaluator', () => {
 
         expect(outcome.fire).toBe(false);
         expect(outcome.autoDisarm).toEqual({ status: 'disarmed', reason: 'PR merged' });
+        expect(outcome.settled).toEqual({ status: 'merged', prNumber: '42' });
     });
 
     it('requests auto-disarm when the PR is closed', async () => {

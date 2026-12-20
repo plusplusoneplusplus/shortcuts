@@ -43,6 +43,7 @@ import {
     processOperationAdmission,
 } from './process-operation-admission';
 import { pendingMessageTask } from './queued-pending-message';
+import { recordSteeredUserTurn } from './idle-pending-delivery';
 import { truncateDisplayName } from '../shared/queue-utils';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import { emitMessageQueued, emitPendingMessageAdded, emitMessageSteering } from '../streaming/sse-handler';
@@ -668,6 +669,37 @@ export class ProcessMessageDeliveryService {
             }));
             if (!appended) throw new ReviewDeliveryRejectedError('Notice parent is unavailable');
             return 'delivered';
+        });
+    }
+
+    /**
+     * Steer a server notice (e.g. "your PR conflicts again") into the chat's
+     * running turn, once per receipt, through the same steer and record path
+     * as queued messages steered into a long turn. Never buffers or starts a
+     * turn: when no turn is running (or it cannot take a steer) the caller's
+     * normal delivery applies. True when the turn took it, now or before.
+     */
+    async steerNoticeOnce(
+        workspaceId: string, processId: string, receiptId: string, content: string,
+    ): Promise<boolean> {
+        if (!receiptId.trim()) throw new ReviewDeliveryRejectedError('A stable notice receipt is required');
+        return this.admission.runExclusive(processId, async () => {
+            const proc = await this.store.getProcess(processId, workspaceId);
+            if (!proc || proc.metadata?.workspaceId !== workspaceId) {
+                throw new ReviewDeliveryRejectedError('Notice parent is unavailable in its originating workspace');
+            }
+            if (proc.conversationTurns?.some(turn => turn.role === 'user' && turn.steered === true && turn.optimisticId === receiptId)) {
+                return true;
+            }
+            const task = this.bridge.findTaskByProcessId?.(processId);
+            if (proc.status !== 'running' || task?.status !== 'running' || !this.bridge.steerProcess
+                || this.bridge.findCompactionTask?.(processId) || proc.metadata?.compaction?.state === 'queued'
+                || proc.metadata?.compaction?.state === 'running'
+                || hasLiveAskUser(proc.pendingAskUser) || proc.pendingAskUserAnswer) return false;
+            const steered = await this.bridge.steerProcess(processId, content, receiptId);
+            if (!steered) return false;
+            await recordSteeredUserTurn(this.store, proc, { id: receiptId, content }, steered, this.now);
+            return true;
         });
     }
 

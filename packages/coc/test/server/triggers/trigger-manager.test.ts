@@ -10,7 +10,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { TriggerStore } from '../../../src/server/triggers/trigger-store';
-import { TriggerManager } from '../../../src/server/triggers/trigger-manager';
+import { BASE_MOVED_RECHECK_MS, TriggerManager } from '../../../src/server/triggers/trigger-manager';
 import type {
     EvaluationOutcome,
     EventEvaluator,
@@ -89,6 +89,8 @@ function makeManager(
         action?: ReturnType<typeof fakeActionExecutor>;
         emit?: TriggerManagerDeps['emit'];
         notify?: TriggerManagerDeps['notify'];
+        steer?: TriggerManagerDeps['steer'];
+        onPrSettled?: TriggerManagerDeps['onPrSettled'];
     } = {},
 ): Harness {
     const store = new TriggerStore(new Database(':memory:'));
@@ -102,6 +104,8 @@ function makeManager(
         actionExecutor: action,
         emit: opts.emit,
         ...(opts.notify ? { notify: opts.notify } : {}),
+        ...(opts.steer ? { steer: opts.steer } : {}),
+        ...(opts.onPrSettled ? { onPrSettled: opts.onPrSettled } : {}),
         now: () => clock.t,
     });
 
@@ -441,6 +445,153 @@ describe('TriggerManager', () => {
             expect(persisted.nextTickAt).toBeNull();
             expect(h.timer.has('trigger_1')).toBe(false);
             expect(h.action.calls).toHaveLength(0);
+        });
+    });
+
+    describe('PR merged or closed', () => {
+        it('tells the owner right away and re-checks the other monitored PRs of the same origin soon', async () => {
+            const onPrSettled = vi.fn<NonNullable<TriggerManagerDeps['onPrSettled']>>();
+            h = makeManager(fakeEvaluator({
+                fire: false, event: makeTrigger().event,
+                autoDisarm: { status: 'disarmed', reason: 'PR merged' },
+                settled: { status: 'merged', prNumber: '42' },
+            }), { onPrSettled });
+            const later = new Date(BASE + 50_000).toISOString();
+            h.store.insert(makeTrigger());
+            h.store.insert(makeTrigger({ id: 'sibling', nextTickAt: later }));
+            h.store.insert(makeTrigger({ id: 'other_origin', nextTickAt: later, event: {
+                type: 'condition-monitor', monitor: 'ci-failure', originId: 'origin_2', prId: '7', pollIntervalMs: 60_000, lastSeenChecks: {},
+            } }));
+            h.manager.arm(h.store.getById('trigger_1')!);
+
+            await h.timer._fire('trigger_1');
+            await flush();
+
+            expect(onPrSettled).toHaveBeenCalledTimes(1);
+            expect(onPrSettled.mock.calls[0][0].id).toBe('trigger_1');
+            expect(onPrSettled.mock.calls[0][1]).toEqual({ status: 'merged', prNumber: '42' });
+            expect(h.store.getById('trigger_1')!.status).toBe('disarmed');
+            expect(h.store.getById('sibling')!.nextTickAt).toBe(new Date(BASE + BASE_MOVED_RECHECK_MS).toISOString());
+            expect(h.timer._delay('sibling')).toBe(BASE_MOVED_RECHECK_MS);
+            expect(h.store.getById('other_origin')!.nextTickAt).toBe(later);
+            expect(h.timer.has('other_origin')).toBe(false);
+        });
+
+        it('does not move other monitors forward when the PR closed without merging', async () => {
+            const onPrSettled = vi.fn<NonNullable<TriggerManagerDeps['onPrSettled']>>();
+            h = makeManager(fakeEvaluator({
+                fire: false, event: makeTrigger().event,
+                autoDisarm: { status: 'disarmed', reason: 'PR closed' },
+                settled: { status: 'closed', prNumber: '42' },
+            }), { onPrSettled });
+            const later = new Date(BASE + 50_000).toISOString();
+            h.store.insert(makeTrigger());
+            h.store.insert(makeTrigger({ id: 'sibling', nextTickAt: later }));
+            h.manager.arm(h.store.getById('trigger_1')!);
+
+            await h.timer._fire('trigger_1');
+            await flush();
+
+            expect(onPrSettled).toHaveBeenCalledWith(expect.objectContaining({ id: 'trigger_1' }), { status: 'closed', prNumber: '42' });
+            expect(h.store.getById('sibling')!.nextTickAt).toBe(later);
+        });
+
+        it('a failing owner wake never breaks the tick', async () => {
+            h = makeManager(fakeEvaluator({
+                fire: false, event: makeTrigger().event,
+                autoDisarm: { status: 'disarmed', reason: 'PR merged' },
+                settled: { status: 'merged', prNumber: '42' },
+            }), { onPrSettled: () => { throw new Error('boom'); } });
+            h.store.insert(makeTrigger());
+            h.manager.arm(h.store.getById('trigger_1')!);
+            await h.timer._fire('trigger_1');
+            await flush();
+            expect(h.store.getById('trigger_1')!.status).toBe('disarmed');
+        });
+    });
+
+    describe('conflict heads-up steered into the running turn', () => {
+        const headsUp = { key: 'conflict-key', text: 'PR #42 now has a merge conflict' };
+        const evaluator = (): EventEvaluator => ({ evaluate: vi.fn(async t => ({
+            fire: false, event: t.event,
+            ...(t.event.monitor === 'ci-failure' && t.event.conflictSteerKey === headsUp.key ? {} : { headsUp }),
+        })) });
+
+        it('steers once with a stable receipt and remembers the key', async () => {
+            const steer = vi.fn<NonNullable<TriggerManagerDeps['steer']>>().mockResolvedValue(true);
+            h = makeManager(evaluator(), { steer });
+            h.store.insert(makeTrigger({ inFlight: true }));
+            h.manager.arm(h.store.getById('trigger_1')!);
+
+            await h.timer._fire('trigger_1');
+            await flush();
+            await h.timer._fire('trigger_1');
+            await flush();
+
+            expect(steer).toHaveBeenCalledTimes(1);
+            const [trigger, receipt, text] = steer.mock.calls[0];
+            expect(trigger.id).toBe('trigger_1');
+            expect(receipt).toMatch(/^pr-conflict-steer:trigger_1:[0-9a-f]{16}$/);
+            expect(text).toBe(headsUp.text);
+            expect(h.store.getById('trigger_1')!.event).toMatchObject({ conflictSteerKey: headsUp.key });
+            expect(h.action.calls).toHaveLength(0);
+        });
+
+        it('keeps the steered key when the same tick retries a waiting repair delivery', async () => {
+            const steer = vi.fn<NonNullable<TriggerManagerDeps['steer']>>().mockResolvedValue(true);
+            h = makeManager(evaluator(), { steer });
+            const base = makeTrigger().event;
+            h.store.insert(makeTrigger({ inFlight: true, event: { ...base, repairDelivery: {
+                id: 'delivery_1', prompt: 'Repair', state: 'pending', attempts: 0,
+            } } as TriggerEvent }));
+            h.manager.arm(h.store.getById('trigger_1')!);
+
+            await h.timer._fire('trigger_1');
+            await flush();
+
+            expect(steer).toHaveBeenCalledTimes(1);
+            expect(h.action.calls).toHaveLength(1);
+            expect(h.store.getById('trigger_1')!.event).toMatchObject({ conflictSteerKey: headsUp.key });
+        });
+
+        it('asks again on the next tick while no turn is running to take it', async () => {
+            const steer = vi.fn<NonNullable<TriggerManagerDeps['steer']>>()
+                .mockResolvedValueOnce(false)
+                .mockRejectedValueOnce(new Error('unavailable'))
+                .mockResolvedValue(true);
+            h = makeManager(evaluator(), { steer });
+            h.store.insert(makeTrigger());
+            h.manager.arm(h.store.getById('trigger_1')!);
+
+            await h.timer._fire('trigger_1');
+            await flush();
+            expect(h.store.getById('trigger_1')!.event).not.toHaveProperty('conflictSteerKey');
+            await h.timer._fire('trigger_1');
+            await flush();
+            expect(h.store.getById('trigger_1')!.event).not.toHaveProperty('conflictSteerKey');
+            await h.timer._fire('trigger_1');
+            await flush();
+            expect(steer).toHaveBeenCalledTimes(3);
+            expect(h.store.getById('trigger_1')!.event).toMatchObject({ conflictSteerKey: headsUp.key });
+        });
+
+        it('steers before admitting the conflict repair that fires on the same tick', async () => {
+            const order: string[] = [];
+            const steer = vi.fn<NonNullable<TriggerManagerDeps['steer']>>(async () => { order.push('steer'); return true; });
+            const action = fakeActionExecutor();
+            (action.execute as ReturnType<typeof vi.fn>).mockImplementation(async () => { order.push('repair'); });
+            h = makeManager({ evaluate: vi.fn(async t => ({
+                fire: true, repairKind: 'conflict' as const, actionPrompt: 'Repair the conflict',
+                event: { ...t.event, conflictSteerKey: headsUp.key } as TriggerEvent, headsUp,
+            })) }, { steer, action });
+            h.store.insert(makeTrigger());
+            h.manager.arm(h.store.getById('trigger_1')!);
+
+            await h.timer._fire('trigger_1');
+            await flush();
+
+            expect(order).toEqual(['steer', 'repair']);
+            expect(h.store.getById('trigger_1')!).toMatchObject({ inFlight: true, event: { conflictSteerKey: headsUp.key } });
         });
     });
 

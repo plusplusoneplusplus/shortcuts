@@ -28,6 +28,7 @@ const STEP_LABELS: Record<string, string> = {
     fetch: 'Fetch',
     base: 'Find base commit',
     worktree: 'Create worktree',
+    submodules: 'Init submodules',
     warm: 'Reset prewarmed checkout',
     copy: 'Copy ignored files',
     setup: 'Setup command',
@@ -82,8 +83,8 @@ export function threadStartupTimes(
     const milestones: StartupRow[] = [];
     if (recordMs > 0) milestones.push({ label: 'Thread recorded', ms: recordMs });
     if (totalMs !== undefined) {
-        // A failed setup command or copy leaves the sandbox ready; any other failed step fails it.
-        const failed = (thread.startup?.steps ?? []).some(step => step.failed && step.step !== 'setup' && step.step !== 'copy');
+        // A failed setup command, copy or submodule init leaves the sandbox ready; any other failed step fails it.
+        const failed = (thread.startup?.steps ?? []).some(step => step.failed && step.step !== 'setup' && step.step !== 'copy' && step.step !== 'submodules');
         milestones.push({ label: failed ? 'Sandbox failed' : 'Sandbox ready', ms: totalMs + recordMs, ...(failed ? { failed: true } : {}) });
     }
     const queued = since(thread.chatQueuedAt);

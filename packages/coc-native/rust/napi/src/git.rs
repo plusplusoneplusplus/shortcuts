@@ -25,7 +25,7 @@ use coc_native_core::git::commit::{
     validate_ref, CommitFiles,
 };
 use coc_native_core::git::config::{global_config_add, global_config_get_all};
-use coc_native_core::git::diff::diff_no_index;
+use coc_native_core::git::diff::diff_no_index_with_context;
 use coc_native_core::git::log::{
     get_commit, get_commits, history_args, parse_history, read_history, Commit, CommitPage,
 };
@@ -1388,6 +1388,8 @@ pub struct GitNoIndexDiffInput {
     pub before_label: String,
     /// What the `diff --git` and `+++` headers should name.
     pub after_label: String,
+    /// Lines of context around each change (git's `-U<n>`); git's three when absent.
+    pub context_lines: Option<u32>,
 }
 
 /// Render a unified diff of two contents that are already in memory.
@@ -1407,11 +1409,12 @@ pub fn git_diff_no_index(
 ) -> AsyncTask<crate::task::Blocking<String>> {
     let options = resolve_options(options);
     AsyncTask::new(crate::task::Blocking::new(move || {
-        diff_no_index(
+        diff_no_index_with_context(
             &input.before,
             &input.after,
             &input.before_label,
             &input.after_label,
+            input.context_lines,
             &options,
         )
         .map_err(to_napi_error)

@@ -23,10 +23,22 @@ describe('closeAskUserQuestions', () => {
     });
 
     it('clears the open set when the last question closes, so the chat stops needing input', () => {
-        const { remaining, result } = closeAskUserQuestions([os], [{ questionId: 'q-os' }]);
+        const { remaining, result } = closeAskUserQuestions([os], [{ questionId: 'q-os', answer: 'Ubuntu' }]);
         expect(remaining).toBeUndefined();
-        expect(result.closed).toEqual([{ questionId: 'q-os', question: os.question, reason: 'no-longer-needed' }]);
+        expect(result.closed).toEqual([{ questionId: 'q-os', question: os.question, answer: 'Ubuntu', reason: 'answered-in-chat' }]);
         expect(openAskUserCount({ status: 'completed', pendingAskUser: remaining })).toBe(0);
+    });
+
+    it('keeps an unanswered question open when the model tries to drop it without the user\'s answer', () => {
+        // A "Yes" typed for one card must not close an unrelated earlier card.
+        const { remaining, result } = closeAskUserQuestions([os, name], [
+            { questionId: 'q-name', answer: 'Yes' }, { questionId: 'q-os' }, { questionId: 'q-os', answer: '  ' },
+        ]);
+        expect(remaining).toEqual([os]);
+        expect(result.closed.map(c => c.questionId)).toEqual(['q-name']);
+        expect(result.keptOpen).toEqual(['q-os']);
+        expect(result.note).toMatch(/only with the answer the user gave/);
+        expect(openAskUserCount({ status: 'completed', pendingAskUser: remaining })).toBe(1);
     });
 
     it('keeps the rest of a batch open when only one of its questions is closed', () => {
@@ -39,7 +51,7 @@ describe('closeAskUserQuestions', () => {
         const live = question('b3', 'q-secret', 'Paste cookies', { detached: false, type: 'sensitive-input' });
         const { remaining, result } = closeAskUserQuestions([os, live], [
             { questionId: 'q-os', answer: 'Ubuntu' }, { questionId: 'q-os', answer: 'Debian' },
-            { questionId: 'q-secret' }, { questionId: 'nope' },
+            { questionId: 'q-secret', answer: 'x' }, { questionId: 'nope', answer: 'x' },
         ]);
         expect(remaining).toEqual([live]);
         expect(result.closed.map(c => c.answer)).toEqual(['Ubuntu']);
@@ -63,6 +75,9 @@ describe('buildOpenQuestionsBlock', () => {
         // the chat waiting on the user forever.
         expect(block).toContain('in the message below or in an earlier message');
         expect(block).toContain('keeps this chat marked as waiting on the user');
+        // Unanswered questions stay open: the model must not drop them on its own.
+        expect(block).toContain('Close only questions the user actually answered');
+        expect(block).not.toMatch(/omit answer/);
     });
 
     it('is omitted when nothing is open', () => {

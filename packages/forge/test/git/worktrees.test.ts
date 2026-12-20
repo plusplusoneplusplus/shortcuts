@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
-import { addWorktree, removeWorktree, WORKTREE_TIMEOUT } from '../../src/git/worktrees';
+import { addWorktree, removeWorktree, updateSubmodules, SUBMODULE_TIMEOUT, WORKTREE_TIMEOUT } from '../../src/git/worktrees';
 
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
@@ -58,5 +61,42 @@ describe('removeWorktree', () => {
         vi.mocked(resolveWorkspaceExecutionContext).mockReturnValue({ kind: 'wsl', distro: 'Ubuntu', linuxWorkingDirectory: repo, originalWorkingDirectory: repo });
         await removeWorktree(repo, '/wt/one', { force: true }, run);
         expect(run.mock.calls[0][0]).toEqual(['worktree', 'remove', '--force', '/mnt/c/wt/one']);
+    });
+});
+
+describe('updateSubmodules', () => {
+    let checkout: string;
+
+    beforeEach(() => {
+        checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-submodules-'));
+    });
+
+    afterEach(() => {
+        fs.rmSync(checkout, { recursive: true, force: true });
+    });
+
+    it('does nothing in a checkout without .gitmodules', async () => {
+        expect(await updateSubmodules(checkout, run)).toEqual({ ran: false });
+        expect(run).not.toHaveBeenCalled();
+    });
+
+    it('inits submodules recursively in the checkout, with its own timeout', async () => {
+        fs.writeFileSync(path.join(checkout, '.gitmodules'), '');
+        expect(await updateSubmodules(checkout, run)).toEqual({ ran: true });
+        expect(run).toHaveBeenCalledWith(['submodule', 'update', '--init', '--recursive'], checkout, { timeout: SUBMODULE_TIMEOUT });
+    });
+
+    it('returns a git failure instead of throwing', async () => {
+        fs.writeFileSync(path.join(checkout, '.gitmodules'), '');
+        run.mockRejectedValue(new Error('could not read Username'));
+        expect(await updateSubmodules(checkout, run)).toEqual({ ran: true, error: 'could not read Username' });
+    });
+
+    it('skips git when already cancelled', async () => {
+        fs.writeFileSync(path.join(checkout, '.gitmodules'), '');
+        const controller = new AbortController();
+        controller.abort();
+        expect(await updateSubmodules(checkout, run, { signal: controller.signal })).toEqual({ ran: false, error: 'cancelled' });
+        expect(run).not.toHaveBeenCalled();
     });
 });

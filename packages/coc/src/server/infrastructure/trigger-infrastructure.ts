@@ -18,7 +18,7 @@ import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { createTrigger, type CreateTriggerFn } from '../triggers/create-trigger-service';
 import { TriggerStore } from '../triggers/trigger-store';
 import { TriggerManager } from '../triggers/trigger-manager';
-import type { TriggerEventEmit } from '../triggers/trigger-manager';
+import type { TriggerEventEmit, TriggerManagerDeps } from '../triggers/trigger-manager';
 import { CiFailureEvaluator } from '../triggers/ci-failure-evaluator';
 import type { CiChecksFetcher, CiLogFetcher } from '../triggers/ci-failure-evaluator';
 import { PrMergedEvaluator } from '../triggers/pr-merged-evaluator';
@@ -76,6 +76,11 @@ export interface TriggerInfrastructureOptions {
      * the server-credential fetcher (`createPrStatusFetcher`).
      */
     prStatusFetcher?: PrStatusFetcher;
+    /**
+     * A ci-failure monitor's PR merged or closed: wake the owner thread now
+     * (the server runs its pending wake-up early). Optional.
+     */
+    onPrSettled?: TriggerManagerDeps['onPrSettled'];
     /** Clock injection for deterministic tests. Defaults to `Date.now`. */
     now?: () => number;
     /** Shared background scheduler for trigger ticks. Defaults to a private one. */
@@ -134,6 +139,11 @@ export async function createTriggerInfrastructure(
         // deferred while that chat is running, so the next tick retries.
         notify: async (trigger, receiptId, text) => await messageDelivery.deliverNoticeOnce(
             trigger.workspaceId, trigger.action.processId, receiptId, text) === 'delivered',
+        // A conflict that appeared while the owner's turn runs (its push, or the
+        // base moved) is steered into that turn instead of waiting for its end.
+        steer: async (trigger, receiptId, text) => await messageDelivery.steerNoticeOnce(
+            trigger.workspaceId, trigger.action.processId, receiptId, text),
+        ...(options.onPrSettled ? { onPrSettled: options.onPrSettled } : {}),
         // Re-check a waiting fix request's PR before it runs (outdated → dropped).
         readPrHead: async trigger => {
             if (trigger.event.monitor !== 'ci-failure') throw new Error('Not a CI monitor');

@@ -248,6 +248,7 @@ describe('buildChatTurnContext', () => {
         expect(THREAD_SLICES_GUIDANCE).toContain('one slice is not the result');
         expect(THREAD_SLICES_GUIDANCE).toContain('do not wait for its CI or merge: start the next slice');
         expect(THREAD_SLICES_GUIDANCE).toContain('always fresh from the latest base once the previous PR merged');
+        expect(THREAD_SLICES_GUIDANCE).toContain('in a repo with a .gitmodules, run `git submodule update --init --recursive`');
         expect(THREAD_SLICES_GUIDANCE).toContain('A small machine, slow builds or a long session are not reasons to stop');
         expect(THREAD_SLICES_GUIDANCE).toContain('Never push a new slice onto a PR that is already open');
         expect(THREAD_SLICES_GUIDANCE).toContain('update its title and description');

@@ -392,3 +392,61 @@ describe('branch-name helpers', () => {
         expect(buildWorktreeBranch('feature', 'run-999')).not.toBe(a);
     });
 });
+
+describe('GitWorktreeService submodules', () => {
+    let root: string;
+    let sourceRepo: string;
+    let libRepo: string;
+    let calls: string[][];
+    let service: GitWorktreeService;
+
+    beforeEach(() => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-svc-sub-'));
+        libRepo = path.join(root, 'lib');
+        sourceRepo = path.join(root, 'app');
+        fs.mkdirSync(libRepo);
+        fs.mkdirSync(sourceRepo);
+        initRepo(libRepo);
+        commitFile(libRepo, 'lib.txt', 'lib\n', 'lib');
+        initRepo(sourceRepo);
+        commitFile(sourceRepo, 'README.md', 'hello\n', 'init');
+        calls = [];
+        // Local submodule URLs need file transport, which git blocks by default.
+        const runner: GitRunner = async (args, repoRoot) => {
+            calls.push(args);
+            return execFileSync('git', ['-C', repoRoot, '-c', 'protocol.file.allow=always', ...args], { encoding: 'utf-8' });
+        };
+        service = new GitWorktreeService({ dataDir: path.join(root, 'data'), db: sharedTestDatabase(path.join(root, 'data')), git: runner, now: () => FIXED_NOW });
+    });
+
+    afterEach(() => {
+        fs.rmSync(root, { recursive: true, force: true });
+    });
+
+    function addSubmodule(url: string): void {
+        git(sourceRepo, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', url, 'vendor/lib');
+        git(sourceRepo, 'commit', '-q', '-m', 'add lib');
+    }
+
+    it('inits submodules in the new worktree', async () => {
+        addSubmodule(libRepo);
+        const { metadata } = await service.createWorktree({ workspaceId: 'ws-a', sourceRepoRoot: sourceRepo, runId: 'run-1' });
+        expect(calls).toContainEqual(['submodule', 'update', '--init', '--recursive']);
+        expect(fs.readFileSync(path.join(metadata.path, 'vendor', 'lib', 'lib.txt'), 'utf-8')).toBe('lib\n');
+    });
+
+    it('still creates the worktree when the submodule cannot be fetched', async () => {
+        const gone = path.join(root, 'gone');
+        fs.cpSync(libRepo, gone, { recursive: true });
+        addSubmodule(gone);
+        fs.rmSync(gone, { recursive: true, force: true });
+        const { metadata } = await service.createWorktree({ workspaceId: 'ws-a', sourceRepoRoot: sourceRepo, runId: 'run-2' });
+        expect(metadata.status).toBe('active');
+        expect(fs.existsSync(path.join(metadata.path, 'README.md'))).toBe(true);
+    });
+
+    it('skips submodule update in a repo without .gitmodules', async () => {
+        await service.createWorktree({ workspaceId: 'ws-a', sourceRepoRoot: sourceRepo, runId: 'run-3' });
+        expect(calls.some(args => args[0] === 'submodule')).toBe(false);
+    });
+});

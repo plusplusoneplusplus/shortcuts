@@ -32,7 +32,7 @@ import { resolveRelaySender } from '../processes/relay-sender';
 import { randomBytes } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { ChatService, ChatView, MessageView, turnFromProto } from '@plusplusoneplusplus/coc-api';
-import type { ApplySandboxRequest, CreateSandboxRequest, SandboxApplyResult, RemoteProjectChat, SandboxChat, SandboxInfo, SandboxRepoRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ApplySandboxRequest, CreateSandboxRequest, SandboxApplyResult, RemoteProjectChat, SandboxChat, SandboxInfo, SandboxPullRequestState, SandboxRepoRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { DocumentCollection } from '../storage/document-collection';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { projectFilesRoot, readRepoGroup } from '../workspaces/repo-group-workspace';
@@ -113,6 +113,12 @@ interface StoredLink extends RemoteProjectChat {
     reportReadRetry?: { key: string; attempts: number };
     /** Pull requests (and their states) the parent chat was last told about, by a result or a PR event; used to identify a new PR delta. */
     reportPullRequests?: NonNullable<RemoteProjectChat['pullRequests']>;
+    /**
+     * Every pull request the thread's sandbox has listed, newest first, with
+     * the last state seen. A sandbox keeps only its repo's latest PR and is
+     * gone once removed, so the thread row reads its PRs from here instead.
+     */
+    seenPullRequests?: NonNullable<RemoteProjectChat['pullRequests']>;
     /**
      * When this server first saw the thread's sandbox gone from its host (deleted,
      * not closed). Hosts list only sandboxes that still exist, so the chat's own
@@ -197,8 +203,16 @@ export interface RemoteProjectChatsOptions {
     fetchImpl?: typeof fetch;
     /** Calls a tool on a remote's `/mcp` (tests replace it). */
     callMcpTool?: (baseUrl: string, name: string, args: Record<string, unknown>) => Promise<unknown>;
+    /**
+     * Reads a PR's state by URL. A removed sandbox no longer tracks its PRs, so
+     * a thread's remembered open PRs are re-read with this (merged or closed ones never are).
+     */
+    pullRequestState?: (url: string) => Promise<SandboxPullRequestState>;
     now?: () => Date;
 }
+
+/** Least time between two state reads of one remembered PR of a removed sandbox. */
+const KNOWN_PR_STATE_READ_MS = 60_000;
 
 /** Label for sandboxes on this server. */
 export const LOCAL_SANDBOX_LABEL = 'This computer';
@@ -268,6 +282,8 @@ export class RemoteProjectChats {
     /** Per host and origin: the read in flight and the last good listing (see liveSandboxes). */
     /** Links whose chat the host confirmed missing; in memory, so a restart asks again. */
     private readonly lostChats = new Set<string>();
+    /** When each remembered PR's state was last read (by URL), and the reads in flight. */
+    private readonly knownPrReads = new Map<string, { at: number; read?: Promise<void> }>();
     private readonly listings = new Map<string, { read?: Promise<Map<string, SandboxInfo> | undefined>; last?: Map<string, SandboxInfo> }>();
 
     constructor(private readonly options: RemoteProjectChatsOptions) {
@@ -523,13 +539,17 @@ export class RemoteProjectChats {
                 const chat = sandbox?.chats?.find(c => c.processId === tracked.processId);
                 const lost = !chat && sandbox && host ? await this.isChatLost(tracked, sandbox, host) : false;
                 // Offline, the row keeps the chat's last listed state instead of looking busy.
-                const link = !live ? tracked : chat ? this.rememberChat(tracked, chat) : withoutKnownChat(tracked);
+                const known = !live ? tracked : chat ? this.rememberChat(tracked, chat) : withoutKnownChat(tracked);
+                const link = sandbox ? this.rememberPullRequests(known, sandbox) : known;
+                if (live) this.refreshKnownPullRequests(link, sandbox);
+                const pullRequests = knownPullRequestsOf(link);
                 out.push({
                     ...publicLink(link, host?.label),
                     ...(lost ? { chatStatus: 'failed', chatLost: true, error: chatLostReason(tracked, host?.label), ...(tracked.startRequest ? { brief: tracked.startRequest.content } : {}) } : {}),
                     online: live !== undefined || pending,
                     ...(live && host?.baseUrl ? { baseUrl: host.baseUrl } : {}),
-                    ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch, ...keptBranchesOf(sandbox), ...pullRequestsOf(sandbox), ...(sandbox.unpushedCommits ? { unpushedCommits: sandbox.unpushedCommits } : {}), ...setupFailuresOf(sandbox), ...(sandbox.available?.length ? { availableRepos: sandbox.available.map(r => r.name) } : {}) } : live ? { sandboxStatus: 'removed' as const } : {}),
+                    ...(pullRequests.length > 0 ? { pullRequests } : {}),
+                    ...(sandbox ? { sandboxStatus: sandbox.status, branch: sandbox.branch, ...keptBranchesOf(sandbox), ...(sandbox.unpushedCommits ? { unpushedCommits: sandbox.unpushedCommits } : {}), ...setupFailuresOf(sandbox), ...(sandbox.available?.length ? { availableRepos: sandbox.available.map(r => r.name) } : {}) } : live ? { sandboxStatus: 'removed' as const } : {}),
                     ...(chat ? {
                         chatStatus: chat.status,
                         ...(chat.title ? { title: chat.title } : {}),
@@ -1150,6 +1170,63 @@ export class RemoteProjectChats {
     }
 
     /**
+     * Remember the PRs a live sandbox lists: its current ones (with their state)
+     * first, then any earlier one it no longer lists. Saved only on a change.
+     */
+    private rememberPullRequests(link: StoredLink, sandbox: SandboxInfo): StoredLink {
+        const live = pullRequestsOf(sandbox).pullRequests ?? [];
+        if (live.length === 0) return link;
+        const urls = new Set(live.map(pr => pr.url));
+        const next = [...live, ...knownPullRequestsOf(link).filter(pr => !urls.has(pr.url))];
+        if (link.seenPullRequests && !pullRequestsChanged(next, link.seenPullRequests)
+            && next.every((pr, i) => pr.url === link.seenPullRequests![i]?.url)) return link;
+        const current = this.links.get(link.projectId, link.id);
+        if (!current) return link;
+        const saved: StoredLink = { ...current, seenPullRequests: next };
+        this.links.put(link.projectId, link.id, saved);
+        return { ...link, seenPullRequests: next };
+    }
+
+    /**
+     * Re-read, in the background, the open PRs a thread remembers that its
+     * sandbox no longer tracks (it was removed, or a newer PR replaced it on
+     * the repo): a PR merged after the last listing would show open forever.
+     * Dashboards are signalled on a change.
+     */
+    private refreshKnownPullRequests(link: StoredLink, sandbox: SandboxInfo | undefined): void {
+        const read = this.options.pullRequestState;
+        if (!read) return;
+        const tracked = new Set((sandbox ? pullRequestsOf(sandbox).pullRequests ?? [] : []).map(pr => pr.url));
+        const open = knownPullRequestsOf(link).filter(pr => !tracked.has(pr.url) && pr.state !== 'merged' && pr.state !== 'closed');
+        const now = this.now().getTime();
+        for (const pr of open) {
+            const last = this.knownPrReads.get(pr.url);
+            if (last && (last.read || now - last.at < KNOWN_PR_STATE_READ_MS)) continue;
+            const entry: { at: number; read?: Promise<void> } = { at: now };
+            entry.read = (async () => {
+                try {
+                    const state = await read(pr.url);
+                    if (state === (pr.state ?? 'open')) return;
+                    const current = this.links.get(link.projectId, link.id);
+                    if (!current) return;
+                    const known = knownPullRequestsOf(current);
+                    if (!known.some(p => p.url === pr.url)) return;
+                    this.links.put(link.projectId, link.id, {
+                        ...current, seenPullRequests: known.map(p => p.url === pr.url ? { ...p, state } : p),
+                    });
+                    this.options.onLinksChanged?.(link.projectId);
+                } catch {
+                    // Not signed in or offline: try again on a later listing.
+                } finally {
+                    entry.at = this.now().getTime();
+                    entry.read = undefined;
+                }
+            })();
+            this.knownPrReads.set(pr.url, entry);
+        }
+    }
+
+    /**
      * Whether a started thread's chat is gone from its reachable host: the sandbox lists
      * without it and the host answers "not found" for it too (a chat still waiting in
      * the host's queue is found). Once confirmed, the answer holds until the chat lists again.
@@ -1373,7 +1450,7 @@ function chatLostReason(link: StoredLink, serverLabel?: string): string {
 
 function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
     const { pending: _pending, firstChatOnHost: _firstChatOnHost, reportKey: _reportKey, reportRetry: _reportRetry,
-        reportReadRetry: _readRetry, reportPullRequests: _reportPullRequests, startRequest: _startRequest, reopenedAt: _reopenedAt, removedAt, ...rest } = link;
+        reportReadRetry: _readRetry, reportPullRequests: _reportPullRequests, seenPullRequests: _seenPullRequests, startRequest: _startRequest, reopenedAt: _reopenedAt, removedAt, ...rest } = link;
     // A deleted sandbox's thread is resolved from its removal (its chat's own mark is gone with the sandbox).
     return { ...rest, ...(removedAt ? { sandboxStatus: 'removed' as const, resolvedAt: removedAt } : {}), ...(serverLabel ? { serverLabel } : {}) };
 }
@@ -1401,6 +1478,14 @@ function otherChatsOf(sandbox: SandboxInfo | undefined, processId: string | unde
 /** Branches holding a parked sandbox's work; cleared once it is back. */
 function keptBranchesOf(sandbox: SandboxInfo): Pick<RemoteProjectChat, 'keptBranches'> {
     return sandbox.status === 'parked' && sandbox.keptBranches?.length ? { keptBranches: sandbox.keptBranches } : {};
+}
+
+/**
+ * The PRs a thread row shows: the ones its sandbox has listed, or, for a link
+ * saved before those were remembered, the ones last reported to its parent chat.
+ */
+function knownPullRequestsOf(link: StoredLink): NonNullable<RemoteProjectChat['pullRequests']> {
+    return link.seenPullRequests ?? link.reportPullRequests ?? [];
 }
 
 function pullRequestsOf(sandbox: SandboxInfo): Pick<RemoteProjectChat, 'pullRequests'> {

@@ -166,7 +166,8 @@ function sandboxMergedPullRequestsSection(store: ProcessStore, workspaceId: stri
     const merged = (record?.repos ?? []).filter(repo => !repo.readOnly && repo.pullRequest?.state === 'merged');
     if (!record || merged.length === 0) return [];
     const rows = merged.map(repo => `- ${repo.name}: ${repo.pullRequest!.url} merged. Before any new change, run \`git fetch origin\` `
-        + `and \`git switch -c <new-branch> origin/${repo.baseRef ?? 'HEAD'}\` in ${repo.path}.`);
+        + `and \`git switch -c <new-branch> origin/${repo.baseRef ?? 'HEAD'}\` in ${repo.path}`
+        + ' (then `git submodule update --init --recursive` if it has submodules).');
     return [`Pull requests from this sandbox's branch \`${record.branch}\` have merged. Start new work on a fresh branch from the latest base; `
         + `never add commits to \`${record.branch}\` or reopen its PR:\n${rows.join('\n')}`];
 }

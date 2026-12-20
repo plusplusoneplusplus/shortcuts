@@ -19,7 +19,7 @@
  */
 
 import * as fs from 'fs';
-import { addWorktree, execGitAsync, removeWorktree, type ExecGitOptions } from '@plusplusoneplusplus/forge';
+import { addWorktree, execGitAsync, removeWorktree, updateSubmodules, type ExecGitOptions } from '@plusplusoneplusplus/forge';
 import { buildWorktreeBranch } from '@plusplusoneplusplus/coc-sandboxes';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
@@ -122,6 +122,9 @@ export class GitWorktreeService {
         // add` leaves the source checkout's HEAD and dirty state untouched, and
         // does no network I/O.
         await addWorktree(sourceRepoRoot, { path: worktreePath, branch, base: baseSha }, this.git);
+        // A fresh linked worktree has empty submodule folders; fill them so the
+        // run doesn't start on a broken build. Best effort: logged, never thrown.
+        await updateSubmodules(worktreePath, this.git);
 
         const metadata: WorktreeMetadata = {
             id: runId,

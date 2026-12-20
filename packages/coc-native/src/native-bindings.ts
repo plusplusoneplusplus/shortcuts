@@ -240,6 +240,18 @@ export declare class NativeDevTunnelHost {
   kill(): void
 }
 
+/** Reconnect episode and liveness state for one managed host. */
+export declare class NativeDevTunnelHostRecovery {
+  constructor()
+  endEpisode(): void
+  reset(): void
+  nudge(): void
+  attemptFailed(notifyOnNewEpisode: boolean): boolean
+  disconnected(): boolean
+  nextDelay(random: number): DevTunnelReconnectDelay
+  probeResult(hosts?: number | undefined | null): boolean
+}
+
 /** The process store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeProcessStoreHandle {
   constructor(database: NativeDatabaseHandle)
@@ -1098,6 +1110,12 @@ export interface DevTunnelReconcileStep {
   result?: DevTunnelConfigureResult
 }
 
+/** One reconnect delay and its one-based attempt number. */
+export interface DevTunnelReconnectDelay {
+  delayMs: number
+  attempt: number
+}
+
 /**
  * The single HTTP port in a `port list` result; `null` when the call failed
  * or there is not exactly one.
@@ -1595,6 +1613,8 @@ export interface GitNoIndexDiffInput {
   beforeLabel: string
   /** What the `diff --git` and `+++` headers should name. */
   afterLabel: string
+  /** Lines of context around each change (git's `-U<n>`); git's three when absent. */
+  contextLines?: number
 }
 
 /** Which ref a range is measured against, and whether that was the ref asked for. */
