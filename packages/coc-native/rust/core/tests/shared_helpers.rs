@@ -39,6 +39,29 @@ fn admin_percent_limits_are_inclusive_and_tags_do_not_accept_objects() {
 }
 
 #[test]
+fn config_styles_reuse_reference_validation_and_normalization() {
+    let def = json!({"key":"features.chatStylePrompts","value":{"kind":"custom"}});
+    let value = json!({"human":" \u{feff}Custom \u{a0}","direct":null,"unknown":"invalid"});
+    assert_eq!(
+        call("validateSetting", json!([def, value, ["unknown", "human", "direct"]])),
+        json!(coc_native_core::shared_reference::validate_chat_style_prompt_overrides(
+            &json!({"unknown":"invalid"})
+        ))
+    );
+    assert_eq!(
+        call("normalizeCustomSetting", json!(["features.chatStylePrompts", value])),
+        coc_native_core::shared_reference::normalize_chat_style_prompt_overrides(&value)
+    );
+    for length in [4000, 4001] {
+        let value = json!({"terse":"x".repeat(length)});
+        assert_eq!(
+            call("validateSetting", json!([def, value, ["terse"]])),
+            json!(coc_native_core::shared_reference::validate_chat_style_prompt_overrides(&value))
+        );
+    }
+}
+
+#[test]
 fn navigation_approval_keeps_private_suffixes_and_excludes_loopback() {
     assert_eq!(
         call("browserApprovalSite", json!(["https://docs.github.io/page"])),

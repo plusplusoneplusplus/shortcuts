@@ -16,7 +16,7 @@ import * as images from 'browser-helpers/image-data-url';
 import * as previews from 'browser-helpers/file-preview-formats';
 import * as native from '../src/shared-helpers';
 import * as config from '../src/shared-config';
-import { resolveChatStylePrompt } from '../src/shared-reference';
+import { resolveChatStylePrompt, validateChatStylePromptOverrides, normalizeChatStylePromptOverrides } from '../src/shared-reference';
 import { renderConfigSpec, renderConfigTypes, renderHelperTypes } from '../scripts/shared-helper-types.mjs';
 
 const NOW = Date.parse('2026-12-11T12:00:00Z');
@@ -26,6 +26,22 @@ const pool = (remainingPercentage: number, type = 'weekly', unlimited = false): 
 });
 
 describe('Rust shared helper boundary', () => {
+    it('uses reference style rules for validation and normalization at the config boundary', () => {
+        const def = config.getAdminSettingDefinition('features.chatStylePrompts')!;
+        for (const value of [
+            undefined, null, false, [], {}, { default: 'invalid' },
+            { human: undefined, direct: null }, { human: 1 }, { z: 'first', a: 'second' },
+            { structured: 'x'.repeat(4000) }, { structured: 'x'.repeat(4001) },
+            { direct: 'x'.repeat(3999) + '\ud800' }, { direct: 'x'.repeat(4000) + '\ud800' },
+            { human: '\ufeff  Keep \ud800 exact \u00a0', direct: '😀'.repeat(2000), terse: ' \n ', other: 'ignored' },
+        ]) {
+            expect(config.validateAdminSettingValue(def, value)).toBe(validateChatStylePromptOverrides(value));
+            const actual: config.CLIConfig = {};
+            config.applyAdminSettingValue(actual, def, value);
+            expect(actual.features?.chatStylePrompts).toEqual(normalizeChatStylePromptOverrides(value));
+        }
+    });
+
     it('shares applied config style overrides with the reference prompt capability', () => {
         const def = config.getAdminSettingDefinition('features.chatStylePrompts')!;
         const value = { direct: '  Keep this \ud800 exact.  ', human: null };
