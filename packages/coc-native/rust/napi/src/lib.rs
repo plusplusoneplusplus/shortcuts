@@ -19,6 +19,7 @@ mod api_core;
 mod base;
 mod codex_app_server;
 mod connector;
+mod copilot_http;
 mod cron;
 mod dangerous_command;
 mod devtunnel;

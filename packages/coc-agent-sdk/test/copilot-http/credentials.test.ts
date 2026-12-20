@@ -4,6 +4,7 @@ import { AuthError, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native
 import { readCopilotCredential, getDirectCopilotConfigPath, validateCredentialConfig } from '../../src/copilot-http/credentials';
 import { validateTransport } from '../../src/copilot-http/config';
 import { CopilotHttpClient } from '../../src/copilot-http/client';
+import { responsesFixture, startCopilotFixture } from './fixture-server';
 import type { CopilotCredentialConfig } from '../../src/copilot-http/types';
 import { testCopilotToken } from './token-fixture';
 
@@ -100,20 +101,17 @@ describe('direct credential source boundaries', () => {
         expect(nativeRead).not.toHaveBeenCalled();
     });
     it('generates a direct HTTP title through native readiness and inference credential reads', async () => {
-        const fetcher = vi.fn(async (url: string | URL | Request) => new Response(JSON.stringify(String(url).endsWith('/models')
-            ? { data: [{ id: 'gpt-6-luna', supported_endpoints: ['/responses'] }] }
-            : { model: 'gpt-6-luna', status: 'completed', output: [{ type: 'message', role: 'assistant', status: 'completed',
-                content: [{ type: 'output_text', text: 'Software Release Preparation' }] }] })));
-        const client = new CopilotHttpClient({ credential: config(), fetch: fetcher });
+        const fixture = await startCopilotFixture(responsesFixture('gpt-6-luna', 'Software Release Preparation'));
+        const client = new CopilotHttpClient({ credential: config(), ...fixture.endpoint });
         try {
             expect(await client.isAvailable('gpt-6-luna')).toEqual({ available: true });
             const result = await client.complete({ model: 'gpt-6-luna', api: 'responses',
                 messages: [{ role: 'user', content: 'Generate a software release title' }] });
             expect(result.text).toBe('Software Release Preparation');
             expect(result.effectiveModel).toBe('gpt-6-luna');
-            expect(fetcher).toHaveBeenCalledTimes(2);
+            expect(fixture.calls).toHaveLength(2);
             expect(nativeRead).toHaveBeenCalledTimes(2);
-        } finally { client.dispose(); }
+        } finally { client.dispose(); await fixture.close(); }
     });
     it('keeps environment acquisition in TypeScript with no native or ambient fallback', async () => {
         vi.stubEnv('SELECTED_TOKEN', testCopilotToken('gho', 'selected')); vi.stubEnv('GH_TOKEN', testCopilotToken('gho', 'other'));

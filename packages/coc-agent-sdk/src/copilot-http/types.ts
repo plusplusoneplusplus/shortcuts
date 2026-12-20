@@ -56,11 +56,8 @@ export interface CopilotHttpConfig {
     credential: CopilotCredentialConfig;
     endpoint?: string;
     bindings?: Readonly<Record<string, CopilotModelBinding>>;
-    /** Per-client network adapter; never changes the global dispatcher. */
-    fetch?: typeof fetch;
     /** Embedding/test policy. Must explicitly authorize the endpoint before credentials are read. */
     endpointPolicy?: (endpoint: URL) => boolean;
-    now?: () => number;
 }
 export interface CopilotProviderConfig {
     transformTransport?: 'sdk' | 'direct';

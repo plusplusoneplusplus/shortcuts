@@ -79,7 +79,7 @@ fn spawn_envelope<'env>(
 /// Cancels the calls it was passed to (the `AbortSignal` of the old API).
 #[napi]
 pub struct ProviderCancel {
-    token: CancellationToken,
+    pub(crate) token: CancellationToken,
 }
 
 #[napi]

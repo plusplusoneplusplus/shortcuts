@@ -139,6 +139,17 @@ export declare class CodexMcpOAuthStore {
   clear(serverUrl: string, serverName?: string | undefined | null): boolean
 }
 
+/** One prepared completion: its checks passed (or `errorJson` says why not). */
+export declare class CopilotHttpPrepared {
+  /** The failure envelope, when a local check failed. */
+  get errorJson(): string | null
+  /**
+   * Whether the inference request was sent (failures after it may have
+   * been billed).
+   */
+  get dispatched(): boolean
+}
+
 /**
  * A GitHub REST client with Octokit's request and error semantics. Tokens
  * are the caller's; nothing is cached or persisted.
@@ -286,6 +297,33 @@ export declare class NativeCodexAppServerConnection {
    * server's process tree if it is still running.
    */
   dispose(): void
+}
+
+/** A direct Copilot HTTP client with its catalog cache. */
+export declare class NativeCopilotHttp {
+  /**
+   * `trusted`: the embedder's own endpoint policy approved `endpoint`.
+   * `bindingsJson`: a JSON object of model bindings replacing the defaults.
+   */
+  constructor(endpoint: string | undefined | null, trusted: boolean, bindingsJson?: string | undefined | null)
+  /** The endpoint origin, or why the endpoint is not allowed. */
+  checkEndpoint(): string
+  /** The validated binding for `model`, as JSON. */
+  checkBinding(modelJson: string): string
+  checkCredentialHost(host: string): string
+  /**
+   * Run every local check for `inputJson` (`keys` are the caller's
+   * `Object.keys(input)`).
+   */
+  prepare(inputJson: string, keys: Array<string>): CopilotHttpPrepared
+  /**
+   * Send a prepared completion with `credentialJson`
+   * (`{token, host, login, source}`). Resolves an envelope; a cancelled
+   * call resolves `{"ok":true,"value":null}`.
+   */
+  complete(prepared: CopilotHttpPrepared, credentialJson: string, cancel?: ProviderCancel | undefined | null): Promise<string>
+  /** Stop catalog fetches and forget every cached catalog. */
+  cleanup(): void
 }
 
 export declare class NativeDatabaseHandle {
@@ -1398,6 +1436,9 @@ export declare function computeRemoteHash(raw: string): string
  * `returned` rows and says whether more follow; empty when paging ends.
  */
 export declare function continuePage(offset: number, returned: number, hasMore: boolean): string
+
+/** The built-in model bindings, as JSON. */
+export declare function copilotHttpDefaultBindings(): string
 
 export declare function createAnchorData(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number, options?: AnchorMatchConfig | undefined | null): BaseAnchorData
 

@@ -293,6 +293,15 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - Server→client requests (truthy `method` plus any `id`, even `null`) are refused natively with `-32601 CoC does not handle <String(method)>`; the `request` event (method as JSON text) is only for the debug log.
 - Exit message: `Codex app-server exited (exit code N): <last 500 of trimmed stderr>`, stderr kept while under 8,192 UTF-16 units. A failed spawn is `spawn <cmd> ENOENT` with `code`. `close()` is `Codex app-server closed` and kills the process tree.
 
+
+### Copilot direct HTTP
+
+`rust/core/src/copilot_http/` is the direct Copilot HTTP path under coc-agent-sdk's `CopilotHttpClient` (titles, commit messages, side notes, comment drafts, `system_one`). `src/copilot-http.ts` `NativeCopilotHttpClient` wraps the napi `NativeCopilotHttp`. Rust owns the endpoint policy, model bindings (`copilotHttpDefaultBindings`), request bodies and the JSON schema subset, the shared `/models` catalog (per credential identity and model, 5 min, own 30 s deadline, cleared on 401), the request (CLI header profile, no redirects, 8 MiB body cap, status categories, safe request ids) and the strict response parser. TypeScript keeps credential reading (Copilot CLI, resolvers, env), an embedder's `endpointPolicy` (passed as `trusted`), the caller's deadline/`AbortSignal` and logging.
+
+- Every failure is a fixed `DIRECT_*` code and message; upstream text never reaches one. `prepare` runs all local checks before a credential is read; `complete` resolves `null` once its `ProviderCancel` fires.
+- Message text and the schema pass through as raw JSON, so the body keeps the caller's key order (structured output follows it) and `JSON.stringify`'s escapes, lone surrogates included. Responses with unpaired surrogate escapes, which `JSON.parse` accepts and `serde_json` does not, are read with `\uFFFD` in their place.
+- Tests: `core/src/copilot_http/{wire,client}/tests.rs` (every error code against a local fixture), and coc-agent-sdk `test/copilot-http/` through the addon. `COC_COPILOT_HTTP_LIVE=1` runs coc's `direct-copilot-live.test.ts` against the real service.
+
 ## Rust front
 
 `coc-server` is step one of moving the server to Rust (strangler pattern): it owns the HTTP port, starts `node packages/coc/dist/index.js serve -p <free loopback port> -H 127.0.0.1 --no-open <args after -->` and reverse-proxies every request to it. It answers nothing itself yet, except one typed call: once Node is healthy it sends `GetServer` through `rust/server/src/rpc.rs` using the `coc-api` types and logs the result. RPC code in Rust must use `coc-api`, no hand-rolled message types. The desktop app starts its server through it when the binary is bundled ([coc-desktop](../coc-desktop/AGENTS.md#server-environment)); `coc serve` and the Docker image do not use it.

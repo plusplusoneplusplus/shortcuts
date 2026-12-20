@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createServer, type Server, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { CopilotHttpClient, type CopilotHttpConfig, type CopilotCompletionInput } from '../../src/copilot-http';
-import { MAX_DIRECT_REQUEST_BYTES, MAX_DIRECT_RESPONSE_BYTES } from '../../src/copilot-http/transport';
-import { serializeCompletion, parseCompletion } from '../../src/copilot-http/wire-adapters';
-import { COPILOT_HTTP_BINDINGS } from '../../src/copilot-http/config';
-import { validateCatalog } from '../../src/copilot-http/catalog';
+import { copilotHttpDefaultBindings } from '@plusplusoneplusplus/coc-native';
+
+// The wire logic is native (coc-native `copilot_http`); these tests drive it end to end
+// against a local server. Its own Rust tests cover every branch, including catalog expiry.
+const MAX_DIRECT_REQUEST_BYTES = 2 * 1024 * 1024;
+const MAX_DIRECT_RESPONSE_BYTES = 8 * 1024 * 1024;
+const COPILOT_HTTP_BINDINGS = copilotHttpDefaultBindings();
 
 const model = 'gpt-5.4-mini';
 const catalog = { data: [
@@ -222,12 +225,12 @@ describe('real buffered HTTP', () => {
         }
         expect(calls.some(c => c.method === 'POST')).toBe(false);
     });
-    it('expires successful metadata and never uses stale data after refresh fails', async () => {
-        let now = 0; client = new CopilotHttpClient(config({ now: () => now }));
-        await client.complete(input()); now = 300_001;
+    it('never uses a failed catalog refresh, and retries it next time', async () => {
         handler = (req, res) => { res.statusCode = 500; json(res, {}); };
         await expect(client.complete(input())).rejects.toMatchObject({ code: 'DIRECT_UPSTREAM_FAILED', inferenceDispatched: false });
-        expect(calls.filter(c => c.method === 'POST')).toHaveLength(1);
+        handler = (req, res, body) => json(res, req.url === '/models' ? catalog : answer(body.input[0].content));
+        expect((await client.complete(input('again'))).diagnostics.cacheHit).toBe(false);
+        expect(calls.filter(c => c.path === '/models')).toHaveLength(2);
     });
     it('cleanup aborts active work, clears metadata and allows future requests; disposal prevents work', async () => {
         await client.complete(input());
@@ -240,43 +243,70 @@ describe('real buffered HTTP', () => {
     });
 });
 
-describe('wire validation', () => {
-    const binding = COPILOT_HTTP_BINDINGS[model];
-    it.each(['', 'gpt-5.4-mini-2099-01-01', 'gpt-5.4', 'gpt-4.1', undefined])('rejects unverified reported model %s', reported => {
-        expect(() => parseCompletion({ ...answer(), model: reported }, input(), binding)).toThrow(expect.objectContaining({ code: 'DIRECT_MODEL_MISMATCH' }));
+describe('wire validation through the native client', () => {
+    const reply = (value: unknown) => { handler = (req, res) => json(res, req.url === '/models' ? catalog : value); };
+    it.each(['', 'gpt-5.4-mini-2099-01-01', 'gpt-5.4', 'gpt-4.1', undefined])('rejects unverified reported model %s', async reported => {
+        reply({ ...answer(), model: reported });
+        await expect(client.complete(input())).rejects.toMatchObject({ code: 'DIRECT_MODEL_MISMATCH', inferenceDispatched: true });
     });
-    it.each(['incomplete', 'failed', 'in_progress'])('rejects Responses status %s', status => {
-        expect(() => parseCompletion({ ...answer(), status }, input(), binding)).toThrow(expect.objectContaining({ code: 'DIRECT_INVALID_RESPONSE' }));
+    it.each(['incomplete', 'failed', 'in_progress'])('rejects Responses status %s', async status => {
+        reply({ ...answer(), status });
+        await expect(client.complete(input())).rejects.toMatchObject({ code: 'DIRECT_INVALID_RESPONSE' });
     });
     it.each([
         { output: [] }, { output: [{ type: 'function_call', arguments: 'secret' }] },
         { output: [{ type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'refusal', refusal: 'no' }] }] },
         { usage: { ...usage, total_tokens: 16 } }, { usage: { ...usage, input_tokens: -1 } },
         { usage: { ...usage, output_tokens: '5' } }, { usage: { ...usage, input_tokens_details: { cached_tokens: 11 } } },
-    ])('rejects malformed response %#', patch => {
-        expect(() => parseCompletion({ ...answer(), ...patch }, input(), binding)).toThrow(expect.objectContaining({ code: 'DIRECT_INVALID_RESPONSE' }));
+        { error: { message: 'secret' } }, { incomplete_details: { reason: 'max_output_tokens' } }, { copilot_usage: { total_nano_aiu: 1.5 } },
+    ])('rejects malformed response %#', async patch => {
+        reply({ ...answer(), ...patch });
+        const error = await client.complete(input()).catch(e => e);
+        expect(error).toMatchObject({ code: 'DIRECT_INVALID_RESPONSE' });
+        expect(error.message).not.toContain('secret');
     });
-    it('preserves usage absence and unknown cache counts without synthesizing zeros', () => {
-        expect(parseCompletion({ ...answer(), usage: undefined }, input(), binding)).toMatchObject({ usageUnavailableReason: expect.any(String) });
-        const parsed = parseCompletion({ ...answer(), usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 } }, input(), binding);
-        expect(parsed.tokenUsage).toBeUndefined();
-        expect(parsed.tokenCounts).toEqual({ inputTokens: 10, outputTokens: 5, totalTokens: 15, turnCount: 1 });
-        expect(parsed.usageUnavailableReason).toContain('cache');
+    it('preserves usage absence and unknown cache counts without synthesizing zeros', async () => {
+        reply({ ...answer(), usage: undefined });
+        expect((await client.complete(input())).diagnostics.usageUnavailableReason).toEqual(expect.any(String));
+        reply({ ...answer(), usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 } });
+        const result = await client.complete(input());
+        expect(result.tokenUsage).toBeUndefined();
+        expect(result.diagnostics.tokenCounts).toEqual({ inputTokens: 10, outputTokens: 5, totalTokens: 15, turnCount: 1 });
+        expect(result.diagnostics.usageUnavailableReason).toContain('cache');
     });
-    it('ignores unrelated choices and extracts only the first completed assistant choice', () => {
+    it('ignores unrelated choices and extracts only the first completed assistant choice', async () => {
         const response = chatAnswer(); response.choices.push({ message: { content: 'private' } });
-        expect(parseCompletion(response, { ...input(), model: 'gpt-4.1', api: 'chat-completions' }, COPILOT_HTTP_BINDINGS['gpt-4.1']).text).toBe('chat answer');
+        handler = (req, res) => json(res, req.url === '/models' ? catalog : response);
+        expect((await client.complete({ ...input(), model: 'gpt-4.1', api: 'chat-completions' })).text).toBe('chat answer');
         response.choices[0].finish_reason = 'length';
-        expect(() => parseCompletion(response, { ...input(), model: 'gpt-4.1', api: 'chat-completions' }, COPILOT_HTTP_BINDINGS['gpt-4.1'])).toThrow();
+        await expect(client.complete({ ...input(), model: 'gpt-4.1', api: 'chat-completions' })).rejects.toMatchObject({ code: 'DIRECT_INVALID_RESPONSE' });
     });
-    it('rejects late system messages, schema/reasoning unsupported options and agent inputs', () => {
-        for (const patch of [{ messages: [{ role: 'user', content: 'hi' }, { role: 'system', content: 'late' }] }, { reasoningEffort: 'high' },
-            { tools: [] }, { previous_response_id: 'id' }, { messages: [{ role: 'user', content: [{ type: 'image', url: 'file' }] }] },
-            { maxOutputTokens: 0 }, { jsonSchema: { name: 'test', strict: true, schema: { type: 'string', pattern: '.*' } } }])
-            expect(() => serializeCompletion({ ...input(), ...patch } as any, binding)).toThrow();
+    it('rejects late system messages, schema/reasoning unsupported options and agent inputs before any work', async () => {
+        for (const [patch, code] of [
+            [{ messages: [{ role: 'user', content: 'hi' }, { role: 'system', content: 'late' }] }, 'DIRECT_UNSUPPORTED_MODEL'],
+            [{ reasoningEffort: 'high' }, 'DIRECT_UNSUPPORTED_MODEL'],
+            [{ tools: [] }, 'DIRECT_NOT_ELIGIBLE'], [{ previous_response_id: 'id' }, 'DIRECT_NOT_ELIGIBLE'], [{ tools: undefined }, 'DIRECT_NOT_ELIGIBLE'],
+            [{ messages: [{ role: 'user', content: [{ type: 'image', url: 'file' }] }] }, 'DIRECT_NOT_ELIGIBLE'],
+            [{ maxOutputTokens: 0 }, 'DIRECT_UNSUPPORTED_MODEL'],
+            [{ jsonSchema: { name: 'test', strict: true, schema: { type: 'string', pattern: '.*' } } }, 'DIRECT_UNSUPPORTED_MODEL'],
+        ] as const) {
+            await expect(client.complete({ ...input(), ...patch } as any)).rejects.toMatchObject({ code, inferenceDispatched: false });
+        }
+        // Explicitly undefined allowed options are absent options.
+        expect((await client.complete({ ...input(), maxOutputTokens: undefined, jsonSchema: undefined })).text).toBe('hello');
+        expect(calls.map(c => c.path)).toEqual(['/models', '/responses']);
+        expect(resolveCredential).toHaveBeenCalledTimes(1);
     });
-    it('unknown endpoint metadata requires the explicit binding, never grants arbitrary protocol support', () => {
-        expect(() => validateCatalog({ data: [{ id: model }] }, model, binding)).not.toThrow();
-        expect(() => validateCatalog(catalog, model, { ...binding, api: 'chat-completions' })).toThrow();
+    it('unknown endpoint metadata requires the explicit binding, never grants arbitrary protocol support', async () => {
+        handler = (req, res) => json(res, req.url === '/models' ? { data: [{ id: model }, { id: 'gpt-4.1', supported_endpoints: ['/responses'] }] } : answer());
+        expect((await client.complete(input())).diagnostics.catalogEndpointMetadata).toBe('unknown');
+        await expect(client.complete({ ...input(), model: 'gpt-4.1', api: 'chat-completions' })).rejects.toMatchObject({ code: 'DIRECT_UNSUPPORTED_MODEL', inferenceDispatched: false });
+    });
+    it('keeps lone surrogates and the caller\'s schema key order on the wire', async () => {
+        const result = await client.complete({ ...input('a\ud800b'), messages: [{ role: 'system', content: 's\udc00' }, { role: 'user', content: 'a\ud800b' }],
+            jsonSchema: { name: 'n', strict: true, schema: { type: 'object', properties: { zeta: { type: 'string' }, alpha: { type: 'string' } }, required: ['zeta', 'alpha'], additionalProperties: false } } });
+        expect(result.text).toBe('a\ufffdb');
+        expect(calls[1].body.instructions).toBe('s\udc00');
+        expect(Object.keys(calls[1].body.text.format.schema.properties)).toEqual(['zeta', 'alpha']);
     });
 });
