@@ -244,6 +244,13 @@ ends: no sleeping, polling or waiting for CI, because CoC wakes the thread again
 a check fails (a new head SHA resets the attempt count and the old head's checks are
 ignored). It never reruns a run that is not for the PR's newest commit, and stops with
 a note when the failure is not caused by the PR.
+A new CI failure fires only once no check of the head is pending/running, or after
+`CI_FAILURE_SETTLE_MAX_WAIT_MS` (20 min, from `ciFailureWaitSince`); manual repairs
+never wait. The prompt lists every failed check, the cancelled ones and any still
+running, and asks for all failures to be fixed in one push, re-running only the
+failing tests. `ci-log-fetcher.ts` gives each failed GitHub Actions job its own
+excerpt (timestamps stripped, cut at the job's last `##[error]`), bounded per job
+and in total, so one long log cannot hide the other failures.
 The repair turn stores `turnSource: { source: 'trigger', prAutoFix: { kind, prNumber,
 prUrl?, failingChecks? } }` beside the unchanged prompt (the receipt keeps it for
 retries). The transcript shows it as one collapsed "Auto-fix: … on #N" relay row that

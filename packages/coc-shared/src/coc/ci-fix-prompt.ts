@@ -94,33 +94,57 @@ function longestSafeFence(content: string): string {
     return '`'.repeat(Math.max(3, longestRun + 1));
 }
 
+/** Checks of the same head that did not fail but matter to the fix. */
+export interface CiFixOtherChecks {
+    /** Cancelled checks, usually stopped because another job failed (fail-fast). */
+    cancelledChecks?: readonly CiFixCheck[];
+    /** Checks still queued or running when the prompt was built. */
+    pendingChecks?: readonly CiFixCheck[];
+}
+
+function checkLine(check: CiFixCheck): string {
+    const name = check.name?.trim() ? check.name.trim() : 'unnamed check';
+    return check.detailsUrl ? `- ${name} — ${check.detailsUrl}` : `- ${name}`;
+}
+
 /**
  * Build the fix-CI prompt for a pull request and its failing checks.
  *
  * @param prNumber PR number/id (rendered as `#<n>`).
- * @param failingChecks The currently-failing checks to name in the prompt.
+ * @param failingChecks Every currently-failing check of the PR head.
  * @param branch The PR's existing head branch, named in the delivery contract
  *   when known.
- * @param logExcerpt A truncated excerpt of the failing checks' logs, injected as
+ * @param logExcerpt A truncated excerpt of the failing jobs' logs, injected as
  *   a fenced block when present.
+ * @param others Cancelled and still-running checks of the same head.
  */
 export function buildCiFixPrompt(
     prNumber: string | number,
     failingChecks: readonly CiFixCheck[],
     branch?: string,
     logExcerpt?: string,
+    others: CiFixOtherChecks = {},
 ): string {
     const lines: string[] = [];
-    lines.push(`The CI for PR #${prNumber} is failing. Please investigate and fix the failing CI checks.`);
+    lines.push(`The CI for PR #${prNumber} is failing. Please investigate and fix ALL of the failing CI checks below.`);
     lines.push('');
-    lines.push('Failing checks:');
+    lines.push(`Failing checks (${failingChecks.length}):`);
     if (failingChecks.length === 0) {
         lines.push('- (no check details available)');
     } else {
-        for (const check of failingChecks) {
-            const name = check.name?.trim() ? check.name.trim() : 'unnamed check';
-            lines.push(check.detailsUrl ? `- ${name} — ${check.detailsUrl}` : `- ${name}`);
-        }
+        lines.push(...failingChecks.map(checkLine));
+    }
+    const cancelled = others.cancelledChecks ?? [];
+    if (cancelled.length > 0) {
+        lines.push('');
+        lines.push('Cancelled checks (often stopped because another job failed; make sure they pass after your fix):');
+        lines.push(...cancelled.map(checkLine));
+    }
+    const pending = others.pendingChecks ?? [];
+    if (pending.length > 0) {
+        lines.push('');
+        lines.push('Still running when this was sent (their result is not known yet; check them once before you push):');
+        lines.push(...pending.map(checkLine));
     }
     const excerptBlock = buildLogExcerptBlock(logExcerpt);
     if (excerptBlock.length > 0) {
@@ -131,8 +155,17 @@ export function buildCiFixPrompt(
     lines.push(...buildFailureScopeRules());
     lines.push('');
     lines.push(
-        'Fetch the logs for each failing check yourself to diagnose the root cause, ' +
-            'then make the code changes needed to make CI pass.',
+        'Fix every listed failure in ONE push: each CI round takes a long time, so never push a fix for one failure ' +
+            'while another listed failure is still unaddressed.',
+    );
+    lines.push(
+        '- Read the logs of EACH failing job (the excerpt above may be cut; fetch the full logs where needed) ' +
+            'and find the root cause of each one before editing.',
+    );
+    lines.push('- Re-run only the failing tests/steps locally to confirm your fixes; do not run the whole suite.');
+    lines.push(
+        '- Do not push until every listed failure is either fixed or shown to be unrelated to this PR ' +
+            '(say which, and why).',
     );
     lines.push('Also read and address any unresolved review comments on the PR.');
     lines.push('');

@@ -20,7 +20,7 @@ import type {
     ConditionMonitorEvent,
     Trigger,
 } from '../../../src/server/triggers/trigger-types';
-import { MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS } from '../../../src/server/triggers/trigger-types';
+import { CI_FAILURE_SETTLE_MAX_WAIT_MS, MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS } from '../../../src/server/triggers/trigger-types';
 
 // ============================================================================
 // Helpers
@@ -456,6 +456,79 @@ describe('CiFailureEvaluator', () => {
     // ========================================================================
     // Retry limit (AC-05) — ≤MAX_CI_FIX_ATTEMPTS per head SHA, reset on new SHA.
     // ========================================================================
+    describe('waiting for the rest of the run before repairing', () => {
+        const atSha = (headSha: string, checks: CiPrChecksSnapshot['checks']): CiPrChecksSnapshot => ({
+            prStatus: 'open', prNumber: '42', headSha, checks,
+        });
+        const firstFailure = atSha('h1', [
+            { id: 'test1', name: 'coc-test (ubuntu, 1)', status: 'failure' },
+            { id: 'smoke', name: 'docker-build-smoke', status: 'running' },
+            { id: 'ci', name: 'ci', status: 'pending' },
+        ]);
+        const event = (outcome: { event: unknown }) => outcome.event as ConditionMonitorEvent;
+
+        it('holds the repair while other checks of the head are still running', async () => {
+            const evaluator = new CiFailureEvaluator(queuedFetcher([firstFailure]), undefined, { now: () => 1_000 });
+            const outcome = await evaluator.evaluate(makeTrigger({}, {}, { attemptSha: 'h1' }));
+            expect(outcome.fire).toBe(false);
+            expect(event(outcome).ciFailureWaitSince).toBe(1_000);
+            expect(event(outcome).repairStatus).toBe('CI failing; waiting for 2 running checks before repairing');
+            // The failure stays new, so it still fires once the run settles.
+            expect(event(outcome).lastSeenChecks).toEqual({});
+            expect(event(outcome).attemptCount).toBe(0);
+        });
+
+        it('fires once no check is running, naming every failed and cancelled check', async () => {
+            const settled = atSha('h1', [
+                { id: 'test1', name: 'coc-test (ubuntu, 1)', status: 'failure' },
+                { id: 'smoke', name: 'docker-build-smoke', status: 'failure' },
+                { id: 'ci', name: 'ci', status: 'failure' },
+                { id: 'test2', name: 'coc-test (ubuntu, 2)', status: 'cancelled' },
+                { id: 'lint', name: 'lint', status: 'success' },
+            ]);
+            const evaluator = new CiFailureEvaluator(queuedFetcher([firstFailure, settled]), undefined, { now: () => 1_000 });
+            const waiting = await evaluator.evaluate(makeTrigger({}, {}, { attemptSha: 'h1' }));
+            const outcome = await evaluator.evaluate(makeTrigger({}, {}, event(waiting)));
+            expect(outcome.fire).toBe(true);
+            expect(outcome.prAutoFix?.failingChecks).toBe(3);
+            expect(event(outcome).ciFailureWaitSince).toBeUndefined();
+            expect(event(outcome).attemptCount).toBe(1);
+            expect(outcome.actionPrompt).toContain('Failing checks (3):\n- coc-test (ubuntu, 1)\n- docker-build-smoke\n- ci');
+            expect(outcome.actionPrompt).toMatch(/Cancelled checks[^\n]*\n- coc-test \(ubuntu, 2\)/);
+            expect(outcome.actionPrompt).not.toContain('Still running');
+        });
+
+        it('fires anyway after the wait cap, listing the checks still running', async () => {
+            let now = 1_000;
+            const evaluator = new CiFailureEvaluator(queuedFetcher([firstFailure]), undefined, { now: () => now });
+            const waiting = await evaluator.evaluate(makeTrigger({}, {}, { attemptSha: 'h1' }));
+            now += CI_FAILURE_SETTLE_MAX_WAIT_MS - 1;
+            const stillWaiting = await evaluator.evaluate(makeTrigger({}, {}, event(waiting)));
+            expect(stillWaiting.fire).toBe(false);
+            expect(event(stillWaiting).ciFailureWaitSince).toBe(1_000);
+            now += 1;
+            const outcome = await evaluator.evaluate(makeTrigger({}, {}, event(stillWaiting)));
+            expect(outcome.fire).toBe(true);
+            expect(outcome.actionPrompt).toMatch(/Still running[^\n]*\n- docker-build-smoke\n- ci/);
+        });
+
+        it('restarts the wait on a new head commit', async () => {
+            const evaluator = new CiFailureEvaluator(queuedFetcher([{ ...firstFailure, headSha: 'h2' }]), undefined, {
+                now: () => 1_000 + CI_FAILURE_SETTLE_MAX_WAIT_MS * 2,
+            });
+            const outcome = await evaluator.evaluate(makeTrigger({}, {}, { attemptSha: 'h1', ciFailureWaitSince: 1_000 }));
+            expect(outcome.fire).toBe(false);
+            expect(event(outcome).ciFailureWaitSince).toBe(1_000 + CI_FAILURE_SETTLE_MAX_WAIT_MS * 2);
+        });
+
+        it('does not wait when the repair was asked for by hand', async () => {
+            const evaluator = new CiFailureEvaluator(queuedFetcher([firstFailure]));
+            const outcome = await evaluator.evaluate(makeTrigger({}, {}, { attemptSha: 'h1' }), { manualCi: true });
+            expect(outcome.fire).toBe(true);
+            expect(outcome.actionPrompt).toContain('Still running');
+        });
+    });
+
     describe('retry limit (AC-05)', () => {
         it('records the head SHA and increments the attempt count on fire', async () => {
             const evaluator = new CiFailureEvaluator(queuedFetcher([failingAtSha('sha1')]));

@@ -3,7 +3,7 @@
  *
  * Covers the production failing-check log fetcher: run parsing from check
  * `detailsUrl`s, de-duplication across jobs of one run, last-N-lines truncation,
- * and the fetcher's fault-tolerant contract (resolve `undefined` rather than
+ * per-job excerpts under a shared line budget, and the fetcher's fault-tolerant contract (resolve `undefined` rather than
  * throw when there is no token, no resolvable run, or the GitHub API fails).
  * `fetch` and the token resolver are injected, so the test needs no network.
  */
@@ -15,7 +15,10 @@ import {
     collectFailingRuns,
     parseGithubActionsRun,
     truncateToLastLines,
+    jobFailureExcerpt,
+    perJobLineBudget,
     DEFAULT_MAX_LOG_LINES,
+    DEFAULT_MAX_JOB_LOG_LINES,
 } from '../../../src/server/triggers/ci-log-fetcher';
 import type { CiCheckSnapshot } from '../../../src/server/triggers/ci-failure-evaluator';
 
@@ -106,6 +109,27 @@ describe('truncateToLastLines', () => {
     });
 });
 
+describe('jobFailureExcerpt / perJobLineBudget', () => {
+    it('strips timestamps and drops the post-job cleanup after the last ##[error]', () => {
+        const log = [
+            '2026-12-20T06:54:01.1234567Z FAIL test/docker/dockerfile-contract.test.ts',
+            '2026-12-20T06:54:02.0000000Z ##[error]Process completed with exit code 1.',
+            '2026-12-20T06:54:03.0000000Z Post job cleanup.',
+            '2026-12-20T06:54:04.0000000Z Cleaning up orphan processes',
+        ].join('\r\n');
+        expect(jobFailureExcerpt(log, 10)).toBe('FAIL test/docker/dockerfile-contract.test.ts\n##[error]Process completed with exit code 1.');
+    });
+    it('keeps the tail when the log has no ##[error] marker', () => {
+        expect(jobFailureExcerpt('a\nb\nc', 2)).toMatch(/truncated[^\n]*\nb\nc$/);
+    });
+    it('splits the total budget between jobs within the per-job bounds', () => {
+        expect(perJobLineBudget(1, 300, 80)).toBe(80);
+        expect(perJobLineBudget(5, 300, 80)).toBe(60);
+        expect(perJobLineBudget(100, 300, 80)).toBe(15);
+        expect(perJobLineBudget(0, 300, DEFAULT_MAX_JOB_LOG_LINES)).toBe(DEFAULT_MAX_JOB_LOG_LINES);
+    });
+});
+
 describe('createCiLogFetcher', () => {
     const getToken = vi.fn(async () => 'tok');
 
@@ -168,14 +192,56 @@ describe('createCiLogFetcher', () => {
         expect(await fetcher(request([failing('a', 'https://github.com/o/r/actions/runs/100/job/1')]))).toBeUndefined();
     });
 
-    it('truncates the combined excerpt to the configured maxLines', async () => {
+    it('truncates one job\'s excerpt to the configured maxLines', async () => {
         const big = Array.from({ length: 100 }, (_, i) => `row ${i}`).join('\n');
         const fetch = fakeGitHub({ 100: [{ id: 1, name: 'build', conclusion: 'failure' }] }, { 1: big });
         const excerpt = await createCiLogFetcher({ dataDir: '/unused', fetch, getToken, maxLines: 10 })(
             request([failing('a', 'https://github.com/o/r/actions/runs/100/job/1')]),
         );
-        expect((excerpt as string).split('\n')).toHaveLength(11); // 10 kept + 1 marker
-        expect(excerpt).toMatch(/truncated: showing last 10 of/);
+        const lines = (excerpt as string).split('\n');
+        expect(lines[0]).toBe('===== build (run 100) =====');
+        expect(lines[1]).toMatch(/truncated: showing last 10 of 100/);
+        expect(lines.slice(2)).toEqual(Array.from({ length: 10 }, (_, i) => `row ${90 + i}`));
+    });
+
+    it('keeps an excerpt for EVERY failed job even when one log is huge', async () => {
+        const huge = Array.from({ length: 5000 }, (_, i) => `noise ${i}`).join('\n') + '\n##[error]shard 1 failed';
+        const fetch = fakeGitHub({
+            100: [
+                { id: 1, name: 'coc-test (ubuntu, 1)', conclusion: 'failure' },
+                { id: 2, name: 'docker-build-smoke', conclusion: 'failure' },
+                { id: 3, name: 'coc-test (ubuntu, 2)', conclusion: 'cancelled' },
+            ],
+            200: [{ id: 4, name: 'ci', conclusion: 'failure' }],
+        }, { 1: huge, 2: 'COPY packages/devtunnel/package.json: not found\n##[error]Process completed with exit code 1.', 4: 'lint error' });
+        const excerpt = await createCiLogFetcher({ dataDir: '/unused', fetch, getToken, maxLines: 60, maxJobLines: 40 })(request([
+            failing('a', 'https://github.com/o/r/actions/runs/100/job/1'),
+            failing('b', 'https://github.com/o/r/actions/runs/100/job/2'),
+            failing('c', 'https://github.com/o/r/actions/runs/200/job/4'),
+        ])) as string;
+        expect(excerpt).toContain('===== coc-test (ubuntu, 1) (run 100) =====');
+        expect(excerpt).toContain('##[error]shard 1 failed');
+        expect(excerpt).toContain('===== docker-build-smoke (run 100) =====');
+        expect(excerpt).toContain('COPY packages/devtunnel/package.json: not found');
+        expect(excerpt).toContain('===== ci (run 200) =====');
+        expect(excerpt).toContain('lint error');
+        expect(excerpt).not.toContain('coc-test (ubuntu, 2)'); // cancelled jobs have no failure log
+        expect(excerpt.split('\n').length).toBeLessThan(60 + 3 * 2 + 4); // budget + headers/markers/blank lines
+    });
+
+    it('names a job whose excerpt did not fit the total budget or whose log could not be read', async () => {
+        const fetch = fakeGitHub({
+            100: [
+                { id: 1, name: 'one', conclusion: 'failure' },
+                { id: 2, name: 'two', conclusion: 'failure' },
+                { id: 3, name: 'three', conclusion: 'failure' },
+            ],
+        }, { 1: Array.from({ length: 30 }, (_, i) => `a${i}`).join('\n'), 2: 'b', 3: new Error('reset') });
+        const excerpt = await createCiLogFetcher({ dataDir: '/unused', fetch, getToken, maxLines: 15 })(
+            request([failing('a', 'https://github.com/o/r/actions/runs/100/job/1')]),
+        ) as string;
+        expect(excerpt).toContain('===== two (run 100) =====\n(log omitted: excerpt budget used up; fetch it yourself)');
+        expect(excerpt).toContain('===== three (run 100) =====\n(log unavailable; fetch it yourself)');
     });
 
     it('defaults to the connected-account token for the repository', async () => {
