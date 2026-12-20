@@ -16,12 +16,14 @@
 //! `comparePriority(a, b) < 0`.
 //!
 //! Which item runs next and which task a new one waits for are decided by the
-//! Verus-proved `coc_api_core::queue_pick`; this module only turns the items'
+//! Verus-proved `coc_api_core::queue_pick`, cooldowns and timed pauses and
+//! freezes by `coc_api_core::queue_timers`; this module only turns the items'
 //! strings into its facts and keys.
 
 use std::collections::HashMap;
 
 use coc_api_core::queue_pick::{self, ChainLink, PickFacts};
+use coc_api_core::queue_timers::{self, FreezeFacts};
 
 /// One queue item, as the manager projects it. A pause marker carries only
 /// `marker` and `id`.
@@ -187,14 +189,20 @@ pub fn task_delay_until(
     now: f64,
 ) -> Option<f64> {
     let (minutes, last_end) = (delay.minutes?, delay.last_end_at?);
+    let now = whole_ms(now)?;
     let in_scope = queue
         .iter()
         .any(|item| !item.marker && (scope == DelayScope::All || item.exclusive == Some(true)));
-    if !in_scope {
-        return None;
-    }
-    let until = last_end + minutes * 60_000.0;
-    (until > now).then_some(until)
+    queue_timers::cooldown_until(in_scope, whole_ms(minutes * 60_000.0), whole_ms(last_end), now)
+        .map(|t| t as f64)
+}
+
+/// A JavaScript time or duration as whole milliseconds for the proved clock
+/// rules: `None` unless it is a finite, non-negative safe integer range number
+/// (a fraction rounds up). `None` holds nothing back and never expires, as a
+/// `NaN` did in the TypeScript.
+fn whole_ms(t: f64) -> Option<u64> {
+    (t.is_finite() && (0.0..=9_007_199_254_740_992.0).contains(&t)).then(|| t.ceil() as u64)
 }
 
 fn is_gated_out(task: &QueueEntry, gates: &[(String, String)]) -> bool {
@@ -355,12 +363,31 @@ pub struct ExpirySweep {
 /// The lazy sweep of wall-clock deadlines: timed queue and autopilot pauses,
 /// then timed freezes. Applied in that order.
 pub fn sweep_expiries(queue: &[QueueEntry], pauses: TimedPauses, now: f64) -> ExpirySweep {
-    let expired = |until: Option<f64>| until.is_some_and(|until| until <= now);
+    // A `now` that is not a time expires nothing.
+    let Some(now) = whole_ms(now) else {
+        return ExpirySweep::default();
+    };
+    // A deadline that is not a time never expires.
+    let until = |t: Option<f64>| t.and_then(whole_ms);
+    let entries: Vec<FreezeFacts> = queue
+        .iter()
+        .map(|item| FreezeFacts {
+            marker: item.marker,
+            frozen: item.frozen,
+            until: until(item.frozen_until),
+        })
+        .collect();
+    let sweep = queue_timers::sweep(
+        pauses.paused,
+        until(pauses.paused_until),
+        pauses.autopilot_paused,
+        until(pauses.autopilot_paused_until),
+        &entries,
+        now,
+    );
     ExpirySweep {
-        resume: pauses.paused && expired(pauses.paused_until),
-        resume_autopilot: pauses.autopilot_paused && expired(pauses.autopilot_paused_until),
-        unfreeze: (0..queue.len())
-            .filter(|&i| !queue[i].marker && queue[i].frozen && expired(queue[i].frozen_until))
-            .collect(),
+        resume: sweep.resume,
+        resume_autopilot: sweep.resume_autopilot,
+        unfreeze: sweep.unfreeze,
     }
 }
