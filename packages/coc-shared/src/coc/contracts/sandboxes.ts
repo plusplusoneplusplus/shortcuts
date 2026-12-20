@@ -110,7 +110,7 @@ export interface SandboxFirstChat {
  * `finish` is the host's own last step (Git credentials and the like), and
  * `warm` resets a prewarmed spare checkout in place of `worktree`.
  */
-export type SandboxStartupStepName = 'slot' | 'clone' | 'fetch' | 'base' | 'worktree' | 'copy' | 'setup' | 'finish' | 'warm';
+export type SandboxStartupStepName = 'slot' | 'clone' | 'fetch' | 'base' | 'worktree' | 'submodules' | 'copy' | 'setup' | 'finish' | 'warm';
 
 export interface SandboxStartupStep {
     step: SandboxStartupStepName;

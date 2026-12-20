@@ -385,8 +385,8 @@ describe('repo-group-chat-context', () => {
         expect(merged).not.toBe(open);
         expect(merged).toContain('Pull requests from this sandbox\'s branch `coc/layer-1` have merged.');
         expect(merged).toContain('never add commits to `coc/layer-1`');
-        expect(merged).toContain(`- shortcuts: https://github.com/o/shortcuts/pull/7 merged. Before any new change, run \`git fetch origin\` and \`git switch -c <new-branch> origin/HEAD\` in ${path.join('sb', 'shortcuts')}.`);
-        expect(merged).toContain(`\`git switch -c <new-branch> origin/release\` in ${path.join('sb', 'docs')}.`);
+        expect(merged).toContain(`- shortcuts: https://github.com/o/shortcuts/pull/7 merged. Before any new change, run \`git fetch origin\` and \`git switch -c <new-branch> origin/HEAD\` in ${path.join('sb', 'shortcuts')} (then \`git submodule update --init --recursive\` if it has submodules).`);
+        expect(merged).toContain(`\`git switch -c <new-branch> origin/release\` in ${path.join('sb', 'docs')} (then`);
         expect(merged).not.toContain('ro/pull/1');
 
         // A new PR from the fresh branch replaces the merged one: the note goes.

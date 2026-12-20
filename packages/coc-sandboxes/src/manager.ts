@@ -41,7 +41,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { createHash, randomBytes } from 'crypto';
-import { addWorktree, execGitAsync, worktreeExecutionPath, WORKTREE_TIMEOUT, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
+import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import { isPullRequestSettled, type CreateSandboxRequest, type SandboxAvailableRepo, type SandboxCapabilities, type SandboxHostAuth, type SandboxHostLoad, type SandboxInfo, type SandboxManagerStatus, type SandboxRepo, type SandboxStartupStep, type SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
@@ -303,7 +303,7 @@ const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => new Promise(r
 });
 
 const defaultGit: SandboxGitRunner = (args, cwd, opts) => execGitAsync(args, cwd, opts?.network
-    ? { timeout: 0, env: { GIT_TERMINAL_PROMPT: '0', ...opts.env } }
+    ? { timeout: opts.timeout ?? 0, env: { GIT_TERMINAL_PROMPT: '0', ...opts.env } }
     : opts?.timeout !== undefined || opts?.env ? { ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}), ...(opts.env ? { env: opts.env } : {}) } : undefined);
 
 /**
@@ -714,7 +714,7 @@ export class SandboxManager {
         try {
             await fs.promises.mkdir(record.rootPath, { recursive: true });
             if (fs.lstatSync(record.rootPath).isSymbolicLink()) {throw new Error('The sandbox root is a symbolic link');}
-            for (const repo of record.repos) {
+            for (const [index, repo] of record.repos.entries()) {
                 if (fs.existsSync(repo.path) && !isInside(realPath(repo.path), realPath(record.rootPath))) {
                     throw new Error('A checkout resolves outside the sandbox');
                 }
@@ -734,6 +734,7 @@ export class SandboxManager {
                         await this.git(args, clone, { timeout: WORKTREE_TIMEOUT });
                     }
                 });
+                await this.initSubmodules(clone, repo.path, parsed[index]);
                 sizeBytes += await this.checkoutSize(clone, ref).catch(() => 0);
             }
             await this.options.onPrepared?.(record);
@@ -1399,6 +1400,7 @@ export class SandboxManager {
             if (free !== undefined && free - this.reservedBytes - size < this.minFreeBytes()) {throw new Error('Not enough disk space for a spare checkout');}
             await fs.promises.mkdir(path.dirname(target), { recursive: true });
             await this.withCloneLock(clone, () => addWorktree(clone, { path: target, base: baseSha, detach: true }, this.worktreeGit));
+            await this.initSubmodules(clone, target, parsed.value);
             let setup: SandboxRepo['setup'];
             const command = repo.setup?.command;
             if (command) {
@@ -1507,11 +1509,32 @@ export class SandboxManager {
         return timed;
     }
 
+    /**
+     * `git submodule update --init --recursive` in a sandbox checkout that has
+     * a `.gitmodules`, with the host's sign-in header, so the agent never has
+     * to init submodules by hand on a new branch. Under the clone lock, since
+     * it writes the shared clone's config and module store. Never throws: a
+     * failure is logged and returned, and the checkout is still usable.
+     */
+    private async initSubmodules(clone: string, checkout: string, parsed: ParsedRepoUrl): Promise<UpdateSubmodulesResult> {
+        if (!fs.existsSync(path.join(checkout, '.gitmodules'))) {return { ran: false };}
+        const env = await this.networkEnv(parsed).catch(() => undefined);
+        const run: WorktreeGitRunner = (args, cwd, opts) => this.git(args, cwd, {
+            network: true, ...(opts?.timeout !== undefined ? { timeout: opts.timeout } : {}), ...(env ? { env } : {}),
+        });
+        return this.withCloneLock(clone, () => updateSubmodules(checkout, run));
+    }
+
     /** Copy the repo's ignored files in, then run its setup command. Failures are recorded, not thrown. */
     private async setUp(repo: SandboxRepo, planned: PlannedRepo, sandbox: SandboxInfo, steps: SandboxStartupStep[] = [], spare?: WarmSpare): Promise<SandboxRepo> {
         const timed = this.stepTimer(steps);
         let next = repo;
         let copyError: string | undefined;
+        const parsed = parseSandboxRepoUrl(repo.url);
+        if (parsed.ok && fs.existsSync(path.join(repo.path, '.gitmodules'))) {
+            const clone = clonePath(path.dirname(sandbox.rootPath), parsed.value.url);
+            await timed('submodules', repo.name, () => this.initSubmodules(clone, repo.path, parsed.value), result => result.error !== undefined);
+        }
         if (planned.copy) {
             const copy = planned.copy;
             try {

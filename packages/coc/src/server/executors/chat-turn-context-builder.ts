@@ -236,6 +236,7 @@ export const THREAD_SLICES_GUIDANCE = 'Large tasks: when the task is too big for
     + '(for example "a library only counts once its old code is deleted"); one slice is not the result. '
     + 'Once a slice\'s PR is open, do not wait for its CI or merge: start the next slice, on a branch stacked on the previous slice\'s branch (pass that branch as the PR `base`) '
     + 'when it builds on it, otherwise on a fresh branch from the latest default branch (always fresh from the latest base once the previous PR merged). '
+    + 'After creating or switching a branch in a repo with a .gitmodules, run `git submodule update --init --recursive`. '
     + 'Never push a new slice onto a PR that is already open: each push restarts its full CI, so it can never merge, and its title stops matching. '
     + 'Push to an open PR only to fix its CI or review comments; if its scope changes anyway, update its title and description. '
     + 'A small machine, slow builds or a long session are not reasons to stop; go slower instead. '
