@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TeamsBot } from '../../src/teams/bot';
-import { McpClient } from '../../src/teams/mcp/mcp-client';
+import { McpClient } from '@plusplusoneplusplus/coc-native';
 import { ChannelTransport } from '../../src/teams/channel-transport';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
 import { GraphCredentialStore } from '@plusplusoneplusplus/coc-native';

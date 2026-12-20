@@ -4,7 +4,7 @@ import { overrideTeamsNatives, TeamsAzureCliCredential } from '@plusplusoneplusp
 import { mockIc3Session } from './mock-ic3-session';
 overrideTeamsNatives({ Ic3Session: mockIc3Session(native) });
 import { TeamsBot } from '../../src/teams/bot';
-import { McpClient } from '../../src/teams/mcp/mcp-client';
+import { McpClient } from '@plusplusoneplusplus/coc-native';
 import { ChannelTransport } from '../../src/teams/channel-transport';
 
 const account = { tenantId: '11111111-1111-4111-8111-111111111111', objectId: '22222222-2222-4222-8222-222222222222' };

@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import { TeamsOAuthCredential } from '@plusplusoneplusplus/coc-connector/teams';
+import { TeamsOAuthCredential } from '@plusplusoneplusplus/coc-native';
 import type { MCPServerConfig, SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
 
 const messaging = new Map<string, TeamsOAuthCredential>();

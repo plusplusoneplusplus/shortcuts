@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { McpClient } from '../../src/teams/mcp/mcp-client';
+import { McpClient } from '@plusplusoneplusplus/coc-native';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
 import { GraphCredentialStore } from '@plusplusoneplusplus/coc-native';
 import { GraphClient } from '@plusplusoneplusplus/coc-native';

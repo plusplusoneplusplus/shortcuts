@@ -4,7 +4,7 @@
  * Implements the MCP protocol over HTTP (streamable transport).
  */
 
-import { mcpRetryAfterMs, mcpShouldRestartSession, mcpSseLastData } from '@plusplusoneplusplus/coc-native';
+import { mcpRetryAfterMs, mcpShouldRestartSession, mcpSseLastData } from '../../teams-mcp-policy';
 import type { McpToolCall, McpToolResult, McpToolsListResult } from '../types';
 
 export interface McpClientOptions {

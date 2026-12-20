@@ -4,7 +4,7 @@
  */
 
 import type { TeamsTransport, InboundTeamsMessage, TeamsChannel, TransportSendOptions } from './types';
-import { McpClient } from './mcp/mcp-client';
+import { McpClient } from '@plusplusoneplusplus/coc-native';
 import { graphHtmlToText, type TeamsReadHints } from '@plusplusoneplusplus/coc-native';
 import { randomUUID } from 'node:crypto';
 import type { Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';

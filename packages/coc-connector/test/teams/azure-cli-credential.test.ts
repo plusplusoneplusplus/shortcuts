@@ -6,7 +6,7 @@ import { mockIc3Session } from './mock-ic3-session';
 import { GraphCredentialStore } from '@plusplusoneplusplus/coc-native';
 import { GraphChannelReader } from '@plusplusoneplusplus/coc-native';
 import { TeamsBot } from '../../src/teams/bot';
-import { McpClient } from '../../src/teams/mcp/mcp-client';
+import { McpClient } from '@plusplusoneplusplus/coc-native';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
 
 const cli = vi.hoisted(() => ({ objectId: '22222222-2222-4222-8222-222222222222', error: null as Error | null }));

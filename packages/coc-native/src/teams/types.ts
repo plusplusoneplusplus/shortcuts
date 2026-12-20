@@ -61,3 +61,20 @@ export interface TeamsTransport {
     /** Enable verbose debug logging (default: false). */
     debug?: boolean;
 }
+
+export interface McpToolCall {
+    method: 'tools/call';
+    params: {
+        name: string;
+        arguments?: Record<string, unknown>;
+    };
+}
+
+export interface McpToolResult {
+    content: Array<{ type: string; text?: string }>;
+    isError?: boolean;
+}
+
+export interface McpToolsListResult {
+    tools: Array<{ name: string; description?: string; inputSchema?: Record<string, unknown> }>;
+}
