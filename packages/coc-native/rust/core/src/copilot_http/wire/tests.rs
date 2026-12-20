@@ -153,7 +153,7 @@ fn unsupported_options() {
         json!({ "maxOutputTokens": 1.5 }),
         json!({ "maxOutputTokens": null }),
         json!({ "maxOutputTokens": "5" }),
-        json!({ "maxOutputTokens": 9_007_199_254_740_992u64 }),
+        json!({ "maxOutputTokens": 1u64 << 53 }),
         json!({ "reasoningEffort": "low" }),
         json!({ "reasoningEffort": null }),
         json!({ "jsonSchema": null }),
