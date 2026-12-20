@@ -20,6 +20,7 @@ import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-shared/c
 import { ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { clearPrReadInflightForTests, readThroughPrCache } from './pr-read-cache';
+import { createCache } from '../cache';
 import type { AdoNoCredentialsSentinel } from '@plusplusoneplusplus/coc-native';
 import { readProvidersConfig, type ProvidersFileConfig } from '../providers/providers-config';
 import { execGitAsync, gitNetworkEnv, loadComparisonPatch } from '@plusplusoneplusplus/forge';
@@ -383,6 +384,7 @@ export function clearPrListCache(): void {
     prListCache.clear();
     prListRefreshes.clear();
     prDiffStatsCache.clear();
+    prRawDiffCache.clear();
 }
 
 function getPullRequestProviderId(pr: any): number | string | undefined {
@@ -430,7 +432,7 @@ async function fillPullRequestDiffStats(
             diffStats = known.stats;
         } else {
             try {
-                const { summary } = await loadPatch(prId, () => getDiff(repoId, prId));
+                const { summary } = await loadPatch(prId, () => readPullRequestRawDiff(cacheScopeId, String(prId), pr, () => getDiff(repoId, prId), force));
                 diffStats = { additions: summary.additions, deletions: summary.deletions, changedFiles: summary.filesChanged };
                 if (pr.headSha && pr.baseSha) rememberDiffStats(key, pr.baseSha, pr.headSha, diffStats);
             } catch (err) {
@@ -581,6 +583,40 @@ function clearPrSubCacheEntries(cacheScopeId: string, prId: string): void {
     prChecksCache.delete(key);
 }
 
+// ============================================================================
+// PR raw diff cache
+// ============================================================================
+
+/**
+ * Raw provider diffs keyed by PR and the base and head commits they were read
+ * at, so an entry never goes stale. An Azure DevOps diff is two file reads per
+ * changed file, so reading it again for every file a reviewer opened made large
+ * PRs crawl. The list's diff-stats fill, the diff view and each file click share
+ * one read (and concurrent misses one provider call).
+ */
+const prRawDiffCache = createCache<string>({ namespace: 'pr-raw-diff', immutable: true, maxSize: 30 });
+
+/**
+ * The PR's raw diff, read once per base/head pair. Without both commits it is
+ * read every time. `force` reads again and replaces the entry.
+ */
+export async function readPullRequestRawDiff(
+    cacheScopeId: string,
+    prId: string,
+    commits: { baseSha?: string; headSha?: string } | undefined,
+    fetchDiff: () => Promise<string>,
+    force = false,
+): Promise<string> {
+    const baseSha = commits?.baseSha?.trim();
+    const headSha = commits?.headSha?.trim();
+    if (!baseSha || !headSha) {
+        return fetchDiff();
+    }
+    const key = `${cacheScopeId}|${prId}|${baseSha}..${headSha}`;
+    if (force) prRawDiffCache.delete(key);
+    return prRawDiffCache.getOrCompute(key, fetchDiff);
+}
+
 type FullContextUnavailableReason =
     | 'pr-detail-unavailable'
     | 'missing-pr-shas'
@@ -675,23 +711,35 @@ function pushUnique(values: string[], value: string | undefined): void {
     }
 }
 
-function buildFetchCandidates(prId: string, prData: ProviderPullRequest, missingBase: boolean, missingHead: boolean): string[] {
+/** `refs/heads/<name>` for a bare branch name; full refs pass through. */
+function branchRef(branch: string | undefined): string | undefined {
+    const name = branch?.trim();
+    if (!name) return undefined;
+    return name.startsWith('refs/') ? name : `refs/heads/${name}`;
+}
+
+function buildFetchCandidates(remote: string, prId: string, prData: ProviderPullRequest, missingBase: boolean, missingHead: boolean): string[] {
     const candidates: string[] = [];
     if (missingBase) {
         pushUnique(candidates, prData.baseSha);
-        pushUnique(candidates, prData.targetBranch);
-        pushUnique(candidates, prData.targetBranch ? `refs/heads/${prData.targetBranch}` : undefined);
+        pushUnique(candidates, branchRef(prData.targetBranch));
     }
 
     if (missingHead) {
         pushUnique(candidates, prData.headSha);
-        pushUnique(candidates, prData.sourceBranch);
-        pushUnique(candidates, prData.sourceBranch ? `refs/heads/${prData.sourceBranch}` : undefined);
-        pushUnique(candidates, `refs/pull/${prId}/head`);
+        pushUnique(candidates, branchRef(prData.sourceBranch));
+        // GitHub's PR ref; Azure DevOps has no `refs/pull/<n>/head`.
+        if (!ProviderFactory.parseAdoRemote(remote)) {
+            pushUnique(candidates, `refs/pull/${prId}/head`);
+        }
     }
 
     return candidates;
 }
+
+/** Total time one PR's commit fetch may spend across its candidates. */
+const PR_FETCH_BUDGET_MS = 45_000;
+const PR_FETCH_TIMEOUT_MS = 30_000;
 
 // In-flight PR commit fetches, keyed by `localPath:headSha`. Concurrent callers
 // for the same PR head (e.g. several files opened at once, or a view-open
@@ -761,10 +809,17 @@ async function fetchMissingPrCommits(
     // a path that isn't a git repo.
     if (!(await isGitRepo(localPath))) return false;
 
-    const candidates = buildFetchCandidates(prId, prData, missingBase, missingHead);
+    const candidates = buildFetchCandidates(remote, prId, prData, missingBase, missingHead);
+    // A remote that stalls stalls every candidate, so the candidates share one budget.
+    const deadline = Date.now() + PR_FETCH_BUDGET_MS;
     for (const candidate of candidates) {
+        const left = deadline - Date.now();
+        if (left <= 0) {
+            console.warn(`[pr-full-context] giving up fetching pr=${prId} after ${PR_FETCH_BUDGET_MS} ms`);
+            break;
+        }
         try {
-            await execGitAsync(['fetch', '--no-tags', '--quiet', remote, candidate], localPath, { timeout: 30_000, env: await gitNetworkEnv(localPath) });
+            await execGitAsync(['fetch', '--no-tags', '--quiet', remote, candidate], localPath, { timeout: Math.min(PR_FETCH_TIMEOUT_MS, left), env: await gitNetworkEnv(localPath) });
         } catch (err) {
             rethrowIfAddonUnavailable(err);
             console.warn(`[pr-full-context] failed to fetch ${candidate}: ${err instanceof Error ? err.message : String(err)}`);
@@ -1149,6 +1204,18 @@ export function createPullRequestActions(
         }) as { checks: unknown[] };
     }
 
+    /** The PR's raw diff through the shared cache, keyed by the commits its cached detail names. */
+    async function readCachedRawDiff(
+        options: { repoId: string; prId: string; cacheScopeId: string },
+        prSvc: IPullRequestsService,
+        getDiff: (repoId: string, prId: string) => Promise<string>,
+    ): Promise<string> {
+        const detail = await getCachedPullRequestDetail(
+            options.cacheScopeId, options.repoId, options.prId, prSvc.getPullRequest.bind(prSvc),
+        ).catch(() => undefined);
+        return readPullRequestRawDiff(options.cacheScopeId, options.prId, detail, () => getDiff(options.repoId, options.prId));
+    }
+
     async function loadPullRequestFileDiff(
         options: { workspaceId: string; repoId: string; prId: string; filePath: string; repo: RepoInfo; cacheScopeId: string; fullContext: boolean },
         signal: AbortSignal,
@@ -1165,7 +1232,7 @@ export function createPullRequestActions(
         }
         const loadFilePatch = async () => {
             const patch = await loadPullRequestPatch(options.repo, options.workspaceId, options.prId, cfg,
-                () => getDiff(options.repoId, options.prId), signal);
+                () => readCachedRawDiff(options, prSvc, getDiff), signal);
             return patch.files.find(file => file.path === options.filePath)?.raw ?? '';
         };
 
@@ -1220,7 +1287,7 @@ export function createPullRequestActions(
         }
 
         const { content } = await loadPullRequestPatch(options.repo, options.workspaceId, options.prId, cfg,
-            () => getDiff(options.repoId, options.prId), signal);
+            () => readCachedRawDiff(options, prSvc, getDiff), signal);
         return content.raw;
     }
 
