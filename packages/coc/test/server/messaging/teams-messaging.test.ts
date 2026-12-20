@@ -90,18 +90,6 @@ vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     }),
 }));
 
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
-    GraphClient: vi.fn().mockImplementation(function () {
-        return {
-            resolveOrCreateTeamAndChannel: vi.fn().mockResolvedValue({
-                teamId: 'team-id-resolved',
-                channelId: 'channel-id-resolved',
-            }),
-        };
-    }),
-}));
-
 /** Every stored Teams attempt record, as one JSON string. */
 function storedAttempts(db: SqliteProcessStore): string {
     ensureDocumentsTable(db.getDatabase());
