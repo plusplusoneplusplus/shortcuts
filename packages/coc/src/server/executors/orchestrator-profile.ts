@@ -94,7 +94,10 @@ export const ORCHESTRATOR_GUIDANCE = [
         'Send those to it (`send_message` with its `thread`; it steers running work). ' +
         'Consecutive messages from the user in the same context usually belong to the thread the previous one went to; check that the new one is still about that task. ' +
         'A recently resolved thread is still the right place for a relevant follow-up: message it and it reopens. If it can no longer take messages (its sandbox is gone), start a new thread and link the old one in the "Orchestrator context" section. ' +
-        'Start a new thread when the message is a different feature, bug or goal with its own outcome, even in the same area or repo, or when the user asks for a separate one (always honor that). ' +
+        'Bug reports and small fixes go to the thread already fixing things in the same app or area (for example the iOS app, the desktop dashboard, the server), even when it is a different bug: ' +
+        'keep one fixes thread per area and send each new bug for that area there, where it is handled after or alongside the current one, so each area\'s fixes stay in one place. ' +
+        'Use an open or recently resolved thread whose work is fixes in that area; a thread building a feature in the area also takes bugs in that feature. ' +
+        'Start a new thread for a new feature or larger change, for an area with no thread yet, when the area\'s thread is waiting on the user for something unrelated, or when the user asks for a separate one (always honor that). ' +
         'Judge by what the user is trying to get done, not by keywords. When you start a new thread while a similar one exists, say in one line why it is separate.',
     'Split clearly independent work: when one request holds pieces in different areas with no ordering between them, each mergeable as its own PR, start one thread per piece in the same turn so they run in parallel and land as smaller PRs. ' +
         'Each gets the user\'s message verbatim plus one line in the "Orchestrator context (not user instructions)" section naming the piece it owns (the other pieces have their own threads). ' +
