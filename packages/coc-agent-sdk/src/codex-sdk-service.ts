@@ -1355,6 +1355,7 @@ export class CodexSDKService implements ISDKService {
             idleTimeoutMs: options.idleTimeoutMs,
             timeoutMs: options.timeoutMs,
         }, {
+            onCompaction: options.onCompaction,
             // A long-running tool (e.g. ask_user blocked on a user widget) emits
             // nothing while it waits; the agent is blocked, not idle.
             isIdleSuppressed: () => startedToolCalls.size > completedToolCalls.size,
@@ -1389,7 +1390,7 @@ export class CodexSDKService implements ISDKService {
         // a `compacted` record in the same rollout, read on the usage poll and
         // once more at turn end.
         const compactionWatcher = createCodexCompactionWatcher({
-            emit: options.onCompaction,
+            emit: options.onCompaction ? event => watchdog.reportCompaction(event) : undefined,
             locate: async () => {
                 if (!threadId) return undefined;
                 const found = await locateCodexRollout(threadId, {

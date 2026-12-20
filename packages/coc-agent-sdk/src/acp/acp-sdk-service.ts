@@ -205,6 +205,7 @@ export class AcpSDKService implements ISDKService {
             idleTimeoutMs: options.idleTimeoutMs,
             timeoutMs: options.timeoutMs,
         }, {
+            onCompaction: options.onCompaction,
             // A running tool (or a pending permission prompt) is blocked, not idle.
             isIdleSuppressed: () => runningTools.size > 0,
             onIdleTimeout: () => abortHard(idleTimeoutErrorMessage(options.idleTimeoutMs ?? 0)),
@@ -325,7 +326,7 @@ export class AcpSDKService implements ISDKService {
                     const key = JSON.stringify(event);
                     if (reportedCompactions.get(event.id) === key) {continue;}
                     reportedCompactions.set(event.id, key);
-                    try { options.onCompaction(event); } catch { /* observational only */ }
+                    watchdog.reportCompaction(event);
                 }
             };
             if (usageReader) {

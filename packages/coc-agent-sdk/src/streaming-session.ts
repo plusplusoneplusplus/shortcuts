@@ -305,6 +305,8 @@ export class StreamingSession {
                 idleTimeoutMs: this.options.idleTimeoutMs,
             },
             {
+                onCompaction: event => this.options.onCompaction?.(event),
+                onCompactionError: cbError => this.sessionLog.debug({ err: cbError }, 'onCompaction callback error'),
                 onTimeout: () => {
                     if (this.telemetry.activeToolCalls.size > 0) {
                         this.sessionLog.error(
@@ -696,12 +698,7 @@ export class StreamingSession {
 
     private emitCompaction(event: import('./types').ProviderCompactionEvent): void {
         this.sessionLog.debug({ compaction: event }, 'Provider compaction');
-        if (!this.options.onCompaction) { return; }
-        try {
-            this.options.onCompaction(event);
-        } catch (cbError) {
-            this.sessionLog.debug({ err: cbError }, 'onCompaction callback error');
-        }
+        this.timers.reportCompaction(event);
     }
 
     private handleSessionError(event: ISessionEvent): void {

@@ -1329,6 +1329,7 @@ export class ClaudeSDKService implements ISDKService {
         const watchdog = new TurnEngine({
             idleTimeoutMs: options.idleTimeoutMs,
         }, {
+            onCompaction: options.onCompaction,
             // A tool call still in flight (e.g. ask_user blocked on a user
             // widget) or pending background work means the session is quiet on
             // purpose — blocked, not idle. The wall-clock cap still applies.
@@ -1694,7 +1695,9 @@ export class ClaudeSDKService implements ISDKService {
                 armPostDrainSettle();
             };
 
-            const compactionTracker = createClaudeCompactionTracker(options.onCompaction);
+            const compactionTracker = createClaudeCompactionTracker(
+                options.onCompaction ? event => watchdog.reportCompaction(event) : undefined,
+            );
             let inventoryCaptured = false;
             const captureInventory = async (frame?: Record<string, unknown>) => {
                 if (inventoryCaptured || !options.onToolInventory || abortController.signal.aborted) return;
