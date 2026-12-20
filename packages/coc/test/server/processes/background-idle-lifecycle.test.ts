@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { SqliteProcessStore, type AIProcess, type PendingMessage, type ProcessOutputEvent } from '@plusplusoneplusplus/forge';
 import { formatResidualTasksStatus, isResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
-import { canSteerPendingMessage, steerPendingMessagesWhileIdle } from '../../../src/server/processes/idle-pending-delivery';
+import { canSteerPendingMessage, steerPendingMessagesWhileIdle, wasSteeredAlready } from '../../../src/server/processes/idle-pending-delivery';
 import { cancelConversation, isUserTypedPendingMessage } from '../../../src/server/processes/cancel-conversation';
 import { BaseExecutor } from '../../../src/server/executors/base-executor';
 import { BackgroundTasksRegistry, backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
@@ -91,6 +91,47 @@ describe('steerPendingMessagesWhileIdle', () => {
         const steer = vi.fn().mockResolvedValue(true);
         expect(await steerPendingMessagesWhileIdle({ store, steer }, 'p4')).toBe(0);
         expect(steer).not.toHaveBeenCalled();
+    });
+
+    it('with minAgeMs, steers only messages that waited that long and stops at the first younger one', async () => {
+        await store.addProcess(runningProcess('p5'));
+        const now = new Date('2026-12-20T12:00:00.000Z');
+        await store.appendPendingMessage('p5', pending('old', 'stop pushing slices', { createdAt: '2026-12-20T11:55:00.000Z' }));
+        await store.appendPendingMessage('p5', pending('young', 'and rename it', { createdAt: '2026-12-20T11:59:30.000Z' }));
+        await store.appendPendingMessage('p5', pending('older', 'queued out of order', { createdAt: '2026-12-20T11:50:00.000Z' }));
+        const steer = vi.fn().mockResolvedValue(true);
+
+        expect(await steerPendingMessagesWhileIdle({ store, steer, minAgeMs: 3 * 60_000, now: () => now }, 'p5')).toBe(1);
+        expect(steer.mock.calls).toEqual([['p5', 'stop pushing slices', 'old']]);
+        expect((await store.getProcess('p5'))?.pendingMessages?.map(m => m.id)).toEqual(['young', 'older']);
+    });
+
+    it('drops a queued copy of a message already steered into the conversation instead of steering it again', async () => {
+        await store.addProcess(runningProcess('p6', { conversationTurns: [
+            { role: 'user', content: 'keep going', timestamp: new Date(), turnIndex: 0, steered: true, optimisticId: 'm1',
+                timeline: [{ type: 'steering', steeringId: 'm1', timestamp: new Date() }] },
+        ] }));
+        await store.appendPendingMessage('p6', pending('m1', 'keep going'));
+        await store.appendPendingMessage('p6', pending('m2', 'new note'));
+        const steer = vi.fn().mockResolvedValue(true);
+
+        expect(await steerPendingMessagesWhileIdle({ store, steer }, 'p6')).toBe(1);
+        expect(steer.mock.calls).toEqual([['p6', 'new note', 'm2']]);
+        const proc = await store.getProcess('p6');
+        expect(proc?.pendingMessages ?? []).toEqual([]);
+        expect(proc?.conversationTurns?.map(t => t.content)).toEqual(['keep going', 'new note']);
+    });
+});
+
+describe('wasSteeredAlready', () => {
+    it('matches only a steered user turn carrying the message id', () => {
+        const turn = (extra: Record<string, unknown>) => ({ role: 'user', content: 'x', timestamp: new Date(), turnIndex: 0, timeline: [], ...extra }) as never;
+        expect(wasSteeredAlready([turn({ steered: true, optimisticId: 'm1' })], pending('m1', 'x'))).toBe(true);
+        expect(wasSteeredAlready([turn({ optimisticId: 'm1' })], pending('m1', 'x'))).toBe(false);
+        expect(wasSteeredAlready([turn({ steered: true, optimisticId: 'm2' })], pending('m1', 'x'))).toBe(false);
+        expect(wasSteeredAlready([turn({ timeline: [{ type: 'steering', steeringId: 'm1', timestamp: new Date() }] })], pending('m1', 'x'))).toBe(true);
+        expect(wasSteeredAlready([turn({ role: 'assistant', steered: true, optimisticId: 'm1' })], pending('m1', 'x'))).toBe(false);
+        expect(wasSteeredAlready(undefined, pending('m1', 'x'))).toBe(false);
     });
 });
 

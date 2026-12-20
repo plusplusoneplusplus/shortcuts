@@ -214,6 +214,12 @@ export interface ExecutorRuntimeCapabilities {
      * since the agent is idle and could otherwise wait hours for the tasks.
      */
     readonly onAgentIdle?: (processId: string) => void;
+    /**
+     * A chat turn was registered in {@link inFlightTurns}. The queue bridge
+     * watches it so a message queued behind a long-running turn is steered
+     * in after a bounded wait instead of waiting for the turn to end.
+     */
+    readonly onTurnStarted?: (processId: string) => void;
 }
 
 // ============================================================================
@@ -249,6 +255,7 @@ export type ChatExecutorRuntime = Pick<
     | 'getAskUserQuestionRelay'
     | 'inFlightTurns'
     | 'onAgentIdle'
+    | 'onTurnStarted'
 >;
 
 /** Capabilities visible to {@link ProcessLifecycleRunner}. */

@@ -178,11 +178,10 @@ export class QueueActionExecutor implements ActionExecutor {
             },
             createdAt: new Date().toISOString(),
         };
-        const current = await this.deps.processStore.getProcess(processId);
-        const existing = current?.pendingMessages ?? [];
-        await this.deps.processStore.updateProcess(processId, {
-            pendingMessages: [...existing, pendingMsg],
-        });
+        // Atomic append: a read-then-write of the whole queue could write back
+        // a message that a concurrent drain or steer just removed, and that
+        // message would then run a second time.
+        await this.deps.processStore.appendPendingMessage(processId, pendingMsg);
 
         getLogger().info(
             LogCategory.AI,

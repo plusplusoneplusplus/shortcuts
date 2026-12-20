@@ -10,10 +10,16 @@
  * carries something a steer cannot (images, files, skills, a resume target,
  * queue scheduling, a server-owned review receipt, another provider) stops
  * the walk, so the queue order is kept and the rest drains as before.
+ *
+ * The same walk, with `minAgeMs`, also runs while the agent is busy: a message
+ * that has waited that long behind a still-running turn (an autonomous turn
+ * can run for hours) is steered in, so a queued message never waits
+ * indefinitely. A short turn still ends first and the message becomes the next
+ * turn, as before.
  */
 
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
-import type { PendingMessage, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ConversationTurn, PendingMessage, ProcessStore } from '@plusplusoneplusplus/forge';
 import { emitMessageQueued, emitMessageSteering } from '../streaming/sse-handler';
 import { readActiveProviderSession, turnProviderAttribution } from './active-provider-session';
 import { isLegacyPrOutcomeReview } from './legacy-sentinel-tasks';
@@ -26,7 +32,22 @@ export interface IdlePendingDeliveryDeps {
     provider?: string;
     /** Called once when the walk stops with a message still queued, with the reason. */
     onRefused?(processId: string, messageId: string, reason: string): void;
+    /**
+     * Steer only messages that have waited at least this long; the walk stops
+     * at the first younger one so the queue order is kept. Unset: no minimum.
+     */
+    minAgeMs?: number;
     now?: () => Date;
+}
+
+/**
+ * True when a queued message is already in the conversation as a steered user
+ * turn. A steer records the message id as the turn's steering id, so a copy
+ * left in (or written back to) the queue is a duplicate and must not run again.
+ */
+export function wasSteeredAlready(turns: readonly ConversationTurn[] | undefined, message: PendingMessage): boolean {
+    return !!turns?.some(turn => turn.role === 'user' && ((turn.steered === true && turn.optimisticId === message.id)
+        || turn.timeline?.some(item => item.type === 'steering' && item.steeringId === message.id)));
 }
 
 /** Why a queued message cannot join the running turn as a steer; undefined when it can. */
@@ -61,6 +82,11 @@ export async function steerPendingMessagesWhileIdle(deps: IdlePendingDeliveryDep
         const proc = await deps.store.getProcess(processId);
         const message = proc?.pendingMessages?.[0];
         if (!proc || !message) break;
+        if (wasSteeredAlready(proc.conversationTurns, message)) {
+            await deps.store.removePendingMessage(processId, message.id);
+            continue;
+        }
+        if (deps.minAgeMs !== undefined && now().getTime() - Date.parse(message.createdAt) < deps.minAgeMs) { break; }
         if (proc.status !== 'running') { deps.onRefused?.(processId, message.id, `process is ${proc.status}`); break; }
         const refusal = pendingSteerRefusal(message, deps.provider);
         if (refusal) { deps.onRefused?.(processId, message.id, refusal); break; }

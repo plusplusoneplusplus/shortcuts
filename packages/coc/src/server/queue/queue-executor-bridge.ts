@@ -20,7 +20,7 @@ import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { normalizeExecutionPath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { conversationExecutionAdmission, processOperationAdmission } from '../processes/process-operation-admission';
 import { dropLegacyPrOutcomeReview, isLegacyPrOutcomeReview } from '../processes/legacy-sentinel-tasks';
-import { canSteerPendingMessage, steerPendingMessagesWhileIdle } from '../processes/idle-pending-delivery';
+import { canSteerPendingMessage, steerPendingMessagesWhileIdle, wasSteeredAlready } from '../processes/idle-pending-delivery';
 import { isAgentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { compactProcess } from '../processes/compact-process';
 import { maybeAutoCompactAfterResponse, readNativeCompactionSettings, settleAutoCompaction } from '../processes/auto-compact';
@@ -86,6 +86,18 @@ export type ResolveDefaultProviderForExecution = (options?: { forceAuto?: boolea
 /** Waits before asking again to deliver queued messages to an idle chat. */
 const IDLE_DELIVERY_RETRY_MS = [300, 1_000, 3_000, 8_000];
 
+/**
+ * A message queued behind a turn that is still running after this long is
+ * steered into it rather than left waiting for the turn to end. Long enough
+ * that an ordinary reply finishes first and the message stays the next turn;
+ * short enough that an autonomous turn running for hours cannot starve it.
+ */
+export const QUEUED_MESSAGE_STEER_AFTER_MS = 3 * 60_000;
+/** How often a running turn's queue is checked for messages that waited too long. */
+export const QUEUED_MESSAGE_CHECK_EVERY_MS = 30_000;
+/** Longest wait between checks while a queued message cannot be steered in. */
+const QUEUED_MESSAGE_MAX_CHECK_MS = 5 * 60_000;
+
 export type GetEffortTiersForProvider = (provider: import('../tasks/task-types').ChatProvider) => StoredEffortTiersMap | undefined;
 
 export interface CLITaskExecutorOptions {
@@ -116,6 +128,8 @@ export interface CLITaskExecutorOptions {
     getEffortTiersForProvider?: GetEffortTiersForProvider;
     onRalphSessionComplete?: (event: RalphSessionCompleteEvent) => void;
     dreamRunExecutor?: DreamRunExecutor;
+    /** When queued messages behind a running turn are steered in; tests shorten it. */
+    queuedMessageSteer?: { afterMs: number; checkEveryMs: number };
     /**
      * Late-bound runtime capabilities assembled once by the server composition
      * layer (see `createQueueInfrastructure`).
@@ -244,6 +258,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      * recorded provider names the provider actually running the turn.
      */
     private readonly inFlightTurns = new Map<string, InFlightTurn>();
+    private readonly queuedMessageSteer: { afterMs: number; checkEveryMs: number };
 
     constructor(store: ProcessStore, options: CLITaskExecutorOptions = {}) {
         super(store, options.dataDir);
@@ -254,6 +269,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         this.resolveDefaultProvider = options.resolveDefaultProvider;
         this.getEffortTiersForProvider = options.getEffortTiersForProvider;
         this.dreamRunExecutor = options.dreamRunExecutor;
+        this.queuedMessageSteer = options.queuedMessageSteer
+            ?? { afterMs: QUEUED_MESSAGE_STEER_AFTER_MS, checkEveryMs: QUEUED_MESSAGE_CHECK_EVERY_MS };
         this.queueConfig = options.queueConfig ?? createFixedQueueRuntimeConfig({
             defaultTimeoutMs: options.defaultTimeoutMs,
             followUpSuggestions: options.followUpSuggestions ?? DEFAULT_FOLLOW_UP_SUGGESTIONS,
@@ -267,6 +284,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             getDreamRunExecutor: () => this.dreamRunExecutor,
             inFlightTurns: this.inFlightTurns,
             onAgentIdle: (processId) => { void this.deliverPendingWhileIdle(processId); },
+            onTurnStarted: (processId) => { this.watchQueuedMessages(processId); },
         };
         this.titleGenerationService = new TitleGenerationService({
             store,
@@ -744,6 +762,10 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                     const requestId = deferred.relayRequestId ?? `pending:${deferred.id}`;
                     const existing = proc.conversationTurns?.find(turn => turn.role === 'user' && turn.relayRequestId === requestId);
                     if (!existing && !proc.pendingMessages?.some(message => message.id === deferred.id)) return false;
+                    if (!existing && wasSteeredAlready(proc.conversationTurns, deferred)) {
+                        await this.store.removePendingMessage(proc.id, deferred.id);
+                        return false;
+                    }
                     if (existing) {
                         task.payload.historyCutoffTurnIndex = existing.turnIndex;
                         await this.store.removePendingMessage(proc.id, deferred.id);
@@ -1323,6 +1345,60 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         }
     }
 
+    /**
+     * While this turn runs, steer in messages that have waited behind it for
+     * longer than `queuedMessageSteer.afterMs`, so a turn that keeps working
+     * for hours (an autonomous "keep going" turn) cannot hold a user's queued
+     * message back until it ends. A short turn ends before the wait is over
+     * and its queued messages become the next turn, as before. Messages a
+     * steer cannot carry (images, files, skills, scheduling, reviews, another
+     * provider), a compaction in progress and providers that cannot steer all
+     * leave the queue to the normal drain.
+     */
+    private watchQueuedMessages(processId: string): void {
+        const turn = this.inFlightTurns.get(processId);
+        if (!turn) { return; }
+        const sameTurn = () => this.inFlightTurns.get(processId) === turn && !turn.controller.signal.aborted;
+        let refusalLogged = false;
+        // Back off while the head stays stuck (a provider that cannot steer,
+        // a long compaction) so a stuck queue does not cost a full read of
+        // the chat every check.
+        let wait = this.queuedMessageSteer.checkEveryMs;
+        const check = async () => {
+            if (!sameTurn()) { return; }
+            try {
+                const head = (await getProcessInfo(this.store, processId))?.pendingMessages?.[0];
+                if (head && canSteerPendingMessage(head, turn.provider)
+                    && Date.now() - Date.parse(head.createdAt) >= this.queuedMessageSteer.afterMs) {
+                    let delivered = 0;
+                    await processOperationAdmission.runExclusive(processId, async () => {
+                        if (!sameTurn()) { return; }
+                        delivered = await steerPendingMessagesWhileIdle({
+                            store: this.store,
+                            steer: (id, content, steeringId) => this.steerProcess(id, content, steeringId),
+                            provider: turn.provider,
+                            minAgeMs: this.queuedMessageSteer.afterMs,
+                            onRefused: (id, messageId, reason) => {
+                                if (refusalLogged) { return; }
+                                refusalLogged = true;
+                                getLogger().info(LogCategory.AI, `[QueueExecutor] Queued message ${messageId} for ${id} stays queued behind the running turn: ${reason}`);
+                            },
+                        }, processId);
+                        if (delivered > 0) {
+                            getLogger().info(LogCategory.AI, `[QueueExecutor] Steered ${delivered} queued message(s) into the long-running turn of ${processId}`);
+                        }
+                    });
+                    wait = delivered > 0 ? this.queuedMessageSteer.checkEveryMs : Math.min(wait * 2, QUEUED_MESSAGE_MAX_CHECK_MS);
+                }
+            } catch (err) {
+                getLogger().warn(LogCategory.AI, `[QueueExecutor] Could not steer queued messages into the running turn of ${processId}: ${err instanceof Error ? err.message : String(err)}`);
+            }
+            if (sameTurn()) { schedule(); }
+        };
+        const schedule = () => { setTimeout(() => { void check(); }, wait).unref?.(); };
+        schedule();
+    }
+
     private async drainPendingMessages(processId: string, _taskId: string): Promise<void> {
         await this.dropStalePrRepairs(processId);
         await processOperationAdmission.runExclusive(processId, async () => {
@@ -1355,8 +1431,10 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         // first message that is not obsolete runs, and only the obsolete ones
         // before it are dropped.
         const pending = proc.pendingMessages;
+        // A message already steered into a turn is obsolete too: a copy left
+        // in the queue must not run a second time as a new turn.
         const obsolete = pending.map(message => message.context?.sentinelRemoteResultReview === true
-            || isLegacyPrOutcomeReview(message.context));
+            || isLegacyPrOutcomeReview(message.context) || wasSteeredAlready(proc.conversationTurns, message));
         const next = nextPendingToDrain(obsolete, false);
         for (const message of pending.slice(0, next ?? pending.length)) {
             await this.store.removePendingMessage(processId, message.id);
