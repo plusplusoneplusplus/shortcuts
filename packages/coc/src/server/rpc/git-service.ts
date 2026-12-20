@@ -37,6 +37,7 @@ import { NotesMirrorError, type NotesMirrorOps } from '../sync/notes-mirror-ops'
 import type { SyncStatus } from '../sync/sync-engine';
 import { ProjectNotFoundError, type ProjectActivityOps } from '../workspaces/project-activity-ops';
 import type { NotesAutoCommitState, NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
+import { continuePage, offsetOf } from './paging';
 
 export interface GitServiceDeps {
     store: ProcessStore;
@@ -685,18 +686,18 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                         const versions = await ops.fileLog(req.path, limit);
                         return { commits: versions.map(v => create(CommitSchema, { sha: v.hash, shortSha: v.shortHash, subject: v.message, committedAt: ts(v.date), checkpoint: v.isNamedCheckpoint })) };
                     }
-                    const offset = Number.parseInt(req.pageToken || '0', 10) || 0;
+                    const offset = offsetOf(req.pageToken);
                     const entries = await ops.log(Math.min(limit, 100) + 1, offset);
                     const page = entries.slice(0, Math.min(limit, 100));
                     return {
                         commits: page.map(e => create(CommitSchema, { sha: e.hash, shortSha: e.shortHash, subject: e.message, committedAt: ts(e.date), filesChanged: e.filesChanged })),
-                        nextPageToken: entries.length > page.length ? String(offset + page.length) : '',
+                        nextPageToken: continuePage(offset, page.length, entries.length > page.length),
                     };
                 });
             }
             const ws = await workspace(req.repoId);
             const limit = Math.min(req.pageSize > 0 ? req.pageSize : 50, 200);
-            const skip = Number.parseInt(req.pageToken || '0', 10) || 0;
+            const skip = offsetOf(req.pageToken);
             return withConnectErrors(async () => {
                 if (req.path) {
                     const page = await reads.fileHistory(ws, req.path, { limit, skip: Math.min(skip, 10_000) });
@@ -705,14 +706,14 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                             ...toCommit({ ...c, parentHashes: [] }), authorEmail: c.authorEmail ?? '',
                             file: toFileChange({ filePath: c.path, oldPath: c.oldPath, status: c.status, stage: '' }),
                         })),
-                        nextPageToken: page.hasMore ? String(skip + limit) : '',
+                        nextPageToken: continuePage(skip, limit, page.hasMore),
                     };
                 }
                 if (req.refresh) {gitCache.invalidateMutable(ws.id);}
                 const result = await reads.listCommits(ws, { limit: limit + 1, skip, search: req.query || undefined });
                 return {
                     commits: result.commits.slice(0, limit).map(c => create(CommitSchema, { ...toCommit(c), authorEmail: c.authorEmail ?? '' })),
-                    nextPageToken: result.commits.length > limit ? String(skip + limit) : '',
+                    nextPageToken: continuePage(skip, limit, result.commits.length > limit),
                     unpushedCount: result.unpushedCount,
                     upstream: result.upstream ?? '',
                 };
@@ -777,7 +778,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
         async listBranches(req) {
             const ws = await workspace(req.repoId);
             const limit = Math.min(req.pageSize > 0 ? req.pageSize : 100, 500);
-            const offset = Number.parseInt(req.pageToken || '0', 10) || 0;
+            const offset = offsetOf(req.pageToken);
             return withConnectErrors(async () => {
                 const type = req.remote ? 'remote' : 'local';
                 const result = await reads.branches(ws, { type, limit, offset, search: req.query || undefined });
@@ -789,7 +790,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                         lastCommitSubject: b.lastCommitSubject ?? '', lastCommitAt: ts(b.lastCommitDate),
                     })),
                     totalCount: page?.totalCount ?? branchList.length,
-                    nextPageToken: page?.hasMore ? String(offset + branchList.length) : '',
+                    nextPageToken: continuePage(offset, branchList.length, page?.hasMore === true),
                 };
             });
         },

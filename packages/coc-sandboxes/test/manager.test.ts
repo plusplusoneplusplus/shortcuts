@@ -10,7 +10,7 @@ import * as path from 'path';
 import { execFileSync, spawn } from 'child_process';
 import { once } from 'events';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { SandboxManager, SandboxError, clonePath, type SandboxGitRunner } from '../src/manager';
+import { SandboxManager, SandboxError, clonePath, readMachineLoad, type SandboxGitRunner } from '../src/manager';
 import { buildWorktreeBranch, baseRefError, slugifyBranchComponent } from '../src/refs';
 
 const URL_APP = 'https://git.example.test/acme/app.git';
@@ -549,6 +549,55 @@ describe('SandboxManager status and sign-ins', () => {
         expect(clone?.env?.GIT_CONFIG_VALUE_0).toBe('Authorization: Bearer az');
         expect(headerUrls.every(url => url === plain)).toBe(true);
         expect(clonePath(manager.sandboxesDir, optimized)).toBe(clonePath(manager.sandboxesDir, plain));
+    });
+});
+
+describe('SandboxManager host load', () => {
+    let tmp: string;
+
+    beforeEach(() => {
+        tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-load-')));
+    });
+    afterEach(() => {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    });
+
+    function managerWith(statuses: Array<SandboxInfo['status']>, busyIds: string[], options: { maxBusy?: number; minAvailableMemBytes?: number; cpus?: number } = {}) {
+        const now = new Date().toISOString();
+        const records = new Map<string, SandboxInfo>(statuses.map((status, i) => [`sb${i}`, {
+            id: `sb${i}`, title: `t${i}`, status, workspaceId: `sandbox-sb${i}`, rootPath: path.join(tmp, `sb${i}`), branch: `coc/t-${i}`, repos: [], createdAt: now, updatedAt: now,
+        }]));
+        return new SandboxManager({
+            dataDir: path.join(tmp, 'data'),
+            records: { get: id => records.get(id), put: r => { records.set(r.id, r); }, list: () => [...records.values()] },
+            activity: { isBusy: async sandbox => busyIds.includes(sandbox.id), lastActivity: async () => 0 },
+            maxSandboxes: () => 10,
+            ...(options.maxBusy !== undefined ? { maxBusy: () => options.maxBusy! } : {}),
+            ...(options.minAvailableMemBytes !== undefined ? { minAvailableMemBytes: () => options.minAvailableMemBytes! } : {}),
+            machine: () => ({ cpus: options.cpus ?? 2, loadAvg1m: 11.6, totalMemBytes: 7 * 1024 ** 3, availableMemBytes: 1024 ** 3 }),
+        });
+    }
+
+    it('counts preparing sandboxes and ready ones with a running chat as busy; idle, failed and parked ones are not', async () => {
+        const manager = managerWith(['preparing', 'ready', 'ready', 'failed', 'parked'], ['sb1', 'sb3', 'sb4'], { minAvailableMemBytes: 2 * 1024 ** 3 });
+        expect((await manager.status(true)).host).toEqual({
+            cpus: 2, loadAvg1m: 11.6, totalMemBytes: 7 * 1024 ** 3, availableMemBytes: 1024 ** 3,
+            busySandboxes: 2, maxBusy: 1, minAvailableMemBytes: 2 * 1024 ** 3,
+        });
+    });
+
+    it('defaults maxBusy to half the CPUs (at least 1) and honours a configured limit', async () => {
+        expect((await managerWith([], [], { cpus: 1 }).status(true)).host).toMatchObject({ maxBusy: 1, busySandboxes: 0, minAvailableMemBytes: 0 });
+        expect((await managerWith([], [], { cpus: 16 }).status(true)).host?.maxBusy).toBe(8);
+        expect((await managerWith([], [], { cpus: 16, maxBusy: 3 }).status(true)).host?.maxBusy).toBe(3);
+    });
+
+    it('reads this machine, leaving out available memory on macOS', () => {
+        const linux = readMachineLoad('linux');
+        expect(linux.cpus).toBeGreaterThan(0);
+        expect(linux.totalMemBytes).toBeGreaterThan(0);
+        expect(linux.availableMemBytes).toBeGreaterThan(0);
+        expect(readMachineLoad('darwin')).not.toHaveProperty('availableMemBytes');
     });
 });
 

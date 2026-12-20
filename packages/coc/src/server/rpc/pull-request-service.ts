@@ -11,6 +11,7 @@ import {
 import type { ReviewCommentPosition, ReviewEvent as ProviderReviewEvent } from '@plusplusoneplusplus/coc-native';
 import { PullRequestRouteError, type PullRequestActions } from '../repos/pr-routes';
 import { checksState } from './chat-pull-requests';
+import { continuePage, offsetOf, pageSize } from './paging';
 
 export interface PullRequestServiceDeps {
     /** Everything the service reads and writes, from createPullRequestActions. */
@@ -241,8 +242,8 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
     return {
         async listPullRequests(req) {
             const repoId = required(req.repoId, 'repo_id');
-            const size = Math.min(req.pageSize > 0 ? req.pageSize : 25, 100);
-            const skip = Number.parseInt(req.pageToken || '0', 10) || 0;
+            const size = pageSize(req.pageSize, 25, 100);
+            const skip = offsetOf(req.pageToken);
             const filter = FILTER[req.filter] ?? 'open';
             // Providers list merged and closed together, and the list filters titles
             // after paging, so those filters read the newest 100 and page here.
@@ -261,7 +262,7 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
             const page = local ? all.slice(skip, skip + size + 1) : all;
             return {
                 pullRequests: page.slice(0, size),
-                nextPageToken: page.length > size ? String(skip + size) : '',
+                nextPageToken: continuePage(skip, size, page.length > size),
                 fetchedAt: result.fetchedAt ? timestampFromDate(new Date(result.fetchedAt)) : undefined,
             };
         },

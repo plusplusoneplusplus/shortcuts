@@ -128,6 +128,10 @@ export function QuickReplyPopover({ rect, quote, onSend, onCancel, autoDictate }
                     autoStart={autoDictate}
                     onTranscript={dictation.onTranscript}
                     onPartial={dictation.onPartial}
+                    getContext={dictation.getContext}
+                    getChatContext={dictation.getChatContext}
+                    onFinal={dictation.onFinal}
+                    onActiveChange={dictation.onActiveChange}
                     className="w-6 h-6 rounded-full"
                 />
                 <button

@@ -1,5 +1,5 @@
 /** Public WhatsApp bot API over the native messaging connector. */
-import { WhatsAppConnector, MessagingError } from '@plusplusoneplusplus/coc-native';
+import { WhatsAppConnector, MessagingError, whatsAppBotStatus } from '@plusplusoneplusplus/coc-native';
 import type { MessagingInboundMessage, MessagingRequestOptions, MessagingWhatsAppMetadata } from '@plusplusoneplusplus/coc-native';
 import type { BotOptions, BotStatus, InboundWAMessage, WhatsAppOutboundMedia } from './types';
 import type { ConnectorStatus, MessagingConnector, MessagingTarget, SendOptions } from '../core';
@@ -7,13 +7,7 @@ import { createNativeWhatsAppImage } from './inbound-image';
 import { validateWhatsAppMedia, WhatsAppMediaError } from './outbound-media';
 
 function botStatus(status: ConnectorStatus): BotStatus {
-    switch (status) {
-        case 'pairing': return 'qr-pending';
-        case 'busy': return 'creating-group';
-        case 'authenticating': return 'connecting';
-        case 'error': return 'disconnected';
-        default: return status;
-    }
+    return whatsAppBotStatus(status) as BotStatus;
 }
 
 /** Fail closed when own-message or conversation evidence is missing or inconsistent. */

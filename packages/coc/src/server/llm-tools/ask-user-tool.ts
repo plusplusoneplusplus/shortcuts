@@ -59,6 +59,8 @@ export interface AskUserQuestion {
     question: string;
     type: AskUserQuestionType;
     options?: AskUserOption[];
+    /** Index into `options` of the option the model recommends. */
+    recommended?: number;
     defaultValue?: string | string[];
     /** Required when type is `sensitive-input`. */
     sink?: SensitiveInputSink;
@@ -151,6 +153,8 @@ export interface AskUserSSEPayload {
     question: string;
     type: AskUserQuestionType;
     options?: AskUserOption[];
+    /** Index into `options` of the recommended option; absent when none. */
+    recommended?: number;
     defaultValue?: string | string[];
     turnIndex: number;
     index: number;
@@ -257,6 +261,52 @@ function unavailableResponse(questionId: string, type?: AskUserQuestionType): As
     };
 }
 
+/**
+ * A recommendation the model wrote into a label instead of setting
+ * `recommended`: "(recommended)" or "[recommended]" anywhere, or a trailing
+ * "— recommended" / "- recommended".
+ */
+const RECOMMENDED_MARKER = /\s*\(\s*recommended\s*\)|\s*\[\s*recommended\s*\]|\s+[—–-]+\s*recommended\s*$/gi;
+
+function stripRecommendedMarker(label: string): string {
+    const stripped = label.replace(RECOMMENDED_MARKER, '').replace(/\s{2,}/g, ' ').trim();
+    return stripped || label;
+}
+
+/**
+ * Settle which option is recommended, so every client (dashboard, RPC,
+ * WhatsApp/Teams relay) gets it as `recommended` and none shows a
+ * "(recommended)" marker in a label. With no index set, a marker on exactly
+ * one option sets it; markers are stripped whenever the index is known.
+ * A `recommended` that is not an option index is a tool error.
+ */
+export function normalizeRecommendedOption(
+    options: AskUserOption[] | undefined,
+    recommended: unknown,
+): { options?: AskUserOption[]; recommended?: number } {
+    if (!Array.isArray(options) || options.length === 0) return { options };
+    let index: number | undefined;
+    if (recommended !== undefined && recommended !== null && recommended !== -1) {
+        if (typeof recommended !== 'number' || !Number.isInteger(recommended) || recommended < 0 || recommended >= options.length) {
+            throw new Error(`ask_user recommended must be an option index from 0 to ${options.length - 1}`);
+        }
+        index = recommended;
+    } else {
+        const marked = options.flatMap((option, i) => {
+            RECOMMENDED_MARKER.lastIndex = 0;
+            return typeof option?.label === 'string' && RECOMMENDED_MARKER.test(option.label) ? [i] : [];
+        });
+        if (marked.length !== 1) return { options };
+        index = marked[0];
+    }
+    return {
+        options: options.map(option => typeof option?.label === 'string'
+            ? { ...option, label: stripRecommendedMarker(option.label) }
+            : option),
+        recommended: index,
+    };
+}
+
 const BASE_QUESTION_TYPES: AskUserQuestionType[] = ['select', 'multi-select', 'yes-no', 'confirm', 'text', 'textarea'];
 
 /**
@@ -355,6 +405,7 @@ export function createAskUserTool(deps: AskUserToolDeps) {
             'clarification, confirmation, or choices. After asking, continue with work that does not depend on the answer, or end your turn. ' +
             'Use textarea for multi-line drafts the user may edit; use the returned answer as the final text, not the original draft. Drafts and answers are limited to 32 KiB UTF-8. ' +
             'Do NOT use it for a simple yes/no that can be inferred from context. ' +
+            'To recommend an option, set `recommended` to its index; never write "(recommended)" in a label. ' +
             'If the user answers an open question by typing in the chat instead of on the card (or it no longer matters), close it: ' +
             'call ask_user with only `close`: [{ questionId, answer }] (the user\'s answer in their words; omit answer when it no longer matters), so the card stops waiting. ' +
             'Do not close a question the user has not answered and that still matters. ' +
@@ -395,6 +446,11 @@ export function createAskUserTool(deps: AskUserToolDeps) {
                                     required: ['value', 'label'],
                                 },
                                 description: 'Options for select/multi-select. Required when type is select or multi-select.',
+                            },
+                            recommended: {
+                                type: 'number',
+                                description: 'select/multi-select only: index (from 0) of the option you recommend; the card highlights it. ' +
+                                    'Mark a recommendation only here, never by writing "(recommended)" or similar in an option label.',
                             },
                             defaultValue: {
                                 description: 'Pre-selected default value(s); textarea defaults must be strings of at most 32 KiB UTF-8.',
@@ -491,7 +547,7 @@ export function createAskUserTool(deps: AskUserToolDeps) {
                             ...(question.sinkArgs!.viewId ? { viewId: question.sinkArgs!.viewId } : {}),
                         },
                     }
-                    : { options: question.options, defaultValue: question.defaultValue }),
+                    : { ...normalizeRecommendedOption(question.options, question.recommended), defaultValue: question.defaultValue }),
                 turnIndex,
                 index,
                 batchSize: questions.length,

@@ -2,6 +2,7 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import { WorkItemSchema, WorkItemService, WorkItemStatus, WorkItemType, type WorkItem } from '../gen/coc/v1/work_item_pb';
+import { mockPage, typescriptMockCore, type MockApiCore } from './mock-core';
 
 /** The My Work repo id; WorkItemService serves only these lists. */
 export const MOCK_MY_WORK_ID = 'my_work';
@@ -19,7 +20,7 @@ export function defaultMockWorkItems(now: Date = new Date()): WorkItem[] {
 }
 
 /** WorkItemService over `items` for repo id `my_work`; any other repo id answers NotFound. */
-export function createMockWorkItemService(items: WorkItem[]): ServiceImpl<typeof WorkItemService> {
+export function createMockWorkItemService(items: WorkItem[], core: MockApiCore = typescriptMockCore): ServiceImpl<typeof WorkItemService> {
     let next = items.length + 1;
     const check = (repoId: string) => {
         if (repoId !== MOCK_MY_WORK_ID) {throw new ConnectError(`no work items for ${repoId || 'an empty repo id'}`, Code.NotFound);}
@@ -34,9 +35,8 @@ export function createMockWorkItemService(items: WorkItem[]): ServiceImpl<typeof
             check(req.repoId);
             const q = req.query.trim().toLowerCase();
             const matches = items.filter(w => (!req.statuses.length || req.statuses.includes(w.status)) && (!q || w.title.toLowerCase().includes(q)));
-            const size = Math.min(req.pageSize > 0 ? req.pageSize : 200, 200);
-            const offset = Number.parseInt(req.pageToken || '0', 10) || 0;
-            return { workItems: matches.slice(offset, offset + size), nextPageToken: offset + size < matches.length ? String(offset + size) : '', total: matches.length };
+            const { items: page, next } = mockPage(core, matches, req.pageToken, Math.min(req.pageSize > 0 ? req.pageSize : 200, 200));
+            return { workItems: page, nextPageToken: next, total: matches.length };
         },
         async getWorkItem(req) {
             check(req.repoId);

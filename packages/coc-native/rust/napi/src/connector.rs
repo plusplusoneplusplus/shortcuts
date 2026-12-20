@@ -10,9 +10,11 @@ use coc_native_core::connector::commands::{
     help_command_segments, help_segments, parse_command, HelpCommand, HelpSegment, Platform,
     COMMAND_SPECS, MODE_SPECS,
 };
+use coc_native_core::connector::media;
 use coc_native_core::connector::whatsapp::{
     chunk_text, format_outbound, format_question, strip_global_prefix, Outbound, Question,
 };
+use napi::bindgen_prelude::Buffer;
 use napi::{Error, Result, Status};
 use napi_derive::napi;
 
@@ -222,4 +224,45 @@ pub fn chunk_whats_app_text(text: String, limit: f64) -> Result<Vec<String>> {
 #[napi]
 pub fn strip_whats_app_global_prefix(text: String) -> Option<String> {
     strip_global_prefix(&text).map(Into::into)
+}
+
+/// Whether the MIME type names a PNG, JPEG, GIF or WebP image (lowercase).
+#[napi]
+pub fn is_raster_image_mime_type(mime_type: String) -> bool {
+    media::is_raster_image_mime_type(&mime_type)
+}
+
+/// Whether the bytes start with the signature of the declared raster type.
+#[napi]
+pub fn has_raster_image_signature(mime_type: String, data: Buffer) -> bool {
+    media::has_raster_image_signature(&mime_type, &data)
+}
+
+/// `invalid` or `size-limit` for an outbound attachment that must not be
+/// sent, `null` when it may be.
+#[napi]
+pub fn validate_whats_app_media(
+    bytes: Buffer,
+    filename: String,
+    mime_type: String,
+) -> Option<String> {
+    media::validate_whatsapp_media(&bytes, &filename, &mime_type).map(Into::into)
+}
+
+/// The user-safe text of an image download error code, or `null`.
+#[napi]
+pub fn image_download_error_message(code: String) -> Option<String> {
+    media::image_download_error_message(&code).map(Into::into)
+}
+
+/// The user-safe text of a WhatsApp attachment error code, or `null`.
+#[napi]
+pub fn whats_app_media_error_message(code: String) -> Option<String> {
+    media::whatsapp_media_error_message(&code).map(Into::into)
+}
+
+/// The WhatsApp bot status for a connector status.
+#[napi]
+pub fn whats_app_bot_status(status: String) -> String {
+    media::bot_status(&status).into()
 }

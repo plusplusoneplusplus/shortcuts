@@ -13,4 +13,5 @@
 
 pub mod commands;
 mod js;
+pub mod media;
 pub mod whatsapp;

@@ -14,7 +14,8 @@ import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationS
 import { snippetAround } from '../search';
 import { parseDocumentId } from '../document-ids';
 import { encodePairingQr } from '../pairing';
-import { moveProjectToFront, moveProjectToPlace, sortProjectsByOrder } from '../project-order';
+import { sortProjectsByOrder } from '../project-order';
+import { mockPage, typescriptMockCore, type MockApiCore } from './mock-core';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
 import { servedMethods } from '../methods';
@@ -95,6 +96,8 @@ export interface MockServiceOptions {
     /** Work items keyed by repo id; defaults to {@link defaultMockWorkItems}. */
     /** My Work items (WorkItemService serves only repo id `my_work`). */
     workItems?: WorkItem[];
+    /** Shared decision rules (project order, follow-up routing, changes, sandbox admission). Default {@link typescriptMockCore}; `startMockCocServer` passes coc-native's proved ones. */
+    core?: MockApiCore;
 }
 
 type StoreEvent = { chat?: Chat; removedChatId?: string; message?: Message; removedMessage?: Message; project?: Project; removedProjectId?: string };
@@ -151,13 +154,6 @@ export class MockStore {
 
     sentFor(key: string) { return key ? this.sent.get(key) : undefined; }
     rememberSent(key: string, value: { message: Message; chat: Chat }) { if (key) {this.sent.set(key, value);} }
-}
-
-function page<T>(items: T[], pageSize: number, pageToken: string): { items: T[]; next: string } {
-    const start = pageToken ? Number.parseInt(pageToken, 10) || 0 : 0;
-    const size = pageSize > 0 ? pageSize : items.length || 1;
-    const end = start + size;
-    return { items: items.slice(start, end), next: end < items.length ? String(end) : '' };
 }
 
 const byRecent = <T extends { pinned?: boolean; updatedAt?: { seconds: bigint; nanos: number } }>(a: T, b: T) =>
@@ -330,6 +326,8 @@ function applyChatSettings(target: Chat, input: Chat, paths: string[], padRevisi
 
 export function createMockServices(options: MockServiceOptions = {}) {
     const store = new MockStore(options.data ?? defaultMockData());
+    const core = options.core ?? typescriptMockCore;
+    const page = <T>(items: readonly T[], pageSize: number, pageToken: string) => mockPage(core, items, pageToken, pageSize > 0 ? pageSize : items.length);
     const delayMs = options.replyDelayMs ?? 60;
     const heartbeatMs = options.heartbeatMs ?? 15_000;
     const changedProject = (p: Project) => { restampProjects(p.id); store.emit({ project: p }); return p; };
@@ -449,11 +447,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
             applyMask(target, req.project, { ...req.updateMask!, paths: paths.filter(p => !handled.includes(p) && p !== 'sort_order') }, ['name', 'icon', 'color', 'pinned', 'archivedAt', 'instructions', 'projectChatModel', 'threadModel', 'usageLimitAutoRetry', 'runServerId', 'savedEnvironmentId']);
             if (target.pinned !== wasPinned) {
                 // A pin or unpin lands the project on top of its new section.
-                projectOrder = moveProjectToFront(sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id), target.id);
+                projectOrder = core.moveProjectToFront(sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id), target.id);
             }
             if (paths.includes('sort_order')) {
                 if (req.project.sortOrder < 0) {throw new ConnectError('sort_order must be 0 or more', Code.InvalidArgument);}
-                projectOrder = moveProjectToPlace(sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id), target.id, req.project.sortOrder);
+                projectOrder = core.moveProjectToPlace(sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id), target.id, req.project.sortOrder);
             }
             target.updatedAt = timestampFromDate(new Date());
             return { project: changedProject(target) };
@@ -656,7 +654,14 @@ export function createMockServices(options: MockServiceOptions = {}) {
             skillsOrThrow(target.repoId, req.skills);
             const attachments = keptAttachments(req.attachments);
             if (req.model) {target.model = req.model;}
-            if (target.state === ChatState.WORKING && req.delivery !== DeliveryMode.STEER) {
+            // The server's routing: a running turn takes a steer, else the message waits for it.
+            const working = target.state === ChatState.WORKING;
+            const route = core.routeFollowUp({
+                hasQueue: true, compactionPending: false, taskExists: working, taskRunning: working, taskQueued: false,
+                processLive: false, changesMode: false, browserDemo: false, canSteer: true,
+                immediate: req.delivery === DeliveryMode.STEER, plainWhileIdle: false, review: false, waitingInput: false,
+            });
+            if (route === 'buffer') {
                 // Busy: wait for the running turn, like the server's queue.
                 const queued = create(QueuedMessageSchema, {
                     id: store.id('queued'), text: req.text, createdAt: timestampFromDate(new Date()), mode: req.mode,
@@ -672,11 +677,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
             store.data.messages.push(message);
             store.emit({ message });
             if (req.mode) {target.mode = req.mode;}
-            const steered = target.state === ChatState.WORKING;
+            const steered = route === 'steer';
             const result = { message, chat: store.touch(target, { preview: req.text.slice(0, 120) }), delivery: { delivery: steered ? 'steered' : 'queued' } };
             store.rememberSent(req.idempotencyKey, result);
             // A steer joins the running turn; otherwise a new turn starts.
-            if (target.state !== ChatState.WORKING) {startReply(target, req.text);}
+            if (!steered) {startReply(target, req.text);}
             return result;
         },
         answerQuestion: (req) => {
@@ -1120,12 +1125,12 @@ export function createMockServices(options: MockServiceOptions = {}) {
         updateFile: onArtifacts('updateFile'), runCanvas: onArtifacts('runCanvas'),
     };
     const git = createMockGitService(repos, projectMembers);
-    const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
-    const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems());
+    const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests(), core);
+    const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems(), core);
     const skills = createMockSkills(defaultMockSkills());
     const remoteServers = createMockRemoteServers(defaultMockRemoteServers());
     const admin = createMockAdmin(defaultMockLogs());
-    const sandboxes = createMockSandboxService(defaultMockSandboxes());
+    const sandboxes = createMockSandboxService(defaultMockSandboxes(), undefined, core.sandboxAdmission);
     const settings = createMockSettingService(defaultMockSettingDefinitions(), () => store.data.repos.map(r => r.id));
     const pluginExtensions = createMockExtensionService(defaultMockExtensions(), skills);
     const extensions = {
@@ -1148,7 +1153,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     });
     const events = createEventService({
         heartbeatMs,
-        watchChanges: (req, context) => watchChanges(changes, req, context.signal),
+        watchChanges: (req, context) => watchChanges(changes, req, context.signal, undefined, core.changeCursor),
         watchChat: chat.watchChat,
         watchChats: chat.watchChats,
         watchMessages: createMockMessagingWatch(messagingState),

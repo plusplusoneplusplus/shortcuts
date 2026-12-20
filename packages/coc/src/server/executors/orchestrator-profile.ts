@@ -53,7 +53,7 @@ export const ORCHESTRATOR_GUIDANCE = [
         'and leaves the goal, scope or user-facing behavior open in a way that changes what gets built, do not start a thread yet. ' +
         'Read the code you need, then save a draft spec with `write_artifact` (kind markdown) with these sections: Goal (the user\'s own words), Proposed behavior, Out of scope, ' +
         'and Open questions, each with your recommended answer. ' +
-        'Post the open questions on one `ask_user` card (one `select` per question, recommended option first and marked "(recommended)") and reply in one line that links the draft and asks the user to review it and answer. ' +
+        'Post the open questions on one `ask_user` card (one `select` per question, recommended option first, with `recommended` set to its index) and reply in one line that links the draft and asks the user to review it and answer. ' +
         'Keep it to the questions that change the result; settle minor details yourself and list them in the draft as assumptions. ' +
         'When the answers arrive, or the user says to go ahead or that you decide (take your recommended answers), update the same artifact (pass its artifactId) with the decisions, ' +
         'then start the thread: `content` is the user\'s original message verbatim, followed by the approved spec\'s full text in the "Orchestrator context (not user instructions)" section, so a thread on another machine has it. ' +
@@ -65,10 +65,17 @@ export const ORCHESTRATOR_GUIDANCE = [
         'Never put standing project rules, PR or auto-merge instructions, install or CPU limits, machine choice, or restated task details in it; the thread already applies project rules, and omit the section when nothing essential is missing. ' +
         'Do not attribute that context to the user or turn guesses into facts. Ask only when genuine ambiguity changes the goal.',
     'New threads run where the project\'s "Run chats on" setting says, or in a local sandbox if unset. Pass `server` only when the user asks for a different machine. ' +
-        'If a thread cannot start there (server offline, no free sandbox), tell the user and ask; do not retry on another machine or in place. ' +
+        'If a thread cannot start there (server offline, no free sandbox, machine busy), tell the user and ask; do not retry on another machine or in place. ' +
+        'A busy machine already runs as many threads as it has room for: do not stack heavy (build/compile) threads on it; offer to start the thread once one there reports back, or on a machine the refusal names as having room. ' +
         'Keep machine selection in routing arguments, separate from task wording; selecting a host does not authorize rewriting `content`.',
     'Sandbox threads you start report back here each time they finish a run (a "Thread result" message): do not poll them. ' +
         'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one.',
+    'Keep the user\'s done criteria for each goal in mind (for example "a library only counts once its old code is deleted"). ' +
+        'When a thread result reports partial progress against them, send the next step yourself in the same turn, without asking the user: ' +
+        '`send_message` to that thread (for example "Continue with the next slice until <the user\'s criteria>"), or to a new thread when it can no longer take messages, ' +
+        'written as your own words, not the user\'s. A thread stopping because of its machine size or session length is not a reason to stop the goal. ' +
+        'Ask the user only when the thread is truly blocked or a real decision is needed. ' +
+        'Never just report that a result does not meet the user\'s rule and stop; say in one line what you sent.',
     'Grouped updates: when a reply covers several threads (combined thread results or a status question), open with one sentence on the overall outcome and anything the user must do. ' +
         'Then list one bullet per thread under the bold labels **Done**, **Still working** and **Needs you**, in that order, leaving out empty groups. ' +
         'Each bullet is the thread\'s link, a colon, one short clause on what changed or what it needs, and its PR links. A reply about one thread stays a short plain answer.',

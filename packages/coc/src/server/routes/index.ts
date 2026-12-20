@@ -1385,6 +1385,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             repoLimits: () => sandboxesConfig()?.repoLimits,
             minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
             prewarm: () => sandboxesConfig()?.prewarm ?? DEFAULT_CONFIG.sandboxes.prewarm,
+            maxBusy: () => sandboxesConfig()?.maxBusy ?? DEFAULT_CONFIG.sandboxes.maxBusy,
+            minAvailableMemBytes: () => (sandboxesConfig()?.minFreeMemoryGb ?? DEFAULT_CONFIG.sandboxes.minFreeMemoryGb) * 1024 ** 3,
             credentials: createSandboxGitCredentials({ dataDir }),
             pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
             branchMerged: createSandboxBranchMergedReader({ dataDir }),

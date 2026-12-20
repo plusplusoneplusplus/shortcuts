@@ -8,7 +8,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerServerService } from '../../../src/server/rpc/server-service';
-import { createVoiceOps, isWav, type VoiceConfig, type VoiceOpsDeps } from '../../../src/server/voice/voice-ops';
+import { createVoiceOps, isWav, trimVoicePrompt, MAX_VOICE_PROMPT_CHARS, type VoiceConfig, type VoiceOpsDeps } from '../../../src/server/voice/voice-ops';
 import type { WhisperServerPool } from '../../../src/server/voice/whisper-server';
 import { whisperModelPath } from '../../../src/server/voice/whisper-cpp';
 
@@ -39,7 +39,7 @@ async function startWith(deps: Omit<VoiceOpsDeps, 'dataDir'>): Promise<Client> {
 
 function start(
     config: VoiceConfig,
-    transcribe?: (wav: Buffer, cfg: VoiceConfig) => Promise<string>,
+    transcribe?: (wav: Buffer, cfg: VoiceConfig, prompt?: string) => Promise<string>,
     fetchImpl?: typeof fetch,
     serverPool?: WhisperServerPool,
 ): Promise<Client> {
@@ -85,6 +85,38 @@ describe('voice over ServerService', () => {
         const client = await start({ enabled: true }, async (clip) => { received = clip.length; return 'hello'; });
         expect(await client.transcribeVoice({ audio: wav(128) })).toMatchObject({ text: 'hello' });
         expect(received).toBe(128);
+    });
+
+    it('passes the prompt to the engine, trimmed to its latest words', async () => {
+        const prompts: Array<string | undefined> = [];
+        const client = await start({ enabled: true }, async (_clip, _cfg, prompt) => { prompts.push(prompt); return 'ok'; });
+        await client.transcribeVoice({ audio: wav(), prompt: '  Fix the  TypeScript build ' });
+        await client.transcribeVoice({ audio: wav() });
+        expect(prompts).toEqual(['Fix the TypeScript build', undefined]);
+    });
+
+    it('puts a glossary from the context in the prompt and fixes split terms', async () => {
+        const prompts: Array<string | undefined> = [];
+        const client = await start({ enabled: true }, async (_clip, _cfg, prompt) => { prompts.push(prompt); return 'push it to get hub'; });
+        const res = await client.transcribeVoice({ audio: wav(), prompt: 'Then', context: 'The PR is on GitHub. GitHub CI failed.' });
+        expect(res.text).toBe('push it to GitHub');
+        expect(prompts[0]).toBe('Glossary: GitHub. Then');
+    });
+
+    it('learns a correction made twice and applies it to later dictation', async () => {
+        const client = await start({ enabled: true }, async () => 'open the cock dashboard');
+        expect((await client.recordDictationFix({ dictated: 'open the cock app', sent: 'open the CoC app' })).recorded).toBe(1);
+        expect((await client.transcribeVoice({ audio: wav() })).text).toBe('open the cock dashboard');
+        await client.recordDictationFix({ dictated: 'the cock server', sent: 'the CoC server' });
+        expect((await client.transcribeVoice({ audio: wav() })).text).toBe('open the CoC dashboard');
+        expect((await client.fixDictation({ text: 'restart cock' })).text).toBe('restart CoC');
+    });
+
+    it('fixes text from other engines and returns the context terms, even with dictation off', async () => {
+        const client = await start({});
+        const res = await client.fixDictation({ text: 'check the type script build', context: 'We use TypeScript and coc-ios.' });
+        expect(res.text).toBe('check the TypeScript build');
+        expect(res.terms).toEqual(['TypeScript', 'coc-ios']);
     });
 
     it('reports a transcription failure as Internal', async () => {
@@ -173,9 +205,25 @@ describe('voice over ServerService: warm whisper-server', () => {
             fs.mkdirSync(path.dirname(model), { recursive: true });
             fs.writeFileSync(model, '');
             expect((await client.transcribeVoice({ audio: wav() })).text).toBe('warm text');
-            expect(transcribe).toHaveBeenCalledWith({ binary: path.join(bin, 'whisper-server'), modelPath: model, language: 'en' }, expect.any(Buffer));
+            expect(transcribe).toHaveBeenCalledWith({ binary: path.join(bin, 'whisper-server'), modelPath: model, language: 'en' }, expect.any(Buffer), undefined);
         } finally {
             fs.rmSync(bin, { recursive: true, force: true });
         }
+    });
+});
+
+describe('trimVoicePrompt', () => {
+    it('keeps short prompts whole and collapses whitespace', () => {
+        expect(trimVoicePrompt(' a \n b ')).toBe('a b');
+        expect(trimVoicePrompt('   ')).toBeUndefined();
+        expect(trimVoicePrompt(undefined)).toBeUndefined();
+    });
+
+    it('keeps the latest text of a long prompt, starting at a word', () => {
+        const long = Array.from({ length: 400 }, (_, i) => `word${i}`).join(' ');
+        const trimmed = trimVoicePrompt(long)!;
+        expect(trimmed.length).toBeLessThanOrEqual(MAX_VOICE_PROMPT_CHARS);
+        expect(trimmed.endsWith('word399')).toBe(true);
+        expect(trimmed.startsWith('word')).toBe(true);
     });
 });

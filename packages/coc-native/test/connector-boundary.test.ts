@@ -17,6 +17,9 @@ import {
     chunkWhatsAppText,
     formatMessagingHelp,
     formatMessagingHelpCommands,
+    hasRasterImageSignature,
+    validateWhatsAppMedia,
+    whatsAppBotStatus,
     formatWhatsAppOutbound,
     formatWhatsAppQuestion,
     isMessagingControlCommand,
@@ -108,5 +111,16 @@ describe('connector capability', () => {
         expect(chunkWhatsAppText('abc', Number.MAX_SAFE_INTEGER)).toEqual(['abc']);
         expect(() => loadNativeConnector().chunkWhatsAppText('abc', 1)).toThrow('Invalid WhatsApp chunk size');
         expect(loadNativeConnector().stripWhatsAppGlobalPrefix('x')).toBeNull();
+    });
+});
+
+describe('WhatsApp media rules', () => {
+    it('validates outbound media and image signatures through the addon', () => {
+        const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+        expect(hasRasterImageSignature('image/png', png)).toBe(true);
+        expect(validateWhatsAppMedia(png, 'a.png', 'IMAGE/PNG')).toBeNull();
+        expect(validateWhatsAppMedia(Buffer.from('x'), 'a.png', 'image/png')).toBe('invalid');
+        expect(validateWhatsAppMedia(Buffer.alloc(10 * 1024 * 1024 + 1), 'a.bin', 'application/pdf')).toBe('size-limit');
+        expect(whatsAppBotStatus('pairing')).toBe('qr-pending');
     });
 });

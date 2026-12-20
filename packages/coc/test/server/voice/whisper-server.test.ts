@@ -68,6 +68,16 @@ describe('WhisperServerPool', () => {
         pool.stop();
     });
 
+    it('sends the context prompt with the clip, and none when there is no prompt', async () => {
+        const { pool, fetchImpl } = makePool();
+        await pool.transcribe(key, wav, 'Open the GitHub PR for');
+        await pool.transcribe(key, wav);
+        const forms = fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => init!.body as FormData);
+        expect(forms[0].get('prompt')).toBe('Open the GitHub PR for');
+        expect(forms[1].has('prompt')).toBe(false);
+        pool.stop();
+    });
+
     it('drops a sound caption segment from the server text', async () => {
         const { pool } = makePool({ text: ' Run the tests in the sandbox.\n (upbeat music)\n' });
         expect(await pool.transcribe(key, wav)).toBe('Run the tests in the sandbox.');

@@ -89,6 +89,12 @@ describe('buildQuestionLayout', () => {
         });
     });
 
+    it('marks the recommended option, since a text chat cannot highlight it', () => {
+        expect(buildQuestionLayout(payload({ ...select, options: [
+            { value: 'pg', label: 'Postgres', description: 'server' }, { value: 'lite', label: 'SQLite' },
+        ], recommended: 0 }), 0, 1).options).toEqual(['1. Postgres (recommended) — server', '2. SQLite']);
+    });
+
     it('omits progress for single questions and picks per-type hints', () => {
         expect(buildQuestionLayout(payload({}), 0, 1)).toEqual({
             question: 'Which database?', options: [], hint: 'Reply: your answer or "skip"',

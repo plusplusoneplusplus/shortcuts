@@ -34,6 +34,8 @@ export interface AskUserQuestion {
     question: string;
     type: 'select' | 'multi-select' | 'yes-no' | 'confirm' | 'text' | 'textarea' | 'sensitive-input';
     options?: Array<{ value: string; label: string; description?: string }>;
+    /** Index into `options` of the option the agent recommends. */
+    recommended?: number;
     defaultValue?: string | string[];
     /** Set on `sensitive-input`: where the dashboard sends the pasted secret. */
     sink?: 'browser.cookies';

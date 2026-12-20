@@ -78,6 +78,17 @@ describe('turnToMessage', () => {
         expect(message.role).toBe(Role.USER);
     });
 
+    it('carries the recommended option index of a select question', () => {
+        const ask = (patch: Record<string, unknown>) => turnToMessage('p1', turn(1, 'assistant', ''), [{
+            batchId: 'b', questionId: 'q', question: 'Where?', type: 'select',
+            options: [{ value: 'u', label: 'Ubuntu' }, { value: 'p', label: 'Project chat' }],
+            turnIndex: 1, index: 0, batchSize: 1, ...patch,
+        } as any]).parts[0].kind.value;
+        expect(ask({ recommended: 1 })).toMatchObject({ options: ['Ubuntu', 'Project chat'], recommended: 1 });
+        expect(ask({})).toMatchObject({ recommended: -1 });
+        expect(ask({ type: 'yes-no', recommended: 1 })).toMatchObject({ options: ['Yes', 'No'], recommended: -1 });
+    });
+
     it('never projects sensitive input as an ordinary question form', () => {
         const message = turnToMessage('p1', turn(1, 'assistant', ''), [{
             batchId: 'b', questionId: 'secret', question: 'Import cookies', type: 'sensitive-input',
@@ -807,7 +818,11 @@ describe('Connect RPC: ChatService', () => {
             limits.pop();
             // The store pages at most 200 turns; 1000 used to fail with an internal error.
             expect((await chats().listMessages({ chatId: 'g1', pageSize: 1000 })).messages.map(m => m.id)).toEqual(['t0', 't1']);
-            expect((await chats().listMessages({ chatId: 'g1', pageToken: 'junk' })).messages.length).toBe(2);
+            // A bad token is refused (the proved page-token rule), never read as the first page.
+            for (const pageToken of ['junk', '-1', '1x']) {
+                await expect(chats().listMessages({ chatId: 'g1', pageToken })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            }
+            expect((await chats().listMessages({ chatId: 'g1', pageToken: '2' })).messages.length).toBe(2);
             await expect(chats().listMessages({ chatId: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
             expect(limits).toEqual([1, 200, 20, 20]);
             expect(fullReads).toBe(0);

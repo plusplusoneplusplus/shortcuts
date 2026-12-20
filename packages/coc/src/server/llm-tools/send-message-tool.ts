@@ -87,7 +87,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
         type: 'object',
         properties: {
             project: { type: 'string', description: 'Another project to message (its project chat): id from list_projects, name, or name@server. Takes only content.' },
-            thread: { type: 'string', description: 'Thread to continue: exact chat id (queue_<taskId> included), or a returned sandbox threadId from its owning project (resolves its owner once started). Remote chat ids also need the remote workspaceId. Omit to start a new thread.' },
+            thread: { type: 'string', description: 'Thread to continue: exact chat id (queue_<taskId> included), or a returned sandbox threadId. For this project\'s threads (from project_threads or an earlier send) the id alone is enough: omit workspaceId. Other remote chats also need the remote workspaceId. Omit to start a new thread.' },
             content: { type: 'string', description: 'The message, or the Ralph goal. When forwarding a clear user request, copy the original message verbatim; do not add a spec, constraints or report format. Keep essential factual context separate and labeled as not user instructions.' },
             repos: {
                 type: 'array',
@@ -103,7 +103,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
                 },
             },
             server: { type: 'string', description: 'New sandbox thread: `local` or a server id from list_remote_servers. Default: the project\'s "Run chats on". Without repos, uses the project\'s repos.' },
-            workspaceId: { type: 'string', description: 'New in-place thread (not project orchestrators): id from list_workspaces, remote:<serverId>:<workspaceId>, repo name or name@server; default your own workspace. Remote follow-up: required clone key.' },
+            workspaceId: { type: 'string', description: 'New in-place thread (not project orchestrators): id from list_workspaces, remote:<serverId>:<workspaceId>, repo name or name@server; default your own workspace. Follow-up to a remote chat that is not one of this project\'s threads: its clone key.' },
             mode: { type: 'string', enum: ['autopilot', 'ask', 'ralph'], description: 'ask: read-only; autopilot: edit and run; ralph: new in-place goal loop only. A follow-up mode that differs from the current one runs in a new turn; omitted or unchanged steers and keeps the current mode. New-thread default: ask (autopilot for sandbox threads).' },
             entryPoint: { type: 'string', enum: ['grill', 'execute'], description: 'Ralph only: grill interviews and waits for Start; execute (default) starts.' },
             title: { type: 'string', description: 'New thread title, max 80 characters.' },

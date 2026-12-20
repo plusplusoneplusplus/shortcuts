@@ -36,9 +36,10 @@ describe('transcribeWithFoundry', () => {
             const form = init!.body as FormData;
             expect(form.get('model')).toBe('whisper-tiny');
             expect(form.get('file')).toBeInstanceOf(Blob);
+            expect(form.get('prompt')).toBe('Fix the TypeScript');
             return Response.json({ text: ' hello world ' });
         }) as unknown as typeof fetch;
-        const text = await transcribeWithFoundry({ endpoint: 'http://127.0.0.1:5273', model: 'whisper-tiny', wav: Buffer.from('RIFF'), fetchImpl: fakeFetch });
+        const text = await transcribeWithFoundry({ endpoint: 'http://127.0.0.1:5273', model: 'whisper-tiny', wav: Buffer.from('RIFF'), prompt: 'Fix the TypeScript', fetchImpl: fakeFetch });
         expect(text).toBe('hello world');
         expect(seen).toEqual(['http://127.0.0.1:5273/v1/models', 'http://127.0.0.1:5273/v1/audio/transcriptions']);
     });

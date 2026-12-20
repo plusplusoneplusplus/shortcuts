@@ -22,6 +22,7 @@ import { parseAutoCompactSettings } from '../processes/auto-compact';
 import * as fs from 'fs';
 import * as path from 'path';
 import { computeReplyPreview, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { nativeSandboxCapacityRules } from '@plusplusoneplusplus/coc-native';
 import {
     SandboxError,
     SandboxManager,
@@ -30,6 +31,7 @@ import {
     parseSandboxRepoUrl,
     repoKey,
     type GitCredentialSource,
+    type MachineLoad,
     type SandboxActivity,
     type SandboxCopySource,
     type SandboxGitRunner,
@@ -70,6 +72,12 @@ export interface SandboxServiceOptions {
     minFreeBytes?: () => number;
     /** Keep a set-up spare checkout per recently used repo (`sandboxes.prewarm`). */
     prewarm?: () => boolean;
+    /** Busy sandboxes at which this machine is full for default-placed threads (`sandboxes.maxBusy`); 0 = half the CPUs. */
+    maxBusy?: () => number;
+    /** Available memory to keep, in bytes (`sandboxes.minFreeMemoryGb`); 0 = no check. */
+    minAvailableMemBytes?: () => number;
+    /** This machine's CPUs, load and memory (tests replace it). */
+    machine?: () => MachineLoad;
     /** Free bytes on the disk holding `dir` (tests replace it); undefined when unknown. */
     freeBytes?: (dir: string) => Promise<number | undefined>;
     /** `sandboxes.location` setting; empty means `<dataDir>/sandboxes`. Read for each new sandbox. */
@@ -195,6 +203,9 @@ export class SandboxService {
             repoLimits: options.repoLimits,
             minFreeBytes: options.minFreeBytes,
             prewarm: options.prewarm,
+            maxBusy: options.maxBusy,
+            minAvailableMemBytes: options.minAvailableMemBytes,
+            machine: options.machine,
             freeBytes: options.freeBytes,
             location: options.location,
             git: options.git,
@@ -202,6 +213,8 @@ export class SandboxService {
             setupEnv: async sandbox => sandbox.environmentId ? options.environments?.processEnv(sandbox.environmentId) : undefined,
             credentials: options.credentials,
             authHosts: ['github.com', 'dev.azure.com'],
+            // Admission, preparation slots and the disk reserve, proved in coc-api-core.
+            capacity: nativeSandboxCapacityRules,
             now: options.now,
             ...(options.branchMerged ? { branchMerged: (repo: SandboxRepo, branch: string) => options.branchMerged!(repo.url, branch) } : {}),
             onPrepared: async sandbox => {
@@ -997,7 +1010,7 @@ export class SandboxService {
                 if (!history) {return undefined;}
                 const { page } = history;
                 const summary = threadRunSummary({ conversationTurns: page.turns });
-                if (summary !== undefined || page.turns.some(turn => turn.role === 'user') || !page.hasMore || page.oldestTurnIndex === null) {
+                if (summary !== undefined || page.turns.some(turn => turn.role === 'user' && !turn.steered) || !page.hasMore || page.oldestTurnIndex === null) {
                     return { summary };
                 }
                 // Display-only and historical turns do not answer the latest request.

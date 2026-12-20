@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { create, toJson } from '@bufbuild/protobuf';
 import { GetSandboxCapacityResponseSchema } from '@plusplusoneplusplus/coc-api';
-import { capacityMessage } from '../../../src/server/sandboxes/sandbox-messages';
-import { createServerList, summarizeSandboxStatus } from '../../../src/server/servers/server-list';
+import { capacityJson, capacityMessage } from '../../../src/server/sandboxes/sandbox-messages';
+import { createServerList, hostBusyReason, summarizeSandboxStatus } from '../../../src/server/servers/server-list';
 import type { RemoteServerSource } from '../../../src/server/servers/workspace-directory';
 
 const GB = 1024 ** 3;
@@ -40,6 +40,37 @@ describe('summarizeSandboxStatus', () => {
 
     it('omits free space when the disk could not be measured', () => {
         expect(summarizeSandboxStatus(status({ disk: { location: '/x', minFreeBytes: 0, cacheBytes: 0 } })).disk).toEqual({ minFreeGb: 0, cacheGb: 0 });
+    });
+});
+
+describe('machine load', () => {
+    const load = { cpus: 2, loadAvg1m: 11.6, totalMemBytes: 7 * GB, availableMemBytes: 1.04 * GB, busySandboxes: 0, maxBusy: 1, minAvailableMemBytes: 2 * GB };
+
+    it('is busy at the busy-sandbox limit, then below the memory floor, else has room', () => {
+        expect(hostBusyReason({ ...load, busySandboxes: 1 })).toBe('1 sandbox is already working there (limit 1 on 2 CPUs)');
+        expect(hostBusyReason({ ...load, busySandboxes: 3, maxBusy: 2 })).toBe('3 sandboxes are already working there (limit 2 on 2 CPUs)');
+        expect(hostBusyReason(load)).toBe('only 1 GB of memory is available (keeps 2 GB free)');
+        expect(hostBusyReason({ ...load, minAvailableMemBytes: 0 })).toBeUndefined();
+        expect(hostBusyReason({ ...load, availableMemBytes: undefined })).toBeUndefined();
+        expect(hostBusyReason({ ...load, availableMemBytes: 4 * GB })).toBeUndefined();
+    });
+
+    it('summarizes the machine for list_remote_servers, and leaves it out for older servers', () => {
+        expect(summarizeSandboxStatus(status({ host: { ...load, busySandboxes: 1 } })).machine).toEqual({
+            cpus: 2, loadAvg1m: 11.6, memGb: { total: 7, available: 1 }, busySandboxes: 1, maxBusy: 1,
+            busy: '1 sandbox is already working there (limit 1 on 2 CPUs)',
+        });
+        expect(summarizeSandboxStatus(status({ host: { ...load, availableMemBytes: undefined, minAvailableMemBytes: 0 } })).machine)
+            .toEqual({ cpus: 2, loadAvg1m: 11.6, memGb: { total: 7 }, busySandboxes: 0, maxBusy: 1 });
+        expect(summarizeSandboxStatus(status())).not.toHaveProperty('machine');
+    });
+
+    it('survives the GetSandboxCapacity round trip, and an older server sends none', () => {
+        const host = { ...load, totalMemBytes: 7 * GB, availableMemBytes: GB };
+        expect(capacityJson(capacityMessage(status({ host }))).host).toEqual(host);
+        const { availableMemBytes: _omit, ...noMem } = host;
+        expect(capacityJson(capacityMessage(status({ host: noMem }))).host).toEqual(noMem);
+        expect(capacityJson(capacityMessage(status()))).not.toHaveProperty('host');
     });
 });
 

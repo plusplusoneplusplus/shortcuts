@@ -90,13 +90,14 @@ export class WhisperServerPool {
     }
 
     /** Transcribe a WAV clip on the warm server, starting it first when needed. */
-    async transcribe(key: WhisperServerKey, wav: Buffer): Promise<string> {
+    async transcribe(key: WhisperServerKey, wav: Buffer, prompt?: string): Promise<string> {
         const server = await this.ensure(key);
         this.touch();
         const form = new FormData();
         form.append('file', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'clip.wav');
         form.append('response_format', 'json');
         form.append('temperature', '0.0');
+        if (prompt) form.append('prompt', prompt);
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), INFER_TIMEOUT_MS);
         try {

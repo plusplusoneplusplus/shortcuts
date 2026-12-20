@@ -229,6 +229,8 @@ export interface WhisperRunOptions {
     modelPath: string;
     language: string;
     wav: Buffer;
+    /** Context text before the clip (whisper's initial prompt). */
+    prompt?: string;
     timeoutMs?: number;
 }
 
@@ -239,6 +241,7 @@ export async function runWhisper(opts: WhisperRunOptions): Promise<string> {
     try {
         fs.writeFileSync(wavPath, opts.wav);
         const args = ['-m', opts.modelPath, '-f', wavPath, '-l', opts.language, '-nt', '-np'];
+        if (opts.prompt) args.push('--prompt', opts.prompt);
         const stdout = await new Promise<string>((resolve, reject) => {
             const child = spawn(opts.binary, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
             let out = '';

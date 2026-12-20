@@ -119,3 +119,47 @@ export function replaceLiveText(draft: string, prevSuffix: string, text: string)
     const suffix = sep + clean;
     return { draft: base + suffix, suffix };
 }
+
+/** The chat text sent as dictation context: the latest turns, newest last, at most this long. */
+export const MAX_CHAT_CONTEXT_CHARS = 20_000;
+
+/** The latest turns' text, oldest first, cut to `max` characters from the end. */
+export function chatContextText(turns: ReadonlyArray<{ content: string }>, max = MAX_CHAT_CONTEXT_CHARS): string {
+    const parts: string[] = [];
+    let size = 0;
+    for (let i = turns.length - 1; i >= 0 && size < max; i--) {
+        const text = turns[i].content?.trim();
+        if (!text) continue;
+        parts.unshift(text);
+        size += text.length + 2;
+    }
+    const joined = parts.join('\n\n');
+    return joined.length > max ? joined.slice(joined.length - max) : joined;
+}
+
+/** Recordings up to this long get a final whole-recording pass on stop. */
+export const MAX_FINAL_PASS_MS = 2 * 60 * 1000;
+/** Silence put between phrases when they are joined for the final pass. */
+const PHRASE_GAP_SAMPLES = 16000 * 0.3;
+
+/** The context whisper gets for the next clip: text before the dictation, then what was said. */
+export function dictationPrompt(context: string, committed: readonly string[]): string {
+    return [context, ...committed].map(t => t.trim()).filter(Boolean).join(' ');
+}
+
+/** Phrase clips joined with short silences, or null when the final pass would add nothing. */
+export function finalPassAudio(clips: readonly Float32Array[], sampleRate = 16000): Float32Array | null {
+    if (clips.length < 2) return null;
+    const gap = Math.round(PHRASE_GAP_SAMPLES);
+    const total = clips.reduce((n, c) => n + c.length, 0) + gap * (clips.length - 1);
+    if (total / sampleRate * 1000 > MAX_FINAL_PASS_MS) return null;
+    const out = new Float32Array(total);
+    let at = 0;
+    clips.forEach((c, i) => {
+        if (i > 0) at += gap;
+        out.set(c, at);
+        at += c.length;
+    });
+    return out;
+
+}

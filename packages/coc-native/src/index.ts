@@ -129,6 +129,12 @@ export {
 
 export {
     chunkWhatsAppText,
+    hasRasterImageSignature,
+    imageDownloadErrorMessage,
+    isRasterImageMimeType,
+    validateWhatsAppMedia,
+    whatsAppBotStatus,
+    whatsAppMediaErrorMessage,
     formatMessagingHelp,
     formatMessagingHelpCommands,
     formatWhatsAppOutbound,
@@ -154,6 +160,27 @@ export type {
     WhatsAppOutbound,
     WhatsAppQuestion,
 } from './connector';
+
+export {
+    changedFeedTopics,
+    continuePage,
+    createChangeScopes,
+    loadNativeApiCore,
+    moveProjectToFront,
+    moveProjectToPlace,
+    nativeApiCoreStatus,
+    nativeSandboxCapacityRules,
+    nextPendingToDrain,
+    pageOffset,
+    pageSize,
+    pageWindow,
+    routeFollowUp,
+    updateMaskVerdict,
+    watchStep,
+} from './api-core';
+export type {
+    ChangeScope, ChangeScopes, FollowUpFacts, FollowUpRoute, NativeApiCoreAddon, PageWindow, PrepareSlotCounts, PrepareSlotStep, SandboxAdmission, WatchStep,
+} from './api-core';
 
 export {
     describeCron,

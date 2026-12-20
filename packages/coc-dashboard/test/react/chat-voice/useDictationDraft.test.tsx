@@ -2,6 +2,9 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, act } from '@testing-library/react';
 import { useDictationDraft } from '../../../src/react/features/chat/voice/useDictationDraft';
+import { recordDictationFix } from '../../../src/react/features/chat/voice/useVoiceDictation';
+
+vi.mock('../../../src/react/features/chat/voice/useVoiceDictation', () => ({ recordDictationFix: vi.fn() }));
 
 function setup(initial: string) {
     let api!: ReturnType<typeof useDictationDraft>;
@@ -75,5 +78,65 @@ describe('useDictationDraft', () => {
         expect(c.api().phantomStart).toBeNull();
         // The draft keeps what was shown; the composer sends it.
         expect(c.value()).toBe('hello');
+    });
+
+    it('gives the draft before the dictation as context', () => {
+        const c = setup('Please fix');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('the build'));
+        expect(c.value()).toBe('Please fix the build');
+        expect(c.api().getContext()).toBe('Please fix');
+    });
+
+    it('replaces the phrases with the final whole-recording transcript', () => {
+        const c = setup('Note:');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('open the get hub'));
+        act(() => c.api().onTranscript('page.'));
+        act(() => c.api().onFinal('Open the GitHub page.'));
+        expect(c.value()).toBe('Note: Open the GitHub page.');
+    });
+
+    it('keeps the draft when it was edited before the final transcript', () => {
+        const c = setup('');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('open the get hub'));
+        c.type('open the get hub page, edited');
+        act(() => c.api().onFinal('Open the GitHub page.'));
+        expect(c.value()).toBe('open the get hub page, edited');
+    });
+
+    it('ignores a final transcript after dictation ended', () => {
+        const c = setup('');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('hello'));
+        act(() => c.api().onActiveChange(false));
+        act(() => c.api().onFinal('Hello there.'));
+        expect(c.value()).toBe('hello');
+    });
+
+    it('reports the words corrected after dictation when the message is sent', () => {
+        vi.mocked(recordDictationFix).mockClear();
+        const c = setup('');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('open the cock dashboard'));
+        act(() => c.api().onActiveChange(false));
+        c.type('open the CoC dashboard');
+        act(() => c.api().stop());
+        expect(recordDictationFix).toHaveBeenCalledWith('open the cock dashboard', 'open the CoC dashboard');
+    });
+
+    it('reports nothing when the dictated draft was sent unchanged or while dictating', () => {
+        vi.mocked(recordDictationFix).mockClear();
+        const c = setup('');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('hello'));
+        act(() => c.api().onActiveChange(false));
+        act(() => c.api().stop());
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('more'));
+        c.type('hello edited');
+        act(() => c.api().stop());
+        expect(recordDictationFix).not.toHaveBeenCalled();
     });
 });

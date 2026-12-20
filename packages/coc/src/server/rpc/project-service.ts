@@ -6,10 +6,12 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
 import {
     ModelChoiceSchema, ProjectNotificationSchema, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema, ThreadPinSchema,
-    moveProjectToFront, moveProjectToPlace, sortProjectsByOrder,
+    sortProjectsByOrder,
     type Repo,
     type GetProjectUsageResponse, type ModelChoice, type Project, type ProjectWatches, type TokenUsage as TokenUsageMessage, type WatchProjectsResponse,
 } from '@plusplusoneplusplus/coc-api';
+// Proved with Verus in coc-native's rust/api-core.
+import { moveProjectToFront, moveProjectToPlace } from '@plusplusoneplusplus/coc-native';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { TokenUsage as ForgeTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -40,6 +42,7 @@ import {
     readRepoGroup, resolveRepoGroupMembers, updateRepoGroup, updateRepoGroupThreadPins, updateRepoGroupThreads,
     type RepoGroupFile, type RepoGroupModelChoice,
 } from '../workspaces/repo-group-workspace';
+import { checkUpdateMask } from './paging';
 
 export interface ProjectServiceDeps {
     dataDir: string;
@@ -430,9 +433,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             const input = req.project;
             if (!input?.id) {throw new ConnectError('project.id is required', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
-            if (paths.length === 0) {throw new ConnectError('update_mask names no fields', Code.InvalidArgument);}
-            const unknown = paths.filter(p => !UPDATABLE.has(p));
-            if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
+            checkUpdateMask(paths, UPDATABLE);
             const has = (p: string) => paths.includes(p);
             if (has('run_server_id') && !isRunServer(input.runServerId)) {
                 throw new ConnectError(`unknown server ${input.runServerId}`, Code.InvalidArgument);

@@ -18,6 +18,7 @@ import type { AIProcess, AIProcessStatus, ConversationTurn, ProcessFilter, Proce
 import { APIError } from '../errors';
 import type { ChatReadOps } from '../processes/chat-read-ops';
 import { chatDetailToProto, chatMetadataToProto } from './chat-detail';
+import { continuePage, offsetOf } from './paging';
 
 const STATUSES = new Set<string>(['queued', 'running', 'cancelling', 'completed', 'failed', 'cancelled']);
 
@@ -100,8 +101,7 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
         if (req.view !== MessageView.FULL) {
             return fallback();
         }
-        const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
-        if (req.pageToken && !Number.isFinite(before)) {throw new ConnectError('bad page_token', Code.InvalidArgument);}
+        const before = req.pageToken ? offsetOf(req.pageToken) : undefined;
         const limit = req.pageSize > 0 ? Math.min(req.pageSize, 200) : 200;
         const workspaceId = req.workspaceId || undefined;
         const detail = await connect(() => reads.get(req.chatId, { workspaceId, exclude: ['conversation'] }));
@@ -163,7 +163,7 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
             chat.folderId = typeof entry.folderId === 'string' ? entry.folderId : '';
             return chat;
         });
-        return { chats, nextPageToken: offset + chats.length < page.total ? String(offset + chats.length) : '', total: page.total };
+        return { chats, nextPageToken: continuePage(offset, chats.length, offset + chats.length < page.total), total: page.total };
     }
 
     /** SearchChats with messages_only: every full-text hit, best first. */

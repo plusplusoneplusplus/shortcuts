@@ -4,7 +4,7 @@
  * Azure CLI token for the account (CoC stores no ADO token).
  */
 
-import { githubApiBase, resolveAdoAccessTokenValue, type AccountsFetch, type AccountsFetchResponse, type AdoCliAccount } from '@plusplusoneplusplus/coc-native';
+import { githubApiBase, pageOffset, pageWindow, resolveAdoAccessTokenValue, type AccountsFetch, type AccountsFetchResponse, type AdoCliAccount } from '@plusplusoneplusplus/coc-native';
 import { AccountNotSignedInError, getAccountsService } from '../accounts/accounts-service';
 
 export interface RemoteRepoSummary {
@@ -222,8 +222,8 @@ export async function pageAdoRepos(
 ): Promise<AdoRepoPage> {
     const org = checkAdoName('org', input.org);
     const project = checkAdoName('project', input.project);
-    const offset = input.pageToken ? Number(input.pageToken) : 0;
-    if (!Number.isInteger(offset) || offset < 0) throw new RemoteRepoListingError('page_token is not valid', 400);
+    const offset = pageOffset(input.pageToken ?? '');
+    if (offset === undefined) throw new RemoteRepoListingError('page_token is not valid', 400);
     const fetchImpl = deps.fetch ?? (fetch as unknown as AccountsFetch);
     const auth = await adoAuth(dataDir, org, input.login, deps);
     // Key on the token's tail too, so another account never sees this one's list.
@@ -240,9 +240,9 @@ export async function pageAdoRepos(
     }
     const matches = rankByQuery(await cached.repos, input.query?.trim().toLowerCase() ?? '');
     const size = input.pageSize && input.pageSize > 0 ? input.pageSize : matches.length;
-    const repos = matches.slice(offset, offset + size);
-    const end = offset + repos.length;
-    return { repos, total: matches.length, ...(end < matches.length ? { nextPageToken: String(end) } : {}) };
+    const window = pageWindow(matches.length, offset, size);
+    const repos = matches.slice(window.start, window.end);
+    return { repos, total: matches.length, ...(window.nextPageToken ? { nextPageToken: window.nextPageToken } : {}) };
 }
 
 /** Repos in an Azure DevOps project, by name; disabled repos are left out. */

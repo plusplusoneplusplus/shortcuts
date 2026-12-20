@@ -49,6 +49,21 @@ describe('ORCHESTRATOR_GUIDANCE: current status', () => {
     });
 });
 
+describe('ORCHESTRATOR_GUIDANCE: done criteria', () => {
+    it('keeps the user\'s done criteria and sends the next step itself on a partial result', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Keep the user\'s done criteria for each goal in mind');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('When a thread result reports partial progress against them, send the next step yourself in the same turn, without asking the user');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('or to a new thread when it can no longer take messages');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('written as your own words, not the user\'s');
+    });
+
+    it('does not stop the goal for host size and asks only when blocked or a decision is needed', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('machine size or session length is not a reason to stop the goal');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Ask the user only when the thread is truly blocked or a real decision is needed.');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('Never just report that a result does not meet the user\'s rule and stop');
+    });
+});
+
 describe('ORCHESTRATOR_GUIDANCE: project instructions vs task queues', () => {
     it('keeps project instructions for lasting rules every thread needs', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('Project instructions are only for lasting rules every thread needs');
@@ -165,6 +180,8 @@ describe('ORCHESTRATOR_GUIDANCE: spec first for ambiguous new requirements', () 
         expect(ORCHESTRATOR_GUIDANCE).toContain('save a draft spec with `write_artifact` (kind markdown)');
         expect(ORCHESTRATOR_GUIDANCE).toContain('Open questions, each with your recommended answer');
         expect(ORCHESTRATOR_GUIDANCE).toContain('Post the open questions on one `ask_user` card');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('with `recommended` set to its index');
+        expect(ORCHESTRATOR_GUIDANCE).not.toContain('marked "(recommended)"');
     });
 
     it('updates the draft with the answers and hands the thread the verbatim ask plus the spec', () => {

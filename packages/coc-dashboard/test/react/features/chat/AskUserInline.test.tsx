@@ -66,6 +66,18 @@ function makeBatch(questions: AskUserQuestion[] = [makeQuestion()]): AskUserBatc
 }
 
 describe('AskUserInline', () => {
+    it('badges the recommended option', () => {
+        render(<AskUserInline batch={makeBatch([makeQuestion({ recommended: 1 })])} processId="proc-1" onAnswered={vi.fn()} />);
+        const badges = screen.getAllByTestId('ask-user-option-recommended');
+        expect(badges).toHaveLength(1);
+        expect(badges[0].closest('label')).toHaveTextContent('Blue');
+    });
+
+    it('shows no badge when nothing is recommended', () => {
+        render(<AskUserInline batch={makeBatch([makeQuestion({ type: 'multi-select' })])} processId="proc-1" onAnswered={vi.fn()} />);
+        expect(screen.queryByTestId('ask-user-option-recommended')).toBeNull();
+    });
+
     it('renders all questions in one card', () => {
         render(
             <AskUserInline

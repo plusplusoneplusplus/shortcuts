@@ -12,7 +12,7 @@ import {
     LOCAL_RUN_SERVER_ID, sandboxRunLocation,
     SandboxApplyMode, SandboxApplyOutcome, SandboxApplyResultSchema, SandboxCachedRepoSchema, SandboxCapacityState,
     SandboxChatSchema, SandboxCloseCheckSchema, SandboxFirstChatSchema, SandboxFirstChatState, SandboxFirstChatStatusSchema,
-    SandboxHostSignInSchema, SandboxOriginSchema, SandboxPullRequestOutcome, SandboxPullRequestResultSchema, SandboxPullRequestSchema,
+    SandboxHostLoadSchema, SandboxHostSignInSchema, SandboxOriginSchema, SandboxPullRequestOutcome, SandboxPullRequestResultSchema, SandboxPullRequestSchema,
     SandboxPullRequestState, SandboxArtifactSchema, SandboxRepoCloseStateSchema, SandboxRepoSchema, SandboxRepoSpecSchema, SandboxRepoUsageSchema,
     SandboxSchema, SandboxSetupFailureSchema, SandboxSetupSchema, SandboxStartupSchema, SandboxStartupStepSchema, SandboxState, SandboxThreadReportSchema, SandboxThreadReportState,
     SandboxThreadSchema, SandboxThreadState,
@@ -200,6 +200,11 @@ export function capacityMessage(s: SandboxManagerStatus): GetSandboxCapacityResp
         cacheBytes: bytes(s.disk.cacheBytes),
         cachedRepos: s.cachedRepos.map(c => create(SandboxCachedRepoSchema, { repo: c.repo, lastFetchAt: time(c.lastFetchAt) })),
         signIns: s.auth.map(a => create(SandboxHostSignInSchema, { host: a.host, ok: a.ok, how: a.how ?? '' })),
+        ...(s.host ? { hostLoad: create(SandboxHostLoadSchema, {
+            cpus: s.host.cpus, loadAvg1m: s.host.loadAvg1m, totalMemoryBytes: bytes(s.host.totalMemBytes),
+            availableMemoryBytes: bytes(s.host.availableMemBytes), busySandboxes: s.host.busySandboxes,
+            maxBusy: s.host.maxBusy, minAvailableMemoryBytes: bytes(s.host.minAvailableMemBytes),
+        }) } : {}),
     };
 }
 
@@ -368,6 +373,12 @@ export function capacityJson(c: GetSandboxCapacityResponse): SandboxManagerStatu
         },
         cachedRepos: c.cachedRepos.map(r => ({ repo: r.repo, ...opt('lastFetchAt', iso(r.lastFetchAt)) })),
         auth: c.signIns.map(a => ({ host: a.host, ok: a.ok, ...(a.how ? { how: a.how as 'account' | 'gh' | 'az' | 'git' } : {}) })),
+        // Older servers send no load; a 0-CPU load is no reading.
+        ...(c.hostLoad?.cpus ? { host: {
+            cpus: c.hostLoad.cpus, loadAvg1m: c.hostLoad.loadAvg1m, totalMemBytes: Number(c.hostLoad.totalMemoryBytes),
+            ...(c.hostLoad.availableMemoryBytes ? { availableMemBytes: Number(c.hostLoad.availableMemoryBytes) } : {}),
+            busySandboxes: c.hostLoad.busySandboxes, maxBusy: c.hostLoad.maxBusy, minAvailableMemBytes: Number(c.hostLoad.minAvailableMemoryBytes),
+        } } : {}),
     };
 }
 

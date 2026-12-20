@@ -56,6 +56,7 @@ import { projectChatFeedAnswer } from './project-chat-feed';
 import { openAskUserCount } from '../llm-tools/ask-user-resume';
 import { chatDetailToProto, chatCompactionToProto } from './chat-detail';
 import { hasStrayedSteer, steerSections } from './steer-sections';
+import { checkUpdateMask, continuePage, offsetOf, slicePage } from './paging';
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
     searchWarmupMs?: number;
@@ -335,7 +336,7 @@ function questionOf(q: PendingAskUserQuestion): Question {
         id: q.questionId,
         text: sensitive ? `${q.question}\n\nOpen this question in the desktop app.` : q.question,
         options,
-        recommended: -1,
+        recommended: q.type === 'select' || q.type === 'multi-select' ? q.recommended ?? -1 : -1,
         allowText: !sensitive && (q.type === 'text' || q.type === 'textarea' || options.length === 0),
         multiple: q.type === 'multi-select',
     });
@@ -794,7 +795,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             }).filter(keep);
             return { chats, nextPageToken: '' };
         }
-        const offset = Number.parseInt(req.pageToken || '0', 10) || 0;
+        const offset = offsetOf(req.pageToken);
         const limit = req.pageSize > 0 ? req.pageSize : 100;
         const { rows, hasMore } = await ops.list(req.repoId, { limit, offset, unseenOnly: req.unseenOnly, statuses: req.statusIn });
         const chats = rows.map(({ process, item }) => {
@@ -802,7 +803,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (req.includeDetail) {chat.detail = historyItemDetail(item);}
             return chat;
         }).filter(keep);
-        return { chats, nextPageToken: hasMore ? String(offset + rows.length) : '' };
+        return { chats, nextPageToken: continuePage(offset, rows.length, hasMore) };
     }
 
     /** A chat still waiting in the queue has a task but no process yet. */
@@ -1074,9 +1075,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (req.allWorkspaces) {return needFullReads().listIndex(req);}
             if (req.repoId) {return listRepoChats(req);}
             const chats = await listFiltered(req);
-            const start = Number.parseInt(req.pageToken || '0', 10) || 0;
-            const end = start + (req.pageSize > 0 ? req.pageSize : chats.length);
-            return { chats: chats.slice(start, end), nextPageToken: end < chats.length ? String(end) : '' };
+            const page = slicePage(chats, req.pageToken, req.pageSize > 0 ? req.pageSize : chats.length);
+            return { chats: page.items, nextPageToken: page.nextPageToken };
         },
 
         async searchChats(req) {
@@ -1195,8 +1195,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const paths = req.updateMask?.paths ?? [];
             const allowed = new Set(['title', 'pinned', 'state', 'unread', 'archived', 'project_id', 'repo_id', 'folder_id',
                 'metadata', 'auto_compact', 'auto_compact.paused', 'restart_resume', 'usage_limit', 'pad', 'note']);
-            const unknown = paths.filter(p => !allowed.has(p) && !isChatQueuePath(p));
-            if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
+            checkUpdateMask(paths, p => allowed.has(p) || isChatQueuePath(p));
             if (paths.includes('note')) {
                 if (!input.note?.path) {throw new ConnectError('note.path is required', Code.InvalidArgument);}
                 const note = input.note;
@@ -1306,12 +1305,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async listMessages(req) {
             if (req.sideNotesOnly) {return { messages: await sideNotes.list(req.workspaceId, req.chatId), nextPageToken: '' };}
             if (req.view === MessageView.FULL || req.pinnedOnly) {return needFullReads().listMessages(req, async () => ({ messages: [], nextPageToken: '' }));}
-            const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
+            const before = req.pageToken ? offsetOf(req.pageToken) : undefined;
             // Read only the page: load() reads every turn, which made a long chat's
             // first page cost as much as its whole history.
             const history = await readTurns(req.chatId, req.workspaceId || undefined,
                 Math.min(req.pageSize > 0 ? req.pageSize : PAGE_SIZE, MAX_PAGE_SIZE),
-                before !== undefined && Number.isSafeInteger(before) && before >= 0 ? before : undefined);
+                before);
             if (!history) {
                 // A chat still in the queue, or one that ended there before it ran, has no messages yet.
                 if (await chatQueueOf(deps.queue, req.chatId)) {return { messages: [], nextPageToken: '' };}
