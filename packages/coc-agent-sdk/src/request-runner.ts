@@ -35,6 +35,7 @@ import {
 } from './types';
 import { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import { StreamingSession, StreamingResult } from './streaming-session';
+import type { TurnEngine } from './turn-engine';
 import { listRunningCopilotShells, type CopilotTasksSession } from './copilot-background-shells';
 import { createMidTurnUsageThrottle } from './mid-turn-usage';
 import { captureCopilotToolInventory } from './copilot-tool-inventory';
@@ -566,13 +567,21 @@ export class RequestRunner {
 
             const activeSession = session;
             const runTurn = async () => {
-                const detachAutopilotGuard = options.mode === 'autopilot' && typeof activeSession.on === 'function'
+                const usesStreaming = (options.streaming || options.onStreamingChunk || timeoutMs > 120000)
+                    && typeof activeSession.on === 'function'
+                    && typeof activeSession.send === 'function';
+                const configureTurnEngine = usesStreaming && options.mode === 'autopilot'
+                    ? (engine: TurnEngine) => {
+                        engine.registerCleanup(attachAutopilotNoProgressGuard(activeSession as AutopilotGuardSession, sessionLog));
+                    }
+                    : undefined;
+                const detachAutopilotGuard = !usesStreaming && options.mode === 'autopilot' && typeof activeSession.on === 'function'
                     ? attachAutopilotNoProgressGuard(activeSession as AutopilotGuardSession, sessionLog)
                     : undefined;
                 try {
-                    if ((options.streaming || options.onStreamingChunk || timeoutMs > 120000) && typeof activeSession.on === 'function' && typeof activeSession.send === 'function') {
+                    if (usesStreaming) {
                         const idleTimeoutMs = options.idleTimeoutMs ?? this.defaultIdleTimeoutMs;
-                        const streamingResult = await this.sendWithStreaming(activeSession, options.prompt, timeoutMs, options.onStreamingChunk, toolCallsMap, options.onToolEvent, idleTimeoutMs, preparedAttachments, options.deliveryMode, options.sessionId, options.onBackgroundTasksChanged, options.toolResultInterceptors, options.onTokenUsage, options.onCompaction);
+                        const streamingResult = await this.sendWithStreaming(activeSession, options.prompt, timeoutMs, options.onStreamingChunk, toolCallsMap, options.onToolEvent, idleTimeoutMs, preparedAttachments, options.deliveryMode, options.sessionId, options.onBackgroundTasksChanged, options.toolResultInterceptors, options.onTokenUsage, options.onCompaction, configureTurnEngine);
                         throwIfAborted();
                         response = streamingResult.response;
                         tokenUsage = streamingResult.tokenUsage;
@@ -753,6 +762,7 @@ export class RequestRunner {
         toolResultInterceptors?: SendMessageOptions['toolResultInterceptors'],
         onTokenUsage?: SendMessageOptions['onTokenUsage'],
         onCompaction?: SendMessageOptions['onCompaction'],
+        onTurnEngine?: (engine: TurnEngine) => void,
     ): Promise<StreamingResult> {
         // Copilot emits session.usage_info far more often than the meter needs;
         // coalesce here so StreamingSession stays a plain event forwarder. The
@@ -774,6 +784,7 @@ export class RequestRunner {
             callerSessionId,
             toolResultInterceptors,
             onCompaction,
+            onTurnEngine,
         });
         const detachSteer = this.sessionManager.attachSteerTarget(session.sessionId, streaming);
         return run.finally(() => {
