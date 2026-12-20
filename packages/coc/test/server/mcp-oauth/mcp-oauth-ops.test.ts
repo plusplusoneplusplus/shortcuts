@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
+import { McpOauthManager } from '@plusplusoneplusplus/coc-native';
 import { createMcpOauthOps, type McpOauthOps } from '../../../src/server/mcp-oauth/mcp-oauth-ops';
 import { callMcpOauthOp } from '../helpers/mcp-oauth-ops-request';
 

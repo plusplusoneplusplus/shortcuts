@@ -160,7 +160,7 @@ describe('prebuild script', () => {
             },
             {
                 command: 'npm-test',
-                args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-mcp-oauth'],
+                args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-native'],
                 cwd: '/repo/root',
                 shell: undefined,
             },
@@ -235,7 +235,7 @@ describe('prebuild script', () => {
             },
             {
                 command: 'npm.cmd',
-                args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-mcp-oauth'],
+                args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-native'],
                 cwd: '/repo/root',
                 shell: true,
             },

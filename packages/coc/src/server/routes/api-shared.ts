@@ -4,7 +4,7 @@
  * so that shared dependencies (store, bridge, WS server) are injected rather than imported.
  */
 
-import type { McpOAuthTokenStore } from '@plusplusoneplusplus/coc-mcp-oauth';
+import type { McpOAuthTokenStore } from '@plusplusoneplusplus/coc-native';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { GitOpsStore } from '@plusplusoneplusplus/forge';

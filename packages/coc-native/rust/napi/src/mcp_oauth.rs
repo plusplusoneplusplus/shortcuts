@@ -12,8 +12,7 @@ use std::path::PathBuf;
 use coc_native_core::mcp_oauth::{
     self as core, AuthInfo, ClaudeStore, ClaudeStoreOptions, CodexStore, CodexStoreOptions,
 };
-use napi::bindgen_prelude::{FnArgs, FunctionRef, Result, Status};
-use napi::Env;
+use napi::bindgen_prelude::{Env, FnArgs, FunctionRef, PromiseRaw, Result, Status};
 use napi_derive::napi;
 
 /// `(service, account) => string | undefined`.
@@ -311,4 +310,225 @@ pub fn read_copilot_mcp_server_auth(
 #[napi]
 pub fn clear_copilot_mcp_server_auth(cache_dir: String, server_url: String) -> bool {
     core::clear_mcp_server_auth(&server_url, &PathBuf::from(cache_dir))
+}
+
+#[napi(object)]
+#[derive(Clone)]
+pub struct PendingMcpOAuth {
+    pub id: String,
+    pub server_name: String,
+    pub server_url: String,
+    pub authorization_url: Option<String>,
+    pub process_id: Option<String>,
+    pub workspace_id: Option<String>,
+    pub status: String,
+    pub created_at: f64,
+    pub updated_at: f64,
+    pub error: Option<String>,
+    pub original_message: Option<String>,
+    pub original_turn_index: Option<f64>,
+}
+
+impl From<core::PendingMcpOAuth> for PendingMcpOAuth {
+    fn from(entry: core::PendingMcpOAuth) -> Self {
+        PendingMcpOAuth {
+            id: entry.id,
+            server_name: entry.server_name,
+            server_url: entry.server_url,
+            authorization_url: entry.authorization_url,
+            process_id: entry.process_id,
+            workspace_id: entry.workspace_id,
+            status: match entry.status {
+                core::PendingMcpOAuthStatus::Pending => "pending",
+                core::PendingMcpOAuthStatus::Completed => "completed",
+                core::PendingMcpOAuthStatus::Failed => "failed",
+            }
+            .to_owned(),
+            created_at: entry.created_at,
+            updated_at: entry.updated_at,
+            error: entry.error,
+            original_message: entry.original_message,
+            original_turn_index: entry.original_turn_index,
+        }
+    }
+}
+
+#[napi(object)]
+pub struct RegisterMcpOAuthInput {
+    pub request_id: Option<String>,
+    pub server_name: String,
+    pub server_url: String,
+    pub authorization_url: Option<String>,
+    pub process_id: Option<String>,
+    pub workspace_id: Option<String>,
+    pub original_message: Option<String>,
+    pub original_turn_index: Option<f64>,
+}
+
+#[napi(object)]
+pub struct MaintenancePassResult {
+    pub dedup: MaintenanceDedupResult,
+    pub refresh: MaintenanceRefreshResult,
+}
+
+#[napi(object)]
+pub struct MaintenanceDedupResult {
+    pub groups: u32,
+    pub duplicates_removed: u32,
+}
+
+#[napi(object)]
+pub struct MaintenanceRefreshResult {
+    pub attempted: u32,
+    pub succeeded: u32,
+    pub invalidated: u32,
+    pub transient_failures: u32,
+}
+
+impl From<core::MaintenancePassResult> for MaintenancePassResult {
+    fn from(result: core::MaintenancePassResult) -> Self {
+        MaintenancePassResult {
+            dedup: MaintenanceDedupResult {
+                groups: result.dedup.groups as u32,
+                duplicates_removed: result.dedup.duplicates_removed as u32,
+            },
+            refresh: MaintenanceRefreshResult {
+                attempted: result.refresh.attempted as u32,
+                succeeded: result.refresh.succeeded as u32,
+                invalidated: result.refresh.invalidated as u32,
+                transient_failures: result.refresh.transient_failures as u32,
+            },
+        }
+    }
+}
+
+#[napi]
+pub struct McpOauthManager {
+    inner: core::McpOauthManager,
+}
+
+#[napi]
+impl McpOauthManager {
+    #[napi(constructor)]
+    pub fn new(ttl_ms: Option<f64>, now_ms: Option<f64>) -> Self {
+        Self { inner: core::McpOauthManager::new(ttl_ms, now_ms.unwrap_or_else(core::now_ms)) }
+    }
+
+    #[napi]
+    pub fn add_pending(
+        &mut self,
+        input: RegisterMcpOAuthInput,
+        now_ms: Option<f64>,
+    ) -> PendingMcpOAuth {
+        let now = now_ms.unwrap_or_else(core::now_ms);
+        self.inner
+            .add_pending(
+                core::RegisterMcpOAuthInput {
+                    request_id: input.request_id,
+                    server_name: input.server_name,
+                    server_url: input.server_url,
+                    authorization_url: input.authorization_url,
+                    process_id: input.process_id,
+                    workspace_id: input.workspace_id,
+                    original_message: input.original_message,
+                    original_turn_index: input.original_turn_index,
+                },
+                now,
+            )
+            .into()
+    }
+
+    #[napi]
+    pub fn get_pending(&mut self, id: String, now_ms: Option<f64>) -> Option<PendingMcpOAuth> {
+        self.inner.get_pending(&id, now_ms.unwrap_or_else(core::now_ms)).map(Into::into)
+    }
+
+    #[napi]
+    pub fn list_pending(
+        &mut self,
+        status: Option<String>,
+        process_id: Option<String>,
+        workspace_id: Option<String>,
+        now_ms: Option<f64>,
+    ) -> Vec<PendingMcpOAuth> {
+        let status = status.and_then(|status| match status.as_str() {
+            "pending" => Some(core::PendingMcpOAuthStatus::Pending),
+            "completed" => Some(core::PendingMcpOAuthStatus::Completed),
+            "failed" => Some(core::PendingMcpOAuthStatus::Failed),
+            _ => None,
+        });
+        self.inner
+            .list_pending(
+                status,
+                process_id.as_deref(),
+                workspace_id.as_deref(),
+                now_ms.unwrap_or_else(core::now_ms),
+            )
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    }
+
+    #[napi]
+    pub fn resolve(
+        &mut self,
+        id: String,
+        status: String,
+        error: Option<String>,
+        now_ms: Option<f64>,
+    ) -> Option<PendingMcpOAuth> {
+        let status = match status.as_str() {
+            "completed" => core::PendingMcpOAuthStatus::Completed,
+            "failed" => core::PendingMcpOAuthStatus::Failed,
+            _ => return None,
+        };
+        self.inner.resolve(&id, status, error, now_ms.unwrap_or_else(core::now_ms)).map(Into::into)
+    }
+
+    #[napi]
+    pub fn remove(&mut self, id: String) -> bool {
+        self.inner.remove(&id)
+    }
+
+    #[napi]
+    pub fn clear(&mut self) {
+        self.inner.clear();
+    }
+
+    #[napi]
+    pub fn sweep_expired(&mut self, now_ms: Option<f64>) {
+        self.inner.sweep_expired(now_ms.unwrap_or_else(core::now_ms));
+    }
+}
+
+#[napi]
+pub fn aad_token_endpoint(authorization_server_url: Option<String>) -> Option<String> {
+    core::aad_token_endpoint(authorization_server_url.as_deref())
+}
+
+#[napi]
+pub fn compose_refresh_scope(original_scope: Option<String>) -> String {
+    core::compose_refresh_scope(original_scope.as_deref())
+}
+
+#[napi]
+pub fn sanitize_request_scope(scope: String) -> String {
+    core::sanitize_request_scope(&scope)
+}
+
+#[napi]
+pub fn run_mcp_oauth_maintenance_pass<'env>(
+    env: &'env Env,
+    cache_dir: String,
+    now_ms: f64,
+    expiry_window_seconds: f64,
+    skip_server_urls: Option<Vec<String>>,
+) -> Result<PromiseRaw<'env, MaintenancePassResult>> {
+    let future = core::run_maintenance_pass(core::MaintenancePassOptions {
+        cache_dir: PathBuf::from(cache_dir),
+        skip_server_urls: skip_server_urls.unwrap_or_default(),
+        expiry_window_seconds,
+        now_ms,
+    });
+    env.spawn_future(async move { Ok(MaintenancePassResult::from(future.await)) })
 }

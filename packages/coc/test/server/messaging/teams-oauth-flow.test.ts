@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
 import { TeamsOAuthFlow } from '../../../src/server/messaging/teams-oauth-flow';
-import { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
+import { McpOauthManager } from '@plusplusoneplusplus/coc-native';
 
 const serverUrl = 'https://resource.example/tenants/11111111-1111-4111-8111-111111111111/mcp';
 const authorizationUrl = 'https://login.microsoftonline.com/fixture/authorize';

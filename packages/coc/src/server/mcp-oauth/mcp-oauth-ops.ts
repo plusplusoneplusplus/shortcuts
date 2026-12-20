@@ -24,7 +24,7 @@ import {
     type McpOauthManager,
     type PendingMcpOAuth,
     type PendingMcpOAuthStatus,
-} from '@plusplusoneplusplus/coc-mcp-oauth';
+} from '@plusplusoneplusplus/coc-native';
 import { AuthError } from '@plusplusoneplusplus/coc-native';
 import { getTeamsOAuthCredential, isTeamsMcpServer } from '../messaging/teams-native-auth';
 
@@ -292,7 +292,7 @@ export function createMcpOauthOps(ctx: McpOauthOpsContext) {
             if (pending?.serverName === 'Microsoft Teams' && ctx.dataDir) {
                 await requireTeamsSignedIn(id, pending);
             }
-            if (manager.getPending(id) !== pending) {
+            if (!manager.getPending(id)) {
                 throw notFound();
             }
             const entry = manager.resolve(id, 'completed');

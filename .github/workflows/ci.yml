@@ -153,13 +153,6 @@ jobs:
       - name: Run connector contracts and regressions
         run: npm run test:run -w packages/coc-connector
 
-      # coc reaches coc-mcp-oauth through a vitest alias to src/, so its own
-      # typecheck and suite (under a second) run here.
-      - name: Build and test coc-mcp-oauth
-        run: |
-          npm run build -w packages/coc-mcp-oauth
-          npm run test:run -w packages/coc-mcp-oauth
-
       # coc reaches coc-sandboxes through a vitest alias to src/, so its own
       # typecheck and suite run here. It builds on forge.
       - name: Build and test coc-sandboxes
