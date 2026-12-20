@@ -37,7 +37,8 @@ fn user_id(stdout: &[u8]) -> Option<String> {
 
 fn command() -> Command {
     let args = &ARGS;
-    if cfg!(windows) {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut command = if cfg!(windows) {
         let mut command = Command::new("cmd.exe");
         command.args(["/d", "/s", "/c", &format!("az {}", args.join(" "))]);
         command
@@ -45,7 +46,11 @@ fn command() -> Command {
         let mut command = Command::new("az");
         command.args(args);
         command
-    }
+    };
+    // CREATE_NO_WINDOW: the packaged desktop app has no console to inherit.
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000);
+    command
 }
 
 fn failed() -> Error {
