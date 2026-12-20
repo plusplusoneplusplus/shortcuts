@@ -14,7 +14,7 @@
  * turn, history rewind, compaction and forking.
  */
 
-import { separateTextBlock } from '../text-blocks';
+import { TurnText } from '../text-blocks';
 import type { PermissionRequest } from '@github/copilot-sdk';
 import type {
     Attachment,
@@ -193,7 +193,7 @@ export class AcpSDKService implements ISDKService {
         let replaying = false;
         let failure: string | undefined;
         let cancelled = false;
-        const chunks: string[] = [];
+        const reply = new TurnText(chunk => options.onStreamingChunk?.(chunk));
         let afterTool = false;
         const toolCalls = new Map<string, ToolCall>();
         const runningTools = new Set<string>();
@@ -219,10 +219,9 @@ export class AcpSDKService implements ISDKService {
                     const raw = textOf(update.content);
                     if (raw) {
                         // The first text after a tool call starts a new block.
-                        const text = afterTool ? separateTextBlock(chunks[chunks.length - 1], raw) : raw;
+                        const newBlock = afterTool;
                         afterTool = false;
-                        chunks.push(text);
-                        options.onStreamingChunk?.(text);
+                        reply.append(raw, newBlock);
                     }
                     return;
                 }
@@ -343,7 +342,7 @@ export class AcpSDKService implements ISDKService {
             watchdog.start();
             const response = await connection.request<{ stopReason?: string }>('session/prompt', { sessionId, prompt });
             watchdog.stopUsagePolling();
-            options.onStreamingChunk?.('');
+            reply.finish();
             await reportCompactions();
             const tracked = usageReader ? await usageReader.read().catch(() => undefined) : undefined;
             if (tracked) {tokenUsage = { ...tokenUsage, ...tracked };}
@@ -352,7 +351,7 @@ export class AcpSDKService implements ISDKService {
             if (cancelled || response.stopReason === 'cancelled') {return { success: false, error: 'Request aborted', sessionId };}
             return {
                 success: true,
-                response: chunks.join(''),
+                response: reply.response,
                 sessionId,
                 effectiveModel: options.model,
                 ...(toolCalls.size ? { toolCalls: [...toolCalls.values()] } : {}),

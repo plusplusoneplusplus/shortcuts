@@ -60,7 +60,7 @@ import * as readline from 'readline';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
-import { separateTextBlock } from './text-blocks';
+import { TurnText } from './text-blocks';
 
 // ============================================================================
 // Install mode detection
@@ -1455,7 +1455,7 @@ export class CodexSDKService implements ISDKService {
 
             if (thread.id) notifySessionCreated(thread.id);
 
-            const chunks: string[] = [];
+            const reply = new TurnText(chunk => options.onStreamingChunk?.(chunk));
             /** Reply text already streamed per agent_message item id. */
             const streamedAgentMessages = new Map<string, string>();
             let tokenUsage: TokenUsage | undefined;
@@ -1512,12 +1512,8 @@ export class CodexSDKService implements ISDKService {
                     // delta of an item gets the same block separator a
                     // completed agent_message would.
                     const streamedItem = streamedAgentMessages.get(event.item_id);
-                    const text = streamedItem === undefined
-                        ? separateTextBlock(chunks[chunks.length - 1], event.delta)
-                        : event.delta;
                     streamedAgentMessages.set(event.item_id, (streamedItem ?? '') + event.delta);
-                    chunks.push(text);
-                    options.onStreamingChunk?.(text);
+                    reply.append(event.delta, streamedItem === undefined);
                     continue;
                 }
                 if (event.type === 'item.completed') {
@@ -1529,14 +1525,11 @@ export class CodexSDKService implements ISDKService {
                             // deltas missed, never the whole message again.
                             if (finalText.startsWith(streamedText) && finalText.length > streamedText.length) {
                                 const tail = finalText.slice(streamedText.length);
-                                chunks.push(tail);
-                                options.onStreamingChunk?.(tail);
+                                reply.append(tail);
                             }
                             continue;
                         }
-                        const text = separateTextBlock(chunks[chunks.length - 1], finalText);
-                        chunks.push(text);
-                        options.onStreamingChunk?.(text);
+                        reply.append(finalText, true);
                         continue;
                     }
                     await this.handleCodexToolItem(event.item, 'completed', options, toolCalls, startedToolCalls, completedToolCalls, fileChangeDiffTracker);
@@ -1571,11 +1564,11 @@ export class CodexSDKService implements ISDKService {
             const reportedModel = effectiveModel ?? (threadId ? await this.readRolloutModel(threadId) : undefined);
 
             // Empty chunk signals end-of-stream to the executor's streaming consumer.
-            options.onStreamingChunk?.('');
+            reply.finish();
 
             return {
                 success: true,
-                response: chunks.join(''),
+                response: reply.response,
                 sessionId: threadId,
                 ...(tokenUsage ? { tokenUsage } : {}),
                 effectiveModel: reportedModel,

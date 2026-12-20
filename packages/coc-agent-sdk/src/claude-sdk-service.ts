@@ -72,7 +72,7 @@ import * as path from 'path';
 import * as readline from 'readline';
 import { acquireClaudeCredential } from '@plusplusoneplusplus/coc-native';
 import { buildClaudePluginQueryOptions } from './claude-plugins';
-import { separateTextBlock } from './text-blocks';
+import { TurnText } from './text-blocks';
 import { captureProcessTree, terminateProcessTree } from './process-tree';
 import { ClaudePartialTextStream, type ClaudeStreamEvent } from './claude-partial-text';
 
@@ -1189,7 +1189,7 @@ export class ClaudeSDKService implements ISDKService {
         // Notify caller of session ID immediately so abort can be wired up.
         options.onSessionCreated?.(sessionId);
 
-        const chunks: string[] = [];
+        const reply = new TurnText(chunk => options.onStreamingChunk?.(chunk));
         const answerFallback = createAnswerFallback();
         const toolCalls = new Map<string, ToolCall>();
         const startedToolCalls = new Set<string>();
@@ -1359,10 +1359,10 @@ export class ClaudeSDKService implements ISDKService {
         // context-window snapshot was already captured at turn end (before the
         // input gate closed), while the subprocess could still answer.
         const completedResult = (): IInvocationResult => {
-            options.onStreamingChunk?.('');
+            reply.finish();
             return {
                 success: true,
-                response: chunks.join(''),
+                response: reply.response,
                 sessionId: currentSessionId,
                 ...(tokenUsage ? { tokenUsage } : {}),
                 effectiveModel: model,
@@ -1738,10 +1738,9 @@ export class ClaudeSDKService implements ISDKService {
                     // deltas go out as they arrive; the finished message below
                     // then skips what was already sent.
                     if (!msg.parent_tool_use_id) {
-                        const text = partialText.onStreamEvent(msg.event, chunks[chunks.length - 1]);
+                        const text = partialText.onStreamEvent(msg.event, reply.lastChunk);
                         if (text) {
-                            chunks.push(text);
-                            options.onStreamingChunk?.(text);
+                            reply.append(text);
                             if (text.trim()) answerFallback.onText();
                         }
                     }
@@ -1758,25 +1757,21 @@ export class ClaudeSDKService implements ISDKService {
                             if (streamed.streamed) {
                                 firstText = false;
                                 if (streamed.rest) {
-                                    chunks.push(streamed.rest);
-                                    options.onStreamingChunk?.(streamed.rest);
+                                    reply.append(streamed.rest);
                                 }
                                 answerFallback.onText();
                                 continue;
                             }
-                            const text = firstText ? separateTextBlock(chunks[chunks.length - 1], block.text) : block.text;
+                            const newBlock = firstText;
                             firstText = false;
-                            chunks.push(text);
-                            options.onStreamingChunk?.(text);
+                            reply.append(block.text, newBlock);
                             if (isMainAgent) answerFallback.onText();
                         } else if (isMainAgent && isClaudeThinkingBlock(block)) {
                             answerFallback.onThinking(block.thinking);
                         } else if (this.isClaudeToolUseBlock(block)) {
                             const recovered = isMainAgent ? answerFallback.onToolUse(normalizeClaudeToolName(block.name)) : undefined;
                             if (recovered) {
-                                const text = separateTextBlock(chunks[chunks.length - 1], recovered);
-                                chunks.push(text);
-                                options.onStreamingChunk?.(text);
+                                reply.append(recovered, true);
                             }
                             this.handleClaudeToolUse(block, options, toolCalls, startedToolCalls, msg.parent_tool_use_id ?? undefined, activeToolCalls);
                             // A tool launched with run_in_background keeps the
@@ -1821,9 +1816,8 @@ export class ClaudeSDKService implements ISDKService {
                     // background re-invocation); addClaudeUsage sums in place.
                     tokenUsage = addClaudeUsage(tokenUsage, msg);
                     // If the result contains text not yet emitted, add it.
-                    if (typeof msg.result === 'string' && msg.result && chunks.join('') === '') {
-                        chunks.push(msg.result);
-                        options.onStreamingChunk?.(msg.result);
+                    if (typeof msg.result === 'string' && msg.result && reply.response === '') {
+                        reply.append(msg.result);
                     }
                     // Fast path / common case: no background work pending, so close
                     // the input stream and let the SDK settle the turn immediately.
@@ -1919,7 +1913,7 @@ export class ClaudeSDKService implements ISDKService {
             // The reused process ended before answering (it exited between
             // turns): nothing reached the user yet, so the caller may retry.
             if (liveReused && !liveTurnSettled && !abortController.signal.aborted
-                && chunks.length === 0 && startedToolCalls.size === 0) {
+                && !reply.hasChunks && startedToolCalls.size === 0) {
                 const lost: IInvocationResult = { success: false, error: 'Claude live session ended', sessionId: currentSessionId };
                 LIVE_SESSION_LOST.add(lost);
                 return lost;

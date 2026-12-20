@@ -18,3 +18,31 @@ export function separateTextBlock(previous: string | undefined, next: string): s
     if (/\s$/.test(previous)) return next;
     return '\n\n' + next;
 }
+
+export class TurnText {
+    private readonly chunks: string[] = [];
+
+    constructor(private readonly onChunk?: (chunk: string) => void) {}
+
+    get lastChunk(): string | undefined {
+        return this.chunks[this.chunks.length - 1];
+    }
+
+    get hasChunks(): boolean {
+        return this.chunks.length > 0;
+    }
+
+    get response(): string {
+        return this.chunks.join('');
+    }
+
+    append(text: string, newBlock = false): void {
+        const chunk = newBlock ? separateTextBlock(this.lastChunk, text) : text;
+        this.chunks.push(chunk);
+        this.onChunk?.(chunk);
+    }
+
+    finish(): void {
+        this.onChunk?.('');
+    }
+}
