@@ -293,7 +293,11 @@ function statusOf(err: unknown): number | undefined {
 function isRateLimited(err: unknown, status: number | undefined): boolean {
     if (status === 429) return true;
     if (status !== 403 || !err || typeof err !== 'object') return false;
-    if ((err as { errorKind?: unknown }).errorKind === 'rate-limited') return true;
+    // The providers adapter sets `errorKind`; the native GitHub client sets `kind` and `response.headers`.
+    const tagged = err as { errorKind?: unknown; kind?: unknown };
+    if (tagged.errorKind === 'rate-limited' || tagged.kind === 'rate-limited') return true;
+    const headers = (err as { response?: { headers?: Record<string, unknown> } }).response?.headers;
+    if (headers && String(headers['x-ratelimit-remaining']) === '0') return true;
     const message = (err as { message?: unknown }).message;
     return typeof message === 'string' && /rate limit/i.test(message);
 }

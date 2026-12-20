@@ -92,6 +92,9 @@ describe('isAuthRefusal', () => {
         expect(isAuthRefusal(Object.assign(new Error('API rate limit exceeded for user'), { status: 403 }))).toBe(false);
         expect(isAuthRefusal(Object.assign(new Error('You have exceeded a secondary rate limit'), { status: 403 }))).toBe(false);
         expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, errorKind: 'rate-limited' }))).toBe(false);
+        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, kind: 'rate-limited' }))).toBe(false);
+        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, response: { headers: { 'x-ratelimit-remaining': '0' } } }))).toBe(false);
+        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, headers: { 'retry-after': '30' } }))).toBe(false);
         expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, errorKind: 'forbidden' }))).toBe(true);
     });
     it.each([

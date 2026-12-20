@@ -172,9 +172,17 @@ const RATE_LIMITED = /rate limit|abuse detection|too many requests/i;
 
 /** GitHub answers rate limits with 403/429; those are not a credential refusal. */
 function isRateLimit(err: unknown): boolean {
-    const e = err as { status?: unknown; errorKind?: unknown } | null;
-    if (e?.status === 429 || e?.errorKind === 'rate-limited') return true;
-    return RATE_LIMITED.test(errorText(err));
+    const e = err as { status?: unknown; errorKind?: unknown; kind?: unknown; response?: { headers?: unknown }; headers?: unknown } | null;
+    if (e?.status === 429 || e?.errorKind === 'rate-limited' || e?.kind === 'rate-limited') return true;
+    if (RATE_LIMITED.test(errorText(err))) return true;
+    const headers = (e?.response?.headers ?? e?.headers) as Record<string, unknown> | { get?: (k: string) => string | null } | undefined;
+    const read = (k: string): string | undefined => {
+        if (!headers) return undefined;
+        if (typeof (headers as { get?: unknown }).get === 'function') return (headers as { get: (k: string) => string | null }).get(k) ?? undefined;
+        const v = (headers as Record<string, unknown>)[k];
+        return v == null ? undefined : String(v);
+    };
+    return read('x-ratelimit-remaining') === '0' || read('retry-after') !== undefined;
 }
 
 /** True when `err` (a Git failure or a provider API error) is the remote refusing CoC's credentials. */
