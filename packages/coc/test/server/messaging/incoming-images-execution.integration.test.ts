@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RepoQueueRegistry, SqliteProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { type SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
+import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
 import { createNativeWhatsAppImage } from '../../helpers/native-whatsapp-image';
 import { GraphChannelReader } from '../../../../coc-connector/src/teams/graph/channel-reader';

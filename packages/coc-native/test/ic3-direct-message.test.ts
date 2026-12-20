@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NativeTeamsError } from '@plusplusoneplusplus/coc-native';
+import { NativeTeamsError } from '../src/sdks';
 const native = vi.hoisted(() => ({ sendMessage: vi.fn(), setReaction: vi.fn() }));
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
-    TeamsIc3Session: (await import('./mock-ic3-session')).mockIc3Session(native),
-}));
+import { overrideTeamsNatives } from '../src/teams/seams';
+import { mockIc3Session } from './mock-ic3-session';
+overrideTeamsNatives({ Ic3Session: mockIc3Session(native) });
 const tenantId = '00000000-0000-0000-0000-000000000010';
 const objectId = '00000000-0000-0000-0000-000000000001';
 const recipientId = '00000000-0000-0000-0000-000000000002';
@@ -20,7 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-import { Ic3DirectMessageClient } from '../../src/teams/ic3/ic3-direct-message';
+import { Ic3DirectMessageClient } from '../src/teams/ic3/ic3-direct-message';
 const account = { tenantId, objectId };
 const chatId = '19:source@unq.gbl.spaces';
 function setup(patch: Partial<ConstructorParameters<typeof Ic3DirectMessageClient>[0]> = {}) {

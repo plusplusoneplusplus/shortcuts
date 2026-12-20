@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Ic3DirectMessageClient, Ic3ReactionClient, TeamsOperationError } from '@plusplusoneplusplus/coc-connector/teams';
+import { Ic3DirectMessageClient, Ic3ReactionClient, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import { NativeTeamsError, MicrosoftTokenProvider } from '@plusplusoneplusplus/coc-native';
 import { formatTeamsReactionNotice, sendTeamsReactionReply, sendTeamsReactionResult, type TeamsReactionNotice, type TeamsReactionResult }
     from '../../../src/server/messaging/teams-reaction-reply';
 import type { TeamsIc3CommandSource } from '../../../src/server/messaging/teams-ic3-own-command-reply';
 const nativeWrite = vi.hoisted(() => vi.fn());
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
-    TeamsIc3Session: (await import('../helpers/mock-ic3-session')).mockIc3Session({ sendMessage: nativeWrite, setReaction: nativeWrite }),
-}));
+import { overrideTeamsNatives } from '@plusplusoneplusplus/coc-native';
+import { mockIc3Session } from '../helpers/mock-ic3-session';
+overrideTeamsNatives({ Ic3Session: mockIc3Session({ sendMessage: nativeWrite, setReaction: nativeWrite }) });
 function nativeFailure(status: number, retryAfterMs?: number): NativeTeamsError {
     return new NativeTeamsError(status === 401 ? 'Authentication' : status === 403 ? 'Permission'
         : status === 429 ? 'RateLimited' : 'Network',

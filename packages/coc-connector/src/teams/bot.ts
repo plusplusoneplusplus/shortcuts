@@ -19,11 +19,11 @@ import { McpHttpError } from './mcp/mcp-client';
 import { GraphHttpError } from './graph/graph-client';
 import { TrouterClient, trouterAccount, type TrouterStatus } from './trouter';
 import { TeamsNotificationScheduler, type TeamsReadHints } from '@plusplusoneplusplus/coc-native';
-import { TeamsAzureCliCredential } from './azure-cli-credential';
-import type { Ic3DirectMessageOptions } from './ic3/ic3-direct-message-config';
+import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-native';
+import type { Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
 import type { GraphOutboundOptions } from './graph/graph-credential';
 import type { TeamsDestination, TeamsMessageBody, TeamsMessageRef, TeamsOperationRoutes,
-    OperationContext, SendReceipt } from './operations';
+    OperationContext, SendReceipt } from '@plusplusoneplusplus/coc-native';
 import { parseMessagingCommand } from '../shared/commands';
 
 export function createTransport(mode: TeamsTransportMode, opts: {

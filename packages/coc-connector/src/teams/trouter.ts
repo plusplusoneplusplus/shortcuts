@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import {
     parseTrouterFrameNative, trouterAccount, trouterFailureMessage, trouterRegistrarFailure, trouterRetryDelayMs,
 } from '@plusplusoneplusplus/coc-native';
-import { boundedIc3, Ic3CredentialStore } from './ic3/ic3-credential';
-import type { Ic3TokenProvider } from './ic3/ic3-direct-message-config';
+import { boundedIc3, Ic3CredentialStore } from '@plusplusoneplusplus/coc-native';
+import type { Ic3TokenProvider } from '@plusplusoneplusplus/coc-native';
 
 const ENDPOINT = 'wss://go.trouter.teams.microsoft.com/v4/c/';
 const REGISTRAR = 'https://teams.cloud.microsoft/registrar/prod/V2/registrations';

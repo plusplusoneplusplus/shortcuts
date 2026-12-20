@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
-import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
+import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
 import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';
 

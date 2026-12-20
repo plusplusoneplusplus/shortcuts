@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeTeamsError } from '@plusplusoneplusplus/coc-native';
 const native = vi.hoisted(() => ({ sendMessage: vi.fn(), setReaction: vi.fn() }));
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
-    TeamsIc3Session: (await import('./mock-ic3-session')).mockIc3Session(native),
-}));
+const acquireAzureCliToken = vi.hoisted(() => vi.fn());
+import { overrideTeamsNatives } from '@plusplusoneplusplus/coc-native';
+import { mockIc3Session } from './mock-ic3-session';
 const tenantId = '00000000-0000-0000-0000-000000000010';
 const objectId = '00000000-0000-0000-0000-000000000001';
 const recipientId = '00000000-0000-0000-0000-000000000002';
@@ -20,7 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-import { Ic3Operations, type Ic3OperationsOptions } from '../../src/teams/ic3/operations-ic3';
+import { Ic3Operations, type Ic3OperationsOptions } from '@plusplusoneplusplus/coc-native';
 const chatId = '19:direct@thread.v2';
 const connectionId = 'connection-one';
 const destination = { kind: 'chat' as const, chatId, recipientId, connectionId };
@@ -93,15 +92,19 @@ describe('IC3 recipient policy', () => {
 });
 
 import { TeamsBot, createTransport } from '../../src/teams/bot';
-const acquireAzureCliToken = vi.hoisted(() => vi.fn());
-vi.mock('../../src/teams/azure-cli-credential', () => ({
-    TeamsAzureCliCredential: class {
+const { FakeAzureCliCredential } = vi.hoisted(() => ({
+    FakeAzureCliCredential: class {
         constructor(private readonly resource: string) {}
         get(signal: AbortSignal) { return acquireAzureCliToken(this.resource, signal); }
         clear() {}
         dispose() {}
     },
 }));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    TeamsAzureCliCredential: FakeAzureCliCredential,
+}));
+overrideTeamsNatives({ Ic3Session: mockIc3Session(native), AzureCliCredential: FakeAzureCliCredential });
 const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
     fetchMock.mockReset();

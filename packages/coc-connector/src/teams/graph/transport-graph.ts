@@ -10,7 +10,7 @@ import type { TeamsReadHints } from '@plusplusoneplusplus/coc-native';
 import { GraphClient } from './graph-client';
 import { randomUUID } from 'node:crypto';
 import { GraphOperations } from './operations-graph';
-import { RoutedTeamsOperations, type TeamsDestination, type TeamsOperationRoutes } from '../operations';
+import { RoutedTeamsOperations, type TeamsDestination, type TeamsOperationRoutes } from '@plusplusoneplusplus/coc-native';
 
 export class GraphTransport implements TeamsTransport {
     private client: GraphClient | null = null;

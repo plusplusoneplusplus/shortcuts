@@ -31,7 +31,7 @@ import { admitBotControlledFollowUp } from './bot-control-admission';
 import type { MessagingJobNotices } from './job-notices';
 import { IncomingImagesError, prepareIncomingImages, type PreparedIncomingImages } from './incoming-images';
 import { cleanupTempDir } from '../core/image-utils';
-import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
+import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import { TeamsChannelBindingError, TeamsChannelBindings, type TeamsChannelIdentity } from './teams-channel-binding';
 import type { ProjectOrchestratorLookup } from './project-orchestrator';
@@ -279,23 +279,23 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
                 return { taskId: await enqueueOrdinaryChat(workspaceId, message, mode), duplicate: false };
             } } : {}),
             isAnswerRelayEnabled: () => !!relay && getAnswerRelayEnabled(),
-            ...(relay ? { resolveThreadReply: (msg: import('@plusplusoneplusplus/coc-connector/teams').InboundTeamsMessage) =>
+            ...(relay ? { resolveThreadReply: (msg: import('@plusplusoneplusplus/coc-native').InboundTeamsMessage) =>
                 relay.resolveThread(msg),
-                getThreadSelection: (msg: import('@plusplusoneplusplus/coc-connector/teams').InboundTeamsMessage) =>
+                getThreadSelection: (msg: import('@plusplusoneplusplus/coc-native').InboundTeamsMessage) =>
                     relay.getThreadSelection(msg),
-                hasThreadCommand: (msg: import('@plusplusoneplusplus/coc-connector/teams').InboundTeamsMessage) =>
+                hasThreadCommand: (msg: import('@plusplusoneplusplus/coc-native').InboundTeamsMessage) =>
                     relay.hasCommand(msg),
-                recordThreadCommand: (msg: import('@plusplusoneplusplus/coc-connector/teams').InboundTeamsMessage) =>
+                recordThreadCommand: (msg: import('@plusplusoneplusplus/coc-native').InboundTeamsMessage) =>
                     relay.recordCommand(msg),
-                selectThreadTarget: (msg: import('@plusplusoneplusplus/coc-connector/teams').InboundTeamsMessage, workspaceId: string, processId: string | null) =>
+                selectThreadTarget: (msg: import('@plusplusoneplusplus/coc-native').InboundTeamsMessage, workspaceId: string, processId: string | null) =>
                     relay.selectThreadTarget(msg, workspaceId, processId, true) } : {}),
             ...(relay ? {
                 ...(opts.enqueueRelayChat ? {
-                    admitThreadNew: (msg: import('@plusplusoneplusplus/coc-connector/teams').InboundTeamsMessage, workspaceId: string, message: string, mode?: MessagingChatMode) =>
+                    admitThreadNew: (msg: import('@plusplusoneplusplus/coc-native').InboundTeamsMessage, workspaceId: string, message: string, mode?: MessagingChatMode) =>
                         relay.admitThreadNew(msg, workspaceId, taskId =>
                             withImages(msg, workspaceId, taskId, images => enqueueRelayChat(workspaceId, message, taskId, mode, images))),
                 } : {}),
-                admitNewChat: (msg: import('@plusplusoneplusplus/coc-connector/teams').InboundTeamsMessage, workspaceId: string, message: string, mode?: MessagingChatMode) =>
+                admitNewChat: (msg: import('@plusplusoneplusplus/coc-native').InboundTeamsMessage, workspaceId: string, message: string, mode?: MessagingChatMode) =>
                     opts.enqueueRelayChat && getAnswerRelayEnabled()
                         ? relay.admitNew(msg, workspaceId, taskId =>
                             withImages(msg, workspaceId, taskId, images => enqueueRelayChat(workspaceId, message, taskId, mode, images)))
@@ -307,7 +307,7 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
                 acknowledgeNewChat: (taskId: string) => relay.acknowledged(taskId),
             } : {}),
             ...(opts.admitRelayFollowUp ? {
-                admitFollowUp: async (msg: import('@plusplusoneplusplus/coc-connector/teams').InboundTeamsMessage, proc: AIProcess, message: string, mode?: MessagingChatMode) => {
+                admitFollowUp: async (msg: import('@plusplusoneplusplus/coc-native').InboundTeamsMessage, proc: AIProcess, message: string, mode?: MessagingChatMode) => {
                     const controlled = opts.getBotManagedConversationsEnabled?.() === true;
                     const relayEnabled = !!relay && getAnswerRelayEnabled();
                     if (!controlled && !relayEnabled && !msg.images?.length) {
@@ -350,11 +350,11 @@ export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessagin
                         ? relay.admitFollowUp(msg, proc, admit, taskId, !relayEnabled)
                         : admit(randomUUID()).then(() => ({ duplicate: false }));
                 },
-                acknowledgeFollowUp: (msg: import('@plusplusoneplusplus/coc-connector/teams').InboundTeamsMessage) => getAnswerRelayEnabled()
+                acknowledgeFollowUp: (msg: import('@plusplusoneplusplus/coc-native').InboundTeamsMessage) => getAnswerRelayEnabled()
                     ? relay?.acknowledgedMessage(msg) ?? Promise.resolve() : Promise.resolve(),
             } : {}),
             ...(relay && opts.enqueuePendingRelayFollowUp ? {
-                admitPendingFollowUp: (msg: import('@plusplusoneplusplus/coc-connector/teams').InboundTeamsMessage, taskId: string, message: string, mode?: MessagingChatMode, workspaceId?: string) =>
+                admitPendingFollowUp: (msg: import('@plusplusoneplusplus/coc-native').InboundTeamsMessage, taskId: string, message: string, mode?: MessagingChatMode, workspaceId?: string) =>
                     relay.admitPendingFollowUp(msg, taskId, (workspaceId, processId, requestId, followUpTaskId) =>
                         withImages(msg, workspaceId, followUpTaskId, images =>
                             opts.enqueuePendingRelayFollowUp!(workspaceId, processId, message, requestId, mode, followUpTaskId, ...(images ? [images] : []))),

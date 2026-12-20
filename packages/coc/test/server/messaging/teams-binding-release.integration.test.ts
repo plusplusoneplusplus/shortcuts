@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RepoQueueRegistry, SqliteProcessStore, SqliteQueueStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
-import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
+import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import { TeamsAnswerRelay, TeamsBindingReleaseError } from '../../../src/server/messaging/teams-answer-relay';
 import { createBotControlMetadata } from '../../../src/server/messaging/bot-control-metadata';
 import { admitBotControlledFollowUp } from '../../../src/server/messaging/bot-control-admission';

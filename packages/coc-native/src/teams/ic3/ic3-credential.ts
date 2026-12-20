@@ -1,5 +1,11 @@
 import { TeamsAzureCliCredential } from '../azure-cli-credential';
-import { AuthError, NativeAddonLoadError, NativeTeamsError, ic3FailureMapping, teamsIc3Claims, TeamsIc3Session, type TeamsIc3Request } from '@plusplusoneplusplus/coc-native';
+import { AuthError, NativeTeamsError, type TeamsIc3Session, type TeamsIc3Request } from '../../sdks';
+import { NativeAddonLoadError } from '../../loader';
+import { teamsIc3Claims } from '../../teams-credentials';
+import {
+    ic3AccountPinValid, ic3CredentialCheck, ic3RunFailure, type Ic3Refusal,
+} from '../../teams-ic3-client';
+import { teamsNatives } from '../seams';
 import {
     IC3_CREDENTIAL_EXPIRY_MARGIN_MS, IC3_DIRECT_MESSAGE_TIMEOUT_MS, IC3_RESOURCE,
     isIc3DirectMessageRegion,
@@ -21,7 +27,10 @@ interface Attempt {
     startWrite(): void;
 }
 
-const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A native refusal as the operation error every IC3 caller handles. */
+export function refused(refusal: Ic3Refusal): TeamsOperationError {
+    return new TeamsOperationError(refusal.message, 'ic3', refusal.code, refusal.outcome);
+}
 
 /** Bounds providers and response readers even when they ignore AbortSignal. */
 export function boundedIc3<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -51,12 +60,10 @@ export class Ic3CredentialStore {
                 'ic3', 'unsupported', 'not-attempted');
         }
         this.region = region;
-        if (!options.acquireToken) this.nativeCredential = new TeamsAzureCliCredential(IC3_RESOURCE);
+        if (!options.acquireToken) this.nativeCredential = new (teamsNatives.AzureCliCredential ?? TeamsAzureCliCredential)(IC3_RESOURCE);
         this.acquireToken = options.acquireToken ?? (signal => this.nativeCredential!.get(signal));
         this.expectedAccount = options.expectedAccount ? { ...options.expectedAccount } : undefined;
-        if (this.expectedAccount
-            && (typeof this.expectedAccount.tenantId !== 'string' || !guid.test(this.expectedAccount.tenantId)
-                || typeof this.expectedAccount.objectId !== 'string' || !guid.test(this.expectedAccount.objectId))) {
+        if (this.expectedAccount && !ic3AccountPinValid(this.expectedAccount)) {
             throw new TeamsOperationError('unavailable: invalid IC3 account identity',
                 'ic3', 'authentication', 'not-attempted');
         }
@@ -104,24 +111,18 @@ export class Ic3CredentialStore {
             return await operation(attempt);
         } catch (error) {
             this.clear();
-            if (signal.aborted) {
-                const timedOut = deadline.signal.aborted;
-                throw new TeamsOperationError(timedOut ? 'timed out' : 'cancelled',
-                    'ic3', timedOut ? 'timeout' : 'unavailable', attempt.writeStarted ? 'unknown' : 'not-attempted',
-                    undefined, timedOut && !attempt.writeStarted);
-            }
-            if (error instanceof NativeTeamsError) {
-                const mapped = ic3FailureMapping(error.code, error.status, error.delivery);
-                throw new TeamsOperationError('IC3 native operation failed', 'ic3', mapped.code as TeamsFailureCode,
-                    mapped.outcome, error.retryAfterMs, mapped.retryable);
-            }
-            if (error instanceof NativeAddonLoadError) {
-                throw new TeamsOperationError('IC3 native operations unavailable; rebuild with npm run build:native -w packages/coc-native',
-                    'ic3', 'unavailable', 'not-attempted');
-            }
-            if (error instanceof TeamsOperationError) throw error;
-            throw new TeamsOperationError('failed; delivery may be unknown', 'ic3', 'network',
-                attempt.writeStarted ? 'unknown' : 'not-attempted');
+            const failure = ic3RunFailure({
+                aborted: signal.aborted, timedOut: deadline.signal.aborted, writeStarted: attempt.writeStarted,
+                kind: error instanceof NativeTeamsError ? 'native'
+                    : error instanceof NativeAddonLoadError ? 'load'
+                    : error instanceof TeamsOperationError ? 'operation' : 'other',
+                ...(error instanceof NativeTeamsError
+                    ? { nativeCode: error.code, status: error.status, delivery: error.delivery,
+                        retryAfterMs: error.retryAfterMs } : {}),
+            });
+            if (failure.passthrough) throw error;
+            throw new TeamsOperationError(failure.message, 'ic3', failure.code as TeamsFailureCode,
+                failure.outcome, failure.retryAfterMs, failure.retryable);
         } finally {
             clearTimeout(timer);
             clearTimeout(writeTimer);
@@ -140,7 +141,7 @@ export class Ic3CredentialStore {
      */
     async nativeSession(signal: AbortSignal): Promise<TeamsIc3Session> {
         this.requireRegion();
-        const session = this.session ??= new TeamsIc3Session({ region: this.region!, credentials: {
+        const session = this.session ??= new teamsNatives.Ic3Session({ region: this.region!, credentials: {
             getCredential: async ({ signal, forceRefresh }) => {
                 if (forceRefresh) this.clear();
                 const credential = this.credential && this.credential.expiresAt > Date.now() + IC3_CREDENTIAL_EXPIRY_MARGIN_MS
@@ -206,13 +207,8 @@ export class Ic3CredentialStore {
                 displayName: claims.displayName ?? undefined,
             };
         }
-        if (requireSender && (!credential.objectId || !credential.displayName)) throw this.invalidCredential();
-        if (this.expectedAccount && (!credential.tenantId || !credential.objectId
-            || credential.tenantId.toLowerCase() !== this.expectedAccount.tenantId.toLowerCase()
-            || credential.objectId.toLowerCase() !== this.expectedAccount.objectId.toLowerCase())) {
-            throw new TeamsOperationError('unavailable: IC3 account identity mismatch',
-                'ic3', 'authentication', 'not-attempted');
-        }
+        const refusal = ic3CredentialCheck(credential, requireSender, this.expectedAccount);
+        if (refusal) throw refused(refusal);
         signal.throwIfAborted();
         this.lifetime.signal.throwIfAborted();
         this.credential = credential;

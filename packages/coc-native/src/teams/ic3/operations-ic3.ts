@@ -1,9 +1,10 @@
+import { ic3Support } from '../../teams-ic3-client';
 import { Ic3CredentialStore } from './ic3-credential';
 import { Ic3DirectMessageClient } from './ic3-direct-message';
 import { IC3_SELF_CHAT, type Ic3DirectMessageOptions } from './ic3-direct-message-config';
 import { Ic3ReactionClient } from './ic3-reaction';
 import {
-    messageReceipt, requireSupport, validateAction, TeamsOperationError, type OperationContext, type OperationSupport,
+    messageReceipt, requireSupport, TeamsOperationError, type OperationContext, type OperationSupport,
     type SendReceipt, type TeamsAction, type TeamsDestination, type TeamsMessageBody,
     type TeamsMessageRef, type TeamsOperations,
 } from '../operations';
@@ -33,28 +34,9 @@ export class Ic3Operations implements TeamsOperations {
     }
 
     support(action: TeamsAction): OperationSupport {
-        if (this.disposed) return { supported: false, reason: 'unavailable' };
-        try {
-            validateAction(action, this.backend, this.connectionId);
-        } catch (error) {
-            if (error instanceof TeamsOperationError) return { supported: false, reason: 'unsupported' };
-            throw error;
-        }
-        if (action.kind === 'send' && action.destination.kind === 'self' && action.body.mentions === undefined) {
-            return { supported: true };
-        }
-        if (action.kind === 'send' && action.destination.kind === 'chat' && action.body.mentions === undefined) {
-            return action.destination.connectionId === this.connectionId && !!action.destination.recipientId
-                ? { supported: true } : { supported: false, reason: 'unsupported' };
-        }
-        // MCP channel references preserve the exact chatsvc channel/message identity.
-        // Graph references have no proven mapping and cannot be translated implicitly.
-        if (action.kind === 'react' && action.reaction === 'like'
-            && action.message.destination.kind === 'channel'
-            && (action.message.backend === 'ic3' || action.message.backend === 'mcp')) {
-            return { supported: true };
-        }
-        return { supported: false, reason: 'unsupported' };
+        const verdict = ic3Support(action, this.connectionId, this.disposed);
+        return verdict === 'supported' ? { supported: true }
+            : { supported: false, reason: verdict === 'unavailable' ? 'unavailable' : 'unsupported' };
     }
 
     async send(destination: TeamsDestination, body: TeamsMessageBody, context?: OperationContext): Promise<SendReceipt> {

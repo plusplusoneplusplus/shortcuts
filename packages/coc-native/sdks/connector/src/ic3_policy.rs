@@ -5,7 +5,7 @@ use napi_derive::napi;
 
 pub const SELF_CHAT: &str = "48:notes";
 
-fn is_js_space(c: char) -> bool {
+pub(crate) fn is_js_space(c: char) -> bool {
     c.is_whitespace() || c == '\u{feff}'
 }
 
@@ -21,7 +21,7 @@ fn thread_id(chat_id: &str, suffixes: &[&str]) -> bool {
     })
 }
 
-fn is_guid(value: &str) -> bool {
+pub(crate) fn is_guid(value: &str) -> bool {
     let groups: Vec<&str> = value.split('-').collect();
     groups.len() == 5
         && [8, 4, 4, 4, 12]

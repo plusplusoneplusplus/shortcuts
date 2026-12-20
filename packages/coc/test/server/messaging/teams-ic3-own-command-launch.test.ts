@@ -15,10 +15,9 @@ import type { QueueRouteContext } from '../../../src/server/routes/queue-shared'
 import * as queueShared from '../../../src/server/routes/queue-shared';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 const nativeWrite = vi.hoisted(() => vi.fn());
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
-    TeamsIc3Session: (await import('../helpers/mock-ic3-session')).mockIc3Session({ sendMessage: nativeWrite, setReaction: nativeWrite }),
-}));
+import { overrideTeamsNatives } from '@plusplusoneplusplus/coc-native';
+import { mockIc3Session } from '../helpers/mock-ic3-session';
+overrideTeamsNatives({ Ic3Session: mockIc3Session({ sendMessage: nativeWrite, setReaction: nativeWrite }) });
 
 
 describe('IC3 Ask queue admission', () => {

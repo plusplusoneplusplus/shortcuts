@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_TASK_CONFIG, toQueueProcessId, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { TeamsIc3Message, TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
-import type { Ic3ReactionClient } from '@plusplusoneplusplus/coc-connector/teams';
+import type { Ic3ReactionClient } from '@plusplusoneplusplus/coc-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { createTeamsReactionPickup } from '../../../src/server/messaging/teams-reaction-pickup';

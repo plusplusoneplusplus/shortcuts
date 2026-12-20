@@ -1,4 +1,5 @@
-import { AuthError, azureCliSignedInUserId, MicrosoftTokenProvider, type TeamsIc3CredentialProvider } from '@plusplusoneplusplus/coc-native';
+import { AuthError, type MicrosoftTokenProvider, type TeamsIc3CredentialProvider } from '../sdks';
+import { teamsNatives } from './seams';
 
 export const TEAMS_AZURE_CLI_TIMEOUT_MS = 30_000;
 
@@ -14,7 +15,7 @@ export class TeamsAzureCliCredential {
 
     async getCredential({ signal, forceRefresh }: Parameters<TeamsIc3CredentialProvider['getCredential']>[0]) {
         await this.acquire(signal, forceRefresh);
-        const userId = await azureCliSignedInUserId(signal).catch(() => {
+        const userId = await teamsNatives.signedInUserId(signal).catch(() => {
             throw new AuthError('IdentityVerificationFailed');
         });
         // Bracket the Teams object lookup with SDK checks of the selected CLI account.
@@ -30,7 +31,7 @@ export class TeamsAzureCliCredential {
     private async acquire(signal: AbortSignal, forceRefresh = false) {
         signal.throwIfAborted();
         if (this.disposed) throw new AuthError('Disposed');
-        const provider = this.provider ??= new MicrosoftTokenProvider({
+        const provider = this.provider ??= new teamsNatives.TokenProvider({
             source: 'azure-cli', refresh: 'auto', timeoutMs: TEAMS_AZURE_CLI_TIMEOUT_MS,
             azureCli: {
                 selection: 'active-account', namespace: 'teams', resource: this.resource,

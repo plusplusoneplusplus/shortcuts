@@ -4,6 +4,9 @@ import { graphHtmlToText, graphHttpFailure } from '../src/teams-graph-policy';
 import { mcpRetryAfterMs, mcpShouldRestartSession, mcpSseLastData } from '../src/teams-mcp-policy';
 import { parseTrouterFrameNative, trouterRegistrarFailure, trouterRetryDelayMs } from '../src/teams-trouter-rules';
 import { azureCliSignedInUserId } from '../src/teams-azure-cli';
+import {
+    ic3AccountPinValid, ic3ChannelReactionCheck, ic3RegionValid, ic3ReactionRetryWait, ic3RunFailure, ic3SendCheck, ic3Support,
+} from '../src/teams-ic3-client';
 import { teamsValidateAction } from '../src/teams-action-policy';
 import {
     ic3DirectTargetValid, ic3FailureMapping, ic3OneOnOneVerified, ic3RequestWrites, ic3SourceChatValid, ic3SourceReaction, ic3ThreadRootValid,
@@ -77,6 +80,21 @@ describe('teams IC3 policy (real addon)', () => {
         expect(() => parseTrouterFrameNative('0::')).toThrow();
         expect(trouterRegistrarFailure(429, '3', 0)).toEqual({ code: 'rate-limited', retryAfterMs: 3000 });
         expect(trouterRetryDelayMs(0, 0, 0)).toBe(250);
+    });
+
+    it('applies IC3 client rules through the addon', () => {
+        expect(ic3RegionValid('emea')).toBe(true);
+        expect(ic3RegionValid('mars')).toBe(false);
+        expect(ic3AccountPinValid('11111111-1111-4111-8111-111111111111', 'nope')).toBe(false);
+        expect(ic3ChannelReactionCheck(undefined, '1')).toMatchObject({ outcome: 'not-attempted' });
+        expect(ic3ReactionRetryWait(0, false, 'rejected', undefined)).toBeNull();
+        expect(ic3SendCheck({
+            conversationId: '19:a@thread.v2', hasReply: false, hasMentions: false, hasSourceAccess: false,
+            hasExpectedAccount: false, hasVerifyChat: false, text: 'hi',
+        })).toMatchObject({ outcome: 'not-attempted' });
+        expect(ic3RunFailure({ aborted: true, timedOut: false, writeStarted: false, kind: 'other' }))
+            .toMatchObject({ outcome: 'not-attempted' });
+        expect(ic3Support('{"kind":"nope"}', 'c', true)).toBe('unavailable');
     });
 
     it('fails the Azure CLI user lookup closed when cancelled', async () => {

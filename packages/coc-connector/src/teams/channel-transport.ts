@@ -7,14 +7,14 @@ import type { TeamsTransport, InboundTeamsMessage, TeamsChannel, TransportSendOp
 import { McpClient } from './mcp/mcp-client';
 import { graphHtmlToText, type TeamsReadHints } from '@plusplusoneplusplus/coc-native';
 import { randomUUID } from 'node:crypto';
-import type { Ic3DirectMessageOptions } from './ic3/ic3-direct-message-config';
-import { Ic3Operations } from './ic3/operations-ic3';
+import type { Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
+import { Ic3Operations } from '@plusplusoneplusplus/coc-native';
 import { GraphClient } from './graph/graph-client';
 import { GraphOperations } from './graph/operations-graph';
 import { GraphCredentialStore, type GraphOutboundOptions } from './graph/graph-credential';
 import { GraphChannelReader } from './graph/channel-reader';
-import { TEAMS_AZURE_CLI_TIMEOUT_MS } from './azure-cli-credential';
-import { RoutedTeamsOperations, TeamsOperationError, type TeamsDestination, type TeamsOperationRoutes, type TeamsOperations } from './operations';
+import { TEAMS_AZURE_CLI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-native';
+import { RoutedTeamsOperations, TeamsOperationError, type TeamsDestination, type TeamsOperationRoutes, type TeamsOperations } from '@plusplusoneplusplus/coc-native';
 
 export interface McpChannelRootPage {
     roots: InboundTeamsMessage[];

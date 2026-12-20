@@ -17,7 +17,7 @@ import { registerAllRoutes } from '../../src/server/routes/index';
 import type { RegisterRoutesOptions } from '../../src/server/routes/index';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import { SqliteProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
-import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
+import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import { TeamsMessagingManager } from '../../src/server/messaging/teams-messaging-manager';
 import { WhatsAppMessagingManager } from '../../src/server/messaging/whatsapp-messaging-manager';
 import { MessagingJobNotices } from '../../src/server/messaging/job-notices';

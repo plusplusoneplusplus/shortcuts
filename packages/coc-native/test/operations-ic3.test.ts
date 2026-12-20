@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NativeTeamsError } from '@plusplusoneplusplus/coc-native';
+import { NativeTeamsError } from '../src/sdks';
 const native = vi.hoisted(() => ({ sendMessage: vi.fn(), setReaction: vi.fn() }));
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
-    TeamsIc3Session: (await import('./mock-ic3-session')).mockIc3Session(native),
-}));
+import { overrideTeamsNatives } from '../src/teams/seams';
+import { mockIc3Session } from './mock-ic3-session';
+overrideTeamsNatives({ Ic3Session: mockIc3Session(native) });
 const tenantId = '00000000-0000-0000-0000-000000000010';
 const objectId = '00000000-0000-0000-0000-000000000001';
 const recipientId = '00000000-0000-0000-0000-000000000002';
@@ -20,8 +19,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-import { Ic3Operations } from '../../src/teams/ic3/operations-ic3';
-import type { TeamsAction, TeamsMessageRef } from '../../src/teams/operations';
+import { Ic3Operations } from '../src/teams/ic3/operations-ic3';
+import type { TeamsAction, TeamsMessageRef } from '../src/teams/operations';
 const self = { kind: 'self' as const };
 const text = { content: 'hello', contentType: 'text' as const };
 const reference: TeamsMessageRef = { backend: 'mcp', connectionId: 'connection-one',

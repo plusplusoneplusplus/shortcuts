@@ -1,9 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
-import {
-    Ic3ChatClient, TeamsOperationError, type Ic3DirectMessageOptions,
-} from '@plusplusoneplusplus/coc-connector/teams';
+import { Ic3ChatClient, TeamsOperationError, type Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
 import {
     MessageStore, type StoreAccount, type TeamsIc3Cursor, type TeamsIc3LiveEvent, type TeamsIc3NotifyPolicy,
 } from '@plusplusoneplusplus/coc-native';

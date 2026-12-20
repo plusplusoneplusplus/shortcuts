@@ -9,7 +9,7 @@ import * as os from 'os';
 import { TeamsCommandRouter, type TeamsCommandRouterDeps } from '../../../src/server/messaging/teams-command-router';
 import { TeamsUserStateStore } from '../../../src/server/messaging/teams-user-state';
 import { formatTeamsOutbound } from '../../../src/server/messaging/teams-outbound-format';
-import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
+import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // TeamsUserStateStore

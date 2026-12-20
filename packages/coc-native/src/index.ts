@@ -381,3 +381,19 @@ export { graphChannelImageUrls, graphDecodeHtmlEntities } from './teams-graph-re
 export { mcpRetryAfterMs, mcpShouldRestartSession, mcpSseLastData } from './teams-mcp-policy';
 export * from './teams-trouter-rules';
 export { azureCliSignedInUserId } from './teams-azure-cli';
+export * from './teams/operations';
+export { TeamsAzureCliCredential, TEAMS_AZURE_CLI_TIMEOUT_MS } from './teams/azure-cli-credential';
+export { Ic3DirectMessageClient, TeamsIc3SendError } from './teams/ic3/ic3-direct-message';
+export { Ic3ReactionClient } from './teams/ic3/ic3-reaction';
+export { Ic3ChatClient, type Ic3ChatContent } from './teams/ic3/ic3-chat-client';
+export { Ic3CredentialStore, boundedIc3 } from './teams/ic3/ic3-credential';
+export { Ic3Operations, type Ic3OperationsOptions } from './teams/ic3/operations-ic3';
+export {
+    IC3_CREDENTIAL_EXPIRY_MARGIN_MS, IC3_DIRECT_MESSAGE_TIMEOUT_MS, IC3_RESOURCE, IC3_SELF_CHAT,
+    IC3_SOURCE_REPLY_TIMEOUT_MS, isIc3DirectMessageRegion,
+} from './teams/ic3/ic3-direct-message-config';
+export type {
+    Ic3ChatVerifier, Ic3DirectMessageOptions, Ic3DirectMessageRegion, Ic3TokenProvider,
+} from './teams/ic3/ic3-direct-message-config';
+export type { InboundTeamsMessage, TransportSendOptions } from './teams/types';
+export { overrideTeamsNatives } from './teams/seams';
