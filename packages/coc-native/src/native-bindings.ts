@@ -1001,6 +1001,8 @@ export interface CodexMcpOAuthStoreOptions {
 /** Index-based merge plan so host-specific fields and references stay in JS. */
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
 
+export declare function comparePullRequestsByCreatedDesc(a: PullRequestSortFacts, b: PullRequestSortFacts): number
+
 export declare function composeGitWorkingTreePatch(outputs: Array<string>, maxLines?: number | undefined | null, headings?: boolean | undefined | null): Promise<PatchResult>
 
 export declare function composeRefreshScope(originalScope?: string | undefined | null): string
@@ -2723,6 +2725,16 @@ export interface PullRequestDetectionOptions {
 }
 
 /**
+ * Browser/server PR objects accepted by created-time ordering. JavaScript
+ * Date/Number primitives project these into the native ordering facts.
+ */
+export interface PullRequestSortable {
+  createdAt?: string | Date | null
+  number?: number
+  id?: number | string
+}
+
+/**
  * What adding a finished task did: its key, and the keys trimmed off the
  * oldest end (the new key among them when the cap keeps nothing).
  */
@@ -3109,6 +3121,8 @@ export interface SearchContentOptions {
 
 /** The public URL for `port` in captured `devtunnel host` output. */
 export declare function selectDevTunnelUrl(text: string, port: number): string | null
+
+export declare function sortPullRequestsByCreatedDesc(prs: Array<PullRequestSortFacts>): Array<number>
 
 /** The text after a leading `[global]` (any case) and whitespace, or `null`. */
 export declare function stripWhatsAppGlobalPrefix(text: string): string | null
@@ -3567,6 +3581,11 @@ export interface PrIdentity {
   url: string
   workspaceId?: string
   originId?: string
+}
+
+export interface PullRequestSortFacts {
+  createdAtMs: number
+  number: number
 }
 
 export declare const enum ReasoningEffort {

@@ -5,6 +5,7 @@ import ts from 'typescript';
 const TYPES = [
     'CanonicalOriginInput', 'CanonicalOriginIdentity', 'RepoIdentityInput', 'RepoIdentity',
     'PrIdentity', 'AutoMergeNotice', 'DetectedPullRequest', 'ToolCallLike', 'PullRequestDetectionOptions',
+    'PullRequestSortable',
 ];
 
 /** Copy declarations, never runtime imports, into the browser-safe package. */

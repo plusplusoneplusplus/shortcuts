@@ -628,3 +628,39 @@ pub fn collect_plan(turns: &[Vec<Value>]) -> Vec<ToolCallMergePlan> {
     }
     plans
 }
+
+#[cfg_attr(feature = "napi", napi_derive::napi(object))]
+pub struct PullRequestSortFacts {
+    pub created_at_ms: f64,
+    pub number: f64,
+}
+
+/// Newest valid creation time first, then PR number descending. Invalid dates
+/// sort last; equal keys retain input order.
+pub fn compare_created_desc(a: &PullRequestSortFacts, b: &PullRequestSortFacts) -> f64 {
+    let a_valid = a.created_at_ms.is_finite();
+    let b_valid = b.created_at_ms.is_finite();
+    if a_valid != b_valid {
+        return if a_valid { -1.0 } else { 1.0 };
+    }
+    if a_valid && a.created_at_ms != b.created_at_ms {
+        return b.created_at_ms - a.created_at_ms;
+    }
+    let number = |value: f64| if value.is_finite() { value } else { 0.0 };
+    number(b.number) - number(a.number)
+}
+
+pub fn sort_created_desc(prs: &[PullRequestSortFacts]) -> Vec<u32> {
+    let mut indices: Vec<_> = (0..prs.len() as u32).collect();
+    indices.sort_by(|&a, &b| {
+        let delta = compare_created_desc(&prs[a as usize], &prs[b as usize]);
+        if delta < 0.0 {
+            std::cmp::Ordering::Less
+        } else if delta > 0.0 {
+            std::cmp::Ordering::Greater
+        } else {
+            std::cmp::Ordering::Equal
+        }
+    });
+    indices
+}

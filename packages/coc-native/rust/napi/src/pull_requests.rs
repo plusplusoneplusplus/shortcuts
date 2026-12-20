@@ -22,6 +22,31 @@ pub struct PullRequestDetectionOptions {
     pub remote_url: Option<napi::bindgen_prelude::Either<String, napi::bindgen_prelude::Null>>,
 }
 
+/// Browser/server PR objects accepted by created-time ordering. JavaScript
+/// Date/Number primitives project these into the native ordering facts.
+#[napi(object)]
+#[allow(dead_code)]
+pub struct PullRequestSortable {
+    #[napi(ts_type = "string | Date | null")]
+    pub created_at: Option<Value>,
+    pub number: Option<f64>,
+    #[napi(ts_type = "number | string")]
+    pub id: Option<Value>,
+}
+
+#[napi]
+pub fn compare_pull_requests_by_created_desc(
+    a: core::PullRequestSortFacts,
+    b: core::PullRequestSortFacts,
+) -> f64 {
+    core::compare_created_desc(&a, &b)
+}
+
+#[napi]
+pub fn sort_pull_requests_by_created_desc(prs: Vec<core::PullRequestSortFacts>) -> Vec<u32> {
+    core::sort_created_desc(&prs)
+}
+
 /// Parse a supported PR web URL. Invalid identities return null.
 #[napi]
 pub fn parse_pull_request_url(input: String) -> Option<core::PrIdentity> {
