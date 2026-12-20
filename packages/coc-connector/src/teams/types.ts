@@ -4,9 +4,8 @@
 
 import type {
     GraphOutboundOptions, Ic3DirectMessageOptions, InboundTeamsMessage, TeamsChannel, TeamsOperationRoutes, TeamsTransport,
-    TransportSendOptions,
+    TransportSendOptions, TeamsTrouterOptions,
 } from '@plusplusoneplusplus/coc-native';
-import type { TeamsTrouterOptions } from './trouter';
 
 export type { InboundTeamsMessage, TeamsChannel, TeamsTransport, TransportSendOptions };
 
@@ -93,20 +92,3 @@ export interface TeamsAuthConfig {
 }
 
 export type BotStatus = 'disconnected' | 'connecting' | 'authenticating' | 'connected' | 'error';
-
-export interface McpToolCall {
-    method: 'tools/call';
-    params: {
-        name: string;
-        arguments?: Record<string, unknown>;
-    };
-}
-
-export interface McpToolResult {
-    content: Array<{ type: string; text?: string }>;
-    isError?: boolean;
-}
-
-export interface McpToolsListResult {
-    tools: Array<{ name: string; description?: string; inputSchema?: Record<string, unknown> }>;
-}

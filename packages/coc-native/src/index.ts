@@ -445,3 +445,11 @@ export { GraphChannelReader } from './teams/graph/channel-reader';
 export { decodeGraphHtmlEntities } from './teams/graph/inbound-image';
 export { downloadInboundImage } from './inbound-image-download';
 export { overrideTeamsNatives } from './teams/seams';
+export { TrouterClient, parseTrouterFrame } from './teams/trouter';
+export type {
+    TeamsTrouterOptions, TrouterWake, TrouterMessageUpdate, TrouterStatus, TrouterNotificationError, TrouterFailure,
+    TrouterEffects, TrouterSocket,
+} from './teams/trouter';
+export { McpClient, McpHttpError, McpCredentialError, type McpClientOptions } from './teams/mcp/mcp-client';
+export { extractTenantId, TeamsOAuthCredential, type TeamsOAuthCredentialOptions } from './teams/auth';
+export type { McpToolCall, McpToolResult, McpToolsListResult } from './teams/types';

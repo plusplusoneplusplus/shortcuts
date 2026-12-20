@@ -1,4 +1,4 @@
-import type { TrouterMessageUpdate } from '@plusplusoneplusplus/coc-connector/teams';
+import type { TrouterMessageUpdate } from '@plusplusoneplusplus/coc-native';
 import type { TeamsRobotReactionEvidence } from './teams-reaction-admission';
 
 export type TeamsReactionEvidenceResult =

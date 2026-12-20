@@ -16,7 +16,7 @@ import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage, TeamsOutboundCom
 import type { TeamsMessagingManager } from './teams-messaging-manager';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { buildTeamsIc3CommandPrompt } from './teams-ic3-command-context';
-import { TrouterClient, type TrouterStatus, type TrouterWake } from '@plusplusoneplusplus/coc-connector/teams';
+import { TrouterClient, type TrouterStatus, type TrouterWake } from '@plusplusoneplusplus/coc-native';
 import { Ic3ReactionClient, TeamsOperationError, type Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
 
 function isCommandChat(chatId: string): boolean {

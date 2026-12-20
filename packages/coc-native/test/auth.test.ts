@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { AuthError } from '@plusplusoneplusplus/coc-native';
+import { AuthError } from '../src/sdks';
 
 const native = vi.hoisted(() => ({
     providers: [] as any[], signIns: [] as any[], result: undefined as any,
@@ -17,8 +17,8 @@ vi.mock('node:child_process', async () => {
     } });
     return { execFile };
 });
-vi.mock('@plusplusoneplusplus/coc-native', async original => ({
-    ...await original<typeof import('@plusplusoneplusplus/coc-native')>(),
+vi.mock('../src/sdks', async original => ({
+    ...await original<typeof import('../src/sdks')>(),
     MicrosoftOAuthSignIn: class {
         beginBrowser = native.begin;
         wait = native.wait;
@@ -38,13 +38,13 @@ vi.mock('@plusplusoneplusplus/coc-native', async original => ({
         constructor(public options: any) { native.providers.push(this); }
     },
 }));
-vi.mock('../../src/teams/mcp/mcp-client', () => ({
+vi.mock('../src/teams/mcp/mcp-client', () => ({
     McpClient: class {
         initialize = native.initialize;
         listTools = native.tools;
     },
 }));
-import { TeamsOAuthCredential, extractTenantId } from '../../src/teams/auth';
+import { TeamsOAuthCredential, extractTenantId } from '../src/teams/auth';
 
 const tenant = '11111111-1111-4111-8111-111111111111';
 const object = '22222222-2222-4222-8222-222222222222';

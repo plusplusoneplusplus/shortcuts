@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TeamsBot } from '../../src/teams/bot';
-import { TrouterClient, type TrouterWake } from '../../src/teams/trouter';
-import { McpHttpError } from '../../src/teams/mcp/mcp-client';
+import { TrouterClient, type TrouterWake } from '@plusplusoneplusplus/coc-native';
+import { McpHttpError } from '@plusplusoneplusplus/coc-native';
 import { GraphHttpError } from '@plusplusoneplusplus/coc-native';
 import type { TeamsBotOptions } from '../../src/teams/types';
 

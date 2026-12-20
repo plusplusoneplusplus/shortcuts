@@ -1,5 +1,5 @@
 import { AuthError, DEFAULT_MICROSOFT_CLIENT_ID, MicrosoftOAuthSignIn, MicrosoftTokenProvider,
-    type MicrosoftAccount, type MicrosoftOAuthOptions, type MicrosoftToken } from '@plusplusoneplusplus/coc-native';
+    type MicrosoftAccount, type MicrosoftOAuthOptions, type MicrosoftToken } from '../sdks';
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs, readFileSync, lstatSync } from 'node:fs';
 import * as path from 'node:path';

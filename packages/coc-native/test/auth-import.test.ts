@@ -8,7 +8,7 @@ vi.mock('node:child_process', () => ({
     },
 }));
 
-import { TeamsOAuthCredential } from '../../src/teams/auth';
+import { TeamsOAuthCredential } from '../src/teams/auth';
 
 describe('Teams OAuth initialization boundary', () => {
     it('imports and constructs credentials without resolving Windows subprocess capabilities', () => {

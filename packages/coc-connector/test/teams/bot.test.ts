@@ -15,7 +15,7 @@ vi.stubGlobal('fetch', (url: string, options?: RequestInit) => {
 });
 
 import { TeamsBot } from '../../src/teams/bot';
-import { McpHttpError } from '../../src/teams/mcp/mcp-client';
+import { McpHttpError } from '@plusplusoneplusplus/coc-native';
 import type { InboundTeamsMessage, TeamsTransport } from '../../src/teams/types';
 
 describe('TeamsBot', () => {

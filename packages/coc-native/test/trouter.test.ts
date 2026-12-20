@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseTrouterFrame, TrouterClient, trouterAccount, type TrouterSocket } from '../../src/teams/trouter';
-import { IC3_RESOURCE } from '@plusplusoneplusplus/coc-native';
+import { parseTrouterFrame, TrouterClient, trouterAccount, type TrouterSocket } from '../src/teams/trouter';
+import { IC3_RESOURCE } from '../src/index';
 
 const account = { tenantId: '11111111-1111-4111-8111-111111111111', objectId: '22222222-2222-4222-8222-222222222222' };
 const target = '19:channel@thread.tacv2';

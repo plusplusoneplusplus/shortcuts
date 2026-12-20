@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { TeamsOAuthCredential } from '@plusplusoneplusplus/coc-connector/teams';
+import { TeamsOAuthCredential } from '@plusplusoneplusplus/coc-native';
 import { buildTeamsMcpAuthHandler, disposeTeamsOAuthCredentials, getTeamsOAuthCredential,
     teamsNativeAuthStatus, getTeamsMessagingCredential, disposeTeamsMessagingCredentials } from '../../../src/server/messaging/teams-native-auth';
 
-vi.mock('@plusplusoneplusplus/coc-connector/teams', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-connector/teams')>(),
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     TeamsOAuthCredential: vi.fn().mockImplementation(function () {
         return {
             getStatus: vi.fn(() => 'unauthenticated'),

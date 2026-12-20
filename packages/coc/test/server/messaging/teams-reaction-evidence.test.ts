@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TrouterMessageUpdate } from '@plusplusoneplusplus/coc-connector/teams';
+import type { TrouterMessageUpdate } from '@plusplusoneplusplus/coc-native';
 import { createTeamsReactionAdmission } from '../../../src/server/messaging/teams-reaction-admission';
 import { normalizeTeamsRobotReaction } from '../../../src/server/messaging/teams-reaction-evidence';
 
