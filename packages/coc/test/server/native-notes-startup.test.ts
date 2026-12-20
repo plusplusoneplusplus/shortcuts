@@ -22,6 +22,13 @@ const WORKSPACE_EXECUTION_EXPORTS = [
     'resolvePathForHostFilesystemAsync', 'normalizeExecutionPathAsync',
 ];
 
+const MCP_OAUTH_EXPORTS = [
+    'readOsSecret', 'decodeKeychainValue', 'mcpServerStoreKey',
+    'readCopilotMcpServerAuth', 'clearCopilotMcpServerAuth', 'runMcpOauthMaintenancePass',
+    'aadTokenEndpoint', 'composeRefreshScope', 'sanitizeRequestScope',
+    'McpOauthManager', 'ClaudeMcpOAuthStore', 'CodexMcpOAuthStore',
+];
+
 const ENV_KEYS = ['COC_NATIVE', 'COC_NATIVE_PATH'] as const;
 
 describe('native Notes capability at server startup', () => {
@@ -88,7 +95,7 @@ describe('native Notes capability at server startup', () => {
                 'module.exports.chunkWhatsAppText = real.chunkWhatsAppText;\n' +
                 'module.exports.stripWhatsAppGlobalPrefix = real.stripWhatsAppGlobalPrefix;\n' +
                 'module.exports.NativeTaskQueueStateHandle = real.NativeTaskQueueStateHandle;\n' +
-                `for (const name of ${JSON.stringify(WORKSPACE_EXECUTION_EXPORTS)}) module.exports[name] = real[name];\n`);
+                `for (const name of ${JSON.stringify([...WORKSPACE_EXECUTION_EXPORTS, ...MCP_OAUTH_EXPORTS])}) module.exports[name] = real[name];\n`);
         process.env.COC_NATIVE_PATH = addonPath;
         resetNativeAddonCache();
         return addonPath;
