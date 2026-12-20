@@ -27,7 +27,7 @@ Forge imports directly from this package.
 | `streaming-session.ts` | Streaming orchestrator (`StreamingSession.run()`). `steer()` sends `mode: 'immediate'` and returns false once settling; while a steered `user.message` is outstanding, `session.idle` defers settle (turn-end grace timer is the fallback), so an accepted steer is answered in the same run |
 | `answer-fallback.ts` | Provider-neutral `createAnswerFallback()` shared by Copilot and Claude; recovers thinking-only answers before normalized `suggest_follow_ups` calls |
 | `streaming-state-machine.ts` | Pure state machine: `Idle → Streaming → Settled \| Cancelled` |
-| `session-timer-manager.ts` | Copilot session timers: delegates overall + idle to `IdleWatchdog`, owns the turn-end grace timer |
+| `turn-engine.ts` | Shared turn lifecycle: timers, usage polling, compaction notifications, and cleanup |
 | `idle-watchdog.ts` | `IdleWatchdog` — shared idle + wall-clock timers used by every provider; `idleTimeoutErrorMessage()` is the single error text |
 | `session-telemetry.ts` | Token usage accumulation, tool-call tracking |
 | `sdk-client-factory.ts` | Per-request `CopilotClient` spawning: cwd validation, folder trust, `resolveCopilotCli` |
@@ -447,10 +447,14 @@ quiet on purpose). `0`/undefined disables it. On fire the turn aborts its `Abort
 settles as a **failure** with `Request idle-timed out after <ms>ms with no activity`; the
 services keep an `idleTimedOut` flag so an idle kill is not reported as a user cancel.
 
-Per provider: Copilot via `SessionTimerManager` (also arms the wall-clock cap); Codex arms both
+Per provider: Copilot via `TurnEngine` (also arms the wall-clock cap); Codex arms both
 idle and `timeoutMs`; Claude arms idle only (`timeoutMs` stays with the background-drain cap).
 
 ## Streaming Internals
+
+Claude, Codex and ACP use `TurnText` to accumulate streamed text and separate
+provider-detected message blocks. The adapters decide block boundaries and
+when to emit the empty end-of-stream chunk.
 
 `StreamingSession.run()` manages:
 - **Dual timeout:** `timeoutMs` (wall clock) and `idleTimeoutMs` (inactivity) — first to fire kills the session
