@@ -417,10 +417,10 @@ describe('RequestRunner.send() — non-streaming path', () => {
             expect((await runner.send({
                 prompt: 'Continue', workingDirectory: cwd,
                 sessionId: mode === 'create' ? undefined : 'saved-session', loadDefaultMcpConfig: false,
-                skillDirectories: [], additionalDirectories: [],
+                additionalDirectories: [],
             })).success).toBe(true);
             const config = mode === 'resume' ? mockClient.resumeSession.mock.calls[0][1] : mockClient.createSession.mock.calls[0][0];
-            expect(config).toMatchObject({ workingDirectory: cwd, skillDirectories: [], instructionDirectories: [] });
+            expect(config).toMatchObject({ workingDirectory: cwd, instructionDirectories: [] });
         } finally {
             fs.rmSync(tmp, { recursive: true, force: true });
         }
