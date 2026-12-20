@@ -641,20 +641,26 @@ test("coc-native reuses binaries built from the same sources", () => {
     const miss = "steps.native-cache.outputs.cache-hit != 'true'";
     const sdksMiss = "steps.sdks-cache.outputs.cache-hit != 'true'";
     const untested = `${miss} || steps.native-tested.outputs.cache-hit != 'true'`;
-    const gated = steps.slice(steps.indexOf(tested) + 1, steps.indexOf(named("Verify both native binaries survived the suite")));
+    // The job's own steps (a local action stays one step here, with its `if`).
+    const raw = jobOf("coc-native").steps;
+    const rawNamed = (name) => raw.find((step) => step.name === name);
+    const gated = raw.slice(raw.indexOf(rawNamed("Look up a passing N-API run on the same sources")) + 1, raw.indexOf(rawNamed("Verify both native binaries survived the suite")));
     assert.deepEqual(gated.map((step) => step.name), ["Reuse compiled Rust dependencies", "Build the debug browser helper", "Install dependencies",
-        "Build the addon", "Build the SDK addon", "Build the Intel WKWebView helper", "Check the generated bindings are current",
+        "Restore dependencies", "Build the addon", "Build the SDK addon", "Build the Intel WKWebView helper", "Check the generated bindings are current",
         "Run N-API boundary and parity tests"]);
     for (const step of gated) {
         if (step.name === "Reuse compiled Rust dependencies") {
             // Only main saves: pull-request entries are private to the PR and crowd the 10 GB cache.
-            assert.equal(step.if, miss, "the dependency cache restores only for a Rust build");
+            assert.equal(step.if, `${miss} || ${sdksMiss}`, "the dependency cache restores only for a Rust build");
             assert.equal(step.uses, "Swatinem/rust-cache@v2");
-            assert.equal(step.with.workspaces, "packages/coc-native/rust");
+            assert.deepEqual(step.with.workspaces.trim().split("\n"), ["packages/coc-native/rust", "packages/coc-native/sdks/addon"]);
             assert.equal(step.with["save-if"], "${{ github.ref == 'refs/heads/main' }}");
-        } else if (step.name === "Install dependencies") {
-            assert.equal(step.if, `${miss} || ${sdksMiss} || steps.native-tested.outputs.cache-hit != 'true'`,
+        } else if (step.name === "Install dependencies" || step.name === "Restore dependencies") {
+            // Linux builds in the bookworm image and installs its own; macOS and Windows restore main's copy.
+            const os = step.name === "Install dependencies" ? "runner.os == 'Linux'" : "runner.os != 'Linux'";
+            assert.equal(step.if, `(${miss} || ${sdksMiss} || steps.native-tested.outputs.cache-hit != 'true') && ${os}`,
                 "dependencies install whenever either addon builds or the tree is untested");
+            if (step.name === "Restore dependencies") assert.equal(step.uses, "./.github/actions/node-deps");
         } else if (step.name === "Run N-API boundary and parity tests") {
             assert.equal(step.if, untested, `${step.name} must run whenever this tree is untested`);
         } else if (step.name === "Build the SDK addon") {
@@ -676,6 +682,21 @@ test("coc-native reuses binaries built from the same sources", () => {
 // and every test job waits on coc-native. They run in their own job that
 // nothing but the gate waits on, and pull requests run it only when they change
 // the Rust sources (scripts/ci/changes.sh).
+test("main saves the Rust suites' dependency cache that pull requests restore", () => {
+    const checks = jobOf("native-rust-checks").steps.find((step) => step.uses === "Swatinem/rust-cache@v2");
+    const warmJob = jobOf("native-rust-warm");
+    const warm = warmJob.steps.find((step) => step.uses === "Swatinem/rust-cache@v2");
+    assert.equal(warmJob.if, "github.event_name == 'push'");
+    assert.deepEqual(warmJob.strategy.matrix.os, jobOf("native-rust-checks").strategy.matrix.os, "every OS the suites run on");
+    assert.equal(warm.with["shared-key"], checks.with["shared-key"], "the same entry the suites restore");
+    assert.equal(warm.with.workspaces, checks.with.workspaces);
+    assert.deepEqual(checks.with.workspaces.trim().split("\n"), ["packages/coc-native/rust", "packages/coc-native/sdks/connector"],
+        "every workspace native-rust-checks.sh compiles");
+    assert.equal(warm.with["lookup-only"], true, "a push only builds when the entry is missing");
+    const run = warmJob.steps.find((step) => step.run === "bash scripts/ci/native-rust-checks.sh");
+    assert.equal(run.if, `steps.${warm.id}.outputs.cache-hit != 'true'`);
+});
+
 test("the Rust lint and crate suites run beside coc-native, not ahead of it", () => {
     assert.ok(!stepsOf("coc-native").some((step) => /native-rust-checks\.sh/.test(step.run ?? "")), "coc-native must not run the Rust suites");
     assert.ok(stepsOf("native-rust-checks").some((step) => step.run === "bash scripts/ci/native-rust-checks.sh"));
@@ -825,7 +846,7 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
     assert.ok("workflow_dispatch" in on);
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
         const pushSkipped = /(^|\$\{\{ .*&& )github\.event_name != 'push'( && | \}\}|$)/.test(job.if ?? "");
-        if (["changes", "coc-native", "coc-native-linux", "node-modules-warm", "ci"].includes(name)) {
+        if (["changes", "coc-native", "coc-native-linux", "node-modules-warm", "native-rust-warm", "ci"].includes(name)) {
             assert.ok(!pushSkipped, `${name} must run on a push to main`);
         } else if (name !== "coc-coverage") {
             assert.ok(pushSkipped, `${name} must skip a push to main and run nightly instead`);

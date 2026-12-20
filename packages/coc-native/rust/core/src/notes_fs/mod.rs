@@ -31,7 +31,7 @@ pub use order::{
     write_order_file, ORDER_FILE_NAME,
 };
 pub use path_safety::{
-    canonicalize_potential_path, has_symlink_below_root, is_absolute_request,
+    canonicalize_potential_path, contained_path, has_symlink_below_root, is_absolute_request,
     is_same_or_within_directory, lexical_relative, normalize_relative_notes_path,
     resolve_lexically, resolve_safe_notes_path, CanonicalizeError, PathSafetyError,
     PathSafetyResult, ResolvedSafeNotesPath, SafePathOptions, PATH_SAFETY_STATUS_CODE,

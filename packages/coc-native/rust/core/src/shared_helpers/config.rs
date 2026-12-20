@@ -180,6 +180,64 @@ fn percent(value: &Value) -> bool {
     number.is_finite() && number.fract() == 0.0 && (0.0..=100.0).contains(&number)
 }
 
+fn validate_style_overrides(value: &Value, ordered_keys: &Value) -> Option<String> {
+    use crate::shared_reference::validate_chat_style_prompt_overrides;
+    if value.is_null() || undefined(value) {
+        return validate_chat_style_prompt_overrides(&Value::Null);
+    }
+    if !object(value) {
+        return validate_chat_style_prompt_overrides(&json!(false));
+    }
+    let keys: Vec<_> = if ordered_keys.is_array() {
+        array(ordered_keys).iter().map(text).collect()
+    } else {
+        value.as_object().unwrap().keys().cloned().collect()
+    };
+    for style in keys {
+        let prompt = &value[&style];
+        // Validation reads type and UTF-16 length, not prompt text.
+        let prompt = if string(prompt) {
+            json!(text(prompt))
+        } else if undefined(prompt) {
+            Value::Null
+        } else {
+            prompt.clone()
+        };
+        if let Some(error) = validate_chat_style_prompt_overrides(&json!({style: prompt})) {
+            return Some(error);
+        }
+    }
+    None
+}
+
+fn normalize_style_overrides(value: &Value) -> Value {
+    use crate::shared_reference::{normalize_chat_style_prompt_overrides, normalize_style_units};
+    let Some(object) = value.as_object().filter(|_| object(value)) else {
+        return normalize_chat_style_prompt_overrides(&Value::Null);
+    };
+    let entries: Vec<_> = object
+        .iter()
+        .filter(|(_, value)| string(value))
+        .map(|(style, value)| (style.clone(), units(value)))
+        .collect();
+    let json_entries = entries
+        .iter()
+        .map(|(style, prompt)| {
+            String::from_utf16(prompt).map(|prompt| (style.clone(), json!(prompt)))
+        })
+        .collect::<Result<Map<_, _>, _>>();
+    match json_entries {
+        Ok(entries) => normalize_chat_style_prompt_overrides(&Value::Object(entries)),
+        // The public unit API preserves lone surrogates that JSON strings cannot carry.
+        Err(_) => Value::Object(
+            normalize_style_units(entries)
+                .into_iter()
+                .map(|(style, prompt)| (style, super::wire("utf16", json!(prompt))))
+                .collect(),
+        ),
+    }
+}
+
 fn custom(key: &str, value: &Value, ordered_keys: &Value) -> Option<String> {
     match key {
         "agentProviderRouting.auto" => validate_auto(value),
@@ -204,41 +262,7 @@ fn custom(key: &str, value: &Value, ordered_keys: &Value) -> Option<String> {
                             .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte)))))
             .then(|| "Select one dispatcher skill by name, not a file path.".into())
         }
-        "features.chatStylePrompts" => {
-            if value.is_null() || undefined(value) {
-                return None;
-            }
-            if !object(value) {
-                return Some(
-                    "features.chatStylePrompts must be an object keyed by chat style".into(),
-                );
-            }
-            let keys: Vec<_> = if ordered_keys.is_array() {
-                array(ordered_keys).iter().map(text).collect()
-            } else {
-                value.as_object().unwrap().keys().cloned().collect()
-            };
-            for style in keys {
-                let prompt = &value[&style];
-                if !["human", "direct", "terse", "structured"].contains(&style.as_str()) {
-                    return Some(format!("features.chatStylePrompts.{style} is not an editable chat style \u{2014} expected one of: human, direct, terse, structured"));
-                }
-                if prompt.is_null() || undefined(prompt) {
-                    continue;
-                }
-                if !string(prompt) {
-                    return Some(format!(
-                        "features.chatStylePrompts.{style} must be a string, or null to clear"
-                    ));
-                }
-                if units(prompt).len() > 4000 {
-                    return Some(format!(
-                        "features.chatStylePrompts.{style} must be at most 4000 characters"
-                    ));
-                }
-            }
-            None
-        }
+        "features.chatStylePrompts" => validate_style_overrides(value, ordered_keys),
         _ => None,
     }
 }
@@ -381,19 +405,7 @@ pub(super) fn call(operation: &str, args: &Value) -> Result<Value, String> {
                 .try_fold(&args[0],|current,segment| current.as_object()?.get(*segment))
                 .is_some_and(|value| value.is_object())})
         }
-        "normalizeCustomSetting" => {
-            let mut result = json!({});
-            for style in ["human", "direct", "terse", "structured"] {
-                let value = &args[1][style];
-                if string(value) {
-                    let prompt = super::repair::trim(units(value), false);
-                    if !prompt.is_empty() && prompt.len() <= 4000 {
-                        result[style] = super::wire("utf16", json!(prompt));
-                    }
-                }
-            }
-            result
-        }
+        "normalizeCustomSetting" => normalize_style_overrides(&args[1]),
         "runtimeFlags" => {
             let mut flags = json!({});
             for leaf in array(&registry()["leaves"]) {
