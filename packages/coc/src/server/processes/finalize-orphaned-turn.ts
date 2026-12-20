@@ -19,6 +19,7 @@
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getProcessInfo } from '@plusplusoneplusplus/forge';
+import { chatRestartRecovery } from '@plusplusoneplusplus/coc-native';
 import { isChatFollowUp } from '../tasks/task-types';
 
 /**
@@ -150,26 +151,31 @@ export async function sweepOrphanedRunningProcesses(
     const failedIds: string[] = [];
     for (const { id, status } of candidates) {
         const proc = await getProcessInfo(store, id);
-        if (proc?.metadata?.compaction?.state === 'running') {
-            const compaction = proc.metadata.compaction;
-            await store.updateProcess(id, { status: ['completed', 'failed', 'cancelled'].includes(compaction.priorStatus)
-                ? compaction.priorStatus : 'completed', metadata: { ...proc.metadata, compaction: {
-                    ...compaction, state: 'failed', error: 'Compaction interrupted by server restart',
-                    completedAt: new Date().toISOString(),
-                } } });
+        const compaction = proc?.metadata?.compaction?.state === 'running' ? proc.metadata.compaction : undefined;
+        // The proved rule (coc-api-core chat_status::restart_recovery): never
+        // left running/cancelling, and only a chat cut off mid-turn resumes.
+        const recovery = chatRestartRecovery({
+            status,
+            compacting: !!compaction,
+            priorStatus: compaction?.priorStatus,
+            followUpQueued: status === 'running' && !!protectedIds?.has(id),
+        });
+        if (compaction && proc?.metadata) {
+            await store.updateProcess(id, { status: recovery.status, metadata: { ...proc.metadata, compaction: {
+                ...compaction, state: 'failed', error: 'Compaction interrupted by server restart',
+                completedAt: new Date().toISOString(),
+            } } });
             finalized++;
             continue;
         }
-        // A still-`running` process that a live re-enqueued follow-up will
-        // resume is recoverable — revive it to pending instead of failing it.
-        if (status === 'running' && protectedIds?.has(id)) {
+        if (recovery.status === 'queued') {
+            // A live re-enqueued follow-up will resume it: back to pending.
             await finalizeOrphanedProcess(store, id, error, { status: 'queued' });
             revived++;
             continue;
         }
-        const finalStatus = status === 'cancelling' ? 'cancelled' : 'failed';
-        await finalizeOrphanedProcess(store, id, error, { status: finalStatus });
-        if (finalStatus === 'failed') failedIds.push(id);
+        await finalizeOrphanedProcess(store, id, error, { status: recovery.status === 'cancelled' ? 'cancelled' : 'failed' });
+        if (recovery.resume) failedIds.push(id);
         finalized++;
     }
     return { finalized, revived, failedIds };

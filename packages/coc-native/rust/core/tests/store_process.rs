@@ -179,6 +179,37 @@ fn updates_whitelisted_columns_and_moves_the_binding_session() {
 }
 
 #[test]
+fn never_writes_cancelling_over_a_finished_chat() {
+    let database = open();
+    seed(&database, "p1", 0);
+    let status =
+        |database: &_| process::get_process_row(database, "p1").unwrap().unwrap()["status"].clone();
+    process::update_process(&database, "p1", &[("status".into(), text("running"))], None).unwrap();
+    process::update_process(&database, "p1", &[("status".into(), text("cancelling"))], None)
+        .unwrap();
+    assert_eq!(status(&database), text("cancelling"));
+    process::update_process(&database, "p1", &[("status".into(), text("completed"))], None)
+        .unwrap();
+    // A Stop that lost the race to the turn finishing keeps the chat finished,
+    // while the other fields of the same write still land.
+    process::update_process(
+        &database,
+        "p1",
+        &[("status".into(), text("cancelling")), ("title".into(), text("Kept"))],
+        None,
+    )
+    .unwrap();
+    let row = process::get_process_row(&database, "p1").unwrap().unwrap();
+    assert_eq!((row["status"].clone(), row["title"].clone()), (text("completed"), text("Kept")));
+    // Other writes over a finished chat still apply (a new turn, or a stop before it started).
+    process::update_process(&database, "p1", &[("status".into(), text("cancelled"))], None)
+        .unwrap();
+    assert_eq!(status(&database), text("cancelled"));
+    process::update_process(&database, "p1", &[("status".into(), text("running"))], None).unwrap();
+    assert_eq!(status(&database), text("running"));
+}
+
+#[test]
 fn pins_archives_and_orders_processes() {
     let database = open();
     seed(&database, "p1", 0);

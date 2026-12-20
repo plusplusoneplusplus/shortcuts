@@ -16,6 +16,7 @@
 
 pub mod change_feed;
 pub mod chat_delivery;
+pub mod chat_status;
 pub mod field_mask;
 pub mod paging;
 pub mod project_order;
