@@ -116,6 +116,8 @@ export {
     BuildCliCommandResult,
     BuildCliCommandOptions,
     mergeConsecutiveContentItems,
+    deferSteeringCuts,
+    SteeringCutItem,
     TokenUsageStatsEntry,
     TokenUsageStatsResponse,
     aggregateTokenUsageStats,

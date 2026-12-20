@@ -1,4 +1,5 @@
 import type { ClientConversationTurn, ClientTimelineItem } from '../../../types/dashboard';
+import { deferSteeringCuts } from './steeringCuts';
 
 export interface ConversationSection {
     key: string;
@@ -37,9 +38,10 @@ export function projectSteeringSections(turns: readonly ClientConversationTurn[]
         const seen = new Set<string>();
         const toolSections = new Map<string, number>();
         const taskStack: Array<{ id: string; section: number }> = [];
-        const timelineWithContent = turn.content && !turn.timeline.some(item => item.type === 'content' && item.content)
+        // A steer that arrived mid-text shows after the text it interrupted.
+        const timelineWithContent = deferSteeringCuts(turn.content && !turn.timeline.some(item => item.type === 'content' && item.content)
             ? [...turn.timeline, { type: 'content' as const, content: turn.content, timestamp: turn.timestamp ?? '' }]
-            : turn.timeline;
+            : turn.timeline);
         for (const item of timelineWithContent) {
             if (item.type === 'steering') {
                 if (item.steeringId && claimed.has(item.steeringId) && !seen.has(item.steeringId)) {
