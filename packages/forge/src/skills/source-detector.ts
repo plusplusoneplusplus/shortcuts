@@ -2,6 +2,9 @@ import * as path from 'path';
 import * as os from 'os';
 import { ParsedSource, SkillSourceType } from './types';
 import { safeExists, httpDownload } from '../utils';
+import {
+    forgeSkillsFindGithubRepos, forgeSkillsIsLocalPath, forgeSkillsParseClawhubUrl, forgeSkillsParseGithubUrl,
+} from '@plusplusoneplusplus/coc-native';
 
 export const SourceDetectionErrors = {
     AMBIGUOUS: 'Could not determine source type. Use full GitHub URL or absolute/relative path.',
@@ -75,32 +78,7 @@ function isGitHubUrl(input: string): boolean {
 }
 
 function isLocalPath(input: string): boolean {
-    // Unix absolute path
-    if (input.startsWith('/')) {
-        return true;
-    }
-
-    // Home directory expansion
-    if (input.startsWith('~')) {
-        return true;
-    }
-
-    // Relative paths
-    if (input.startsWith('./') || input.startsWith('../')) {
-        return true;
-    }
-
-    // Windows drive letter (e.g., C:\, D:/)
-    if (/^[a-zA-Z]:[/\\]/.test(input)) {
-        return true;
-    }
-
-    // Windows UNC path
-    if (input.startsWith('\\\\')) {
-        return true;
-    }
-
-    return false;
+    return forgeSkillsIsLocalPath(input);
 }
 
 /**
@@ -111,53 +89,7 @@ function isLocalPath(input: string): boolean {
  * - github.com/owner/repo/tree/branch/path
  */
 function parseGitHubUrl(url: string): { owner: string; repo: string; branch: string; path: string } | null {
-    // Normalize URL - remove protocol prefix variations
-    let normalized = url
-        .replace(/^https?:\/\//, '')
-        .replace(/^github\.com\//, '');
-
-    // Remove trailing slash
-    normalized = normalized.replace(/\/$/, '');
-
-    // Parse the path segments
-    const segments = normalized.split('/');
-
-    if (segments.length < 2) {
-        return null;
-    }
-
-    const owner = segments[0];
-    const repo = segments[1];
-
-    // Default values
-    let branch = 'main';
-    let repoPath = '';
-
-    // Check for /tree/branch/path pattern
-    if (segments.length > 2) {
-        if (segments[2] === 'tree' && segments.length > 3) {
-            branch = segments[3];
-            if (segments.length > 4) {
-                repoPath = segments.slice(4).join('/');
-            }
-        } else if (segments[2] === 'blob' && segments.length > 3) {
-            // Handle blob URLs (pointing to files)
-            branch = segments[3];
-            if (segments.length > 4) {
-                // Get directory containing the file
-                repoPath = segments.slice(4, -1).join('/');
-            }
-        } else {
-            // Assume it's a path without tree/branch specification
-            repoPath = segments.slice(2).join('/');
-        }
-    }
-
-    if (!owner || !repo) {
-        return null;
-    }
-
-    return { owner, repo, branch, path: repoPath };
+    return forgeSkillsParseGithubUrl(url);
 }
 
 function resolveLocalPath(input: string, workspaceRoot?: string): string {
@@ -190,19 +122,7 @@ export function isClawHubUrl(input: string): boolean {
  * Supports: clawhub.ai/owner/slug, https://clawhub.ai/owner/slug
  */
 export function parseClawHubUrl(url: string): { owner: string; slug: string } | null {
-    let normalized = url
-        .replace(/^https?:\/\//, '')
-        .replace(/^clawhub\.ai\//, '');
-
-    // Remove trailing slash
-    normalized = normalized.replace(/\/$/, '');
-
-    const segments = normalized.split('/');
-    if (segments.length < 2 || !segments[0] || !segments[1]) {
-        return null;
-    }
-
-    return { owner: segments[0], slug: segments[1] };
+    return forgeSkillsParseClawhubUrl(url);
 }
 
 type DetectResult = { success: true; source: ParsedSource } | { success: false; error: string };
@@ -233,18 +153,7 @@ export async function resolveClawHubToGitHub(
         return { success: false, error: `Failed to fetch ClawHub page: ${err.message}` };
     }
 
-    // Extract all github.com URLs from the page content
-    const githubUrlRegex = /https?:\/\/github\.com\/([^/\s"'<>]+)\/([^/\s"'<>.]+)/g;
-    const matches: Array<{ owner: string; repo: string }> = [];
-
-    let match: RegExpExecArray | null;
-    while ((match = githubUrlRegex.exec(html)) !== null) {
-        const ghOwner = match[1];
-        const ghRepo = match[2];
-        // Exclude the ClawHub footer link to their own repo
-        if (ghOwner === 'openclaw' && ghRepo === 'clawhub') continue;
-        matches.push({ owner: ghOwner, repo: ghRepo });
-    }
+    const matches = forgeSkillsFindGithubRepos(html);
 
     if (matches.length === 0) {
         return { success: false, error: SourceDetectionErrors.CLAWHUB_NO_GITHUB_URL };
