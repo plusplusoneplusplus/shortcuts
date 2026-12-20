@@ -379,3 +379,4 @@ export {
 export type { GraphMention } from './teams-graph-request';
 export { graphChannelImageUrls, graphDecodeHtmlEntities } from './teams-graph-request';
 export { mcpRetryAfterMs, mcpShouldRestartSession, mcpSseLastData } from './teams-mcp-policy';
+export * from './teams-trouter-rules';
