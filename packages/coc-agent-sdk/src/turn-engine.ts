@@ -18,6 +18,15 @@ import { IdleWatchdog } from './idle-watchdog';
 import { createMidTurnUsagePoller, type MidTurnUsagePoller, type MidTurnUsagePollerOptions } from './mid-turn-usage';
 import type { ProviderCompactionEvent } from './types';
 
+export function linkAbortSignal(signal: AbortSignal | undefined, controller: AbortController): () => void {
+    if (!signal) return () => {};
+
+    const abort = () => controller.abort();
+    if (signal.aborted) controller.abort();
+    signal.addEventListener('abort', abort);
+    return () => signal.removeEventListener('abort', abort);
+}
+
 export interface TurnEngineCallbacks {
     /** Called when the overall wall-clock timeout fires. */
     onTimeout?: (elapsedMs: number) => void;

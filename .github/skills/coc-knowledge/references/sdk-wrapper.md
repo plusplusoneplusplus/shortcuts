@@ -27,7 +27,7 @@ Forge imports directly from this package.
 | `streaming-session.ts` | Streaming orchestrator (`StreamingSession.run()`). `steer()` sends `mode: 'immediate'` and returns false once settling; while a steered `user.message` is outstanding, `session.idle` defers settle (turn-end grace timer is the fallback), so an accepted steer is answered in the same run |
 | `answer-fallback.ts` | Provider-neutral `createAnswerFallback()` shared by Copilot and Claude; recovers thinking-only answers before normalized `suggest_follow_ups` calls |
 | `streaming-state-machine.ts` | Pure state machine: `Idle → Streaming → Settled \| Cancelled` |
-| `turn-engine.ts` | Shared turn lifecycle: timers, usage polling, compaction notifications, and cleanup |
+| `turn-engine.ts` | Shared turn lifecycle: timers, caller abort-signal linking, usage polling, compaction notifications, and cleanup |
 | `idle-watchdog.ts` | `IdleWatchdog` — shared idle + wall-clock timers used by every provider; `idleTimeoutErrorMessage()` is the single error text |
 | `session-telemetry.ts` | Token usage accumulation, tool-call tracking |
 | `sdk-client-factory.ts` | Per-request `CopilotClient` spawning: cwd validation, folder trust, `resolveCopilotCli` |
