@@ -1214,6 +1214,88 @@ describe('GET /api/origins/:originId/pull-requests/:prId provider subresources',
         expect(mockSvc.getDiff).toHaveBeenCalledTimes(2);
     });
 
+    describe('raw diff cache', () => {
+        const combinedDiff = [
+            'diff --git a/src/foo.ts b/src/foo.ts',
+            '--- a/src/foo.ts',
+            '+++ b/src/foo.ts',
+            '@@ -1 +1 @@',
+            '-old',
+            '+new',
+            'diff --git a/src/bar.ts b/src/bar.ts',
+            '--- a/src/bar.ts',
+            '+++ b/src/bar.ts',
+            '@@ -1 +1 @@',
+            '-a',
+            '+b',
+        ].join('\n');
+        const query = `workspaceId=${REPO_ID}&repoId=${REPO_ID}`;
+        const diffUrl = () => `${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/diff?${query}`;
+        const fileUrl = (file: string) => `${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/diff/files/${encodeURIComponent(file)}?${query}`;
+
+        it('reads the provider diff once for the diff view and every file opened at the same commits', async () => {
+            mockSvc.getPullRequest.mockResolvedValue({ ...mockPr, baseSha: 'base-1', headSha: 'head-1' });
+            (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockResolvedValue(combinedDiff);
+
+            expect((await fetch(diffUrl())).status).toBe(200);
+            const foo = await (await fetch(fileUrl('src/foo.ts'))).json() as { diff: string };
+            const bar = await (await fetch(fileUrl('src/bar.ts'))).json() as { diff: string };
+
+            expect(foo.diff).toContain('+new');
+            expect(bar.diff).toContain('+b');
+            expect(mockSvc.getDiff).toHaveBeenCalledTimes(1);
+        });
+
+        it('shares one provider read between concurrent file opens', async () => {
+            mockSvc.getPullRequest.mockResolvedValue({ ...mockPr, baseSha: 'base-1', headSha: 'head-1' });
+            let release!: () => void;
+            const gate = new Promise<void>(resolve => { release = resolve; });
+            (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockImplementation(async () => { await gate; return combinedDiff; });
+
+            const pending = [fetch(fileUrl('src/foo.ts')), fetch(fileUrl('src/bar.ts')), fetch(diffUrl())];
+            await new Promise(resolve => setTimeout(resolve, 50));
+            release();
+            const statuses = (await Promise.all(pending)).map(r => r.status);
+
+            expect(statuses).toEqual([200, 200, 200]);
+            expect(mockSvc.getDiff).toHaveBeenCalledTimes(1);
+        });
+
+        it('reads the diff again once the PR head moves', async () => {
+            mockSvc.getPullRequest
+                .mockResolvedValueOnce({ ...mockPr, baseSha: 'base-1', headSha: 'head-1' })
+                .mockResolvedValue({ ...mockPr, baseSha: 'base-1', headSha: 'head-2' });
+            (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockResolvedValue(combinedDiff);
+
+            await fetch(fileUrl('src/foo.ts'));
+            clearPrDetailCache();
+            await fetch(fileUrl('src/foo.ts'));
+
+            expect(mockSvc.getDiff).toHaveBeenCalledTimes(2);
+        });
+
+        it('does not keep a diff whose commits are unknown', async () => {
+            (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockResolvedValue(combinedDiff);
+
+            await fetch(fileUrl('src/foo.ts'));
+            await fetch(fileUrl('src/foo.ts'));
+
+            expect(mockSvc.getDiff).toHaveBeenCalledTimes(2);
+        });
+
+        it('serves a PR opened from the list from the diff its stats already read', async () => {
+            const pr = { ...mockPr, baseSha: 'base-1', headSha: 'head-1' };
+            (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([pr]);
+            mockSvc.getPullRequest.mockResolvedValue(pr);
+            (mockSvc.getDiff as ReturnType<typeof vi.fn>).mockResolvedValue(combinedDiff);
+
+            expect((await fetch(originPullRequestsUrl('', REPO_ID))).status).toBe(200);
+            await fetch(fileUrl('src/foo.ts'));
+
+            expect(mockSvc.getDiff).toHaveBeenCalledTimes(1);
+        });
+    });
+
     it('rejects subresource reads without a repo or number', async () => {
         await expect(prActions.threads('', '42')).rejects.toMatchObject({ statusCode: 400 });
         await expect(prActions.checks(REPO_ID, '')).rejects.toMatchObject({ statusCode: 400 });
@@ -1935,19 +2017,18 @@ describe('PR patch freshness and workspace isolation', () => {
 
         const first = await fetch(originPullRequestsUrl('/42/diff', REPO_ID));
         expect(await first.text()).toBe(oldPatch);
+        // The PR's detail expires and names the new base.
+        clearPrDetailCache();
         const second = await fetch(originPullRequestsUrl('/42/diff', REPO_ID));
         expect(await second.text()).toBe(newPatch);
         const file = await fetch(originPullRequestsUrl('/42/diff/files/file.txt', REPO_ID));
         expect(file.status).toBe(200);
         expect((await file.json()).diff).toBe(newPatch);
-        expect(mockSvc.getDiff).toHaveBeenCalledTimes(3);
+        expect(mockSvc.getDiff).toHaveBeenCalledTimes(2);
     });
 
-    it.each([
-        ['stable revisions', { ...mockPr, baseSha: 'base', headSha: 'head' }],
-        ['missing revisions', mockPr],
-    ])('reads current bytes with %s and preserves trailing newlines', async (_name, pr) => {
-        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValue(pr);
+    it('reads current bytes with missing revisions and preserves trailing newlines', async () => {
+        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValue(mockPr);
         (mockSvc.getDiff as ReturnType<typeof vi.fn>)
             .mockResolvedValueOnce(patch('first'))
             .mockResolvedValueOnce(patch('second'))
@@ -1959,7 +2040,18 @@ describe('PR patch freshness and workspace isolation', () => {
         const empty = await fetch(originPullRequestsUrl('/42/diff', REPO_ID));
         expect(await empty.text()).toBe('');
         expect(mockSvc.getDiff).toHaveBeenCalledTimes(3);
-        expect(mockSvc.getPullRequest).not.toHaveBeenCalled();
+    });
+
+    it('reuses bytes read at the same revisions and preserves trailing newlines', async () => {
+        (mockSvc.getPullRequest as ReturnType<typeof vi.fn>).mockResolvedValue({ ...mockPr, baseSha: 'base', headSha: 'head' });
+        (mockSvc.getDiff as ReturnType<typeof vi.fn>)
+            .mockResolvedValueOnce(patch('first'))
+            .mockResolvedValueOnce(patch('second'));
+        const first = await fetch(originPullRequestsUrl('/42/diff', REPO_ID));
+        expect(await first.text()).toBe(patch('first'));
+        const file = await fetch(originPullRequestsUrl('/42/diff/files/file.txt', REPO_ID));
+        expect((await file.json()).diff).toBe(patch('first'));
+        expect(mockSvc.getDiff).toHaveBeenCalledTimes(1);
     });
 
     it('exposes a provider failure after success and retries fresh data', async () => {
@@ -1975,13 +2067,13 @@ describe('PR patch freshness and workspace isolation', () => {
         expect((await recovered.json()).diff).toBe(patch('recovered'));
     });
 
-    it('fetches current fallback hunks with unchanged revision metadata', async () => {
+    it('reuses fallback hunks read at unchanged revisions', async () => {
         mockResolveRepo.mockResolvedValue({ ...mockRepoInfo, localPath: undefined });
         (mockSvc.getPullRequest as ReturnType<typeof vi.fn>)
             .mockResolvedValue({ ...mockPr, baseSha: 'base', headSha: 'head' });
         (mockSvc.getDiff as ReturnType<typeof vi.fn>)
             .mockResolvedValueOnce(patch('first')).mockResolvedValueOnce(patch('second'));
-        for (const value of ['first', 'second']) {
+        for (const value of ['first', 'first']) {
             const res = await fetch(originPullRequestsUrl('/42/diff/files/file.txt?fullContext=true', REPO_ID));
             expect(res.status).toBe(200);
             expect(await res.json()).toEqual({
@@ -1991,7 +2083,7 @@ describe('PR patch freshness and workspace isolation', () => {
             });
         }
         expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
-        expect(mockSvc.getDiff).toHaveBeenCalledTimes(2);
+        expect(mockSvc.getDiff).toHaveBeenCalledTimes(1);
     });
 
     it('does not install an older pending transport result over newer bytes', async () => {
