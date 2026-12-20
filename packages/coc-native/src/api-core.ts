@@ -17,6 +17,9 @@
  * size it serves, the window it cuts and the next token; whether an Update
  * RPC's `update_mask` is accepted and which paths it can't update.
  *
+ * Chat status: what a chat a server restart left running or cancelling
+ * becomes, and whether the restart resume continues it.
+ *
  * Project order: the same rules as `coc-api`'s `moveProjectToPlace` and
  * `moveProjectToFront`, which the browser and the mock server still use.
  */
@@ -43,6 +46,7 @@ export interface NativeApiCoreAddon {
     pageWindow: typeof Bindings.pageWindow;
     continuePage: typeof Bindings.continuePage;
     updateMaskVerdict: typeof Bindings.updateMaskVerdict;
+    chatRestartRecovery: typeof Bindings.chatRestartRecovery;
 }
 
 const FUNCTIONS = [
@@ -50,6 +54,7 @@ const FUNCTIONS = [
     'NativeChangeScopes', 'changedFeedTopics', 'watchStep',
     'sandboxAdmission', 'takePrepareSlot', 'releasePrepareSlot', 'sandboxFitsDisk',
     'pageOffset', 'pageSize', 'pageWindow', 'continuePage', 'updateMaskVerdict',
+    'chatRestartRecovery',
 ] as const;
 
 function isApiCoreAddon(addon: unknown): addon is NativeApiCoreAddon {
@@ -237,4 +242,25 @@ export function continuePage(offset: number, returned: number, hasMore: boolean)
  */
 export function updateMaskVerdict(known: readonly boolean[]): { accepted: boolean; unknown: number[] } {
     return loadNativeApiCore().updateMaskVerdict([...known]);
+}
+
+export interface ChatRecovery {
+    status: 'queued' | 'completed' | 'failed' | 'cancelled';
+    /** Schedule the restart "continue" resume for the chat. */
+    resume: boolean;
+}
+
+/**
+ * What a chat a server restart left `running` or `cancelling` becomes.
+ * Proved: it never stays running or cancelling; an interrupted compaction
+ * restores the finished status it saved (else completed); a stopping chat
+ * ends cancelled; a chat a restored follow-up continues goes back to queued;
+ * only a chat cut off mid-turn is failed and resumed, so a stopped or
+ * continued chat never runs twice.
+ */
+export function chatRestartRecovery(input: {
+    status: string; compacting: boolean; priorStatus?: string; followUpQueued: boolean;
+}): ChatRecovery {
+    const r = loadNativeApiCore().chatRestartRecovery(input.status, input.compacting, input.priorStatus ?? '', input.followUpQueued);
+    return { status: r.status as ChatRecovery['status'], resume: r.resume };
 }

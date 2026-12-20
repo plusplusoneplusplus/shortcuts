@@ -15,6 +15,7 @@ use crate::sqlite::process_reads::{
     where_clause, ProcessFilter, FULL_PROCESS_COLUMNS, FULL_PROCESS_FROM,
 };
 use crate::sqlite::{Database, Error, Result, Row, Value};
+use coc_api_core::chat_status::{self, Status};
 
 /// Columns `insert_process` writes, in the TypeScript statement's order.
 pub const PROCESS_INSERT_COLUMNS: [&str; 34] = [
@@ -384,6 +385,8 @@ pub fn update_process(
     assignments: &[(String, Value)],
     sync_session_id: Option<&str>,
 ) -> Result<u64> {
+    let guarded = guard_status_write(database, id, assignments)?;
+    let assignments = guarded.as_deref().unwrap_or(assignments);
     let (row_assignments, results): (Vec<_>, Vec<_>) = assignments
         .iter()
         .cloned()
@@ -428,6 +431,38 @@ pub fn update_process(
     values.push(text(id));
     let sql = format!("UPDATE processes SET {} WHERE id = ?", clauses.join(", "));
     Ok(database.prepare(sql).run(&positional(values))?.changes)
+}
+
+/// Apply the Verus-proved status write rule (`coc_api_core::chat_status`):
+/// "cancelling" is never written over a finished chat, so a Stop that races
+/// the turn finishing cannot leave a finished chat showing as working. Returns
+/// the assignments with such a status write dropped, or `None` to keep them.
+/// The read and the write run in one synchronous store call, so no other
+/// write lands between them.
+fn guard_status_write(
+    database: &Database,
+    id: &str,
+    assignments: &[(String, Value)],
+) -> Result<Option<Vec<(String, Value)>>> {
+    let Some(requested) = assignments.iter().find_map(|(column, value)| match value {
+        Value::Text(status) if column == "status" => Some(status.as_str()),
+        _ => None,
+    }) else {
+        return Ok(None);
+    };
+    let requested = Status::parse(requested);
+    if !chat_status::is_cancelling(&requested) {
+        return Ok(None);
+    }
+    let current = database
+        .prepare("SELECT status FROM processes WHERE id = ?")
+        .get(&positional(vec![text(id)]))?
+        .and_then(|row| text_column(&row, "status").map(Status::parse));
+    let Some(current) = current else { return Ok(None) };
+    if chat_status::is_cancelling(&chat_status::status_write(&current, &requested)) {
+        return Ok(None);
+    }
+    Ok(Some(assignments.iter().filter(|(column, _)| column != "status").cloned().collect()))
 }
 
 /// Set or clear `pinned_at`.

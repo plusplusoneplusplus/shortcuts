@@ -176,6 +176,7 @@ export type {
 
 export {
     changedFeedTopics,
+    chatRestartRecovery,
     continuePage,
     createChangeScopes,
     loadNativeApiCore,
@@ -192,7 +193,7 @@ export {
     watchStep,
 } from './api-core';
 export type {
-    ChangeScope, ChangeScopes, FollowUpFacts, FollowUpRoute, NativeApiCoreAddon, PageWindow, PrepareSlotCounts, PrepareSlotStep, SandboxAdmission, WatchStep,
+    ChangeScope, ChangeScopes, ChatRecovery, FollowUpFacts, FollowUpRoute, NativeApiCoreAddon, PageWindow, PrepareSlotCounts, PrepareSlotStep, SandboxAdmission, WatchStep,
 } from './api-core';
 
 export {

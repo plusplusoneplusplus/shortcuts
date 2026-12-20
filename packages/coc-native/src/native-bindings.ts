@@ -872,6 +872,12 @@ export declare function canonicalDevTunnelPublicUrl(url: string): string | null
 export declare function changedFeedTopics(seen: Array<number>, versions: Array<number>): Array<number>
 
 /**
+ * What a chat a restart left `running` or `cancelling` becomes. Proved in
+ * coc-api-core. Any other `status` is returned as is, without a resume.
+ */
+export declare function chatRestartRecovery(status: string, compacting: boolean, prior: string, followUpQueued: boolean): NativeChatRecovery
+
+/**
  * Split into chunks of at most `limit` UTF-16 code units on natural
  * boundaries, keeping every character. Throws for a `limit` that is not an
  * integer of at least 2.
@@ -1891,6 +1897,13 @@ export declare function moveProjectToPlace(current: Array<string>, id: string, p
 export interface NativeChangeScope {
   workspaceIds: Array<string>
   ids: Array<string>
+}
+
+export interface NativeChatRecovery {
+  /** The status to store: queued, completed, failed or cancelled. */
+  status: string
+  /** Schedule the restart "continue" resume for the chat. */
+  resume: boolean
 }
 
 export interface NativeConversationSearchFilter {

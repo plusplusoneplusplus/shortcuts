@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-    changedFeedTopics, createChangeScopes, moveProjectToFront, moveProjectToPlace, nativeApiCoreStatus, nativeSandboxCapacityRules,
+    changedFeedTopics, chatRestartRecovery, createChangeScopes, moveProjectToFront, moveProjectToPlace, nativeApiCoreStatus, nativeSandboxCapacityRules,
     continuePage, nextPendingToDrain, pageOffset, pageSize, pageWindow, routeFollowUp, updateMaskVerdict,
     watchStep, type FollowUpFacts,
 } from '../src/api-core';
@@ -191,5 +191,29 @@ describe('API core capability', () => {
         expect(updateMaskVerdict([])).toEqual({ accepted: false, unknown: [] });
         expect(updateMaskVerdict([true, true])).toEqual({ accepted: true, unknown: [] });
         expect(updateMaskVerdict([false, true, false])).toEqual({ accepted: false, unknown: [0, 2] });
+    });
+
+    it('recovers chats a restart left running or cancelling', () => {
+        const statuses = ['queued', 'running', 'cancelling', 'completed', 'failed', 'cancelled', 'weird', ''];
+        for (const status of ['running', 'cancelling']) {
+            for (const compacting of [false, true]) {
+                for (const priorStatus of statuses) {
+                    for (const followUpQueued of [false, true]) {
+                        const r = chatRestartRecovery({ status, compacting, priorStatus, followUpQueued });
+                        expect(['running', 'cancelling']).not.toContain(r.status);
+                        expect(r.resume).toBe(status === 'running' && !compacting && !followUpQueued);
+                        if (compacting) {
+                            expect(r.status).toBe(['completed', 'failed', 'cancelled'].includes(priorStatus) ? priorStatus : 'completed');
+                        } else if (status === 'cancelling') {
+                            expect(r.status).toBe('cancelled');
+                        } else {
+                            expect(r.status).toBe(followUpQueued ? 'queued' : 'failed');
+                        }
+                    }
+                }
+            }
+        }
+        expect(chatRestartRecovery({ status: 'completed', compacting: false, followUpQueued: false }))
+            .toEqual({ status: 'completed', resume: false });
     });
 });

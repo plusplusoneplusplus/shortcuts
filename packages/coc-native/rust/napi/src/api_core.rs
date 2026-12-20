@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use coc_api_core::change_feed::{self, Scope, WatchStep};
 use coc_api_core::chat_delivery::{self, FollowUpFacts, Route};
+use coc_api_core::chat_status::{self, Status};
 use coc_api_core::field_mask;
 use coc_api_core::paging;
 use coc_api_core::project_order;
@@ -430,6 +431,36 @@ pub fn update_mask_verdict(known: Vec<bool>) -> NativeMaskVerdict {
     }
 }
 
+#[napi(object)]
+pub struct NativeChatRecovery {
+    /// The status to store: queued, completed, failed or cancelled.
+    pub status: String,
+    /// Schedule the restart "continue" resume for the chat.
+    pub resume: bool,
+}
+
+/// What a chat a restart left `running` or `cancelling` becomes. Proved in
+/// coc-api-core. Any other `status` is returned as is, without a resume.
+#[napi]
+pub fn chat_restart_recovery(
+    status: String,
+    compacting: bool,
+    prior: String,
+    follow_up_queued: bool,
+) -> NativeChatRecovery {
+    let current = Status::parse(&status);
+    if !matches!(current, Status::Running | Status::Cancelling) {
+        return NativeChatRecovery { status, resume: false };
+    }
+    let r = chat_status::restart_recovery(
+        &current,
+        compacting,
+        &Status::parse(&prior),
+        follow_up_queued,
+    );
+    NativeChatRecovery { status: r.status.name().unwrap_or("failed").to_string(), resume: r.resume }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -485,6 +516,22 @@ mod tests {
         s.record(2, None, None);
         assert_eq!(changed_feed_topics(vec![1.0, 2.0], vec![1.0, 3.0]), vec![1]);
         assert_eq!(watch_step(1000.0, 0.0, 100.0, 5000.0, 30.0, true, false).kind, "wait");
+    }
+
+    #[test]
+    fn restart_recovery_maps_names() {
+        let r = chat_restart_recovery("running".into(), false, String::new(), false);
+        assert_eq!((r.status.as_str(), r.resume), ("failed", true));
+        let r = chat_restart_recovery("running".into(), false, String::new(), true);
+        assert_eq!((r.status.as_str(), r.resume), ("queued", false));
+        let r = chat_restart_recovery("cancelling".into(), false, String::new(), false);
+        assert_eq!((r.status.as_str(), r.resume), ("cancelled", false));
+        let r = chat_restart_recovery("running".into(), true, "failed".into(), false);
+        assert_eq!((r.status.as_str(), r.resume), ("failed", false));
+        let r = chat_restart_recovery("cancelling".into(), true, "running".into(), false);
+        assert_eq!((r.status.as_str(), r.resume), ("completed", false));
+        let r = chat_restart_recovery("completed".into(), false, String::new(), false);
+        assert_eq!((r.status.as_str(), r.resume), ("completed", false));
     }
 
     #[test]
