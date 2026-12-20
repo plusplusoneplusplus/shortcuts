@@ -48,6 +48,20 @@ describe('Dev Tunnels capability', () => {
         });
     });
 
+    it('keeps recovery state per host across native calls', () => {
+        const first = new native.NativeDevTunnelHostRecovery();
+        const second = new native.NativeDevTunnelHostRecovery();
+        expect(first.attemptFailed(true)).toBe(true);
+        expect(first.nextDelay(0.5)).toEqual({ delayMs: 2000, attempt: 1 });
+        expect(first.attemptFailed(true)).toBe(false);
+        expect(first.nextDelay(0.5)).toEqual({ delayMs: 4000, attempt: 2 });
+        expect(second.attemptFailed(false)).toBe(false);
+        expect(second.nextDelay(0.5)).toEqual({ delayMs: 2000, attempt: 1 });
+        expect(first.probeResult(0)).toBe(false);
+        expect(first.probeResult(undefined)).toBe(false);
+        expect(first.probeResult(0)).toBe(true);
+    });
+
     it('streams host output, then one exit', async () => {
         const events: NativeDevTunnelHostEvent[] = [];
         const exited = new Promise<void>((resolve) => {
