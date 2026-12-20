@@ -324,12 +324,12 @@ describe('useSendMessage — steer while running', () => {
     it('reconciles an accepted HTTP boundary after output and a snapshot raced the response', async () => {
         const { state, setTurnsAndRef } = turnsHolder();
         state.turns = [{
-            role: 'assistant', content: 'Before.After.', turnIndex: 1, streaming: true,
-            timeline: [{ type: 'content', content: 'Before.After.', timestamp: '2026-01-01T00:00:00Z' }],
+            role: 'assistant', content: 'Before.\n\nAfter.', turnIndex: 1, streaming: true,
+            timeline: [{ type: 'content', content: 'Before.\n\nAfter.', timestamp: '2026-01-01T00:00:00Z' }],
         }];
         sendSpy.mockImplementation(async (_process, request) => ({
             delivery: 'steered', turnIndex: 2,
-            boundary: { steeringId: request.optimisticId, contentOffset: 7, timelineIndex: 1, timestamp: '2026-01-01T00:00:01Z' },
+            boundary: { steeringId: request.optimisticId, contentOffset: 9, timelineIndex: 1, timestamp: '2026-01-01T00:00:01Z' },
             userTurn: { role: 'user', content: 'steer me', turnIndex: 2, timestamp: '2026-01-01T00:00:01Z' },
         }));
         const { result } = renderHook(
@@ -339,7 +339,7 @@ describe('useSendMessage — steer while running', () => {
 
         expect(state.turns).toHaveLength(2);
         expect(projectSteeringSections(state.turns).map(section => section.turn.content))
-            .toEqual(['Before.', 'steer me', 'After.']);
+            .toEqual(['Before.\n\n', 'steer me', 'After.']);
     });
 
     it('does not apply an old owner response after switching workspaces', async () => {

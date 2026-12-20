@@ -22,7 +22,7 @@ function user(optimisticId = 'steer-a', turnIndex = 2): ClientConversationTurn {
 }
 
 function assistant(
-    timeline: ClientTimelineItem[] = [content('Before. After.')],
+    timeline: ClientTimelineItem[] = [content('Before.\n\nAfter.')],
     overrides: Partial<ClientConversationTurn> = {},
 ): ClientConversationTurn {
     return {
@@ -39,7 +39,7 @@ function assistant(
 
 function ack(
     optimisticId = 'steer-a',
-    contentOffset = 'Before. '.length,
+    contentOffset = 'Before.\n\n'.length,
     timelineIndex = 1,
     turnIndex = 2,
     eventOffset = 0,
@@ -96,11 +96,11 @@ describe('reconcileSteering', () => {
             optimisticId: 'steer-a', turnIndex: 2, steered: true, content: 'steer-a',
             provider: 'codex', segmentId: 'segment-a',
         });
-        expect(events(response(twice))).toEqual(['Before. ', 'steer:steer-a', 'After.']);
-        expect(response(twice).content).toBe('Before. After.');
+        expect(events(response(twice))).toEqual(['Before.\n\n', 'steer:steer-a', 'After.']);
+        expect(response(twice).content).toBe('Before.\n\nAfter.');
         expect(repeated).toEqual(twice);
         expect(projectSteeringSections(twice).map(section => section.turn.content))
-            .toEqual(['Before. ', 'steer-a', 'After.']);
+            .toEqual(['Before.\n\n', 'steer-a', 'After.']);
     });
 
     it('upserts an externally accepted user that has no local optimistic turn', () => {
@@ -124,7 +124,7 @@ describe('reconcileSteering', () => {
             steered: true, provider: 'codex', segmentId: 'segment-a',
             images: payload.userTurn.images,
         });
-        expect(events(response(result))).toEqual(['Before. ', 'steer:external-steer', 'After.']);
+        expect(events(response(result))).toEqual(['Before.\n\n', 'steer:external-steer', 'After.']);
         expect(reconcileSteering(result, payload, 1)).toEqual(result);
     });
 
@@ -139,7 +139,7 @@ describe('reconcileSteering', () => {
             turnIndex: 2, steered: true,
         });
         expect(projectSteeringSections(result).map(section => section.turn.content))
-            .toEqual(['Before. ', 'steer-a', 'After.', 'other-message']);
+            .toEqual(['Before.\n\n', 'steer-a', 'After.', 'other-message']);
     });
 
     it('does not replace another optimistic user when an external accepted user has the same local index', () => {
@@ -177,7 +177,7 @@ describe('reconcileSteering', () => {
         expect(response(result)).toBe(original);
         expect(result.flatMap(turn => turn.timeline).filter(item => item.type === 'steering')).toEqual([]);
         expect(projectSteeringSections(result).map(section => section.turn.content))
-            .toEqual(['Before. After.', 'pending', 'failed', 'queued']);
+            .toEqual(['Before.\n\nAfter.', 'pending', 'failed', 'queued']);
     });
 
     it('cuts content that arrived before the ACK at the exact UTF-16 offset', () => {
@@ -194,14 +194,14 @@ describe('reconcileSteering', () => {
     it('preserves both tool events and results when cutting a later merged content item', () => {
         const start = tool('tool-start');
         const complete = tool('tool-complete');
-        const original = assistant([content('Intro. '), start, complete, content('Before. '), content('After.')]);
+        const original = assistant([content('Intro. '), start, complete, content('Before.\n\n'), content('After.')]);
         const result = reconcileSteering(
-            [original, user()], ack('steer-a', 'Intro. Before. '.length, 4, 2, 2), 1,
+            [original, user()], ack('steer-a', 'Intro. Before.\n\n'.length, 4, 2, 2), 1,
         );
         const reconciled = response(result);
 
         expect(events(reconciled)).toEqual([
-            'Intro. ', 'tool-start:tool-a', 'tool-complete:tool-a', 'Before. ', 'steer:steer-a', 'After.',
+            'Intro. ', 'tool-start:tool-a', 'tool-complete:tool-a', 'Before.\n\n', 'steer:steer-a', 'After.',
         ]);
         expect(reconciled.timeline.filter(item => item.toolCall)).toEqual([start, complete]);
         expect(reconciled.timeline[1]).toBe(start);
@@ -220,8 +220,9 @@ describe('reconcileSteering', () => {
         const result = payloads.reduce((turns, payload) => reconcileSteering(turns, payload, 1), initial);
 
         expect(events(response(result))).toEqual(['ab', 'steer:steer-a', 'cd', 'steer:steer-b', 'ef']);
+        // Both steers arrived mid-text: they show after the text they interrupted.
         expect(projectSteeringSections(result).map(section => section.turn.content))
-            .toEqual(['ab', 'steer-a', 'cd', 'steer-b', 'ef']);
+            .toEqual(['abcdef', 'steer-a', 'steer-b', '']);
         expect(response(result).content).toBe('abcdef');
     });
 
@@ -267,7 +268,7 @@ describe('reconcileSteering', () => {
 
         expect(response(result, 0)).toBe(old);
         expect(response(result, 4)).toBe(other);
-        expect(events(response(result))).toEqual(['Before. ', 'steer:steer-a', 'After.']);
+        expect(events(response(result))).toEqual(['Before.\n\n', 'steer:steer-a', 'After.']);
     });
 
     it('does not duplicate users, markers or full content after a canonical snapshot refresh', () => {
@@ -280,9 +281,9 @@ describe('reconcileSteering', () => {
 
         expect(result).toEqual(refreshed);
         expect(result.filter(turn => turn.role === 'user')).toHaveLength(1);
-        expect(events(response(result))).toEqual(['Before. ', 'steer:steer-a', 'After.']);
+        expect(events(response(result))).toEqual(['Before.\n\n', 'steer:steer-a', 'After.']);
         expect(projectSteeringSections(result).filter(section => section.turn.role === 'assistant')
-            .map(section => section.turn.content).join('')).toBe('Before. After.');
+            .map(section => section.turn.content).join('')).toBe('Before.\n\nAfter.');
         expect(insertSteeringBoundary(refreshedResponse, payload.boundary)).toBe(refreshedResponse);
     });
 });

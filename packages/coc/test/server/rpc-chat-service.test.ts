@@ -195,7 +195,7 @@ describe('turnsToMessages: steered messages', () => {
         timestamp: time, optimisticId: id, steered: true, timeline: [{ type: 'steering', steeringId: id, timestamp: time }],
     });
     /** One long reply with two messages steered into it (an 80-minute turn). */
-    const reply = (turnIndex: number, extra: Partial<ConversationTurn> = {}) => turn(turnIndex, 'assistant', 'abc', {
+    const reply = (turnIndex: number, extra: Partial<ConversationTurn> = {}) => turn(turnIndex, 'assistant', 'ab\n\nc', {
         timestamp: at(16, 48),
         tokenUsage: { inputTokens: 10, outputTokens: 5 } as ConversationTurn['tokenUsage'],
         timeline: [
@@ -204,7 +204,7 @@ describe('turnsToMessages: steered messages', () => {
             { type: 'steering', steeringId: 's1', timestamp: at(16, 31) },
             // The call started before the steer: it finishes in its own message.
             { type: 'tool-complete', timestamp: at(16, 32), toolCall: { ...call, status: 'completed', result: 'ok' } },
-            { type: 'content', timestamp: at(16, 33), content: 'b' },
+            { type: 'content', timestamp: at(16, 33), content: 'b\n\n' },
             { type: 'steering', steeringId: 's2', timestamp: at(16, 40) },
             { type: 'content', timestamp: at(16, 41), content: 'c' },
         ],
@@ -223,7 +223,7 @@ describe('turnsToMessages: steered messages', () => {
             ['t0', Role.USER, 'go'],
             ['t1', Role.ASSISTANT, 'a|toolCall'],
             ['t2', Role.USER, 'also check lint'],
-            ['t1.1', Role.ASSISTANT, 'b'],
+            ['t1.1', Role.ASSISTANT, 'b\n\n'],
             ['t3', Role.USER, 'CI failed'],
             ['t1.2', Role.ASSISTANT, 'c'],
         ]);
