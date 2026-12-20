@@ -234,8 +234,9 @@ export const THREAD_REPLY_GUIDANCE = 'Final reply: your last reply goes back to 
  */
 export const THREAD_SLICES_GUIDANCE = 'Large tasks: when the task is too big for one PR, do it in slices (one PR each) and keep going until the user\'s own done criteria are met '
     + '(for example "a library only counts once its old code is deleted"); one slice is not the result. '
-    + 'Once a slice\'s PR is open, do not wait for its CI or merge: start the next slice, on a branch stacked on the previous slice\'s branch (pass that branch as the PR `base`) '
-    + 'when it builds on it, otherwise on a fresh branch from the latest default branch (always fresh from the latest base once the previous PR merged). '
+    + 'One PR at a time: base every PR on the default branch, never on another open PR\'s branch (a stacked PR gets only light CI). '
+    + 'Once a slice\'s PR is open, you may start the next slice locally, but open its PR only after the previous one merged, '
+    + 'on a branch rebased onto the latest default branch. '
     + 'After creating or switching a branch in a repo with a .gitmodules, run `git submodule update --init --recursive`. '
     + 'Never push a new slice onto a PR that is already open: each push restarts its full CI, so it can never merge, and its title stops matching. '
     + 'Push to an open PR only to fix its CI or review comments; if its scope changes anyway, update its title and description. '
@@ -243,6 +244,13 @@ export const THREAD_SLICES_GUIDANCE = 'Large tasks: when the task is too big for
     + 'End your turn before the criteria are met only when you are truly blocked or the user must decide something, and then say exactly what you need. '
     + 'If a message tells you to continue, pick up the next slice. '
     + 'A message that reaches you mid-turn comes before the next slice: read it and do what it asks first, even if it changes or stops the plan.';
+
+/**
+ * iOS threads once left their own simulators booted after their work was done
+ * (five at once on one Mac).
+ */
+export const THREAD_CLEANUP_GUIDANCE = 'Cleanup: once your work or PR is done, shut down and delete the heavyweight things you created '
+    + '(iOS simulators, emulators, Docker containers, background dev servers). Never touch ones you did not create.';
 
 /**
  * A new thread's first message is the task the project chat delegated to it.
@@ -525,7 +533,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         tools: toolBundle.tools,
         toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : '')
             + (projectChat && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${PROJECT_ARTIFACT_GUIDANCE}` : '')
-            + (projectThread ? `\n\n${THREAD_OWN_TASK_GUIDANCE}\n\n${THREAD_REPLY_GUIDANCE}\n\n${THREAD_SLICES_GUIDANCE}\n\n${THREAD_TESTS_GUIDANCE}` : '')
+            + (projectThread ? `\n\n${THREAD_OWN_TASK_GUIDANCE}\n\n${THREAD_REPLY_GUIDANCE}\n\n${THREAD_SLICES_GUIDANCE}\n\n${THREAD_TESTS_GUIDANCE}\n\n${THREAD_CLEANUP_GUIDANCE}` : '')
             + (projectThread && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${UI_SCREENSHOT_GUIDANCE}` : '')
             + (projectThread && toolBundle.tools.some(tool => tool.name === SET_THREAD_RESOLVED_TOOL_NAME) ? `\n\n${THREAD_RESOLVE_GUIDANCE}` : ''),
         excludedTools,
