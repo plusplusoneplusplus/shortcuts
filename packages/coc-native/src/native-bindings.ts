@@ -876,6 +876,28 @@ export interface AdoRestResult {
   error?: AdoRestError
 }
 
+export interface AnchorContext {
+  contextBefore: string
+  contextAfter: string
+}
+
+export interface AnchorMatchConfig {
+  contextCharsBefore: number
+  contextCharsAfter: number
+  minSimilarityThreshold: number
+  maxLineSearchDistance: number
+}
+
+export interface AnchorRelocationResult {
+  found: boolean
+  startLine?: number
+  endLine?: number
+  startColumn?: number
+  endColumn?: number
+  confidence: number
+  reason: 'exact_match' | 'fuzzy_match' | 'context_match' | 'line_fallback' | 'not_found'
+}
+
 /** One file appended to a stored user prompt. */
 export interface AttachedFileBlock {
   name: string
@@ -891,6 +913,16 @@ export interface AttachedFileBlock {
 
 export declare function attachedFileBlocks(text?: string | undefined | null): Array<AttachedFileBlock>
 
+export interface BaseAnchorData {
+  selectedText: string
+  contextBefore: string
+  contextAfter: string
+  originalLine: number
+  textHash: string
+}
+
+export declare function batchRelocateAnchorPositions(content: string, anchors: Array<BaseAnchorData>, options?: AnchorMatchConfig | undefined | null): Array<AnchorRelocationResult>
+
 /** Recursively build a complete immutable snapshot for one resolved Notes root. */
 export declare function buildNotesIndex(root: string, options?: NotesIndexBuildOptions | undefined | null): Promise<NotesIndex>
 
@@ -901,6 +933,8 @@ export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Pro
 
 /** `buildWslCommandArgs`. */
 export declare function buildWslCommandArgs(linuxWorkingDirectory: string, distro: string | undefined | null, argv: Array<string>): Array<string>
+
+export declare function calculateSimilarity(a: string, b: string): number
 
 export declare function canonicalDevTunnelPublicUrl(url: string): string | null
 
@@ -1027,6 +1061,29 @@ export interface CodexMcpOAuthStoreOptions {
 /** Index-based merge plan so host-specific fields and references stay in JS. */
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
 
+export interface CommentsConfig {
+  version: number
+  comments: Array<MarkdownComment>
+  settings?: CommentsSettings
+}
+
+export interface CommentSelection {
+  startLine: number
+  startColumn: number
+  endLine: number
+  endColumn: number
+}
+
+export interface CommentsSettings {
+  showResolved: boolean
+  highlightColor: string
+  resolvedHighlightColor: string
+  aiSuggestionHighlightColor: string
+  aiClarificationHighlightColor: string
+  aiCritiqueHighlightColor: string
+  aiQuestionHighlightColor: string
+}
+
 export declare function comparePullRequestsByCreatedDesc(a: PullRequestSortFacts, b: PullRequestSortFacts): number
 
 export declare function composeGitWorkingTreePatch(outputs: Array<string>, maxLines?: number | undefined | null, headings?: boolean | undefined | null): Promise<PatchResult>
@@ -1043,6 +1100,8 @@ export declare function computeRemoteHash(raw: string): string
  * `returned` rows and says whether more follow; empty when paging ends.
  */
 export declare function continuePage(offset: number, returned: number, hasMore: boolean): string
+
+export declare function createAnchorData(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number, options?: AnchorMatchConfig | undefined | null): BaseAnchorData
 
 /**
  * Create a notebook, section, or page. `kind` is `notebook`, `section` or
@@ -1074,6 +1133,8 @@ export interface DangerousCommandVerdict {
  */
 export declare function decodeKeychainValue(value: string): string
 
+export declare function defaultAnchorMatchConfig(): AnchorMatchConfig
+
 /** `<computer-name>-<suffix>` (suffix default `coc`). */
 export declare function defaultDevTunnelId(computerName: string, suffix?: string | undefined | null): string
 
@@ -1088,6 +1149,12 @@ export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined |
  * common shape. Never throws.
  */
 export declare function describeCronExpression(expr: string): string
+
+export declare function detectEmphasis(text: string): MarkdownEmphasis
+
+export declare function detectHeadingLevel(line: string): number
+
+export declare function detectLineType(line: string, inCodeBlock: boolean): 'heading' | 'blockquote' | 'unordered-list' | 'ordered-list' | 'task-list' | 'horizontal-rule' | 'code-fence-start' | 'code-fence-end' | 'table-row' | 'paragraph' | 'empty'
 
 /** Positive creation evidence only; at most one PR per tool call. */
 export declare function detectPullRequestsInToolGroup(callsJson: string, options?: PullRequestDetectionOptions | undefined | null): Array<DetectedPullRequest>
@@ -1199,6 +1266,51 @@ export interface DevTunnelSpawnError {
 
 export declare function devTunnelUrlMatchesPort(url: string, port: number): boolean
 
+export interface DiffComment {
+  id: string
+  context: DiffCommentContext
+  scope?: 'file'
+  selection?: DiffCommentSelection
+  selectedText: string
+  comment: string
+  status: 'open' | 'resolved' | 'pending'
+  createdAt: string
+  updatedAt: string
+  author?: string
+  tags?: Array<string>
+  replies?: Array<DiffCommentReply>
+  aiResponse?: string
+  ephemeral?: boolean
+}
+
+export interface DiffCommentContext {
+  repositoryId: string
+  filePath: string
+  oldRef: string
+  newRef: string
+  commitHash?: string
+}
+
+export interface DiffCommentReply {
+  id: string
+  author: string
+  text: string
+  createdAt: string
+  isAI?: boolean
+}
+
+export interface DiffCommentSelection {
+  diffLineStart: number
+  diffLineEnd: number
+  side: 'added' | 'removed' | 'context'
+  oldLineStart?: number
+  oldLineEnd?: number
+  newLineStart?: number
+  newLineEnd?: number
+  startColumn: number
+  endColumn: number
+}
+
 /**
  * Run `git -C <repoRoot> <args>` and resolve with its trimmed stdout.
  *
@@ -1207,6 +1319,17 @@ export declare function devTunnelUrlMatchesPort(url: string, port: number): bool
  * `git <args> failed: <stderr>`.
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
+
+export declare function extractContext(content: string, start: number, end: number, options?: AnchorMatchConfig | undefined | null): AnchorContext
+
+export declare function extractImages(text: string): Array<MarkdownImage>
+
+export declare function extractInlineCode(text: string): Array<InlineCode>
+
+export declare function extractLinks(text: string): Array<MarkdownLink>
+
+/** Extract a 1-based selection. UTF-16, including lone surrogate units. */
+export declare function extractTextFromSelection(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number): string
 
 /** A scored path plus the positions the client highlights. */
 export interface FileMatch {
@@ -1231,6 +1354,10 @@ export interface FileMatchRanking {
   snapshotIndex: number
 }
 
+export declare function findAllOccurrences(content: string, search: string): Array<number>
+
+export declare function findFuzzyMatch(content: string, search: string, startLine: number, options?: AnchorMatchConfig | undefined | null): FuzzyMatch | null
+
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
 
 /** Bold sender, agent/repo/title lines, then the message. */
@@ -1242,6 +1369,13 @@ export declare function formatWhatsAppOutbound(turn: NativeWhatsAppOutbound): st
  */
 export declare function formatWhatsAppQuestion(question: NativeWhatsAppQuestion): string
 
+export interface FuzzyMatch {
+  offset: number
+  similarity: number
+}
+
+export declare function getCharOffset(lines: Array<string>, line: number, column: number): number
+
 /** `getDefaultWslDistro`: the cached default distro; never spawns. */
 export declare function getDefaultWslDistro(win32: boolean): string | null
 
@@ -1250,6 +1384,8 @@ export declare function getDefaultWslDistro(win32: boolean): string | null
  * definitive answer; concurrent callers share the spawn.
  */
 export declare function getDefaultWslDistroAsync(win32: boolean): Promise<string | null>
+
+export declare function getLanguageDisplayName(language: string): string
 
 export declare function getSupportedReasoningEfforts(model?: ReasoningModelMetadata | undefined | null): Array<ReasoningEffort> | null
 
@@ -1879,6 +2015,10 @@ export interface GitUpstreamConfig {
  */
 export declare function gitValidateRef(repoRoot: string, rev: string): Promise<string | null>
 
+export declare function hashText(text: string): string
+
+export declare function hasMermaidBlocks(content: string): boolean
+
 /** Whether the bytes start with the signature of the declared raster type. */
 export declare function hasRasterImageSignature(mimeType: string, data: Buffer): boolean
 
@@ -1892,6 +2032,20 @@ export declare function imageDownloadErrorMessage(code: string): string | null
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
 
+export declare function isBlockquote(line: string): boolean
+
+export declare function isCodeFenceEnd(line: string): boolean
+
+export declare function isCodeFenceStart(line: string): CodeFenceStart
+
+export declare function isDataUrl(line: string): boolean
+
+export declare function isExternalImageUrl(line: string): boolean
+
+export declare function isHorizontalRule(line: string): boolean
+
+export declare function isOrderedListItem(line: string): boolean
+
 /** Whether the MIME type names a PNG, JPEG, GIF or WebP image (lowercase). */
 export declare function isRasterImageMimeType(mimeType: string): boolean
 
@@ -1899,10 +2053,27 @@ export declare function isSameNormalizedOrigin(a?: string | undefined | null, b?
 
 export declare function isSameRepoClone(source: RepoIdentity, target: RepoIdentity): boolean
 
+export declare function isTableRow(line: string): boolean
+
+export declare function isTableSeparator(line: string): boolean
+
+export declare function isTaskListItem(line: string): TaskListItem
+
+export declare function isUnorderedListItem(line: string): boolean
+
+export declare function isUserComment(comment: MarkdownComment): boolean
+
 /** `isWithinDirectory`. */
 export declare function isWithinDirectory(target: string, base: string, win32: boolean, defaultDistro?: string | undefined | null): boolean
 
 export declare function knownReasoningEfforts(): Array<ReasoningEffort>
+
+export declare function levenshteinDistance(a: string, b: string): number
+
+export interface LineColumn {
+  line: number
+  column: number
+}
 
 export interface MaintenanceDedupResult {
   groups: number
@@ -1919,6 +2090,30 @@ export interface MaintenanceRefreshResult {
   succeeded: number
   invalidated: number
   transientFailures: number
+}
+
+export interface MarkdownComment {
+  id: string
+  filePath: string
+  selection: CommentSelection
+  selectedText: string
+  comment: string
+  status: 'open' | 'resolved' | 'pending'
+  type?: 'user' | 'ai-suggestion' | 'ai-clarification' | 'ai-critique' | 'ai-question'
+  createdAt: string
+  updatedAt: string
+  author?: string
+  tags?: Array<string>
+  mermaidContext?: MermaidContext
+  anchor?: BaseAnchorData
+}
+
+export interface MarkdownHighlightResult {
+  html: string
+  inCodeBlock: boolean
+  codeBlockLang: string | null
+  isCodeFenceStart?: boolean
+  isCodeFenceEnd?: boolean
 }
 
 /**
@@ -1957,6 +2152,18 @@ export interface McpServerHeader {
  * key Claude Code and Codex share.
  */
 export declare function mcpServerStoreKey(name: string, kind: string, url: string, headers?: Array<McpServerHeader> | undefined | null): string
+
+export interface MermaidContext {
+  diagramId: string
+  nodeId?: string
+  nodeLabel?: string
+  edgeId?: string
+  edgeLabel?: string
+  edgeSourceNode?: string
+  edgeTargetNode?: string
+  diagramType?: string
+  elementType?: 'node' | 'edge'
+}
 
 /** Every control command, in parse and help order. */
 export declare function messagingCommandSpecs(): Array<NativeMessagingCommandSpec>
@@ -2365,6 +2572,8 @@ export interface NativeWhatsAppQuestion {
   hint: string
 }
 
+export declare function needsRelocationCheck(content: string, anchor: BaseAnchorData, startLine: number, endLine: number, startColumn: number, endColumn: number): boolean
+
 /**
  * The first minute after `afterMs` that `expr` matches in the IANA zone
  * `timeZone` (UTC when unknown), as epoch milliseconds, or `null` when
@@ -2390,6 +2599,8 @@ export declare function normalizeRemoteUrl(raw: string): string
 
 /** Protocol-sensitive normalization used by historical remote hashes. */
 export declare function normalizeRemoteUrlForHash(raw: string): string
+
+export declare function normalizeText(text: string): string
 
 /** `normalizeWslExecutionPath`. */
 export declare function normalizeWslExecutionPath(linuxPath: string, distro?: string | undefined | null): string
@@ -2562,6 +2773,8 @@ export interface NotesWriteResult {
   currentContent?: string
 }
 
+export declare function offsetToLineColumn(content: string, offset: number): LineColumn
+
 /**
  * Open a patch store. A WSL scope requires its distro and absolute Linux root;
  * only host scopes execute Git inside Rust.
@@ -2600,6 +2813,8 @@ export declare function pageSize(requested: number, fallback: number, max: numbe
  * the next window.
  */
 export declare function pageWindow(total: number, offset: number, size: number): NativePageWindow
+
+export declare function parseCodeBlocks(content: string): Array<CodeBlock>
 
 /** Parse and validate the file's text (`invalid JSON` is an error too). */
 export declare function parseDevTunnelConfigText(text: string): DevTunnelConfigParse
@@ -2643,6 +2858,8 @@ export declare function parseGitPatch(raw: string): Promise<PatchFile[]>
  */
 export declare function parseGitStatusPorcelain(output: string): Promise<GitStatusEntry[]>
 
+export declare function parseMermaidBlocks(content: string): Array<CodeBlock>
+
 /**
  * Parse one inbound message with the shared grammar. `platform` (`teams` or
  * `whatsapp`) enables that connector's platform-limited commands;
@@ -2662,6 +2879,14 @@ export declare function parseSkillMd(content: string): string
 export declare function parseSseBlock(block: string): SseFrame | null
 
 export declare function parseSseBuffer(buffer: string): SseBuffer
+
+export declare function parseTable(lines: Array<string>, startIndex: number): ParsedTableAt | null
+
+export declare function parseTableAlignments(line: string): Array<'left' | 'center' | 'right'>
+
+export declare function parseTableRow(line: string): Array<string>
+
+export declare function parseTables(content: string): Array<ParsedTable>
 
 export interface PendingMcpOAuth {
   id: string
@@ -2958,6 +3183,8 @@ export interface RegisterMcpOAuthInput {
  */
 export declare function releasePrepareSlot(slots: NativePrepareSlots, max: number): NativePrepareSlotStep
 
+export declare function relocateAnchorPosition(content: string, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): AnchorRelocationResult
+
 /**
  * Rename or move an entry, carrying its `.comments.json` sidecar and its place
  * in the parent's `.order.json` with it.
@@ -3116,6 +3343,8 @@ export declare function sandboxFitsDisk(free: number, held: number, bytes: numbe
 
 export declare function sanitizeRequestScope(scope: string): string
 
+export declare function scoreMatch(content: string, offset: number, length: number, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): number
+
 /**
  * Query modes, scoping and caps for one content search.
  *
@@ -3163,6 +3392,8 @@ export interface SharedChatConstants {
 }
 
 export declare function sortPullRequestsByCreatedDesc(prs: Array<PullRequestSortFacts>): Array<number>
+
+export declare function splitIntoLines(content: string): Array<string>
 
 export interface SseBuffer {
   frames: Array<SseFrame>
@@ -3409,6 +3640,20 @@ export interface AutoMergeNotice {
   reason?: string
 }
 
+export interface CodeBlock {
+  language: string
+  startLine: number
+  endLine: number
+  code: string
+  id: string
+  isMermaid: boolean
+}
+
+export interface CodeFenceStart {
+  isFence: boolean
+  language: string
+}
+
 /** The command and resource limits the workspace execution adapter needs. */
 export interface ContentCandidateCommand {
   args: Array<string>
@@ -3527,6 +3772,12 @@ export interface DevTunnelHostTransition {
   effects: Array<DevTunnelHostEffect>
 }
 
+export interface EmphasisSpan {
+  text: string
+  start: number
+  end: number
+}
+
 /**
  * One file a commit touched.
  *
@@ -3552,6 +3803,32 @@ export interface GitCommitFiles {
   /** The commit's first parent, or git's empty tree for a root commit. */
   parentHash: string
   files: Array<GitCommitFile>
+}
+
+export interface InlineCode {
+  code: string
+  start: number
+  end: number
+}
+
+export interface MarkdownEmphasis {
+  bold: Array<EmphasisSpan>
+  italic: Array<EmphasisSpan>
+  strikethrough: Array<EmphasisSpan>
+}
+
+export interface MarkdownImage {
+  alt: string
+  url: string
+  start: number
+  end: number
+}
+
+export interface MarkdownLink {
+  text: string
+  url: string
+  start: number
+  end: number
 }
 
 export interface ModelBilling {
@@ -3598,6 +3875,22 @@ export interface ModelSupports {
   vision: boolean
   reasoningEffort: boolean
   reasoning_effort?: Array<string>
+}
+
+export interface ParsedTable {
+  startLine: number
+  endLine: number
+  headers: Array<string>
+  alignments: Array<'left' | 'center' | 'right'>
+  rows: Array<Array<string>>
+  id: string
+}
+
+export interface ParsedTableAt {
+  headers: Array<string>
+  rows: Array<Array<string>>
+  alignments: Array<'left' | 'center' | 'right'>
+  endIndex: number
 }
 
 export interface PatchContent {
@@ -3772,6 +4065,11 @@ export interface ResolveReasoningEffortOptions {
   modelId?: string
   requestedEffort?: 'low' | 'medium' | 'high' | 'xhigh'
   model?: ModelInfo
+}
+
+export interface TaskListItem {
+  isTask: boolean
+  checked: boolean
 }
 
 /** Merge decisions reference original JS records, preserving unknown host fields. */

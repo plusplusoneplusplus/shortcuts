@@ -37,6 +37,7 @@ import { buildWebView2 } from './build-webview2.mjs';
 import { buildWkWebView } from './build-wkwebview.mjs';
 import { writeSharedGitTypes } from './shared-git-types.mjs';
 import { writeSharedModelTypes } from './shared-model-types.mjs';
+import { writeSharedEditorTypes } from './shared-editor-types.mjs';
 import { writeSharedChatTypes } from './shared-chat-types.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -275,5 +276,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     buildNative();
     writeSharedGitTypes(packageRoot);
     writeSharedModelTypes(packageRoot);
+    writeSharedEditorTypes(packageRoot);
     writeSharedChatTypes(packageRoot, nativeBinaryName());
 }

@@ -18,8 +18,10 @@ filter bar; a status filter selects open, resolved, or all.
 ## Anchoring
 
 Each comment anchors to a text range via content fingerprinting plus surrounding
-context (`contextBefore` / `contextAfter`). Fuzzy matching relocates the anchor
-when content shifts, so comments survive a task re-run. Heavy modification can
+context (`contextBefore` / `contextAfter`). Server relocation uses coc-native's
+Rust five-strategy anchor matcher with UTF-16 offsets and hashes; the dashboard
+keeps coc-shared's TS matcher with Rust-generated contracts. Fuzzy matching
+relocates the anchor when content shifts, so comments survive a task re-run. Heavy modification can
 break relocation; the originally anchored text stays stored on the comment and is
 displayed on the card either way.
 
