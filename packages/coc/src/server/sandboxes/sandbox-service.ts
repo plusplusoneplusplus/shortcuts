@@ -110,6 +110,12 @@ export interface SandboxServiceOptions {
     pullRequestState?: (url: string) => Promise<SandboxPullRequestState>;
     /** Whether a pull request from `branch` of the repo at `url` was merged (the sandbox's auto-close waits for work on other branches until it is). */
     branchMerged?: (url: string, branch: string) => Promise<boolean>;
+    /**
+     * Whether any of these chats still has something scheduled (a pending
+     * wake-up or an active cron). Such a sandbox is never closed automatically:
+     * the chat means to come back to its folder.
+     */
+    hasScheduledWork?: (processIds: string[]) => boolean | Promise<boolean>;
     now?: () => string;
     /** Shuts down and deletes the iOS simulators a closed sandbox's thread made (default: `cleanupSandboxSimulators`, macOS only; tests replace it). */
     cleanupSimulators?: (sandboxId: string) => Promise<unknown>;
@@ -768,6 +774,7 @@ export class SandboxService {
         const released = await this.manager.sweepIdle(idleDays, record => hosting || record.local === true);
         for (const id of released) {
             const record = this.manager.get(id);
+            getServerLogger().info({ sandboxId: id, title: record?.title, status: record?.status, idleDays }, 'Released sandbox in hourly upkeep');
             if (record) {await this.resolveChats(record);}
         }
         return released;
@@ -793,6 +800,7 @@ export class SandboxService {
             try {
                 const finished = await this.isFinished(record);
                 if (!finished) {continue;}
+                getServerLogger().info({ sandboxId: record.id, title: record.title, reason: finished === 'done' ? 'work done' : 'idle' }, 'Closing finished sandbox');
                 if (finished === 'done') {
                     await this.park(record.id);
                 } else {
@@ -820,14 +828,23 @@ export class SandboxService {
         if (live.some(proc => (RUNNING_STATUSES as readonly string[]).includes(proc.status))) {return false;}
         if (live.some(proc => Array.isArray(proc.pendingAskUser) && proc.pendingAskUser.length > 0 && !isResolvedThread(proc))) {return false;}
         if (live.length > 0 && live.every(isResolvedThread)) {return 'done';}
+        const open = live.filter(proc => !isResolvedThread(proc));
+        if (this.options.hasScheduledWork && open.length > 0 && await this.options.hasScheduledWork(open.map(proc => proc.id))) {return false;}
+        const idleFor = async () => {
+            const last = Math.max(Date.parse(record.updatedAt) || 0, await this.activity.lastActivity(record));
+            return Date.parse(this.now()) - last >= IDLE_RELEASE_MS ? 'idle' as const : false;
+        };
         const writable = record.repos.filter(repo => !repo.readOnly);
         const prs = writable.flatMap(repo => repo.pullRequest ? [repo.pullRequest] : []);
         if (prs.length === 0) {
             if (live.length === 0) {return false;}
-            const last = Math.max(Date.parse(record.updatedAt) || 0, await this.activity.lastActivity(record));
-            return Date.parse(this.now()) - last >= IDLE_RELEASE_MS ? 'idle' : false;
+            return idleFor();
         }
         if (!prs.every(isPullRequestSettled)) {return false;}
+        // A chat that ran after its PRs settled has moved on to more work (it may
+        // have opened PRs CoC does not know about): only the idle rule applies.
+        const settledAt = Math.max(...prs.map(pr => Date.parse(pr.stateAt ?? '') || 0));
+        if (settledAt > 0 && open.some(proc => (new Date(proc.lastEventAt ?? proc.endTime ?? proc.startTime).getTime() || 0) > settledAt)) {return idleFor();}
         for (const repo of writable) {
             if (!fs.existsSync(repo.path)) {continue;}
             // Work in any worktree (not just the main checkout) that is neither pushed and merged nor

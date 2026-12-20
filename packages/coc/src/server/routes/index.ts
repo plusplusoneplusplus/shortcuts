@@ -1375,6 +1375,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             credentials: createSandboxGitCredentials({ dataDir }),
             pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
             branchMerged: createSandboxBranchMergedReader({ dataDir }),
+            hasScheduledWork: processIds => processIds.some(id =>
+                (opts.wakeupStore?.getByProcess(id) ?? []).some(wakeup => wakeup.status === 'pending')
+                || (opts.cronStore?.getByProcess(id) ?? []).some(cron => cron.status === 'active')),
             copySource: (sandbox, url) => projectCopySource(store, dataDir, sandbox.origin?.project, url),
             projectName: projectId => readRepoGroup(dataDir, projectId)?.name,
             serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,

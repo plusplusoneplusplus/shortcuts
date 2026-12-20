@@ -66,6 +66,7 @@ describe('sandbox auto-release', () => {
     let maxPerRepo: number;
     let now: number;
     let mergedBranches: Set<string>;
+    let scheduled: Set<string>;
 
     beforeEach(() => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-release-')));
@@ -75,12 +76,14 @@ describe('sandbox auto-release', () => {
         maxPerRepo = 5;
         now = Date.parse('2026-12-14T10:00:00Z');
         mergedBranches = new Set();
+        scheduled = new Set();
         const runner: SandboxGitRunner = async (args, cwd) => execFileSync('git', ['-C', cwd, ...args.map(a => remotes[a] ?? a)], { encoding: 'utf-8' });
         service = new SandboxService({
             dataDir: path.join(tmp, 'data'), store, isEnabled: () => false, maxSandboxes: () => 10, maxPerRepo: () => maxPerRepo,
             git: runner, now: () => new Date(now).toISOString(),
             pullRequestState: async url => states[url] ?? 'open',
             branchMerged: async (_url, branch) => mergedBranches.has(branch),
+            hasScheduledWork: ids => ids.some(id => scheduled.has(id)),
         });
     });
 
@@ -124,6 +127,55 @@ describe('sandbox auto-release', () => {
         expect(closed.chats?.[0].resolvedAt).toBeDefined();
         const clone = clonePath(service.sandboxesDir, URL_APP);
         expect(git(clone, 'log', '-1', '--format=%s', sandbox.branch)).toBe('add a.txt');
+    });
+
+    describe('a thread that is not finished', () => {
+        /** A sandbox whose only recorded PR merged, its chat idle and its work pushed. */
+        async function withMergedPr() {
+            // The PR state refresh stamps the record with the real clock; keep the test clock beside it.
+            now = Date.now();
+            const sandbox = await make([URL_APP]);
+            commitIn(sandbox.repos[0].path, 'a.txt');
+            git(sandbox.repos[0].path, 'push', '-q', 'origin', sandbox.branch);
+            await chat('c1', sandbox.workspaceId);
+            recordSandboxRepoPullRequest(store, sandbox.workspaceId, 'app', { url: PR_APP, id: 12 });
+            states[PR_APP] = 'merged';
+            await service.refreshPullRequestStates();
+            return sandbox;
+        }
+
+        it('keeps a sandbox while its chat has a pending wake-up or cron, and closes it once that is gone', async () => {
+            const sandbox = await withMergedPr();
+            scheduled.add('c1');
+            expect(await service.releaseFinished()).toEqual([]);
+            now += 2 * 60 * 60 * 1000;
+            expect(await service.releaseFinished()).toEqual([]);
+            expect(fs.existsSync(sandbox.rootPath)).toBe(true);
+            scheduled.delete('c1');
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        });
+
+        it('ignores scheduled work of a resolved thread', async () => {
+            const sandbox = await withMergedPr();
+            await store.updateProcess('c1', { metadata: { workspaceId: sandbox.workspaceId, threadResolution: { resolved: true, at: new Date(now).toISOString() } } } as never);
+            scheduled.add('c1');
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        });
+
+        it('keeps a sandbox whose chat ran after its PR merged until it has been idle, then closes it without resolving the thread', async () => {
+            const sandbox = await withMergedPr();
+            // The chat carried on (e.g. opened its next PR with gh, which CoC does not record).
+            now += 60_000;
+            await store.updateProcess('c1', { endTime: new Date(now), lastEventAt: new Date(now).toISOString() } as never);
+            now += 20_000;
+            expect(await service.releaseFinished()).toEqual([]);
+            expect(fs.existsSync(sandbox.rootPath)).toBe(true);
+            now += 30 * 60 * 1000;
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+            const closed = (await service.get(sandbox.id))!;
+            expect(closed.status).toBe('parked');
+            expect(closed.chats?.[0].resolvedAt).toBeUndefined();
+        });
     });
 
     describe('extra worktrees', () => {
