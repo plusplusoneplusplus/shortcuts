@@ -1,7 +1,24 @@
 use coc_native_core::shared_git::pull_requests::{
     collect_plan, detect, parse_url, synthetic_remote,
 };
+use coc_native_core::shared_git::pull_requests::{
+    compare_created_desc, sort_created_desc, PullRequestSortFacts,
+};
 use serde_json::json;
+
+#[test]
+fn created_order_keeps_stable_ties_and_invalid_dates_last() {
+    let prs = [
+        PullRequestSortFacts { created_at_ms: f64::NAN, number: 99.0 },
+        PullRequestSortFacts { created_at_ms: 10.0, number: 2.0 },
+        PullRequestSortFacts { created_at_ms: 20.0, number: 1.0 },
+        PullRequestSortFacts { created_at_ms: 20.0, number: 3.0 },
+        PullRequestSortFacts { created_at_ms: 20.0, number: 3.0 },
+        PullRequestSortFacts { created_at_ms: f64::INFINITY, number: f64::NAN },
+    ];
+    assert_eq!(sort_created_desc(&prs), [3, 4, 2, 1, 0, 5]);
+    assert_eq!(compare_created_desc(&prs[0], &prs[5]), -99.0);
+}
 
 #[test]
 fn web_identity_accepts_subpages_but_rejects_invalid_numbers_and_segments() {

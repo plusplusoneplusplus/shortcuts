@@ -1,11 +1,6 @@
-/** Created-time ordering for pull requests, shared by the server and the dashboard. */
-
-/** Minimal shape the created-time ordering needs; matches both wire and server-side PR objects. */
-export interface PullRequestSortable {
-    createdAt?: string | Date | null;
-    number?: number;
-    id?: number | string;
-}
+/** Dashboard ordering; server ordering uses Rust with the same generated contract. */
+import type { PullRequestSortable } from '../git/generated-types';
+export type { PullRequestSortable } from '../git/generated-types';
 
 function createdAtMillis(pr: PullRequestSortable): number {
     const raw = pr.createdAt;

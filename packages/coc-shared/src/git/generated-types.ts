@@ -69,4 +69,10 @@ export interface PullRequestDetectionOptions {
   remoteUrl?: string | null
 }
 
+export interface PullRequestSortable {
+  createdAt?: string | Date | null
+  number?: number
+  id?: number | string
+}
+
 export type CanonicalOriginProvider = CanonicalOriginIdentity['provider'];
