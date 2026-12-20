@@ -2,7 +2,7 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 import type { NativeAddonStatus } from './types';
 
-const FUNCTIONS = ['sandboxRepoKey', 'sandboxCloneSlug'] as const;
+const FUNCTIONS = ['sandboxRepoKey', 'sandboxCloneSlug', 'sandboxListClones', 'sandboxCloneBytes'] as const;
 
 export type NativeSandboxCacheAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
 
@@ -32,4 +32,12 @@ export function sandboxRepoKey(host: string, segments: readonly string[]): strin
 
 export function sandboxCloneSlug(name: string, key: string): string {
     return loadNativeSandboxCache().sandboxCloneSlug(name, key);
+}
+
+export function sandboxListClones(root: string): Promise<string[]> {
+    return loadNativeSandboxCache().sandboxListClones(root);
+}
+
+export function sandboxCloneBytes(root: string): Promise<number> {
+    return loadNativeSandboxCache().sandboxCloneBytes(root);
 }

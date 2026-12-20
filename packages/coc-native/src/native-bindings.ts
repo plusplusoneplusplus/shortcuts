@@ -4033,6 +4033,8 @@ export declare function runtimeHelperConstants(): string
  */
 export declare function sandboxAdmission(active: Array<Array<string>>, maxTotal: number, requested: Array<string>, limits: Array<number>): NativeSandboxAdmission
 
+export declare function sandboxCloneBytes(root: string): Promise<number>
+
 export declare function sandboxCloneSlug(name: string, key: string): string
 
 /**
@@ -4040,6 +4042,8 @@ export declare function sandboxCloneSlug(name: string, key: string): string
  * `free` bytes, `held` of which other preparations hold. Proved exact.
  */
 export declare function sandboxFitsDisk(free: number, held: number, bytes: number, reserve: number): boolean
+
+export declare function sandboxListClones(root: string): Promise<string[]>
 
 export declare function sandboxReleaseAction(status: string, parkMode: string, hasUnsavedWork: boolean, force: boolean, hasUncommittedWork: boolean): string
 

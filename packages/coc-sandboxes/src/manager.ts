@@ -43,7 +43,7 @@ import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, sandboxCloneSlug, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
+import { isPullRequestSettled, sandboxCloneBytes, sandboxCloneSlug, sandboxListClones, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
 import { baseRefError, buildWorktreeBranch } from './refs';
@@ -411,7 +411,7 @@ export class SandboxManager {
             const key = named || path.relative(reposRoot, clone).split(path.sep).join('/').replace(/\.git$/, '').toLowerCase();
             const fetched = await fs.promises.stat(path.join(clone, 'FETCH_HEAD')).catch(() => undefined);
             cachedRepos.push({ repo: key, ...(fetched ? { lastFetchAt: new Date(fetched.mtimeMs).toISOString() } : {}) });
-            cacheBytes += await this.cloneBytes(clone);
+            cacheBytes += await sandboxCloneBytes(clone);
         }
         const hosts = new Set([...(this.options.authHosts ?? []), ...cachedRepos.map(entry => entry.repo.split('/')[0])]);
         const auth = this.options.credentials
@@ -991,21 +991,6 @@ export class SandboxManager {
         return Math.max(own, activity);
     }
 
-    /** Bytes a shared clone takes on disk: the sum of its file sizes. */
-    private async cloneBytes(dir: string): Promise<number> {
-        const entries = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
-        let bytes = 0;
-        for (const entry of entries) {
-            const full = path.join(dir, entry.name);
-            if (entry.isDirectory()) {
-                bytes += await this.cloneBytes(full);
-            } else if (entry.isFile()) {
-                bytes += (await fs.promises.stat(full).catch(() => undefined))?.size ?? 0;
-            }
-        }
-        return bytes;
-    }
-
     /** Extra Git config for a clone/fetch: the host's sign-in header, for https URLs only. */
     private async networkEnv(parsed: ParsedRepoUrl): Promise<Record<string, string> | undefined> {
         if (!this.options.credentials || !/^https:\/\//i.test(parsed.url)) {return undefined;}
@@ -1134,18 +1119,7 @@ export class SandboxManager {
 
     /** Every shared clone folder under the current location. */
     private async listClones(): Promise<string[]> {
-        const root = path.join(this.sandboxesDir, 'repos');
-        const found: string[] = [];
-        const walk = async (dir: string, depth: number): Promise<void> => {
-            const entries = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
-            for (const entry of entries) {
-                if (!entry.isDirectory()) {continue;}
-                const full = path.join(dir, entry.name);
-                if (entry.name.endsWith('.git') && fs.existsSync(path.join(full, 'HEAD'))) {found.push(full);} else if (depth < 8) {await walk(full, depth + 1);}
-            }
-        };
-        await walk(root, 0);
-        return found;
+        return sandboxListClones(path.join(this.sandboxesDir, 'repos'));
     }
 
     /**
