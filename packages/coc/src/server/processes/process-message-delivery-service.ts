@@ -836,7 +836,12 @@ export class ProcessMessageDeliveryService {
                 // the selection rides metadataUpdate, so the next real turn
                 // applies it.
                 steeringId = input.optimisticId ?? this.newId();
-                const steered = await this.bridge.steerProcess!(id, input.content, steeringId);
+                // The steer carries what a queued turn would: attached text
+                // file contents and the attached files (images) themselves.
+                const steerContent = input.contentWithContext ?? input.content;
+                const steered = await (input.attachments?.length
+                    ? this.bridge.steerProcess!(id, steerContent, steeringId, input.attachments)
+                    : this.bridge.steerProcess!(id, steerContent, steeringId));
                 if (!steered) {
                     // No live turn accepted it (ended, settling, or provider
                     // cannot steer); buffer for server-side drain.

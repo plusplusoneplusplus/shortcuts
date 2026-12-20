@@ -79,6 +79,23 @@ describe('CodexSDKService steering', () => {
         expect(result.response).toBe('Hello\n\nWorld!\n\ndone');
     });
 
+    it('steers image attachments as local_image input next to the text', async () => {
+        svc = makeService();
+        const calls: unknown[] = [];
+        const sessions = (svc as unknown as { sessions: Map<string, unknown> }).sessions;
+        sessions.set('t-img', { client: { steer: async (...args: unknown[]) => { calls.push(args); return true; } } });
+        const ok = await svc.steerSession('t-img', 'see this', [
+            { type: 'file', path: '/tmp/coc-attach-x/shot.png' },
+            { type: 'file', path: '/tmp/coc-attach-x/notes.txt' },
+        ]);
+        expect(ok).toBe(true);
+        expect(calls).toEqual([['t-img', [
+            { type: 'text', text: 'see this' },
+            { type: 'local_image', path: '/tmp/coc-attach-x/shot.png' },
+        ]]]);
+        sessions.delete('t-img');
+    });
+
     it('refuses to steer an unknown session', async () => {
         svc = makeService();
         expect(await svc.steerSession('nope', 'x')).toBe(false);

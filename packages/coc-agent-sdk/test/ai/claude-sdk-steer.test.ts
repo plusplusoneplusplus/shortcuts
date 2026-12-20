@@ -8,6 +8,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 
 vi.mock('../../src/sdk-esm-loader', () => ({
     dynamicImportModule: vi.fn(),
@@ -92,6 +95,37 @@ describe('ClaudeSDKService steering', () => {
         const result = await sendP;
         expect(result.success).toBe(true);
         expect(result.response).toBe('working done');
+    });
+
+    it('steers an image sent mid-turn as an image block, not just text', async () => {
+        const fake = makeFake([assistantText('working')], [assistantText(' done'), resultMsg()]);
+        mockDynamicImport.mockResolvedValue({ query: fake.queryFn });
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-steer-img-'));
+        const png = path.join(dir, 'shot.png');
+        // 1x1 PNG
+        fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
+        try {
+            const sendP = svc.sendMessage({ prompt: 'start' });
+            await fake.whenPaused();
+            await flush();
+
+            await expect(svc.steerSession(SESSION, 'look at this', [{ type: 'file', path: png }])).resolves.toBe(true);
+            await flush();
+            expect(fake.recordedInput[1]).toEqual({
+                type: 'user',
+                message: { role: 'user', content: [
+                    { type: 'text', text: 'look at this' },
+                    { type: 'image', source: { type: 'base64', media_type: 'image/png', data: expect.any(String) } },
+                ] },
+                parent_tool_use_id: null,
+                priority: 'next',
+            });
+
+            fake.release();
+            await sendP;
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
     });
 
     it('refuses to steer once the turn has ended', async () => {

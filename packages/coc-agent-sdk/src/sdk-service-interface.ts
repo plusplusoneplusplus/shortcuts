@@ -7,7 +7,7 @@
  * provider-specific responses at their own boundaries.
  */
 
-import type { SendMessageOptions, TokenUsage, PermissionHandler } from './types';
+import type { Attachment, SendMessageOptions, TokenUsage, PermissionHandler } from './types';
 import type { CopilotDirectErrorCode } from './copilot-http/errors';
 import type { CopilotCompletionDiagnostics } from './copilot-http/types';
 import type { WarmStateChangeListener, WarmStatus } from './warm-client-registry';
@@ -474,8 +474,11 @@ export interface ISDKService {
     /**
      * Inject an immediate steering message into a running session.
      * Returns `true` when the session was found and the message was sent.
+     * `attachments` are files sent with the message (images the model sees);
+     * a provider that cannot carry them returns `false` so the caller queues
+     * the message as its own turn instead of dropping them.
      */
-    steerSession(sessionId: string, prompt: string): Promise<boolean>;
+    steerSession(sessionId: string, prompt: string, attachments?: Attachment[]): Promise<boolean>;
 
     /**
      * End the background tasks of a turn whose reply is already finished

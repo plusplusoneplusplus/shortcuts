@@ -157,7 +157,7 @@ export interface QueueExecutorBridge {
     /** Chats with a provider turn running now. Synchronous (read on shutdown). */
     getLiveTurns?(): Array<{ processId: string; provider: string }>;
     cancelProcess?(processId: string): Promise<void>;
-    steerProcess?(processId: string, message: string, steeringId?: string): Promise<boolean | SteeringBoundary>;
+    steerProcess?(processId: string, message: string, steeringId?: string, attachments?: Attachment[]): Promise<boolean | SteeringBoundary>;
     /**
      * End the background tasks of a running turn whose reply is finished, so
      * the turn completes normally. False when the turn is not in that state.
@@ -1006,10 +1006,14 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     async isSessionAlive(_processId: string): Promise<boolean> { return true; }
 
-    async steerProcess(processId: string, message: string, steeringId?: string): Promise<boolean | SteeringBoundary> {
+    async steerProcess(processId: string, message: string, steeringId?: string, attachments?: Attachment[]): Promise<boolean | SteeringBoundary> {
         try {
             const proc = await getProcessInfo(this.store, processId);
             if (!proc) return false;
+            // Files sent mid-turn (images) ride the steer so the model sees
+            // them. A WSL workspace needs per-turn path translation the live
+            // turn cannot do, so those messages queue as their own turn.
+            if (attachments?.length && resolveWorkspaceExecutionContext(proc.workingDirectory).kind === 'wsl') return false;
             if (proc.metadata?.compaction?.state === 'queued' || proc.metadata?.compaction?.state === 'running') return false;
             if (this.queueManager?.getAll().some(task => task.processId === processId
                 && task.payload.kind === 'compact' && ['queued', 'running'].includes(task.status))) return false;
@@ -1029,7 +1033,10 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             const openQuestions = this.executors.getAskUserHandles(processId)?.offersAskUser
                 ? buildOpenQuestionsBlock(proc.pendingAskUser) : undefined;
             const outgoing = openQuestions ? `${openQuestions}\n\n${message}` : message;
-            const dispatch = () => this.getAiServiceForProvider(provider).steerSession(sessionId, outgoing);
+            const service = this.getAiServiceForProvider(provider);
+            const dispatch = () => attachments?.length
+                ? service.steerSession(sessionId, outgoing, attachments)
+                : service.steerSession(sessionId, outgoing);
             if (steeringId !== undefined) {
                 return await inFlight?.steer?.(steeringId, dispatch) ?? false;
             }
