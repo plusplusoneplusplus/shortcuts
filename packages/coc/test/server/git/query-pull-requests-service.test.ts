@@ -289,7 +289,7 @@ describe('runPrQuery query mode (stub client)', () => {
 
     it('fails the whole call when a later listing page fails (no partial page passed off as complete)', async () => {
         const listPullRequests = vi.fn(async (q: PrListQuery): Promise<PrCandidatePage> => {
-            if (q.after) throw { status: 403, response: { headers: { 'x-ratelimit-remaining': '0' } } };
+            if (q.after) throw { status: 403, errorKind: 'rate-limited' };
             return { items: [candidate(1, { ci: ci('passing') })], next: 'p2' };
         });
         const { client } = pagedClient([], { listPullRequests });

@@ -376,6 +376,11 @@ async function answerTokenRequest(text: string): Promise<string> {
             tokenProviders.set(namespace, provider);
         }
         const result = await provider.getToken();
+        if (tokenProviders.get(request.namespace) !== provider) {
+            // Disposed while the token was being acquired: do not hand it out.
+            provider.dispose();
+            return JSON.stringify({ error: 'Disposed', code: 'Disposed' });
+        }
         return JSON.stringify({ accessToken: result.accessToken, expiresAt: result.expiresAt, accountId: result.account.id });
     } catch (error) {
         const code = error instanceof AuthError ? error.code : undefined;

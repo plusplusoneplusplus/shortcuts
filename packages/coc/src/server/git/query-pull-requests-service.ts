@@ -293,8 +293,7 @@ function statusOf(err: unknown): number | undefined {
 function isRateLimited(err: unknown, status: number | undefined): boolean {
     if (status === 429) return true;
     if (status !== 403 || !err || typeof err !== 'object') return false;
-    const headers = (err as { response?: { headers?: Record<string, unknown> } }).response?.headers;
-    if (headers && String(headers['x-ratelimit-remaining']) === '0') return true;
+    if ((err as { errorKind?: unknown }).errorKind === 'rate-limited') return true;
     const message = (err as { message?: unknown }).message;
     return typeof message === 'string' && /rate limit/i.test(message);
 }
@@ -944,7 +943,7 @@ async function createAdoClient(
         },
         async resolveCurrentUser() {
             throwIfAborted(signal);
-            const id = await getOrResolveAdoUserId(orgUrl, token);
+            const id = await awaitUnlessAborted(getOrResolveAdoUserId(orgUrl, token), signal);
             throwIfAborted(signal);
             if (!id) throw new Error('no identity');
             return id;
