@@ -39,6 +39,14 @@ vi.mock('../../../src/server/workspaces/repo-group-workspace', async importOrigi
     readRepoGroup: (...args: any[]) => mockReadRepoGroup(...args),
 }));
 
+// A sandbox this server made for its own project; any other sandbox was asked for by another server.
+vi.mock('../../../src/server/sandboxes/sandbox-service', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../src/server/sandboxes/sandbox-service')>()),
+    readSandboxRecordByWorkspace: (_store: unknown, workspaceId: string) => workspaceId === 'sandbox-own'
+        ? { local: true, origin: { server: 'this-server', project: 'group-p' } }
+        : workspaceId === 'sandbox-sb1' ? { local: false, origin: { server: 'home-server', project: 'group-p' } } : undefined,
+}));
+
 // ============================================================================
 // Helpers
 // ============================================================================
@@ -303,6 +311,18 @@ describe('buildChatTurnContext', () => {
         const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
         await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't', dataDir: '/data' });
         expect(mockBuildChatToolBundle.mock.calls[0][0].projectThread.projectChat()).toBeUndefined();
+        expect(mockBuildChatToolBundle.mock.calls[0][0].projectThread).not.toHaveProperty('projectId');
+    });
+
+    it('names the project of a thread in this server\'s own sandbox or folders, so it reaches sibling threads anywhere', async () => {
+        mockReadRepoGroup.mockReturnValue({ name: 'P', members: [], orchestratorProcessId: 'queue_orch' });
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
+        await buildChatTurnContext({ store, workspaceId: 'sandbox-own', processId: 't', dataDir: '/data' });
+        await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 't', dataDir: '/data' });
+        for (const [args] of mockBuildChatToolBundle.mock.calls) {
+            expect(args.projectThread).toMatchObject({ projectId: 'group-p' });
+            expect(args.projectThread.projectChat()).toBe('queue_orch');
+        }
     });
 
     it('does not mark the project chat itself or chats outside projects as threads', async () => {

@@ -16,7 +16,7 @@ const PARENT = 'queue_parent';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 const PNG_ID = chatImageId(PNG);
 
-function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime?: SendToConversationRuntimeOptions; projectThread?: { projectChat(): string | undefined }; firstMessage?: string } = {}) {
+function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime?: SendToConversationRuntimeOptions; projectThread?: { projectChat(): string | undefined; projectId?: string }; firstMessage?: string } = {}) {
     const workspaceId = opts.workspaceId ?? 'ws-1';
     const store = {
         getWorkspaces: vi.fn().mockResolvedValue([{ id: workspaceId, name: workspaceId, rootPath: `/repo/${workspaceId}` }]),
@@ -483,6 +483,101 @@ describe('send_message from a project thread (threads never start threads)', () 
         const { sendMessage, deliver } = makeTools({ workspaceId: 'group-p', projectThread: projectThread('queue_orch') });
         await sendMessage.handler!({ thread: 'queue_other', content: 'My API changed.' }, invocation);
         expect(deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ processId: 'queue_other', content: 'My API changed.' }));
+    });
+
+    describe('reaching sibling threads on any server, as the project chat does', () => {
+        const homeThread = { projectChat: () => 'queue_orch', projectId: 'group-p' };
+        const remoteSibling = { ...thread, id: 'rc2', serverId: 'arm', serverLabel: 'ubuntu-arm', workspaceId: 'sandbox-arm', title: 'Port models', state: 'started', processId: 'queue_arm' };
+        const localSibling = { ...thread, id: 'rc3', serverId: 'local', workspaceId: 'sandbox-mac', title: 'Port git', state: 'started', processId: 'queue_mac' };
+        const preparing = { ...thread, id: 'rc4', title: 'Docs' };
+
+        /** A thread in this server's own sandbox; only `queue_mac` (and the caller) are chats here. */
+        function siblingTools(projectThread: { projectChat(): string | undefined; projectId?: string } = homeThread) {
+            const postRemoteChat = vi.fn().mockResolvedValue({ processId: 'queue_arm', serverIdentity: 'arm-identity', turnIndex: 4, delivery: 'steered' });
+            const remoteThread = vi.fn((projectId: string, target: { processId: string }) =>
+                projectId === 'group-p' && target.processId === 'queue_arm' ? { serverId: 'arm', workspaceId: 'sandbox-arm', processId: 'queue_arm' } : undefined);
+            const list = vi.fn().mockResolvedValue([remoteSibling, localSibling, preparing]);
+            const tools = makeTools({ workspaceId: 'sandbox-own', projectThread, runtime: {
+                projectThreads: { start: vi.fn(), list, remoteThread },
+                workspaceDirectory: { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), postRemoteChat },
+            } });
+            vi.mocked(tools.store.getProcess).mockImplementation(async id => id === PARENT
+                ? { id, metadata: { workspaceId: 'sandbox-own', provider: 'copilot' }, conversationTurns: [{ role: 'user', content: 'see this', images: [PNG] }] } as never
+                : id === 'queue_mac' ? { id, metadata: { workspaceId: 'sandbox-mac', provider: 'copilot' } } as never : undefined);
+            return { ...tools, postRemoteChat, remoteThread, list };
+        }
+
+        it('sends to a thread on another server by its chat id, over that server like the project chat', async () => {
+            const { sendMessage, deliver, postRemoteChat, remoteThread } = siblingTools();
+            expect(await sendMessage.handler!({ thread: 'queue_arm', content: 'My API changed.' }, invocation)).toMatchObject({
+                thread: 'queue_arm', delivery: 'steered', openLink: '#chat-references/arm-identity/sandbox-arm/queue_arm',
+            });
+            expect(remoteThread).toHaveBeenCalledWith('group-p', { processId: 'queue_arm' });
+            expect(postRemoteChat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+                serverId: 'arm', workspaceId: 'sandbox-arm', processId: 'queue_arm', content: 'My API changed.', deliveryMode: 'steer',
+            }));
+            expect(postRemoteChat.mock.calls[0][0]).not.toHaveProperty('mode');
+            expect(deliver).not.toHaveBeenCalled();
+        });
+
+        it('sends by thread id to a thread on another server or this one', async () => {
+            const { sendMessage, deliver, postRemoteChat } = siblingTools();
+            expect(await sendMessage.handler!({ thread: 'rc2', content: 'Rebase on mine.' }, invocation)).toMatchObject({ thread: 'queue_arm', threadId: 'rc2' });
+            expect(postRemoteChat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ serverId: 'arm', workspaceId: 'sandbox-arm', processId: 'queue_arm' }));
+            expect(await sendMessage.handler!({ thread: 'rc3', content: 'Rebase on mine.' }, invocation)).toMatchObject({ thread: 'queue_mac', threadId: 'rc3' });
+            expect(deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ processId: 'queue_mac', deliveryMode: 'steer' }));
+            expect(await sendMessage.handler!({ thread: 'rc4', content: 'x' }, invocation)).toMatchObject({
+                error: expect.stringContaining('has not started its chat'), dispatchState: 'not-started',
+            });
+        });
+
+        it('still sends to a thread on this server by its chat id', async () => {
+            const { sendMessage, deliver, postRemoteChat } = siblingTools();
+            await sendMessage.handler!({ thread: 'queue_mac', content: 'Done with git.' }, invocation);
+            expect(deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ processId: 'queue_mac', content: 'Done with git.' }));
+            expect(postRemoteChat).not.toHaveBeenCalled();
+        });
+
+        it('lists the project\'s threads when the target is unknown, and sends nothing', async () => {
+            const { sendMessage, deliver, postRemoteChat } = siblingTools();
+            const result = await sendMessage.handler!({ thread: 'queue_gone', content: 'Hi' }, invocation) as { error: string };
+            expect(result).toMatchObject({ dispatchState: 'not-started' });
+            expect(result.error).toContain('No thread \'queue_gone\' in this project; nothing was sent.');
+            expect(result.error).toContain('`thread: "project"`');
+            expect(result.error).toContain('- "Port models": thread "queue_arm" or "rc2" on ubuntu-arm');
+            expect(result.error).toContain('- "Port git": thread "queue_mac" or "rc3" on this server');
+            expect(result.error).toContain('- "Docs": "rc4" (not started yet: preparing) on devbox');
+            expect(result.error).not.toContain('Conversation');
+            expect(deliver).not.toHaveBeenCalled();
+            expect(postRemoteChat).not.toHaveBeenCalled();
+        });
+
+        it('keeps the error when the thread list cannot be read', async () => {
+            const { sendMessage, list } = siblingTools();
+            list.mockRejectedValue(new Error('offline'));
+            expect(await sendMessage.handler!({ thread: 'queue_gone', content: 'Hi' }, invocation)).toMatchObject({
+                error: expect.stringMatching(/^No thread 'queue_gone' in this project; nothing was sent\. .*chat id or thread id\.$/), dispatchState: 'not-started',
+            });
+        });
+
+        it('a thread hosted for another server\'s project reaches only chats on its server', async () => {
+            const { sendMessage, deliver, postRemoteChat, remoteThread } = siblingTools({ projectChat: () => undefined });
+            expect(await sendMessage.handler!({ thread: 'queue_arm', content: 'Hi' }, invocation)).toMatchObject({
+                error: expect.stringContaining('reaches only chats on this server'), dispatchState: 'not-started',
+            });
+            expect(await sendMessage.handler!({ thread: 'rc2', content: 'Hi' }, invocation)).toMatchObject({ dispatchState: 'not-started' });
+            expect(remoteThread).not.toHaveBeenCalled();
+            expect(postRemoteChat).not.toHaveBeenCalled();
+            await sendMessage.handler!({ thread: 'queue_mac', content: 'Same server.' }, invocation);
+            expect(deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ processId: 'queue_mac' }));
+        });
+
+        it('still never starts a thread', async () => {
+            const { sendMessage, deliver, postRemoteChat } = siblingTools();
+            expect(await sendMessage.handler!({ content: 'Start one' }, invocation)).toMatchObject({ error: expect.stringContaining('Threads do not start threads') });
+            expect(deliver).not.toHaveBeenCalled();
+            expect(postRemoteChat).not.toHaveBeenCalled();
+        });
     });
 
     it('offers a thread-only schema that requires a target', () => {

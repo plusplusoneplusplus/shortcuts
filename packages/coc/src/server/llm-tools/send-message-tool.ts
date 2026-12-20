@@ -91,7 +91,7 @@ const PROJECT_THREAD_DESCRIPTION =
     + 'Your first message is your own task, even when it says to start or port something: do it yourself and never send it back to the project chat. '
     + 'When the user asks for separate or unrelated work, send it to the project chat with `thread: "project"`, copying the user\'s message verbatim '
     + '(add labeled context only if the request needs it), then tell the user in one line; the project chat decides whether to start a thread. '
-    + 'Message another thread (its chat id) only when your work depends on its work, or its work depends on yours. '
+    + 'Message another thread (its chat id or thread id, on any server) only when your work depends on its work, or its work depends on yours. '
     + 'A message steers a running thread when possible, else queues. Returns `{ thread, openLink, turnIndex?, delivery? }`. Failures return errors.';
 
 /** A project thread's `send_message` takes only a target, the message and images. */
@@ -100,7 +100,7 @@ function threadParameters<T extends { properties: Record<string, unknown> }>(ful
     return {
         ...full,
         properties: {
-            thread: { ...thread, description: '`project` for your project chat, or another thread\'s exact chat id. Required: threads cannot start threads.' },
+            thread: { ...thread, description: '`project` for your project chat, or another thread\'s exact chat id or thread id, wherever it runs. Required: threads cannot start threads.' },
             content,
             attachments,
         },
