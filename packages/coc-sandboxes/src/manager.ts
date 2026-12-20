@@ -639,7 +639,7 @@ export class SandboxManager {
                     keptBranches.push(...await this.withCloneLock(clone, () => this.snapshotWorktrees(record, repo)));
                     keptBranches.push(...(await this.worktreeWork(record, repo)).filter(holdsWork).flatMap(work => work.branch ? [work.branch] : []));
                 } else {
-                    const hasUncommittedWork = (await this.worktreeWork(record, repo)).some(work => work.uncommitted);
+                    const hasUncommittedWork = !options.force && (await this.worktreeWork(record, repo)).some(work => work.uncommitted);
                     const repoAction = sandboxReleaseAction({
                         status: record.status,
                         parkMode,
