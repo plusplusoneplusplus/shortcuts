@@ -21,7 +21,7 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 percent-encoding = "2"
 url = "2"
 serde_json = "1"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "process", "io-util"] }
 
 [dev-dependencies]
 # A test binary has no Node process to resolve napi_* against.

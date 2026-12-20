@@ -10,10 +10,6 @@ import { McpClient } from '../../src/teams/mcp/mcp-client';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
 
 const cli = vi.hoisted(() => ({ objectId: '22222222-2222-4222-8222-222222222222', error: null as Error | null }));
-vi.mock('node:child_process', async importOriginal => ({
-    ...await importOriginal<typeof import('node:child_process')>(),
-    execFile: vi.fn((_file, _args, _options, callback) => callback(cli.error, cli.objectId + '\n')),
-}));
 const native = vi.hoisted(() => ({
     setReaction: vi.fn(), getToken: vi.fn(), dispose: vi.fn(), cancelOutstanding: vi.fn(),
 }));
@@ -21,6 +17,10 @@ vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     TeamsIc3Session: (await import('./mock-ic3-session')).mockIc3Session(native),
     MicrosoftTokenProvider: vi.fn(function () { return native; }),
+    azureCliSignedInUserId: vi.fn(async () => {
+        if (cli.error || !/^[0-9a-f-]{36}$/i.test(cli.objectId)) throw new Error('IdentityVerificationFailed');
+        return cli.objectId;
+    }),
 }));
 const account = {
     tenantId: '11111111-1111-4111-8111-111111111111',

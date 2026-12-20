@@ -3,6 +3,7 @@ import { graphMessagePayload, graphPageUrl, graphPageValid, graphReactionUrl, gr
 import { graphHtmlToText, graphHttpFailure } from '../src/teams-graph-policy';
 import { mcpRetryAfterMs, mcpShouldRestartSession, mcpSseLastData } from '../src/teams-mcp-policy';
 import { parseTrouterFrameNative, trouterRegistrarFailure, trouterRetryDelayMs } from '../src/teams-trouter-rules';
+import { azureCliSignedInUserId } from '../src/teams-azure-cli';
 import { teamsValidateAction } from '../src/teams-action-policy';
 import {
     ic3DirectTargetValid, ic3FailureMapping, ic3OneOnOneVerified, ic3RequestWrites, ic3SourceChatValid, ic3SourceReaction, ic3ThreadRootValid,
@@ -76,5 +77,11 @@ describe('teams IC3 policy (real addon)', () => {
         expect(() => parseTrouterFrameNative('0::')).toThrow();
         expect(trouterRegistrarFailure(429, '3', 0)).toEqual({ code: 'rate-limited', retryAfterMs: 3000 });
         expect(trouterRetryDelayMs(0, 0, 0)).toBe(250);
+    });
+
+    it('fails the Azure CLI user lookup closed when cancelled', async () => {
+        const controller = new AbortController();
+        controller.abort();
+        await expect(azureCliSignedInUserId(controller.signal)).rejects.toThrow('IdentityVerificationFailed');
     });
 });

@@ -6,6 +6,7 @@
 #![cfg_attr(test, allow(dead_code))]
 
 mod action_policy;
+mod azure_cli;
 mod credentials;
 mod graph_images;
 mod graph_policy;
