@@ -998,6 +998,9 @@ export interface CodexMcpOAuthStoreOptions {
   platform: string
 }
 
+/** Index-based merge plan so host-specific fields and references stay in JS. */
+export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
+
 export declare function composeGitWorkingTreePatch(outputs: Array<string>, maxLines?: number | undefined | null, headings?: boolean | undefined | null): Promise<PatchResult>
 
 export declare function composeRefreshScope(originalScope?: string | undefined | null): string
@@ -1057,6 +1060,9 @@ export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined |
  * common shape. Never throws.
  */
 export declare function describeCronExpression(expr: string): string
+
+/** Positive creation evidence only; at most one PR per tool call. */
+export declare function detectPullRequestsInToolGroup(callsJson: string, options?: PullRequestDetectionOptions | undefined | null): Array<DetectedPullRequest>
 
 /**
  * Every place the CLI is looked for, in order: each `PATH` directory, then
@@ -2616,6 +2622,9 @@ export declare function parseGitStatusPorcelain(output: string): Promise<GitStat
  */
 export declare function parseMessagingCommand(text: string, platformName?: string | undefined | null, fixedTeamsChannel?: boolean | undefined | null): NativeMessagingCommand
 
+/** Parse a supported PR web URL. Invalid identities return null. */
+export declare function parsePullRequestUrl(input: string): PrIdentity | null
+
 /**
  * `SKILL.md` text parsed as the JSON text of `{ description?, version?,
  * variables?, output?, promptBody? }`.
@@ -2708,6 +2717,10 @@ export declare function providersTokenCall(op: string, argsJson: string): Promis
  * `invalidate(dataDir?, account?)`, `dispose(dataDir?)`, `reset`.
  */
 export declare function providersTokenSync(op: string, argsJson: string): string
+
+export interface PullRequestDetectionOptions {
+  remoteUrl?: string | null
+}
 
 /**
  * What adding a finished task did: its key, and the keys trimmed off the
@@ -3194,6 +3207,8 @@ export interface SyncTreeFile {
   bytes: Buffer
 }
 
+export declare function syntheticRemoteUrlForDetectedPr(pr: DetectedPullRequest): string | null
+
 /**
  * A preparation asks for a slot (`maxPreparing`, at least 1): granted =
  * run now, else it waits. With `wait` false (prewarming) it never waits.
@@ -3201,6 +3216,15 @@ export interface SyncTreeFile {
  * is taken.
  */
 export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, wait: boolean): NativePrepareSlotStep
+
+export interface ToolCallLike {
+  id: string
+  toolName?: string
+  name?: string
+  args?: unknown
+  result?: unknown
+  status?: string
+}
 
 /** Which files one `list` call walks. */
 export interface TranscriptListOptions {
@@ -3310,6 +3334,11 @@ export declare function writeNotesOrder(root: string, parentPath: string, order:
 
 /** `getWslExecutablePath`, given `%SystemRoot%`. */
 export declare function wslExecutablePath(systemRoot?: string | undefined | null): string
+export interface AutoMergeNotice {
+  warning: string
+  reason?: string
+}
+
 /** The command and resource limits the workspace execution adapter needs. */
 export interface ContentCandidateCommand {
   args: Array<string>
@@ -3362,6 +3391,18 @@ export interface ContentSearchResult {
 export declare const enum DeliveryMode {
   Immediate = 'immediate',
   Enqueue = 'enqueue'
+}
+
+export interface DetectedPullRequest {
+  number: number
+  url: string
+  provider: 'github' | 'azure-devops' | 'unknown'
+  owner?: string
+  repo?: string
+  organization?: string
+  project?: string
+  toolCallId: string
+  autoMergeNotice?: AutoMergeNotice
 }
 
 export interface DevTunnelHostEffect {
@@ -3518,6 +3559,16 @@ export interface PatchSummary {
   deletions: number
 }
 
+export interface PrIdentity {
+  provider: 'github' | 'ado'
+  host: string
+  repoPath: string
+  number: number
+  url: string
+  workspaceId?: string
+  originId?: string
+}
+
 export declare const enum ReasoningEffort {
   Low = 'low',
   Medium = 'medium',
@@ -3646,6 +3697,16 @@ export interface ResolveReasoningEffortOptions {
   modelId?: string
   requestedEffort?: 'low' | 'medium' | 'high' | 'xhigh'
   model?: ModelInfo
+}
+
+/** Merge decisions reference original JS records, preserving unknown host fields. */
+export interface ToolCallMergePlan {
+  sources: Array<number>
+  name: number
+  toolName: number
+  args: number
+  result: number
+  status: number
 }
 
 export interface WatchBatch {

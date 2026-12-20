@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as browser from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import * as native from '../src/shared-models';
+import { parsePullRequestUrl, resolveReasoningSelection } from '../src';
 import { renderSharedModelTypes } from '../scripts/shared-model-types.mjs';
 
 function model(raw?: string[], contract?: string[], defaultEffort?: string, family?: string): native.ModelInfo {
@@ -29,6 +30,18 @@ function outcome<T>(run: () => T): { value: T } | { error: string } {
 }
 
 describe('shared models Rust boundary', () => {
+    it('exposes model selection and PR parsing together through the public native API', () => {
+        expect(resolveReasoningSelection({ modelId: 'variant-high' })).toStrictEqual({
+            modelId: 'variant',
+            reasoningEffort: 'high',
+        });
+        expect(parsePullRequestUrl('https://github.com/org/repo/pull/42')).toMatchObject({
+            provider: 'github',
+            repoPath: 'org/repo',
+            number: 42,
+        });
+    });
+
     it('matches unknown, empty, disabled and normalized capability lists', () => {
         expect(native.nativeSharedModelsStatus().loaded).toBe(true);
         expect(native.loadNativeSharedModels().knownReasoningEfforts()).toEqual(browser.KNOWN_REASONING_EFFORTS);

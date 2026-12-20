@@ -272,7 +272,16 @@ export interface SendToConversationToolOptions {
      * without `thread` is refused, and `thread: "project"` asks the project chat
      * instead. `projectChat` resolves that chat's id when it lives on this server.
      */
-    projectThread?: { projectChat(): string | undefined };
+    projectThread?: {
+        projectChat(): string | undefined;
+        /**
+         * The thread's project when it lives on this server (a thread in one of
+         * its sandboxes here, or in its folders). Its other threads, on any
+         * server, are then reached the way the project chat reaches them.
+         * Undefined for a thread in a sandbox another server's project asked for.
+         */
+        projectId?: string;
+    };
 }
 
 export interface SendToConversationSuccess {
@@ -633,17 +642,23 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 if (args.workspaceId !== undefined && (!postWorkspaceId || (!postWorkspaceId.startsWith('remote:') && postWorkspaceId.includes('@')))) {
                     return { error: 'Post workspaceId must be an exact workspace ID or remote clone key; repo names are create-only. No follow-up was sent.' };
                 }
+                // The project whose threads this chat may address: the project chat's own, or a thread's
+                // project on this server (a thread in a sandbox here, or in the project's folders).
+                const threadsProjectId = callerWorkspaceId && isRepoGroupWorkspaceId(callerWorkspaceId)
+                    ? callerWorkspaceId : options.projectThread?.projectId;
+                const localTarget = (threadsProjectId || options.projectThread) && args.workspaceId === undefined && !/^rc[0-9a-f]+$/.test(targetProcessId)
+                    ? await resolveProcessForTool(store, targetProcessId).catch(() => undefined) : undefined;
                 if (/^rc[0-9a-f]+$/.test(targetProcessId)) {
-                    if (!callerWorkspaceId || !isRepoGroupWorkspaceId(callerWorkspaceId) || !runtime?.projectThreads) {
+                    if (!threadsProjectId || !runtime?.projectThreads) {
                         return { error: 'A sandbox threadId must be continued from its owning project. No follow-up was sent.', dispatchState: 'not-started' };
                     }
                     let thread: RemoteProjectChat | undefined;
                     try {
-                        thread = (await runtime.projectThreads.list(callerWorkspaceId)).find(link => link.id === targetProcessId);
+                        thread = (await runtime.projectThreads.list(threadsProjectId)).find(link => link.id === targetProcessId);
                     } catch (error) {
                         return { error: `Could not resolve the project thread: ${error instanceof Error ? error.message : String(error)}. No follow-up was sent.`, dispatchState: 'not-started' };
                     }
-                    if (!thread || thread.projectId !== callerWorkspaceId) {
+                    if (!thread || thread.projectId !== threadsProjectId) {
                         return { error: 'That sandbox thread does not belong to this project. No follow-up was sent.', dispatchState: 'not-started' };
                     }
                     const owner = thread.serverId === LOCAL_SANDBOX_SERVER_ID ? thread.workspaceId
@@ -658,11 +673,10 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     postWorkspaceId = owner;
                     expectedWorkspaceId = thread.workspaceId;
                     threadId = thread.id;
-                } else if (callerWorkspaceId && isRepoGroupWorkspaceId(callerWorkspaceId) && runtime?.projectThreads?.remoteThread
-                    && (postWorkspaceId?.startsWith('remote:')
-                        || (postWorkspaceId === undefined && !(await resolveProcessForTool(store, targetProcessId).catch(() => undefined))))) {
+                } else if (threadsProjectId && runtime?.projectThreads?.remoteThread
+                    && (postWorkspaceId?.startsWith('remote:') || (postWorkspaceId === undefined && !localTarget))) {
                     // A remote thread of this project, by its chat id alone: its stored link names the server and workspace.
-                    const link = runtime.projectThreads.remoteThread(callerWorkspaceId, { processId: targetProcessId });
+                    const link = runtime.projectThreads.remoteThread(threadsProjectId, { processId: targetProcessId });
                     if (link) {
                         const owner = buildRemoteCloneKey(link.serverId, link.workspaceId);
                         if (postWorkspaceId !== undefined && postWorkspaceId !== owner) {
@@ -713,6 +727,10 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                         return { error: error instanceof RemoteChatAdmissionError ? error.message : 'Remote follow-up failed. Inspect the remote chat before retrying; do not send a duplicate follow-up.',
                             ...(error instanceof RemoteChatAdmissionError ? { dispatchState: error.dispatchState } : {}) };
                     }
+                }
+                // A project thread addressing a chat that is neither here nor one of its project's threads.
+                if (options.projectThread && !localTarget && !expectedWorkspaceId) {
+                    return { error: await unknownThreadTargetError(targetProcessId, threadsProjectId, runtime?.projectThreads), dispatchState: 'not-started' };
                 }
                 const result = await postToExistingConversation({
                     serverIdentity: runtime?.serverIdentity,
@@ -1522,6 +1540,33 @@ function resolveTierForProvider(
 ) {
     const tiers = mergeEffortTiersWithDefaults(provider, getEffortTiersForProvider?.(provider));
     return tiers[effortTier];
+}
+
+/** How many of the project's threads an unknown-target error lists. */
+const UNKNOWN_TARGET_LISTED_THREADS = 12;
+
+/**
+ * Error text for a project thread's message to a chat that is neither on this
+ * server nor one of its project's threads: the addressable threads, by name
+ * and id, so the next call can name one.
+ */
+async function unknownThreadTargetError(target: string, projectId: string | undefined, threads: ProjectThreadsCapability | undefined): Promise<string> {
+    const head = `No thread '${target}' in this project; nothing was sent.`;
+    if (!projectId) {
+        return `${head} This thread runs on a server its project does not live on, so it reaches only chats on this server. `
+            + 'Put what the other thread needs in your reply: your finished run goes back to the project chat, which can pass it on.';
+    }
+    let rows: RemoteProjectChat[] = [];
+    try {
+        rows = threads ? (await threads.list(projectId)).filter(row => row.projectId === projectId) : [];
+    } catch {
+        // The list is only a hint; the error stands without it.
+    }
+    const lines = rows.slice(0, UNKNOWN_TARGET_LISTED_THREADS).map(row => `- ${JSON.stringify(row.title)}: `
+        + (row.processId ? `thread "${row.processId}" or "${row.id}"` : `"${row.id}" (not started yet: ${row.state})`)
+        + ` on ${row.serverId === LOCAL_SANDBOX_SERVER_ID ? 'this server' : row.serverLabel || row.serverId}`);
+    return `${head} Use \`thread: "project"\` for the project chat, or another thread's chat id or thread id`
+        + (lines.length > 0 ? `:\n${lines.join('\n')}${rows.length > lines.length ? `\n…and ${rows.length - lines.length} more.` : ''}` : '.');
 }
 
 async function resolveProcessForTool(store: ProcessStore, processId: string): Promise<AIProcess | undefined> {

@@ -25,7 +25,7 @@ import type {
     CreateSandboxRequest, RemoteProjectChat, SandboxApplyResult, SandboxChat, SandboxCloseCheck, SandboxInfo, SandboxManagerStatus,
     SandboxOverviewRow, SandboxProjectExtensions, SandboxPullRequest, SandboxPullRequestResult, SandboxRepoRequest, SandboxStartup, SandboxStartupStepName,
 } from '@plusplusoneplusplus/coc-shared/coc';
-import { parsePullRequestUrl } from '@plusplusoneplusplus/coc-shared/coc';
+import { parsePullRequestUrl } from '@plusplusoneplusplus/coc-native';
 
 type SandboxArtifactJson = { id: string; title: string; kind: string; updatedAt?: string };
 

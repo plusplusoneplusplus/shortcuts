@@ -2,8 +2,8 @@
  * pull-request-detection — scans PR-creation tool call results and extracts
  * structured pull-request metadata.
  *
- * Shared by the dashboard SPA (live chip while a chat is open) and the server's
- * task-completion binding pass (backstop for chats nobody was watching). Pure
+ * The dashboard uses this implementation; server binding uses coc-native's
+ * Rust implementation, pinned by differential boundary tests. Pure
  * strings/regex — no React, no DOM, no Node built-ins — so it is safe in a
  * browser bundle.
  *
@@ -14,48 +14,8 @@
  * rather than every PR URL that happened to appear in the output.
  */
 import { normalizeRemoteUrl } from './normalize-url';
-
-export interface DetectedPullRequest {
-    number: number;
-    url: string;
-    provider: 'github' | 'azure-devops' | 'unknown';
-    owner?: string;
-    repo?: string;
-    /** Azure DevOps organization name (for ADO PRs). */
-    organization?: string;
-    /** Azure DevOps project name (for ADO PRs). */
-    project?: string;
-    toolCallId: string;
-    /**
-     * Set when a `create_pull_request` call asked for auto-merge and it did not
-     * end up on: the tool's warning and reason (`clean`, `not-allowed`, ...).
-     * The latest creation call for the PR decides it.
-     */
-    autoMergeNotice?: { warning: string; reason?: string };
-}
-
-/**
- * Structural shape of a tool call the detector reads. Both the SPA's
- * `ClientToolCall` (`toolName`) and forge's `ToolCall` (`name`) satisfy it.
- */
-export interface ToolCallLike {
-    id: string;
-    toolName?: string;
-    name?: string;
-    args?: unknown;
-    result?: unknown;
-    status?: string;
-}
-
-export interface PullRequestDetectionOptions {
-    /**
-     * The chat workspace's git remote URL. When provided, detections are scoped
-     * to that repo: a PR URL pointing at any other `owner/repo` (or ADO
-     * `org/project/repo`) is dropped, so a PR merely *mentioned* in this chat's
-     * output can never become a binding for it.
-     */
-    remoteUrl?: string | null;
-}
+import type { DetectedPullRequest, ToolCallLike, PullRequestDetectionOptions } from './generated-types';
+export type { DetectedPullRequest, ToolCallLike, PullRequestDetectionOptions } from './generated-types';
 
 const SHELL_TOOL_NAMES = new Set(['powershell', 'shell', 'bash']);
 // Providers qualify native/MCP names differently (mcp__server__, server., etc.).
