@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { graphMessagePayload, graphPageUrl, graphPageValid, graphReactionUrl, graphRetryAfterMs } from '../src/teams-graph-request';
 import { graphHtmlToText, graphHttpFailure } from '../src/teams-graph-policy';
+import { mcpRetryAfterMs, mcpShouldRestartSession, mcpSseLastData } from '../src/teams-mcp-policy';
 import { teamsValidateAction } from '../src/teams-action-policy';
 import {
     ic3DirectTargetValid, ic3FailureMapping, ic3OneOnOneVerified, ic3RequestWrites, ic3SourceChatValid, ic3SourceReaction, ic3ThreadRootValid,
@@ -60,5 +61,11 @@ describe('teams IC3 policy (real addon)', () => {
         expect(graphPageValid({ value: [{ id: '1' }] })).toBe(true);
         expect(graphPageValid({ value: [{ id: '' }] })).toBe(false);
         expect(graphRetryAfterMs('2', 0)).toBe(2000);
+    });
+
+    it('applies MCP transport rules through the addon', () => {
+        expect(mcpRetryAfterMs('2', 0)).toBe(2000);
+        expect(mcpSseLastData('data: a\n\ndata: b\n')).toBe('b');
+        expect(mcpShouldRestartSession(404, true, true, 'tools/call')).toBe(true);
     });
 });

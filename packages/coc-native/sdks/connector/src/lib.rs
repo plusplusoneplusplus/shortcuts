@@ -11,6 +11,7 @@ mod graph_images;
 mod graph_policy;
 mod graph_request;
 mod ic3_policy;
+mod mcp_policy;
 mod notification_scheduler;
 mod request;
 mod whatsapp_bot;
