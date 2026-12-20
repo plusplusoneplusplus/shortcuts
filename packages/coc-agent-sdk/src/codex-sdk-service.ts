@@ -49,7 +49,7 @@ import { getModelContextWindow } from './model-registry';
 import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutContextUsage, readCodexRolloutModel } from './codex-rollout-usage';
 import { type MidTurnTokenUsage } from './mid-turn-usage';
 import { idleTimeoutErrorMessage } from './idle-watchdog';
-import { TurnEngine } from './turn-engine';
+import { linkAbortSignal, TurnEngine } from './turn-engine';
 import { resolveCodexExecutablePath } from './codex-exec-path';
 import { CodexAppServerClient } from './codex-app-server-client';
 import type { CocToolBridgeRegistration } from './llm-tools/bridge-server';
@@ -1331,14 +1331,8 @@ export class CodexSDKService implements ISDKService {
     private async runTurn(options: SendMessageOptions, baseClient?: CodexClient): Promise<IInvocationResult> {
         const abortController = new AbortController();
 
-        // Propagate caller's AbortSignal into our internal controller so
-        // abortSession() and the caller's signal both terminate the thread.
-        let signalCleanup: (() => void) | undefined;
-        if (options.signal) {
-            const onAbort = () => abortController.abort();
-            options.signal.addEventListener('abort', onAbort);
-            signalCleanup = () => options.signal!.removeEventListener('abort', onAbort);
-        }
+        // abortSession() and the caller's signal both terminate this thread.
+        const signalCleanup = linkAbortSignal(options.signal, abortController);
 
         let threadId: string | undefined;
         let sessionCreatedNotified = false;

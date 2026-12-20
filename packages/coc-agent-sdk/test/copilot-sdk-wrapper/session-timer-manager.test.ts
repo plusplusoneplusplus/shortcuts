@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { TurnEngine } from '../../src/turn-engine';
+import { linkAbortSignal, TurnEngine } from '../../src/turn-engine';
 
 describe('TurnEngine', () => {
     beforeEach(() => { vi.useFakeTimers(); });
@@ -37,6 +37,35 @@ describe('TurnEngine', () => {
         expect(cb.onIdleTimeout).toHaveBeenCalledOnce();
         expect(cb.onTimeout).toHaveBeenCalledOnce();
         tm.cleanup();
+    });
+
+    describe('linkAbortSignal', () => {
+        it('propagates later aborts and removes the listener on cleanup', () => {
+            const source = new AbortController();
+            const target = new AbortController();
+            const cleanup = linkAbortSignal(source.signal, target);
+
+            source.abort();
+            expect(target.signal.aborted).toBe(true);
+
+            const nextSource = new AbortController();
+            const nextTarget = new AbortController();
+            const removeListener = linkAbortSignal(nextSource.signal, nextTarget);
+            removeListener();
+            nextSource.abort();
+            expect(nextTarget.signal.aborted).toBe(false);
+            cleanup();
+        });
+
+        it('propagates a signal that was already aborted', () => {
+            const source = new AbortController();
+            source.abort();
+            const target = new AbortController();
+
+            linkAbortSignal(source.signal, target);
+
+            expect(target.signal.aborted).toBe(true);
+        });
     });
 
     it('does not record an idle timeout while suppressed', () => {

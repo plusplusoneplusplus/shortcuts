@@ -54,7 +54,7 @@ import { preferUnpackedPath } from './asar-path';
 import { getSDKLogger } from './logger';
 import { type MidTurnTokenUsage } from './mid-turn-usage';
 import { idleTimeoutErrorMessage } from './idle-watchdog';
-import { TurnEngine } from './turn-engine';
+import { linkAbortSignal, TurnEngine } from './turn-engine';
 import { screenDangerousCommand, isScreenedShellTool } from './dangerous-command-guard';
 import { CocToolRuntime, type RuntimeToolDescriptor } from './llm-tools/coc-tool-runtime';
 import { captureClaudeToolInventory } from './claude-tool-inventory';
@@ -1173,15 +1173,7 @@ export class ClaudeSDKService implements ISDKService {
         let currentSessionId = sessionId;
         const abortController = new AbortController();
 
-        // Propagate caller's AbortSignal into our internal controller.
-        let signalCleanup: (() => void) | undefined;
-        if (options.signal) {
-            const onAbort = () => abortController.abort();
-            // The caller may abort while availability is checked above.
-            if (options.signal.aborted) abortController.abort();
-            options.signal.addEventListener('abort', onAbort);
-            signalCleanup = () => options.signal!.removeEventListener('abort', onAbort);
-        }
+        const signalCleanup = linkAbortSignal(options.signal, abortController);
 
         const activeSession: ActiveClaudeSession = { sessionId, abortController };
         this.sessions.set(sessionId, activeSession);
