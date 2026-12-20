@@ -61,7 +61,7 @@ pub fn add_newest(keys: &Vec<u64>, key: u64, cap: &Cap) -> (r: (Vec<u64>, Vec<u6
         keys.len() < usize::MAX,
     ensures
         r.0@ + r.1@ == seq![key] + keys@,
-        r.0.len() == kept_spec(keys.len() + 1, *cap),
+        r.0.len() == kept_spec((keys.len() + 1) as nat, *cap),
         r.0.len() > 0 ==> r.0@[0] == key,
         forall|j: int| 0 < j < r.0.len() ==> #[trigger] r.0@[j] == keys@[j - 1],
         match *cap {
