@@ -190,14 +190,14 @@ pub fn contain(root: &Vec<Comp>, target: &Vec<Comp>) -> (r: Option<Norm>)
 {
     let root_norm = normalize(root);
     let target_norm = normalize(target);
-    let root_len = root.len();
-    let target_len = target.len();
+    let _root_len = root.len();
+    let _target_len = target.len();
     proof {
         // A normalized path is no longer than the path, so its length fits.
         lemma_norm_len(root@);
         lemma_norm_len(target@);
-        assert(root_norm.anchors.len() + root_norm.names.len() <= root_len);
-        assert(target_norm.anchors.len() + target_norm.names.len() <= target_len);
+        assert(root_norm.anchors.len() + root_norm.names.len() <= _root_len);
+        assert(target_norm.anchors.len() + target_norm.names.len() <= _target_len);
     }
     if is_within(&root_norm, &target_norm) {
         Some(target_norm)
