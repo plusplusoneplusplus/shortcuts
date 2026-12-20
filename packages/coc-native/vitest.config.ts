@@ -13,8 +13,6 @@ export default defineConfig({
             ])),
             '@plusplusoneplusplus/coc-shared/path-utils':
                 fileURLToPath(new URL('../coc-shared/src/path-utils.ts', import.meta.url)),
-            '@plusplusoneplusplus/coc-core/errors/error-codes':
-                fileURLToPath(new URL('../coc-core/src/errors/generated-codes.ts', import.meta.url)),
             'browser-editor-anchor': fileURLToPath(new URL('../coc-shared/src/editor/anchor.ts', import.meta.url)),
             'browser-editor-parsing': fileURLToPath(new URL('../coc-shared/src/editor/parsing/markdown-parser.ts', import.meta.url)),
             'browser-text-matching': fileURLToPath(new URL('../coc-shared/src/utils/text-matching.ts', import.meta.url)),

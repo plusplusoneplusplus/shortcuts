@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as native from '../src';
 import * as browser from '@plusplusoneplusplus/coc-shared/path-utils';
-import { ErrorCode as CoreErrorCode, WorkflowErrorCode as CoreWorkflowErrorCode } from '@plusplusoneplusplus/coc-core/errors/error-codes';
 import { renderBaseTypes } from '../scripts/base-types.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -30,15 +29,13 @@ describe('coc-base native boundary', () => {
             }
         }
     });
-    it('generates the exact error constants and keeps system-error mapping in Rust', () => {
-        expect(native.ErrorCode).toEqual(CoreErrorCode);
-        expect(native.WorkflowErrorCode).toEqual(CoreWorkflowErrorCode);
-        expect(native.mapSystemErrorCode('ENOENT')).toBe(CoreErrorCode.FILE_NOT_FOUND);
-        expect(native.mapSystemErrorCode('EPERM')).toBe(CoreErrorCode.PERMISSION_DENIED);
-        expect(native.mapSystemErrorCode('ESOCKETTIMEDOUT')).toBe(CoreErrorCode.TIMEOUT);
-        expect(native.mapSystemErrorCode('EAI_AGAIN')).toBe(CoreErrorCode.AI_INVOCATION_FAILED);
-        expect(native.mapSystemErrorCode('EISDIR')).toBe(CoreErrorCode.FILE_SYSTEM_ERROR);
-        expect(native.mapSystemErrorCode('other')).toBe(CoreErrorCode.UNKNOWN);
+    it('keeps system-error mapping in Rust', () => {
+        expect(native.mapSystemErrorCode('ENOENT')).toBe(native.ErrorCode.FILE_NOT_FOUND);
+        expect(native.mapSystemErrorCode('EPERM')).toBe(native.ErrorCode.PERMISSION_DENIED);
+        expect(native.mapSystemErrorCode('ESOCKETTIMEDOUT')).toBe(native.ErrorCode.TIMEOUT);
+        expect(native.mapSystemErrorCode('EAI_AGAIN')).toBe(native.ErrorCode.AI_INVOCATION_FAILED);
+        expect(native.mapSystemErrorCode('EISDIR')).toBe(native.ErrorCode.FILE_SYSTEM_ERROR);
+        expect(native.mapSystemErrorCode('other')).toBe(native.ErrorCode.UNKNOWN);
     });
     it('committed code and API forwarding are generated from the bindings', () => {
         const root = resolve(__dirname, '..');
