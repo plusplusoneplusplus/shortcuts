@@ -60,7 +60,8 @@ describe('SandboxManager', () => {
         failRemove = false;
         now = '2026-12-01T00:00:00.000Z';
         const runner: SandboxGitRunner = async (args, cwd) =>
-            execFileSync('git', ['-C', cwd, ...args.map(a => (a === URL_APP ? remote : a === URL_LIB ? libRemote : a))], { encoding: 'utf-8' });
+            // Local submodule URLs need file transport, which git blocks by default.
+            execFileSync('git', ['-C', cwd, '-c', 'protocol.file.allow=always', ...args.map(a => (a === URL_APP ? remote : a === URL_LIB ? libRemote : a))], { encoding: 'utf-8' });
         manager = new SandboxManager({
             dataDir: path.join(tmp, 'data'),
             records: {
@@ -164,6 +165,40 @@ describe('SandboxManager', () => {
         await expect(manager.addRepo(created.id, 'lib')).rejects.toMatchObject({ status: 409 });
         await manager.waitForPrepared(created.id);
         await expect(manager.addRepo('sbmissing', 'lib')).rejects.toMatchObject({ status: 404 });
+    });
+
+    /** Adds `lib` to the app remote as a submodule at `vendor/lib`, from `url`. */
+    function addSubmodule(url: string): void {
+        const work = path.join(tmp, 'app-work');
+        git(work, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', url, 'vendor/lib');
+        git(work, 'commit', '-q', '-m', 'add lib');
+        git(work, 'push', '-q', path.join(tmp, 'app.git'), 'HEAD:main');
+    }
+
+    it('inits submodules in a new checkout and again on restore, as a timed step', async () => {
+        addSubmodule(path.join(tmp, 'lib.git'));
+        const sandbox = await ready();
+        expect(sandbox.status).toBe('ready');
+        expect(sandbox.startup?.steps.map(step => step.step)).toEqual(['slot', 'clone', 'base', 'worktree', 'submodules', 'finish']);
+        expect(sandbox.startup?.steps.find(step => step.step === 'submodules')).toMatchObject({ repo: 'app' });
+        expect(sandbox.startup?.steps.find(step => step.step === 'submodules')?.failed).toBeUndefined();
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'vendor', 'lib', 'README.md'), 'utf-8')).toBe('hello');
+
+        await manager.release(sandbox.id, { park: 'always' });
+        const restored = await manager.restore(sandbox.id);
+        expect(restored.status).toBe('ready');
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'vendor', 'lib', 'README.md'), 'utf-8')).toBe('hello');
+    });
+
+    it('keeps the sandbox ready when submodule init fails, marking only that step failed', async () => {
+        const gone = path.join(tmp, 'gone.git');
+        fs.cpSync(path.join(tmp, 'lib.git'), gone, { recursive: true });
+        addSubmodule(gone);
+        fs.rmSync(gone, { recursive: true, force: true });
+        const sandbox = await ready();
+        expect(sandbox.status).toBe('ready');
+        expect(sandbox.startup?.steps.find(step => step.step === 'submodules')).toMatchObject({ repo: 'app', failed: true });
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'README.md'), 'utf-8')).toBe('hello');
     });
 
     it('marks the sandbox failed when onPrepared throws', async () => {
