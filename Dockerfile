@@ -37,7 +37,6 @@ COPY packages/coc/package.json             packages/coc/
 COPY packages/coc-api/package.json         packages/coc-api/
 COPY packages/coc-dashboard/package.json   packages/coc-dashboard/
 COPY packages/coc-desktop/package.json     packages/coc-desktop/
-COPY packages/devtunnel/package.json       packages/devtunnel/
 COPY packages/coc-shared/package.json      packages/coc-shared/
 COPY packages/coc-sandboxes/package.json packages/coc-sandboxes/
 COPY packages/coc-native/package.json      packages/coc-native/
@@ -75,7 +74,6 @@ COPY packages/coc/package.json             packages/coc/
 COPY packages/coc-api/package.json         packages/coc-api/
 COPY packages/coc-dashboard/package.json   packages/coc-dashboard/
 COPY packages/coc-desktop/package.json     packages/coc-desktop/
-COPY packages/devtunnel/package.json       packages/devtunnel/
 COPY packages/coc-shared/package.json      packages/coc-shared/
 COPY packages/coc-sandboxes/package.json packages/coc-sandboxes/
 COPY packages/coc-native/package.json      packages/coc-native/
