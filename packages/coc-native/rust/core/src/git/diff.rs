@@ -60,7 +60,20 @@ pub fn diff_no_index(
     after_label: &str,
     options: &GitCommandOptions,
 ) -> Result<String, GitError> {
-    let rendered = render_no_index(before, after, options)?;
+    diff_no_index_with_context(before, after, before_label, after_label, None, options)
+}
+
+/// [`diff_no_index`] with `context_lines` lines of context around each change
+/// (git's `-U<n>`); `None` keeps git's default of three.
+pub fn diff_no_index_with_context(
+    before: &str,
+    after: &str,
+    before_label: &str,
+    after_label: &str,
+    context_lines: Option<u32>,
+    options: &GitCommandOptions,
+) -> Result<String, GitError> {
+    let rendered = render_no_index_with_context(before, after, context_lines, options)?;
     Ok(rewrite_no_index_headers(&rendered, before_label, after_label))
 }
 
@@ -68,6 +81,15 @@ pub fn diff_no_index(
 pub fn render_no_index(
     before: &str,
     after: &str,
+    options: &GitCommandOptions,
+) -> Result<String, GitError> {
+    render_no_index_with_context(before, after, None, options)
+}
+
+fn render_no_index_with_context(
+    before: &str,
+    after: &str,
+    context_lines: Option<u32>,
     options: &GitCommandOptions,
 ) -> Result<String, GitError> {
     // Dropped at every exit from this function, `?` included — the RAII form of
@@ -81,7 +103,9 @@ pub fn render_no_index(
     let mut command = Command::new("git");
     command
         .args(["-c", "color.ui=false", "-c", "core.autocrlf=false"])
-        .args(FLAGS)
+        .args(FLAGS[..1].iter())
+        .args(context_lines.map(|n| format!("-U{n}")))
+        .args(FLAGS[1..].iter())
         .arg(&before_path)
         .arg(&after_path);
 

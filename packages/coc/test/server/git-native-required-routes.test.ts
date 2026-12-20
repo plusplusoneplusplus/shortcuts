@@ -29,18 +29,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     return { ...actual, execGitAsync: vi.fn(), loadComparisonPatch: vi.fn(), getRemoteUrl: vi.fn() };
 });
 
-// The fetch guard asks the addon whether the clone is a repository at all,
-// rather than spawning `rev-parse --git-dir`, so it needs its own stub — and
-// its load failure has to keep reaching `rethrowIfAddonUnavailable`.
-const mockGitResolvedGitDir = vi.fn();
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return {
-        ...actual,
-        loadNativeGit: () => ({ gitResolvedGitDir: (...args: unknown[]) => mockGitResolvedGitDir(...args) }),
-    };
-});
-
 import { execGitAsync, loadComparisonPatch, getRemoteUrl } from '@plusplusoneplusplus/forge';
 import { readGitOriginRemote } from '../../src/server/git/github-remote';
 import { cloneRepository } from '../../src/server/git/git-clone';
@@ -71,8 +59,6 @@ describe('route-level git callers without a usable addon', () => {
         mockLoadComparisonPatch.mockRejectedValue(loadError());
         mockExecGitAsync.mockRejectedValue(loadError());
         mockGetRemoteUrl.mockRejectedValue(loadError());
-        mockGitResolvedGitDir.mockReset();
-        mockGitResolvedGitDir.mockRejectedValue(loadError());
     });
 
     it('readGitOriginRemote rejects rather than reporting no origin', async () => {
@@ -83,20 +69,10 @@ describe('route-level git callers without a usable addon', () => {
         // Without the guard this is `{ diff: null, unavailableReason: 'git-diff-failed' }`
         // — a reason code the UI renders as "full context unavailable", which
         // says nothing about a binary that needs rebuilding.
-        await expect(getFullContextFileDiff(REPO, 'origin', '42', PR_DATA, 'a.ts'))
+        await expect(getFullContextFileDiff(REPO, PR_DATA, 'a.ts'))
             .rejects.toThrow(REBUILD);
-        // It stops at the first crossing instead of walking the fetch candidates.
         expect(mockLoadComparisonPatch).toHaveBeenCalledTimes(1);
         expect(mockExecGitAsync).not.toHaveBeenCalled();
-    });
-
-    it('the fetch guard rejects rather than reading a broken addon as "not a repository"', async () => {
-        mockLoadComparisonPatch.mockRejectedValue(new Error('git diff failed: fatal: bad object aaaa1111'));
-        mockExecGitAsync.mockRejectedValue(
-            new Error('git diff failed: fatal: bad object aaaa1111'),
-        );
-        await expect(getFullContextFileDiff(REPO, 'origin', '42', PR_DATA, 'a.ts'))
-            .rejects.toThrow(REBUILD);
     });
 
     it('cloneRepository carries the words to the caller, which shows them at 500', async () => {
@@ -115,8 +91,6 @@ describe('route-level git callers against a directory git cannot read', () => {
             new Error('git diff -U99999 aaaa1111 bbbb2222 -- a.ts failed: fatal: not a git repository'),
         );
         mockGetRemoteUrl.mockResolvedValue(null);
-        mockGitResolvedGitDir.mockReset();
-        mockGitResolvedGitDir.mockResolvedValue(null);
     });
 
     it('readGitOriginRemote answers undefined', async () => {
@@ -134,28 +108,22 @@ describe('route-level git callers against a directory git cannot read', () => {
     });
 
     it('getFullContextFileDiff reports the diff unavailable', async () => {
-        await expect(getFullContextFileDiff(REPO, 'origin', '42', PR_DATA, 'a.ts'))
+        await expect(getFullContextFileDiff(REPO, PR_DATA, 'a.ts'))
             .resolves.toEqual({ diff: null, unavailableReason: 'git-diff-failed' });
     });
 
-    it('still classifies a missing commit off the native wording and tries a fetch', async () => {
-        // `fatal: bad object <sha>` is on stderr, which the native runner keeps —
-        // so `isMissingCommitError` reads the same substring it always did, and
-        // the fetch path is still reachable after the move.
+    it('classifies a missing commit off the native wording and never fetches', async () => {
+        // `fatal: bad object <sha>` is on stderr, which the native runner keeps,
+        // so `isMissingCommitError` reads the same substring it always did.
         mockLoadComparisonPatch.mockRejectedValue(new Error('git diff failed: fatal: bad object aaaa1111'));
-        mockExecGitAsync.mockRejectedValue(
-            new Error('git diff -U99999 aaaa1111 bbbb2222 -- a.ts failed: fatal: bad object aaaa1111'),
-        );
-        await expect(getFullContextFileDiff(REPO, 'origin', '42', PR_DATA, 'a.ts'))
-            .resolves.toEqual({ diff: null, unavailableReason: 'git-fetch-failed' });
-        // Patch computation, then two commit probes and the native repo guard.
+        await expect(getFullContextFileDiff(REPO, PR_DATA, 'a.ts'))
+            .resolves.toEqual({ diff: null, unavailableReason: 'commits-not-local' });
         expect(mockLoadComparisonPatch).toHaveBeenCalledTimes(1);
-        expect(mockExecGitAsync).toHaveBeenCalledTimes(2);
-        expect(mockGitResolvedGitDir).toHaveBeenCalledWith(REPO);
+        expect(mockExecGitAsync).not.toHaveBeenCalled();
     });
 
     it('getFullContextFileDiff needs both SHAs before it runs git at all', async () => {
-        await expect(getFullContextFileDiff(REPO, 'origin', '42', { headSha: 'b' } as any, 'a.ts'))
+        await expect(getFullContextFileDiff(REPO, { headSha: 'b' } as any, 'a.ts'))
             .resolves.toEqual({ diff: null, unavailableReason: 'missing-pr-shas' });
         expect(mockLoadComparisonPatch).not.toHaveBeenCalled();
         expect(mockExecGitAsync).not.toHaveBeenCalled();

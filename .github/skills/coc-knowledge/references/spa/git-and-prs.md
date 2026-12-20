@@ -978,17 +978,18 @@ the window header; target changes reset disclosure and discard stale responses.
 PR file data stays origin-scoped while `workspaceId` and optional `repoId` select a
 same-origin clone. Classic pop-out views call the per-file diff endpoint with
 `fullContext=true`; the server tries a full-file-context git diff from PR `baseSha` to
-`headSha`, fetches missing commits into that checkout (GitHub-only `refs/pull/<n>/head`
-for GitHub remotes; all candidates share one 45 s budget), then degrades to hunk-only data
-with `fullContextUnavailable: true`. Rust decodes supplied Git patch paths and selects
+`headSha`. It never fetches: when either commit is missing locally it reads the file's
+two sides (local objects, else the provider's `getFileBytes`) and renders them with
+`gitDiffNoIndex` at `contextLines: 99999`; only when that also fails does it degrade to
+hunk-only data with `fullContextUnavailable: true`. Rust decodes supplied Git patch paths and selects
 per-file chunks with their exact bytes. The raw provider diff is read once per PR
 base/head pair (`readPullRequestRawDiff`, a `pr-raw-diff` cache keyed by the cached
 detail's commits, max 30 entries): the combined diff, every per-file hunk request, the
 full-context fallback and the list's diff-stats fill share it. Without both commits it
 is read on every request. Local and PR patch routes share `withPatchRequest` response lifetimes.
 Abandonment cancels request-owned native tickets and full-context host/WSL patch
-execution, suppresses delivery and retires listeners. Authenticated transport and
-shared commit fetches finish independently; abandoned reads cannot cache PR detail
+execution, suppresses delivery and retires listeners. Authenticated transport
+finishes independently; abandoned reads cannot cache PR detail
 or start fallback/retry work. Rootless PR selections bracket stateless Rust processing
 with signal checks. A forced list refresh re-reads provider patches and maps Rust
 summaries to diff statistics, including when the base moves with an unchanged head

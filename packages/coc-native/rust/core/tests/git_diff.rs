@@ -18,7 +18,9 @@ use std::process::Command;
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
-use coc_native_core::git::diff::{diff_no_index, rewrite_no_index_headers};
+use coc_native_core::git::diff::{
+    diff_no_index, diff_no_index_with_context, rewrite_no_index_headers,
+};
 use coc_native_core::git::{run_git_global, GitCommandOptions, GitErrorKind};
 
 /// The labels the one production caller passes.
@@ -158,6 +160,29 @@ fn renders_a_modification_exactly_as_git_does() {
     assert_eq!(rendered, expected(before, after, BEFORE_LABEL, AFTER_LABEL));
     assert!(rendered.starts_with(&format!("diff --git {BEFORE_LABEL} {AFTER_LABEL}\n")));
     assert!(rendered.contains("\n-two\n+TWO\n"), "{rendered}");
+}
+
+#[test]
+fn context_lines_widen_the_hunk_to_the_whole_file() {
+    let _guard = TEMP_DIRS.read().unwrap();
+    let before: String = (1..=20).map(|n| format!("line{n}\n")).collect();
+    let after = before.replace("line10\n", "LINE10\n");
+    let narrow =
+        diff_no_index(&before, &after, BEFORE_LABEL, AFTER_LABEL, &options()).expect("diff");
+    assert!(!narrow.contains(" line1\n"), "{narrow}");
+    let full = diff_no_index_with_context(
+        &before,
+        &after,
+        BEFORE_LABEL,
+        AFTER_LABEL,
+        Some(99_999),
+        &options(),
+    )
+    .expect("diff");
+    assert!(full.starts_with(&format!("diff --git {BEFORE_LABEL} {AFTER_LABEL}\n")), "{full}");
+    assert!(full.contains("@@ -1,20 +1,20 @@\n line1\n"), "{full}");
+    assert!(full.contains("\n-line10\n+LINE10\n"), "{full}");
+    assert!(full.contains(" line20"), "{full}");
 }
 
 #[test]

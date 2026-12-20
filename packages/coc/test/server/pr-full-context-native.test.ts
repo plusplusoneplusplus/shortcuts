@@ -44,7 +44,7 @@ const pr = () => ({ baseSha, headSha }) as any;
 describe('getFullContextFileDiff on native', () => {
     it('returns the diff git prints, minus the one trailing line ending', async () => {
         const raw = await execGitAsync(['diff', '-U99999', baseSha, headSha, '--', 'a.ts'], repo);
-        const result = await getFullContextFileDiff(repo, 'origin', '42', pr(), 'a.ts');
+        const result = await getFullContextFileDiff(repo, pr(), 'a.ts');
 
         expect(result.unavailableReason).toBeUndefined();
         expect(result.diff).toBe(raw);
@@ -60,20 +60,20 @@ describe('getFullContextFileDiff on native', () => {
         const old = await execGitAsync(['diff', '-U99999', baseSha, headSha, '--', '[ab].txt'], repo);
         expect(old).toContain('diff --git a/a.txt b/a.txt');
         const expected = await execGitAsync(['--literal-pathspecs', 'diff', '-U99999', baseSha, headSha, '--', '[ab].txt'], repo);
-        const result = await getFullContextFileDiff(repo, 'origin', '42', pr(), '[ab].txt');
+        const result = await getFullContextFileDiff(repo, pr(), '[ab].txt');
         expect(result.diff).toBe(expected);
         expect(result.diff).not.toContain('diff --git a/a.txt b/a.txt');
     });
 
     it('keeps canonical patch bytes with configured colour and missing prefixes', async () => {
-        const expected = await getFullContextFileDiff(repo, 'origin', '42', pr(), 'a.ts');
+        const expected = await getFullContextFileDiff(repo, pr(), 'a.ts');
         await execGitAsync(['config', 'color.ui', 'always'], repo);
         await execGitAsync(['config', 'diff.noprefix', 'true'], repo);
         try {
             const old = await execGitAsync(['diff', '-U99999', baseSha, headSha, '--', 'a.ts'], repo);
             expect(old).toContain('\u001b[');
             expect(old).not.toContain('diff --git a/a.ts b/a.ts');
-            expect(await getFullContextFileDiff(repo, 'origin', '42', pr(), 'a.ts')).toEqual(expected);
+            expect(await getFullContextFileDiff(repo, pr(), 'a.ts')).toEqual(expected);
         } finally {
             await execGitAsync(['config', '--unset', 'color.ui'], repo);
             await execGitAsync(['config', '--unset', 'diff.noprefix'], repo);
@@ -94,8 +94,8 @@ describe('getFullContextFileDiff on native', () => {
         await execGitAsync(['clone', '-q', repo, clone], tmpDir);
         const own = { baseSha, headSha: baseSha } as any;
         const [one, two] = await Promise.all([
-            getFullContextFileDiff(repo, 'origin', '42', comparison, 'base-only.txt'),
-            getFullContextFileDiff(clone, 'origin', '42', own, 'a.ts'),
+            getFullContextFileDiff(repo, comparison, 'base-only.txt'),
+            getFullContextFileDiff(clone, own, 'a.ts'),
         ]);
         expect(one.diff).toBe(expected);
         expect(two).toEqual({ diff: null, unavailableReason: 'git-diff-failed' });
@@ -108,29 +108,28 @@ describe('getFullContextFileDiff on native', () => {
         const raw = await execGitAsync(['diff', '-U99999', baseSha, headSha, '--', 'untouched.ts'], repo);
         expect(raw).toBe('');
 
-        await expect(getFullContextFileDiff(repo, 'origin', '42', pr(), 'untouched.ts'))
+        await expect(getFullContextFileDiff(repo, pr(), 'untouched.ts'))
             .resolves.toEqual({ diff: null, unavailableReason: 'git-diff-failed' });
     });
 
-    it('reports git-fetch-failed when a SHA is missing and there is nothing to fetch from', async () => {
+    it('reports commits-not-local when a SHA is missing, without fetching', async () => {
         const missing = 'a'.repeat(40);
-        await expect(getFullContextFileDiff(repo, 'origin', '42', { baseSha: missing, headSha } as any, 'a.ts'))
-            .resolves.toEqual({ diff: null, unavailableReason: 'git-fetch-failed' });
+        await expect(getFullContextFileDiff(repo, { baseSha: missing, headSha } as any, 'a.ts'))
+            .resolves.toEqual({ diff: null, unavailableReason: 'commits-not-local' });
     });
 
     it('reports missing-pr-shas without touching git', async () => {
-        await expect(getFullContextFileDiff(repo, 'origin', '42', { headSha } as any, 'a.ts'))
+        await expect(getFullContextFileDiff(repo, { headSha } as any, 'a.ts'))
             .resolves.toEqual({ diff: null, unavailableReason: 'missing-pr-shas' });
     });
 
     it('reports git-diff-failed for a path that is not a repository', async () => {
-        // "not a git repository" is not a missing-commit error, so it stops
-        // before the fetch rather than trying to pull commits into a plain
-        // directory. Pinned because the classification reads git's stderr, and
+        // "not a git repository" is not a missing-commit error, so it is not
+        // sent to the provider-sides fallback either. Pinned because the classification reads git's stderr, and
         // the native runner is what puts that text on the rejection now.
         const plain = path.join(tmpDir, 'plain');
         fs.mkdirSync(plain, { recursive: true });
-        await expect(getFullContextFileDiff(plain, 'origin', '42', pr(), 'a.ts'))
+        await expect(getFullContextFileDiff(plain, pr(), 'a.ts'))
             .resolves.toEqual({ diff: null, unavailableReason: 'git-diff-failed' });
     });
 });

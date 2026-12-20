@@ -1595,6 +1595,8 @@ export interface GitNoIndexDiffInput {
   beforeLabel: string
   /** What the `diff --git` and `+++` headers should name. */
   afterLabel: string
+  /** Lines of context around each change (git's `-U<n>`); git's three when absent. */
+  contextLines?: number
 }
 
 /** Which ref a range is measured against, and whether that was the ref asked for. */
