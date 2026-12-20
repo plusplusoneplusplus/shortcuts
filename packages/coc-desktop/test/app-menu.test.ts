@@ -43,7 +43,7 @@ import {
     type DevTunnelMenuHandlers,
     type DevTunnelMenuInput,
 } from '../src/app-menu';
-import type { DevTunnelHostState } from '@plusplusoneplusplus/devtunnel';
+import type { DevTunnelHostState } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ElevationState } from '../src/elevation';
 
 type Item = MenuItemConstructorOptions;

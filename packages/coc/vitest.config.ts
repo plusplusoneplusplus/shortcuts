@@ -13,7 +13,6 @@ const resolveAlias = [
     { find: '@plusplusoneplusplus/coc-server', replacement: path.resolve(__dirname, 'src/server/index.ts') },
     { find: '@plusplusoneplusplus/coc-agent-sdk/testing', replacement: path.resolve(__dirname, '../coc-agent-sdk/src/testing/index.ts') },
     { find: '@plusplusoneplusplus/coc-api', replacement: path.resolve(__dirname, '../coc-api/src/index.ts') },
-    { find: '@plusplusoneplusplus/devtunnel', replacement: path.resolve(__dirname, '../devtunnel/src/index.ts') },
     { find: '@plusplusoneplusplus/coc-sandboxes', replacement: path.resolve(__dirname, '../coc-sandboxes/src/index.ts') },
     { find: '@plusplusoneplusplus/monaco-kit/workers', replacement: path.resolve(__dirname, '../monaco-kit/src/workers.ts') },
     { find: '@plusplusoneplusplus/monaco-kit', replacement: path.resolve(__dirname, '../monaco-kit/src/index.ts') },

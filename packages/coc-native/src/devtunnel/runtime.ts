@@ -1,6 +1,6 @@
 import * as os from 'os';
 import * as path from 'path';
-import type { PairingOptions, Pairings } from '@plusplusoneplusplus/coc-native';
+import type { PairingOptions, Pairings } from '../sdks';
 import {
     createDevTunnelCliRunner, defaultDevTunnelMessage, ensureDevTunnelHttpBinding, readDevTunnelHttpPort,
     resolveDevTunnelCliPath, type DevTunnelCliRunner,

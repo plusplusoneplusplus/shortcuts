@@ -1,8 +1,8 @@
 //! Microsoft Dev Tunnels management for the desktop app's "expose CoC over a
 //! Dev Tunnel" feature, by driving the `devtunnel` CLI.
 //!
-//! Ported from `packages/devtunnel` (TypeScript), which is now a thin wrapper
-//! over this module. Everything that parses or decides is here and pinned to
+//! The `coc-native/devtunnel` Node bridge executes this module's effects.
+//! Parsing and host lifecycle decisions are pinned to
 //! the TypeScript it replaced by `tests/fixtures/devtunnel/golden.json`:
 //!
 //! - [`cli`]: locating the binary, classifying CLI failures, parsing
@@ -20,9 +20,7 @@
 //!   byte-for-byte as before.
 //! - [`timing`]: reconnect backoff and the `COC_DEVTUNNEL_*` duration knobs.
 //! - [`recovery`]: reconnect episode, backoff and liveness state.
-//!
-//! The remaining host lifecycle orchestration stays in TypeScript around
-//! caller-supplied callbacks and timers.
+//! - [`manager`]: generation-scoped host lifecycle, deadlines and I/O effects.
 //!
 //! Regular expressions use `regress`, which implements JavaScript `RegExp`
 //! semantics (`\s`, `\b`, `/i` case folding), so each pattern is the
@@ -32,6 +30,7 @@ pub mod cli;
 pub mod config;
 pub mod host;
 mod js;
+pub mod manager;
 pub mod recovery;
 pub mod run;
 pub mod timing;

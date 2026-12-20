@@ -17,7 +17,7 @@
 
 import type { MenuItemConstructorOptions } from 'electron';
 import type { AutoUpdateMode, UpdateChannel } from './update-check';
-import type { DevTunnelHostState, DevTunnelHostStatus } from '@plusplusoneplusplus/devtunnel';
+import type { DevTunnelHostState, DevTunnelHostStatus } from '@plusplusoneplusplus/coc-native/devtunnel';
 import { elevationStatusLabel, type ElevationState } from './elevation';
 import { buildMcpServerMenu, type McpServerMenuInput } from './mcp-server-menu';
 

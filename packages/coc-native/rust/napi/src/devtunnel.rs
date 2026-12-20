@@ -1,4 +1,4 @@
-//! N-API binding for Dev Tunnels management (`packages/devtunnel`).
+//! N-API binding for Dev Tunnels management (`coc-native/devtunnel`).
 //!
 //! Parsing and decisions are synchronous: each is a few regexes over CLI
 //! output. Running a management command is an `AsyncTask` on a libuv worker.
@@ -13,6 +13,10 @@ use coc_native_core::devtunnel::cli::{
 };
 use coc_native_core::devtunnel::config::{self, DevTunnelConfig};
 use coc_native_core::devtunnel::host::{HostEvent, HostProcess};
+use coc_native_core::devtunnel::manager::{
+    DevTunnelHostInput, DevTunnelHostManagerOptions, DevTunnelHostState, DevTunnelHostTransition,
+    HostManager,
+};
 use coc_native_core::devtunnel::recovery::HostRecovery;
 use coc_native_core::devtunnel::run::run_cli;
 use coc_native_core::devtunnel::timing::{compute_backoff_ms, DurationSetting};
@@ -26,6 +30,36 @@ use napi_derive::napi;
 use crate::task::Blocking;
 
 const EVENT_QUEUE: usize = 1024;
+
+/// Host lifecycle owner. All I/O effects and their completions are generation
+/// scoped; stopped or replaced hosts cannot publish late results.
+#[napi]
+pub struct NativeDevTunnelHostManager {
+    manager: HostManager,
+}
+
+#[napi]
+impl NativeDevTunnelHostManager {
+    #[napi(constructor)]
+    pub fn new(options: DevTunnelHostManagerOptions) -> Self {
+        Self { manager: HostManager::new(options) }
+    }
+
+    #[napi(getter)]
+    pub fn generation(&self) -> u32 {
+        self.manager.generation()
+    }
+
+    #[napi(getter)]
+    pub fn state(&self) -> DevTunnelHostState {
+        self.manager.state()
+    }
+
+    #[napi]
+    pub fn dispatch(&mut self, input: DevTunnelHostInput) -> Result<DevTunnelHostTransition> {
+        self.manager.dispatch(input).map_err(|message| Error::new(Status::InvalidArg, message))
+    }
+}
 
 /// Why a command produced no exit code (Node's `execFile` error).
 #[napi(object)]

@@ -10,14 +10,13 @@ are repository-relative; package manifests define public exports and privacy.
 | `coc/` | CLI, HTTP server and runtime composition; [server architecture](server-architecture.md) |
 | `coc-dashboard/` | React dashboard, built into the server's client assets; [SPA shell](spa/shell.md) |
 | `coc-desktop/` | Electron host, browser integration and installers; [desktop rules](../../../../packages/coc-desktop/AGENTS.md) |
-| `devtunnel/` | Electron-free profile runtime, hosting/reconnect and pairing; [profile rules](../../../../packages/devtunnel/AGENTS.md) |
 | `coc-api/` | Protobuf contracts, generated Connect clients, transports and facades; [API](rest-api.md) |
 | `coc-shared/` | Browser-safe CoC contracts/configuration, Git identity, model types and editor helpers |
 | `forge/` | Queue/process stores, Git adapters, skills, policies and utilities |
 | `coc-core/` | Logger, errors and cancellation; Node platform helpers and browser-safe path utilities |
 | `coc-agent-sdk/` | Provider sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
 | `coc-sandboxes/` | Shared clones, worktrees, quotas, parking and cleanup; [sandbox rules](../../../../packages/coc-sandboxes/AGENTS.md) |
-| `coc-native/` | Rust/N-API capabilities, SDK bindings and native helpers; [native contracts](../../../../packages/coc-native/AGENTS.md) |
+| `coc-native/` | Rust/N-API capabilities, SDK bindings, Dev Tunnel profile runtime and native helpers; [native contracts](../../../../packages/coc-native/AGENTS.md) |
 | `monaco-kit/` | Shared Monaco integration and workers |
 
 ### Node package dependencies
@@ -72,9 +71,9 @@ coc-native -> coc-core -> coc-shared -> coc-agent-sdk -> forge
 ```
 
 `packages/forge/scripts/prebuild.mjs` and `packages/coc/scripts/prebuild.mjs`
-build their dependency prerequisites. CoC's prerequisites include `devtunnel`;
-its build compiles the dashboard, cleans server output and copies client assets.
-Desktop's prebuild also builds `devtunnel`. Dependencies resolve built exports,
+build their dependency prerequisites. CoC's build compiles the dashboard,
+cleans server output and copies client assets. Desktop's prebuild builds
+`coc-native`, including its Dev Tunnel Node bridge. Dependencies resolve built exports,
 so preserve the ordering on a clean checkout.
 
 CoC build metadata uses the release tag (or nearest tag for checkouts) and Git commit.
@@ -130,7 +129,7 @@ implementation catalog here.
 forks an owned server. Server environment composition, browser ownership,
 engine isolation, consent and update lifecycle are covered by
 [desktop instructions](../../../../packages/coc-desktop/AGENTS.md).
-The standalone profile runtime belongs to `devtunnel`.
+The Electron-free profile runtime is exported by `coc-native/devtunnel`.
 
 ### Container image
 

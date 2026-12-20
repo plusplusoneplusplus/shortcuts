@@ -28,8 +28,8 @@ import {
     resolveRestartIntervalMs,
     resolveUrlTimeoutMs,
     selectDevTunnelUrl,
-} from '../src/host';
-import type { DevTunnelConfigureResult } from '../src/cli';
+} from '../../src/devtunnel/host';
+import type { DevTunnelConfigureResult } from '../../src/devtunnel/cli';
 
 const TUNNEL = 'box-coc';
 const PORT = 4000;
@@ -390,6 +390,45 @@ describe('computeBackoffMs', () => {
 // ── State machine ─────────────────────────────────────────────────────────
 
 describe('DevTunnelHostManager.start', () => {
+    it('handles a URL buffered before listener registration without leaving a readiness timer', async () => {
+        const proc = new FakeHostProcess('/opt/devtunnel', TUNNEL);
+        proc.onOutput = listener => listener(urlFor(PORT));
+        const h = makeManager({ spawn: () => proc });
+        expect((await h.manager.start({ tunnelId: TUNNEL, port: PORT })).status).toBe('online');
+        expect(h.timers.pending()).toEqual([RESTART_INTERVAL_MS]);
+        await h.manager.stop();
+        expect(h.timers.pending()).toEqual([]);
+    });
+
+    it('settles a hung binding on Stop and never spawns after its late completion', async () => {
+        let release!: (result: DevTunnelConfigureResult) => void;
+        const h = makeManager({
+            ensureBinding: () => new Promise(resolve => { release = resolve; }),
+        });
+        const started = h.manager.start({ tunnelId: TUNNEL, port: PORT });
+        await flush();
+        await h.manager.stop();
+        expect((await started).status).toBe('off');
+        expect(h.timers.pending()).toEqual([]);
+        release({ ok: true, port: PORT });
+        await flush();
+        expect(h.procs).toEqual([]);
+        expect(h.states.map(state => state.status)).toEqual(['starting', 'off']);
+    });
+
+    it('revokes pending I/O when the state observer stops the manager during Start', async () => {
+        const ensureBinding = vi.fn(okBinding());
+        const h = makeManager({
+            ensureBinding,
+            onStateChange: state => { if (state.status === 'starting') void h.manager.stop(); },
+        });
+        expect((await h.manager.start({ tunnelId: TUNNEL, port: PORT })).status).toBe('off');
+        await flush();
+        expect(ensureBinding).not.toHaveBeenCalled();
+        expect(h.procs).toEqual([]);
+        expect(h.timers.pending()).toEqual([]);
+    });
+
     it('transitions off → starting → online and exposes the public URL', async () => {
         const h = makeManager();
         expect(h.manager.state.status).toBe('off');
@@ -668,12 +707,12 @@ describe('DevTunnelHostManager failure UX (AC-04 seam)', () => {
     });
 
     it('recovery to Online clears the stale error from the state', async () => {
-        const h = makeManager({ ensureBinding: failBinding('unauthenticated', 'log in') });
+        const ensureBinding = vi.fn().mockImplementation(failBinding('unauthenticated', 'log in'));
+        const h = makeManager({ ensureBinding });
         await h.manager.start({ tunnelId: TUNNEL, port: PORT });
         expect(h.manager.state.error?.category).toBe('unauthenticated');
         // Fix the binding and retry to success.
-        (h.manager as unknown as { _ensureBinding: () => Promise<DevTunnelConfigureResult> })._ensureBinding =
-            okBinding();
+        ensureBinding.mockImplementation(okBinding());
         const retried = h.manager.retry();
         await flush();
         h.last().emit(urlFor(PORT));
@@ -719,9 +758,8 @@ describe('DevTunnelHostManager periodic restart', () => {
     });
 
     it('re-hosts silently when the interval elapses: online → starting → online', async () => {
-        const h = makeManager();
         const ensureBinding = vi.fn(okBinding());
-        (h.manager as unknown as { _ensureBinding: unknown })._ensureBinding = ensureBinding;
+        const h = makeManager({ ensureBinding });
         const proc0 = await bringOnline(h);
         h.states.length = 0;
 
@@ -767,10 +805,10 @@ describe('DevTunnelHostManager periodic restart', () => {
     });
 
     it('a failing restart falls through to the normal notify + backoff path', async () => {
-        const h = makeManager();
+        const ensureBinding = vi.fn().mockImplementation(okBinding());
+        const h = makeManager({ ensureBinding });
         await bringOnline(h);
-        (h.manager as unknown as { _ensureBinding: () => Promise<DevTunnelConfigureResult> })._ensureBinding =
-            failBinding('unauthenticated', 'log in');
+        ensureBinding.mockImplementation(failBinding('unauthenticated', 'log in'));
         fireRestart(h);
         await flush();
         expect(h.manager.state.status).toBe('failed');
@@ -1050,6 +1088,34 @@ describe('DevTunnelHostManager liveness', () => {
 });
 
 describe('DevTunnelHostManager hung CLI calls and nudge', () => {
+    it('does not let a timed-out probe complete a newer probe on the same host', async () => {
+        const releases: Array<(hosts: number) => void> = [];
+        const h = makeManager({
+            livenessIntervalMs: LIVENESS_MS,
+            probeTimeoutMs: PROBE_TIMEOUT_MS,
+            probeHostConnections: () => new Promise(resolve => { releases.push(resolve); }),
+        });
+        const proc = await bringOnline(h);
+        h.timers.fire(LIVENESS_MS);
+        await flush();
+        h.timers.fire(PROBE_TIMEOUT_MS);
+        h.timers.fire(LIVENESS_MS);
+        await flush();
+        releases[0](0);
+        await flush();
+        expect(h.timers.pending()).toContain(PROBE_TIMEOUT_MS);
+        releases[1](0);
+        await flush();
+        expect(proc.killed).toBe(false);
+        h.timers.fire(LIVENESS_MS);
+        await flush();
+        releases[2](1);
+        await flush();
+        expect(proc.killed).toBe(false);
+        await h.manager.stop();
+        expect(h.timers.pending()).toEqual([]);
+    });
+
     const LIVENESS_MS = 10_000;
     const BINDING_TIMEOUT_MS = 7_000;
     const PROBE_TIMEOUT_MS = 3_000;

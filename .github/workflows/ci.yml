@@ -541,7 +541,7 @@ jobs:
   # The server build every full-tier job boots (e2e, coc-serve-smoke,
   # coc-desktop-test), done once: packages/coc's `npm run build` (its prebuild
   # builds every workspace the server imports) and coc-desktop
-  # (its prebuild builds devtunnel). Plain tsc and esbuild output, so one Linux
+  # (its prebuild builds coc-native's Node bridge). Plain tsc and esbuild output, so one Linux
   # build serves every OS; those jobs used to rebuild it nine times per run.
   # Not gated on coc-native for the same reason as build-shared.
   build-server:
@@ -886,11 +886,10 @@ jobs:
         shell: bash
         run: tar -xzf server-build.tar.gz && rm server-build.tar.gz
 
-      # build-server's coc-desktop prebuild built packages/devtunnel; its tests run here so
-      # the Windows/macOS process-tree handling is covered per OS.
+      # Cover the native Dev Tunnel bridge and process-tree handling per OS.
       - name: Run devtunnel tests
-        working-directory: packages/devtunnel
-        run: npm run test:run
+        working-directory: packages/coc-native
+        run: npm run test:run -- test/devtunnel --maxWorkers=1
 
       - name: Run coc-desktop tests
         working-directory: packages/coc-desktop

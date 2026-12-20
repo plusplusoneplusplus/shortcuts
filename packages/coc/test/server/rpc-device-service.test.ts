@@ -9,7 +9,7 @@ import { Code } from '@connectrpc/connect';
 import { PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { PairingError, type Pairings } from '@plusplusoneplusplus/coc-native';
-import { COC_DEVTUNNEL_PROFILE, type DevTunnelPairingAdapter, type DevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
+import { COC_DEVTUNNEL_PROFILE, type DevTunnelPairingAdapter, type DevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import { cliTunnelAccess, createDeviceMethods } from '../../src/server/rpc/device-service';
 
 function hostKeyLine(): string {

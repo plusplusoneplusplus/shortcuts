@@ -19,7 +19,7 @@ import {
 import { loadConfigFile, createProcessStore, configFilePathForDataDir } from '../config';
 import { setupServerLogging } from '../server/logging/setup-server-logging';
 import type { ServeCommandOptions } from '../server/types';
-import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
+import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 
 // ============================================================================
 // Execute Serve Command

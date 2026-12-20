@@ -20,14 +20,14 @@ import {
     defaultDevTunnelConfig,
     readDevTunnelConfig,
     setDevTunnelEnabled,
-} from '../src/config';
+} from '../../src/devtunnel/config';
 import {
     AutoStartDevTunnelDeps,
     DevTunnelLaunchManager,
     autoStartDevTunnelOnLaunch,
     shouldAutoStartTunnel,
-} from '../src/launch';
-import type { DevTunnelHostState } from '../src/host';
+} from '../../src/devtunnel/launch';
+import type { DevTunnelHostState } from '../../src/devtunnel/host';
 
 const DATA_DIR = '/home/user/.coc';
 

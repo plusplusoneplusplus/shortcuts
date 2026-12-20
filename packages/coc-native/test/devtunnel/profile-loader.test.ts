@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseDevTunnelProfile } from '../src/profile';
-import { loadDevTunnelProfile, selectDevTunnelProfile } from '../src/profile-loader';
-import { COC_DEVTUNNEL_PROFILE } from '../src/profiles/coc';
-import builtInJson from '../src/profiles/coc.json';
+import { parseDevTunnelProfile } from '../../src/devtunnel/profile';
+import { loadDevTunnelProfile, selectDevTunnelProfile } from '../../src/devtunnel/profile-loader';
+import { COC_DEVTUNNEL_PROFILE } from '../../src/devtunnel/profiles/coc';
+import builtInJson from '../../src/devtunnel/profiles/coc.json';
 
 const temporaryDirectories: string[] = [];
 const fixture = () => structuredClone(builtInJson);
@@ -34,7 +34,7 @@ describe('declarative Dev Tunnel profiles', () => {
             },
             pairing: { capability: 'coc' },
         });
-        const source = fileURLToPath(new URL('../src/profiles/coc.json', import.meta.url));
+        const source = fileURLToPath(new URL('../../src/devtunnel/profiles/coc.json', import.meta.url));
         expect(loadDevTunnelProfile(source)).toEqual(COC_DEVTUNNEL_PROFILE);
         expect(JSON.parse(JSON.stringify(COC_DEVTUNNEL_PROFILE))).toEqual(builtInJson);
     });
@@ -186,15 +186,15 @@ describe('profile JSON loading and selection', () => {
 
     it('configures JSON module emission and keeps built-in JSON usable when copied', async () => {
         const ts = await import('typescript');
-        const directory = fileURLToPath(new URL('..', import.meta.url));
+        const directory = fileURLToPath(new URL('../..', import.meta.url));
         const configFile = ts.readConfigFile(path.join(directory, 'tsconfig.json'), ts.sys.readFile);
         const config = ts.parseJsonConfigFileContent(configFile.config, ts.sys, directory);
         expect(config.options.resolveJsonModule).toBe(true);
         const emitted = new Map<string, string>();
-        const program = ts.createProgram([path.join(directory, 'src/profiles/coc.ts')], config.options);
+        const program = ts.createProgram([path.join(directory, 'src/devtunnel/profiles/coc.ts')], config.options);
         program.emit(undefined, (fileName, text) => { if (fileName.endsWith('/profiles/coc.json') || fileName.endsWith('\\profiles\\coc.json')) { emitted.set('json', text); } });
         expect(JSON.parse(emitted.get('json')!)).toEqual(builtInJson);
         expect(loadDevTunnelProfile(temporaryFile(emitted.get('json')!))).toEqual(COC_DEVTUNNEL_PROFILE);
-        expect(JSON.parse(readFileSync(path.join(directory, 'src/profiles/coc.json'), 'utf8'))).toEqual(builtInJson);
+        expect(JSON.parse(readFileSync(path.join(directory, 'src/devtunnel/profiles/coc.json'), 'utf8'))).toEqual(builtInJson);
     });
 });

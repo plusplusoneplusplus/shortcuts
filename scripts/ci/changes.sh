@@ -12,7 +12,7 @@
 #
 # Main (push, schedule, dispatch) covers everything. A ready pull request:
 #   - runs macOS only when it touches non-Markdown files in the native or
-#     desktop packages (coc-native, coc-desktop, devtunnel), or this workflow,
+#     desktop packages (coc-native, coc-desktop), or this workflow,
 #     where macOS-specific breakage lives.
 #     GitHub's macOS ARM64 pool is small and often out of capacity;
 #   - leaves the five macOS coc-test shards to main either way;
@@ -45,7 +45,7 @@ if [ "${1:-}" = pull_request ]; then
     files="$(cat)"
     coc_test_macos=false
     code="$(grep -vE '\.md$' <<<"$files" || true)"
-    if ! grep -qE '^(packages/coc-native/|packages/coc-desktop/|packages/devtunnel/|\.github/workflows/ci\.yml$)' <<<"$code"; then
+    if ! grep -qE '^(packages/coc-native/|packages/coc-desktop/|\.github/workflows/ci\.yml$)' <<<"$code"; then
         macos=false
     fi
     if [ -n "$files" ] && ! grep -qvE '(\.md$|^docs/)' <<<"$files"; then

@@ -23,7 +23,7 @@ import {
     type DevTunnelProfile,
     type DevTunnelPairingAdapters,
     type DevTunnelRuntime,
-} from '@plusplusoneplusplus/devtunnel';
+} from '@plusplusoneplusplus/coc-native/devtunnel';
 import {
     devTunnelConfigDataUrl,
     DEVTUNNEL_MODAL_CANCEL_CHANNEL,

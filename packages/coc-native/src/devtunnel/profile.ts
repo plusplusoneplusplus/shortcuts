@@ -1,4 +1,4 @@
-import type { PairingOptions, Pairings } from '@plusplusoneplusplus/coc-native';
+import type { PairingOptions, Pairings } from '../sdks';
 
 export interface TunnelAccess {
     url: string;

@@ -21,7 +21,7 @@ import {
     readDevTunnelHttpPort,
     resolveCliTimeoutMs,
     resolveDevTunnelCliPath,
-} from '../src/cli';
+} from '../../src/devtunnel/cli';
 
 const TUNNEL = 'box-coc';
 const CLI = '/opt/devtunnel';

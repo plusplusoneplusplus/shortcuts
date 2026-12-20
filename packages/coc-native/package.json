@@ -8,10 +8,12 @@
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
   "typesVersions": {
-    "*": { "browser": ["dist/src/browser/index.d.ts"] }
+    "*": { "browser": ["dist/src/browser/index.d.ts"], "devtunnel": ["dist/src/devtunnel/index.d.ts"] }
   },
   "exports": {
     "./browser": { "types": "./dist/src/browser/index.d.ts", "default": "./dist/src/browser/index.js" },
+    "./devtunnel": { "types": "./dist/src/devtunnel/index.d.ts", "default": "./dist/src/devtunnel/index.js" },
+    "./devtunnel/profiles/coc.json": "./dist/src/devtunnel/profiles/coc.json",
     ".": { "types": "./dist/src/index.d.ts", "default": "./dist/src/index.js" }
   },
   "files": [
