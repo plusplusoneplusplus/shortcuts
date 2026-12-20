@@ -421,6 +421,29 @@ describe('RuntimeConfigService', () => {
             expect(raw.defaultProvider).toBe('claude');
         });
 
+        it('loads and saves routing settings with a retired OpenCode rule on disk', async () => {
+            fs.writeFileSync(configPath, yaml.dump({
+                opencode: { enabled: false },
+                features: { autoAgentProviderRouting: true },
+                agentProviderRouting: {
+                    auto: {
+                        rules: [{ provider: 'opencode' }, { provider: 'claude', minimumRemainingPercent: 42 }],
+                        fallbackProvider: 'copilot',
+                    },
+                },
+            }));
+
+            const svc = new RuntimeConfigService({ configPath });
+            expect(svc.config.agentProviderRouting.auto.rules.map(rule => rule.provider)).toEqual(['claude']);
+            const result = await svc.updateConfig({
+                'agentProviderRouting.auto': svc.getSnapshot().config.agentProviderRouting.auto,
+            });
+            expect(result.config.agentProviderRouting.auto.rules.map(rule => rule.provider)).toEqual(['claude']);
+            const saved = yaml.load(fs.readFileSync(configPath, 'utf-8')) as CLIConfig;
+            expect(saved.agentProviderRouting?.auto?.rules?.map(rule => rule.provider)).toEqual(['claude']);
+            expect(saved).toHaveProperty('opencode.enabled', false);
+        });
+
         it('should handle multiple sequential updates correctly', async () => {
             const svc = new RuntimeConfigService({ configPath });
 

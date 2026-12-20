@@ -8,8 +8,10 @@ import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
 import { Code } from '@connectrpc/connect';
 import { SettingScopeKind, SettingService, SettingSource, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { CopilotSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { ADMIN_SETTING_DEFINITIONS } from '@plusplusoneplusplus/coc-shared/coc';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
+import { createExecutionServer } from '../../src/server';
 import { readPreferences, readRepoPreferences, writePreferences, writeRepoPreferences } from '../../src/server/preferences/repository';
 import type { SyncEngine } from '../../src/server/sync/sync-engine';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
@@ -20,6 +22,40 @@ const json = (values: Record<string, Value>) => Object.fromEntries(Object.entrie
 const SERVER = { kind: SettingScopeKind.SERVER };
 const USER = { kind: SettingScopeKind.USER };
 const workspace = (id: string) => ({ kind: SettingScopeKind.WORKSPACE, id });
+
+it('starts with retired OpenCode routing and lets the Settings client read and save it', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-settings-retired-provider-'));
+    const configPath = path.join(dataDir, 'config.yaml');
+    fs.writeFileSync(configPath, [
+        'opencode:',
+        '  enabled: false',
+        'features:',
+        '  autoAgentProviderRouting: true',
+        'agentProviderRouting:',
+        '  auto:',
+        '    rules:',
+        '      - provider: opencode',
+        '      - provider: claude',
+        '    fallbackProvider: copilot',
+    ].join('\n'));
+    const service = new CopilotSDKService();
+    vi.spyOn(service, 'listModels').mockResolvedValue([]);
+    vi.spyOn(service, 'isAvailable').mockResolvedValue({ available: false });
+    let server: Awaited<ReturnType<typeof createExecutionServer>> | undefined;
+    try {
+        server = await createExecutionServer({ port: 0, host: '127.0.0.1', dataDir, configPath, aiService: service });
+        const settings = createCocClient(SettingService, createCocTransport({ baseUrl: server.url }));
+        const read = await settings.getSettings({ scope: SERVER, keys: ['agentProviderRouting.auto'] });
+        const routing = toJson(ValueSchema, read.values['agentProviderRouting.auto']!);
+        expect(routing).toMatchObject({ rules: [{ provider: 'claude' }], fallbackProvider: 'copilot' });
+        await settings.updateSettings({ scope: SERVER, values: { 'agentProviderRouting.auto': v(routing) } });
+        expect(fs.readFileSync(configPath, 'utf8')).not.toContain('provider: opencode');
+    } finally {
+        await server?.close();
+        service.dispose();
+        fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+});
 
 describe('Connect RPC: SettingService', () => {
     let tmpDir: string;

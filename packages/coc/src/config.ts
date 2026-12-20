@@ -155,13 +155,40 @@ function loadConfigFromPath(filePath: string): CLIConfig | undefined {
     try {
         const content = fs.readFileSync(filePath, 'utf-8');
         const config = yaml.load(content);
-        return validateConfig(config);
+        return validateConfig(removeRetiredOpenCodeRouting(config, filePath));
     } catch (error) {
         if (error instanceof Error && error.message.startsWith('Invalid config file:')) {
             throw new Error(`Failed to load ${filePath}: ${error.message}`);
         }
         throw new Error(`Failed to parse ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
     }
+}
+
+function isConfigObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function removeRetiredOpenCodeRouting(config: unknown, filePath: string): unknown {
+    if (!isConfigObject(config) || !isConfigObject(config.agentProviderRouting)) return config;
+    const routing = config.agentProviderRouting;
+    if (!isConfigObject(routing.auto)) return config;
+    const auto = routing.auto;
+    let removed = false;
+    if (Array.isArray(auto.rules)) {
+        const rules = auto.rules.filter(rule => !isConfigObject(rule) || rule.provider !== 'opencode');
+        if (rules.length !== auto.rules.length) {
+            auto.rules = rules;
+            removed = true;
+        }
+    }
+    if (auto.fallbackProvider === 'opencode') {
+        delete auto.fallbackProvider;
+        removed = true;
+    }
+    if (removed) {
+        printWarning(`Ignoring removed OpenCode provider routing in ${filePath}. Save routing settings to remove it from the file.`);
+    }
+    return config;
 }
 
 /**

@@ -276,10 +276,7 @@ pub struct AutoProviderQuotaCheck {
 #[napi(object)]
 #[allow(dead_code)]
 pub struct AutoProviderRuleDecision {
-    #[napi(
-        js_name = "provider",
-        ts_type = "'copilot' | 'codex' | 'claude' | 'freehand'"
-    )]
+    #[napi(js_name = "provider", ts_type = "'copilot' | 'codex' | 'claude' | 'freehand'")]
     pub provider: serde_json::Value,
     #[napi(js_name = "ruleEnabled", ts_type = "boolean")]
     pub rule_enabled: bool,
@@ -306,10 +303,7 @@ pub struct AutoProviderRuleDecision {
 #[napi(object)]
 #[allow(dead_code)]
 pub struct AutoProviderFallbackDecision {
-    #[napi(
-        js_name = "provider",
-        ts_type = "'copilot' | 'codex' | 'claude' | 'freehand'"
-    )]
+    #[napi(js_name = "provider", ts_type = "'copilot' | 'codex' | 'claude' | 'freehand'")]
     pub provider: serde_json::Value,
     #[napi(js_name = "used", ts_type = "boolean")]
     pub used: bool,
@@ -326,10 +320,7 @@ pub struct AutoProviderFallbackDecision {
 #[napi(object)]
 #[allow(dead_code)]
 pub struct AutoProviderResolutionResult {
-    #[napi(
-        js_name = "provider",
-        ts_type = "'copilot' | 'codex' | 'claude' | 'freehand'"
-    )]
+    #[napi(js_name = "provider", ts_type = "'copilot' | 'codex' | 'claude' | 'freehand'")]
     pub provider: Option<serde_json::Value>,
     #[napi(js_name = "selectedByAuto", ts_type = "boolean")]
     pub selected_by_auto: bool,
