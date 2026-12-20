@@ -14,6 +14,14 @@
 //! Numbers follow JavaScript: an unknown priority or a missing `createdAt` is
 //! `NaN`, and every comparison with `NaN` is false, as in the old
 //! `comparePriority(a, b) < 0`.
+//!
+//! Which item runs next and which task a new one waits for are decided by the
+//! Verus-proved `coc_api_core::queue_pick`; this module only turns the items'
+//! strings into its facts and keys.
+
+use std::collections::HashMap;
+
+use coc_api_core::queue_pick::{self, ChainLink, PickFacts};
 
 /// One queue item, as the manager projects it. A pause marker carries only
 /// `marker` and `id`.
@@ -207,41 +215,34 @@ fn is_gated_out(task: &QueueEntry, gates: &[(String, String)]) -> bool {
 /// exclusive work while autopilot is paused (unless admitted) or cooling down.
 pub fn pick_next(queue: &[QueueEntry], ctx: &PickContext, mode: PickMode) -> Option<usize> {
     let peek = mode == PickMode::Peek;
-    if peek && task_delay_until(queue, DelayScope::All, ctx.all_delay, ctx.now).is_some() {
-        return None;
-    }
+    let all_cooling =
+        peek && task_delay_until(queue, DelayScope::All, ctx.all_delay, ctx.now).is_some();
     let autopilot_cooling = peek
+        && !all_cooling
         && task_delay_until(queue, DelayScope::Autopilot, ctx.autopilot_delay, ctx.now).is_some();
-    queue.iter().position(|item| {
-        if item.marker {
-            return true;
-        }
-        if let Some(process) = item.process_id.as_deref() {
-            if ctx.busy_process_ids.iter().any(|busy| busy == process) {
-                return false;
-            }
-        }
-        if matches!(item.predecessor_status.as_deref(), Some("queued" | "running")) {
-            return false;
-        }
-        if item.frozen || is_gated_out(item, &ctx.repo_gates) {
-            return false;
-        }
-        if let Some(repo) = item.paused_repo_id.as_deref() {
-            if ctx.paused_repos.iter().any(|paused| paused == repo) {
-                return false;
-            }
-        }
-        if peek && item.exclusive == Some(true) {
-            if ctx.autopilot_paused && !item.admitted {
-                return false;
-            }
-            if autopilot_cooling {
-                return false;
-            }
-        }
-        true
-    })
+    let facts: Vec<PickFacts> = queue
+        .iter()
+        .map(|item| PickFacts {
+            marker: item.marker,
+            busy: item
+                .process_id
+                .as_deref()
+                .is_some_and(|process| ctx.busy_process_ids.iter().any(|busy| busy == process)),
+            predecessor_live: matches!(
+                item.predecessor_status.as_deref(),
+                Some("queued" | "running")
+            ),
+            frozen: item.frozen,
+            gated_out: is_gated_out(item, &ctx.repo_gates),
+            repo_paused: item
+                .paused_repo_id
+                .as_deref()
+                .is_some_and(|repo| ctx.paused_repos.iter().any(|paused| paused == repo)),
+            exclusive: item.exclusive == Some(true),
+            admitted: item.admitted,
+        })
+        .collect();
+    queue_pick::pick_next(&facts, peek, all_cooling, ctx.autopilot_paused, autopilot_cooling)
 }
 
 /// Which same-conversation task a newly admitted one waits for.
@@ -296,9 +297,23 @@ pub fn plan_process_admission(
         .chain(queue.iter().filter(|item| !item.marker))
         .filter(|entry| same(entry))
         .collect();
-    let referenced: Vec<&str> =
-        predecessors.iter().filter_map(|p| p.predecessor_id.as_deref()).collect();
-    match predecessors.iter().rev().find(|p| !referenced.contains(&p.id.as_str())) {
+    // Ids become numeric keys (one per distinct id) for the proved chain tail.
+    let mut keys: HashMap<&str, u64> = HashMap::new();
+    for id in predecessors
+        .iter()
+        .flat_map(|p| std::iter::once(p.id.as_str()).chain(p.predecessor_id.as_deref()))
+    {
+        let next = keys.len() as u64;
+        keys.entry(id).or_insert(next);
+    }
+    let links: Vec<ChainLink> = predecessors
+        .iter()
+        .map(|p| ChainLink {
+            key: keys[p.id.as_str()],
+            predecessor: p.predecessor_id.as_deref().map(|id| keys[id]),
+        })
+        .collect();
+    match queue_pick::chain_tail(&links).map(|i| predecessors[i]) {
         Some(last) => AdmissionPlan {
             set_predecessor: true,
             predecessor_id: Some(last.id.clone()),

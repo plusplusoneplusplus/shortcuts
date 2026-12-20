@@ -19,4 +19,5 @@ pub mod chat_delivery;
 pub mod field_mask;
 pub mod paging;
 pub mod project_order;
+pub mod queue_pick;
 pub mod sandbox_capacity;
