@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
     resolve: {
         alias: {
+            '@plusplusoneplusplus/coc-core/platform/path-utils':
+                fileURLToPath(new URL('../coc-core/src/platform/path-utils.ts', import.meta.url)),
             'browser-editor-anchor': fileURLToPath(new URL('../coc-shared/src/editor/anchor.ts', import.meta.url)),
             'browser-editor-parsing': fileURLToPath(new URL('../coc-shared/src/editor/parsing/markdown-parser.ts', import.meta.url)),
             'browser-text-matching': fileURLToPath(new URL('../coc-shared/src/utils/text-matching.ts', import.meta.url)),
