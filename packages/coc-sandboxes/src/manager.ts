@@ -40,10 +40,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
-import { createHash, randomBytes } from 'crypto';
+import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled } from '@plusplusoneplusplus/coc-native';
+import { isPullRequestSettled, sandboxCloneSlug, sandboxRepoKey } from '@plusplusoneplusplus/coc-native';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
 import { baseRefError, buildWorktreeBranch } from './refs';
@@ -1687,14 +1687,12 @@ function readSpare(file: string): WarmSpare | undefined {
 
 /** `<name>-<8 hex>.git` for a repo: lowercased name, safe characters only, at most 40 of them. */
 export function cloneSlug(parsed: ParsedRepoUrl): string {
-    const name = parsed.name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'repo';
-    const hash = createHash('sha256').update(repoKey(parsed)).digest('hex').slice(0, 8);
-    return `${name}-${hash}.git`;
+    return sandboxCloneSlug(parsed.name, repoKey(parsed));
 }
 
 /** `host/owner/repo` for a parsed URL, lowercased: the key per-repo limits use. */
 export function repoKey(parsed: ParsedRepoUrl): string {
-    return [parsed.host, ...parsed.segments].join('/').toLowerCase();
+    return sandboxRepoKey(parsed.host, parsed.segments);
 }
 
 /**

@@ -21,6 +21,8 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 
 ## Generated types
 
+`rust/core/src/sandbox_cache.rs` owns sandbox shared-clone repo keys and clone slugs. `src/sandbox-cache.ts` requires this N-API capability without a TypeScript fallback; coc-sandboxes must use these exports for clone identities.
+
 `native-bindings.ts` is committed so `npm run build` stays plain `tsc`. CI regenerates it and fails on drift. It is `.ts`, not `.d.ts`, so consumers receive the declarations. After any `#[napi]` change, run `npm run build:native -w packages/coc-native` and commit the result. Doc comments belong on the Rust. UTF-16 index notes that Rust cannot express belong on the TypeScript alias.
 
 `rust/core/src/shared_git` owns server-side remote normalization, historical remote hashes, canonical origin IDs, clone matching, PR web URL parsing, positive PR creation evidence and created-time PR ordering. `src/shared-git.ts` and `src/pull-requests.ts` require their capabilities without a TS fallback. Tool-call merge decisions and stable PR ordering return indexes into original JS records, preserving host fields and references; JS Date/Number primitives project ordering facts. The dashboard uses coc-shared's browser implementations and `git/generated-types.ts`, copied from the Rust bindings by `scripts/shared-git-types.mjs` during `build:native:core`. Boundary tests compare both implementations, including persisted IDs, creation envelopes, repo scopes and null/omitted fields.

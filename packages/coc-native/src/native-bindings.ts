@@ -3927,11 +3927,15 @@ export declare function runtimeHelperConstants(): string
  */
 export declare function sandboxAdmission(active: Array<Array<string>>, maxTotal: number, requested: Array<string>, limits: Array<number>): NativeSandboxAdmission
 
+export declare function sandboxCloneSlug(name: string, key: string): string
+
 /**
  * Whether writing `bytes` leaves at least `reserve` free on a disk with
  * `free` bytes, `held` of which other preparations hold. Proved exact.
  */
 export declare function sandboxFitsDisk(free: number, held: number, bytes: number, reserve: number): boolean
+
+export declare function sandboxRepoKey(host: string, segments: Array<string>): string
 
 export declare function sanitizeRequestScope(scope: string): string
 
