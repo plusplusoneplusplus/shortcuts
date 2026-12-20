@@ -3,7 +3,7 @@
  * loaded on first use so importing the package never loads the addon.
  */
 
-import { loadNativeDevTunnel, type NativeDevTunnelAddon, type NativeDevTunnelCliResult } from '@plusplusoneplusplus/coc-native';
+import { loadNativeDevTunnel, type NativeDevTunnelAddon, type NativeDevTunnelCliResult } from '../devtunnel';
 
 let addon: NativeDevTunnelAddon | undefined;
 

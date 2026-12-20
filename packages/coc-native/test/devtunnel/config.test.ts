@@ -23,10 +23,9 @@ import {
     setDevTunnelEnabled,
     setDevTunnelId,
     writeDevTunnelConfig,
-} from '../src/config';
-
-import { createDevTunnelRuntime } from '../src/runtime';
-import { COC_DEVTUNNEL_PROFILE } from '../src/profiles/coc';
+} from '../../src/devtunnel/config';
+import { createDevTunnelRuntime } from '../../src/devtunnel/runtime';
+import { COC_DEVTUNNEL_PROFILE } from '../../src/devtunnel/profiles/coc';
 
 const DATA_DIR = '/home/user/.coc';
 const CONFIG_PATH = path.join(DATA_DIR, DESKTOP_DEVTUNNEL_FILENAME);

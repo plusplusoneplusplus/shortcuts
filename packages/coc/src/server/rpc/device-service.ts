@@ -8,7 +8,7 @@ import {
 import {
     PairingError, type Pairings, type PairedDevice, type PairingErrorKind, type PairingMode as NativeMode,
 } from '@plusplusoneplusplus/coc-native';
-import { createDevTunnelRuntime, type DevTunnelProfile, type DevTunnelPairingAdapters } from '@plusplusoneplusplus/devtunnel';
+import { createDevTunnelRuntime, type DevTunnelProfile, type DevTunnelPairingAdapters } from '@plusplusoneplusplus/coc-native/devtunnel';
 
 /** A Dev Tunnel connect token for this server's tunnel. */
 export interface TunnelAccess {

@@ -32,7 +32,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { canonicalDevTunnelPublicUrl } from './host';
 import { native } from './native';
-import type { NativeDevTunnelConfigParse } from '@plusplusoneplusplus/coc-native';
+import type { NativeDevTunnelConfigParse } from '../devtunnel';
 
 /** The on-disk schema version for `desktop-devtunnel.json`. */
 export const DESKTOP_DEVTUNNEL_VERSION = 1;

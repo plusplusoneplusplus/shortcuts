@@ -53,7 +53,7 @@ When coc-native has a `coc-server` binary (bundled under `prebuilt/<triple>/`, u
 
 ## Dev Tunnel
 
-The CLI reconciler, host lifecycle, preference store, launch gate and profile runtime live in `packages/devtunnel` (Electron-free). `main.ts` loads the JSON file selected by `SHORTCUTS_PROFILE` or the built-in CoC JSON once at startup; `devtunnel-glue.ts` uses its runtime for persistence, pre-attach port lookup and hosting. The resolved filename is forwarded only to an owned fork; an attached external server must be launched separately with the matching selector. Invalid JSON/capabilities fail before attach or server startup. This package keeps Electron wiring, resume/unlock nudges and the Configure dialog (`devtunnel-modal.ts`). Existing CoC state and client contracts are retained. Shared behavior changes belong in `packages/devtunnel` with its tests.
+The Electron-free profile runtime is `@plusplusoneplusplus/coc-native/devtunnel`. Rust owns reconciliation and the HostManager state machine; its Node bridge executes injectable I/O effects. `main.ts` selects `SHORTCUTS_PROFILE` or the built-in CoC JSON once at startup; `devtunnel-glue.ts` uses that runtime for persistence, pre-attach port lookup and hosting. The filename is forwarded only to an owned fork; an external server needs its own matching selector. Invalid profiles/capabilities fail before startup. Desktop owns Electron wiring, resume/unlock nudges and `devtunnel-modal.ts`; shared contracts and tests belong in coc-native.
 
 ## Updates
 

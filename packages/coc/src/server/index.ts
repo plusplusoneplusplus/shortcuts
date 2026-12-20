@@ -42,7 +42,7 @@ import {
     nativeNotesIndexStatus,
 } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
+import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-core/platform';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';

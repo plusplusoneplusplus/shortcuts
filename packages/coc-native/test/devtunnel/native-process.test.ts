@@ -16,8 +16,8 @@ import {
     ensureDevTunnelHttpBinding,
     readDevTunnelHttpPort,
     resolveDevTunnelCliPath,
-} from '../src/cli';
-import { createDevTunnelHostManager, defaultDevTunnelHostSpawner, DevTunnelHostState } from '../src/host';
+} from '../../src/devtunnel/cli';
+import { createDevTunnelHostManager, defaultDevTunnelHostSpawner, DevTunnelHostState } from '../../src/devtunnel/host';
 
 const windows = process.platform === 'win32';
 const URL = 'https://k0n84s8w-4000.usw2.devtunnels.ms';

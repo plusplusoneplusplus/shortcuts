@@ -1,4 +1,4 @@
-import { mintPhoneTunnelAccess, mintTunnelAccess, Pairings } from '@plusplusoneplusplus/coc-native';
+import { mintPhoneTunnelAccess, mintTunnelAccess, Pairings } from '../../sdks';
 import type { DevTunnelPairingAdapter } from '../profile';
 import { COC_DEVTUNNEL_PROFILE } from '../profiles/coc';
 

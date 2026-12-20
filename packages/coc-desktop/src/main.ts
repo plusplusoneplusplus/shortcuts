@@ -66,7 +66,7 @@ import { createDesktopMenuCopyDelegate } from './menu-copy-host';
 import { registerScreenshotShortcut, unregisterScreenshotShortcut } from './screenshot-capture';
 import { startScreenshotCapture, setScreenshotMainWindowProvider } from './screenshot-capture-host';
 import { buildWindowOptions, buildMacInsetCss } from './window-config';
-import { selectDevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
+import { selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import { createDevTunnelGlue, type DevTunnelGlue } from './devtunnel-glue';
 import {
     buildIssueUrl,

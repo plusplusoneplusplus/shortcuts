@@ -1,12 +1,12 @@
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Pairings } from '@plusplusoneplusplus/coc-native';
-import * as cli from '../src/cli';
-import * as host from '../src/host';
-import { COC_DEVTUNNEL_PROFILE } from '../src/profiles/coc';
-import { createDevTunnelRuntime } from '../src/runtime';
-import type { DevTunnelPairingAdapter, DevTunnelProfile } from '../src/profile';
+import type { Pairings } from '../../src/sdks';
+import * as cli from '../../src/devtunnel/cli';
+import * as host from '../../src/devtunnel/host';
+import { COC_DEVTUNNEL_PROFILE } from '../../src/devtunnel/profiles/coc';
+import { createDevTunnelRuntime } from '../../src/devtunnel/runtime';
+import type { DevTunnelPairingAdapter, DevTunnelProfile } from '../../src/devtunnel/profile';
 
 const mocks = vi.hoisted(() => ({
     native: vi.fn(), load: vi.fn(), pairings: vi.fn(), instance: {},
@@ -27,15 +27,21 @@ const mocks = vi.hoisted(() => ({
         parseDevTunnelHostConnections: vi.fn(), selectDevTunnelUrl: vi.fn(), runDevTunnelCli: vi.fn(),
     },
 }));
-vi.mock('@plusplusoneplusplus/coc-native', () => ({
-    loadNativeDevTunnel: mocks.load,
+vi.mock('../../src/sdks', () => ({
     Pairings: class { constructor(options: unknown) { mocks.pairings(options); return mocks.instance; } },
     mintTunnelAccess: mocks.mint,
     mintPhoneTunnelAccess: mocks.phone,
 }));
-vi.mock('../src/native', async importOriginal => ({
-    ...await importOriginal<typeof import('../src/native')>(), native: mocks.native,
-}));
+vi.mock('../../src/devtunnel/native', async importOriginal => {
+    const original = await importOriginal<typeof import('../../src/devtunnel/native')>();
+    return {
+        ...original,
+        native: () => ({
+            ...mocks.native(),
+            NativeDevTunnelHostManager: original.native().NativeDevTunnelHostManager,
+        }),
+    };
+});
 
 const URL = 'https://sample-4000.usw2.devtunnels.ms';
 const config = { tunnelId: 'box-coc', enabled: false, version: 1 };

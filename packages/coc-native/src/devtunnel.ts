@@ -1,7 +1,7 @@
 /**
  * Microsoft Dev Tunnels management (`rust/core/src/devtunnel`), consumed by
- * `@plusplusoneplusplus/devtunnel`, which keeps its public API and the host
- * lifecycle orchestration and delegates parsing, recovery and process handling here.
+ * `@plusplusoneplusplus/coc-native/devtunnel`. Its Node bridge executes Rust's
+ * generation-scoped host effects with caller-supplied I/O seams.
  *
  * - `devTunnelReconcileStep` is the create / reuse / rebind reconciliation as a
  *   step machine: pass the results of the commands run so far and get the next
@@ -28,6 +28,7 @@ export type NativeDevTunnelPublicUrlParts = Bindings.DevTunnelPublicUrlParts;
 /** The slice of the addon this capability needs. */
 export interface NativeDevTunnelAddon {
     NativeDevTunnelHost: typeof Bindings.NativeDevTunnelHost;
+    NativeDevTunnelHostManager: typeof Bindings.NativeDevTunnelHostManager;
     NativeDevTunnelHostRecovery: typeof Bindings.NativeDevTunnelHostRecovery;
     canonicalDevTunnelPublicUrl: typeof Bindings.canonicalDevTunnelPublicUrl;
     computeDevTunnelBackoffMs: typeof Bindings.computeDevTunnelBackoffMs;
@@ -77,6 +78,8 @@ function isDevTunnelAddon(addon: unknown): addon is NativeDevTunnelAddon {
     return (
         typeof candidate?.NativeDevTunnelHost === 'function' &&
         typeof candidate.NativeDevTunnelHost.prototype?.kill === 'function' &&
+        typeof candidate.NativeDevTunnelHostManager === 'function' &&
+        typeof candidate.NativeDevTunnelHostManager.prototype?.dispatch === 'function' &&
         typeof candidate.NativeDevTunnelHostRecovery === 'function' &&
         typeof candidate.NativeDevTunnelHostRecovery.prototype?.probeResult === 'function' &&
         FUNCTIONS.every(name => typeof candidate[name] === 'function')

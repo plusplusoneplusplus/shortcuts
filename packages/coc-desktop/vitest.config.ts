@@ -6,7 +6,6 @@ export default defineConfig({
         alias: {
             '@plusplusoneplusplus/coc-native/browser': path.resolve(__dirname, '../coc-native/src/browser/index.ts'),
             '@plusplusoneplusplus/coc-api': path.resolve(__dirname, '../coc-api/src/index.ts'),
-            '@plusplusoneplusplus/devtunnel': path.resolve(__dirname, '../devtunnel/src/index.ts'),
         },
     },
     test: {

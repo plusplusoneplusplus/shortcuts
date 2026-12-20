@@ -240,6 +240,17 @@ export declare class NativeDevTunnelHost {
   kill(): void
 }
 
+/**
+ * Host lifecycle owner. All I/O effects and their completions are generation
+ * scoped; stopped or replaced hosts cannot publish late results.
+ */
+export declare class NativeDevTunnelHostManager {
+  constructor(options: DevTunnelHostManagerOptions)
+  get generation(): number
+  get state(): DevTunnelHostState
+  dispatch(input: DevTunnelHostInput): DevTunnelHostTransition
+}
+
 /** Reconnect episode and liveness state for one managed host. */
 export declare class NativeDevTunnelHostRecovery {
   constructor()
@@ -3290,6 +3301,58 @@ export interface ContentSearchResult {
    * for being larger than `max_file_size_bytes`.
    */
   truncated: boolean
+}
+
+export interface DevTunnelHostEffect {
+  kind: string
+  generation: number
+  operation?: number
+  timer?: string
+  delayMs?: number
+  tunnelId?: string
+  port?: number
+  state?: DevTunnelHostState
+  message?: string
+}
+
+export interface DevTunnelHostError {
+  category: string
+  message: string
+  detail?: string
+}
+
+export interface DevTunnelHostInput {
+  kind: string
+  generation?: number
+  operation?: number
+  tunnelId?: string
+  port?: number
+  trigger?: string
+  text?: string
+  hosts?: number
+  error?: DevTunnelHostError
+  random?: number
+}
+
+export interface DevTunnelHostManagerOptions {
+  urlTimeoutMs: number
+  restartIntervalMs: number
+  livenessIntervalMs: number
+  probeTimeoutMs: number
+  bindingTimeoutMs: number
+  probeEnabled: boolean
+}
+
+export interface DevTunnelHostState {
+  status: string
+  publicUrl?: string
+  error?: DevTunnelHostError
+}
+
+export interface DevTunnelHostTransition {
+  generation: number
+  state: DevTunnelHostState
+  effects: Array<DevTunnelHostEffect>
 }
 
 /**

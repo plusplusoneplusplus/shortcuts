@@ -8,7 +8,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import { loadNativeDevTunnel } from '@plusplusoneplusplus/coc-native';
-import { COC_DEVTUNNEL_PROFILE, createDevTunnelRuntime, type DevTunnelConfigStore, type DevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
+import { COC_DEVTUNNEL_PROFILE, createDevTunnelRuntime, type DevTunnelConfigStore, type DevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import { createDevTunnelGlue, type DevTunnelGlueOptions } from '../src/devtunnel-glue';
 import { DEVTUNNEL_MODAL_SUBMIT_CHANNEL } from '../src/devtunnel-modal';
 

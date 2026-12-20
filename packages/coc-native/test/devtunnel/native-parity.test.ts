@@ -17,7 +17,7 @@ import {
     parseDevTunnelHttpPorts,
     type DevTunnelCliResult,
     type DevTunnelErrorCategory,
-} from '../src/cli';
+} from '../../src/devtunnel/cli';
 import {
     canonicalDevTunnelPublicUrl,
     computeBackoffMs,
@@ -30,12 +30,12 @@ import {
     resolveRestartIntervalMs,
     resolveUrlTimeoutMs,
     selectDevTunnelUrl,
-} from '../src/host';
-import { defaultTunnelId, readDevTunnelConfig, writeDevTunnelConfig } from '../src/config';
+} from '../../src/devtunnel/host';
+import { defaultTunnelId, readDevTunnelConfig, writeDevTunnelConfig } from '../../src/devtunnel/config';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const golden: any = JSON.parse(fs.readFileSync(
-    path.resolve(__dirname, '../../coc-native/rust/core/tests/fixtures/devtunnel/golden.json'),
+    path.resolve(__dirname, '../../rust/core/tests/fixtures/devtunnel/golden.json'),
     'utf8',
 ));
 const nul = <T>(value: T | undefined): T | null => value ?? null;

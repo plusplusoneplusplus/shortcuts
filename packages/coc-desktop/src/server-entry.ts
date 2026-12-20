@@ -32,7 +32,7 @@ import * as path from 'path';
 import { resolveDesktopLogDir } from './desktop-logging';
 import { applyServerStartDelay } from './startup-delay';
 import { listenAddress, PARENT_GONE_EXIT_MS, readControlLines } from './server-front';
-import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/devtunnel';
+import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 
 // Minimal structural types for the prebuilt CoC server surface. We require the
 // compiled JS lazily (below) rather than importing the full type graph, keeping

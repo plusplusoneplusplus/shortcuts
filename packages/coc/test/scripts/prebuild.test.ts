@@ -124,12 +124,6 @@ describe('prebuild script', () => {
             },
             {
                 command: 'npm-test',
-                args: ['run', 'build', '-w', '@plusplusoneplusplus/devtunnel'],
-                cwd: '/repo/root',
-                shell: undefined,
-            },
-            {
-                command: 'npm-test',
                 args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-agent-sdk'],
                 cwd: '/repo/root',
                 shell: undefined,
@@ -188,12 +182,6 @@ describe('prebuild script', () => {
             {
                 command: 'npm.cmd',
                 args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-shared'],
-                cwd: '/repo/root',
-                shell: true,
-            },
-            {
-                command: 'npm.cmd',
-                args: ['run', 'build', '-w', '@plusplusoneplusplus/devtunnel'],
                 cwd: '/repo/root',
                 shell: true,
             },

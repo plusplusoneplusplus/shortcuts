@@ -2,7 +2,7 @@
  * The Dev Tunnels capability through the real compiled addon: marshalling of
  * CLI results, the reconcile step machine, config text, and the host child's
  * events. The parsing itself is pinned in Rust (`core/tests/devtunnel.rs`) and
- * through `packages/devtunnel` (`test/native-parity.test.ts`).
+ * through the Node bridge (`test/devtunnel/native-parity.test.ts`).
  */
 
 import { describe, expect, it } from 'vitest';
