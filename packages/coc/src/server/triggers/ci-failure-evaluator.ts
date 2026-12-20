@@ -11,7 +11,7 @@ import type { PrAutoFixSource } from '@plusplusoneplusplus/forge';
 import type { ConditionMonitorEvent, Trigger } from './trigger-types';
 import { MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS, MAX_CONFLICT_FIX_TOTAL } from './trigger-types';
 import type { EvaluationOutcome, EventEvaluator } from './trigger-manager';
-import { buildCiFailurePrompt, buildConflictGaveUpNotice, buildConflictRepairPrompt } from './ci-failure-prompt';
+import { buildCiFailurePrompt, buildConflictGaveUpNotice, buildConflictHeadsUp, buildConflictRepairPrompt } from './ci-failure-prompt';
 
 // ============================================================================
 // Snapshot types (provider-agnostic; mirror the canonical PR check vocabulary)
@@ -116,6 +116,7 @@ export class CiFailureEvaluator implements EventEvaluator {
                 fire: false,
                 event,
                 autoDisarm: { status: 'disarmed', reason: `PR ${snapshot.prStatus}` },
+                settled: { status: snapshot.prStatus, prNumber: String(snapshot.prNumber) },
             };
         }
 
@@ -180,10 +181,17 @@ export class CiFailureEvaluator implements EventEvaluator {
                 const count = attempts[key] ?? 0;
                 const total = Object.values(attempts).reduce((sum, value) => sum + value, 0);
                 nextEvent.conflictAttemptKey = key;
+                // A conflict the owner thread has not been told about yet (the
+                // base moved or a new head still conflicts): the manager steers
+                // this into its running turn, if one is running.
+                const headsUp = event.conflictSteerKey === key ? undefined : { key, text: buildConflictHeadsUp({
+                    prNumber: snapshot.prNumber, headRef: snapshot.headRef, baseRef: snapshot.baseRef,
+                    headSha: snapshot.headSha, baseSha: snapshot.baseSha,
+                }) };
                 if (trigger.inFlight) {
                     nextEvent.lastSeenChecks = priorChecks;
                     nextEvent.repairStatus = 'Repair in flight; waiting for its new head';
-                    return this.noFire(event, nextEvent);
+                    return { ...this.noFire(event, nextEvent), ...(headsUp ? { headsUp } : {}) };
                 }
                 if (event.conflictBlocked && event.conflictAttemptKey === key) {
                     nextEvent.repairStatus = event.conflictBlocked;
@@ -201,8 +209,10 @@ export class CiFailureEvaluator implements EventEvaluator {
                 nextEvent.conflictAttempts = { ...attempts, [key]: count + 1 };
                 nextEvent.conflictAwaitingHead = snapshot.headSha;
                 nextEvent.conflictBlocked = undefined;
+                // The repair request itself tells the thread about this conflict.
+                nextEvent.conflictSteerKey = key;
                 nextEvent.repairStatus = 'Repairing confirmed merge conflict';
-                return { fire: true, repairKind: 'conflict', event: nextEvent,
+                return { fire: true, repairKind: 'conflict', event: nextEvent, ...(headsUp ? { headsUp } : {}),
                     prAutoFix: prAutoFixSource(snapshot, 'conflict'), actionPrompt: buildConflictRepairPrompt({
                     prNumber: snapshot.prNumber, prKey: snapshot.prKey, headRef: snapshot.headRef,
                     headSha: snapshot.headSha, baseSha: snapshot.baseSha, baseRef: snapshot.baseRef,

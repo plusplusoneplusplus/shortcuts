@@ -81,6 +81,15 @@ export interface EvaluationOutcome {
      */
     notice?: { key: string; text: string };
     /**
+     * A conflict the owner thread does not know about yet. The manager steers
+     * `text` into the owner's running turn (once per `key`) so a long turn
+     * learns its PR cannot merge before it ends; an idle owner is left to the
+     * normal repair turn.
+     */
+    headsUp?: { key: string; text: string };
+    /** Set with `autoDisarm` when the watched PR merged or closed. */
+    settled?: { status: 'merged' | 'closed'; prNumber: string };
+    /**
      * The persisted event changed in a way watchers should see (e.g. a merge
      * watch entered or left its read-error state); emits `trigger-updated`.
      */
@@ -127,6 +136,17 @@ export interface TriggerManagerDeps {
      * applies. Absent: waiting requests are always delivered.
      */
     readPrHead?: (trigger: Trigger) => Promise<{ prStatus: string; headSha?: string }>;
+    /**
+     * Steer `text` into the owner chat's running turn, once per receipt.
+     * Resolves true when the running turn took it (or already had it), false
+     * when no turn is running or it could not join.
+     */
+    steer?: (trigger: Trigger, receiptId: string, text: string) => Promise<boolean>;
+    /**
+     * The PR of a ci-failure monitor merged or closed. Lets the owner thread
+     * continue now instead of at its own next poll. Best effort.
+     */
+    onPrSettled?: (trigger: Trigger, settled: { status: 'merged' | 'closed'; prNumber: string }) => Promise<void> | void;
     /** Clock injection for deterministic tests. Defaults to `Date.now`. */
     now?: () => number;
 }
@@ -349,7 +369,13 @@ export class TriggerManager {
         if (outcome.autoDisarm) {
             current.event = outcome.event;
             this.terminate(current, outcome.autoDisarm.status, outcome.autoDisarm.reason, outcome.autoDisarm.outcome);
+            if (outcome.settled && current.event.monitor === 'ci-failure') await this.onPrSettled(current, outcome.settled);
             return;
+        }
+
+        if (outcome.headsUp && await this.steerHeadsUp(triggerId, outcome) && current.event.monitor === 'ci-failure') {
+            // Later writes of `current` (delivery retries) must keep the key.
+            current.event.conflictSteerKey = outcome.headsUp.key;
         }
 
         if (current.inFlight && current.event.monitor === 'ci-failure' && current.event.repairDelivery?.state === 'pending') {
@@ -471,6 +497,60 @@ export class TriggerManager {
         if (outcome.notice) await this.deliverNotice(triggerId, outcome.notice);
     }
 
+    /**
+     * Steer a conflict heads-up into the owner's running turn; records the key
+     * once it landed so later ticks do not repeat it. True when it landed.
+     * Never throws.
+     */
+    private async steerHeadsUp(triggerId: string, outcome: EvaluationOutcome): Promise<boolean> {
+        const headsUp = outcome.headsUp;
+        const trigger = this.deps.store.getById(triggerId);
+        if (!headsUp || !this.deps.steer || trigger?.event.monitor !== 'ci-failure') return false;
+        const receiptId = `pr-conflict-steer:${trigger.id}:${createHash('sha256').update(headsUp.key).digest('hex').slice(0, 16)}`;
+        let steered = false;
+        try {
+            steered = await this.deps.steer(trigger, receiptId, headsUp.text);
+        } catch (err) {
+            getLogger().warn(LogCategory.AI, `[TriggerManager] Conflict heads-up for ${triggerId} failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        if (!steered) return false;
+        getLogger().info(LogCategory.AI, `[TriggerManager] Steered a conflict heads-up into the running turn of ${trigger.action.processId} (${triggerId})`);
+        if (outcome.event.monitor === 'ci-failure') outcome.event.conflictSteerKey = headsUp.key;
+        const latest = this.deps.store.getById(triggerId);
+        if (latest?.event.monitor === 'ci-failure' && latest.event.conflictSteerKey !== headsUp.key) {
+            latest.event.conflictSteerKey = headsUp.key;
+            this.deps.store.update(latest);
+        }
+        return true;
+    }
+
+    /**
+     * The monitored PR merged or closed: tell the owner (so a thread waiting on
+     * it continues now) and, after a merge, re-check the other monitored PRs of
+     * the same origin soon, since their target branch probably moved.
+     */
+    private async onPrSettled(trigger: Trigger, settled: { status: 'merged' | 'closed'; prNumber: string }): Promise<void> {
+        if (settled.status === 'merged' && trigger.event.monitor === 'ci-failure') {
+            const originId = trigger.event.originId;
+            const soon = this.now() + BASE_MOVED_RECHECK_MS;
+            for (const sibling of this.deps.store.getAll()) {
+                if (sibling.id === trigger.id || sibling.status !== 'active' || sibling.event.monitor !== 'ci-failure'
+                    || sibling.event.originId !== originId || !this.eventAllowed(sibling)) continue;
+                const due = sibling.nextTickAt ? Date.parse(sibling.nextTickAt) : NaN;
+                if (!Number.isNaN(due) && due <= soon) continue;
+                sibling.nextTickAt = new Date(soon).toISOString();
+                this.deps.store.update(sibling);
+                this.arm(sibling);
+            }
+        }
+        if (!this.deps.onPrSettled) return;
+        try {
+            await this.deps.onPrSettled(trigger, settled);
+        } catch (err) {
+            getLogger().warn(LogCategory.AI, `[TriggerManager] PR ${settled.status} wake for ${trigger.id} failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+    }
+
     /** Deliver an evaluator's one-time owner-thread note; never throws. */
     private async deliverNotice(triggerId: string, notice: { key: string; text: string }): Promise<void> {
         const trigger = this.deps.store.getById(triggerId);
@@ -575,6 +655,13 @@ export class TriggerManager {
 // ============================================================================
 // Helpers
 // ============================================================================
+
+/**
+ * After a monitored PR merges, other monitored PRs of the same origin are
+ * re-checked this soon (their base probably moved). Short enough to beat the
+ * steady poll, long enough for the provider to recompute mergeability.
+ */
+export const BASE_MOVED_RECHECK_MS = 15_000;
 
 /** Poll cadence for an event; merge watches back off after read errors. */
 function getPollInterval(event: TriggerEvent): number {

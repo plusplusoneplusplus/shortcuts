@@ -1123,3 +1123,62 @@ describe('isIdleForProviderSwitch', () => {
         expect(isIdleForProviderSwitch({ status: 'completed', pendingAskUser: [] })).toBe(true);
     });
 });
+
+// ============================================================================
+// steerNoticeOnce
+// ============================================================================
+
+describe('ProcessMessageDeliveryService.steerNoticeOnce', () => {
+    const running = (extra: Partial<AIProcess> = {}) => makeProc({ status: 'running', metadata: { workspaceId: 'ws-1' } as never, ...extra });
+    function setup(proc: AIProcess, bridge: Partial<QueueExecutorBridge> = {}) {
+        const store = makeStore();
+        store.setCurrentProcess(proc);
+        const events: Array<{ type: string }> = [];
+        (store as unknown as { emitProcessEvent: (id: string, e: { type: string }) => void }).emitProcessEvent = (_id, e) => { events.push(e); };
+        const steerProcess = vi.fn(async () => true as const);
+        const service = makeService(store, {
+            findTaskByProcessId: vi.fn(() => ({ id: 't', status: 'running' }) as never),
+            steerProcess,
+            ...bridge,
+        }, { now: () => new Date('2026-01-01T00:00:00.000Z') });
+        return { store, events, steerProcess, service };
+    }
+
+    it('steers the notice into the running turn and records it as a steered user turn', async () => {
+        const { store, events, steerProcess, service } = setup(running());
+        await expect(service.steerNoticeOnce('ws-1', 'proc-1', 'pr-conflict-steer:t:abc', 'PR #42 now conflicts')).resolves.toBe(true);
+        expect(steerProcess).toHaveBeenCalledWith('proc-1', 'PR #42 now conflicts', 'pr-conflict-steer:t:abc');
+        expect(store.turns).toHaveLength(1);
+        expect(store.turns[0]).toMatchObject({
+            role: 'user', content: 'PR #42 now conflicts', steered: true, optimisticId: 'pr-conflict-steer:t:abc',
+            timeline: [{ type: 'steering', steeringId: 'pr-conflict-steer:t:abc' }],
+        });
+        expect(events.map(e => e.type)).toEqual(['message-queued', 'message-steering']);
+        expect(store.appendPendingMessage).not.toHaveBeenCalled();
+    });
+
+    it('is idempotent per receipt', async () => {
+        const { steerProcess, service } = setup(running({ conversationTurns: [{
+            role: 'user', content: 'x', timestamp: new Date(), turnIndex: 0, timeline: [], steered: true, optimisticId: 'r1',
+        } as ConversationTurn] }));
+        await expect(service.steerNoticeOnce('ws-1', 'proc-1', 'r1', 'again')).resolves.toBe(true);
+        expect(steerProcess).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['the chat is idle', makeProc({ status: 'completed', metadata: { workspaceId: 'ws-1' } as never }), {}],
+        ['its task is only queued', running(), { findTaskByProcessId: vi.fn(() => ({ id: 't', status: 'queued' }) as never) }],
+        ['a compaction is pending', running(), { findCompactionTask: vi.fn(() => ({ id: 'c' }) as never) }],
+        ['the turn refuses the steer', running(), { steerProcess: vi.fn(async () => false) }],
+    ] as const)('never buffers or starts a turn when %s', async (_label, proc, bridge) => {
+        const { store, service } = setup(proc, bridge as Partial<QueueExecutorBridge>);
+        await expect(service.steerNoticeOnce('ws-1', 'proc-1', 'r1', 'note')).resolves.toBe(false);
+        expect(store.turns).toHaveLength(0);
+        expect(store.appendPendingMessage).not.toHaveBeenCalled();
+    });
+
+    it('rejects a chat outside the trigger workspace', async () => {
+        const { service } = setup(running());
+        await expect(service.steerNoticeOnce('ws-other', 'proc-1', 'r1', 'note')).rejects.toThrow(/originating workspace/);
+    });
+});
