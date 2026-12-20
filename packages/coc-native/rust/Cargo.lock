@@ -288,6 +288,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "blake3",
+ "coc-api-core",
  "coc-base",
  "dbus-secret-service",
  "feruca",
