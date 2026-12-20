@@ -216,6 +216,8 @@ export type {
 
 export { loadNativeSandboxCache, nativeSandboxCacheStatus, sandboxCloneSlug, sandboxRepoKey } from './sandbox-cache';
 export type { NativeSandboxCacheAddon } from './sandbox-cache';
+export { loadNativeSandboxQuota, nativeSandboxQuotaStatus, sandboxRepoLimits } from './sandbox-quota';
+export type { NativeSandboxQuotaAddon, NativeSandboxRepoLimit } from './sandbox-quota';
 
 export {
     describeCron,

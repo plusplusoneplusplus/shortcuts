@@ -21,7 +21,7 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 
 ## Generated types
 
-`rust/core/src/sandbox_cache.rs` owns sandbox shared-clone repo keys and clone slugs. `src/sandbox-cache.ts` requires this N-API capability without a TypeScript fallback; coc-sandboxes must use these exports for clone identities.
+`rust/core/src/sandbox_cache.rs` owns sandbox shared-clone repo keys and clone slugs. `rust/core/src/sandbox_quota.rs` owns sandbox per-repository quota text parsing. Their `src/sandbox-cache.ts` and `src/sandbox-quota.ts` wrappers require the N-API capabilities without TypeScript fallbacks; coc-sandboxes must use these exports.
 
 `native-bindings.ts` is committed so `npm run build` stays plain `tsc`. CI regenerates it and fails on drift. It is `.ts`, not `.d.ts`, so consumers receive the declarations. After any `#[napi]` change, run `npm run build:native -w packages/coc-native` and commit the result. Doc comments belong on the Rust. UTF-16 index notes that Rust cannot express belong on the TypeScript alias.
 
