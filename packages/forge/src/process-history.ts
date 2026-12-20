@@ -1,5 +1,5 @@
 import type { AIProcess, ConversationTurn } from './ai/process-types';
-import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared/history-paging';
+import { PAGE_TURNS } from '@plusplusoneplusplus/coc-native';
 import type { ConversationTurnsPage, ProcessHistoryOptions } from './process-store';
 
 export function validateProcessHistoryOptions(options: ProcessHistoryOptions = {}): { limit: number; beforeTurnIndex?: number } {

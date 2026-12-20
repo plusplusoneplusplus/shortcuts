@@ -12,7 +12,7 @@ import type { ConversationTurn, ProcessStore, TaskQueueManager } from '@plusplus
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { isQueueProcessId, toTaskId, getProcessInfo } from '@plusplusoneplusplus/forge';
-import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { visiblePromptText } from '@plusplusoneplusplus/coc-native';
 
 const SCRIPT_TITLE_MAX_LEN = 60;
 export const TITLE_GENERATION_TIMEOUT_MS = 30_000;

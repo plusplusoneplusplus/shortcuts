@@ -13,12 +13,12 @@ communication.
 
 ### Shared frames and writers
 
-`@plusplusoneplusplus/forge/sse` is the browser-safe framing module for CoC and its SPA. `parseSseBlock` joins `data:` lines with newlines, removes leading
+`coc-native` owns server-side frame parsing; `coc-shared/sse` keeps the dashboard's TypeScript parser with Rust-generated frame types. `parseSseBlock` joins `data:` lines with newlines, removes leading
 whitespace using `trimStart`, preserves trailing whitespace and empty data, and ignores
 blocks without data. `parseSseBuffer` accepts LF/CRLF delimiters and returns complete
 frames plus the unconsumed `rest`. Metadata fields are optional; comments and `retry:`
 lines are ignored. The MCP connection tester explicitly parses its final unterminated
-block at HTTP EOF.
+block at HTTP EOF. Native/browser boundary tests preserve UTF-16 strings, optional metadata and every split delimiter.
 
 `SSE_HEADERS` and `writeSseHeaders` set the stream content type, no-cache, keep-alive,
 and disabled proxy buffering. `writeNamedEvent` emits named JSON events;
@@ -138,7 +138,7 @@ excluding content and steering, so clients can insert out-of-order acknowledgeme
 
 Snapshots always use bounded
 `getProcessHistory(processId, workspaceId, { limit: PAGE_TURNS })` reads on connect
-and after `requestFlush`. They contain the latest 30 turns (31 when
+and after `requestFlush`. Rust owns `PAGE_TURNS`; native and dashboard constants are generated from the built addon. They contain the latest 30 turns (31 when
 pairing requires it), `totalTurns`, `oldestTurnIndex`, `hasMore`, and
 `historyRevision`, including empty conversations. Provider/segment attribution,
 `runningTurn`, bot control, context tokens, pending questions and live events keep

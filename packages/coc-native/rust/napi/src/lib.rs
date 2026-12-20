@@ -35,6 +35,7 @@ mod queue_scheduler;
 mod queue_state;
 mod queue_store;
 mod repo_files;
+mod shared_chat;
 mod shared_git;
 mod shared_models;
 mod skills;

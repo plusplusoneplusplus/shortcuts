@@ -6,7 +6,7 @@
 import type { ProcessStore, ProcessOutputEvent, ConversationTurnsPage } from '@plusplusoneplusplus/forge';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { getProcessInfo } from '@plusplusoneplusplus/forge';
-import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared';
+import { PAGE_TURNS } from '@plusplusoneplusplus/coc-native';
 import type { WarmStatus } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getServerLogger } from '../logging/server-logger';
 import { warmStatusBridge, type WarmStatusBridge } from './warm-status-bridge';

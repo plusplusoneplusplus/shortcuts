@@ -27,6 +27,8 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 
 `rust/core/src/shared_models.rs` owns model DTOs and server reasoning capability/selection rules. `src/shared-models.ts` requires the native capability without a TS fallback and maps native null returns to undefined. `scripts/shared-model-types.mjs` generates `src/generated-model-types.ts` and coc-shared's `models/generated-types.ts` from Rust bindings during `build:native:core`. The dashboard keeps the browser reasoning implementation; boundary tests compare capability precedence, defaults, variants, errors and undefined result fields.
 
+`rust/core/src/shared_chat.rs` owns server prompt visibility, attached-file parsing, chat titles/previews, SSE frame parsing and the history page size. `src/shared-chat.ts` requires the capability without a TS fallback and preserves undefined SSE metadata fields. Strings cross N-API as UTF-16, including unpaired surrogates and preview cuts. `scripts/shared-chat-types.mjs` generates native and coc-shared chat declarations and constants from the built addon during `build:native:core`; CI checks both files for drift. Dashboard helpers stay TypeScript, with native/browser parity coverage.
+
 ## Binary resolution
 
 1. `COC_NATIVE_PATH`, `COC_NATIVE_SDKS_PATH`, `COC_SYMBOLS_LSP_PATH` or `COC_WEBVIEW2_PATH` / `COC_WKWEBVIEW_PATH`.
