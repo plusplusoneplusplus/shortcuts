@@ -35,6 +35,7 @@ pub mod queue_scheduler;
 pub mod queue_state;
 pub mod repo_files;
 pub mod repo_index;
+pub mod sandbox_cache;
 pub mod shared_chat;
 pub mod shared_editor;
 pub mod shared_git;

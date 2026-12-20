@@ -42,6 +42,7 @@ mod queue_scheduler;
 mod queue_state;
 mod queue_store;
 mod repo_files;
+mod sandbox_cache;
 mod shared_chat;
 mod shared_editor;
 mod shared_git;
