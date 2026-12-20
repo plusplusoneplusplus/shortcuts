@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
-import { isUnsupportedWorkspacePreviewFile } from '@plusplusoneplusplus/coc-shared/coc';
+import { isUnsupportedWorkspacePreviewFile } from '@plusplusoneplusplus/coc-native';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { resolveTaskRoot } from './task-root-resolver';
 import { resolveRepoGroupReadRoots, resolveRepoGroupRelativeFileTargets, resolveRequestedFilePath, TRUSTED_READ_ONLY_DIRS } from './tasks-handler-utils';

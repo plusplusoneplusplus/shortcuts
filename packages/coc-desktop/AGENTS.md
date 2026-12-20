@@ -21,6 +21,7 @@ Follow [root guidance](../../AGENTS.md). Load [coc-knowledge](../../.github/skil
 - Extension canvas recovery stays owner-bound. Never accept guest-supplied replacement sources or expand the guest origin gate; see [canvas runtime](../../.github/skills/coc-knowledge/references/spa/canvas.md).
 - `browser-host-manager.ts` keeps session routing apart from native view identity. URL views and Electron file previews share the manager and keep distinct profiles, permissions, and control eligibility.
 - AI control reaches a view only through `BrowserHostedView.control`. Cancellation still finishes dispatched mouse and key releases.
+- Command validation and annotation-payload serialization use coc-native's required Rust shared-helper capability. Browser UI contracts come from coc-shared's Rust-generated declarations; page capture and host ownership stay in Electron.
 - WebView2 control waits for pending site decisions, approved navigation, and document load before CDP. A cancelled pre-approval cannot make the blank document ready. Denial and dispatch failure reach the caller; cancellation, replacement, and closure retire that view's wait.
 - Native approvals keep exact HTTP(S) origins only for the active view's control lease. Return navigations to an approved origin keep method and body. Disabling the gate clears approvals. Turn replacement dispatches disable before enable, even inside one microtask.
 

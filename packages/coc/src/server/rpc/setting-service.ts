@@ -2,7 +2,7 @@ import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { SettingScopeKind, SettingService, SettingSource, type SettingScope } from '@plusplusoneplusplus/coc-api';
-import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath } from '@plusplusoneplusplus/coc-shared/coc';
+import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath } from '@plusplusoneplusplus/coc-native';
 import type { RuntimeConfigService, RuntimeConfigSnapshot } from '../../config/runtime-config-service';
 import { applyRepoPreferencesLiveEffects, type RepoPreferencesLiveEffectsOptions } from '../preferences/live-effects';
 import { applyGlobalPreferencesPatch, applyRepoPreferencesPatch } from '../preferences/merge-policy';

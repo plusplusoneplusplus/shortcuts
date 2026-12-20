@@ -1,3 +1,5 @@
+import type { AutoProviderAvailability, AutoProviderQuotaCheck, AutoProviderRuleDecision, AutoProviderFallbackDecision, AutoProviderResolutionResult, ResolveAutoProviderOptions } from './generated-helper-types';
+export type { AutoProviderAvailability, AutoProviderQuotaCheck, AutoProviderRuleDecision, AutoProviderFallbackDecision, AutoProviderResolutionResult, ResolveAutoProviderOptions } from './generated-helper-types';
 import type { AgentProvidersQuotaResponse, ProviderQuotaResult, ProviderQuotaType } from './contracts/admin';
 import type { ConcreteAgentProvider, ResolvedCLIConfig } from './config/config-types';
 
@@ -13,13 +15,6 @@ const WEEKLY_QUOTA_TYPE_ALIASES = new Set([
     'seven-day',
 ]);
 
-export interface AutoProviderAvailability {
-    enabled: boolean;
-    available: boolean;
-    error?: string;
-    reason?: string;
-}
-
 export type AutoProviderAvailabilityMap = Partial<Record<ConcreteAgentProvider, AutoProviderAvailability>>;
 
 export type AutoProviderCheckStatus =
@@ -29,54 +24,6 @@ export type AutoProviderCheckStatus =
     | 'missing'
     | 'not_checked'
     | 'unlimited';
-
-export interface AutoProviderQuotaCheck {
-    status: AutoProviderCheckStatus;
-    minimumRemainingPercent: number;
-    remainingPercent?: number;
-    quotaType?: string;
-    quotaTypes?: string[];
-    reason: string;
-}
-
-export interface AutoProviderRuleDecision {
-    provider: ConcreteAgentProvider;
-    ruleEnabled: boolean;
-    providerEnabled: boolean;
-    providerAvailable: boolean;
-    eligible: boolean;
-    selected: boolean;
-    reason: string;
-    availabilityReason?: string;
-    normalThreshold: AutoProviderQuotaCheck;
-    weeklyGuard: AutoProviderQuotaCheck & { enabled: boolean };
-    warnings: string[];
-}
-
-export interface AutoProviderFallbackDecision {
-    provider: ConcreteAgentProvider;
-    used: boolean;
-    providerEnabled: boolean;
-    providerAvailable: boolean;
-    reason: string;
-    warnings: string[];
-}
-
-export interface AutoProviderResolutionResult {
-    provider?: ConcreteAgentProvider;
-    selectedByAuto: boolean;
-    fallbackUsed: boolean;
-    error?: string;
-    decisions: AutoProviderRuleDecision[];
-    fallback?: AutoProviderFallbackDecision;
-    warnings: string[];
-}
-
-export interface ResolveAutoProviderOptions {
-    providerAvailability: AutoProviderAvailabilityMap;
-    quotaData?: AgentProvidersQuotaResponse | null;
-    quotaStale?: boolean;
-}
 
 type AutoRoutingConfig = ResolvedCLIConfig['agentProviderRouting']['auto'];
 type AutoRoutingRule = AutoRoutingConfig['rules'][number];

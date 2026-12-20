@@ -20,7 +20,8 @@
  * Every match that started no run is logged as a skip with its reason.
  */
 
-import { matchesRepoEventTrigger, repoEventItemKey, summarizeRepoEvent, type RepoEvent, type RepoEventKind, type RepoEventSkip, type RepoEventSkipReason, type RepoEventSourceStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { type RepoEvent, type RepoEventKind, type RepoEventSkip, type RepoEventSkipReason, type RepoEventSourceStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { matchesRepoEventTrigger, repoEventItemKey, summarizeRepoEvent } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../../logging/server-logger';
 import type { BackgroundScheduler } from '../background-scheduler';
 import type { ScheduleFire } from '../schedule-fire';

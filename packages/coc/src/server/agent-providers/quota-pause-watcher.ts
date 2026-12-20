@@ -1,4 +1,4 @@
-import { getMostConstrainedProviderQuota } from '@plusplusoneplusplus/coc-shared/coc';
+import { getMostConstrainedProviderQuota } from '@plusplusoneplusplus/coc-native';
 import type { AgentProviderId } from '@plusplusoneplusplus/coc-shared/coc';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { AgentProvidersQuotaCache } from './quota-cache';

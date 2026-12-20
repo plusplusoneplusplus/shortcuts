@@ -22,7 +22,7 @@ import {
 import { ERROR_CODE_HEADER, HTTP_STATUS_HEADER } from '@plusplusoneplusplus/coc-api';
 import { connectCodeForStatus } from './api-error';
 import type { ChatMessageOps } from '../processes/chat-message-ops';
-import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
+import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-native';
 import { plainChatFailure, readRestartResumeState } from '@plusplusoneplusplus/coc-native';
 import { readAutoCompact } from '../processes/auto-compact';
 import { cancelThreadResolveRequest } from '../processes/thread-auto-resolve';

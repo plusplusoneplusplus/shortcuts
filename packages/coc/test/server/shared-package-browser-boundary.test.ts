@@ -19,6 +19,7 @@ import * as esbuild from 'esbuild';
 const BROWSER_SAFE_ENTRY_POINTS = [
     '@plusplusoneplusplus/coc-core/platform/path-utils',
     '@plusplusoneplusplus/coc-shared',
+    '@plusplusoneplusplus/coc-shared/coc',
     '@plusplusoneplusplus/coc-shared/git/origin-id',
     '@plusplusoneplusplus/coc-shared/git/normalize-url',
 ];

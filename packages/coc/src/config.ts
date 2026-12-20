@@ -16,7 +16,8 @@ import {
     getNamespaceFieldSource,
     mergeConfigNamespaces,
 } from './config/namespace-registry';
-import { buildSpecDefaults, CONFIG_SPEC, DEFAULT_BUNDLED_SKILLS, TOP_LEVEL_ADMIN_SETTING_KEYS, type CLIConfig, type LoggingConfig, type ResolvedCLIConfig, type ResolvedLoggingConfig } from '@plusplusoneplusplus/coc-shared/coc';
+import { type CLIConfig, type LoggingConfig, type ResolvedCLIConfig, type ResolvedLoggingConfig } from '@plusplusoneplusplus/coc-shared/coc';
+import { buildSpecDefaults, CONFIG_SPEC, DEFAULT_BUNDLED_SKILLS, TOP_LEVEL_ADMIN_SETTING_KEYS } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Constants

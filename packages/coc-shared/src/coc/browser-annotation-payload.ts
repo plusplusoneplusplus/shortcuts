@@ -1,21 +1,5 @@
-export interface BrowserAnnotationPayloadSelection {
-    type: 'selection';
-    kind: 'element' | 'area';
-    rect: { x: number; y: number; width: number; height: number };
-    tag?: string;
-    immediate: boolean;
-    page: { url: string; title: string; viewport: { width: number; height: number; devicePixelRatio: number } };
-    element?: { selector: string | null; shadowHosts: (string | null)[]; tag: string; id: string;
-        classes: string[]; text: string; outerHTML: string };
-}
-
-export interface BrowserAnnotationComment {
-    /** Current pin number, including when sending just one of several queued comments. */
-    number: number;
-    comment: string;
-    selection: BrowserAnnotationPayloadSelection;
-}
-
+import type { BrowserAnnotationPayloadSelection, BrowserAnnotationComment } from './generated-helper-types';
+export type { BrowserAnnotationPayloadSelection, BrowserAnnotationComment } from './generated-helper-types';
 /** Text accompanying the PNG attachments; callers use the same pin numbers for image labels. */
 export function serializeBrowserAnnotations(comments: readonly BrowserAnnotationComment[]): string {
     const numbers = new Set<number>();

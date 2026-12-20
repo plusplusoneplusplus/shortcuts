@@ -8,12 +8,8 @@
  */
 
 /** Minimal shape of a failing check needed to render the fix prompt. */
-export interface CiFixCheck {
-    /** Display name of the check (e.g. `build`, `lint`). */
-    name: string;
-    /** Web URL with full check details/logs, when the provider exposes it. */
-    detailsUrl?: string;
-}
+import type { CiFixCheck, CiFixOtherChecks } from './generated-helper-types';
+export type { CiFixCheck, CiFixOtherChecks } from './generated-helper-types';
 
 /**
  * After the push, a repair turn checks once that the push arrived and ends.
@@ -95,12 +91,6 @@ function longestSafeFence(content: string): string {
 }
 
 /** Checks of the same head that did not fail but matter to the fix. */
-export interface CiFixOtherChecks {
-    /** Cancelled checks, usually stopped because another job failed (fail-fast). */
-    cancelledChecks?: readonly CiFixCheck[];
-    /** Checks still queued or running when the prompt was built. */
-    pendingChecks?: readonly CiFixCheck[];
-}
 
 function checkLine(check: CiFixCheck): string {
     const name = check.name?.trim() ? check.name.trim() : 'unnamed check';

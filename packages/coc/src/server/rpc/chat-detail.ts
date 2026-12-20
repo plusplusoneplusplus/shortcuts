@@ -11,7 +11,7 @@ import {
     ChatCompactionSchema, ChatDecisionSchema, ChatListDetailSchema, tokenUsageFromProto, tokenUsageToProto,
     type Chat, type ChatCompaction, type ChatDecision, type ChatListDetail,
 } from '@plusplusoneplusplus/coc-api';
-import { usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
+import { usageLimitWaitAt } from '@plusplusoneplusplus/coc-native';
 
 type Rec = Record<string, unknown>;
 
