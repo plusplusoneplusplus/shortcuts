@@ -10,7 +10,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { SandboxInfo, SandboxRepo } from '@plusplusoneplusplus/coc-shared/coc';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
 import type { RepoInfo } from '../repos/types';
 
 export type SandboxPullRequestRepoSelection =

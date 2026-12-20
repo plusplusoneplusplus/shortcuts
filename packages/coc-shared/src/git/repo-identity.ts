@@ -2,9 +2,9 @@
  * Repository identity — decides whether two workspaces are clones of the same repo.
  *
  * Pure string utility — no Node.js dependencies (safe for browser bundles), so the
- * SPA and the server can share one implementation of the match rule.
+ * SPA uses this implementation while the server uses coc-native's Rust twin.
  *
- * The rule (single source of truth for cross-clone cherry-pick targeting):
+ * The rule for cross-clone cherry-pick targeting:
  *   - Both sides have a normalized origin → same repo iff the origins are equal,
  *     compared case-insensitively. A matching repo name does not rescue an origin
  *     mismatch.
@@ -12,21 +12,8 @@
  */
 
 import { normalizeRemoteUrl } from './normalize-url';
-
-/** The identity of one clone, derived from its remote URL and local naming. */
-export interface RepoIdentity {
-    /** `normalizeRemoteUrl` output in its original casing, or null when no remote is known. */
-    normalizedOrigin: string | null;
-    /** Lowercased repo name, `.git` stripped. Empty when nothing identifiable was available. */
-    repoName: string;
-}
-
-/** The fields needed to derive a {@link RepoIdentity}. All optional — callers pass what they have. */
-export interface RepoIdentityInput {
-    remoteUrl?: string | null;
-    name?: string | null;
-    rootPath?: string | null;
-}
+import type { RepoIdentity, RepoIdentityInput } from './generated-types';
+export type { RepoIdentity, RepoIdentityInput } from './generated-types';
 
 /** Last `/` or `\` separated segment of a path-ish string. */
 function basename(value: string): string {

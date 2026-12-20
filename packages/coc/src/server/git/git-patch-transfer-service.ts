@@ -9,7 +9,7 @@
  */
 
 import { detectRemoteUrl } from '@plusplusoneplusplus/forge';
-import { isSameRepoClone, resolveRepoIdentity } from '@plusplusoneplusplus/coc-shared';
+import { isSameRepoClone, resolveRepoIdentity } from '@plusplusoneplusplus/coc-native';
 import type {
     BranchStatus,
     GitPatchApplyResult,
@@ -20,7 +20,7 @@ import type {
     RepoState,
     WorkspaceInfo,
 } from '@plusplusoneplusplus/forge';
-import type { RepoIdentity } from '@plusplusoneplusplus/coc-shared';
+import type { RepoIdentity } from '@plusplusoneplusplus/coc-native';
 import { badRequest, notFound } from '../errors';
 import type { GitOperationRunner } from './git-operation-runner';
 import { buildPatchTransferMetadata, toGitOpCommitMetadata } from './git-patch-transfer-metadata';

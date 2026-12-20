@@ -29,7 +29,7 @@ import {
     type PullRequestMergeMethod,
 } from '../git/create-pull-request-service';
 import { pullRequestGit, type ProcessStore, type PullRequestGit } from '@plusplusoneplusplus/forge';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import { buildRepoGroupAccessPolicy } from '../workspaces/repo-group-access-policy';
 import type { CreateTriggerFn } from '../triggers/create-trigger-service';

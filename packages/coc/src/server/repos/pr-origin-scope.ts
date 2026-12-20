@@ -1,7 +1,7 @@
 import {
     type ProcessStore,
 } from '@plusplusoneplusplus/forge';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
 import {
     isCanonicalOriginId,
     mapWorkspaceOriginIds,

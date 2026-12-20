@@ -10,7 +10,7 @@
  * Pure functions only — no I/O, no git.
  */
 
-import { normalizeRemoteUrl } from '@plusplusoneplusplus/coc-shared';
+import { normalizeRemoteUrl } from '@plusplusoneplusplus/coc-native';
 import type {
     GitOpCommitMetadata,
     GitOpMetadata,

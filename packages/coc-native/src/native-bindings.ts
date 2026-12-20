@@ -887,6 +887,24 @@ export declare function buildWslCommandArgs(linuxWorkingDirectory: string, distr
 
 export declare function canonicalDevTunnelPublicUrl(url: string): string | null
 
+export interface CanonicalOriginIdentity {
+  originId: string
+  provider: 'github' | 'azure-devops' | 'git' | 'local'
+  remoteUrl: string | null
+  normalizedRemoteUrl: string | null
+  workspaceId?: string
+  owner?: string
+  repo?: string
+  org?: string
+  project?: string
+  remoteHash?: string
+}
+
+export interface CanonicalOriginInput {
+  remoteUrl?: string | null
+  workspaceId?: string | null
+}
+
 /**
  * The topics (by index) whose feed version moved since a subscription last
  * sent them, in order. Proved: exactly those. Extra entries of the longer
@@ -986,6 +1004,8 @@ export declare function composeRefreshScope(originalScope?: string | undefined |
 
 /** Reconnect delay for attempt `index`, jittered ±20% by `random` in `[0, 1)`. */
 export declare function computeDevTunnelBackoffMs(index: number, random: number): number
+
+export declare function computeRemoteHash(raw: string): string
 
 /**
  * The next page token after a store page that started at `offset`, returned
@@ -1839,6 +1859,10 @@ export declare function initializeProcessDatabase(database: NativeDatabaseHandle
 /** Whether the MIME type names a PNG, JPEG, GIF or WebP image (lowercase). */
 export declare function isRasterImageMimeType(mimeType: string): boolean
 
+export declare function isSameNormalizedOrigin(a?: string | undefined | null, b?: string | undefined | null): boolean
+
+export declare function isSameRepoClone(source: RepoIdentity, target: RepoIdentity): boolean
+
 /** `isWithinDirectory`. */
 export declare function isWithinDirectory(target: string, base: string, win32: boolean, defaultDistro?: string | undefined | null): boolean
 
@@ -2322,6 +2346,12 @@ export declare function normalizeExecutionPath(pathLike: string, win32: boolean,
 
 /** `normalizeExecutionPathAsync`. */
 export declare function normalizeExecutionPathAsync(pathLike: string, win32: boolean): Promise<string>
+
+/** Normalize a Git URL for grouping, preserving casing and Azure DevOps aliases. */
+export declare function normalizeRemoteUrl(raw: string): string
+
+/** Protocol-sensitive normalization used by historical remote hashes. */
+export declare function normalizeRemoteUrlForHash(raw: string): string
 
 /** `normalizeWslExecutionPath`. */
 export declare function normalizeWslExecutionPath(linuxPath: string, distro?: string | undefined | null): string
@@ -2925,6 +2955,17 @@ export interface RepoGateUpdateRecord {
   reason?: string
 }
 
+export interface RepoIdentity {
+  normalizedOrigin: string | null
+  repoName: string
+}
+
+export interface RepoIdentityInput {
+  remoteUrl?: string | null
+  name?: string | null
+  rootPath?: string | null
+}
+
 /** Listing options; `maxEntries` caps each directory (or the file walk). */
 export interface RepoListOptions {
   showIgnored: boolean
@@ -2939,6 +2980,11 @@ export interface RepoReplaceOptions {
   regex?: boolean
   preserveCase?: boolean
 }
+
+/** Resolve the persisted origin scope. A local origin requires a workspace ID. */
+export declare function resolveCanonicalOrigin(input: CanonicalOriginInput): CanonicalOriginIdentity
+
+export declare function resolveCanonicalOriginId(input: CanonicalOriginInput): string
 
 /**
  * A duration in milliseconds from its environment variable's raw value.
@@ -2955,6 +3001,8 @@ export declare function resolvePathForHostFilesystemAsync(basePath: string, segm
 
 /** `resolvePathInExecutionContext`. */
 export declare function resolvePathInExecutionContext(basePath: string, segments: Array<string>, win32: boolean, defaultDistro?: string | undefined | null): string
+
+export declare function resolveRepoIdentity(input?: RepoIdentityInput | undefined | null): RepoIdentity
 
 /**
  * Resolve a client path under one selected non-default Notes root.

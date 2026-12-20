@@ -18,7 +18,7 @@ import {
 } from './recent-opened-pr-store';
 import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-shared/coc';
 import { ProviderFactory } from '@plusplusoneplusplus/coc-native';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
 import { clearPrReadInflightForTests, readThroughPrCache } from './pr-read-cache';
 import { createCache } from '../cache';
 import type { AdoNoCredentialsSentinel } from '@plusplusoneplusplus/coc-native';

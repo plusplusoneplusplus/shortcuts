@@ -259,7 +259,7 @@ export async function execGitArgsAsync(args: string[], cwd: string): Promise<str
  * @deprecated Use `detectRemoteUrl` imported from `@plusplusoneplusplus/forge`.
  */
 export { detectRemoteUrl } from '@plusplusoneplusplus/forge';
-export { normalizeRemoteUrl } from '@plusplusoneplusplus/coc-shared';
+export { normalizeRemoteUrl } from '@plusplusoneplusplus/coc-native';
 
 /** Discover pipeline packages in a directory. Each subdirectory with a pipeline.yaml is a package. */
 export async function discoverPipelines(pipelinesDir: string): Promise<Array<{ name: string; path: string }>> {
