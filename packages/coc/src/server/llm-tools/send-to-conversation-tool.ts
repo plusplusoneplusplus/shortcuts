@@ -36,7 +36,7 @@
  */
 
 import { DEFAULT_CONFIG } from '../../config';
-import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-native';
 import type { ServerListRow } from '../servers/server-list';
 import type { AutoCompactSettingsRequest, RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 import { isOrchestratorProcess } from '../executors/orchestrator-profile';

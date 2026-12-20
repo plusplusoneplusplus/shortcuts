@@ -26,7 +26,9 @@ package's `src` or `dist`, and relative cross-package paths, violate the boundar
 Libraries expose their own APIs, not another package's re-exports.
 
 Dashboard code may import `coc-api`, `coc-shared`, `monaco-kit` and the Tiptap
-packages. Shared browser/server rules belong in `coc-shared`; generated API
+packages. The dashboard's shared helper implementations belong in `coc-shared`;
+server runtime helpers use `coc-native`. Shared imports in server packages are
+type-only. Generated API
 contracts and transports belong in `coc-api`.
 `scripts/check-package-boundaries.mjs` enforces these rules against
 `scripts/package-boundaries-baseline.json`. The baseline may only shrink; after
@@ -124,6 +126,10 @@ Rust also owns server durable chat/artifact/canvas references, strict one-hop re
 paths, Ralph context selection, chat-style rules and thread-result
 helpers. The dashboard keeps its TypeScript helpers; their contracts and policy
 text are generated from `shared_reference` Rust bindings and canonical data.
+Server config, browser/provider/quota/usage, schedules, repo events and CI prompt
+helpers use Rust `shared_helpers`; browser contracts, config specs and helper
+data are generated while dashboard implementations stay TypeScript. Remaining
+wire constants use Rust-generated data, not server imports from the shared barrel.
 The dashboard keeps coc-shared's Git identity, model reasoning, editor parsing and anchor implementations
 with declarations
 generated from coc-native's Rust bindings. TypeScript owns authenticated provider

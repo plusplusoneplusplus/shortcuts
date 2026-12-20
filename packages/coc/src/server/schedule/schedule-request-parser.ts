@@ -9,7 +9,8 @@
  */
 
 import type { ScheduleEntry, ScheduleOnFailure, ScheduleStatus } from './schedule-manager-types';
-import { SCHEDULE_CHAT_POLICIES, type RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
+import { SCHEDULE_CHAT_POLICIES } from '@plusplusoneplusplus/coc-native';
 import { parseRepoEventTriggers } from '@plusplusoneplusplus/coc-native';
 import { validateCronExpression } from '@plusplusoneplusplus/coc-native';
 import type { ChatMode, ChatProvider, TargetType } from '../tasks/task-types';
