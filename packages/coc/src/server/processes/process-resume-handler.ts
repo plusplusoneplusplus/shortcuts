@@ -6,7 +6,7 @@
 import { spawn, type SpawnOptions } from 'child_process';
 import { translatePathForHostFilesystemAsync } from '@plusplusoneplusplus/coc-native';
 
-export type ResumeProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+export type ResumeProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 
 export interface LaunchResumeResult {
     launched: boolean;
@@ -19,7 +19,6 @@ export interface LaunchResumeResult {
 function normalizeResumeProvider(value: unknown): ResumeProvider {
     return value === 'codex' ? 'codex'
         : value === 'claude' ? 'claude'
-        : value === 'opencode' ? 'opencode'
         : value === 'freehand' ? 'freehand'
         : 'copilot';
 }

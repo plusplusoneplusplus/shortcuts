@@ -570,8 +570,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         || metadataProcess?.metadata?.workingDirectory
         || undefined;
     const rawSessionProvider = resolveActiveChatProvider(metadataProcess, metadataProcess?.metadata?.provider);
-    // Preserve the display fallback for OpenCode; capability and catalog lookups
-    // use the concrete conversation/composer provider.
+    // Capability and catalog lookups use the concrete conversation/composer provider.
     const sessionProvider = rawSessionProvider === 'codex' || rawSessionProvider === 'claude' || rawSessionProvider === 'copilot'
         ? rawSessionProvider
         : getDefaultProvider();
@@ -1710,7 +1709,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         // displayed transcript is never rewritten.
         compactClient: client,
         messageClient: historyOwnerAvailable ? client : undefined,
-        compactDisabled: !historyOwnerAvailable || readOnly || isCompacting || compactionQueued || conversationProvider === 'opencode' || conversationProvider === 'freehand',
+        compactDisabled: !historyOwnerAvailable || readOnly || isCompacting || compactionQueued || conversationProvider === 'freehand',
         compactionPending: isCompacting || compactionQueued,
         notifyCompact: addToast,
         notify: addToast,
@@ -1723,7 +1722,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         available: !!metadataProcess,
         jobManaged: isJobManagedChat(metadataProcess?.metadata),
         readOnly: readOnly || !historyOwnerAvailable,
-        providerUnsupported: conversationProvider === 'opencode' || conversationProvider === 'freehand',
+        providerUnsupported: conversationProvider === 'freehand',
         processId,
         workspaceId: owningWorkspaceId,
         client,
@@ -1732,7 +1731,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         tokenLimit: sessionTokenLimit,
         manualCompact: {
             onCompact: compactNow,
-            disabled: !historyOwnerAvailable || readOnly || !processId || inputDisabled || sending || isActiveGeneration || isCompacting || compactionQueued || conversationProvider === 'opencode' || conversationProvider === 'freehand',
+            disabled: !historyOwnerAvailable || readOnly || !processId || inputDisabled || sending || isActiveGeneration || isCompacting || compactionQueued || conversationProvider === 'freehand',
             pending: isCompacting,
         },
         onState: handleAutoCompactState,
@@ -2647,8 +2646,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // Codex is also withheld here (AC-07): it has no native rewind primitive, so
     // the action is never offered. This uses `conversationProvider`, not
     // `sessionProvider`, which collapses unrecognized providers onto the user's
-    // default and would mislabel an opencode chat. Per-turn anchor eligibility
-    // is decided in the bubble (which gets the same value via
+    // default and would mislabel a chat. Per-turn anchor eligibility is decided
+    // in the bubble (which gets the same value via
     // `rewindProvider`); the backend stays the definitive gate and surfaces an
     // error toast for anything it still rejects.
     const rewindUnsupportedProvider = conversationProvider === 'codex';

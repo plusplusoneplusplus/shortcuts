@@ -900,7 +900,7 @@ describe('Schedule Handler', () => {
         it('should accept each supported provider on create', async () => {
             await startServer();
 
-            for (const provider of ['copilot', 'codex', 'claude', 'opencode']) {
+            for (const provider of ['copilot', 'codex', 'claude', 'freehand']) {
                 const res = await postJSON(schedulesUrl(), makeSchedule({ name: `Sched ${provider}`, provider }));
                 expect(res.status).toBe(201);
                 expect(JSON.parse(res.body).schedule.provider).toBe(provider);
@@ -946,11 +946,11 @@ describe('Schedule Handler', () => {
         it('should include provider in list response', async () => {
             await startServer();
 
-            await postJSON(schedulesUrl(), makeSchedule({ provider: 'opencode' }));
+            await postJSON(schedulesUrl(), makeSchedule({ provider: 'freehand' }));
 
             const res = await request(schedulesUrl());
             const body = JSON.parse(res.body);
-            expect(body.schedules[0].provider).toBe('opencode');
+            expect(body.schedules[0].provider).toBe('freehand');
         });
 
         it('should persist provider across server restarts', async () => {

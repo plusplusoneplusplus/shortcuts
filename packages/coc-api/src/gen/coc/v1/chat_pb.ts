@@ -4183,7 +4183,7 @@ export type LaunchTerminalResponse = Message$1<"coc.v1.LaunchTerminalResponse"> 
   workingDirectory: string;
 
   /**
-   * Provider whose CLI was started (copilot, codex, claude, opencode, freehand).
+   * Provider whose CLI was started (copilot, codex, claude, freehand).
    *
    * @generated from field: string provider = 2;
    */

@@ -495,7 +495,7 @@ is on (default off, read per turn by `readNativeCompactionSettings`): every Code
 first or follow-up, loads its thread with `config.features.async_compaction = true`
 (SDK `codexThreadConfig`, sent as `thread/start`/`thread/resume` `config`) plus
 `model_auto_compact_token_limit = thresholdTokens` when the chat's auto-compact is on.
-OpenCode and ACP keep CoC's queued compaction.
+ACP keeps CoC's queued compaction.
 
 Chats compact with provider-default instructions.
 

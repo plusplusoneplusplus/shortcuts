@@ -6,7 +6,6 @@ const PROVIDER_LABELS: Record<ConcreteChatProvider, string> = {
     copilot: 'Copilot',
     codex: 'Codex',
     claude: 'Claude',
-    opencode: 'OpenCode',
     freehand: 'Freehand',
 };
 

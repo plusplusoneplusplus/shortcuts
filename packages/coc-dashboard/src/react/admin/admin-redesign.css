@@ -1644,14 +1644,6 @@
   background: #f5ebe4;
   color: #d97757;
 }
-.admin-redesign .aip-avatar-opencode {
-  background: #131010;
-  color: #fff;
-}
-[data-theme="light"] .admin-redesign .aip-avatar-opencode {
-  background: #131010;
-  color: #fff;
-}
 .admin-redesign .aip-avatar-freehand,
 [data-theme="light"] .admin-redesign .aip-avatar-freehand {
   background: #ff8a2a;

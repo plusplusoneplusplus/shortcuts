@@ -59,7 +59,7 @@ describe('ConversationToolInventoryStore', () => {
         expect(store.get('ws-1', 'proc-1')).toEqual({ state: 'captured', turn, snapshot });
     });
 
-    it.each(['copilot', 'codex', 'claude', 'opencode'])('retains explicit unavailable categories for %s', provider => {
+    it.each(['copilot', 'codex', 'claude', 'freehand'])('retains explicit unavailable categories for %s', provider => {
         const turn = store.beginTurn('ws-1', 'proc-1', provider, 0);
         const snapshot = unavailableToolInventory(provider);
         store.record(turn, snapshot);

@@ -3,7 +3,7 @@
  *
  * Adapts the `Tool<any>[]` bundle (assembled by `buildChatToolBundle()` /
  * `applyLlmToolPreferences()` in the coc package) into a provider-neutral shape
- * so every provider (Copilot, Claude, Codex, OpenCode, ACP agents) gets the
+ * so every provider (Copilot, Claude, Codex, ACP agents) gets the
  * same tools through the `coc_llm_tools` MCP bridge.
  *
  * Design constraints (mirrors the CoC LLM-tool invariants):

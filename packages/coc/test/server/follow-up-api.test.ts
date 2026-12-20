@@ -1767,39 +1767,36 @@ describe('POST /api/processes/:id/message', () => {
 
         it('attributes the user turn to the conversation provider when the client names none', async () => {
             await addChat('proc-prov-turn-default', {
-                metadata: { type: 'chat', provider: 'opencode' },
+                metadata: { type: 'chat', provider: 'freehand' },
             } as Partial<AIProcess>);
             const res = await postJSON(`${baseUrl}/api/processes/proc-prov-turn-default/message`, {
                 content: 'Hello',
             });
             expect(res.status).toBe(202);
             const proc = await store.getProcess('proc-prov-turn-default');
-            expect(proc?.conversationTurns?.at(-1)?.provider).toBe('opencode');
+            expect(proc?.conversationTurns?.at(-1)?.provider).toBe('freehand');
         });
 
         it('falls back to the conversation provider when the client names none', async () => {
             await addChat('proc-prov-payload-default', {
-                metadata: { type: 'chat', provider: 'opencode' },
+                metadata: { type: 'chat', provider: 'freehand' },
             } as Partial<AIProcess>);
             const res = await postJSON(`${baseUrl}/api/processes/proc-prov-payload-default/message`, {
                 content: 'Hello',
             });
             expect(res.status).toBe(202);
             const enqueued = (mockBridge.enqueue as unknown as { mock: { calls: any[][] } }).mock.calls.at(-1)![0];
-            expect(enqueued.payload.provider).toBe('opencode');
+            expect(enqueued.payload.provider).toBe('freehand');
         });
 
-        it('treats the same opencode provider as a same-provider follow-up while running', async () => {
-            // Regression: the route's provider check omitted `opencode`, so an
-            // OpenCode conversation looked like Copilot and an opencode
-            // follow-up was misread as a cross-provider switch and rejected.
-            await addChat('proc-prov-opencode-running', {
+        it('treats the same Freehand provider as a same-provider follow-up while running', async () => {
+            await addChat('proc-prov-freehand-running', {
                 status: 'running',
-                metadata: { type: 'chat', provider: 'opencode' },
+                metadata: { type: 'chat', provider: 'freehand' },
             } as Partial<AIProcess>);
-            const res = await postJSON(`${baseUrl}/api/processes/proc-prov-opencode-running/message`, {
+            const res = await postJSON(`${baseUrl}/api/processes/proc-prov-freehand-running/message`, {
                 content: 'Hello',
-                provider: 'opencode',
+                provider: 'freehand',
             });
             expect(res.status).toBe(202);
         });

@@ -436,7 +436,7 @@ function isLegacyRefrainTask(task: Pick<QueuedTask, 'payload'>): boolean {
 export class ProcessLifecycleRunner extends BaseExecutor {
     private readonly onGenerateTitle: (processId: string, turns: ConversationTurn[]) => void;
     /** Active AI provider recorded on new processes for attribution. */
-    private readonly provider: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+    private readonly provider: 'copilot' | 'codex' | 'claude' | 'freehand';
     /**
      * Late-bound capabilities this runner needs — currently only the live read
      * of the `features.chatStyleSelector` admin flag, checked as each new
@@ -449,7 +449,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         store: ProcessStore,
         dataDir: string | undefined,
         onGenerateTitle: (processId: string, turns: ConversationTurn[]) => void,
-        provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand',
+        provider?: 'copilot' | 'codex' | 'claude' | 'freehand',
         runtime?: LifecycleRuntime,
     ) {
         super(store, dataDir);

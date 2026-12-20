@@ -278,18 +278,6 @@ describe('ChatBaseExecutor provider routing', () => {
         expect(inFlightTurns.size).toBe(0);
     });
 
-    it('rejects an image turn before OpenCode can execute the caption alone', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store, {
-            provider: 'opencode',
-            resolveAiServiceForProvider: () => sdkMocks.service as any,
-        }));
-        const task = makeChatTask('ask', 'image-opencode');
-        task.payload = { ...task.payload, attachments: [{ type: 'file', path: '/attachments/incoming/image.png', displayName: 'image.png' }] } as any;
-
-        await expect(executor.execute(task, 'describe this')).rejects.toThrow('cannot receive image attachments');
-        expect(sdkMocks.mockSendMessage).not.toHaveBeenCalled();
-    });
-
     it.each([false, true])('checks the active Copilot catalog before initial image execution (vision=%s)', async vision => {
         const model: ModelInfo = {
             id: 'gpt-4.1', name: 'Model',

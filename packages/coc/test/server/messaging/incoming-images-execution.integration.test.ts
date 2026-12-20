@@ -104,7 +104,7 @@ async function teamsTransport(handle: (msg: InboundTeamsMessage) => Promise<void
         cancelDownloads: () => reader.stop() };
 }
 
-async function harness(platform: 'whatsapp' | 'teams', provider: 'copilot' | 'codex' | 'claude' | 'opencode' = 'copilot', vision = true, wsl = false) {
+async function harness(platform: 'whatsapp' | 'teams', provider: 'copilot' | 'codex' | 'claude' = 'copilot', vision = true, wsl = false) {
     // Explicit execution paths let this Windows-host fixture exercise WSL policy
     // on POSIX too, where the queue's native path.resolve treats UNC as relative.
     const execution = (id: unknown) => wsl ? { workingDirectory: `\\\\wsl$\\${id === 'ws-a' ? 'Ubuntu' : 'Debian'}\\home\\repo` } : {};
@@ -262,16 +262,6 @@ describe.each(['whatsapp'] as const)('%s native images through execution and rec
             expect(fs.readFileSync(turn.paths[0])).toEqual(PNG);
         }
         expect(fs.existsSync(getRepoDataPath(ctx.dataDir, 'ws-b', 'attachments'))).toBe(false);
-    });
-
-    it('returns safe unsupported-provider feedback without an image-less SDK turn', { timeout: 20_000 }, async () => {
-        const ctx = await harness(platform, 'opencode');
-        await ctx.deliver('first', '/ask describe the image', true);
-        await ctx.settle();
-        expect(ctx.facade.getAll()[0].status).toBe('failed');
-        expect(ctx.received).toEqual([]);
-        await vi.waitFor(() => expect(ctx.sends.some(text => text.includes(CHAT_IMAGE_FAILURE_TEXT.provider))).toBe(true));
-        expect(fs.readdirSync(getRepoDataPath(ctx.dataDir, 'ws-a', 'attachments'))).toEqual([]);
     });
 
     it.each([false, true])('returns safe non-vision-model feedback without SDK image execution (follow-up=%s)', { timeout: 20_000 }, async followUp => {
@@ -502,15 +492,6 @@ describe('Teams bound Sentinel native images through execution', () => {
         expect((await ctx.store.getProcess('sentinel'))?.conversationTurns
             ?.filter(turn => turn.role === 'user').at(-1)?.images).toEqual([IMAGE_URL]);
         expect(ctx.downloadCount()).toBe(1);
-    });
-
-    it('does not execute an image-less turn for an unsupported provider', { timeout: 20_000 }, async () => {
-        const ctx = await harness('teams', 'opencode');
-        await ctx.deliver('image-root', 'describe the image', true);
-        await ctx.settle();
-        expect((await ctx.store.getProcess('sentinel'))?.status).toBe('failed');
-        expect(ctx.received).toEqual([]);
-        await vi.waitFor(() => expect(ctx.sends.some(text => text.includes(CHAT_IMAGE_FAILURE_TEXT.provider))).toBe(true));
     });
 
     it('rejects retained images after the channel is rebound', async () => {

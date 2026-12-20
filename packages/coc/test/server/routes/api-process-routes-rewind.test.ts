@@ -25,7 +25,7 @@ import type { QueueExecutorBridge } from '../../../src/server/queue/queue-execut
 const mockRewindSession = vi.fn();
 const mockEvictWarm = vi.fn();
 /** Providers the stub registry knows about; records which key the route asked for. */
-const registeredProviders = new Set(['copilot', 'claude', 'opencode', 'codex']);
+const registeredProviders = new Set(['copilot', 'claude', 'codex']);
 const requestedProviders: string[] = [];
 
 // Provide a stubbed sdkServiceRegistry while keeping the REAL
@@ -281,26 +281,6 @@ describe('POST /api/processes/:id/turns/:turnIndex/rewind', () => {
             expect.objectContaining({ previousSessionId: 'sdk-session-1', newSessionId: 'sdk-forked', turnIndex: 2 }),
         ]);
         expect(mockEvictWarm).toHaveBeenCalledWith({ warmKey: 'proc-claude' });
-    });
-
-    it('rewinds an opencode conversation in place and leaves sdkSessionId unchanged', async () => {
-        await seedConversation(store, 'proc-oc');
-        store.processes.set('proc-oc', {
-            ...store.processes.get('proc-oc')!,
-            metadata: { type: 'chat', workspaceId: 'ws-test', provider: 'opencode' } as any,
-        });
-        mockRewindSession.mockResolvedValue({ eventsRemoved: 0, upToEventId: 'evt-2' });
-
-        const res = await request(baseUrl, '/api/processes/proc-oc/turns/2/rewind', { method: 'POST', body: '{}' });
-
-        expect(res.status).toBe(200);
-        expect(requestedProviders).toContain('opencode');
-        expect(mockRewindSession).toHaveBeenCalledWith('sdk-session-1', 'evt-2');
-
-        const after = await store.getProcess('proc-oc');
-        expect(after?.sdkSessionId).toBe('sdk-session-1');
-        expect((after?.metadata as any).rewindHistory).toBeUndefined();
-        expect(after?.conversationTurns?.map(t => t.turnIndex)).toEqual([0, 1]);
     });
 
     it('returns 409 REWIND_UNSUPPORTED for codex, sourced from the thrown error, and touches neither store', async () => {

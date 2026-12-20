@@ -104,12 +104,6 @@ export async function fetchAgentProvidersQuota(ctx: AgentProvidersQuotaContext):
     const providers: AgentProvidersQuotaResponse['providers'] = (await Promise.all([copilot, codex, claude]))
         .filter((entry): entry is ProviderQuota => entry !== undefined);
 
-    const opencodeEnabled = config.opencode?.enabled ?? false;
-    if (opencodeEnabled) {
-        // OpenCode has no quota API; emit an empty entry so the dashboard shows the provider.
-        providers.push({ id: 'opencode', quotaTypes: [] });
-    }
-
     if (config.freehand?.enabled ?? false) {
         // Freehand has no quota API either.
         providers.push({ id: 'freehand', quotaTypes: [] });

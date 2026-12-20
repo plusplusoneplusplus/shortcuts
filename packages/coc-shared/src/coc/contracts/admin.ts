@@ -2,7 +2,7 @@ import type { ChatStyle } from './common';
 
 export type AdminOutputFormat = 'table' | 'json' | 'csv' | 'markdown';
 export type AdminImportMode = 'replace' | 'merge';
-export type AdminConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+export type AdminConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 export type AdminDefaultProvider = AdminConcreteAgentProvider;
 
 export interface AdminAutoProviderRoutingRule {
@@ -64,7 +64,6 @@ export interface AdminResolvedConfig {
   dangerousCommandGuard?: { enabled?: boolean };
   codex?: { enabled?: boolean };
   claude?: { enabled?: boolean };
-  opencode?: { enabled?: boolean };
   freehand?: { enabled?: boolean };
   defaultProvider?: AdminDefaultProvider;
   agentProviderRouting?: {
@@ -160,7 +159,6 @@ export interface AdminConfigUpdate {
   'mcpOauth.autoRefresh.enabled'?: boolean;
   'codex.enabled'?: boolean;
   'claude.enabled'?: boolean;
-  'opencode.enabled'?: boolean;
   'freehand.enabled'?: boolean;
   defaultProvider?: AdminDefaultProvider;
   'agentProviderRouting.auto'?: AdminAutoProviderRoutingConfig;
@@ -213,7 +211,6 @@ export interface RuntimeDashboardConfig {
     mcpOauthEnabled: boolean;
     codexEnabled: boolean;
     claudeEnabled: boolean;
-    opencodeEnabled: boolean;
     freehandEnabled: boolean;
     defaultProvider: AdminDefaultProvider;
     autoAgentProviderRoutingEnabled: boolean;
@@ -308,7 +305,7 @@ export interface AdminImportResponse {
 // ── Agent Providers types ──────────────────────────────────────────
 
 /** Wire-format identifier for an AI agent provider. */
-export type AgentProviderId = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+export type AgentProviderId = 'copilot' | 'codex' | 'claude' | 'freehand';
 
 /** SDK package install status for optional providers (Codex, Claude). */
 export type ProviderInstallStatus = 'not-installed' | 'installing' | 'installed' | 'install-failed';

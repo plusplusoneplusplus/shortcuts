@@ -1005,7 +1005,7 @@ export interface AutoProviderAvailability {
 }
 
 export interface AutoProviderFallbackDecision {
-  provider: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'
+  provider: 'copilot' | 'codex' | 'claude' | 'freehand'
   used: boolean
   providerEnabled: boolean
   providerAvailable: boolean
@@ -1023,7 +1023,7 @@ export interface AutoProviderQuotaCheck {
 }
 
 export interface AutoProviderResolutionResult {
-  provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'
+  provider?: 'copilot' | 'codex' | 'claude' | 'freehand'
   selectedByAuto: boolean
   fallbackUsed: boolean
   error?: string
@@ -1033,7 +1033,7 @@ export interface AutoProviderResolutionResult {
 }
 
 export interface AutoProviderRuleDecision {
-  provider: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'
+  provider: 'copilot' | 'codex' | 'claude' | 'freehand'
   ruleEnabled: boolean
   providerEnabled: boolean
   providerAvailable: boolean
@@ -3273,7 +3273,7 @@ export declare function processGitPatch(raw: string, maxLines?: number | undefin
 export declare function processSchemaInfo(): NativeProcessSchemaInfo
 
 export interface ProviderQuotaResult {
-  id: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'
+  id: 'copilot' | 'codex' | 'claude' | 'freehand'
   quotaTypes: ProviderQuotaType[]
   error?: string
 }
@@ -3747,7 +3747,7 @@ export interface ResidualTask {
 }
 
 export interface ResolveAutoProviderOptions {
-  providerAvailability: Partial<Record<'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand', AutoProviderAvailability>>
+  providerAvailability: Partial<Record<'copilot' | 'codex' | 'claude' | 'freehand', AutoProviderAvailability>>
   quotaData?: AgentProvidersQuotaResponse | null
   quotaStale?: boolean
 }

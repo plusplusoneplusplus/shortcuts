@@ -137,7 +137,7 @@ export function validateScheduleInput(body: any): { valid: boolean; error?: stri
     const policyError = chatPolicyError(body.chatPolicy);
     if (policyError) return { valid: false, error: policyError };
     if (body.provider !== undefined && !normalizeScheduleProvider(body.provider)) {
-        return { valid: false, error: `Invalid provider: ${body.provider}. Valid values: copilot, codex, claude, opencode` };
+        return { valid: false, error: `Invalid provider: ${body.provider}. Valid values: copilot, codex, claude, freehand` };
     }
     return { valid: true };
 }
@@ -187,7 +187,7 @@ export function parseScheduleUpdateBody(body: any): ParseResult<ScheduleUpdateIn
     // accepted here even though an unknown non-empty provider is rejected.
     const clearsProvider = body.provider === null || body.provider === '';
     if (body.provider !== undefined && !clearsProvider && !normalizeScheduleProvider(body.provider)) {
-        return { ok: false, error: `Invalid provider: ${body.provider}. Valid values: copilot, codex, claude, opencode` };
+        return { ok: false, error: `Invalid provider: ${body.provider}. Valid values: copilot, codex, claude, freehand` };
     }
 
     const updates: ScheduleUpdateInput = {};

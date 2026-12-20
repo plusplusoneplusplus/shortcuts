@@ -1366,7 +1366,7 @@ message LaunchTerminalRequest {
 
 message LaunchTerminalResponse {
   string working_directory = 1;
-  // Provider whose CLI was started (copilot, codex, claude, opencode, freehand).
+  // Provider whose CLI was started (copilot, codex, claude, freehand).
   string provider = 2;
   bool launched = 3;
   // Terminal used, such as Terminal or powershell; empty when none launched.

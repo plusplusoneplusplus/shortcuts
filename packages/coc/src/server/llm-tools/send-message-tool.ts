@@ -140,7 +140,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
             entryPoint: { type: 'string', enum: ['grill', 'execute'], description: 'Ralph only: grill interviews and waits for Start; execute (default) starts.' },
             title: { type: 'string', description: 'New thread title, max 80 characters.' },
             model: { type: 'string', description: 'Overrides the AI model.' },
-            provider: { type: 'string', enum: ['auto', 'copilot', 'codex', 'claude', 'opencode', 'freehand'], description: 'New-thread provider. Auto routes on the destination. Ignored for follow-ups.' },
+            provider: { type: 'string', enum: ['auto', 'copilot', 'codex', 'claude', 'freehand'], description: 'New-thread provider. Auto routes on the destination. Ignored for follow-ups.' },
             effortTier: { type: 'string', enum: ['very-low', 'low', 'medium', 'high'], description: 'Provider-specific tier. Explicit model wins.' },
             priority: { type: 'string', enum: ['high', 'normal', 'low'], description: 'New in-place thread: queue priority. Default normal.' },
             attachments: {

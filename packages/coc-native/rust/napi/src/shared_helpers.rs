@@ -278,7 +278,7 @@ pub struct AutoProviderQuotaCheck {
 pub struct AutoProviderRuleDecision {
     #[napi(
         js_name = "provider",
-        ts_type = "'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'"
+        ts_type = "'copilot' | 'codex' | 'claude' | 'freehand'"
     )]
     pub provider: serde_json::Value,
     #[napi(js_name = "ruleEnabled", ts_type = "boolean")]
@@ -308,7 +308,7 @@ pub struct AutoProviderRuleDecision {
 pub struct AutoProviderFallbackDecision {
     #[napi(
         js_name = "provider",
-        ts_type = "'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'"
+        ts_type = "'copilot' | 'codex' | 'claude' | 'freehand'"
     )]
     pub provider: serde_json::Value,
     #[napi(js_name = "used", ts_type = "boolean")]
@@ -328,7 +328,7 @@ pub struct AutoProviderFallbackDecision {
 pub struct AutoProviderResolutionResult {
     #[napi(
         js_name = "provider",
-        ts_type = "'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'"
+        ts_type = "'copilot' | 'codex' | 'claude' | 'freehand'"
     )]
     pub provider: Option<serde_json::Value>,
     #[napi(js_name = "selectedByAuto", ts_type = "boolean")]
@@ -350,7 +350,7 @@ pub struct AutoProviderResolutionResult {
 pub struct ResolveAutoProviderOptions {
     #[napi(
         js_name = "providerAvailability",
-        ts_type = "Partial<Record<'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand', AutoProviderAvailability>>"
+        ts_type = "Partial<Record<'copilot' | 'codex' | 'claude' | 'freehand', AutoProviderAvailability>>"
     )]
     pub provider_availability: serde_json::Value,
     #[napi(js_name = "quotaData", ts_type = "AgentProvidersQuotaResponse | null")]
@@ -402,7 +402,7 @@ pub struct ProviderQuotaType {
 #[napi(object)]
 #[allow(dead_code)]
 pub struct ProviderQuotaResult {
-    #[napi(js_name = "id", ts_type = "'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'")]
+    #[napi(js_name = "id", ts_type = "'copilot' | 'codex' | 'claude' | 'freehand'")]
     pub id: serde_json::Value,
     #[napi(js_name = "quotaTypes", ts_type = "ProviderQuotaType[]")]
     pub quota_types: serde_json::Value,

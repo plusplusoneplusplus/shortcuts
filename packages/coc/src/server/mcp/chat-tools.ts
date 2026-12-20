@@ -115,7 +115,7 @@ const CHAT_STATUSES = ['queued', 'running', 'completed', 'failed', 'cancelled'] 
 
 const chatTuning = {
     mode: z.enum(['ask', 'autopilot']).optional().describe('ask answers only; autopilot may edit and run. New threads default to autopilot; follow-ups retain their mode when omitted. A follow-up mode that differs from the current one starts a new turn.'),
-    provider: z.enum(['copilot', 'codex', 'claude', 'opencode', 'freehand']).optional().describe('Agent provider. Defaults to the workspace default.'),
+    provider: z.enum(['copilot', 'codex', 'claude', 'freehand']).optional().describe('Agent provider. Defaults to the workspace default.'),
     model: z.string().optional().describe('Explicit model id.'),
     effortTier: z.enum(['low', 'medium', 'high']).optional(),
     reasoningEffort: z.enum(['low', 'medium', 'high', 'xhigh']).optional(),

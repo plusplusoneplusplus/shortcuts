@@ -95,7 +95,6 @@ describe('Connect RPC: ProjectService and ExtensionService providers', () => {
                     runtimeConfigService,
                     getCodexAvailability: async () => { codexChecks++; return { available: false, error: 'Codex SDK is not installed.' }; },
                     getClaudeAvailability: async () => ({ available: false }),
-                    getOpenCodeAvailability: async () => ({ available: false }),
                     getCopilotSdkService: () => copilotService,
                     loadConfigFile: () => undefined, writeConfigFile: () => undefined, getConfigFilePath: () => '',
                 },

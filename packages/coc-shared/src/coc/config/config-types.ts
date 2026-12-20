@@ -1,7 +1,7 @@
 /** Generated from Rust config registry contracts. Do not edit. */
 import type { CONFIG_SPEC } from './generated-config-spec';
 import type { FileConfigOf, ResolvedConfigOf } from './setting-spec';
-export type ConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+export type ConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 
 export type DefaultAgentProvider = ConcreteAgentProvider;
 

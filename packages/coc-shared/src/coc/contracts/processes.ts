@@ -2,7 +2,7 @@ import type { ChatStyle, JsonObject } from './common';
 import type { ChatFolderColor } from '../chat-folder-validation';
 
 /** Concrete AI providers a conversation turn can run on. */
-export type ChatProviderId = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+export type ChatProviderId = 'copilot' | 'codex' | 'claude' | 'freehand';
 
 export type AIProcessStatus = 'queued' | 'running' | 'cancelling' | 'completed' | 'failed' | 'cancelled';
 

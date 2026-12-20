@@ -50,7 +50,7 @@ describe('RepoGroupSettingsTab', () => {
         expect(screen.getByTestId('nav-item-members').getAttribute('aria-current')).toBe('page');
         expect(screen.getByTestId('settings-section-title').textContent).toBe('Member repos');
         expect(screen.getByTestId('settings-section-description').textContent).toContain('what each repo is for');
-        expect(screen.getByTestId('settings-section-description').textContent).toContain('Codex and OpenCode');
+        expect(screen.getByTestId('settings-section-description').textContent).toContain('Codex');
         expect(screen.getByTestId('settings-filter-input')).toBeTruthy();
         expect(screen.queryByTestId('repo-group-settings-members-card')).toBeNull();
 

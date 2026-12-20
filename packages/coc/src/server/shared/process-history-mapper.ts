@@ -32,7 +32,7 @@ export interface HistorySummary {
     /** AI-generated title (separate from customTitle). */
     title?: string;
     /** AI provider that handled this process. */
-    provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+    provider?: 'copilot' | 'codex' | 'claude' | 'freehand';
     botControl?: BotControlPresentation;
 }
 
@@ -128,7 +128,7 @@ export function processToHistorySummary(proc: AIProcess, botControlEnabled = fal
         customTitle: proc.customTitle,
         lastMessagePreview: proc.lastMessagePreview,
         title: proc.title,
-        provider: (proc.metadata?.provider === 'codex' ? 'codex' : proc.metadata?.provider === 'claude' ? 'claude' : proc.metadata?.provider === 'opencode' ? 'opencode' : 'copilot') as 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand',
+        provider: (proc.metadata?.provider === 'codex' ? 'codex' : proc.metadata?.provider === 'claude' ? 'claude' : proc.metadata?.provider === 'freehand' ? 'freehand' : 'copilot') as 'copilot' | 'codex' | 'claude' | 'freehand',
     };
 }
 

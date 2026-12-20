@@ -128,7 +128,7 @@ function sortedToolNames(callIndex: number): string[] {
 // ============================================================================
 
 describe('mode-invariant tool block', () => {
-    it.each(['copilot', 'claude', 'codex', 'opencode'] as const)(
+    it.each(['copilot', 'claude', 'codex', 'freehand'] as const)(
         'browser tool is live-gated in Ask and Autopilot on %s', async provider => {
             let enabled = false;
             const runtime = { getEnabled: () => enabled, execute: vi.fn().mockResolvedValue({}) };

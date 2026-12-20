@@ -51,12 +51,10 @@ interface DashboardConfig {
     buildId?: string;
     /** Whether the Codex SDK provider is enabled (feature flag). */
     codexEnabled?: boolean;
-    /** Whether the OpenCode SDK provider is enabled (feature flag). */
-    opencodeEnabled?: boolean;
     /** Whether the Freehand ACP provider is enabled (feature flag). */
     freehandEnabled?: boolean;
     /** Concrete default AI provider when Auto routing is disabled. */
-    defaultProvider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+    defaultProvider?: 'copilot' | 'codex' | 'claude' | 'freehand';
     /** Whether Auto agent provider routing is enabled. */
     autoAgentProviderRoutingEnabled?: boolean;
     /** Whether direct commit SHA lookup in the Git tab is enabled (feature flag). */
@@ -564,17 +562,17 @@ export function isEffortLevelsEnabled(): boolean {
 }
 
 /** Returns the configured concrete default AI provider. */
-export function getConfiguredDefaultProvider(): 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand' {
+export function getConfiguredDefaultProvider(): 'copilot' | 'codex' | 'claude' | 'freehand' {
     return getConfig().defaultProvider ?? 'copilot';
 }
 
 /** Returns the concrete default AI provider for UI surfaces that require an SDK provider. */
-export function getDefaultProvider(): 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand' {
+export function getDefaultProvider(): 'copilot' | 'codex' | 'claude' | 'freehand' {
     return getConfiguredDefaultProvider();
 }
 
 /** Returns the currently active provider (alias for getDefaultProvider). */
-export function getActiveProvider(): 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand' {
+export function getActiveProvider(): 'copilot' | 'codex' | 'claude' | 'freehand' {
     return getDefaultProvider();
 }
 

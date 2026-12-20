@@ -47,7 +47,7 @@ export interface ExecutorRegistryOptions {
     /** Ignored when `queueConfig` is supplied. */
     askUser?: { enabled: boolean };
     /** Default AI provider name recorded on new processes when the task has no provider override. */
-    provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+    provider?: 'copilot' | 'codex' | 'claude' | 'freehand';
     resolveSkillConfig: (wsId: string | undefined, workDir?: string) => Promise<{ skillDirectories?: string[]; disabledSkills?: string[] }>;
     resolveWorkspaceIdForPath: (rootPath: string) => Promise<string>;
     onTitleNeeded: (processId: string, turns: ConversationTurn[]) => void;

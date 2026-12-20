@@ -5,7 +5,7 @@ export type { ChatStyle } from '../generated-reference-types';
 
 export type JsonObject = Record<string, unknown>;
 
-export type ChatProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+export type ChatProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh';
 
 /**

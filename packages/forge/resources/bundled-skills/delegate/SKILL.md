@@ -37,7 +37,7 @@ Return the destination chat link plus a one-line summary of the task and its pro
 
 ## Choosing a provider
 
-Concrete providers are `copilot`, `codex`, `claude`, and `opencode`, matched case-insensitively; whether one is usable depends on the server's enabled providers. `auto` uses the target workspace/server's existing routing rules at execution time.
+Concrete providers are `copilot`, `codex`, `claude`, and `freehand`, matched case-insensitively; whether one is usable depends on the server's enabled providers. `auto` uses the target workspace/server's existing routing rules at execution time.
 
 - For new chats, prefer `provider: "auto"` unless the user requests a particular provider/model. Enabled Auto does not inherit the parent's provider, model, or effort. When Auto is disabled or unavailable, the tool uses the invoking conversation's concrete provider after target validation. Local fallback inherits model/effort normally, honoring explicit overrides; remote fallback uses destination model/effort defaults.
 - Follow-ups retain their existing provider; Auto preference applies only to new chats. Honor explicit user provider/model/effort requests through supported options for new chats. If only a model is requested, omit `provider` to keep the parent provider; an explicit model wins over `effortTier`. Omitted provider keeps ordinary local parent inheritance of provider, model, and effort.

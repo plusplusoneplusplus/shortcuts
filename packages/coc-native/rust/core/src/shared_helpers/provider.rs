@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 pub(super) fn concrete(value: &Value) -> bool {
     value.as_str().is_some_and(|value| {
-        ["copilot", "codex", "claude", "opencode", "freehand"].contains(&value)
+        ["copilot", "codex", "claude", "freehand"].contains(&value)
     })
 }
 

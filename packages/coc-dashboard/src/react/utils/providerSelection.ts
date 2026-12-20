@@ -4,7 +4,7 @@ import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import type { EffortTierKey, LocalEffortTiersMap } from '../hooks/useProviderEffortTiers';
 import { getConfiguredDefaultProvider, getDefaultProvider, isAutoAgentProviderRoutingEnabled } from './config';
 
-export type ConcreteChatProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+export type ConcreteChatProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 export type ChatProvider = ConcreteChatProvider | 'auto';
 
 export interface AgentSelectorProvider {
@@ -39,7 +39,7 @@ export const AUTO_EFFORT_TIER_MAP: LocalEffortTiersMap = {
 };
 
 export function isConcreteChatProvider(value: unknown): value is ConcreteChatProvider {
-    return value === 'copilot' || value === 'codex' || value === 'claude' || value === 'opencode' || value === 'freehand';
+    return value === 'copilot' || value === 'codex' || value === 'claude' || value === 'freehand';
 }
 
 export function resolveActiveChatProvider(

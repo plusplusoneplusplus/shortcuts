@@ -53,8 +53,6 @@ export interface AIProviderPageProps {
     setCodexEnabled: (v: boolean) => void;
     claudeEnabled: boolean;
     setClaudeEnabled: (v: boolean) => void;
-    opencodeEnabled: boolean;
-    setOpencodeEnabled: (v: boolean) => void;
     freehandEnabled: boolean;
     setFreehandEnabled: (v: boolean) => void;
     autoAgentProviderRoutingEnabled: boolean;
@@ -64,7 +62,7 @@ export interface AIProviderPageProps {
     providerAvailability: Record<string, { available: boolean; error?: string }>;
     sdkInstallStatuses: Record<string, ProviderInstallStatus>;
     sdkInstallErrors: Record<string, string | undefined>;
-    onInstallSdk: (provider: 'codex' | 'claude' | 'opencode') => void;
+    onInstallSdk: (provider: 'codex' | 'claude') => void;
 
     dirty: boolean;
     saving: boolean;
@@ -80,7 +78,7 @@ export interface AIProviderPageProps {
 }
 
 const DEFAULT_PROVIDER_LABELS: Record<DefaultProvider, string> = PROVIDER_LABELS;
-const PROVIDER_IDS: Provider[] = ['copilot', 'codex', 'claude', 'opencode', 'freehand'];
+const PROVIDER_IDS: Provider[] = ['copilot', 'codex', 'claude', 'freehand'];
 export const DEFAULT_AUTO_PROVIDER_ROUTING_CONFIG: NormalizedAutoProviderRoutingConfig = {
     rules: [
         {
@@ -99,15 +97,6 @@ export const DEFAULT_AUTO_PROVIDER_ROUTING_CONFIG: NormalizedAutoProviderRouting
             weeklyGuard: {
                 enabled: true,
                 minimumRemainingPercent: 33,
-            },
-        },
-        {
-            provider: 'opencode',
-            enabled: true,
-            minimumRemainingPercent: 25,
-            weeklyGuard: {
-                enabled: true,
-                minimumRemainingPercent: 25,
             },
         },
         {
@@ -404,7 +393,6 @@ export function AIProviderPage(props: AIProviderPageProps) {
         defaultProvider, setDefaultProvider,
         codexEnabled, setCodexEnabled,
         claudeEnabled, setClaudeEnabled,
-        opencodeEnabled, setOpencodeEnabled,
         freehandEnabled, setFreehandEnabled,
         autoAgentProviderRoutingEnabled, setAutoAgentProviderRoutingEnabled, autoRoutingConfig, setAutoRoutingConfig,
         providerAvailability, sdkInstallStatuses, sdkInstallErrors, onInstallSdk,
@@ -416,7 +404,7 @@ export function AIProviderPage(props: AIProviderPageProps) {
     const [activeModelProvider, setActiveModelProvider] = useState<Provider>(
         () => {
             const provider = readEffortTierSettingsTarget()?.provider;
-            return provider === 'copilot' || provider === 'codex' || provider === 'claude' || provider === 'opencode' || provider === 'freehand' ? provider : defaultProvider;
+            return provider === 'copilot' || provider === 'codex' || provider === 'claude' || provider === 'freehand' ? provider : defaultProvider;
         },
     );
     const [activeSubTab, setActiveSubTab] = useState<AIProviderSubTab>(() => readEffortTierSettingsTarget() ? 'models' : 'routing');
@@ -462,16 +450,6 @@ export function AIProviderPage(props: AIProviderPageProps) {
             installStatus: sdkInstallStatuses['claude'],
         },
         {
-            id: 'opencode',
-            label: 'OpenCode',
-            enabled: opencodeEnabled,
-            available: providerAvailability['opencode']?.available ?? false,
-            locked: false,
-            source: 'config',
-            note: 'opencode',
-            installStatus: sdkInstallStatuses['opencode'],
-        },
-        {
             id: 'freehand',
             label: 'Freehand',
             enabled: freehandEnabled,
@@ -499,11 +477,6 @@ export function AIProviderPage(props: AIProviderPageProps) {
                     enabled: claudeEnabled,
                     available: providerAvailability['claude']?.available ?? false,
                     error: providerAvailability['claude']?.error,
-                },
-                opencode: {
-                    enabled: opencodeEnabled,
-                    available: providerAvailability['opencode']?.available ?? false,
-                    error: providerAvailability['opencode']?.error,
                 },
                 freehand: {
                     enabled: freehandEnabled,
@@ -857,12 +830,11 @@ export function AIProviderPage(props: AIProviderPageProps) {
                                                 onChange={(v) => {
                                                     if (provider.id === 'codex') setCodexEnabled(v);
                                                     if (provider.id === 'claude') setClaudeEnabled(v);
-                                                    if (provider.id === 'opencode') setOpencodeEnabled(v);
                                                     if (provider.id === 'freehand') setFreehandEnabled(v);
                                                 }}
                                                 disabled={provider.locked}
                                                 label={`Toggle ${provider.label}`}
-                                                testId={provider.id === 'codex' ? 'toggle-codex-enabled' : provider.id === 'claude' ? 'toggle-claude-enabled' : provider.id === 'opencode' ? 'toggle-opencode-enabled' : provider.id === 'freehand' ? 'toggle-freehand-enabled' : undefined}
+                                                testId={provider.id === 'codex' ? 'toggle-codex-enabled' : provider.id === 'claude' ? 'toggle-claude-enabled' : provider.id === 'freehand' ? 'toggle-freehand-enabled' : undefined}
                                             />
                                         </td>
                                     </tr>

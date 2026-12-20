@@ -5,7 +5,7 @@ export type ScheduleStatus = 'active' | 'paused' | 'stopped' | string;
 export type ScheduleOnFailure = 'notify' | 'stop' | string;
 export type ScheduleTargetType = 'prompt' | 'script';
 export type ScheduleMode = 'ask' | 'autopilot';
-export type ScheduleProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+export type ScheduleProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 export type ScheduleSource = 'user' | 'repo';
 export type ScheduleRunTrigger = 'cron' | 'api' | 'event' | 'manual';
 /**

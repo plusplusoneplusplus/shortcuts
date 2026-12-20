@@ -253,7 +253,7 @@ travel from the gauge into a hover preview never leaves the container.
 Every `ChatDetail` chat (all modes and embedded chat panels) passes `autoCompact` from
 `useChatAutoCompact` (`features/chat/AutoCompactPanel.tsx`, owned by `ChatDetail` so drafts
 survive closing the popover). Refrain job chats (`isJobManagedChat`) show the job's setting
-read-only; `readOnly` and owner-unresolved views block writes, resume and cancel; OpenCode
+read-only; `readOnly` and owner-unresolved views block writes, resume and cancel; Freehand
 blocks turning on but allows turning off. Native Copilot CLI sessions have no control.
 
 The single row contains a switch and numeric k-token input; the switch saves immediately and the input commits on Enter/blur. One status line includes queued

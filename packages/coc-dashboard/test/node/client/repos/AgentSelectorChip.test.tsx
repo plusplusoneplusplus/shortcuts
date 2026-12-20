@@ -472,16 +472,6 @@ describe('AgentSelectorChip', () => {
                 .toEqual(['Locked: locked to this conversation']);
         });
 
-        it('uses the provider list label for providers without a built-in name', async () => {
-            render(<AgentSelectorChip
-                providers={[COPILOT, { id: 'opencode', label: 'OpenCode', enabled: true, available: true }]}
-                loading={false} selected="opencode" onChange={vi.fn()} iconOnly />);
-            expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toBe('Agent: OpenCode (click to switch)');
-            fireEvent.mouseEnter(screen.getByTestId('agent-selector-chip-container'));
-            await screen.findByTestId('agent-selector-hover-tip');
-            expect(screen.getByTestId('hover-tip-heading').textContent).toBe('OpenCode');
-        });
-
         it('closes when the provider menu opens', async () => {
             render(<AgentSelectorChip providers={[COPILOT, CODEX_ENABLED]} loading={false}
                 selected="codex" onChange={vi.fn()} iconOnly model="gpt-5.5" />);

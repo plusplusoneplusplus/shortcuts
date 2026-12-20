@@ -28,7 +28,6 @@ export const PROVIDER_LABELS: Record<AgentProviderId, string> = {
     copilot: 'Copilot',
     codex: 'Codex',
     claude: 'Claude',
-    opencode: 'OpenCode',
     freehand: 'Freehand',
 };
 

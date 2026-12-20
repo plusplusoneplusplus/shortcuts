@@ -19,7 +19,7 @@ import { TaskProvider } from '../../src/react/contexts/TaskContext';
 const { mockState } = vi.hoisted(() => ({
     mockState: {
         /** The user's configured default provider — the crux of this suite. */
-        defaultProvider: 'codex' as 'copilot' | 'codex' | 'claude' | 'opencode',
+        defaultProvider: 'codex' as 'copilot' | 'codex' | 'claude',
     },
 }));
 

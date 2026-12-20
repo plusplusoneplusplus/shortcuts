@@ -103,7 +103,7 @@ describe('Teams reaction separate Ask job admission', () => {
         expect(bridge.registry.getQueueForRepo(path.join(directory, 'beta')).getAll()).toHaveLength(0);
     });
 
-    it.each(['copilot', 'codex', 'claude', 'opencode'] as const)(
+    it.each(['copilot', 'codex', 'claude', 'freehand'] as const)(
         'resolves the medium tier using the selected %s provider settings', async provider => {
             queue.getDefaultProvider = () => provider;
             const tiers = vi.fn(selected => selected === provider

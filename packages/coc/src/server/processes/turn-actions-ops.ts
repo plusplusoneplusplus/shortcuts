@@ -138,7 +138,6 @@ export function createTurnActions(deps: TurnActionsDeps): TurnActions {
         // NEVER reverted.
         //
         //   - copilot  → `history.truncate`, in place, same session id
-        //   - opencode → staged revert (files:false), in place, same session id
         //   - claude   → `forkSession`: a NEW session id swapped onto this same
         //                chat; the previous id goes to `metadata.rewindHistory`
         //   - codex    → no primitive; 409 REWIND_UNSUPPORTED

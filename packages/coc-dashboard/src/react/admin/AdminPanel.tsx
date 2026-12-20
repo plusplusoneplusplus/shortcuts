@@ -1075,8 +1075,6 @@ export function AdminPanel() {
                                     setCodexEnabled={providers.setCodexEnabled}
                                     claudeEnabled={providers.claudeEnabled}
                                     setClaudeEnabled={providers.setClaudeEnabled}
-                                    opencodeEnabled={providers.opencodeEnabled}
-                                    setOpencodeEnabled={providers.setOpencodeEnabled}
                                     freehandEnabled={providers.freehandEnabled}
                                     setFreehandEnabled={providers.setFreehandEnabled}
                                     autoAgentProviderRoutingEnabled={providers.autoAgentProviderRoutingEnabled}

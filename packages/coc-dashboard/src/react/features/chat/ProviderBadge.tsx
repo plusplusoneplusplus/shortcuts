@@ -20,7 +20,7 @@
 import { cn } from '../../ui/cn';
 import { resolveActiveChatProvider } from '../../utils/providerSelection';
 
-export type ChatProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+export type ChatProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 export type ProviderBadgeProvider = ChatProvider | 'auto-pending';
 
 interface ProviderColorVariant {
@@ -53,13 +53,6 @@ const PROVIDER_VARIANTS: Record<ChatProvider, ProviderColorVariant> = {
         avatar:
             'bg-[#eef0ff] text-[#4f46e5] border-[#c7d2fe]'
             + ' dark:bg-[#1a1c3d] dark:text-[#a5b4fc] dark:border-[#3c40a0]',
-    },
-    opencode: {
-        pill: 'border-[#0ea5e9]/45 bg-[#0ea5e9]/12 text-[#0284c7] dark:text-[#7dd3fc]',
-        dot: 'bg-[#0ea5e9] dark:bg-[#7dd3fc]',
-        avatar:
-            'bg-[#e0f2fe] text-[#0284c7] border-[#bae6fd]'
-            + ' dark:bg-[#0c2d4d] dark:text-[#7dd3fc] dark:border-[#1e5a8a]',
     },
     freehand: {
         pill: 'border-[#ff8a2a]/45 bg-[#ff8a2a]/12 text-[#c2580c] dark:text-[#fdba74]',
@@ -118,11 +111,9 @@ export function getProviderLabel(provider: ChatProvider | undefined): string {
         ? 'Codex'
         : provider === 'claude'
             ? 'Claude'
-            : provider === 'opencode'
-                ? 'OpenCode'
-                : provider === 'freehand'
-                    ? 'Freehand'
-                    : 'Copilot';
+            : provider === 'freehand'
+                ? 'Freehand'
+                : 'Copilot';
 }
 
 export function getProviderDotClasses(provider: ChatProvider | undefined): string {

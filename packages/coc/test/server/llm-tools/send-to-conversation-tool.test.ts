@@ -168,7 +168,7 @@ describe('createSendToConversationTool — shape & description', () => {
         expect(Object.keys(props).sort()).toEqual(
             ['action', 'attachments', 'content', 'deliveryMode', 'effortTier', 'entryPoint', 'mode', 'model', 'priority', 'processId', 'provider', 'title', 'workspaceId'].sort(),
         );
-        expect(props.provider).toMatchObject({ type: 'string', enum: ['auto', 'copilot', 'codex', 'claude', 'opencode', 'freehand'] });
+        expect(props.provider).toMatchObject({ type: 'string', enum: ['auto', 'copilot', 'codex', 'claude', 'freehand'] });
         expect(props.effortTier).toMatchObject({ type: 'string', enum: ['very-low', 'low', 'medium', 'high'] });
         expect(props.effortTier).toMatchObject({
             description: expect.stringContaining('New-chat default: medium'),
@@ -505,7 +505,7 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(captured.input!.config?.reasoningEffort).toBeUndefined();
     });
 
-    it.each(['copilot', 'codex', 'claude', 'opencode'] as const)(
+    it.each(['copilot', 'codex', 'claude'] as const)(
         'defaults an explicit %s provider to Medium without inheriting model or effort',
         async provider => {
             const { tool, captured } = makeTool({

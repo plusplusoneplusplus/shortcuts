@@ -59,7 +59,7 @@ describe('CocToolBridgeServer', () => {
         server = undefined;
     });
 
-    describe('run_tool_script over the bridge (Claude / Codex / OpenCode)', () => {
+    describe('run_tool_script over the bridge (Claude / Codex)', () => {
         function scriptTool(inner: Tool<any>[]): Tool<any> {
             return tool('run_tool_script', async (args: { code: string }, inv: ToolInvocation) => {
                 const run = await runToolScript({

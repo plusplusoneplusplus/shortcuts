@@ -263,7 +263,6 @@ const PROVIDER_LABELS: Record<ChatProvider, string> = {
     copilot: 'Copilot',
     codex: 'Codex',
     claude: 'Claude',
-    opencode: 'OpenCode',
     freehand: 'Freehand',
 };
 

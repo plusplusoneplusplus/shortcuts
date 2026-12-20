@@ -153,7 +153,7 @@ params:
     });
 
     it('parses each supported provider value', async () => {
-        for (const provider of ['copilot', 'codex', 'claude', 'opencode']) {
+        for (const provider of ['copilot', 'codex', 'claude', 'freehand']) {
             writeScheduleFile(scheduleDir, `p-${provider}.yaml`, `
 name: Provider ${provider}
 on:
@@ -163,7 +163,7 @@ provider: ${provider}
         }
         const result = await loadRepoSchedulesAsync(tmpDir);
         const byProvider = Object.fromEntries(result.map(s => [s.provider, s.provider]));
-        expect(byProvider).toEqual({ copilot: 'copilot', codex: 'codex', claude: 'claude', opencode: 'opencode' });
+        expect(byProvider).toEqual({ copilot: 'copilot', codex: 'codex', claude: 'claude', freehand: 'freehand' });
     });
 
     it('leaves provider undefined when absent (server default)', async () => {

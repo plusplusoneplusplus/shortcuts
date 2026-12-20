@@ -399,8 +399,7 @@ in-process queue path as `POST /api/queue`. It defaults to the caller workspace 
 (Autopilot when the calling chat is a `sentinel` dispatcher; an explicit `mode` always wins),
 can target another registered workspace, links spawned chats via
 `payload.context.spawnedFromProcessId`, and accepts `provider: "auto"` or a concrete provider
-(`copilot`, `codex`, `claude`,
-`opencode`, `freehand`) plus optional `effortTier` (`very-low`…`high`). Create mode defaults to
+(`copilot`, `codex`, `claude`, `freehand`) plus optional `effortTier` (`very-low`…`high`). Create mode defaults to
 `medium` when both model and tier are omitted, without inheriting parent model/effort;
 an explicit model wins over tier selection. Post and cancel modes have no default tier.
 Enabled Auto carries
@@ -1027,7 +1026,7 @@ source-location directive. Disabling a tool drops its whole tagged block with it
 ## Provider Parity (Copilot / Codex / Claude)
 
 The assembled `Tool<any>[]` bundle is passed to every provider via `SendMessageOptions.tools`.
-Every provider (Copilot, Codex, Claude, OpenCode, ACP agents) consumes the **same already-filtered array**
+Every provider (Copilot, Codex, Claude, ACP agents) consumes the **same already-filtered array**
 through `coc-agent-sdk`'s provider-neutral MCP bridge (`CocToolRuntime` + `CocToolBridgeServer`
 + the `coc-llm-tools-mcp` stdio bridge). The runtime calls the same in-process handler
 closures, so workspace/process context and blocking calls (approvals, `sensitive-input`) survive the bridge. Providers

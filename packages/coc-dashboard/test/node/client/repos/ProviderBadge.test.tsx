@@ -179,7 +179,7 @@ describe('getProviderDotClasses', () => {
 });
 
 describe('getTaskChatProvider', () => {
-    it.each(['copilot', 'codex', 'claude', 'opencode'])(
+    it.each(['copilot', 'codex', 'claude', 'freehand'])(
         'prefers the active %s binding over the original provider',
         provider => {
             const task = {

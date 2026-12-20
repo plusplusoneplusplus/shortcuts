@@ -168,7 +168,7 @@ describe('chat startup tool inventory persistence', () => {
             .filter(([message]) => message.type === 'tool-inventory-changed')).toHaveLength(2);
     });
 
-    it.each(['copilot', 'codex', 'claude', 'opencode'] as const)(
+    it.each(['copilot', 'codex', 'claude', 'freehand'] as const)(
         'replaces the preceding snapshot before first-turn %s initialization and retains capture after settlement',
         async provider => {
             previousSnapshot();
@@ -208,7 +208,7 @@ describe('chat startup tool inventory persistence', () => {
         expect(inventoryStore.get('owner', processId)).toMatchObject({ state: 'captured', snapshot });
     });
 
-    it.each(['copilot', 'codex', 'claude', 'opencode'] as const)(
+    it.each(['copilot', 'codex', 'claude', 'freehand'] as const)(
         'captures a fresh follow-up for %s with the actual continuation provider',
         async provider => {
             previousSnapshot();

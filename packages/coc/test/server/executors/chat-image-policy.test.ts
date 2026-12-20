@@ -90,21 +90,17 @@ describe('chat image transport policy', () => {
         expect(() => assertChatImageTransport(provider, [image], '/workspace')).not.toThrow();
     });
 
-    it('rejects OpenCode even when its model advertises vision', () => {
-        expect(() => assertChatImageTransport('opencode', [image])).toThrow(CHAT_IMAGE_FAILURE_TEXT.provider);
-    });
-
     it('preserves text, document and directory turns', () => {
-        assertChatImageTransport('opencode', undefined);
-        assertChatImageTransport('opencode', []);
-        assertChatImageTransport('opencode', [{ ...image, path: '/file.txt' }, { ...image, type: 'directory' }]);
+        assertChatImageTransport('copilot', undefined);
+        assertChatImageTransport('copilot', []);
+        assertChatImageTransport('copilot', [{ ...image, path: '/file.txt' }, { ...image, type: 'directory' }]);
         expect(resolveWorkspaceExecutionContext).not.toHaveBeenCalled();
     });
 
     it('recognizes every supported raster extension, including uppercase', () => {
         for (const extension of ['PNG', 'jpg', 'jpeg', 'gif', 'webp']) {
-            expect(() => assertChatImageTransport('opencode', [{ ...image, path: `/image.${extension}` }]))
-                .toThrow(CHAT_IMAGE_FAILURE_TEXT.provider);
+            expect(() => assertChatImageTransport('copilot', [{ ...image, path: `/image.${extension}` }]))
+                .not.toThrow();
         }
     });
 

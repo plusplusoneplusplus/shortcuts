@@ -100,11 +100,11 @@ describe('SqliteProcessStore — conversation turn `provider` round-trip', () =>
     it('preserves `provider` alongside `model` and `mode`', async () => {
         await store.addProcess(makeProcess('proc-provider-4'));
         await store.appendConversationTurn('proc-provider-4', (idx) =>
-            makeUserTurn(idx, { provider: 'opencode', model: 'gpt-5.4', mode: 'autopilot' })
+            makeUserTurn(idx, { provider: 'freehand', model: 'gpt-5.4', mode: 'autopilot' })
         );
 
         const turn = (await store.getProcess('proc-provider-4'))?.conversationTurns?.[0];
-        expect(turn?.provider).toBe('opencode');
+        expect(turn?.provider).toBe('freehand');
         expect(turn?.model).toBe('gpt-5.4');
         expect(turn?.mode).toBe('autopilot');
     });

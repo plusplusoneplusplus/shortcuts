@@ -48,7 +48,7 @@ import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
-import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService, registerFreehandSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerFreehandSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { cleanupAllStalePasteFiles, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
@@ -403,41 +403,30 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // claude.enabled was set at startup. Live config gates actual usage.
     registerClaudeSDKService();
 
-    // Register the OpenCode provider unconditionally so per-chat routing can
-    // resolve OpenCode. Live config gates actual usage.
-    registerOpenCodeSDKService();
-
     // Register the Freehand ACP provider unconditionally; spawning `freehand acp`
     // happens per turn, and live config gates actual usage.
     registerFreehandSDKService();
 
     const requestedProvider = resolvedConfig.defaultProvider === 'codex' ? 'codex'
         : resolvedConfig.defaultProvider === 'claude' ? 'claude'
-        : resolvedConfig.defaultProvider === 'opencode' ? 'opencode'
         : resolvedConfig.defaultProvider === 'freehand' ? 'freehand'
         : 'copilot';
     const effectiveProvider = requestedProvider === 'codex' && sdkServiceRegistry.has(SDK_PROVIDER_CODEX)
         ? 'codex'
         : requestedProvider === 'claude' && sdkServiceRegistry.has(SDK_PROVIDER_CLAUDE)
             ? 'claude'
-            : requestedProvider === 'opencode' && sdkServiceRegistry.has(SDK_PROVIDER_OPENCODE)
-                ? 'opencode'
-                : requestedProvider === 'freehand' && sdkServiceRegistry.has(SDK_PROVIDER_FREEHAND)
-                    ? 'freehand'
-                    : 'copilot';
+            : requestedProvider === 'freehand' && sdkServiceRegistry.has(SDK_PROVIDER_FREEHAND)
+                ? 'freehand'
+                : 'copilot';
     if (requestedProvider === 'codex' && effectiveProvider !== 'codex') {
         process.stderr.write('[ExecutionServer] defaultProvider=codex requested, but Codex provider is not registered; falling back to Copilot\n');
     }
     if (requestedProvider === 'claude' && effectiveProvider !== 'claude') {
         process.stderr.write('[ExecutionServer] defaultProvider=claude requested, but Claude provider is not registered; falling back to Copilot\n');
     }
-    if (requestedProvider === 'opencode' && effectiveProvider !== 'opencode') {
-        process.stderr.write('[ExecutionServer] defaultProvider=opencode requested, but OpenCode provider is not registered; falling back to Copilot\n');
-    }
     const resolvedAiService = options.aiService ?? sdkServiceRegistry.getOrThrow(
         effectiveProvider === 'codex' ? SDK_PROVIDER_CODEX
             : effectiveProvider === 'claude' ? SDK_PROVIDER_CLAUDE
-            : effectiveProvider === 'opencode' ? SDK_PROVIDER_OPENCODE
             : effectiveProvider === 'freehand' ? SDK_PROVIDER_FREEHAND
             : SDK_PROVIDER_COPILOT,
     );
@@ -465,17 +454,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             const svc = sdkServiceRegistry.get(SDK_PROVIDER_CLAUDE);
             if (!svc) {
                 throw new Error('Claude SDK service is not available. Install @anthropic-ai/claude-agent-sdk and restart the server.');
-            }
-            return svc;
-        }
-        if (provider === 'opencode') {
-            const liveConfig = runtimeConfigService.config;
-            if (!liveConfig.opencode?.enabled) {
-                throw new Error('OpenCode provider is currently disabled. Enable OpenCode in Admin settings to use it.');
-            }
-            const svc = sdkServiceRegistry.get(SDK_PROVIDER_OPENCODE);
-            if (!svc) {
-                throw new Error('OpenCode SDK service is not available. Install @opencode-ai/sdk and restart the server.');
             }
             return svc;
         }

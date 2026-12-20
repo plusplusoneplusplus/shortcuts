@@ -1,5 +1,5 @@
 /**
- * On-demand install of optional provider SDK packages (Codex, Claude, OpenCode),
+ * On-demand install of optional provider SDK packages (Codex, Claude),
  * served by ExtensionService.InstallExtension (EXTENSION_KIND_PROVIDER); ListExtensions reports the status.
  *
  * After a successful install the provider's SDK service is re-registered in the
@@ -11,7 +11,7 @@ import * as childProcess from 'child_process';
 import * as fs from 'fs';
 import { createRequire } from 'module';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { registerCodexSDKService, registerClaudeSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ============================================================================
 // Provider → package name mapping
@@ -20,7 +20,6 @@ import { registerCodexSDKService, registerClaudeSDKService, registerOpenCodeSDKS
 const PROVIDER_PACKAGES: Record<string, string> = {
     codex: '@openai/codex-sdk',
     claude: '@anthropic-ai/claude-agent-sdk',
-    opencode: '@opencode-ai/sdk',
 };
 
 const PROVIDER_INSTALL_PROBES: Record<string, string[]> = {
@@ -29,7 +28,6 @@ const PROVIDER_INSTALL_PROBES: Record<string, string[]> = {
     // dependency is required for quota/model RPCs and exposes a resolvable bin.
     codex: ['@openai/codex/bin/codex.js', '@openai/codex/package.json'],
     claude: ['@anthropic-ai/claude-agent-sdk'],
-    opencode: ['@opencode-ai/sdk'],
 };
 
 // ============================================================================
@@ -119,8 +117,6 @@ function reRegisterProvider(provider: string): void {
         registerCodexSDKService();
     } else if (provider === 'claude') {
         registerClaudeSDKService();
-    } else if (provider === 'opencode') {
-        registerOpenCodeSDKService();
     }
 }
 

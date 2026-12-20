@@ -9,7 +9,7 @@ import { enqueueViaBridge, validateAndParseTask, type QueueRouteContext } from '
 
 const text = z.string().min(1).refine(value => !!value.trim());
 const aiFields = {
-    provider: z.enum(['copilot', 'claude', 'codex', 'opencode', 'freehand']).optional(),
+    provider: z.enum(['copilot', 'claude', 'codex', 'freehand']).optional(),
     autoProviderRouting: z.boolean().optional(),
     config: z.object({
         model: text.max(512).optional(),

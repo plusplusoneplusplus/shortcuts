@@ -47,7 +47,7 @@ export interface PerRepoPreferences {
   /** Max iterations a Ralph loop runs before stopping. Range 1..200. */
   maxRalphIterations?: number;
   /** Last agent provider selected for new chats in this workspace. Persisted per-repo. */
-  lastChatProvider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand' | 'auto';
+  lastChatProvider?: 'copilot' | 'codex' | 'claude' | 'freehand' | 'auto';
   /** Git-based notes sync settings (only for my_work / my_life virtual workspaces). */
   sync?: {
     gitRemote?: string;

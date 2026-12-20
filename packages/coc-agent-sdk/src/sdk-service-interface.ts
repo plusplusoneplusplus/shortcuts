@@ -1,7 +1,7 @@
 /**
  * ISDKService — the contract every AI SDK service provider must satisfy.
- * Copilot, Codex, Claude and OpenCode each implement it, so callers can pick a
- * provider without changing call sites.
+ * Copilot, Codex, Claude and ACP providers each implement it, so callers can
+ * pick a provider without changing call sites.
  *
  * Provider-agnostic primitive types are defined here so adapters can translate
  * provider-specific responses at their own boundaries.
@@ -77,7 +77,6 @@ export interface IInvocationResult {
      * Each provider supplies its own flavour of id:
      * - copilot — the `user.message` event id from the live event stream
      * - claude  — the user message's transcript uuid (`forkSession`'s `upToMessageId`)
-     * - opencode — the message id (`revert.stage`'s `messageID`)
      * - codex   — never populated; codex has no rewind primitive
      *
      * Undefined means the turn is simply not rewindable.
@@ -101,8 +100,8 @@ export interface RewindResult {
      * truncate: Claude branches the transcript into a brand-new session and
      * leaves the original untouched on disk, so the caller must swap this id
      * onto the process's `sdkSessionId` for the conversation to continue on the
-     * rewound branch. Providers that truncate in place (copilot, opencode) leave
-     * this undefined — their session id is unchanged.
+     * rewound branch. Providers that truncate in place leave this undefined —
+     * their session id is unchanged.
      */
     newSessionId?: string;
 }
@@ -176,8 +175,8 @@ export interface CompactResult {
 
 /**
  * Error thrown by {@link ISDKService.compactSession} when the provider does not
- * support history compaction (OpenCode always; Claude and Codex only when the
- * installed CLI lacks the capability).
+ * support history compaction (Claude and Codex only when the installed CLI
+ * lacks the capability).
  *
  * Mirrors {@link RewindUnsupportedError}: it carries a stable `code` so callers
  * can recognize it across module/build boundaries where `instanceof` is
@@ -413,9 +412,9 @@ export interface ISDKService {
      * Also called when a pinned chat (project orchestrator) is deleted or
      * archived. Claude implements it by closing the chat's live `query()`.
      *
-     * Optional and best-effort — providers that never stay warm (e.g. OpenCode)
-     * omit it, and callers treat a missing method as a no-op. Idempotent: evicting
-     * a key with no warm client resolves quietly.
+     * Optional and best-effort — providers that never stay warm omit it, and
+     * callers treat a missing method as a no-op. Idempotent: evicting a key with
+     * no warm client resolves quietly.
      */
     evictWarm?(options: PrewarmOptions): Promise<void>;
 
@@ -454,11 +453,10 @@ export interface ISDKService {
      * {@link CompactResult}. `customInstructions` (when non-empty) focuses the
      * summary; Codex compacts over its app-server (`thread/compact/start`) but
      * ignores `customInstructions`, since the protocol carries only a thread id.
-     * Providers that cannot compact history (OpenCode) throw
-     * {@link CompactUnsupportedError}; the backend maps that to a user-facing
-     * "compaction unsupported" error. A missing/unresumable session surfaces as a
-     * thrown error — the implementation never silently creates a new empty
-     * session in its place.
+     * Providers that cannot compact history throw {@link CompactUnsupportedError};
+     * the backend maps that to a user-facing "compaction unsupported" error. A
+     * missing/unresumable session surfaces as a thrown error — the implementation
+     * never silently creates a new empty session in its place.
      */
     compactSession(sessionId: string, customInstructions?: string): Promise<CompactResult>;
 

@@ -20,9 +20,6 @@ export const CODEX_PROVIDER = 'codex';
 // Well-known provider name for the Claude SDK implementation.
 export const CLAUDE_PROVIDER = 'claude';
 
-// Well-known provider name for the OpenCode SDK implementation.
-export const OPENCODE_PROVIDER = 'opencode';
-
 // Well-known provider name for the Freehand ACP agent.
 export const FREEHAND_PROVIDER = 'freehand';
 
@@ -52,15 +49,6 @@ export const SDK_PROVIDER_CODEX = CODEX_PROVIDER;
  * Usage: `sdkServiceRegistry.getOrThrow(SDK_PROVIDER_CLAUDE)`
  */
 export const SDK_PROVIDER_CLAUDE = CLAUDE_PROVIDER;
-
-/**
- * Alias for `OPENCODE_PROVIDER` — use this constant at call sites so the
- * name clearly communicates its role as the registry key for the OpenCode
- * SDK provider.
- *
- * Usage: `sdkServiceRegistry.getOrThrow(SDK_PROVIDER_OPENCODE)`
- */
-export const SDK_PROVIDER_OPENCODE = OPENCODE_PROVIDER;
 
 /** Alias for `FREEHAND_PROVIDER`, the registry key for the Freehand ACP provider. */
 export const SDK_PROVIDER_FREEHAND = FREEHAND_PROVIDER;

@@ -84,7 +84,7 @@ describe('ConversationTurnBubble — Rewind to here', () => {
         expect(onRewind).toHaveBeenCalledWith(4);
     });
 
-    it.each(['copilot', 'claude', 'opencode'] as const)('is enabled on an anchored %s turn', (provider) => {
+    it.each(['copilot', 'claude'] as const)('is enabled on an anchored %s turn', (provider) => {
         const { container } = render(
             <ConversationTurnBubble turn={makeTurn()} turnIndex={1} provider={provider} onRewindTurn={vi.fn()} />,
         );

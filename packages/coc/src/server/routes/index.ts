@@ -22,7 +22,7 @@ import { getServerLogger } from '../logging/server-logger';
 import type { Route } from '../types';
 import type { ProcessStore, TaskQueueManager, CreateTaskInput, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
-import { sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND } from '@plusplusoneplusplus/coc-agent-sdk';
+import { sdkServiceRegistry, CopilotSDKService, CodexSDKService, ClaudeSDKService, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_CODEX, SDK_PROVIDER_FREEHAND } from '@plusplusoneplusplus/coc-agent-sdk';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
@@ -364,7 +364,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             ?? opts.resolvedConfig?.defaultProvider;
         if (defaultProvider === 'codex') return 'codex';
         if (defaultProvider === 'claude') return 'claude';
-        if (defaultProvider === 'opencode') return 'opencode';
         if (defaultProvider === 'freehand') return 'freehand';
         return 'copilot';
     };
@@ -399,16 +398,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             availability.claude = svc
                 ? { enabled: true, ...(await svc.isAvailable()) }
                 : { enabled: true, available: false, reason: 'Claude SDK service is not registered.' };
-        }
-
-        const opencodeEnabled = config?.opencode?.enabled ?? false;
-        if (!opencodeEnabled) {
-            availability.opencode = { enabled: false, available: false, reason: 'OpenCode provider is disabled.' };
-        } else {
-            const svc = sdkServiceRegistry.get(SDK_PROVIDER_OPENCODE);
-            availability.opencode = svc
-                ? { enabled: true, ...(await svc.isAvailable()) }
-                : { enabled: true, available: false, reason: 'OpenCode SDK service is not registered.' };
         }
 
         if (!(config?.freehand?.enabled ?? false)) {
@@ -945,11 +934,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 if (!svc) return { available: false, error: 'Claude SDK service not registered. Restart the server to enable Claude.' };
                 return svc.isAvailable();
             },
-            getOpenCodeAvailability: async () => {
-                const svc = sdkServiceRegistry.get(SDK_PROVIDER_OPENCODE);
-                if (!svc) return { available: false, error: 'OpenCode SDK service not registered. Restart the server to enable OpenCode.' };
-                return svc.isAvailable();
-            },
             getCopilotSdkService: () => resolvedAiService instanceof CopilotSDKService ? resolvedAiService : CopilotSDKService.getInstance(),
             getCodexSdkService: () => {
                 const svc = sdkServiceRegistry.get(SDK_PROVIDER_CODEX);
@@ -959,7 +943,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 const svc = sdkServiceRegistry.get(SDK_PROVIDER_CLAUDE);
                 return svc instanceof ClaudeSDKService ? svc : undefined;
             },
-            getOpenCodeSdkService: () => sdkServiceRegistry.get(SDK_PROVIDER_OPENCODE) ?? undefined,
             getFreehandAvailability: async () => {
                 const svc = sdkServiceRegistry.get(SDK_PROVIDER_FREEHAND);
                 if (!svc) return { available: false, error: 'Freehand provider not registered. Restart the server to enable Freehand.' };

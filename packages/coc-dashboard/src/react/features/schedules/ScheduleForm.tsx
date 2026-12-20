@@ -49,7 +49,6 @@ const SCHEDULE_PROVIDERS: ReadonlyArray<{ value: ConcreteChatProvider; label: st
     { value: 'copilot', label: 'Copilot' },
     { value: 'codex', label: 'Codex' },
     { value: 'claude', label: 'Claude' },
-    { value: 'opencode', label: 'OpenCode' },
     { value: 'freehand', label: 'Freehand' },
 ];
 

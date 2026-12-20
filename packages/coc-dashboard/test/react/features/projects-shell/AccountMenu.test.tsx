@@ -18,7 +18,6 @@ const quota = quotaList([
     { id: 'claude', snapshots: [window_('five_hour', 0.38, '2026-12-12T14:10:00Z'), window_('seven_day', 0.9)] },
     { id: 'copilot', snapshots: [window_('premium_interactions', 0.81)] },
     { id: 'codex', snapshots: [{ ...window_('chat', 1), unlimited: true }] },
-    { id: 'opencode', snapshots: [], error: 'Not signed in' },
 ], '2026-12-12T11:59:00Z');
 
 function renderMenu(overrides: Partial<Parameters<typeof AccountMenuView>[0]> = {}) {
@@ -45,11 +44,10 @@ describe('buildUsageRows', () => {
             ['claude', 'Claude', 38],
             ['copilot', 'Copilot', 81],
             ['codex', 'Codex', null],
-            ['opencode', 'OpenCode', null],
         ]);
         expect(rows[0].detail).toBe('5h · Reset 2026-12-12 14:10 · 2h 10m left');
         expect(rows[2].detail).toBe('Unlimited');
-        expect(rows[3]).toMatchObject({ detail: 'Not signed in', error: 'Not signed in' });
+        expect(rows).toHaveLength(3);
     });
 
     it('leaves out a provider that reports no usage', () => {
@@ -109,9 +107,9 @@ describe('AccountMenuView', () => {
     });
 
     it('opens the AI providers settings from a failed usage row', () => {
-        const props = renderMenu();
+        const props = renderMenu({ quota: quotaList([{ id: 'freehand', error: 'Not signed in' }]) });
         fireEvent.click(screen.getByTestId('projects-account-toggle'));
-        const failed = screen.getAllByTestId('projects-account-usage-row').find(r => r.getAttribute('data-provider') === 'opencode')!;
+        const failed = screen.getAllByTestId('projects-account-usage-row').find(r => r.getAttribute('data-provider') === 'freehand')!;
         fireEvent.click(failed);
         expect(props.onNavigate).toHaveBeenLastCalledWith('#admin/agents');
         expect(screen.queryByTestId('projects-account-menu')).toBeNull();
@@ -129,7 +127,7 @@ describe('AccountMenuView', () => {
         expect(ws.textContent).toBe('');
         expect(ws.getAttribute('title')).toBe('Connected');
         const rows = within(menu).getAllByTestId('projects-account-usage-row');
-        expect(rows.map(r => r.getAttribute('data-provider'))).toEqual(['claude', 'copilot', 'codex', 'opencode']);
+        expect(rows.map(r => r.getAttribute('data-provider'))).toEqual(['claude', 'copilot', 'codex']);
         // One tight row per provider: name, bar of what's left, percent; reset info in the tooltip.
         // "left", so a full bar never reads as used up.
         expect(rows[0].textContent).toBe('Claude38% left');
@@ -137,10 +135,6 @@ describe('AccountMenuView', () => {
         expect((within(rows[0]).getByTestId('projects-account-usage-bar') as HTMLElement).style.width).toBe('38%');
         expect(rows[2].textContent).toBe('CodexUnlimited');
         expect(within(rows[2]).queryByTestId('projects-account-usage-bar')).toBeNull();
-        // A failed lookup reads as a muted reason and opens the providers settings.
-        expect(rows[3].textContent).toBe('OpenCodeNot signed in ›');
-        expect(rows[3].getAttribute('title')).toBe('Not signed in');
-        expect(rows[3].tagName).toBe('BUTTON');
         expect(rows[0].tagName).toBe('DIV');
 
         fireEvent.click(screen.getByTestId('projects-account-usage-details'));

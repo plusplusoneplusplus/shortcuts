@@ -13,7 +13,6 @@ const providers: AgentProviderStatus[] = [
     { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
     { id: 'codex', label: 'Codex', enabled: true, available: true },
     { id: 'claude', label: 'Claude', enabled: true, available: true },
-    { id: 'opencode', label: 'OpenCode', enabled: false, available: false },
 ];
 
 function quotaType(remainingPercentage: number, extra: { resetDate?: string } = {}) {
@@ -40,8 +39,8 @@ describe('buildRestartOptions', () => {
     });
 
     it('keeps the current provider even when it is disabled or unknown', () => {
-        const options = buildRestartOptions(providers, null, 'opencode');
-        expect(options.find(o => o.provider === 'opencode')).toMatchObject({ isCurrent: true, remainingPercent: null, disabled: false });
+        const options = buildRestartOptions(providers, null, 'freehand');
+        expect(options.find(o => o.provider === 'freehand')).toMatchObject({ isCurrent: true, remainingPercent: null, disabled: false });
     });
 
     it('tolerates a malformed quota response', () => {

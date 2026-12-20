@@ -255,9 +255,9 @@ export interface TaskGroupRef {
 // ============================================================================
 
 /** Supported AI provider IDs for per-chat routing. */
-export type ChatProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
+export type ChatProvider = 'copilot' | 'codex' | 'claude' | 'freehand';
 
-export const VALID_CHAT_PROVIDERS: ReadonlySet<ChatProvider> = new Set(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
+export const VALID_CHAT_PROVIDERS: ReadonlySet<ChatProvider> = new Set(['copilot', 'codex', 'claude', 'freehand']);
 
 /** Narrow an unknown value (e.g. `process.metadata.provider`) to a concrete provider. */
 export function resolveChatProvider(value: unknown): ChatProvider | undefined {
@@ -269,8 +269,7 @@ export function resolveChatProvider(value: unknown): ChatProvider | undefined {
 /**
  * Resolve a conversation's active provider, falling back for processes created
  * before per-chat provider routing existed. Use this instead of hand-rolled
- * equality chains — one of those silently omitted `opencode` and so treated an
- * OpenCode conversation as Copilot.
+ * equality chains so new providers cannot be omitted and treated as Copilot.
  */
 export function resolveChatProviderOrDefault(value: unknown, fallback: ChatProvider = 'copilot'): ChatProvider {
     return resolveChatProvider(value) ?? fallback;
@@ -314,7 +313,7 @@ export interface ChatPayload {
     /**
      * AI provider to use for this chat task.
      * Defaults to the server-level default provider when omitted.
-     * Supported values: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'.
+     * Supported values: 'copilot' | 'codex' | 'claude' | 'freehand'.
      */
     provider?: ChatProvider;
     /**

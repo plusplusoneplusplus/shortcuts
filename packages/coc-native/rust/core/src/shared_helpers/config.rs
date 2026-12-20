@@ -129,7 +129,7 @@ fn validate_auto(value: &Value) -> Option<String> {
             }
             if !super::provider::concrete(&rule["provider"]) {
                 return Some(format!(
-                    "{key}.provider must be one of: copilot, codex, claude, opencode, freehand"
+                    "{key}.provider must be one of: copilot, codex, claude, freehand"
                 ));
             }
             if rule.get("enabled").is_some_and(|value| !undefined(value) && !value.is_boolean()) {
@@ -169,7 +169,7 @@ fn validate_auto(value: &Value) -> Option<String> {
         .is_some_and(|value| !undefined(value) && !super::provider::concrete(value))
     {
         return Some(format!(
-            "{prefix}.fallbackProvider must be one of: copilot, codex, claude, opencode, freehand"
+            "{prefix}.fallbackProvider must be one of: copilot, codex, claude, freehand"
         ));
     }
     None

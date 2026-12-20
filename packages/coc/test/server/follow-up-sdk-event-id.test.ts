@@ -3,7 +3,7 @@
  *
  * The provider-native id of the user message that started a turn is surfaced
  * on the SDK invocation result as `userMessageEventId` — a copilot event id, a
- * claude transcript uuid, or an opencode message id. These tests verify the
+ * claude transcript uuid. These tests verify the
  * follow-up executor threads it back onto the user turn that produced the
  * exchange (the turn immediately preceding the assistant turn) — the durable
  * anchor used later to rewind the conversation. When the SDK result carries no
@@ -136,7 +136,6 @@ describe('Follow-up sdkEventId capture', () => {
     // reports nothing, so its turns stay anchor-less (and non-rewindable).
     const providerAnchors = [
         { provider: 'claude', anchor: '3f2b1c4d-0a55-4c1e-9f6b-2a7d8e9c0b11' },
-        { provider: 'opencode', anchor: 'msg_01JD8Z4KQ9X2N7' },
         { provider: 'copilot', anchor: 'evt_user_C' },
         { provider: 'codex', anchor: undefined },
     ] as const;
