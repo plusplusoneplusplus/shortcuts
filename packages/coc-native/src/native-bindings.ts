@@ -1668,6 +1668,19 @@ export declare function forgeBuildPasteFileReference(filePath: string, charCount
 /** -1, 0 or 1; null when either side is not a `major[.minor[.patch]]` version. */
 export declare function forgeCompareVersions(a: string, b: string): number | null
 
+export declare function forgeConnectorsClassifyCommandError(code: string | undefined | null, message: string, stdout: string, stderr: string): string
+
+export declare function forgeConnectorsFormatDelay(ms: number): string
+
+export declare function forgeConnectorsIsPermanentSshError(text: string): boolean
+
+export declare function forgeConnectorsLastStderrLine(text: string): string | null
+
+export declare function forgeConnectorsParseForwardedPort(output: string, hostPort: number): number | null
+
+/** `{"port":n,"publicUrl":s?}` or `{"error":code,"message":text}`. */
+export declare function forgeConnectorsParseHttpPortInfo(output: string): string
+
 /** JSON text found in an AI reply (fenced, inline, repaired or from `key: value` lines). */
 export declare function forgeExtractJson(response: string): string | null
 

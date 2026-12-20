@@ -34,6 +34,7 @@ export * from './shared-git';
 export * from './shared-editor';
 export * from './shared-models';
 export * from './forge-utils';
+export * from './forge-connectors';
 export * from './forge-git';
 export * from './forge-review';
 export * from './forge-skills';

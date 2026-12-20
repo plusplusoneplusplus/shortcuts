@@ -1,3 +1,4 @@
+import { forgeConnectorsFormatDelay, forgeConnectorsIsPermanentSshError, forgeConnectorsLastStderrLine } from '@plusplusoneplusplus/coc-native';
 import { spawn } from 'child_process';
 import type { ChildProcess } from 'child_process';
 import type { RemoteServer, SshRemoteServer, SshConnectionState, ManagedChildProcess, ProcessStarter, HealthChecker } from './types';
@@ -53,20 +54,13 @@ export const SSH_UNREACHABLE_AFTER_FAILURES = 3;
 /** While unreachable, a warn line is written only every Nth failed attempt. */
 export const SSH_FAILURE_LOG_EVERY = 10;
 
-function formatDelay(ms: number): string {
-    if (ms < 60_000) {
-        return `${Math.round(ms / 1000)}s`;
-    }
-    const minutes = ms / 60_000;
-    return `${Number.isInteger(minutes) ? minutes : minutes.toFixed(1)}m`;
-}
+const formatDelay = forgeConnectorsFormatDelay;
 
 /**
  * ssh output that no retry can fix without the user changing keys, known_hosts,
  * or ssh config. Name-resolution and connection errors stay transient: they are
  * normal while the network or the remote host comes back.
  */
-const PERMANENT_SSH_ERROR = /Permission denied|Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|Too many authentication failures|Bad configuration option|bad configuration options|Unsupported option|Bad owner or permissions|no such identity/i;
 
 class PermanentSshError extends Error {}
 
@@ -78,10 +72,7 @@ function startSshProcess(command: string, args: string[]): ManagedChildProcess {
     }) as ChildProcess as ManagedChildProcess;
 }
 
-function lastStderrLine(text: string): string | undefined {
-    const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-    return lines[lines.length - 1];
-}
+const lastStderrLine = forgeConnectorsLastStderrLine;
 
 export class SshConnector {
     private readonly connections = new Map<string, ManagedSshConnection>();
@@ -351,7 +342,7 @@ export class SshConnector {
             const detail = lastStderrLine(entry.stderrTail);
             const base = `ssh process exited unexpectedly${code !== null ? ` with code ${code}` : ''}${signal ? ` signal ${signal}` : ''}`;
             const message = detail ? `${base}: ${detail}` : base;
-            const failure = PERMANENT_SSH_ERROR.test(entry.stderrTail)
+            const failure = forgeConnectorsIsPermanentSshError(entry.stderrTail)
                 ? new PermanentSshError(message)
                 : new Error(message);
             this.handleChildFailure(entry, failure);
