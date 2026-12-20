@@ -77,6 +77,7 @@ import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-native';
 import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import { closeAskUserQuestions } from '../llm-tools/ask-user-close';
+import { noteAskUserAnswers } from '../llm-tools/ask-user-answers';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
 import { buildChatModeDirective, loadChatModeInstructions, persistChatModeContextOnUserTurn, prependChatModeDirective } from './chat-mode-directive';
@@ -893,6 +894,11 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     // The model already has the answer in the conversation, so
                     // closing needs no resume turn: just stop waiting on the card.
                     await this.store.updateProcess(processId, { pendingAskUser: remaining });
+                    // The card stays on its message, showing the answer given in chat.
+                    const batchOf = new Map((process?.pendingAskUser ?? []).map(q => [q.questionId, q.batchId]));
+                    await noteAskUserAnswers(this.store, processId, result.closed.flatMap(item => item.answer
+                        ? [{ questionId: item.questionId, batchId: batchOf.get(item.questionId), answer: item.answer, inChat: true }]
+                        : [])).catch(() => { /* the close itself went through */ });
                     if (!remaining) {
                         this.store.emitProcessEvent(processId, { type: 'ask-user-cleared' });
                     } else {

@@ -19,6 +19,7 @@ import { APIError } from '../errors';
 import type { ChatReadOps } from '../processes/chat-read-ops';
 import { chatDetailToProto, chatMetadataToProto } from './chat-detail';
 import { continuePage, offsetOf } from './paging';
+import { askUserAnswersOf, withAskUserAnswers } from '../llm-tools/ask-user-answers';
 
 const STATUSES = new Set<string>(['queued', 'running', 'cancelling', 'completed', 'failed', 'cancelled']);
 
@@ -108,10 +109,12 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
         if (!detail) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
         const page = await reads.turns(req.chatId, workspaceId, { limit, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
         const turns = page?.turns ?? [];
+        const answers = askUserAnswersOf(detail.process);
         const messages = turns.map((turn, i) => {
             const previous = i > 0 ? turns[i - 1] : undefined;
             const message = deps.toMessage(detail.process.id, turn, detail.process, previous?.role === 'user' ? previous.timestamp : undefined);
-            message.turn = turnToProto(turn as unknown as Parameters<typeof turnToProto>[0]);
+            // The dashboard's ask_user card reads the call's result: give an answered card its answers.
+            message.turn = turnToProto(withAskUserAnswers(turn, answers) as unknown as Parameters<typeof turnToProto>[0]);
             return limitToolOutputs(message, req.toolOutputMaxBytes);
         });
         return {

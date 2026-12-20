@@ -6,6 +6,7 @@ import type { ChatActivityWatch } from './chat-activity';
 import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import type { CopilotCliSessionOps } from '../copilot-cli-sessions';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
+import { answeredQuestionsOf, askUserAnswersOf, withAskUserAnswers, type AskUserAnswerNote } from '../llm-tools/ask-user-answers';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { attachedFileBlocks, chatDisplayTitle, stripAttachedFileBlocks, type AttachedFileBlock } from '@plusplusoneplusplus/coc-native';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
@@ -449,6 +450,7 @@ function replyStartedAt(turn: ConversationTurn, startHint?: Date | string): Date
  */
 export function turnsToMessages(
     chatId: string, turns: ConversationTurn[], questions: PendingAskUserQuestion[] = [], shown: (turn: ConversationTurn) => boolean = () => true,
+    answers: readonly AskUserAnswerNote[] = [],
 ): Message[] {
     const previous = new Map(turns.map((turn, i) => [turn.turnIndex, i > 0 ? turns[i - 1] : undefined]));
     const messages: Message[] = [];
@@ -458,7 +460,7 @@ export function turnsToMessages(
         // A section after a steer starts from the steered message; otherwise from the turn before.
         const prompt = section.continued ? before : previous.get(turn.turnIndex);
         before = turn;
-        const message = turnToMessage(chatId, turn, section.last ? questions : [], prompt?.role === 'user' ? prompt.timestamp : undefined);
+        const message = turnToMessage(chatId, turn, section.last ? questions : [], prompt?.role === 'user' ? prompt.timestamp : undefined, answers);
         message.id = section.id;
         if (message.role === Role.ASSISTANT && message.parts.length === 0 && !message.streaming) {continue;}
         messages.push(message);
@@ -471,7 +473,11 @@ export function turnsToMessages(
  * An assistant message's `createdAt` is when the reply started and each part's
  * `createdAt` when that part was produced (its first chunk, a tool call's start).
  */
-export function turnToMessage(chatId: string, turn: ConversationTurn, questions: PendingAskUserQuestion[] = [], startHint?: Date | string): Message {
+export function turnToMessage(
+    chatId: string, stored: ConversationTurn, questions: PendingAskUserQuestion[] = [], startHint?: Date | string, answers: readonly AskUserAnswerNote[] = [],
+): Message {
+    // Answered posted cards keep their place, with the answers (see ask-user-answers).
+    const turn = withAskUserAnswers(stored, answers);
     const parts: Part[] = [];
     const toolIndex = new Map<string, number>();
     const callArgs = new Map<string, Record<string, unknown>>();
@@ -519,8 +525,26 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
     } else {
         addText(turn.role === 'user' ? stripInjectedUserBlocks(turn.content ?? '') : plainChatFailure(turn.content ?? ''));
     }
+    const open = new Set<string>();
     for (const q of questions.filter(x => x.turnIndex === turn.turnIndex)) {
+        open.add(q.questionId);
         parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: questionOf(q) } }));
+    }
+    if (turn !== stored) {
+        const calls = turn.timeline?.length ? turn.timeline.flatMap(item => item.toolCall ? [item.toolCall] : []) : turn.toolCalls ?? [];
+        const seen = new Set<string>();
+        for (const call of calls) {
+            if (seen.has(call.id)) {continue;}
+            seen.add(call.id);
+            for (const q of answeredQuestionsOf(call)) {
+                if (open.has(q.questionId)) {continue;}
+                parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: create(QuestionSchema, {
+                    id: q.questionId, text: q.question, options: q.options, recommended: -1,
+                    allowText: q.type !== 'yes-no' && q.type !== 'confirm' && q.type !== 'select' && q.type !== 'multi-select',
+                    answer: q.answer, multiple: q.multiple,
+                }) } }));
+            }
+        }
     }
     const usage = turn.role === 'assistant' && turn.tokenUsage ? create(UsageSchema, {
         inputTokens: BigInt(Math.round(turn.tokenUsage.inputTokens ?? 0)), outputTokens: BigInt(Math.round(turn.tokenUsage.outputTokens ?? 0)),
@@ -748,7 +772,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 return toChat(entry, groups.get(entry.workspaceId), undefined, { at: seenMapOf(entry.workspaceId, seenMaps)?.[entry.id] });
             });
         },
-        toMessage: (chatId, turn, process, startHint) => turnToMessage(chatId, turn, process.pendingAskUser ?? [], startHint),
+        toMessage: (chatId, turn, process, startHint) => turnToMessage(chatId, turn, process.pendingAskUser ?? [], startHint, askUserAnswersOf(process)),
     }) : undefined;
     function needFullReads() {
         if (!fullReads) {throw new ConnectError('full chat reads are not available on this server', Code.Unimplemented);}
@@ -920,7 +944,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const live = store.getLiveStreamingTurn?.(process.id);
         const streaming = live ? turns.filter(t => t.role === 'assistant' && t.streaming).at(-1) : undefined;
         const shown = !streaming || !live ? turns : turns.map(t => t === streaming ? { ...t, content: live.content, timeline: live.timeline } : t);
-        return turnsToMessages(process.id, shown, process.pendingAskUser ?? [], shownAsMessage);
+        return turnsToMessages(process.id, shown, process.pendingAskUser ?? [], shownAsMessage, askUserAnswersOf(process));
     }
 
     function choiceToPayload(model: ModelChoice | undefined): Record<string, unknown> {
@@ -1326,7 +1350,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);
             }
             const questions = history.process.pendingAskUser ?? [];
-            const messages = turnsToMessages(req.chatId, history.turns, questions, shownAsMessage);
+            const messages = turnsToMessages(req.chatId, history.turns, questions, shownAsMessage, askUserAnswersOf(history.process));
             return { messages: messages.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: history.next };
         },
 
