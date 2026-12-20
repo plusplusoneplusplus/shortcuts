@@ -44,7 +44,7 @@ pub fn is_valid_pause_duration_hours(value: f64) -> bool {
 
 /// Integer in [1, 1440].
 pub fn is_valid_task_delay_minutes(value: f64) -> bool {
-    value.is_finite() && value.fract() == 0.0 && value >= 1.0 && value <= MAX_TASK_DELAY_MINUTES
+    value.is_finite() && value.fract() == 0.0 && (1.0..=MAX_TASK_DELAY_MINUTES).contains(&value)
 }
 
 pub fn to_queue_process_id(task_id: &str) -> String {
