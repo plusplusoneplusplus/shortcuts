@@ -157,6 +157,7 @@ import { chatRpc } from '../../api/chatRpc';
 import { plainNetworkMessage } from '../remote-shell/networkError';
 import { remoteServerLabelForUrl } from '../remote-shell/remoteConnectionStatus';
 import { cancelQueuedTask, moveQueuedTaskToTop } from '../../queue/queueControls';
+import { chatContextText } from './voice/live-dictation';
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
 /** How often, and how many times, a chat still settling a Stop is re-read. */
@@ -324,6 +325,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         '';
     const [turns, setTurns] = useState<ClientConversationTurn[]>([]);
     const turnsRef = useRef<ClientConversationTurn[]>([]);
+    /** The conversation so far, as context for voice dictation in the composer. */
+    const getDictationContext = useCallback(() => chatContextText(turnsRef.current), []);
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
     // Optimistic `/compact` in-progress state for the triggering tab (AC-02).
@@ -3264,6 +3267,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     </div>
                 )}
                 <FollowUpInputArea
+                    getDictationContext={getDictationContext}
                     browserOwner={browserWorkspaceId && browserRoutingRef ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef } : undefined}
                     browserModeActive={metadataProcess?.metadata?.browserMode === true}
                     onBrowserModeChange={handleBrowserModeChange}

@@ -92,6 +92,15 @@ service ServerService {
   // 25 MB) into text. FAILED_PRECONDITION while dictation is off,
   // UNAVAILABLE with how to fix it when the engine is missing.
   rpc TranscribeVoice(TranscribeVoiceRequest) returns (TranscribeVoiceResponse);
+  // FixDictation cleans up text from any speech engine (iOS on-device
+  // dictation) without AI: learned fixes, and names or code-like words from
+  // `context` that were split or mis-cased. Also returns those terms, for an
+  // engine's custom vocabulary. Works while dictation is off.
+  rpc FixDictation(FixDictationRequest) returns (FixDictationResponse);
+  // RecordDictationFix compares dictated text with what was sent and counts
+  // the words the user corrected; a correction made twice is applied from
+  // then on by TranscribeVoice and FixDictation.
+  rpc RecordDictationFix(RecordDictationFixRequest) returns (RecordDictationFixResponse);
   // Terminal sessions of a repo on this machine, live and exited. Terminal
   // input and output stay on the /ws WebSocket; these manage the sessions.
   // Empty when terminals are off.
@@ -249,10 +258,38 @@ message TranscribeVoiceRequest {
   // words likely to come up). The engine uses it as context to pick the
   // right words; only its last ~1000 characters are used.
   string prompt = 2;
+  // Text around the dictation, such as the chat so far. Names and code-like
+  // words in it (GitHub, coc-ios) become a glossary for the engine and fix
+  // words it splits or mis-cases. Learned fixes apply too.
+  string context = 3;
 }
 
 message TranscribeVoiceResponse {
   string text = 1;
+}
+
+message FixDictationRequest {
+  // May be empty, to get only the terms.
+  string text = 1;
+  string context = 2;
+}
+
+message FixDictationResponse {
+  string text = 1;
+  // Names and code-like words from the context, most frequent first.
+  repeated string terms = 2;
+}
+
+message RecordDictationFixRequest {
+  // The text as dictation left it.
+  string dictated = 1;
+  // The same text as the user sent it.
+  string sent = 2;
+}
+
+message RecordDictationFixResponse {
+  // How many corrections were counted.
+  int32 recorded = 1;
 }
 
 message Terminal {

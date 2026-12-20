@@ -2,6 +2,9 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, act } from '@testing-library/react';
 import { useDictationDraft } from '../../../src/react/features/chat/voice/useDictationDraft';
+import { recordDictationFix } from '../../../src/react/features/chat/voice/useVoiceDictation';
+
+vi.mock('../../../src/react/features/chat/voice/useVoiceDictation', () => ({ recordDictationFix: vi.fn() }));
 
 function setup(initial: string) {
     let api!: ReturnType<typeof useDictationDraft>;
@@ -111,5 +114,29 @@ describe('useDictationDraft', () => {
         act(() => c.api().onFinal('Hello there.'));
         expect(c.value()).toBe('hello');
     });
-});
 
+    it('reports the words corrected after dictation when the message is sent', () => {
+        vi.mocked(recordDictationFix).mockClear();
+        const c = setup('');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('open the cock dashboard'));
+        act(() => c.api().onActiveChange(false));
+        c.type('open the CoC dashboard');
+        act(() => c.api().stop());
+        expect(recordDictationFix).toHaveBeenCalledWith('open the cock dashboard', 'open the CoC dashboard');
+    });
+
+    it('reports nothing when the dictated draft was sent unchanged or while dictating', () => {
+        vi.mocked(recordDictationFix).mockClear();
+        const c = setup('');
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('hello'));
+        act(() => c.api().onActiveChange(false));
+        act(() => c.api().stop());
+        act(() => c.api().onActiveChange(true));
+        act(() => c.api().onTranscript('more'));
+        c.type('hello edited');
+        act(() => c.api().stop());
+        expect(recordDictationFix).not.toHaveBeenCalled();
+    });
+});

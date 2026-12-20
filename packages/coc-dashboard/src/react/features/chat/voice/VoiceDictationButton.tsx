@@ -21,6 +21,8 @@ export interface VoiceDictationButtonProps {
     onPartial?: (text: string) => void;
     /** Text before the dictation, sent as context to the speech engine. */
     getContext?: () => string;
+    /** The chat around the composer, sent as context so names and code words come out right. */
+    getChatContext?: () => string;
     /** The whole recording re-transcribed after stop; may replace its phrases' text. */
     onFinal?: (text: string) => void;
     /** Dictation started (true) or fully ended (false). */
@@ -34,9 +36,9 @@ export interface VoiceDictationButtonProps {
     autoStart?: boolean;
 }
 
-export function VoiceDictationButton({ onTranscript, onPartial, getContext, onFinal, onActiveChange, controlRef, disabled, testIdPrefix, className, autoStart }: VoiceDictationButtonProps) {
+export function VoiceDictationButton({ onTranscript, onPartial, getContext, getChatContext, onFinal, onActiveChange, controlRef, disabled, testIdPrefix, className, autoStart }: VoiceDictationButtonProps) {
     const enabled = useVoiceDictationEnabled();
-    const { state, error, downloadPercent, start, toggle, cancel, subscribeLevels } = useVoiceDictation({ onTranscript, onPartial, getContext, onFinal });
+    const { state, error, downloadPercent, start, toggle, cancel, subscribeLevels } = useVoiceDictation({ onTranscript, onPartial, getContext, getChatContext, onFinal });
     useEffect(() => {
         if (!controlRef) return;
         controlRef.current = { cancel };

@@ -127,6 +127,8 @@ export interface FollowUpInputAreaProps {
     /** Concrete panel owner for editor attachments; payload validation uses workspaceId. */
     attachmentDestinationId?: string;
     currentProcessId?: string | null;
+    /** The conversation's text, sent with voice dictation so its names and code words come out right. */
+    getDictationContext?: () => string;
     /** Defaults on; pass false for composers that cannot attach session context. */
     sessionContextAttachmentsEnabled?: boolean;
     canRetrieveConversations?: boolean | null;
@@ -258,6 +260,7 @@ export function FollowUpInputArea({
     workspaceId,
     attachmentDestinationId,
     currentProcessId,
+    getDictationContext,
     sessionContextAttachmentsEnabled: sessionContextAttachmentsEnabledProp,
     canRetrieveConversations: canRetrieveConversationsProp,
     task,
@@ -302,7 +305,7 @@ export function FollowUpInputArea({
     /** Latest draft, so a transcript that lands after more typing appends to it. */
     const followUpInputRef = useRef(followUpInput);
     followUpInputRef.current = followUpInput;
-    const dictation = useDictationDraft(() => followUpInputRef.current, setFollowUpInput);
+    const dictation = useDictationDraft(() => followUpInputRef.current, setFollowUpInput, getDictationContext);
     function onSend(content?: string, mode?: DeliveryMode): Promise<void> {
         // The recording note below says why; the draft stays in the composer.
         if (demoCapturing || settingsPending) return Promise.resolve();
@@ -1348,6 +1351,7 @@ export function FollowUpInputArea({
                                 onTranscript={dictation.onTranscript}
                                 onPartial={dictation.onPartial}
                                 getContext={dictation.getContext}
+                                getChatContext={dictation.getChatContext}
                                 onFinal={dictation.onFinal}
                                 onActiveChange={dictation.onActiveChange}
                                 controlRef={dictation.controlRef}

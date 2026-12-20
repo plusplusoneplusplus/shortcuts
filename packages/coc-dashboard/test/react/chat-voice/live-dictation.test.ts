@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MAX_PHRASE_MS, PhraseSegmenter, replaceLiveText, levelBar, chunkLevels, LEVELS_PER_CHUNK, SILENCE_RMS, dictationPrompt, finalPassAudio } from '../../../src/react/features/chat/voice/live-dictation';
+import { MAX_PHRASE_MS, PhraseSegmenter, replaceLiveText, levelBar, chunkLevels, LEVELS_PER_CHUNK, SILENCE_RMS, dictationPrompt, finalPassAudio, chatContextText } from '../../../src/react/features/chat/voice/live-dictation';
 
 const RATE = 16000;
 /** 100 ms of audio at the given level. */
@@ -115,6 +115,15 @@ describe('dictation prompt and final pass audio', () => {
     it('skips the final pass for very long recordings', () => {
         const minute = new Float32Array(16000 * 61);
         expect(finalPassAudio([minute, minute])).toBeNull();
+    });
+});
+
+describe('chatContextText', () => {
+    it('joins the latest turns, oldest first, and keeps the end when too long', () => {
+        const turns = [{ content: 'first' }, { content: '' }, { content: 'second' }, { content: 'third' }];
+        expect(chatContextText(turns)).toBe('first\n\nsecond\n\nthird');
+        expect(chatContextText(turns, 12)).toBe('econd\n\nthird');
+        expect(chatContextText([])).toBe('');
     });
 });
 
