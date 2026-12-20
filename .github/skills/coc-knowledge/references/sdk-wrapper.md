@@ -38,7 +38,7 @@ Forge imports directly from this package.
 | `model-registry.ts` | Static model definitions and context-window fallbacks; SDK model-list client helper |
 | `provider-model-resolver.ts` | `resolveModelForProvider` — provider-aware override validation/coercion |
 | `model-metadata-store.ts` | Runtime model metadata snapshot initialized from the SDK |
-| `model-reasoning.ts` | Shared SDK-aware reasoning capability and selection helpers; browser-safe `./model-reasoning` subpath |
+| `coc-native/src/shared-models.ts` | Rust model contracts and server reasoning capability/selection; dashboard uses coc-shared's TS reasoning with generated types |
 | `model-context-tier.ts` | `getCopilotContextTierForModel` / `getCopilotLongContextPromptLimit` |
 | `claude-model-catalog.ts` | `findClaudeCatalogModel` — maps configured Claude ids (CLI aliases, dotted, dashed, provider-default sentinels) to CLI catalog entries via exact, dashed-normalized, and family (id/name/description) matching |
 | `effort-tier-defaults.ts` | Per-provider effort-tier defaults (`very-low`/`low`/`medium`/`high` → model + reasoning effort) + stored-config merge. Copilot uses `medium` reasoning for all tiers (`gpt-6-luna`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`). Codex Medium uses `gpt-6.1-sol`; High uses `gpt-6-astra`; Low uses `gpt-6.1-terra` with `medium` reasoning; Very-Low uses `gpt-5.6-luna` with `xhigh` reasoning. Claude uses CLI aliases `haiku`/`sonnet`/`opus`/`fable` (`high` → `fable`), with no pinned effort for Haiku. |
@@ -46,7 +46,7 @@ Forge imports directly from this package.
 | `trusted-folder.ts` | Pre-registers working directories in `~/.copilot/config.json` |
 | `image-converter.ts` | Image detection + data-URL/base64 conversion |
 | `tool-call.ts` | `ToolCall`, `ToolCallStatus`, `ToolCallPermissionRequest`, serialization types |
-| `model-info.ts` | `ModelInfo` (id, name, description, tier, …) |
+| `coc-native` model types | Rust-generated `ModelInfo`, billing, capabilities and reasoning/delivery unions |
 | `logger.ts` | `initSDKLogger` / `resetSDKLogger` / `getSDKLogger` |
 | `llm-tools/coc-tool-runtime.ts` | `CocToolRuntime` — provider-neutral runtime over a per-invocation `Tool<any>[]` |
 | `llm-tools/bridge-server.ts` | `CocToolBridgeServer` + `cocToolBridgeServer` singleton — loopback IPC channel |
@@ -399,11 +399,11 @@ also defers missing-model validation when neither tier choice appears in the cat
 execution-time deferred tier selection stays strict when the catalog read succeeds. Explicit
 model selections stay authoritative; provider settings stay unchanged.
 
-Variant models with a `capabilities.family` base are sent to the SDK as base model + resolved reasoning effort (`model-reasoning.ts`).
+Variant models with a `capabilities.family` base are sent to the SDK as base model + resolved reasoning effort (`coc-native`'s Rust model selection).
 
 ### Reasoning capability and selection
 
-`getSupportedReasoningEfforts` treats explicit `capabilities.supports.reasoningEffort: false` as an SDK opt-out, even when raw provider `reasoning_effort` lists levels. Otherwise raw levels precede `supportedReasoningEfforts`. The pure `coc-agent-sdk/model-reasoning` subpath shares this rule across execution, effort-tier validation and dashboard catalogs. Auto omits effort for unsupported models; explicit unsupported first-turn preferences fail before dispatch. Follow-ups warn and omit unsupported per-turn overrides. Model-ID suffix inference cannot override an explicit opt-out.
+`getSupportedReasoningEfforts` treats explicit `capabilities.supports.reasoningEffort: false` as an SDK opt-out, even when raw provider `reasoning_effort` lists levels. Otherwise raw levels precede `supportedReasoningEfforts`. Server execution, effort-tier validation and provider catalogs use coc-native's Rust capability. Dashboard catalogs use coc-shared's browser implementation and Rust-generated model types; boundary tests enforce parity. Auto omits effort for unsupported models; explicit unsupported first-turn preferences fail before dispatch. Follow-ups warn and omit unsupported per-turn overrides. Model-ID suffix inference cannot override an explicit opt-out.
 
 ### Claude reasoning effort
 

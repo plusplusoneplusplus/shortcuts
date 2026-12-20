@@ -1225,6 +1225,8 @@ export declare function getDefaultWslDistro(win32: boolean): string | null
  */
 export declare function getDefaultWslDistroAsync(win32: boolean): Promise<string | null>
 
+export declare function getSupportedReasoningEfforts(model?: ReasoningModelMetadata | undefined | null): Array<ReasoningEffort> | null
+
 /** One branch as the branch list renders it. */
 export interface GitBranchEntry {
   /** Short name — `main` locally, `origin/main` for a remote branch. */
@@ -1873,6 +1875,8 @@ export declare function isSameRepoClone(source: RepoIdentity, target: RepoIdenti
 
 /** `isWithinDirectory`. */
 export declare function isWithinDirectory(target: string, base: string, win32: boolean, defaultDistro?: string | undefined | null): boolean
+
+export declare function knownReasoningEfforts(): Array<ReasoningEffort>
 
 export interface MaintenanceDedupResult {
   groups: number
@@ -3027,6 +3031,10 @@ export declare function resolvePathForHostFilesystemAsync(basePath: string, segm
 /** `resolvePathInExecutionContext`. */
 export declare function resolvePathInExecutionContext(basePath: string, segments: Array<string>, win32: boolean, defaultDistro?: string | undefined | null): string
 
+export declare function resolveReasoningEffort(options: ResolveReasoningEffortOptions): ReasoningEffort | null
+
+export declare function resolveReasoningSelection(options: ResolveReasoningEffortOptions): ResolvedReasoningSelection
+
 export declare function resolveRepoIdentity(input?: RepoIdentityInput | undefined | null): RepoIdentity
 
 /**
@@ -3394,6 +3402,11 @@ export interface ContentSearchResult {
   truncated: boolean
 }
 
+export declare const enum DeliveryMode {
+  Immediate = 'immediate',
+  Enqueue = 'enqueue'
+}
+
 export interface DetectedPullRequest {
   number: number
   url: string
@@ -3485,6 +3498,52 @@ export interface GitCommitFiles {
   files: Array<GitCommitFile>
 }
 
+export interface ModelBilling {
+  multiplier?: number
+  tokenPrices?: ModelBillingTokenPrices
+}
+
+export interface ModelBillingTokenPrices {
+  longContext?: ModelBillingTokenPricesLongContext
+}
+
+/** Long-context support requires a positive contextMax. */
+export interface ModelBillingTokenPricesLongContext {
+  contextMax?: number
+}
+
+export interface ModelCapabilities {
+  family?: string
+  supports: ModelSupports
+  limits: ModelLimits
+}
+
+/** Model catalog contract shared with the dashboard, independent of the SDK. */
+export interface ModelInfo {
+  id: string
+  name: string
+  capabilities: ModelCapabilities
+  policy?: ModelPolicy
+  billing?: ModelBilling
+  supportedReasoningEfforts?: Array<string>
+  defaultReasoningEffort?: string
+}
+
+export interface ModelLimits {
+  max_context_window_tokens: number
+  max_prompt_tokens?: number
+}
+
+export interface ModelPolicy {
+  state: string
+}
+
+export interface ModelSupports {
+  vision: boolean
+  reasoningEffort: boolean
+  reasoning_effort?: Array<string>
+}
+
 export interface PatchContent {
   raw: string
   truncated: boolean
@@ -3527,6 +3586,36 @@ export interface PrIdentity {
 export interface PullRequestSortFacts {
   createdAtMs: number
   number: number
+}
+
+export declare const enum ReasoningEffort {
+  Low = 'low',
+  Medium = 'medium',
+  High = 'high',
+  Xhigh = 'xhigh'
+}
+
+export interface ReasoningModelCapabilities {
+  family?: string
+  supports?: ReasoningModelSupports
+}
+
+export interface ReasoningModelMetadata {
+  capabilities?: ReasoningModelCapabilities
+  supportedReasoningEfforts?: unknown
+}
+
+export interface ReasoningModelSupports {
+  reasoningEffort?: boolean
+  reasoning_effort?: unknown
+}
+
+/** Selection reads only reasoning metadata; unrelated catalog fields may be absent. */
+export interface ReasoningSelectionModel {
+  id?: string
+  capabilities?: ReasoningModelCapabilities
+  supportedReasoningEfforts?: unknown
+  defaultReasoningEffort?: unknown
 }
 
 export interface RemotePatchInput {
@@ -3616,6 +3705,17 @@ export interface RepoTreeEntry {
 export interface RepoTreeListing {
   entries: Array<RepoTreeEntry>
   truncated: boolean
+}
+
+export interface ResolvedReasoningSelection {
+  modelId?: string
+  reasoningEffort?: ReasoningEffort
+}
+
+export interface ResolveReasoningEffortOptions {
+  modelId?: string
+  requestedEffort?: 'low' | 'medium' | 'high' | 'xhigh'
+  model?: ModelInfo
 }
 
 /** Merge decisions reference original JS records, preserving unknown host fields. */

@@ -6,7 +6,7 @@ import {
     type IModelInfo,
     type StoredEffortTierEntry,
 } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared';
+import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-native';
 import type { ChatProvider } from './task-types';
 
 /** Validate automatic tier choices against the destination provider, never explicit models. */

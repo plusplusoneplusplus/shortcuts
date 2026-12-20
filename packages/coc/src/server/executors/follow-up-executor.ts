@@ -18,7 +18,7 @@ import type {
     SDKInvocationResult,
     SystemMessageConfig,
 } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { DeliveryMode, ModelInfo } from '@plusplusoneplusplus/coc-shared';
+import type { DeliveryMode, ModelInfo, ReasoningEffort } from '@plusplusoneplusplus/coc-native';
 import type {
     AIProcess,
     AutoFolderContext,
@@ -28,8 +28,7 @@ import type {
     TurnSource,
 } from '@plusplusoneplusplus/forge';
 import type { PermissionHandler } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
-import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
+import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-native';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, persistChatStyleOnUserTurn } from './chat-style-prompt';
 import { readActiveProviderSession, advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution } from '../processes/active-provider-session';
@@ -41,7 +40,6 @@ import {
     LogCategory,
 } from '@plusplusoneplusplus/coc-core';
 import { getModelContextWindow, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
-import { resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
 import { mergeConsecutiveContentItems, USER_STOP_INTERRUPTION_REASON, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { buildOpenQuestionsBlock } from '../llm-tools/ask-user-close';
 import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
@@ -129,8 +127,6 @@ const CHAT_MODE_TO_AGENT_MODE: Record<ChatMode, AgentMode> = {
     autopilot: 'autopilot',
     ralph: 'autopilot',
 };
-
-const KNOWN_REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const satisfies readonly ReasoningEffort[];
 
 function toAgentMode(chatMode: ChatMode | undefined): AgentMode | undefined {
     return chatMode ? CHAT_MODE_TO_AGENT_MODE[chatMode] : undefined;
