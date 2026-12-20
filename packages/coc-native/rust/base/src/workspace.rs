@@ -1,9 +1,7 @@
 //! Workspace execution contexts: routing a path to the Windows host or to WSL.
-//! Port of `coc-core/src/platform/workspace-execution.ts` and
-//! `path-security.ts` (`isWithinDirectory`).
+//! Path routing and directory containment behind coc-native's generated API.
 //!
-//! The TypeScript code reads `process.platform` and a module-level cache of the
-//! default WSL distro. Here both are explicit: a [`Host`] says whether the host
+//! A [`Host`] says whether the host
 //! is Windows and which default distro is known, so every function is pure and
 //! testable on any OS. [`Host::current`] gives the real host with the distro
 //! cache from [`default_wsl_distro_async`].
@@ -35,8 +33,7 @@ pub enum ExecutionContext {
 #[error("{0}")]
 pub struct WorkspaceError(pub String);
 
-/// The host facts the TypeScript code reads from `process.platform` and its
-/// distro cache.
+/// Host platform and cached default-distro facts.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Host {
     pub win32: bool,

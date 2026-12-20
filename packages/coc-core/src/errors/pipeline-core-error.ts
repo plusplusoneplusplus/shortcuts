@@ -6,7 +6,7 @@
  * - meta: Additional context metadata
  */
 
-import { ErrorCode, ErrorCodeType, mapSystemErrorCode } from './error-codes';
+import { ErrorCode, ErrorCodeType, mapSystemErrorCode } from './generated-codes';
 import { getLogger, LogCategory } from '../logger';
 
 /**
@@ -234,4 +234,4 @@ export function logError(
     }
 }
 
-export { ErrorCode, ErrorCodeType, mapSystemErrorCode } from './error-codes';
+export { ErrorCode, ErrorCodeType, mapSystemErrorCode } from './generated-codes';

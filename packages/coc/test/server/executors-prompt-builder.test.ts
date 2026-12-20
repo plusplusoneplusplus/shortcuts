@@ -36,8 +36,8 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         READ_ONLY_SYSTEM_MESSAGE: 'READ_ONLY',
     };
 });
-vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
         loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
@@ -45,21 +45,10 @@ vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
         buildAutoFolderLocationBlock: (...args: any[]) => mockBuildAutoFolderLocationBlock(...args),
         toForwardSlashes: (...args: any[]) => mockToForwardSlashes(...args),
         toNativePath: (...args: any[]) => mockToNativePath(...args),
-        READ_ONLY_SYSTEM_MESSAGE: 'READ_ONLY',
+        READ_ONLY_SYSTEM_MESSAGE: 'READ_ONLY'
     };
 });
-vi.mock('@plusplusoneplusplus/coc-core/platform/path-utils', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform/path-utils')>();
-    return {
-        ...actual,
-        loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
-        buildFollowPromptText: (...args: any[]) => mockBuildFollowPromptText(...args),
-        buildAutoFolderLocationBlock: (...args: any[]) => mockBuildAutoFolderLocationBlock(...args),
-        toForwardSlashes: (...args: any[]) => mockToForwardSlashes(...args),
-        toNativePath: (...args: any[]) => mockToNativePath(...args),
-        READ_ONLY_SYSTEM_MESSAGE: 'READ_ONLY',
-    };
-});
+
 vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
     return {

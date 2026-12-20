@@ -17,7 +17,7 @@ import { createQueueExecutor, getProcessInfo, isQueueProcessId, toQueueProcessId
 import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import { sdkServiceRegistry, SDK_PROVIDER_COPILOT, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { normalizeExecutionPath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { normalizeExecutionPath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { conversationExecutionAdmission, processOperationAdmission } from '../processes/process-operation-admission';
 import { dropLegacyPrOutcomeReview, isLegacyPrOutcomeReview } from '../processes/legacy-sentinel-tasks';
 import { canSteerPendingMessage, steerPendingMessagesWhileIdle, wasSteeredAlready } from '../processes/idle-pending-delivery';

@@ -9,10 +9,10 @@ import { loadCommitMetadata, loadCommitPatch, loadPendingPatch, loadWorkingTreeP
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import type { NativeGitLogCommit } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-native';
 import { GitCommit, GitCommitFile, CommitLoadOptions, CommitLoadResult } from './types';
 import { loadGitHistory } from './git-history';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { execGitAsync } from './exec';
 
 /** Shared budget tolerates concurrent Git workers in large repositories. */

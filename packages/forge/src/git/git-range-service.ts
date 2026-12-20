@@ -12,7 +12,7 @@ import type {
     NativeGitRangeDefaultBranch,
 } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { execGitAsync } from './exec';
 import { loadRangePatch } from '../diff/local-patch';
 import { GitCommitRange, GitCommitRangeFile, GitRangeBaseMode, GitRangeConfig } from './types';

@@ -16,6 +16,7 @@
 mod acp;
 mod ado;
 mod api_core;
+mod base;
 mod codex_app_server;
 mod connector;
 mod cron;

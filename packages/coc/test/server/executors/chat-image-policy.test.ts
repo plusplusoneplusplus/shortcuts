@@ -7,17 +7,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
-import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-native';
 import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, CHAT_IMAGE_FAILURE_TEXT } from '../../../src/server/executors/chat-image-policy';
 
-vi.mock('@plusplusoneplusplus/coc-core/platform', async importOriginal => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
         resolveWorkspaceExecutionContext: vi.fn(),
-        translatePathForExecution: vi.fn(),
+        translatePathForExecution: vi.fn()
     };
 });
+
 
 const image: Attachment = { type: 'file', path: '/attachments/incoming/image.png', displayName: 'image.png' };
 

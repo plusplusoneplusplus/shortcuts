@@ -9,7 +9,7 @@
 //!   the way Node's `path.join` / `path.resolve` normalize; nothing touches
 //!   the filesystem.
 //! - Path strings ([`to_forward_slashes`] .. [`to_wsl_unc_path`]): exact ports
-//!   of `coc-core/src/platform/path-utils.ts`, which are platform-independent
+//!   shared with `coc-shared/src/path-utils.ts`, which are platform-independent
 //!   string transforms.
 
 use std::ffi::OsString;
@@ -162,7 +162,7 @@ pub fn log_dir_for_data_dir(data_dir: &Path) -> PathBuf {
 }
 
 // ---------------------------------------------------------------------------
-// Path strings (coc-core/platform/path-utils.ts)
+// Platform-independent path strings
 // ---------------------------------------------------------------------------
 
 /// JavaScript `.` (without the `s` flag) does not match line terminators.
@@ -244,7 +244,7 @@ pub fn parse_wsl_unc_path(p: &str) -> Option<WslUncPath> {
         Some(i) => (&rest[..i], Some(&rest[i + 1..])),
         None => (rest, None),
     };
-    if distro.is_empty() || has_line_terminator(distro) {
+    if distro.is_empty() {
         return None;
     }
     if remainder.is_some_and(has_line_terminator) {
@@ -311,7 +311,7 @@ pub fn to_native_path(p: &str) -> String {
 
 /// JavaScript `String.prototype.trim` (White_Space plus the BOM).
 fn js_trim(s: &str) -> &str {
-    s.trim_matches(|c: char| c.is_whitespace() || c == '\u{FEFF}')
+    s.trim_matches(|c: char| (c.is_whitespace() && c != '\u{0085}') || c == '\u{FEFF}')
 }
 
 /// `toWslUncPath`: a Linux absolute path as `\\wsl.localhost\<distro>\...`.

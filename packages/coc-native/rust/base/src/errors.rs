@@ -15,6 +15,7 @@ use serde_json::Value;
 macro_rules! string_enum {
     ($(#[$meta:meta])* $name:ident { $($(#[$vmeta:meta])* $variant:ident = $wire:literal,)* }) => {
         $(#[$meta])*
+        #[cfg_attr(feature = "napi", napi_derive::napi(string_enum = "UPPER_SNAKE"))]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum $name {
             $($(#[$vmeta])* $variant,)*
@@ -54,7 +55,7 @@ macro_rules! string_enum {
 pub struct UnknownCode(pub String);
 
 string_enum! {
-    /// Mirrors `ErrorCode` in `coc-core/src/errors/error-codes.ts`.
+    /// Well-known CoC error codes; the TypeScript constants are generated from this enum.
     ErrorCode {
         /// Operation was cancelled by user or system.
         Cancelled = "CANCELLED",
@@ -112,7 +113,7 @@ string_enum! {
 }
 
 string_enum! {
-    /// Mirrors `WorkflowErrorCode` in `coc-core/src/errors/error-codes.ts`.
+    /// DAG workflow error codes; the TypeScript constants are generated from this enum.
     WorkflowErrorCode {
         /// Workflow has no nodes defined.
         WorkflowEmpty = "WORKFLOW_EMPTY",

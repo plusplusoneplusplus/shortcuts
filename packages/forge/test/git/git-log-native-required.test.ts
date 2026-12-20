@@ -17,7 +17,8 @@ const LOAD_ERROR = new Error(
         '`npm run build:native -w packages/coc-native`.',
 );
 
-vi.mock('@plusplusoneplusplus/coc-native', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     loadNativeGit: () => {
         throw LOAD_ERROR;
     },

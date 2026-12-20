@@ -1,7 +1,7 @@
 /**
  * Cross-platform path string utilities.
  *
- * Browser-safe — no Node.js dependencies.
+ * Browser-safe implementation; server callers use coc-native's Rust helpers.
  */
 
 /**

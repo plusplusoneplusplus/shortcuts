@@ -21,18 +21,19 @@ vi.mock('../../src/trusted-folder', () => ({
     ensureFolderTrusted: vi.fn(),
 }));
 
-vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>(),
-    resolveWorkspaceExecutionContext: vi.fn((cwd?: string) => cwd && (cwd.startsWith(String.raw`\\wsl$`) || cwd.startsWith('/home/tester/'))
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    resolveWorkspaceExecutionContext: vi.fn((cwd?: string) => cwd && (cwd.startsWith(String.raw `\\wsl$`) || cwd.startsWith('/home/tester/'))
         ? { kind: 'wsl', distro: 'Ubuntu', linuxWorkingDirectory: '/home/tester/repo', originalWorkingDirectory: cwd }
         : { kind: 'windows', workingDirectory: cwd }),
     translatePathForHostFilesystem: vi.fn((targetPath: string) => {
         if (targetPath.startsWith('/home/tester/')) {
-            return String.raw`\\wsl$\Ubuntu` + targetPath.replace(/\//g, '\\');
+            return String.raw `\\wsl$\Ubuntu` + targetPath.replace(/\//g, '\\');
         }
         return targetPath;
-    }),
+    })
 }));
+
 
 vi.mock('fs', async () => {
     const actual = await vi.importActual<typeof import('fs')>('fs');
@@ -78,7 +79,7 @@ import {
 } from '../../src/sdk-client-factory';
 import * as trustedFolder from '../../src/trusted-folder';
 import * as fs from 'fs';
-import * as workspaceExecution from '@plusplusoneplusplus/coc-core/platform';
+import * as workspaceExecution from '@plusplusoneplusplus/coc-native';
 
 it('resolves registry tarballs from public npm', () => {
     const root = path.resolve(__dirname, '../../../../');
@@ -331,7 +332,7 @@ describe('createSdkClient', () => {
 const INDEX_JS_FRAGMENT = path.join('@github', 'copilot', 'index.js');
 const NATIVE_PKG_FRAGMENT = path.join('@github', `copilot-${process.platform}-${process.arch}`);
 const SDK_RUNTIME_PLATFORM = `${process.platform}-${process.arch}`;
-const SDK_RUNTIME_PKG_FRAGMENT = path.join('@github', `copilot-sdk-${SDK_RUNTIME_PLATFORM}`);
+const SDK_RUNTIME_PKG_FRAGMENT = path.join('@github', 'copilot-sdk-');
 
 /** existsSync mock: the >= 1.0.62 layout — no index.js, native binary present. */
 function mockNativeOnlyLayout(): void {

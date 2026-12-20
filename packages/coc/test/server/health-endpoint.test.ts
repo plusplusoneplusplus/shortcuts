@@ -15,7 +15,8 @@ const nativeStatuses = vi.hoisted(() => ({
     git: vi.fn(() => ({ loaded: true, binaryPath: '/native/current.node' })),
 }));
 
-vi.mock('@plusplusoneplusplus/coc-native', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     nativeRepoFilesStatus: nativeStatuses.file,
     nativeNotesIndexStatus: nativeStatuses.notes,
     nativeGitStatus: nativeStatuses.git,

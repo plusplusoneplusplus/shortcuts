@@ -11,7 +11,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('@plusplusoneplusplus/coc-native', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     tryMatchDangerousCommand: vi.fn(),
     loadNativeGit: vi.fn(() => {
         throw new Error('not used in this test');

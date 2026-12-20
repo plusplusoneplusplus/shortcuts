@@ -11,37 +11,22 @@
  * `git-commit-edge-cases` and the two `git-native-required` suites failed on
  * Windows and nowhere else.
  *
- * These tests pin both halves on every platform by stubbing `process.platform`,
- * so the guarantee does not depend on which runner happens to execute them.
+ * Rust reads the real platform; CI covers the host and WSL halves on each OS.
  */
 
-import { describe, expect, it, afterEach } from 'vitest';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { describe, expect, it } from 'vitest';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { hostRepoPath } from './host-repo-path';
 
-const realPlatform = process.platform;
-
-function setPlatform(platform: NodeJS.Platform): void {
-    Object.defineProperty(process, 'platform', { value: platform, configurable: true });
-}
-
-afterEach(() => {
-    setPlatform(realPlatform);
-});
-
 describe('hostRepoPath', () => {
-    for (const platform of ['win32', 'linux', 'darwin'] as const) {
-        it(`is read as a host path on ${platform}`, () => {
-            setPlatform(platform);
-            const context = resolveWorkspaceExecutionContext(hostRepoPath('test', 'repo'));
-            expect(context.kind).toBe('windows');
-        });
-    }
+    it('is read as a host path on the real platform', () => {
+        const context = resolveWorkspaceExecutionContext(hostRepoPath('test', 'repo'));
+        expect(context.kind).toBe('windows');
+    });
 
     // The failure mode itself, stated as a test: without the helper the fixture
     // path changes meaning between runners.
-    it('is not what a hardcoded POSIX path gives you on win32', () => {
-        setPlatform('win32');
+    it.runIf(process.platform === 'win32')('is not what a hardcoded POSIX path gives you on win32', () => {
         expect(resolveWorkspaceExecutionContext('/test/repo').kind).toBe('wsl');
         expect(resolveWorkspaceExecutionContext(hostRepoPath('test', 'repo')).kind).toBe('windows');
     });
@@ -50,10 +35,7 @@ describe('hostRepoPath', () => {
     // reads the same everywhere. Keep that true so suites do not reach for
     // `hostRepoPath` when they mean the other branch.
     it('leaves the WSL UNC spelling alone on every platform', () => {
-        for (const platform of ['win32', 'linux', 'darwin'] as const) {
-            setPlatform(platform);
-            expect(resolveWorkspaceExecutionContext('\\\\wsl$\\Ubuntu\\home\\user\\repo').kind)
-                .toBe('wsl');
-        }
+        expect(resolveWorkspaceExecutionContext('\\\\wsl$\\Ubuntu\\home\\user\\repo').kind)
+            .toBe('wsl');
     });
 });

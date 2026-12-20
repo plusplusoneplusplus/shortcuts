@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
+import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 import { resolveSkillWithDetails } from '@plusplusoneplusplus/forge';
 import { type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';

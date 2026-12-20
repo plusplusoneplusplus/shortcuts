@@ -8,7 +8,7 @@
 import { useMemo } from 'react';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
 import type { ChatProvider } from '../../features/chat/ProviderBadge';
 
 /** Normalise a file path: backslash → slash, strip trailing slash. */

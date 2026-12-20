@@ -27,6 +27,9 @@ export {
     sdksBinaryName,
 } from './loader';
 export type { NativeAddon, NativeAddonStatus } from './types';
+export * from './generated-base';
+export { loadNativeBase } from './base';
+export type { NativeBaseAddon } from './base';
 export * from './shared-git';
 export * from './shared-editor';
 export * from './shared-models';
@@ -415,8 +418,6 @@ export type {
     NativeNotesWriteResult,
 } from './notes-fs';
 
-export { loadNativeWorkspaceExecution, nativeWorkspaceExecutionStatus } from './workspace-execution';
-export type { NativeWorkspaceExecutionAddon } from './workspace-execution';
 export * from './providers';
 export { teamsValidateAction } from './teams-action-policy';
 export type { TeamsActionFailure } from './teams-action-policy';

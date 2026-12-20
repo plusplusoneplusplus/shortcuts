@@ -3,7 +3,7 @@
  * listed in the chat header's Artifacts menu, plus the fixed-popover placement
  * that menu uses.
  */
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
 import { cn } from './cn';
 
 const DESKTOP_PANEL_GAP = 7;

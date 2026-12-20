@@ -4,7 +4,7 @@
  */
 
 import { spawn, type SpawnOptions } from 'child_process';
-import { translatePathForHostFilesystemAsync } from '@plusplusoneplusplus/coc-core/platform';
+import { translatePathForHostFilesystemAsync } from '@plusplusoneplusplus/coc-native';
 
 export type ResumeProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 

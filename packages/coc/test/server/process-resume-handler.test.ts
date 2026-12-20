@@ -11,21 +11,22 @@ import { createChatTerminalLauncher, launchFreshChatInTerminal } from '../../src
 import { registerChatService } from '../../src/server/rpc/chat-service';
 import { spawn } from 'child_process';
 
-vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
-        resolveWorkspaceExecutionContextAsync: vi.fn(async (cwd?: string) => cwd && (cwd.startsWith('/home/') || cwd.startsWith(String.raw`\\wsl$`))
+        resolveWorkspaceExecutionContextAsync: vi.fn(async (cwd?: string) => cwd && (cwd.startsWith('/home/') || cwd.startsWith(String.raw `\\wsl$`))
             ? { kind: 'wsl', distro: 'Ubuntu', linuxWorkingDirectory: '/home/tester/repo', originalWorkingDirectory: cwd }
             : actual.resolveWorkspaceExecutionContext(cwd)),
         translatePathForHostFilesystemAsync: vi.fn(async (targetPath: string) => {
             if (targetPath === '/home/tester/repo') {
-                return String.raw`\\wsl$\Ubuntu\home\tester\repo`;
+                return String.raw `\\wsl$\Ubuntu\home\tester\repo`;
             }
             return actual.translatePathForHostFilesystem(targetPath);
-        }),
+        })
     };
 });
+
 
 vi.mock('child_process', async (importOriginal) => {
     const actual = await importOriginal<typeof import('child_process')>();

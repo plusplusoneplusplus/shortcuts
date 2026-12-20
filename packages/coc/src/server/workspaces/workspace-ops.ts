@@ -6,7 +6,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { BranchService } from '@plusplusoneplusplus/forge';
-import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
+import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 import { gitInfoCache, type GitInfoResult } from '../git/git-info-cache';
 import { resolveHostCopyPath } from '../host-copy-path';
 import { detectWslWorkspace } from '../wsl-workspace';
@@ -22,7 +22,7 @@ function getBranchService(): BranchService {
 
 export function hasGitDirectory(rootPath: string): boolean {
     try {
-        return fs.existsSync(resolvePathForHostFilesystem(rootPath, '.git'));
+        return fs.existsSync(resolvePathForHostFilesystem(rootPath, ['.git']));
     } catch {
         return false;
     }

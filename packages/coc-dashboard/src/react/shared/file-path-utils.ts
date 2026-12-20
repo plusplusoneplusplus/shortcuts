@@ -8,7 +8,7 @@
  *   `file-path-preview.ts`).
  */
 
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
 
 // ── Image file detection ───────────────────────────────────────────────
 

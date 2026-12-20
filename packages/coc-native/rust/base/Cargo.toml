@@ -7,6 +7,8 @@ publish.workspace = true
 description = "Shared foundation for CoC Rust crates: pino-compatible logging, error codes, cancellation, data-dir and path helpers, workspace execution contexts, async exec"
 
 [dependencies]
+napi = { version = "3", default-features = false, features = ["napi5"], optional = true }
+napi-derive = { version = "3", optional = true }
 # Error enums and the CoC error type, mirroring `@plusplusoneplusplus/coc-core/errors`.
 thiserror = "2"
 # Log lines and error metadata are JSON; already in the workspace via coc-native-core.
@@ -27,3 +29,6 @@ libc = "0.2"
 
 [dev-dependencies]
 tokio = { version = "1", default-features = false, features = ["macros", "rt"] }
+
+[features]
+napi = ["dep:napi", "dep:napi-derive"]

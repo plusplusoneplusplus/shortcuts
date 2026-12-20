@@ -19,7 +19,7 @@ import type { NativeGitAddon, NativeGitStatusEntry } from '@plusplusoneplusplus/
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { runGitViaWsl, translateWslArgs } from './exec';
 import { GitChange, GitChangeStatus, GitChangeStage, GitOperationResult } from './types';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Internal helpers

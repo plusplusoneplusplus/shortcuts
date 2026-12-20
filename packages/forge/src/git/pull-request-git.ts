@@ -1,7 +1,7 @@
 import { execGitAsync, type ExecGitOptions } from './exec';
 import { gitNetworkEnv } from './network-env';
 import { addWorktree, removeWorktree, worktreeExecutionPath } from './worktrees';
-import { resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 
 const LOCAL_TIMEOUT = 30_000;
 const LONG_RUNNING_TIMEOUT = 600_000;

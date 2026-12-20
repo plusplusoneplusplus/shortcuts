@@ -1,14 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const status = vi.hoisted(() => vi.fn());
-vi.mock('@plusplusoneplusplus/coc-native', () => ({
-    loadNativeGit: () => ({ gitStatusEntries: status }),
-}));
-vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
-        resolveWorkspaceExecutionContext: () => ({ kind: 'native' }),
+        loadNativeGit: () => ({ gitStatusEntries: status }),
+        resolveWorkspaceExecutionContext: () => ({ kind: 'native' })
     };
 });
 

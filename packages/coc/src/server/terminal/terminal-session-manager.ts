@@ -17,7 +17,7 @@ import {
     buildWslCommandArgs,
     getWslExecutablePath,
     resolveWorkspaceExecutionContext,
-} from '@plusplusoneplusplus/coc-core/platform';
+} from '@plusplusoneplusplus/coc-native';
 import { nativePtyStatus, spawnPty } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';

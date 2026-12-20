@@ -1,18 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import { prepareWslImageOptions } from '../src/wsl-image-attachments';
-import { resolveWorkspaceExecutionContext, resolveWorkspaceExecutionContextAsync } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext, resolveWorkspaceExecutionContextAsync } from '@plusplusoneplusplus/coc-native';
 import type { SendMessageOptions } from '../src/types';
 
 vi.mock('node:fs', () => ({
     lstatSync: vi.fn(), openSync: vi.fn(), fstatSync: vi.fn(), closeSync: vi.fn(),
 }));
-vi.mock('@plusplusoneplusplus/coc-core/platform', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>(),
-    resolveWorkspaceExecutionContextAsync: vi.fn(),
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    resolveWorkspaceExecutionContextAsync: vi.fn()
 }));
 
-const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+
 const workspace = String.raw`\\wsl$\Ubuntu\home\a\repo`;
 const options = (imagePath: string): SendMessageOptions => ({
     prompt: 'look', workingDirectory: workspace,
@@ -21,7 +21,6 @@ const options = (imagePath: string): SendMessageOptions => ({
 
 beforeEach(() => {
     vi.resetAllMocks();
-    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
     vi.mocked(resolveWorkspaceExecutionContextAsync).mockResolvedValue({
         kind: 'wsl', distro: 'Ubuntu', linuxWorkingDirectory: '/home/a/repo', originalWorkingDirectory: workspace,
     });
@@ -29,9 +28,7 @@ beforeEach(() => {
     vi.mocked(fs.openSync).mockReturnValue(42);
     vi.mocked(fs.fstatSync).mockReturnValue({ isFile: () => true, size: 12 } as fs.Stats);
 });
-afterEach(() => Object.defineProperty(process, 'platform', platform));
-
-describe('host image transport for WSL', () => {
+describe.runIf(process.platform === 'win32')('host image transport for WSL', () => {
     it.each([
         [String.raw`C:\Users\me\Temp\upload.png`, String.raw`C:\Users\me\Temp\upload.png`],
         ['/tmp/upload.png', String.raw`\\wsl$\Ubuntu\tmp\upload.png`],

@@ -20,7 +20,7 @@ import type { MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { SandboxProjectExtensions } from '@plusplusoneplusplus/coc-shared/coc';
 import { DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/forge';
-import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
+import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 import { isRepoGroupWorkspaceId, readRepoGroup } from './repo-group-workspace';
 import { resolveWorkspaceMcp } from './workspace-mcp-resolver';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
@@ -38,7 +38,7 @@ export interface ProjectExtensions {
 
 /** The folder a workspace's own skills live in (`<root>/.github/skills`). */
 export function projectSkillsDir(rootPath: string): string {
-    return resolvePathForHostFilesystem(rootPath, DEFAULT_SKILLS_SETTINGS.installPath);
+    return resolvePathForHostFilesystem(rootPath, [DEFAULT_SKILLS_SETTINGS.installPath]);
 }
 
 /** A local project's own servers, skills and off lists, read live. */

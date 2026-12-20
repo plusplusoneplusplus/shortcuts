@@ -6,6 +6,9 @@
   "types": "dist/index.d.ts",
   "typesVersions": {
     "*": {
+      "path-utils": [
+        "dist/path-utils.d.ts"
+      ],
       "editor/types": [
         "dist/editor/types.d.ts"
       ],
@@ -63,6 +66,10 @@
     }
   },
   "exports": {
+    "./path-utils": {
+      "types": "./dist/path-utils.d.ts",
+      "default": "./dist/path-utils.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
@@ -154,7 +161,6 @@
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@plusplusoneplusplus/coc-core": "^0.1.0",
     "tldts": "^7.4.19"
   },
   "devDependencies": {

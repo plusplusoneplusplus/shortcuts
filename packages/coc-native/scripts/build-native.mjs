@@ -42,6 +42,7 @@ import { writeSharedChatTypes } from './shared-chat-types.mjs';
 import { writeRuntimeConstants } from './shared-runtime-constants.mjs';
 import { writeSharedHelperTypes } from './shared-helper-types.mjs';
 import { writeReferenceTypes } from './shared-reference-types.mjs';
+import { writeBaseTypes } from './base-types.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cargoCwd = path.join('rust', 'napi');
@@ -277,6 +278,7 @@ export function napiCli() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     buildNative();
+    writeBaseTypes(packageRoot);
     writeSharedGitTypes(packageRoot);
     writeSharedModelTypes(packageRoot);
     writeSharedEditorTypes(packageRoot);

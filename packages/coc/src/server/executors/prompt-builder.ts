@@ -25,7 +25,7 @@ import {
 import {
     toForwardSlashes,
     toNativePath,
-} from '@plusplusoneplusplus/coc-core/platform/path-utils';
+} from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
 import { CONFIG_FILE_NAME, resolveConfig } from '../../config';

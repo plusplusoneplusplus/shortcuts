@@ -7,7 +7,8 @@
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
-import { getDefaultWslDistroAsync, getWslExecutablePath, isWithinDirectory, execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
+import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
+import { getDefaultWslDistroAsync, getWslExecutablePath, isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import { isWithinTrustedReadOnlyDir } from '../tasks/tasks-handler-utils';
 
 export interface BrowseRoot {

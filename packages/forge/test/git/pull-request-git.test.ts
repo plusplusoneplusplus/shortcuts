@@ -4,21 +4,28 @@ import { createPullRequestGit, isPushUpToDate, pullRequestGit, pushFailureDetail
 import { setGitNetworkEnvProvider } from '../../src/git/network-env';
 import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 
-vi.mock('@plusplusoneplusplus/coc-native', async original => ({
-    ...await original<typeof import('@plusplusoneplusplus/coc-native')>(),
-    loadNativeGit: vi.fn(() => ({ execGit: vi.fn() })),
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...(await (async (original) => ({
+        ...await original<typeof import('@plusplusoneplusplus/coc-native')>(),
+        loadNativeGit: vi.fn(() => ({ execGit: vi.fn() })),
+    }))(importOriginal)),
+    ...(await (async (importOriginal) => {
+        const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+        return {
+            resolveWorkspaceExecutionContext: vi.fn(),
+            translatePathForHostFilesystem: vi.fn((filePath: string) => filePath),
+            getWslExecutablePath: vi.fn(() => 'wsl.exe')
+        };
+    })(importOriginal))
 }));
 vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
-        execFileAsync: vi.fn(),
-        resolveWorkspaceExecutionContext: vi.fn(),
-        translatePathForHostFilesystem: vi.fn((filePath: string) => filePath),
-        getWslExecutablePath: vi.fn(() => 'wsl.exe'),
+        execFileAsync: vi.fn()
     };
 });
 

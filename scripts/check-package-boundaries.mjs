@@ -33,7 +33,7 @@ const APP_PACKAGES = new Set(['coc', 'coc-dashboard', 'coc-desktop']);
 const SPA_CLIENT_DIR = 'packages/coc-dashboard/src/';
 const SPA_ALLOWED_PACKAGES = new Set(['coc-api', 'coc-shared', 'tiptap-kit', 'tiptap-react', 'tiptap-embeds', 'monaco-kit']);
 // Browser-safe entry points of otherwise Node-side packages.
-const SPA_ALLOWED_SPECIFIERS = new Set(['@plusplusoneplusplus/coc-core/platform/path-utils']);
+const SPA_ALLOWED_SPECIFIERS = new Set();
 
 /** Remove comments while keeping string and template contents intact. */
 export function stripComments(src) {

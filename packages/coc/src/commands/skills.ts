@@ -27,7 +27,7 @@ import {
     autoUpdateBundledSkills,
     compareVersions,
 } from '@plusplusoneplusplus/forge';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import { setLogger } from '@plusplusoneplusplus/coc-core';
 import { readInstalledSkills } from '../server/skills/skill-handler';
 import { createCLIPinoLogger, pinoAdapterForPipelineCore } from '../pino-setup';
