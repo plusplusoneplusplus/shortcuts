@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
     graphChannelMessagesUrl, graphChatMessagesUrl, graphMessagePayload, graphPageUrl, graphPageValid, graphReactionUrl,
     graphRetryAfterMs,
-} from '@plusplusoneplusplus/coc-native';
+} from '../../teams-graph-request';
 /**
  * GraphClient — send and receive Teams messages via Microsoft Graph API.
  *

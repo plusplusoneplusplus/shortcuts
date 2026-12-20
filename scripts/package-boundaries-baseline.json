@@ -1,7 +1,6 @@
 {
   "description": "Existing package boundary violations. Shrink only; see scripts/check-package-boundaries.mjs.",
   "violations": {
-    "cross-package-reexport packages/coc-connector/src/core/inbound-image.ts -> @plusplusoneplusplus/coc-native": 1,
     "cross-package-reexport packages/coc-connector/src/core/types.ts -> @plusplusoneplusplus/coc-native": 1,
     "relative-cross-package packages/coc-connector/test/core/native-types.test.ts -> ../../../coc-native/sdks/messaging-sdk/node/src/native-bindings": 1,
     "relative-cross-package packages/coc-dashboard/scripts/build.mjs -> ../../monaco-kit/src/workers.ts": 1,
@@ -56,8 +55,6 @@
     "relative-cross-package packages/coc/test/server/executors/sub-agent-pipeline-integration.test.ts -> ../../../../coc-dashboard/src/react/features/chat/agent-canvas/buildAgentRunTree": 1,
     "relative-cross-package packages/coc/test/server/executors/sub-agent-pipeline-integration.test.ts -> ../../../../coc-dashboard/src/react/types/dashboard": 1,
     "relative-cross-package packages/coc/test/server/language-servers/clangd-semantic-tokens.test.ts -> ../../../../coc-dashboard/src/react/features/language-servers/semanticTokens": 1,
-    "relative-cross-package packages/coc/test/server/messaging/incoming-images-execution.integration.test.ts -> ../../../../coc-connector/src/teams/graph/channel-reader": 1,
-    "relative-cross-package packages/coc/test/server/messaging/incoming-images.test.ts -> ../../../../coc-connector/src/teams/graph/channel-reader": 1,
     "relative-cross-package packages/coc/test/server/repo-group-chat-feed.test.ts -> ../../../coc-dashboard/src/react/features/chat/task-group-grouping": 1,
     "relative-cross-package packages/coc/test/server/repo-group-chat-feed.test.ts -> ../../../coc-dashboard/src/react/repos/repoGroupChatFeed": 1,
     "relative-cross-package packages/coc/test/server/scoped-utility-boundaries.test.ts -> ../../../coc-dashboard/src/react/features/chat/conversation/tool-calls/toolCallRenderModel": 1,

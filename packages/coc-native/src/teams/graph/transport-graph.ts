@@ -6,11 +6,11 @@
  */
 
 import type { TeamsTransport, InboundTeamsMessage, TeamsChannel, TransportSendOptions } from '../types';
-import type { TeamsReadHints } from '@plusplusoneplusplus/coc-native';
+import type { TeamsReadHints } from '../../teams-notification-scheduler';
 import { GraphClient } from './graph-client';
 import { randomUUID } from 'node:crypto';
 import { GraphOperations } from './operations-graph';
-import { RoutedTeamsOperations, type TeamsDestination, type TeamsOperationRoutes } from '@plusplusoneplusplus/coc-native';
+import { RoutedTeamsOperations, type TeamsDestination, type TeamsOperationRoutes } from '../operations';
 
 export class GraphTransport implements TeamsTransport {
     private client: GraphClient | null = null;

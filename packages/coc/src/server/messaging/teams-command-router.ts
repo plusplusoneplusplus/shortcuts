@@ -11,10 +11,8 @@ import { isQueueProcessId, toQueueProcessId, toTaskId, type ProcessStore, type A
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import { chunkWhatsAppText } from '@plusplusoneplusplus/coc-native';
 import type { MessagingGitStatusReader } from './git-status';
-import {
-    ImageDownloadError, formatMessagingHelp, isMessagingControlCommand, parseMessagingCommand,
-    type MessagingChatMode, type MessagingCommand, type MessagingControlCommand,
-} from '@plusplusoneplusplus/coc-connector';
+import { formatMessagingHelp, isMessagingControlCommand, parseMessagingCommand, type MessagingChatMode, type MessagingCommand, type MessagingControlCommand } from '@plusplusoneplusplus/coc-connector';
+import { ImageDownloadError } from '@plusplusoneplusplus/coc-native';
 import { TeamsUserStateStore } from './teams-user-state';
 import type { TeamsEventType } from './teams-attempt-store';
 import { escapeTeamsMarkdown, teamsCodeSpan } from './teams-outbound-format';

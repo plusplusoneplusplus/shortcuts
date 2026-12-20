@@ -5,7 +5,7 @@ import {
     ChannelPostSchema, ChannelSchema, ChatMessageSchema, MessagingState, TeamSchema,
     type ChatMessage, type MessagingService,
 } from '@plusplusoneplusplus/coc-api';
-import { GraphHttpError, GraphProtocolError, type GraphMessage } from '@plusplusoneplusplus/coc-connector/teams';
+import { GraphHttpError, GraphProtocolError, type GraphMessage } from '@plusplusoneplusplus/coc-native';
 import {
     channelText, sortOldestFirst, TeamsChannelsOffError, type TeamsChannelsRuntime, type TeamsChannelsState,
 } from '../messaging/teams-channels-runtime';

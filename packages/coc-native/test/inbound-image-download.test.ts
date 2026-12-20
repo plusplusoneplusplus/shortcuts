@@ -1,6 +1,6 @@
 import { PassThrough, Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { downloadInboundImage, ImageDownloadError } from '../../src/core';
+import { downloadInboundImage, ImageDownloadError } from '../src/index';
 
 const png = Buffer.from('89504e470d0a1a0a00000000', 'hex');
 const options = { maxBytes: 100 };

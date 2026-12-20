@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TeamsBot } from '../../src/teams/bot';
 import { TrouterClient, type TrouterWake } from '../../src/teams/trouter';
 import { McpHttpError } from '../../src/teams/mcp/mcp-client';
-import { GraphHttpError } from '../../src/teams/graph/graph-client';
+import { GraphHttpError } from '@plusplusoneplusplus/coc-native';
 import type { TeamsBotOptions } from '../../src/teams/types';
 
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {

@@ -1,9 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Readable } from 'node:stream';
-import {
-    downloadInboundImage, ImageDownloadError, type InboundImage,
-} from '@plusplusoneplusplus/coc-connector';
+import { downloadInboundImage, ImageDownloadError, type InboundImage } from '@plusplusoneplusplus/coc-native';
 import {
     MAX_ATTACHMENT_SIZE, processMessageAttachments, type AttachmentPayload,
 } from '../core/attachment-utils';

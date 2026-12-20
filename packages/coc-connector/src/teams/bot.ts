@@ -12,16 +12,15 @@
 import type { TeamsBotOptions, BotStatus, InboundTeamsMessage, TeamsChannel, TeamsTransportMode, TeamsTransport } from './types';
 import { createHash } from 'node:crypto';
 import type { MessagingConnector, MessagingTarget, SendOptions } from '../core';
-import { GraphTransport } from './graph/transport-graph';
+import { GraphHttpError, GraphTransport } from '@plusplusoneplusplus/coc-native';
 import { ChannelTransport } from './channel-transport';
 import { McpTransport } from './mcp/transport-mcp';
 import { McpHttpError } from './mcp/mcp-client';
-import { GraphHttpError } from './graph/graph-client';
 import { TrouterClient, trouterAccount, type TrouterStatus } from './trouter';
 import { TeamsNotificationScheduler, type TeamsReadHints } from '@plusplusoneplusplus/coc-native';
 import { TeamsAzureCliCredential } from '@plusplusoneplusplus/coc-native';
 import type { Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
-import type { GraphOutboundOptions } from './graph/graph-credential';
+import type { GraphOutboundOptions } from '@plusplusoneplusplus/coc-native';
 import type { TeamsDestination, TeamsMessageBody, TeamsMessageRef, TeamsOperationRoutes,
     OperationContext, SendReceipt } from '@plusplusoneplusplus/coc-native';
 import { parseMessagingCommand } from '../shared/commands';

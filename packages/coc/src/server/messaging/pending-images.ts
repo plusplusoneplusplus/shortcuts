@@ -1,4 +1,4 @@
-import type { InboundImage } from '@plusplusoneplusplus/coc-connector';
+import type { InboundImage } from '@plusplusoneplusplus/coc-native';
 import { createCache } from '../cache';
 import { MAX_MESSAGING_IMAGES } from './incoming-images';
 

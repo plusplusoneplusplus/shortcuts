@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GraphClient, GraphHttpError } from '../../src/teams/graph/graph-client';
-import { GraphOperations } from '../../src/teams/graph/operations-graph';
-import { TeamsOperationError, type TeamsDestination, type TeamsMessageRef } from '@plusplusoneplusplus/coc-native';
+import { GraphClient, GraphHttpError } from '../src/teams/graph/graph-client';
+import { GraphOperations } from '../src/teams/graph/operations-graph';
+import { TeamsOperationError, type TeamsDestination, type TeamsMessageRef } from '../src/index';
 
 const channel = { kind: 'channel', teamId: 'team-a', channelId: '19:channel-a' } as const;
 const chat = { kind: 'chat', chatId: '19:chat-a' } as const;

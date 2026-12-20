@@ -14,7 +14,8 @@ import { isQueueProcessId, toTaskId, toQueueProcessId, type ProcessStore, type A
 import type { McpOauthManager } from '@plusplusoneplusplus/coc-native';
 import { TeamsMessagingManager } from './teams-messaging-manager';
 import { TeamsCommandRouter } from './teams-command-router';
-import { ImageDownloadError, parseMessagingCommand, type MessagingChatMode } from '@plusplusoneplusplus/coc-connector';
+import { parseMessagingCommand, type MessagingChatMode } from '@plusplusoneplusplus/coc-connector';
+import { ImageDownloadError } from '@plusplusoneplusplus/coc-native';
 import type { MessagingCompactor, MessagingQuotaSource } from './messaging-commands';
 import type { MessagingRemoteDirectory } from './remote-browse';
 import { TeamsOAuthFlow } from './teams-oauth-flow';
