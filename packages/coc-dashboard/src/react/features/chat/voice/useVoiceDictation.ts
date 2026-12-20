@@ -50,6 +50,8 @@ interface Recorder {
     clips: Float32Array[];
     /** Text of the phrases committed so far, in order. */
     committed: string[];
+    /** The chat around the composer, read once when recording starts. */
+    chatContext: string;
 }
 
 /** How often the phrase being spoken is re-transcribed for the live preview. */
@@ -70,12 +72,20 @@ export async function fetchLiveSupported(): Promise<boolean> {
     }
 }
 
-export async function transcribeWav(wav: ArrayBuffer, prompt = ''): Promise<string> {
+export async function transcribeWav(wav: ArrayBuffer, prompt = '', context = ''): Promise<string> {
     try {
-        return (await localServer().transcribeVoice({ audio: new Uint8Array(wav), prompt })).text;
+        return (await localServer().transcribeVoice({ audio: new Uint8Array(wav), prompt, context })).text;
     } catch (err) {
         throw new Error(ConnectError.from(err).rawMessage || 'Transcription failed');
     }
+}
+
+/**
+ * Tell the server which dictated words the user corrected before sending, so
+ * corrections made twice are applied from then on. Best effort.
+ */
+export function recordDictationFix(dictated: string, sent: string): void {
+    void localServer().recordDictationFix({ dictated, sent }).catch(() => {});
 }
 
 /** While a clip is transcribing, how often to check whether the model is still downloading. */
@@ -96,6 +106,8 @@ export interface VoiceDictationCallbacks {
     onPartial?: (text: string) => void;
     /** Text before the dictation (e.g. the draft so far), sent as context with every clip. */
     getContext?: () => string;
+    /** The chat around the composer: its names and code words help the engine. */
+    getChatContext?: () => string;
     /**
      * The whole recording transcribed once more after stop, when it was more
      * than one phrase: it may replace the text of all its phrases.
@@ -170,7 +182,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         chainRef.current = chainRef.current.then(async () => {
             try {
                 if (generation !== generationRef.current) return;
-                const text = (await transcribeWav(wav, promptFor(rec))).trim();
+                const text = (await transcribeWav(wav, promptFor(rec), rec.chatContext)).trim();
                 if (generation !== generationRef.current) return;
                 if (text) rec.committed.push(text);
                 cbRef.current.onTranscript(text);
@@ -195,7 +207,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         const phrase = rec.phrase;
         rec.previewInFlight = true;
         try {
-            const text = await transcribeWav(encodeWav16(downsample(rec.segmenter.peek(), rec.context.sampleRate)), promptFor(rec));
+            const text = await transcribeWav(encodeWav16(downsample(rec.segmenter.peek(), rec.context.sampleRate)), promptFor(rec), rec.chatContext);
             // Drop it when the phrase was committed meanwhile or recording stopped.
             if (recorderRef.current === rec && rec.phrase === phrase && pendingRef.current === 0) {
                 cbRef.current.onPartial?.(text.trim());
@@ -214,7 +226,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         const generation = generationRef.current;
         setState('transcribing');
         try {
-            const text = (await transcribeWav(encodeWav16(audio), dictationPrompt(cbRef.current.getContext?.() ?? '', []))).trim();
+            const text = (await transcribeWav(encodeWav16(audio), dictationPrompt(cbRef.current.getContext?.() ?? '', []), rec.chatContext)).trim();
             if (text && generation === generationRef.current) cbRef.current.onFinal?.(text);
         } catch {
             /* the phrase-by-phrase text is already in the draft */
@@ -288,6 +300,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
             guardUntil: cued ? performance.now() + START_CUE_GUARD_MS : 0,
             clips: [],
             committed: [],
+            chatContext: cbRef.current.getChatContext?.() ?? '',
         };
         processor.onaudioprocess = (e) => {
             const chunk = new Float32Array(e.inputBuffer.getChannelData(0));

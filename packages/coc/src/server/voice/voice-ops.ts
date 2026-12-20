@@ -37,6 +37,7 @@ import {
 } from './whisper-install';
 import { discoverFoundryEndpoint, transcribeWithFoundry } from './foundry-local';
 import { findWhisperServerBinary, sharedWhisperServerPool, type WhisperServerPool } from './whisper-server';
+import { applyDictationFixes, DictationFixStore, extractDictationTerms, whisperPromptWithTerms } from './dictation-fixes';
 import * as fs from 'fs';
 
 /** 25 MB is about 13 minutes of 16 kHz 16-bit mono audio. */
@@ -229,13 +230,17 @@ export class VoiceOpError extends Error {
 
 /** Whisper reads at most ~224 prompt tokens; keep the latest text, cut at a word. */
 export const MAX_VOICE_PROMPT_CHARS = 1000;
+/** Terms put in whisper's glossary; the rest of the prompt is the text before the clip. */
+const GLOSSARY_TERMS = 25;
+/** Context longer than this is cut to its latest part before terms are pulled from it. */
+const MAX_CONTEXT_CHARS = 50_000;
 
 /** The tail of `prompt` that whisper can use as context, or undefined when there is none. */
-export function trimVoicePrompt(prompt: string | undefined): string | undefined {
+export function trimVoicePrompt(prompt: string | undefined, max = MAX_VOICE_PROMPT_CHARS): string | undefined {
     const clean = (prompt ?? '').replace(/\s+/g, ' ').trim();
     if (!clean) return undefined;
-    if (clean.length <= MAX_VOICE_PROMPT_CHARS) return clean;
-    const cut = clean.length - MAX_VOICE_PROMPT_CHARS;
+    if (clean.length <= max) return clean;
+    const cut = clean.length - max;
     const tail = clean.slice(cut);
     // Drop a word cut in half, unless it is very long.
     if (clean[cut - 1] === ' ') return tail;
@@ -249,12 +254,22 @@ export interface VoiceOps {
     /** Downloads `model` in the background, or with none starts the whisper.cpp install. */
     install(model?: string): VoiceModelsResponse;
     deleteModel(model: string): VoiceModelsResponse;
-    /** `prompt` is text said or typed before the clip, used as context to pick the right words. */
-    transcribe(wav: Buffer, prompt?: string): Promise<string>;
+    /**
+     * `prompt` is text said or typed before the clip; `context` is text around
+     * the dictation (the chat). Both help pick the right words.
+     */
+    transcribe(wav: Buffer, prompt?: string, context?: string): Promise<string>;
+    /** Learned fixes and context terms applied to text from any engine; also the terms. */
+    fix(text: string, context?: string): { text: string; terms: string[] };
+    /** Count the user's corrections between dictated and sent text; returns how many. */
+    recordFix(dictated: string, sent: string): number;
 }
 
 export function createVoiceOps(deps: VoiceOpsDeps): VoiceOps {
     const config = (): VoiceConfig => deps.getConfig() ?? {};
+    const fixes = DictationFixStore.forDataDir(deps.dataDir);
+    const termsOf = (context: string | undefined) => extractDictationTerms((context ?? '').slice(-MAX_CONTEXT_CHARS));
+    const fixText = (text: string, terms: string[]) => applyDictationFixes(text, { terms, fixes: fixes.active() });
     return {
         status: () => getVoiceStatus(deps.dataDir, config()),
         models: () => listVoiceModels(deps.dataDir, config()),
@@ -274,16 +289,31 @@ export function createVoiceOps(deps: VoiceOpsDeps): VoiceOps {
             if (!deleteWhisperModel(deps.dataDir, model)) throw new VoiceOpError('downloading', 'The model is downloading');
             return listVoiceModels(deps.dataDir, config());
         },
-        async transcribe(wav, rawPrompt) {
+        fix(text, context) {
+            const terms = termsOf(context);
+            return { text: text ? fixText(text, terms) : text, terms };
+        },
+        recordFix(dictated, sent) {
+            try {
+                return fixes.record(dictated, sent).length;
+            } catch (err) {
+                getServerLogger().warn({ err: err instanceof Error ? err.message : String(err) }, 'could not save dictation fixes');
+                return 0;
+            }
+        },
+        async transcribe(wav, rawPrompt, context) {
             const cfg = config();
             if (cfg.enabled !== true) throw new VoiceOpError('disabled', 'Voice dictation is disabled');
             if (wav.length > MAX_VOICE_UPLOAD_BYTES) throw new VoiceOpError('invalid', 'Recording is too long');
             if (!isWav(wav)) throw new VoiceOpError('invalid', 'Expected a WAV recording');
-            const prompt = trimVoicePrompt(rawPrompt);
+            // The glossary comes from the chat; the text before the clip already carries its own words.
+            const terms = termsOf(context);
+            const prompt = trimVoicePrompt(whisperPromptWithTerms(terms.slice(0, GLOSSARY_TERMS), trimVoicePrompt(rawPrompt, 600)));
             try {
-                return deps.transcribe
+                const text = deps.transcribe
                     ? await deps.transcribe(wav, cfg, prompt)
                     : await defaultTranscribe(deps.dataDir, wav, cfg, deps.fetchImpl, deps.serverPool, prompt);
+                return fixText(text, terms);
             } catch (err) {
                 const message = err instanceof Error ? err.message : String(err);
                 if (err instanceof VoiceUserError) throw new VoiceOpError('engine', message);

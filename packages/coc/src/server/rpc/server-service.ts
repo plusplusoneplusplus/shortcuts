@@ -232,10 +232,18 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
             return { voice: toVoice(await ops.status(), models) };
         },
 
+        async fixDictation(req) {
+            return voiceOps().fix(req.text, req.context || undefined);
+        },
+
+        async recordDictationFix(req) {
+            return { recorded: voiceOps().recordFix(req.dictated, req.sent) };
+        },
+
         async transcribeVoice(req) {
             const ops = voiceOps();
             try {
-                return { text: await ops.transcribe(Buffer.from(req.audio), req.prompt || undefined) };
+                return { text: await ops.transcribe(Buffer.from(req.audio), req.prompt || undefined, req.context || undefined) };
             } catch (error) {
                 throw voiceError(error);
             }

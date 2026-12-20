@@ -95,6 +95,30 @@ describe('voice over ServerService', () => {
         expect(prompts).toEqual(['Fix the TypeScript build', undefined]);
     });
 
+    it('puts a glossary from the context in the prompt and fixes split terms', async () => {
+        const prompts: Array<string | undefined> = [];
+        const client = await start({ enabled: true }, async (_clip, _cfg, prompt) => { prompts.push(prompt); return 'push it to get hub'; });
+        const res = await client.transcribeVoice({ audio: wav(), prompt: 'Then', context: 'The PR is on GitHub. GitHub CI failed.' });
+        expect(res.text).toBe('push it to GitHub');
+        expect(prompts[0]).toBe('Glossary: GitHub. Then');
+    });
+
+    it('learns a correction made twice and applies it to later dictation', async () => {
+        const client = await start({ enabled: true }, async () => 'open the cock dashboard');
+        expect((await client.recordDictationFix({ dictated: 'open the cock app', sent: 'open the CoC app' })).recorded).toBe(1);
+        expect((await client.transcribeVoice({ audio: wav() })).text).toBe('open the cock dashboard');
+        await client.recordDictationFix({ dictated: 'the cock server', sent: 'the CoC server' });
+        expect((await client.transcribeVoice({ audio: wav() })).text).toBe('open the CoC dashboard');
+        expect((await client.fixDictation({ text: 'restart cock' })).text).toBe('restart CoC');
+    });
+
+    it('fixes text from other engines and returns the context terms, even with dictation off', async () => {
+        const client = await start({});
+        const res = await client.fixDictation({ text: 'check the type script build', context: 'We use TypeScript and coc-ios.' });
+        expect(res.text).toBe('check the TypeScript build');
+        expect(res.terms).toEqual(['TypeScript', 'coc-ios']);
+    });
+
     it('reports a transcription failure as Internal', async () => {
         const client = await start({ enabled: true }, async () => { throw new Error('boom'); });
         expect(await codeOf(client.transcribeVoice({ audio: wav() }))).toBe(Code.Internal);
