@@ -17,7 +17,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::notes_fs::resolve_lexically;
+use crate::notes_fs::{contained_path, resolve_lexically};
 
 pub use blob::{mime_type, read_blob, write_blob, Blob, MAX_BLOB_SIZE, MAX_TEXT_BLOB_SIZE};
 pub use candidates::{
@@ -97,10 +97,8 @@ impl From<io::Error> for RepoFilesError {
 pub fn resolve_in_root(root: &Path, relative: &str) -> Result<PathBuf, RepoFilesError> {
     let stripped = relative.trim_start_matches(['/', '\\']);
     let root = resolve_lexically(root);
-    let target = resolve_lexically(&root.join(if stripped.is_empty() { "." } else { stripped }));
-    if target.starts_with(&root) {
-        Ok(target)
-    } else {
-        Err(RepoFilesError::PathTraversal)
-    }
+    // `root` is absolute, so the join is too; `contained_path` folds it
+    // (`resolve_lexically` of an absolute path) and checks containment.
+    let joined = root.join(if stripped.is_empty() { "." } else { stripped });
+    contained_path(&root, &joined).ok_or(RepoFilesError::PathTraversal)
 }
