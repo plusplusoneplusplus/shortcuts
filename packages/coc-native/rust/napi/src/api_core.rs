@@ -8,6 +8,8 @@ use std::collections::HashMap;
 
 use coc_api_core::change_feed::{self, Scope, WatchStep};
 use coc_api_core::chat_delivery::{self, FollowUpFacts, Route};
+use coc_api_core::field_mask;
+use coc_api_core::paging;
 use coc_api_core::project_order;
 use coc_api_core::sandbox_capacity::{self, Admission, PrepareSlots};
 use napi_derive::napi;
@@ -362,6 +364,72 @@ pub fn sandbox_fits_disk(free: f64, held: f64, bytes: f64, reserve: f64) -> bool
     sandbox_capacity::fits_disk(whole(free), whole(held), whole(bytes), whole(reserve))
 }
 
+/// The offset a list RPC's `page_token` names: 0 for the empty token, the
+/// number for 1 to 15 ASCII digits, `None` (a bad token) for anything else.
+/// Proved in coc-api-core.
+#[napi]
+pub fn page_offset(token: String) -> Option<f64> {
+    paging::parse_offset_token(&token.into_bytes()).map(|v| v as f64)
+}
+
+/// The page size to serve: `requested`, or `fallback` when it is 0 or not a
+/// whole number, never above `max`. `max` counts as at least 1 and `fallback`
+/// is kept between 1 and `max`.
+#[napi]
+pub fn page_size(requested: f64, fallback: f64, max: f64) -> f64 {
+    let max = whole(max).max(1);
+    let fallback = whole(fallback).clamp(1, max);
+    paging::page_size(whole(requested), fallback, max) as f64
+}
+
+#[napi(object)]
+pub struct NativePageWindow {
+    pub start: f64,
+    pub end: f64,
+    /// The token of the next page; empty on the last page.
+    pub next_page_token: String,
+}
+
+/// The window of a `total`-item list starting at `offset` with at most `size`
+/// items (at least 1). Proved to stay in the list, end the paging and meet
+/// the next window.
+#[napi]
+pub fn page_window(total: f64, offset: f64, size: f64) -> NativePageWindow {
+    let w = paging::offset_page(whole(total), whole(offset), whole(size).max(1));
+    NativePageWindow {
+        start: w.start as f64,
+        end: w.end as f64,
+        next_page_token: if w.more { w.end.to_string() } else { String::new() },
+    }
+}
+
+/// The next page token after a store page that started at `offset`, returned
+/// `returned` rows and says whether more follow; empty when paging ends.
+#[napi]
+pub fn continue_page(offset: f64, returned: f64, has_more: bool) -> String {
+    paging::continue_after(whole(offset), whole(returned), has_more)
+        .map(|v| v.to_string())
+        .unwrap_or_default()
+}
+
+#[napi(object)]
+pub struct NativeMaskVerdict {
+    /// The mask names at least one path and every path is updatable.
+    pub accepted: bool,
+    /// The indices of the paths that are not updatable, in mask order.
+    pub unknown: Vec<u32>,
+}
+
+/// Whether an update mask is accepted, given whether each path is updatable.
+/// Proved in coc-api-core.
+#[napi]
+pub fn update_mask_verdict(known: Vec<bool>) -> NativeMaskVerdict {
+    NativeMaskVerdict {
+        accepted: field_mask::mask_accepts(&known),
+        unknown: field_mask::unknown_paths(&known).into_iter().map(|i| i as u32).collect(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -417,5 +485,24 @@ mod tests {
         s.record(2, None, None);
         assert_eq!(changed_feed_topics(vec![1.0, 2.0], vec![1.0, 3.0]), vec![1]);
         assert_eq!(watch_step(1000.0, 0.0, 100.0, 5000.0, 30.0, true, false).kind, "wait");
+    }
+
+    #[test]
+    fn pages_and_masks() {
+        assert_eq!(page_offset(String::new()), Some(0.0));
+        assert_eq!(page_offset("40".into()), Some(40.0));
+        assert_eq!(page_offset("-1".into()), None);
+        assert_eq!(page_size(0.0, 50.0, 200.0), 50.0);
+        assert_eq!(page_size(-4.0, 500.0, 200.0), 200.0);
+        let w = page_window(10.0, 8.0, 5.0);
+        assert_eq!((w.start, w.end, w.next_page_token.as_str()), (8.0, 10.0, ""));
+        let w = page_window(10.0, 0.0, 0.0);
+        assert_eq!((w.start, w.end, w.next_page_token.as_str()), (0.0, 1.0, "1"));
+        assert_eq!(continue_page(5.0, 3.0, true), "8");
+        assert_eq!(continue_page(5.0, 0.0, true), "");
+        let m = update_mask_verdict(vec![true, false, true, false]);
+        assert!(!m.accepted);
+        assert_eq!(m.unknown, vec![1, 3]);
+        assert!(!update_mask_verdict(vec![]).accepted);
     }
 }

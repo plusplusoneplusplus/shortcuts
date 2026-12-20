@@ -15,7 +15,7 @@ import { snippetAround } from '../search';
 import { parseDocumentId } from '../document-ids';
 import { encodePairingQr } from '../pairing';
 import { sortProjectsByOrder } from '../project-order';
-import { typescriptMockCore, type MockApiCore } from './mock-core';
+import { mockPage, typescriptMockCore, type MockApiCore } from './mock-core';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
 import { servedMethods } from '../methods';
@@ -154,13 +154,6 @@ export class MockStore {
 
     sentFor(key: string) { return key ? this.sent.get(key) : undefined; }
     rememberSent(key: string, value: { message: Message; chat: Chat }) { if (key) {this.sent.set(key, value);} }
-}
-
-function page<T>(items: T[], pageSize: number, pageToken: string): { items: T[]; next: string } {
-    const start = pageToken ? Number.parseInt(pageToken, 10) || 0 : 0;
-    const size = pageSize > 0 ? pageSize : items.length || 1;
-    const end = start + size;
-    return { items: items.slice(start, end), next: end < items.length ? String(end) : '' };
 }
 
 const byRecent = <T extends { pinned?: boolean; updatedAt?: { seconds: bigint; nanos: number } }>(a: T, b: T) =>
@@ -334,6 +327,7 @@ function applyChatSettings(target: Chat, input: Chat, paths: string[], padRevisi
 export function createMockServices(options: MockServiceOptions = {}) {
     const store = new MockStore(options.data ?? defaultMockData());
     const core = options.core ?? typescriptMockCore;
+    const page = <T>(items: readonly T[], pageSize: number, pageToken: string) => mockPage(core, items, pageToken, pageSize > 0 ? pageSize : items.length);
     const delayMs = options.replyDelayMs ?? 60;
     const heartbeatMs = options.heartbeatMs ?? 15_000;
     const changedProject = (p: Project) => { restampProjects(p.id); store.emit({ project: p }); return p; };
@@ -1131,8 +1125,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         updateFile: onArtifacts('updateFile'), runCanvas: onArtifacts('runCanvas'),
     };
     const git = createMockGitService(repos, projectMembers);
-    const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
-    const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems());
+    const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests(), core);
+    const workItems = createMockWorkItemService(options.workItems ?? defaultMockWorkItems(), core);
     const skills = createMockSkills(defaultMockSkills());
     const remoteServers = createMockRemoteServers(defaultMockRemoteServers());
     const admin = createMockAdmin(defaultMockLogs());

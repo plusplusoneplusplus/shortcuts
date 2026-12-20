@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nativeMockCore } from '../src/mock/server';
-import { typescriptMockCore, type MockFollowUpFacts } from '../src/mock/mock-core';
+import { mockPage, typescriptMockCore, type MockFollowUpFacts } from '../src/mock/mock-core';
 
 function rng(seed: number): () => number {
     let s = seed;
@@ -30,6 +30,27 @@ describe('mock API core', () => {
             const limits = requested.map(() => Math.floor(next() * 3));
             const max = Math.floor(next() * 5);
             expect(core.sandboxAdmission(active, max, requested, limits)).toEqual(typescriptMockCore.sandboxAdmission(active, max, requested, limits));
+            const total = Math.floor(next() * 12);
+            const offset = Math.floor(next() * 15);
+            const size = Math.floor(next() * 5);
+            expect(core.pageWindow(total, offset, size)).toEqual(typescriptMockCore.pageWindow(total, offset, size));
         }
+        for (const token of ['', '0', '42', '999999999999999', '1000000000000000', '-1', '1x', ' 1', '1.5', '+2', '1e3']) {
+            expect(core.pageOffset(token) ?? undefined).toBe(typescriptMockCore.pageOffset(token));
+        }
+    });
+
+    it('pages through a list exactly once and refuses bad tokens', async () => {
+        const core = await nativeMockCore();
+        const items = Array.from({ length: 11 }, (_, i) => i);
+        const seen: number[] = [];
+        let token = '';
+        do {
+            const page = mockPage(core, items, token, 4);
+            seen.push(...page.items);
+            token = page.next;
+        } while (token);
+        expect(seen).toEqual(items);
+        expect(() => mockPage(core, items, '-3', 4)).toThrow(/bad page_token/);
     });
 });

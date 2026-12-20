@@ -20,6 +20,7 @@ import { isChatAutomationKey, type ChatAutomations } from './chat-automations';
 import { createDreamAutomations, DREAMS_AUTOMATION_KEY } from './dream-automations';
 import type { DreamOps } from '../dreams/dream-ops';
 import { RefineError, type ScheduleExtras } from '../schedule/schedule-extras';
+import { checkUpdateMask } from './paging';
 
 export interface AutomationServiceDeps {
     dataDir: string;
@@ -269,8 +270,7 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
             if (!req.automation?.id) {throw new ConnectError('automation.id is required', Code.InvalidArgument);}
             if (ralphKeyOf(req.automation.id)) {throw new ConnectError('a Ralph session changes through RunAutomation ralph actions', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
-            const unknown = paths.filter(p => !UPDATABLE.has(p));
-            if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
+            checkUpdateMask(paths, UPDATABLE);
             const chat = chatKey(req.automation.id);
             if (chat) {
                 if (paths.some(p => p !== 'state')) {throw new ConnectError('a chat automation takes only state', Code.InvalidArgument);}

@@ -914,6 +914,12 @@ export declare function composeGitWorkingTreePatch(outputs: Array<string>, maxLi
 export declare function computeDevTunnelBackoffMs(index: number, random: number): number
 
 /**
+ * The next page token after a store page that started at `offset`, returned
+ * `returned` rows and says whether more follow; empty when paging ends.
+ */
+export declare function continuePage(offset: number, returned: number, hasMore: boolean): string
+
+/**
  * Create a notebook, section, or page. `kind` is `notebook`, `section` or
  * `page`; a page gets `.md` appended when it is missing.
  */
@@ -1899,6 +1905,13 @@ export interface NativeHelpSegment {
   escapeFallback: boolean
 }
 
+export interface NativeMaskVerdict {
+  /** The mask names at least one path and every path is updatable. */
+  accepted: boolean
+  /** The indices of the paths that are not updatable, in mask order. */
+  unknown: Array<number>
+}
+
 /** One parsed message, flattened; the wrapper rebuilds the tagged union. */
 export interface NativeMessagingCommand {
   /** `list-repos`, `select-repo`, …, `chat`, `chat-explicit` or `invalid`. */
@@ -1927,6 +1940,13 @@ export interface NativeMessagingCommandSpec {
 export interface NativeMessagingModeSpec {
   mode: string
   summary: string
+}
+
+export interface NativePageWindow {
+  start: number
+  end: number
+  /** The token of the next page; empty on the last page. */
+  nextPageToken: string
 }
 
 export interface NativePendingAskUserCount {
@@ -2385,6 +2405,27 @@ export declare function openRemoteGitPatchStore(workspaceId: string, root: strin
  * than `ttlMs` (default 10 s) are re-walked in the background on next use.
  */
 export declare function openRepoFiles(root: string, ttlMs?: number | undefined | null): RepoFiles
+
+/**
+ * The offset a list RPC's `page_token` names: 0 for the empty token, the
+ * number for 1 to 15 ASCII digits, `None` (a bad token) for anything else.
+ * Proved in coc-api-core.
+ */
+export declare function pageOffset(token: string): number | null
+
+/**
+ * The page size to serve: `requested`, or `fallback` when it is 0 or not a
+ * whole number, never above `max`. `max` counts as at least 1 and `fallback`
+ * is kept between 1 and `max`.
+ */
+export declare function pageSize(requested: number, fallback: number, max: number): number
+
+/**
+ * The window of a `total`-item list starting at `offset` with at most `size`
+ * items (at least 1). Proved to stay in the list, end the paging and meet
+ * the next window.
+ */
+export declare function pageWindow(total: number, offset: number, size: number): NativePageWindow
 
 /** Parse and validate the file's text (`invalid JSON` is an error too). */
 export declare function parseDevTunnelConfigText(text: string): DevTunnelConfigParse
@@ -2977,6 +3018,12 @@ export declare function translatePathForHostFilesystem(targetPath: string, conte
 
 /** `translatePathForHostFilesystemAsync`. */
 export declare function translatePathForHostFilesystemAsync(targetPath: string, context: WorkspaceExecutionContext | undefined | null, win32: boolean): Promise<string>
+
+/**
+ * Whether an update mask is accepted, given whether each path is updatable.
+ * Proved in coc-api-core.
+ */
+export declare function updateMaskVerdict(known: Array<boolean>): NativeMaskVerdict
 
 /**
  * Throw when `expr` is not a five-field cron expression; return otherwise.

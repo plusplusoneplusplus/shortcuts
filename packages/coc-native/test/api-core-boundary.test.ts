@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     changedFeedTopics, createChangeScopes, moveProjectToFront, moveProjectToPlace, nativeApiCoreStatus, nativeSandboxCapacityRules,
-    nextPendingToDrain, routeFollowUp,
+    continuePage, nextPendingToDrain, pageOffset, pageSize, pageWindow, routeFollowUp, updateMaskVerdict,
     watchStep, type FollowUpFacts,
 } from '../src/api-core';
 
@@ -155,5 +155,41 @@ describe('API core capability', () => {
         expect(rules.fitsDisk(100, 10, 40, 50)).toBe(true);
         expect(rules.fitsDisk(100, 10, 41, 50)).toBe(false);
         expect(rules.fitsDisk(10, 20, 0, 0)).toBe(false);
+    });
+
+    it('reads page tokens strictly and pages every list exactly once', () => {
+        expect(pageOffset('')).toBe(0);
+        expect(pageOffset('120')).toBe(120);
+        expect(pageOffset('999999999999999')).toBe(999_999_999_999_999);
+        for (const bad of ['-1', '12abc', ' 3', '3 ', '1.5', '1e3', '+4', '1000000000000000', '٣']) {
+            expect(pageOffset(bad), bad).toBeUndefined();
+        }
+        expect(pageSize(0, 50, 200)).toBe(50);
+        expect(pageSize(7.9, 50, 200)).toBe(7);
+        expect(pageSize(5000, 50, 200)).toBe(200);
+        expect(pageSize(-1, 500, 0)).toBe(1);
+        for (let total = 0; total < 15; total++) {
+            for (let size = 0; size < 6; size++) {
+                const seen: number[] = [];
+                let offset = 0;
+                for (;;) {
+                    const w = pageWindow(total, offset, size);
+                    for (let i = w.start; i < w.end; i++) {seen.push(i);}
+                    if (!w.nextPageToken) {break;}
+                    offset = pageOffset(w.nextPageToken)!;
+                }
+                expect(seen).toEqual(Array.from({ length: total }, (_, i) => i));
+            }
+        }
+        expect(pageWindow(5, 9, 3)).toEqual({ start: 5, end: 5, nextPageToken: '' });
+        expect(continuePage(10, 5, true)).toBe('15');
+        expect(continuePage(10, 0, true)).toBe('');
+        expect(continuePage(10, 5, false)).toBe('');
+    });
+
+    it('accepts an update mask only when it names updatable fields', () => {
+        expect(updateMaskVerdict([])).toEqual({ accepted: false, unknown: [] });
+        expect(updateMaskVerdict([true, true])).toEqual({ accepted: true, unknown: [] });
+        expect(updateMaskVerdict([false, true, false])).toEqual({ accepted: false, unknown: [0, 2] });
     });
 });

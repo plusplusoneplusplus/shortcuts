@@ -58,6 +58,8 @@ interface NativeCoreModule {
     createChangeScopes: MockApiCore['changeCursor']['scopes'];
     changedFeedTopics: MockApiCore['changeCursor']['changedTopics'];
     nativeSandboxCapacityRules: { admit: MockApiCore['sandboxAdmission'] };
+    pageOffset: MockApiCore['pageOffset'];
+    pageWindow: MockApiCore['pageWindow'];
     nativeApiCoreStatus(): { loaded: boolean; reason?: string };
 }
 
@@ -82,6 +84,8 @@ export function nativeMockCore(): Promise<MockApiCore> {
                 routeFollowUp: native.routeFollowUp,
                 changeCursor: { scopes: native.createChangeScopes, changedTopics: native.changedFeedTopics },
                 sandboxAdmission: native.nativeSandboxCapacityRules.admit,
+                pageOffset: native.pageOffset,
+                pageWindow: native.pageWindow,
             };
         } catch (error) {
             const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);

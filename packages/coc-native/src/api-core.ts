@@ -13,6 +13,10 @@
  * Sandbox capacity: whether a sandbox may start (server and per-repo caps),
  * the preparation semaphore, and the disk reserve check.
  *
+ * Paging and update masks: what a list RPC's `page_token` means, the page
+ * size it serves, the window it cuts and the next token; whether an Update
+ * RPC's `update_mask` is accepted and which paths it can't update.
+ *
  * Project order: the same rules as `coc-api`'s `moveProjectToPlace` and
  * `moveProjectToFront`, which the browser and the mock server still use.
  */
@@ -34,12 +38,18 @@ export interface NativeApiCoreAddon {
     takePrepareSlot: typeof Bindings.takePrepareSlot;
     releasePrepareSlot: typeof Bindings.releasePrepareSlot;
     sandboxFitsDisk: typeof Bindings.sandboxFitsDisk;
+    pageOffset: typeof Bindings.pageOffset;
+    pageSize: typeof Bindings.pageSize;
+    pageWindow: typeof Bindings.pageWindow;
+    continuePage: typeof Bindings.continuePage;
+    updateMaskVerdict: typeof Bindings.updateMaskVerdict;
 }
 
 const FUNCTIONS = [
     'moveProjectToPlace', 'moveProjectToFront', 'routeFollowUp', 'nextPendingToDrain',
     'NativeChangeScopes', 'changedFeedTopics', 'watchStep',
     'sandboxAdmission', 'takePrepareSlot', 'releasePrepareSlot', 'sandboxFitsDisk',
+    'pageOffset', 'pageSize', 'pageWindow', 'continuePage', 'updateMaskVerdict',
 ] as const;
 
 function isApiCoreAddon(addon: unknown): addon is NativeApiCoreAddon {
@@ -184,3 +194,47 @@ export const nativeSandboxCapacityRules = {
         return loadNativeApiCore().sandboxFitsDisk(free, held, bytes, reserve);
     },
 };
+
+/**
+ * The offset a list RPC's `page_token` names: 0 for the empty token, the
+ * number for 1 to 15 ASCII digits, undefined (a bad token) for anything else,
+ * such as a sign, spaces or trailing junk. Proved.
+ */
+export function pageOffset(token: string): number | undefined {
+    return loadNativeApiCore().pageOffset(token) ?? undefined;
+}
+
+/** The page size to serve: `requested`, `fallback` when it is 0, never above `max`. Proved. */
+export function pageSize(requested: number, fallback: number, max: number): number {
+    return loadNativeApiCore().pageSize(requested, fallback, max);
+}
+
+export type PageWindow = Bindings.NativePageWindow;
+
+/**
+ * The window of a `total`-item list from `offset` with at most `size` items
+ * (at least 1), and the next page's token (empty on the last page). Proved:
+ * the window stays in the list, is full unless it reaches the end, and the
+ * next token is past the start and is where the next window starts.
+ */
+export function pageWindow(total: number, offset: number, size: number): PageWindow {
+    return loadNativeApiCore().pageWindow(total, offset, size);
+}
+
+/**
+ * The next page token after a store page that started at `offset` and
+ * returned `returned` rows, when the store says more follow; empty when
+ * paging ends (also when the page was empty, so paging always ends). Proved.
+ */
+export function continuePage(offset: number, returned: number, hasMore: boolean): string {
+    return loadNativeApiCore().continuePage(offset, returned, hasMore);
+}
+
+/**
+ * Whether an update mask is accepted given whether each path is updatable,
+ * and the indices of the paths that aren't. Proved: accepted exactly when the
+ * mask names a path and every path is updatable.
+ */
+export function updateMaskVerdict(known: readonly boolean[]): { accepted: boolean; unknown: number[] } {
+    return loadNativeApiCore().updateMaskVerdict([...known]);
+}
