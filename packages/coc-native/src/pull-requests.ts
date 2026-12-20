@@ -6,6 +6,7 @@ export type PrIdentity = Bindings.PrIdentity;
 export type DetectedPullRequest = Bindings.DetectedPullRequest;
 export type ToolCallLike = Bindings.ToolCallLike;
 export type PullRequestDetectionOptions = Bindings.PullRequestDetectionOptions;
+export type PullRequestSortable = Bindings.PullRequestSortable;
 
 export interface ToolCallBearingTurn<T extends ToolCallLike = ToolCallLike> {
     timeline?: ReadonlyArray<{ toolCall?: T }>;
@@ -15,6 +16,7 @@ export interface ToolCallBearingTurn<T extends ToolCallLike = ToolCallLike> {
 const FUNCTIONS = [
     'parsePullRequestUrl', 'detectPullRequestsInToolGroup',
     'syntheticRemoteUrlForDetectedPr', 'collectToolCallMergePlan',
+    'comparePullRequestsByCreatedDesc', 'sortPullRequestsByCreatedDesc',
 ] as const;
 export type NativePullRequestsAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
 
@@ -50,6 +52,22 @@ export function detectPullRequestsInToolGroup(
 
 export function syntheticRemoteUrlForDetectedPr(pr: DetectedPullRequest): string | null {
     return loadNativePullRequests().syntheticRemoteUrlForDetectedPr(pr);
+}
+
+function sortFacts(pr: PullRequestSortable): Bindings.PullRequestSortFacts {
+    const raw = pr.createdAt;
+    return {
+        createdAtMs: raw ? raw instanceof Date ? raw.getTime() : Date.parse(String(raw)) : Number.NaN,
+        number: pr.number ?? Number(pr.id),
+    };
+}
+
+export function comparePullRequestsByCreatedDesc(a: PullRequestSortable, b: PullRequestSortable): number {
+    return loadNativePullRequests().comparePullRequestsByCreatedDesc(sortFacts(a), sortFacts(b));
+}
+
+export function sortPullRequestsByCreatedDesc<T extends PullRequestSortable>(prs: readonly T[]): T[] {
+    return loadNativePullRequests().sortPullRequestsByCreatedDesc(prs.map(sortFacts)).map(index => prs[index]);
 }
 
 /** Tagged transport preserves own undefined fields, which JSON alone would drop. */

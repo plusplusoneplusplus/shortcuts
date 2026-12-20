@@ -11,6 +11,9 @@ export default defineConfig({
             '@plusplusoneplusplus/coc-shared/coc': fileURLToPath(
                 new URL('../coc-shared/src/coc/pull-request-url.ts', import.meta.url),
             ),
+            'browser-pull-request-sort': fileURLToPath(
+                new URL('../coc-shared/src/coc/pull-request-sort.ts', import.meta.url),
+            ),
         },
     },
     test: {

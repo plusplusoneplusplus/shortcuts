@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as browser from '@plusplusoneplusplus/coc-shared/git/pull-request-detection';
 import { parsePullRequestUrl as browserParse } from '@plusplusoneplusplus/coc-shared/coc';
 import * as native from '../src/pull-requests';
+import { comparePullRequestsByCreatedDesc as browserCompare, sortPullRequestsByCreatedDesc as browserSort } from 'browser-pull-request-sort';
 
 const github = 'https://github.com/org/repo/pull/42';
 const urls = [
@@ -22,6 +23,26 @@ const urls = [
 const created = { success: true, url: github, id: 42, provider: 'github' };
 
 describe('Rust PR helpers match dashboard logic', () => {
+    it('orders all remaining git-area PR helpers with stable ties and original records', () => {
+        const prs = [
+            { createdAt: new Date('2026-01-02'), number: 2 },
+            { createdAt: '2026-01-02T00:00:00Z', number: 3 },
+            { createdAt: 'invalid', id: '4' },
+            { createdAt: null, number: 1 },
+            { number: Number.NaN, id: 99 },
+            { createdAt: new Date(Number.NaN), id: 'not a number' },
+            { createdAt: '2026-01-01T00:00:00Z', id: '5' },
+            { createdAt: '2026-01-02T00:00:00Z', number: 3, title: 'stable tie' },
+            { createdAt: '', id: Number.POSITIVE_INFINITY },
+        ];
+        const actual = native.sortPullRequestsByCreatedDesc(prs);
+        expect(actual).toStrictEqual(browserSort(prs));
+        expect(prs.map(pr => actual.includes(pr))).toEqual(prs.map(() => true));
+        for (const a of prs) {
+            for (const b of prs) expect(native.comparePullRequestsByCreatedDesc(a, b)).toBe(browserCompare(a, b));
+        }
+        expect(native.sortPullRequestsByCreatedDesc([])).toEqual([]);
+    });
     it('parses URLs without changing canonical identity or invalid-input rules', () => {
         for (const input of urls) {
             expect(native.parsePullRequestUrl(input), input).toStrictEqual(browserParse(input));
