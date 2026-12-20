@@ -3,9 +3,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { SessionTimerManager } from '../../src/session-timer-manager';
+import { TurnEngine } from '../../src/turn-engine';
 
-describe('SessionTimerManager', () => {
+describe('TurnEngine', () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
@@ -17,11 +17,48 @@ describe('SessionTimerManager', () => {
         };
     }
 
+    it('records timeout state before invoking each callback', () => {
+        let tm: TurnEngine;
+        const cb = {
+            onTimeout: vi.fn((elapsed: number) => {
+                expect(elapsed).toBe(1000);
+                expect(tm.wallClockTimedOut).toBe(true);
+            }),
+            onIdleTimeout: vi.fn((elapsed: number) => {
+                expect(elapsed).toBe(500);
+                expect(tm.idleTimedOut).toBe(true);
+            }),
+        };
+        tm = new TurnEngine({ timeoutMs: 1000, idleTimeoutMs: 500 }, cb);
+        tm.start();
+        expect(tm.idleTimedOut).toBe(false);
+        expect(tm.wallClockTimedOut).toBe(false);
+        vi.advanceTimersByTime(1000);
+        expect(cb.onIdleTimeout).toHaveBeenCalledOnce();
+        expect(cb.onTimeout).toHaveBeenCalledOnce();
+        tm.cleanup();
+    });
+
+    it('does not record an idle timeout while suppressed', () => {
+        let blocked = true;
+        const cb = { onIdleTimeout: vi.fn(), isIdleSuppressed: () => blocked };
+        const tm = new TurnEngine({ idleTimeoutMs: 500 }, cb);
+        tm.start();
+        vi.advanceTimersByTime(500);
+        expect(tm.idleTimedOut).toBe(false);
+        expect(cb.onIdleTimeout).not.toHaveBeenCalled();
+        blocked = false;
+        vi.advanceTimersByTime(500);
+        expect(tm.idleTimedOut).toBe(true);
+        expect(cb.onIdleTimeout).toHaveBeenCalledOnce();
+        tm.cleanup();
+    });
+
     // ── Overall timeout ──────────────────────────────────────────────────
 
     it('fires onTimeout after timeoutMs', () => {
         const cb = makeCallbacks();
-        const tm = new SessionTimerManager({ timeoutMs: 1000 }, cb);
+        const tm = new TurnEngine({ timeoutMs: 1000 }, cb);
         tm.start();
 
         vi.advanceTimersByTime(999);
@@ -33,7 +70,7 @@ describe('SessionTimerManager', () => {
 
     it('cleanup prevents onTimeout from firing', () => {
         const cb = makeCallbacks();
-        const tm = new SessionTimerManager({ timeoutMs: 1000 }, cb);
+        const tm = new TurnEngine({ timeoutMs: 1000 }, cb);
         tm.start();
 
         vi.advanceTimersByTime(500);
@@ -47,7 +84,7 @@ describe('SessionTimerManager', () => {
 
     it('fires onIdleTimeout after idleTimeoutMs with no activity', () => {
         const cb = makeCallbacks();
-        const tm = new SessionTimerManager({ timeoutMs: 60000, idleTimeoutMs: 500 }, cb);
+        const tm = new TurnEngine({ timeoutMs: 60000, idleTimeoutMs: 500 }, cb);
         tm.start();
 
         vi.advanceTimersByTime(501);
@@ -56,7 +93,7 @@ describe('SessionTimerManager', () => {
 
     it('does not fire idle timeout when idleTimeoutMs is 0', () => {
         const cb = makeCallbacks();
-        const tm = new SessionTimerManager({ timeoutMs: 60000, idleTimeoutMs: 0 }, cb);
+        const tm = new TurnEngine({ timeoutMs: 60000, idleTimeoutMs: 0 }, cb);
         tm.start();
 
         vi.advanceTimersByTime(100000);
@@ -65,7 +102,7 @@ describe('SessionTimerManager', () => {
 
     it('does not fire idle timeout when not configured', () => {
         const cb = makeCallbacks();
-        const tm = new SessionTimerManager({ timeoutMs: 60000 }, cb);
+        const tm = new TurnEngine({ timeoutMs: 60000 }, cb);
         tm.start();
 
         vi.advanceTimersByTime(100000);
@@ -74,7 +111,7 @@ describe('SessionTimerManager', () => {
 
     it('resets idle timer on resetIdleTimer()', () => {
         const cb = makeCallbacks();
-        const tm = new SessionTimerManager({ timeoutMs: 60000, idleTimeoutMs: 500 }, cb);
+        const tm = new TurnEngine({ timeoutMs: 60000, idleTimeoutMs: 500 }, cb);
         tm.start();
 
         vi.advanceTimersByTime(400);
@@ -92,7 +129,7 @@ describe('SessionTimerManager', () => {
 
     it('fires onTurnEndGrace after default 2s', () => {
         const cb = makeCallbacks();
-        const tm = new SessionTimerManager({ timeoutMs: 60000 }, cb);
+        const tm = new TurnEngine({ timeoutMs: 60000 }, cb);
         tm.start();
 
         tm.startTurnEndGrace();
@@ -105,7 +142,7 @@ describe('SessionTimerManager', () => {
 
     it('fires onTurnEndGrace after custom grace period', () => {
         const cb = makeCallbacks();
-        const tm = new SessionTimerManager({ timeoutMs: 60000, turnEndGraceMs: 500 }, cb);
+        const tm = new TurnEngine({ timeoutMs: 60000, turnEndGraceMs: 500 }, cb);
         tm.start();
 
         tm.startTurnEndGrace();
@@ -115,7 +152,7 @@ describe('SessionTimerManager', () => {
 
     it('cancelTurnEndGrace prevents onTurnEndGrace from firing', () => {
         const cb = makeCallbacks();
-        const tm = new SessionTimerManager({ timeoutMs: 60000 }, cb);
+        const tm = new TurnEngine({ timeoutMs: 60000 }, cb);
         tm.start();
 
         tm.startTurnEndGrace();
@@ -130,7 +167,7 @@ describe('SessionTimerManager', () => {
 
     it('startTurnEndGrace is a no-op if already active', () => {
         const cb = makeCallbacks();
-        const tm = new SessionTimerManager({ timeoutMs: 60000 }, cb);
+        const tm = new TurnEngine({ timeoutMs: 60000 }, cb);
         tm.start();
 
         tm.startTurnEndGrace();
@@ -143,7 +180,7 @@ describe('SessionTimerManager', () => {
 
     it('cleanup clears all timers including turn-end grace', () => {
         const cb = makeCallbacks();
-        const tm = new SessionTimerManager({ timeoutMs: 1000, idleTimeoutMs: 500 }, cb);
+        const tm = new TurnEngine({ timeoutMs: 1000, idleTimeoutMs: 500 }, cb);
         tm.start();
         tm.startTurnEndGrace();
 

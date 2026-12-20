@@ -40,7 +40,8 @@ import type {
 import { CompactUnsupportedError, RewindUnsupportedError } from '../sdk-service-interface';
 import { sdkServiceRegistry } from '../sdk-service-registry';
 import { unavailableToolInventory } from '../tool-inventory';
-import { IdleWatchdog, idleTimeoutErrorMessage } from '../idle-watchdog';
+import { idleTimeoutErrorMessage } from '../idle-watchdog';
+import { TurnEngine } from '../turn-engine';
 import { getSDKLogger } from '../logger';
 import { CocToolRuntime } from '../llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from '../llm-tools/bridge-server';
@@ -202,17 +203,18 @@ export class AcpSDKService implements ISDKService {
         let toolsCleanup: () => void = () => {};
         let usagePoll: { dispose(): void } | undefined;
 
-        const watchdog = new IdleWatchdog({
+        const watchdog = new TurnEngine({
             idleTimeoutMs: options.idleTimeoutMs,
             timeoutMs: options.timeoutMs,
+        }, {
             // A running tool (or a pending permission prompt) is blocked, not idle.
-            isSuppressed: () => runningTools.size > 0,
-            onIdle: () => abortHard(idleTimeoutErrorMessage(options.idleTimeoutMs ?? 0)),
+            isIdleSuppressed: () => runningTools.size > 0,
+            onIdleTimeout: () => abortHard(idleTimeoutErrorMessage(options.idleTimeoutMs ?? 0)),
             onTimeout: () => abortHard(`Request timed out after ${options.timeoutMs}ms`),
         });
 
         const onUpdate = (update: JsonRecord): void => {
-            watchdog.reset();
+            watchdog.resetIdleTimer();
             switch (update.sessionUpdate) {
                 case 'agent_message_chunk': {
                     const raw = textOf(update.content);
@@ -364,7 +366,7 @@ export class AcpSDKService implements ISDKService {
             return { success: false, error: `${name} error: ${errorText(err)}`, sessionId };
         } finally {
             usagePoll?.dispose();
-            watchdog.dispose();
+            watchdog.cleanup();
             if (killTimer) {clearTimeout(killTimer);}
             options.signal?.removeEventListener('abort', onSignal);
             toolsCleanup();
