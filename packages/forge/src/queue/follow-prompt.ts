@@ -4,6 +4,8 @@
  * construction when executing skill/prompt-file based AI tasks.
  */
 
+import { forgeQueueBuildFollowPrompt } from '@plusplusoneplusplus/coc-native';
+
 // ============================================================================
 // Payload Interface
 // ============================================================================
@@ -48,17 +50,5 @@ export function isFollowPromptPayload(payload: Record<string, unknown> | object)
  * - Additional context is appended as: `\n\nAdditional context: {text}`
  */
 export function buildFollowPromptText(payload: FollowPromptPayload): string {
-    let fullPrompt: string;
-    if (payload.promptContent) {
-        fullPrompt = payload.promptContent;
-        if (payload.planFilePath) {
-            fullPrompt += ` ${payload.planFilePath}`;
-        }
-    } else {
-        fullPrompt = `Follow the instruction ${payload.promptFilePath}. ${payload.planFilePath || ''}`.trim();
-    }
-    if (payload.additionalContext && payload.additionalContext.trim()) {
-        fullPrompt += `\n\nAdditional context: ${payload.additionalContext.trim()}`;
-    }
-    return fullPrompt;
+    return forgeQueueBuildFollowPrompt(payload);
 }
