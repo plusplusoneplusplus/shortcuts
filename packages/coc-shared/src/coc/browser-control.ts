@@ -1,121 +1,13 @@
-/** Browser-safe wire contract shared by the server, desktop SPA and main process. */
-export const BROWSER_ACTIONS = [
-    'tabs', 'open', 'select', 'snapshot', 'read', 'click', 'type', 'select_option',
-    'press', 'scroll', 'navigate', 'wait', 'screenshot', 'eval', 'frames', 'paste_html', 'request_human',
-] as const;
-
-export const BROWSER_TOOL_DESCRIPTION = 'Only in /browser mode; otherwise never call. tabs; open(url,newTab?); select(tab); snapshot(ref?,all?); '
-    + 'read(ref?|frame?,offset?); click(ref); type(ref,text,submit?); select_option(ref,value); press(key,frame?); '
-    + 'scroll(ref?|direction,frame?); navigate(direction:back|forward|reload); wait(text,frame?)|wait(ms); '
-    + 'eval(js,frame?); frames(offset?); paste_html(ref,html,text,replaceClipboard?). Rich paste requires enabled support and focused selection; replaces clipboard only with permission. '
-    + 'request_human(text) pauses browser activity privately until the person explicitly returns control. '
-    + 'Ref/frame are exclusive. Use returned refs; frames require enabled support. '
-    + 'screenshot(ref?,format?,view?) only on request; JPEG default. Saves file; reply with returned markdown. view=true attaches pixels.';
-export const BROWSER_SCHEMA_CHAR_BUDGET = 1800;
-
-export interface BrowserCommand {
-    action: typeof BROWSER_ACTIONS[number];
-    tab?: string;
-    ref?: string;
-    frame?: string;
-    url?: string;
-    text?: string;
-    value?: string;
-    key?: string;
-    direction?: string;
-    ms?: number;
-    js?: string;
-    all?: boolean;
-    offset?: number;
-    newTab?: boolean;
-    submit?: boolean;
-    format?: 'jpeg' | 'png';
-    view?: boolean;
-    html?: string;
-    replaceClipboard?: boolean;
-}
-
-export interface BrowserControlElement {
-    ref: string;
-    role: string;
-    name: string;
-    depth: number;
-    checked?: boolean;
-    frame?: string;
-}
-
-export interface BrowserControlFrame {
-    id: string;
-    parent?: string;
-    origin: string;
-    name: string;
-    document: string;
-    status: 'ready' | 'loading' | 'unavailable';
-    depth: number;
-}
-
-export interface BrowserControlTab {
-    id: string;
-    title: string;
-    url: string;
-    engine: 'electron' | 'webview2' | 'wkwebview';
-}
-
-export interface BrowserCommandResult {
-    tab?: string;
-    title?: string;
-    url?: string;
-    tabs?: BrowserControlTab[];
-    elements?: BrowserControlElement[];
-    interactiveElements?: BrowserControlElement[];
-    frames?: BrowserControlFrame[];
-    frame?: string;
-    document?: string;
-    truncated?: string;
-    text?: string;
-    textTotal?: number;
-    value?: unknown;
-    valueJson?: string;
-    valueTruncated?: boolean;
-    handoffNote?: string;
-    image?: { data: string; mimeType: 'image/jpeg' | 'image/png' };
-}
-
-export interface BrowserCommandRequest {
-    id: string;
-    turnId?: string;
-    workspaceId: string;
-    processId: string;
-    command: BrowserCommand;
-    selectedTab?: string;
-    framesEnabled?: boolean;
-    richPasteEnabled?: boolean;
-    humanTakeoverEnabled?: boolean;
-    cursorOverlayEnabled?: boolean;
-    validateAfterTakeover?: boolean;
-}
-
+import type { BrowserCommand, BrowserControlElement, BrowserControlFrame, BrowserControlTab, BrowserCommandResult, BrowserCommandRequest, BrowserNavigationPrompt, BrowserTakeoverState } from './generated-helper-types';
+export type { BrowserCommand, BrowserControlElement, BrowserControlFrame, BrowserControlTab, BrowserCommandResult, BrowserCommandRequest, BrowserNavigationPrompt, BrowserTakeoverState } from './generated-helper-types';
+import { BROWSER_ACTIONS, BROWSER_TOOL_DESCRIPTION, BROWSER_SCHEMA_CHAR_BUDGET } from './generated-helper-types';
+export { BROWSER_ACTIONS, BROWSER_TOOL_DESCRIPTION, BROWSER_SCHEMA_CHAR_BUDGET } from './generated-helper-types';
 export type BrowserCommandReply =
     | { id: string; ok: true; result: BrowserCommandResult }
     | { id: string; ok: false; error: string };
 
 /** The user's answer to a navigation approval prompt. */
 export type BrowserNavigationAnswer = 'once' | 'always' | 'deny';
-
-/**
- * An agent-driven top-level navigation, held by the desktop host, to a root domain
- * the conversation has not approved yet. The owning server sends it to the window
- * running the turn, which shows it in that conversation's chat.
- */
-export interface BrowserNavigationPrompt {
-    checkId: string;
-    workspaceId: string;
-    processId: string;
-    turnId: string;
-    /** Root domain (eTLD+1) or exact IP host the answer applies to. */
-    site: string;
-    url: string;
-}
 
 export interface BrowserControlRuntime {
     getEnabled(): boolean;
@@ -124,21 +16,7 @@ export interface BrowserControlRuntime {
     execute(workspaceId: string, processId: string, command: BrowserCommand, selectedTab?: string, signal?: AbortSignal, turnId?: string, observedTakeoverRevision?: number, inputAllowed?: boolean): Promise<BrowserCommandResult>;
 }
 
-export const BROWSER_TOOL_PARAMETERS = {
-    type: 'object',
-    properties: {
-        action: { type: 'string', enum: BROWSER_ACTIONS },
-        tab: { type: 'string' }, ref: { type: 'string' }, frame: { type: 'string' }, url: { type: 'string' },
-        text: { type: 'string' }, value: { type: 'string' }, key: { type: 'string' },
-        direction: { type: 'string' }, ms: { type: 'integer' }, js: { type: 'string' },
-        all: { type: 'boolean' }, offset: { type: 'integer' },
-        html: { type: 'string' }, replaceClipboard: { type: 'boolean' },
-        newTab: { type: 'boolean' }, submit: { type: 'boolean' },
-        format: { type: 'string', enum: ['jpeg', 'png'] }, view: { type: 'boolean' },
-    },
-    required: ['action'],
-    additionalProperties: false,
-} as const;
+export { BROWSER_TOOL_PARAMETERS } from './generated-helper-types';
 
 const ACTION_PARAMS: Record<BrowserCommand['action'], { allowed: string[]; required: string[] }> = {
     request_human: { allowed: ['text'], required: ['text'] },
@@ -208,17 +86,5 @@ export function assertBrowserCommand(raw: unknown): asserts raw is BrowserComman
 export function parseBrowserCommand(raw: unknown): BrowserCommand {
     assertBrowserCommand(raw);
     return raw;
-}
-
-/** Ephemeral, exact-owner handoff state. Never contains page content or credentials. */
-export interface BrowserTakeoverState {
-    workspaceId: string;
-    processId: string;
-    turnId: string;
-    routingRef: string;
-    viewIds?: string[];
-    status: 'agent' | 'taking-over' | 'human' | 'checking' | 'terminated';
-    reason?: string;
-    error?: string;
 }
 export type BrowserTakeoverAction = 'take' | 'return' | 'stop';

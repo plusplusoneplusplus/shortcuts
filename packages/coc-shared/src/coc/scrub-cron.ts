@@ -1,13 +1,7 @@
+import { SCRUB_MIN_INTERVAL_MS, SCRUB_DEFAULT_CRON, SCRUB_CRON_PRESETS } from './generated-helper-types';
+export { SCRUB_MIN_INTERVAL_MS, SCRUB_DEFAULT_CRON, SCRUB_CRON_PRESETS } from './generated-helper-types';
 /** Browser-safe schedule rules shared by the scrubber server and editor. */
 import { nextCronTime, parseCron } from './cron-utils';
-
-export const SCRUB_MIN_INTERVAL_MS = 60 * 60_000;
-export const SCRUB_DEFAULT_CRON = '0 9 * * *';
-export const SCRUB_CRON_PRESETS = [
-    { label: 'Every 6h', cron: '0 */6 * * *' },
-    { label: 'Every 12h', cron: '0 */12 * * *' },
-    { label: 'Every 24h', cron: SCRUB_DEFAULT_CRON },
-] as const;
 
 /**
  * Returns an error message when `cron` is not a valid 5-field expression or

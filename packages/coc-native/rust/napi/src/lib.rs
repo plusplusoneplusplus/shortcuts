@@ -38,6 +38,7 @@ mod repo_files;
 mod shared_chat;
 mod shared_editor;
 mod shared_git;
+mod shared_helpers;
 mod shared_models;
 mod shared_reference;
 mod shared_runtime;

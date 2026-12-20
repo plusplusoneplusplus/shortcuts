@@ -1,8 +1,8 @@
 import type { ConfigFieldSource } from '../config';
 import type { AutoProviderRoutingConfig, CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import { ADMIN_SETTING_DEFINITIONS, NAMESPACED_ADMIN_SETTING_KEYS, getConfigValueAtPath, setConfigValueAtPath } from '@plusplusoneplusplus/coc-shared/coc';
-import { CONFIG_SPEC } from '@plusplusoneplusplus/coc-shared/coc';
-import { flattenSpec } from '@plusplusoneplusplus/coc-shared/coc';
+import { ADMIN_SETTING_DEFINITIONS, NAMESPACED_ADMIN_SETTING_KEYS, getConfigValueAtPath, setConfigValueAtPath } from '@plusplusoneplusplus/coc-native';
+import { CONFIG_SPEC } from '@plusplusoneplusplus/coc-native';
+import { flattenSpec } from '@plusplusoneplusplus/coc-native';
 
 type ConfigObject = Record<string, unknown>;
 type ResolvedAutoProviderRoutingConfig = ResolvedCLIConfig['agentProviderRouting']['auto'];

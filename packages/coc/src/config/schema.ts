@@ -9,8 +9,8 @@
 import { z } from 'zod';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AdminSettingValueSpec } from '@plusplusoneplusplus/coc-shared/coc';
-import { CONFIG_SPEC } from '@plusplusoneplusplus/coc-shared/coc';
-import { flattenSpec } from '@plusplusoneplusplus/coc-shared/coc';
+import { CONFIG_SPEC } from '@plusplusoneplusplus/coc-native';
+import { flattenSpec } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Hand-written sub-schemas (non-admin-editable structures)

@@ -24,7 +24,7 @@ import type { SqliteScheduleRunPersistence } from './sqlite-schedule-run-persist
 import { loadRepoSchedulesAsync, getRepoScheduleDir } from './repo-schedule-loader';
 import { repoOnBlockError, toOnBlock } from './repo-schedule-on';
 import type { RepoScheduleOverrideStore } from './repo-schedule-overrides';
-import { slugifyName } from '@plusplusoneplusplus/coc-shared/coc';
+import { slugifyName } from '@plusplusoneplusplus/coc-native';
 import { nextCronTime, validateCronExpression } from '@plusplusoneplusplus/coc-native';
 import { BackgroundScheduler } from './background-scheduler';
 
@@ -104,7 +104,7 @@ function normalizeScheduleUpdates(updates: ScheduleUpdates): ScheduleUpdates {
 
 // Cron parsing and timing are native (coc-native's cron capability).
 export { describeCron, nextCronTime, validateCronExpression } from '@plusplusoneplusplus/coc-native';
-export { slugifyName } from '@plusplusoneplusplus/coc-shared/coc';
+export { slugifyName } from '@plusplusoneplusplus/coc-native';
 
 // Re-export shared types for backward compatibility
 export type {

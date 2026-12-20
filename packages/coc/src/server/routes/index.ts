@@ -160,7 +160,8 @@ import type { AgentProvidersRouteContext } from '../agent-providers/agent-provid
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { RestartResumeService } from '../agent-providers/restart-resume';
-import { LOCAL_SANDBOX_SERVER_ID, resolveAutoAgentProvider, type AutoProviderAvailabilityMap, type AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
+import { LOCAL_SANDBOX_SERVER_ID, type AutoProviderAvailabilityMap, type AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
+import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-native';
 import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncEngine } from '../sync/sync-engine';
 import { createTeamsMessaging } from '../messaging/teams-messaging-handler';

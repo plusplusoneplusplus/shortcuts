@@ -1,0 +1,2970 @@
+{
+  "leaves": [
+    {
+      "key": "model",
+      "runtime": "live",
+      "value": {
+        "kind": "string",
+        "nonEmpty": true
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "parallel",
+      "default": 5,
+      "runtime": "live",
+      "value": {
+        "gt": 0,
+        "integer": true,
+        "kind": "number"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "output",
+      "default": "table",
+      "runtime": "live",
+      "value": {
+        "kind": "enum",
+        "values": [
+          "table",
+          "json",
+          "csv",
+          "markdown"
+        ]
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "approvePermissions",
+      "default": false,
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "mcpConfig",
+      "value": {
+        "kind": "string"
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "timeout",
+      "runtime": "live",
+      "value": {
+        "gt": 0,
+        "kind": "number",
+        "nullable": true
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "idleTimeout",
+      "runtime": "live",
+      "value": {
+        "gt": 0,
+        "kind": "number",
+        "nullable": true
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "persist",
+      "default": true,
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "showReportIntent",
+      "default": false,
+      "runtime": "live",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "showPlanDepTab",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "showPlanDepTab",
+      "ui": {
+        "group": "devTools",
+        "hint": "Show the deprecated Plans/Tasks sub-tab in the repo view. The tab and its data model are deprecated.",
+        "label": "Show Plans (Dep.) tab",
+        "order": 70,
+        "testId": "toggle-show-plan-dep-tab"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "toolCompactness",
+      "default": 3,
+      "runtime": "live",
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "max": 3,
+        "message": "toolCompactness must be 0, 1, 2, or 3",
+        "min": 0
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "taskCardDensity",
+      "default": "dense",
+      "runtime": "live",
+      "value": {
+        "kind": "enum",
+        "message": "taskCardDensity must be \"compact\" or \"dense\"",
+        "values": [
+          "compact",
+          "dense"
+        ]
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "groupSingleLineMessages",
+      "default": true,
+      "runtime": "live",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.orchestratorAutoCompactTokens",
+      "default": 100000,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 1,
+          "type": "number"
+        },
+        "group": "aiModes",
+        "hint": "A project chat that has no auto-compaction setting of its own turns it on at this token count, so its context stays small as thread results pile up. Each project chat can change or disable its own setting.",
+        "label": "Project chat auto-compaction threshold (tokens)",
+        "order": 50.5,
+        "tab": "chat",
+        "testId": "input-orchestrator-auto-compact-tokens"
+      },
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "max": 9007199254740991,
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.orchestratorThreadAutoCompactTokens",
+      "default": 500000,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 1,
+          "type": "number"
+        },
+        "group": "aiModes",
+        "hint": "New threads started by an orchestrator enable auto-compaction at this token count. Providers may compact earlier to fit their context limits. Each thread can change or disable its own setting.",
+        "label": "Orchestrator thread auto-compaction threshold (tokens)",
+        "order": 51,
+        "tab": "chat",
+        "testId": "input-orchestrator-thread-auto-compact-tokens"
+      },
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "max": 9007199254740991,
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.followUpSuggestions.enabled",
+      "default": true,
+      "runtime": "live",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.followUpSuggestions.count",
+      "default": 3,
+      "runtime": "live",
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "max": 5,
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.askUser.enabled",
+      "default": true,
+      "runtime": "live",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.usageLimitAutoRetry",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "group": "aiModes",
+        "hint": "When a chat turn fails because the provider hit its usage limit, retry it on the same provider once the limit resets. Uses Cron & Wakeups.",
+        "label": "Auto-retry after usage limits",
+        "order": 47,
+        "tab": "chat",
+        "testId": "toggle-usage-limit-auto-retry"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.threadResultBatching.enabled",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "group": "aiModes",
+        "hint": "When several project threads finish close together, the chat that started them gets one message and writes one reply. A failed thread, or the last running one, posts at once; results never interrupt a reply to you.",
+        "label": "Batch thread results",
+        "order": 52,
+        "tab": "chat",
+        "testId": "toggle-thread-result-batching"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.threadResultBatching.windowSeconds",
+      "default": 30,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 0,
+          "type": "number"
+        },
+        "dependsOn": "chat.threadResultBatching.enabled",
+        "group": "aiModes",
+        "hint": "While other threads are still running, held results post once no new one has arrived for this long.",
+        "label": "Batch quiet window (seconds)",
+        "order": 53,
+        "tab": "chat",
+        "testId": "input-thread-result-window"
+      },
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "max": 600,
+        "min": 0
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.threadResultBatching.maxWaitSeconds",
+      "default": 180,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 0,
+          "type": "number"
+        },
+        "dependsOn": "chat.threadResultBatching.enabled",
+        "group": "aiModes",
+        "hint": "Held results always post this long after the first one arrived.",
+        "label": "Batch max wait (seconds)",
+        "order": 54,
+        "tab": "chat",
+        "testId": "input-thread-result-max-wait"
+      },
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "max": 3600,
+        "min": 0
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.restartAutoResume",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "group": "aiModes",
+        "hint": "When the server restarts while a chat is working, send it a \"continue\" message once the server is back. Only for turns started in the last 24 hours, at most twice per request. Uses Cron & Wakeups.",
+        "label": "Resume chats after a restart",
+        "order": 48,
+        "tab": "chat",
+        "testId": "toggle-restart-auto-resume"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.resolvedThreadArchive.enabled",
+      "default": false,
+      "runtime": "live",
+      "ui": {
+        "group": "aiModes",
+        "hint": "New feature, still in development: nothing is archived until you turn this on. Once a day, archives project threads resolved longer than the days below. History and search are kept. Open, running, queued, pinned and PR-linked threads stay.",
+        "label": "Archive old resolved threads",
+        "order": 49,
+        "tab": "chat",
+        "testId": "toggle-resolved-thread-archive"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.resolvedThreadArchive.days",
+      "default": 30,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 1,
+          "type": "number"
+        },
+        "dependsOn": "chat.resolvedThreadArchive.enabled",
+        "group": "aiModes",
+        "hint": "Counted from when the thread was resolved, or from its last activity if it has no resolve time.",
+        "label": "Archive resolved threads after (days)",
+        "order": 49.5,
+        "tab": "chat",
+        "testId": "input-resolved-thread-archive-days"
+      },
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "chat.globalSystemPrompt",
+      "runtime": "live",
+      "value": {
+        "clearOnEmpty": true,
+        "kind": "string",
+        "nullable": true
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "serve.port",
+      "default": 4000,
+      "value": {
+        "gt": 0,
+        "integer": true,
+        "kind": "number",
+        "max": 65535
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "serve.host",
+      "default": "127.0.0.1",
+      "value": {
+        "kind": "string"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "serve.dataDir",
+      "default": "~/.coc",
+      "value": {
+        "kind": "string"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "serve.theme",
+      "default": "auto",
+      "value": {
+        "kind": "enum",
+        "values": [
+          "auto",
+          "light",
+          "dark"
+        ]
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "serve.devTunnelPhonePortEnabled",
+      "default": true,
+      "runtime": "restartRequired",
+      "ui": {
+        "badge": "restart",
+        "group": "infrastructure",
+        "hint": "Turn off to pair phones through the main tunnel port using tunnel-wide tokens (broader server access). Restart the server and re-pair affected phones.",
+        "label": "Dedicated Dev Tunnel phone port",
+        "order": 50,
+        "tab": "server",
+        "testId": "toggle-devtunnel-phone-port-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "serve.serverName",
+      "runtime": "live",
+      "value": {
+        "clearOnEmpty": true,
+        "kind": "string",
+        "maxLength": 64,
+        "nullable": true
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "queue.historyLimit",
+      "customMerge": true,
+      "value": {
+        "gt": 0,
+        "integer": true,
+        "kind": "number"
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "queue.restartPolicy",
+      "customMerge": true,
+      "value": {
+        "kind": "enum",
+        "values": [
+          "fail",
+          "requeue",
+          "requeue-if-retriable"
+        ]
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "queue.restartPickupDelayMs",
+      "customMerge": true,
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "min": 0
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "queue.quotaAutoPause.enabled",
+      "customMerge": true,
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "queue.quotaAutoPause.threshold",
+      "customMerge": true,
+      "value": {
+        "kind": "number",
+        "max": 1,
+        "min": 0
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "queue.quotaAutoPause.action",
+      "customMerge": true,
+      "value": {
+        "kind": "enum",
+        "values": [
+          "autopilot",
+          "all"
+        ]
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "queue.quotaAutoPause.respectOverage",
+      "customMerge": true,
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "models.enabled",
+      "customMerge": true,
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "models.reasoningEfforts",
+      "customMerge": true,
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "models.providers",
+      "customMerge": true,
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "logging",
+      "customMerge": true,
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "terminal.enabled",
+      "default": true,
+      "runtime": "restartRequired",
+      "runtimeFlag": "terminalEnabled",
+      "ui": {
+        "badge": "restart",
+        "group": "devTools",
+        "hint": "Web terminal for shell access to the server machine. Toggling requires a server restart.",
+        "label": "Terminal",
+        "order": 10,
+        "testId": "toggle-terminal-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "myWork.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "myWorkEnabled",
+      "ui": {
+        "group": "dashboard",
+        "hint": "Personal landing page with action items and weekly summaries.",
+        "label": "My Work",
+        "order": 20,
+        "testId": "toggle-mywork-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "myWork.todayView",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "myWorkTodayViewEnabled",
+      "ui": {
+        "group": "dashboard",
+        "hint": "Actionable Today tab in My Work with checkbox toggling and quick-add.",
+        "label": "My Work — Today view",
+        "order": 21,
+        "testId": "toggle-mywork-today-view-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "pullRequests.enabled",
+      "absentFallback": false,
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "pullRequestsEnabled",
+      "ui": {
+        "group": "devTools",
+        "hint": "Pull request list tab in repo view.",
+        "label": "Pull Requests Tab",
+        "order": 30,
+        "testId": "toggle-pull-requests-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "pullRequests.autoRepairProjectThreads",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "group": "devTools",
+        "hint": "When a project thread opens a pull request, turn on Auto-fix CI & conflicts for it: failing checks and merge conflicts that block merging are sent back to that thread to fix, with a retry limit. Turning it off for one PR keeps it off. Works for GitHub and Azure DevOps.",
+        "label": "Auto-fix project thread PRs",
+        "order": 31,
+        "testId": "toggle-pull-requests-auto-repair-project-threads"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "servers.enabled",
+      "absentFallback": false,
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "serversEnabled",
+      "ui": {
+        "group": "devTools",
+        "hint": "Multi-server connection manager (devtunnel).",
+        "label": "Servers",
+        "order": 60,
+        "testId": "toggle-servers-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.location",
+      "default": "",
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "placeholder": "~/.coc/sandboxes",
+          "type": "text"
+        },
+        "group": "sandboxes",
+        "hint": "Folder where sandboxes and Git worktrees are made, with one shared clone per repo URL under its repos folder. Leave empty to use the sandboxes folder in the CoC data directory. Existing sandboxes stay where they were made.",
+        "label": "Sandbox location",
+        "order": 10,
+        "tab": "sandboxes",
+        "testId": "input-sandboxes-location"
+      },
+      "value": {
+        "kind": "string"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.hostEnabled",
+      "default": false,
+      "runtime": "live",
+      "ui": {
+        "badge": "experimental",
+        "group": "sandboxes",
+        "hint": "Lets other CoC servers that can reach this one run project chats here. For each chat this server clones the repo URLs with its own Git credentials (once per URL) and makes a fresh worktree set on a new branch. Any URL its Git can clone is accepted; local paths and file:// are refused.",
+        "label": "Host sandboxes for other servers",
+        "order": 20,
+        "tab": "sandboxes",
+        "testId": "toggle-sandboxes-host-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.maxSandboxes",
+      "default": 10,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 1,
+          "type": "number"
+        },
+        "dependsOn": "sandboxes.hostEnabled",
+        "group": "sandboxes",
+        "hint": "How many hosted sandboxes may exist at once. New requests are refused until one is discarded.",
+        "label": "Maximum sandboxes",
+        "order": 30,
+        "tab": "sandboxes",
+        "testId": "input-sandboxes-max"
+      },
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.idleDays",
+      "default": 7,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 0,
+          "type": "number"
+        },
+        "dependsOn": "sandboxes.hostEnabled",
+        "group": "sandboxes",
+        "hint": "Hosted sandboxes with no chat activity for this many days are removed. A sandbox with uncommitted changes, or commits that are in no pull request, is kept. 0 keeps them until discarded.",
+        "label": "Remove idle sandboxes after (days)",
+        "order": 40,
+        "tab": "sandboxes",
+        "testId": "input-sandboxes-idle-days"
+      },
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "min": 0
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.maxPerRepo",
+      "default": 5,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 1,
+          "type": "number"
+        },
+        "dependsOn": "sandboxes.hostEnabled",
+        "group": "sandboxes",
+        "hint": "How many hosted sandboxes may use the same repo URL at once. Per-repo limits below override it.",
+        "label": "Maximum sandboxes per repo",
+        "order": 32,
+        "tab": "sandboxes",
+        "testId": "input-sandboxes-max-per-repo"
+      },
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.repoLimits",
+      "default": "",
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "type": "textarea"
+        },
+        "dependsOn": "sandboxes.hostEnabled",
+        "group": "sandboxes",
+        "hint": "One repo per line as host/owner/repo = N, for example github.com/acme/monorepo = 2. Lines that do not parse are ignored.",
+        "label": "Per-repo limits",
+        "order": 34,
+        "tab": "sandboxes",
+        "testId": "textarea-sandboxes-repo-limits"
+      },
+      "value": {
+        "kind": "string"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.minFreeGb",
+      "default": 5,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 0,
+          "type": "number"
+        },
+        "dependsOn": "sandboxes.hostEnabled",
+        "group": "sandboxes",
+        "hint": "Before making a sandbox, CoC measures each repo's checkout size from Git and checks the free space on the disk that holds the sandbox location. If the checkouts would leave less than this much free, the sandbox is refused with the size it needs, so big repos get fewer sandboxes as the disk fills.",
+        "label": "Keep free on disk (GB)",
+        "order": 36,
+        "tab": "sandboxes",
+        "testId": "input-sandboxes-min-free"
+      },
+      "value": {
+        "kind": "number",
+        "min": 0
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.maxBusy",
+      "default": 0,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 0,
+          "type": "number"
+        },
+        "group": "sandboxes",
+        "hint": "A project chat does not start a new thread on this machine by default while this many sandboxes here are preparing or running a chat; it names another machine with room or waits. 0 uses half the CPU cores, at least 1. A thread started here on purpose (an explicit server) is not held back.",
+        "label": "Busy sandboxes before this machine is full",
+        "order": 37,
+        "tab": "sandboxes",
+        "testId": "input-sandboxes-max-busy"
+      },
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "min": 0
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.minFreeMemoryGb",
+      "default": 2,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 0,
+          "type": "number"
+        },
+        "group": "sandboxes",
+        "hint": "A project chat does not start a new thread on this machine by default while less than this much memory is available. Not checked on macOS, which reports no usable figure. 0 turns the check off.",
+        "label": "Keep free memory (GB)",
+        "order": 37.5,
+        "tab": "sandboxes",
+        "testId": "input-sandboxes-min-free-memory"
+      },
+      "value": {
+        "kind": "number",
+        "min": 0
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.prewarm",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "group": "sandboxes",
+        "hint": "Keeps one spare, set-up checkout of the default branch for each repo a sandbox used in the last 30 days. A new sandbox takes it and resets it hard onto the latest origin commit; setup reruns only if that commit changed. Costs one checkout of disk per repo; skipped near the free-space limit.",
+        "label": "Prewarm a sandbox per used repo",
+        "order": 38,
+        "tab": "sandboxes",
+        "testId": "toggle-sandboxes-prewarm"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "languageServers.maxSessions",
+      "default": 24,
+      "runtime": "live",
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "languageServers.maxSessionsPerWorkspace",
+      "default": 8,
+      "runtime": "live",
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "ralph.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "ralphEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "aiModes",
+        "hint": "Autonomous iterative coding loop — stateless agents with fresh context per iteration.",
+        "label": "Ralph Mode",
+        "order": 10,
+        "tab": "ai",
+        "testId": "toggle-ralph-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "ralph.finalCheck.maxGapFixLoops",
+      "default": 3,
+      "runtime": "live",
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "dangerousCommandGuard.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "dangerousCommandGuardEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "aiModes",
+        "hint": "In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run.",
+        "label": "Dangerous command guard",
+        "order": 35,
+        "tab": "ai",
+        "testId": "toggle-dangerous-command-guard-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "cron.enabled",
+      "absentFallback": false,
+      "default": true,
+      "runtime": "restartRequired",
+      "runtimeFlag": "cronEnabled",
+      "ui": {
+        "badge": "restart",
+        "group": "infrastructure",
+        "hint": "Recurring follow-up crons and one-shot scheduleWakeup tool. Toggling requires a server restart to (de)wire infrastructure.",
+        "label": "Cron & Wakeups",
+        "order": 10,
+        "testId": "toggle-cron-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "dreams.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "dreamsEnabled",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "dreams.provider",
+      "runtime": "live",
+      "value": {
+        "kind": "enum",
+        "message": "dreams.provider must be \"copilot\", \"codex\", \"claude\", \"opencode\", or \"freehand\"",
+        "nullable": true,
+        "values": [
+          "copilot",
+          "codex",
+          "claude",
+          "opencode",
+          "freehand"
+        ]
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "dreams.model",
+      "runtime": "live",
+      "value": {
+        "clearOnEmpty": true,
+        "kind": "string",
+        "nullable": true
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "dreams.idleCheckIntervalMs",
+      "default": 300000,
+      "runtime": "restartRequired",
+      "value": {
+        "gt": 0,
+        "integer": true,
+        "kind": "number",
+        "message": "dreams.idleCheckIntervalMs must be a positive integer number of milliseconds"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "dreams.minIdleMs",
+      "default": 900000,
+      "value": {
+        "integer": true,
+        "kind": "number",
+        "min": 0
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "dreams.confidenceThreshold",
+      "default": 0.85,
+      "value": {
+        "kind": "number",
+        "max": 1,
+        "min": 0
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "dreams.maxCandidates",
+      "default": 8,
+      "value": {
+        "gt": 0,
+        "integer": true,
+        "kind": "number"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "dreams.conversationLimit",
+      "default": 20,
+      "value": {
+        "gt": 0,
+        "integer": true,
+        "kind": "number"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "dreams.timeoutMs",
+      "default": 3600000,
+      "runtime": "live",
+      "value": {
+        "gt": 0,
+        "integer": true,
+        "kind": "number",
+        "message": "dreams.timeoutMs must be a positive integer number of milliseconds"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "mcpOauth.enabled",
+      "default": false,
+      "runtime": "restartRequired",
+      "runtimeFlag": "mcpOauthEnabled",
+      "ui": {
+        "badge": "restart",
+        "group": "infrastructure",
+        "hint": "Handle OAuth flows for MCP servers that require authentication. Toggling requires a server restart.",
+        "label": "MCP OAuth",
+        "order": 20,
+        "tab": "integrations",
+        "testId": "toggle-mcp-oauth-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "mcpOauth.autoRefresh.enabled",
+      "default": false,
+      "runtime": "restartRequired",
+      "ui": {
+        "badge": "restart",
+        "dependsOn": "mcpOauth.enabled",
+        "group": "infrastructure",
+        "hint": "Periodically dedup ~/.copilot/mcp-oauth-config/ and refresh AAD-backed tokens before they expire so HTTP MCP servers don't re-prompt for auth. Toggling requires a server restart.",
+        "label": "MCP OAuth auto-refresh",
+        "order": 30,
+        "tab": "integrations",
+        "testId": "toggle-mcp-oauth-auto-refresh-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "vimNavigation.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "vimNavigationEnabled",
+      "ui": {
+        "group": "uiGeneral",
+        "hint": "Enable hjkl pane navigation, j/k to step through chats and messages, gg/G to jump, i to focus the input, Esc to blur.",
+        "label": "Vim-style navigation",
+        "order": 40,
+        "tab": "appearance",
+        "testId": "toggle-vim-navigation-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "voice.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "voiceDictationEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "voice",
+        "hint": "Mic button in the chat composer. Audio is transcribed locally by whisper.cpp (or a running Foundry Local) and never leaves this machine.",
+        "label": "Voice dictation",
+        "order": 10,
+        "tab": "voice",
+        "testId": "toggle-voice-dictation-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "voice.sounds",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "voiceSoundsEnabled",
+      "ui": {
+        "dependsOn": "voice.enabled",
+        "group": "voice",
+        "hint": "A short tone when the mic starts and stops listening, and a low tone if dictation fails.",
+        "label": "Play start and stop sounds",
+        "order": 15,
+        "tab": "voice",
+        "testId": "toggle-voice-sounds-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "voice.engine",
+      "default": "whisper-cpp",
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "options": [
+            {
+              "label": "whisper.cpp",
+              "value": "whisper-cpp"
+            },
+            {
+              "label": "Foundry Local",
+              "value": "foundry-local"
+            }
+          ],
+          "type": "select"
+        },
+        "dependsOn": "voice.enabled",
+        "group": "voice",
+        "hint": "whisper.cpp runs the whisper-cli binary with a model downloaded below. Foundry Local uses its local service on localhost.",
+        "label": "Transcription engine",
+        "order": 20,
+        "tab": "voice",
+        "testId": "select-voice-engine"
+      },
+      "value": {
+        "kind": "enum",
+        "values": [
+          "whisper-cpp",
+          "foundry-local"
+        ]
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "voice.model",
+      "default": "base.en",
+      "runtime": "live",
+      "value": {
+        "kind": "enum",
+        "values": [
+          "tiny.en",
+          "base.en",
+          "small.en",
+          "medium.en",
+          "tiny",
+          "base",
+          "small",
+          "medium",
+          "large-v3-turbo-q5_0",
+          "large-v3-turbo",
+          "large-v3"
+        ]
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "voice.whisperPath",
+      "value": {
+        "kind": "string"
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "voice.language",
+      "default": "auto",
+      "value": {
+        "kind": "string"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "voice.foundryModel",
+      "default": "whisper-tiny",
+      "value": {
+        "kind": "string"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "excalidraw.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "excalidrawEnabled",
+      "ui": {
+        "group": "review",
+        "hint": "AI can generate and read Excalidraw diagrams during conversations.",
+        "label": "Excalidraw diagrams",
+        "order": 60,
+        "testId": "toggle-excalidraw-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "canvas.enabled",
+      "absentFallback": false,
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "canvasEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "review",
+        "hint": "AI can write documents, code, diagrams, HTML pages and images that open beside the chat for you to review and edit.",
+        "label": "Artifacts",
+        "order": 61,
+        "testId": "toggle-canvas-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "canvasExtensions.enabled",
+      "default": false,
+      "runtime": "live",
+      "ui": {
+        "badge": "experimental",
+        "group": "review",
+        "hint": "Allows Node code from opened repos, ~/.copilot/extensions and conversation-generated packages. This grants filesystem and network access; a guest view is not a Node sandbox.",
+        "label": "Copilot canvas extensions",
+        "order": 61.5,
+        "testId": "toggle-canvas-extensions-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "canvasExtensions.singletonPerSession",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "canvasExtensions.enabled",
+        "group": "review",
+        "hint": "Opening an extension canvas reuses its saved instance in the same chat instead of creating another. Existing extra instances are kept.",
+        "label": "One canvas extension instance per chat",
+        "order": 61.6,
+        "testId": "toggle-canvas-extensions-singleton"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "plugins.enabled",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "group": "review",
+        "hint": "Install Claude Code and Copilot plugins from GitHub marketplaces, including private repos, with your connected GitHub accounts (Admin > Plugins). Claude and Copilot chats then load only these plugins, not ones installed straight into the CLIs. Plugins can run hooks and MCP servers on this machine.",
+        "label": "Plugins",
+        "order": 61.7,
+        "testId": "toggle-plugins-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "browserControlEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "browserAutomation",
+        "hint": "Allow AI tools to control the desktop browser. Use /browser to activate browser guidance.",
+        "label": "Browser control",
+        "order": 10,
+        "tab": "browser",
+        "testId": "toggle-browser-control-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.framesEnabled",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "browserFrameControlEnabled",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.enabled",
+        "group": "browserAutomation",
+        "hint": "Include and target nested browser frames when browser control is enabled.",
+        "label": "Browser frame control",
+        "order": 11,
+        "tab": "browser",
+        "testId": "toggle-browser-frame-control-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.richPasteEnabled",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "browserRichPasteEnabled",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.framesEnabled",
+        "group": "browserAutomation",
+        "hint": "Allow bounded HTML and plain-text clipboard paste into an already focused editable selection. Requires frame control. Clipboard contents are not restored.",
+        "label": "Browser rich paste",
+        "order": 12,
+        "tab": "browser",
+        "testId": "toggle-browser-rich-paste-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.backgroundEnabled",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "browserBackgroundControlEnabled",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.enabled",
+        "group": "browserAutomation",
+        "hint": "Keep browser control working for a workspace while the desktop window shows another workspace. Actions run on the hidden tab without switching or taking focus.",
+        "label": "Background browser control",
+        "order": 13,
+        "tab": "browser",
+        "testId": "toggle-browser-background-control-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.navigationApprovalEnabled",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "browserNavigationApprovalEnabled",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.enabled",
+        "group": "browserAutomation",
+        "hint": "Ask before AI browser control loads a page from a new root domain (for example google.com). Turn off to allow every site.",
+        "label": "Ask before new sites",
+        "order": 14,
+        "tab": "browser",
+        "testId": "toggle-browser-navigation-approval-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.humanTakeoverEnabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "browserHumanTakeoverEnabled",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.enabled",
+        "group": "browserAutomation",
+        "hint": "Pause browser input and observation privately until you explicitly return control. Pending actions require page validation.",
+        "label": "Browser human takeover",
+        "order": 15,
+        "tab": "browser",
+        "testId": "toggle-browser-human-takeover-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.cursorOverlayEnabled",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "browserCursorOverlayEnabled",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "browserControl.enabled",
+        "group": "browserAutomation",
+        "hint": "Draw a cursor and short click, typing, key and scroll effects inside the page while AI controls a browser tab. Hidden from AI screenshots and snapshots.",
+        "label": "Show AI cursor",
+        "order": 16,
+        "tab": "browser",
+        "testId": "toggle-browser-cursor-overlay-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.demoRecordingEnabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "browserDemoRecordingEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "browserAutomation",
+        "hint": "Show Record in desktop browser tabs to capture a reviewed, action-only demo for the current chat. Typed values, screenshots and video are never captured; nothing is sent until you choose Send.",
+        "label": "Record browser demos",
+        "order": 17,
+        "tab": "browser",
+        "testId": "toggle-browser-demo-recording-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "browserControl.annotationEnabled",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "browserAnnotationEnabled",
+      "ui": {
+        "group": "browserAutomation",
+        "hint": "Select page elements or areas and attach screenshot comments to chat messages in desktop browser tabs.",
+        "label": "Browser annotations",
+        "order": 18,
+        "tab": "browser",
+        "testId": "toggle-browser-annotation-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "teamsIc3OwnCommands.workspaceId",
+      "default": "",
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "includeRepoGroups": true,
+          "type": "workspace"
+        },
+        "dependsOn": "features.teamsIc3OwnCommands",
+        "group": "teamsOwnCommands",
+        "hint": "Required. Teams commands run in this registered local workspace or project on the configured machine, not the dashboard selection.",
+        "label": "Command workspace",
+        "order": 20,
+        "tab": "teams",
+        "testId": "select-teams-ic3-command-workspace"
+      },
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true,
+      "validator": "teamsIc3OwnCommands.workspaceId"
+    },
+    {
+      "key": "teamsRouting.workspaceId",
+      "default": "",
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "includeRepoGroups": true,
+          "type": "workspace"
+        },
+        "group": "teamsBridge",
+        "hint": "Teams mentions and reactions use this workspace on the configured server.",
+        "label": "Mention and reaction workspace",
+        "order": 2,
+        "tab": "teams",
+        "testId": "select-teams-routing-workspace"
+      },
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true,
+      "validator": "teamsRouting.workspaceId"
+    },
+    {
+      "key": "teamsReactionDelegation.workspaceId",
+      "default": "",
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "includeRepoGroups": true,
+          "type": "workspace"
+        },
+        "dependsOn": "features.teamsReactionDelegation",
+        "group": "teamsReactionDelegation",
+        "hint": "Required when enabled. Teams reaction jobs run in this registered local workspace or project on the configured machine, with its normal provider and model defaults.",
+        "label": "Execution workspace",
+        "order": 20,
+        "tab": "teams",
+        "testId": "select-teams-reaction-workspace"
+      },
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true,
+      "validator": "teamsReactionDelegation.workspaceId"
+    },
+    {
+      "key": "teamsReactionDelegation.dispatcherSkill",
+      "default": "",
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "type": "skill",
+          "workspaceKey": "teamsRouting.workspaceId"
+        },
+        "dependsOn": "features.teamsReactionDelegation",
+        "group": "teamsReactionDelegation",
+        "hint": "Select one enabled skill from the execution workspace to handle Teams reactions. Its instructions define task interpretation, specialists, permissions and procedure. This is prompt policy, not an authorization boundary.",
+        "label": "Dispatcher skill",
+        "order": 30,
+        "tab": "teams",
+        "testId": "select-teams-reaction-dispatcher-skill"
+      },
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true,
+      "validator": "teamsReactionDelegation.dispatcherSkill"
+    },
+    {
+      "key": "teamsOutboundCompliance.prompt",
+      "default": "",
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "type": "textarea"
+        },
+        "dependsOn": "features.teamsOutboundCompliance",
+        "group": "teamsOutboundCompliance",
+        "hint": "Describe when outbound text is allowed or blocked (required while the check is on). The check sees the full outgoing message and what triggered it, not other chat history. If the policy rejects it or the check fails, nothing is sent to Teams and the Teams status card shows why.",
+        "label": "Compliance decision prompt",
+        "order": 20,
+        "tab": "teams",
+        "testId": "textarea-teams-outbound-compliance-prompt"
+      },
+      "value": {
+        "kind": "string"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "kusto.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "kustoEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "review",
+        "hint": "AI and users can run Kusto (KQL) queries against Azure Data Explorer in an interactive canvas with tables and charts.",
+        "label": "Kusto query canvas",
+        "order": 62,
+        "tab": "integrations",
+        "testId": "toggle-kusto-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "kusto.azureCli.account",
+      "default": "",
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "kusto.azureCli.tenant",
+      "default": "",
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "kusto.azureCli.subscription",
+      "default": "",
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "LLMToolSystemOne.enabled",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "llmToolSystemOneEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "review",
+        "hint": "Chat AI can call `system_one` for fast yes/no, choice, or score judgments over earlier tool output, files, or short text. Always runs on Copilot (gpt-6-luna), so in Claude, Codex, or OpenCode chats the referenced content is also sent to Copilot.",
+        "label": "System One tool",
+        "order": 64,
+        "testId": "toggle-llm-tool-system-one-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "agentProviderRouting.auto",
+      "customMerge": true,
+      "default": {
+        "fallbackProvider": "copilot",
+        "rules": [
+          {
+            "enabled": true,
+            "minimumRemainingPercent": 33,
+            "provider": "claude",
+            "weeklyGuard": {
+              "enabled": true,
+              "minimumRemainingPercent": 33
+            }
+          },
+          {
+            "enabled": true,
+            "minimumRemainingPercent": 33,
+            "provider": "codex",
+            "weeklyGuard": {
+              "enabled": true,
+              "minimumRemainingPercent": 33
+            }
+          },
+          {
+            "enabled": true,
+            "minimumRemainingPercent": 10,
+            "provider": "copilot",
+            "weeklyGuard": {
+              "enabled": true,
+              "minimumRemainingPercent": 10
+            }
+          }
+        ]
+      },
+      "runtime": "restartRequired",
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true,
+      "validator": "agentProviderRouting.auto"
+    },
+    {
+      "key": "codex.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "codexEnabled",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "codex.backgroundCompaction",
+      "default": false,
+      "runtime": "live",
+      "ui": {
+        "badge": "experimental",
+        "group": "aiModes",
+        "hint": "Codex chats compact in the background with Codex's own async compaction, so they don't pause. A chat's auto-compact threshold becomes Codex's compaction limit. Codex still marks this feature as under development.",
+        "label": "Codex background compaction",
+        "order": 43,
+        "tab": "ai",
+        "testId": "toggle-codex-background-compaction"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "claude.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "claudeEnabled",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "opencode.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "opencodeEnabled",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "freehand.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "freehandEnabled",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "defaultProvider",
+      "default": "copilot",
+      "runtime": "restartRequired",
+      "runtimeFlag": "defaultProvider",
+      "value": {
+        "kind": "enum",
+        "message": "defaultProvider must be \"copilot\", \"codex\", \"claude\", \"opencode\", or \"freehand\"",
+        "values": [
+          "copilot",
+          "codex",
+          "claude",
+          "opencode",
+          "freehand"
+        ]
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "copilot.transformTransport",
+      "default": "direct",
+      "runtime": "restartRequired",
+      "ui": {
+        "badge": "restart",
+        "control": {
+          "options": [
+            {
+              "label": "SDK",
+              "value": "sdk"
+            },
+            {
+              "label": "Direct HTTP",
+              "value": "direct"
+            }
+          ],
+          "type": "select"
+        },
+        "group": "aiModes",
+        "hint": "Used by System One, titles, and other one-shot requests. Direct HTTP uses the Copilot CLI login. Restart the server to apply.",
+        "label": "Copilot one-shot transport",
+        "order": 42,
+        "tab": "ai",
+        "testId": "select-copilot-transform-transport"
+      },
+      "value": {
+        "kind": "enum",
+        "values": [
+          "sdk",
+          "direct"
+        ]
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.autoMemoryPromotion",
+      "default": false,
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.gitCommitLookup",
+      "default": false,
+      "sourceTracked": false,
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.diffContentSearch",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "diffContentSearchEnabled",
+      "ui": {
+        "group": "editorFiles",
+        "hint": "Search the old and new contents of changed files in commit, branch, pull request and working changes reviews.",
+        "label": "Diff content search",
+        "order": 55,
+        "tab": "appearance",
+        "testId": "toggle-diff-content-search-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.chatPad",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "chatPadEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "review",
+        "hint": "A sticky note at the top-right of each chat where the AI saves key facts (IDs, accounts, times) with the pad_set tool. You can copy, edit, add and delete rows.",
+        "label": "Chat Pad",
+        "order": 35,
+        "tab": "chat",
+        "testId": "toggle-chat-pad-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.commitChatLens",
+      "absentFallback": false,
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "commitChatLensEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "uiChat",
+        "hint": "Open unpinned commit and pull-request review chat as a desktop bottom-right lens instead of the side panel or drawer.",
+        "label": "Review chat lens",
+        "order": 50,
+        "tab": "appearance",
+        "testId": "toggle-commit-chat-lens-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.commitChatLensDormantMode",
+      "default": "ghost",
+      "runtime": "live",
+      "runtimeFlag": "commitChatLensDormantMode",
+      "ui": {
+        "control": {
+          "options": [
+            {
+              "label": "Ghost fade",
+              "value": "ghost"
+            },
+            {
+              "label": "Collapse to pill",
+              "value": "pill"
+            },
+            {
+              "label": "Ghost fade, then pill",
+              "value": "ghost-then-pill"
+            }
+          ],
+          "type": "select"
+        },
+        "dependsOn": "features.commitChatLens",
+        "group": "uiChat",
+        "hint": "How the lens recedes when your cursor leaves it. Ghost fades to near-transparent; Pill collapses to a compact status pill; Ghost fade, then pill fades first and auto-collapses to the pill after 15s of inactivity.",
+        "label": "Lens dormant mode",
+        "order": 51,
+        "tab": "appearance",
+        "testId": "select-commit-chat-lens-dormant-mode"
+      },
+      "value": {
+        "kind": "enum",
+        "message": "features.commitChatLensDormantMode must be 'ghost', 'pill', or 'ghost-then-pill'",
+        "values": [
+          "ghost",
+          "pill",
+          "ghost-then-pill"
+        ]
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.autoAgentProviderRouting",
+      "default": false,
+      "runtime": "restartRequired",
+      "runtimeFlag": "autoAgentProviderRoutingEnabled",
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.teamsMessages",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "group": "teamsMessages",
+        "hint": "Show your Teams chats in the Messages view, with desktop notifications and the unread badge. Turn off to stop all Teams chat syncing and live updates right away. The Teams channel bridge, @coc own commands and reactions below have their own settings.",
+        "label": "Enable Messages",
+        "order": 10,
+        "tab": "teamsMessages",
+        "testId": "toggle-teams-messages-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.teamsBridgeObservability",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "teamsBridgeObservabilityEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "teamsBridge",
+        "hint": "Collect safe, bounded history for normal CoC Teams channel connections.",
+        "label": "Teams bridge observability",
+        "order": 61,
+        "tab": "teams",
+        "testId": "toggle-teams-bridge-observability-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.teamsAiAnswerRelay",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "teamsAiAnswerRelayEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "teamsBridge",
+        "hint": "Reply with completed Ask answers or safe terminal notices in their originating Teams threads for new requests. Turn off to stop answer relay and thread reply polling immediately; no restart or reconnect required.",
+        "label": "Teams AI answer relay",
+        "order": 61.5,
+        "tab": "teams",
+        "testId": "toggle-teams-ai-answer-relay-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.teamsMessageReaction",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "teamsMessageReactionEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "teamsBridge",
+        "hint": "Attempt a Like reaction on new channel messages before processing; ordinary replies remain unchanged.",
+        "label": "Teams message reaction",
+        "order": 61.75,
+        "tab": "teams",
+        "testId": "toggle-teams-message-reaction-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.teamsIc3OwnCommands",
+      "default": false,
+      "runtime": "live",
+      "ui": {
+        "badge": "experimental",
+        "group": "teamsOwnCommands",
+        "hint": "Answer Teams messages of the form @coc <prompt>. Each Teams chat gets one Ask conversation in the shared mention and reaction workspace, and answers go back through IC3. Needs the IC3 region saved in the Teams connection card. Interactive questions stay in the dashboard.",
+        "label": "Enable IC3 @coc own commands",
+        "order": 10,
+        "tab": "teams",
+        "testId": "toggle-teams-ic3-own-commands-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.teamsReactionDelegation",
+      "default": false,
+      "runtime": "live",
+      "ui": {
+        "badge": "experimental",
+        "group": "teamsReactionDelegation",
+        "hint": "When you react with the Robot emoji in your own, direct or group Teams chats, start a separate Ask job in the shared mention and reaction workspace. The dispatcher skill decides what is allowed and checked; done adds Checkmark, rejected adds Crossmark. Existing approval for the current revision counts as done; missing evidence is rejected. Questions stay in the dashboard.",
+        "label": "Enable Robot reaction delegation",
+        "order": 10,
+        "tab": "teams",
+        "testId": "toggle-teams-reaction-delegation-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.teamsOutboundCompliance",
+      "default": false,
+      "runtime": "live",
+      "ui": {
+        "group": "teamsOutboundCompliance",
+        "hint": "Require one Copilot compliance decision before each outbound text message from native @coc mentions and Robot reactions. Applies live to all workspaces on this server.",
+        "label": "Outbound compliance check",
+        "order": 10,
+        "tab": "teams",
+        "testId": "toggle-teams-outbound-compliance-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.toolScripting",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "toolScriptingEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "review",
+        "hint": "Chat AI can call `run_tool_script` to run a short JavaScript script that calls other enabled CoC tools in loops or in parallel, returning only the script result. Approval-gated tools still ask.",
+        "label": "Tool scripting",
+        "order": 64.5,
+        "testId": "toggle-tool-scripting-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.toolScriptingMcp",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "badge": "experimental",
+        "dependsOn": "features.toolScripting",
+        "group": "review",
+        "hint": "Allow chat and owner-bound tool scripts to list and call the workspace’s MCP tools, subject to server/tool allowlists and existing approval policy. Requires tool scripting.",
+        "label": "MCP in tool scripts",
+        "order": 64.55,
+        "testId": "toggle-tool-scripting-mcp-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.queryPullRequestTool",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "queryPullRequestToolEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "review",
+        "hint": "Chat AI can call `query_pull_request` to read GitHub or Azure DevOps pull requests (list with filters, or get by ID) for a repository it names, using this server's credentials. Read-only.",
+        "label": "Query pull request tool",
+        "order": 64.6,
+        "testId": "toggle-query-pull-request-tool-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.botManagedConversations",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "botManagedConversationsEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "dashboard",
+        "hint": "Identify conversations controlled by the Teams or WhatsApp bridge, independently of their AI provider.",
+        "label": "Bot-managed conversations",
+        "order": 61.9,
+        "tab": "integrations",
+        "testId": "toggle-bot-managed-conversations-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.scopeSwitcher",
+      "absentFallback": false,
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "scopeSwitcherEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "uiGeneral",
+        "hint": "Replace the My Work / My Life toggles and the workspace identity chip with one sliding segmented switcher in the remote-first desktop header.",
+        "label": "Scope slide switcher",
+        "order": 66,
+        "tab": "appearance",
+        "testId": "toggle-scope-switcher-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.repoGroupExclusiveWriter",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "repoGroupExclusiveWriterEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "dashboard",
+        "hint": "Shared repos default to read-only in additional projects. Revoke the existing project writer before granting another. Existing conflicts remain unchanged.",
+        "label": "Exclusive project writer",
+        "order": 67,
+        "testId": "toggle-repo-group-exclusive-writer-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.repoGroupAggregatedChats",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "repoGroupAggregatedChatsEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "uiChat",
+        "hint": "A project's Workspace chat list also shows every chat in its member repos, with a muted repo prefix. Chats keep their own repo, queue and server; nothing is moved.",
+        "label": "Aggregated project chats",
+        "order": 30,
+        "tab": "appearance",
+        "testId": "toggle-repo-group-aggregated-chats-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.schedulesInScheduledSlide",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "schedulesInScheduledSlideEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "uiGeneral",
+        "hint": "Moves schedule management (create/edit/run/pause/delete + run history) into the chat-list \"Scheduled\" slide, opening create and detail in the main pane and hiding the old Schedules tab.",
+        "label": "Schedules in Scheduled slide",
+        "order": 68,
+        "tab": "appearance",
+        "testId": "toggle-schedules-in-scheduled-slide-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.chatFolders",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "chatFoldersEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "uiChat",
+        "hint": "Adds user-created folders to the chat list: name and color a folder, file chats and task rows into it by drag or context menu, and collapse it away. Filing is manual and reversible; nothing is auto-filed.",
+        "label": "Chat folders",
+        "order": 20,
+        "tab": "appearance",
+        "testId": "toggle-chat-folders-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.projectsShell",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "projectsShellEnabled",
+      "ui": {
+        "badge": "preview",
+        "group": "uiGeneral",
+        "hint": "Replaces the dashboard shell with a projects sidebar: each project (a repo, a group of repos, or an empty project you attach repos and folders to) lists its chats, and each chat lists the threads it started. Turn it off to return to the classic look.",
+        "label": "New look: Projects",
+        "order": 78,
+        "tab": "appearance",
+        "testId": "toggle-projects-shell-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.gitWorktreeExecution",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "gitWorktreeExecutionEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "aiModes",
+        "hint": "Adds an opt-in \"Use isolated Git worktree\" option to Work Item and Ralph launches so autonomous coding runs in a per-run worktree while the workspace checkout stays untouched.",
+        "label": "Git Worktree Execution",
+        "order": 50,
+        "tab": "ai",
+        "testId": "toggle-git-worktree-execution-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.sensitiveInput",
+      "default": false,
+      "runtime": "live",
+      "ui": {
+        "badge": "experimental",
+        "group": "browserAutomation",
+        "hint": "Lets the AI ask for a secret (browser login cookies) with an ask_user sensitive-input question. You paste it in the CoC desktop dashboard and it goes straight to the desktop browser; the AI and server only get a count.",
+        "label": "Sensitive input for ask_user",
+        "order": 20,
+        "tab": "browser",
+        "testId": "toggle-sensitive-input-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.explorerEditorTabs",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "explorerEditorTabsEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "editorFiles",
+        "hint": "VS Code-style editor tabs in the File Explorer: single-click opens a preview tab, double-click or editing pins it, drag to reorder, and tabs restore per workspace. Off keeps the single preview pane.",
+        "label": "Explorer editor tabs",
+        "order": 10,
+        "tab": "appearance",
+        "testId": "toggle-explorer-editor-tabs-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.explorerDelete",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "explorerDeleteEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "editorFiles",
+        "hint": "Allow confirmed permanent file and folder deletion in the owning workspace.",
+        "label": "Explorer deletion",
+        "order": 60,
+        "tab": "appearance",
+        "testId": "toggle-explorer-delete-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.mcpServer",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "group": "infrastructure",
+        "hint": "Serve CoC chat tools to local MCP clients over Streamable HTTP at /mcp on this server's port. Loopback clients only. Other CoC servers start sandbox threads here through it over a tunnel.",
+        "label": "Local MCP server",
+        "order": 40,
+        "tab": "integrations",
+        "testId": "toggle-mcp-server-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.fileHistory",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "fileHistoryEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "editorFiles",
+        "hint": "Adds a History button to right-panel file tabs. It lists the commits on the current branch that changed the file, following renames, and shows each commit's diff for that file. Read-only.",
+        "label": "File history",
+        "order": 48,
+        "tab": "appearance",
+        "testId": "toggle-file-history-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.fileBlame",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "fileBlameEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "editorFiles",
+        "hint": "Adds a Blame button to right-panel file tabs. It shows who last changed each line on the current branch; hover for the full commit and click to open it. Unsaved or changed lines show \"Not committed yet\". Read-only.",
+        "label": "File blame",
+        "order": 49,
+        "tab": "appearance",
+        "testId": "toggle-file-blame-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.chatScopedBrowserTabs",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "chatScopedBrowserTabsEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "browserPages",
+        "hint": "Web pages opened in a conversation show in the right panel only while that conversation is selected. Switching away hides them without closing them; pages opened with no conversation selected stay visible everywhere.",
+        "label": "Conversation browser tabs",
+        "order": 30,
+        "tab": "browser",
+        "testId": "toggle-chat-scoped-browser-tabs-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.browserFavorites",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "browserFavoritesEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "browserPages",
+        "hint": "Adds a star button to the desktop browser toolbar. It saves favorite pages for every workspace and lists your 10 most-visited sites from browser history. Clearing history clears most-visited sites but keeps favorites.",
+        "label": "Browser favorites",
+        "order": 40,
+        "tab": "browser",
+        "testId": "toggle-browser-favorites-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.browserSearchEngine",
+      "default": "off",
+      "runtime": "live",
+      "runtimeFlag": "browserSearchEngine",
+      "ui": {
+        "control": {
+          "options": [
+            {
+              "label": "Off",
+              "value": "off"
+            },
+            {
+              "label": "Google",
+              "value": "google"
+            },
+            {
+              "label": "Bing",
+              "value": "bing"
+            },
+            {
+              "label": "DuckDuckGo",
+              "value": "duckduckgo"
+            }
+          ],
+          "type": "select"
+        },
+        "group": "browserPages",
+        "hint": "Text typed in the browser address bar that is not a web address opens a search with this engine. Off shows an error instead. Links from chats and restored tabs never become searches.",
+        "label": "Address bar search",
+        "order": 50,
+        "tab": "browser",
+        "testId": "select-browser-search-engine"
+      },
+      "value": {
+        "kind": "enum",
+        "message": "features.browserSearchEngine must be 'off', 'google', 'bing', or 'duckduckgo'",
+        "values": [
+          "off",
+          "google",
+          "bing",
+          "duckduckgo"
+        ]
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.chatStyleSelector",
+      "absentFallback": false,
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "chatStyleSelectorEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "aiModes",
+        "hint": "Adds a Style chip (Human / Direct / Terse / Structured) beside Effort in chat composers. Style changes how the response is written — not the model, effort, tools, or permissions.",
+        "label": "Chat style selector",
+        "order": 45,
+        "tab": "chat",
+        "testId": "toggle-chat-style-selector-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.chatProviderSwitching",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "chatProviderSwitchingEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "aiModes",
+        "hint": "Allow idle Ask and Autopilot conversations to continue with a different concrete AI provider.",
+        "label": "Follow-up provider switching",
+        "order": 46,
+        "tab": "chat",
+        "testId": "toggle-chat-provider-switching-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.defaultChatStyle",
+      "default": "default",
+      "runtime": "live",
+      "runtimeFlag": "defaultChatStyle",
+      "value": {
+        "kind": "enum",
+        "message": "features.defaultChatStyle must be one of default, human, direct, terse, structured",
+        "values": [
+          "default",
+          "human",
+          "direct",
+          "terse",
+          "structured"
+        ]
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.chatStylePrompts",
+      "default": {},
+      "runtime": "live",
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true,
+      "validator": "features.chatStylePrompts",
+      "normalizer": "features.chatStylePrompts"
+    },
+    {
+      "key": "memoryPromotion.batchSize",
+      "default": 50,
+      "value": {
+        "gt": 0,
+        "integer": true,
+        "kind": "number"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "memoryPromotion.timeoutMs",
+      "default": 90000,
+      "value": {
+        "gt": 0,
+        "integer": true,
+        "kind": "number"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "memoryPromotion.model",
+      "value": {
+        "kind": "string"
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "memoryPromotion.aiNormalization.enabled",
+      "default": false,
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "memoryPromotion.aiNormalization.timeoutMs",
+      "default": 60000,
+      "value": {
+        "gt": 0,
+        "integer": true,
+        "kind": "number"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "memoryPromotion.aiNormalization.model",
+      "value": {
+        "kind": "string"
+      },
+      "hasDefault": false
+    },
+    {
+      "key": "store.backend",
+      "customMerge": true,
+      "default": "sqlite",
+      "value": {
+        "kind": "enum",
+        "values": [
+          "file",
+          "sqlite"
+        ]
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "monitoring.heapCheck.enabled",
+      "default": true,
+      "sourceTracked": false,
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "monitoring.heapCheck.intervalMs",
+      "default": 30000,
+      "sourceTracked": false,
+      "value": {
+        "gt": 0,
+        "integer": true,
+        "kind": "number"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "monitoring.heapCheck.warnThreshold",
+      "default": 70,
+      "sourceTracked": false,
+      "value": {
+        "kind": "number",
+        "max": 100,
+        "min": 0
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "monitoring.heapCheck.criticalThreshold",
+      "default": 85,
+      "sourceTracked": false,
+      "value": {
+        "kind": "number",
+        "max": 100,
+        "min": 0
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "skills.autoUpdate",
+      "default": true,
+      "sourceTracked": false,
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "skills.defaultSkills",
+      "default": [
+        "rethink",
+        "kb-refresh",
+        "fresh-written",
+        "terse-replies",
+        "delegate",
+        "grill-me",
+        "cron",
+        "canvas",
+        "ultra-ralph",
+        "dream",
+        "trace-callstack",
+        "propose-diff",
+        "why",
+        "what",
+        "how"
+      ],
+      "sourceTracked": false,
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "skills.globalExtraFolders",
+      "default": [],
+      "sourceTracked": false,
+      "value": {
+        "kind": "custom"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "skills.autoDetectDefaultFolders",
+      "default": true,
+      "sourceTracked": false,
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "workItems.hierarchy.enabled",
+      "absentFallback": false,
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "workItemsHierarchyEnabled",
+      "ui": {
+        "group": "workItems",
+        "hint": "Extends the Work Items tab into an Epic → Feature → PBI → Work Item / Bug hierarchy board.",
+        "label": "Work Items Hierarchy Board",
+        "order": 10,
+        "testId": "toggle-work-items-hierarchy-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "workItems.sync.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "workItemsSyncEnabled",
+      "ui": {
+        "badge": "preview",
+        "group": "workItems",
+        "hint": "Enables remote provider integration for hierarchy mode: provider status, imports, save-to-provider updates, and background polling. Requires the hierarchy board and never stores provider tokens.",
+        "label": "Remote Work Items",
+        "order": 20,
+        "tab": "integrations",
+        "testId": "toggle-work-items-sync-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "workItems.aiAuthoring.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "workItemsAiAuthoringEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "workItems",
+        "hint": "Adds AI-assisted work item creation and improvement to the Work Items tab.",
+        "label": "Work Items AI Authoring",
+        "order": 30,
+        "testId": "toggle-work-items-ai-authoring-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "workItems.workflow.enabled",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "workItemsWorkflowEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "workItems",
+        "hint": "Enables the durable Work Items/Goals command-center workflow.",
+        "label": "Work Items Workflow",
+        "order": 40,
+        "testId": "toggle-work-items-workflow-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "effortLevels.enabled",
+      "default": true,
+      "runtime": "live",
+      "runtimeFlag": "effortLevelsEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "aiModes",
+        "hint": "Use a single Very Low / Low / Medium / High effort selector in chat composers instead of separate model and reasoning-effort controls. Configure tier mappings per provider on the AI Provider page; turn this off to use the legacy controls.",
+        "label": "Effort Tiers",
+        "order": 40,
+        "tab": "ai",
+        "testId": "toggle-effort-levels-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    }
+  ],
+  "skills": [
+    "rethink",
+    "kb-refresh",
+    "fresh-written",
+    "terse-replies",
+    "delegate",
+    "grill-me",
+    "cron",
+    "canvas",
+    "ultra-ralph",
+    "dream",
+    "trace-callstack",
+    "propose-diff",
+    "why",
+    "what",
+    "how"
+  ],
+  "groups": [
+    {
+      "id": "dashboard",
+      "heading": "Dashboard Modules",
+      "testId": "feature-group-dashboard"
+    },
+    {
+      "id": "uiGeneral",
+      "heading": "Layout & Navigation",
+      "testId": "feature-group-ui-general"
+    },
+    {
+      "id": "uiChat",
+      "heading": "Chat Interface",
+      "testId": "feature-group-ui-chat"
+    },
+    {
+      "id": "editorFiles",
+      "heading": "Editors & Files",
+      "testId": "feature-group-editor-files"
+    },
+    {
+      "id": "devTools",
+      "heading": "Development Tools",
+      "testId": "feature-group-dev-tools"
+    },
+    {
+      "id": "workItems",
+      "heading": "Work Items",
+      "testId": "feature-group-work-items"
+    },
+    {
+      "id": "aiModes",
+      "heading": "AI Execution Modes",
+      "testId": "feature-group-ai-modes"
+    },
+    {
+      "id": "review",
+      "heading": "Code Review & Collaboration",
+      "testId": "feature-group-review"
+    },
+    {
+      "id": "infrastructure",
+      "heading": "Infrastructure",
+      "testId": "feature-group-infrastructure"
+    },
+    {
+      "id": "browserAutomation",
+      "heading": "AI Browser Control",
+      "testId": "feature-group-browser-automation"
+    },
+    {
+      "id": "browserPages",
+      "heading": "Pages & Previews",
+      "testId": "feature-group-browser-pages"
+    },
+    {
+      "id": "teamsMessages",
+      "heading": "Messages",
+      "testId": "feature-group-teams-messages"
+    },
+    {
+      "id": "teamsBridge",
+      "heading": "Teams channel bridge",
+      "testId": "feature-group-teams-bridge"
+    },
+    {
+      "id": "teamsOwnCommands",
+      "heading": "IC3 @coc own commands",
+      "testId": "feature-group-teams-own-commands"
+    },
+    {
+      "id": "teamsReactionDelegation",
+      "heading": "Reaction delegation",
+      "testId": "feature-group-teams-reaction-delegation"
+    },
+    {
+      "id": "teamsOutboundCompliance",
+      "heading": "Outbound compliance",
+      "testId": "feature-group-teams-outbound-compliance"
+    },
+    {
+      "id": "sandboxes",
+      "heading": "Sandboxes",
+      "testId": "feature-group-sandboxes"
+    },
+    {
+      "id": "voice",
+      "heading": "Voice dictation",
+      "testId": "feature-group-voice"
+    }
+  ],
+  "tabs": [
+    "ai",
+    "chat",
+    "appearance",
+    "features",
+    "integrations",
+    "teamsMessages",
+    "teams",
+    "browser",
+    "server",
+    "sandboxes",
+    "voice"
+  ],
+  "configContracts": [
+    "export type ConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';",
+    "export type DefaultAgentProvider = ConcreteAgentProvider;",
+    "export type AutoProviderRoutingRule = {\n    provider: ConcreteAgentProvider;\n    enabled?: boolean;\n    minimumRemainingPercent?: number;\n    weeklyGuard?: {\n        enabled?: boolean;\n        minimumRemainingPercent?: number;\n    };\n};",
+    "export interface AutoProviderRoutingConfig {\n    rules?: AutoProviderRoutingRule[];\n    fallbackProvider?: ConcreteAgentProvider;\n}",
+    "export interface AgentProviderRoutingConfig {\n    auto?: AutoProviderRoutingConfig;\n}",
+    "export interface ProviderModelSettings {\n    enabled?: string[];\n    reasoningEfforts?: Record<string, string>;\n    /** Per-provider effort-tier mappings (tier → model + reasoningEffort). */\n    effortTiers?: {\n        'very-low'?: { model: string; reasoningEffort?: string | null };\n        low?: { model: string; reasoningEffort?: string | null };\n        medium?: { model: string; reasoningEffort?: string | null };\n        high?: { model: string; reasoningEffort?: string | null };\n    };\n}",
+    "export interface ResolvedAutoProviderRoutingConfig {\n    rules: {\n        provider: ConcreteAgentProvider;\n        enabled: boolean;\n        minimumRemainingPercent: number;\n        weeklyGuard: {\n            enabled: boolean;\n            minimumRemainingPercent: number;\n        };\n    }[];\n    fallbackProvider: ConcreteAgentProvider;\n}",
+    "export interface LoggingStoreConfig {\n    level?: 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';\n    file?: boolean;\n}",
+    "export interface LoggingConfig {\n    level?: 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';\n    /** Log file directory, default '~/.coc/logs' */\n    dir?: string;\n    /** 'auto' = true if TTY, true/false to force */\n    pretty?: 'auto' | boolean;\n    stores?: {\n        [store: string]: LoggingStoreConfig | undefined;\n    };\n}",
+    "export interface ResolvedLoggingConfig {\n    /** Effective log level */\n    level: string;\n    /** Log file directory. No file logging when undefined. */\n    dir?: string;\n    /** Pretty mode: 'auto' means use TTY detection at logger creation time */\n    pretty: 'auto' | boolean;\n    /** Per-store level/file overrides */\n    stores: {\n        [store: string]: LoggingStoreConfig | undefined;\n    };\n}"
+  ],
+  "settingContracts": [
+    "export interface SettingSpec {\n    value: AdminSettingValueSpec;\n    /** Resolved default (undefined = absent after resolve). */\n    default: unknown;\n    /**\n     * Runtime behavior of an admin-editable setting. A leaf WITH `runtime` is\n     * admin-editable (it appears in ADMIN_SETTING_DEFINITIONS); a leaf without\n     * it is file-only.\n     */\n    runtime?: AdminConfigFieldRuntime;\n    /**\n     * Value assumed when the config object has no value at the key (admin\n     * settings only). Defaults to `default`; override only for\n     * bootstrap-conservative flags that must read as off/legacy when absent\n     * from a partial config.\n     */\n    absentFallback?: unknown;\n    /** Property name in RuntimeDashboardConfig.features (admin settings only). */\n    runtimeFlag?: string;\n    /**\n     * Skip the generic resolved-config merge for this key — a hand-written\n     * namespace descriptor in namespace-registry.ts owns its resolution.\n     * File-only leaves with customMerge are not source-tracked.\n     */\n    customMerge?: boolean;\n    /** Rewrite an already-validated admin value before it is persisted. */\n    normalize?: (value: unknown) => unknown;\n    /** Admin Features card exposure. Omit for settings rendered bespoke elsewhere. */\n    ui?: AdminSettingUiSpec;\n    /**\n     * File-only leaves only: report the key in per-field source tracking.\n     * Defaults to true for generically merged leaves.\n     */\n    sourceTracked?: boolean;\n}",
+    "export type SettingLeaf<File = unknown, Resolved = File, Req extends boolean = boolean> = SettingSpec & {\n    readonly [LEAF]: true;\n    /** Phantom — never set at runtime. */\n    readonly __types: { file: File; resolved: Resolved; required: Req };\n};",
+    "export interface SpecTree {\n    readonly [key: string]: SettingLeaf<any, any, boolean> | SpecTree;\n}",
+    "type IsRequiredDefault<D> = [D] extends [undefined] ? false : true;",
+    "type ValueTypeOf<V> =\n    V extends { kind: 'boolean' } ? boolean\n        : V extends { kind: 'string' } ? string\n            : V extends { kind: 'number' } ? number\n                : V extends { kind: 'enum'; values: readonly (infer E)[] } ? E\n                    : unknown;",
+    "type Flags = Omit<SettingSpec, 'value' | 'default'>;",
+    "type NumberConstraints = Omit<Extract<AdminSettingValueSpec, { kind: 'number' }>, 'kind'>;",
+    "type EnumOptions = Omit<Extract<AdminSettingValueSpec, { kind: 'enum' }>, 'kind' | 'values'>;",
+    "type Simplify<T> = { [K in keyof T]: T[K] } & {};",
+    "type IsRequired<S> = S extends SettingLeaf<any, any, infer Req>\n    ? Req\n    : true extends { [K in keyof S]: IsRequired<S[K]> }[keyof S] ? true : false;",
+    "export type FileConfigOf<S> = {\n    -readonly [K in keyof S]?: S[K] extends SettingLeaf<infer F, any, any> ? F : FileConfigOf<S[K]>;\n};",
+    "type ResolvedValueOf<S> = S extends SettingLeaf<any, infer R, any> ? R : ResolvedConfigOf<S>;",
+    "export type ResolvedConfigOf<S> = Simplify<\n    { -readonly [K in keyof S as IsRequired<S[K]> extends true ? K : never]: ResolvedValueOf<S[K]> }\n    & { -readonly [K in keyof S as IsRequired<S[K]> extends true ? never : K]?: ResolvedValueOf<S[K]> }\n>;"
+  ],
+  "adminContracts": [
+    "export type AdminSettingValueSpec =\n    | { kind: 'boolean' }\n    | {\n        kind: 'string';\n        nonEmpty?: boolean;\n        maxLength?: number;\n        /** Accept null/undefined; applying null clears the stored value. */\n        nullable?: boolean;\n        /** Applying '' also clears the stored value (requires nullable). */\n        clearOnEmpty?: boolean;\n        /** Validation error message override. */\n        message?: string;\n    }\n    | {\n        kind: 'number';\n        integer?: boolean;\n        /** Exclusive lower bound (value must be strictly greater). */\n        gt?: number;\n        min?: number;\n        max?: number;\n        /** Accept null; applying null clears the stored value. */\n        nullable?: boolean;\n        /** Validation error message override. */\n        message?: string;\n    }\n    | {\n        kind: 'enum';\n        values: readonly string[];\n        /** Accept null/undefined; applying null clears the stored value. */\n        nullable?: boolean;\n        /** Validation error message override. */\n        message?: string;\n    }\n    | {\n        kind: 'custom';\n        /** Required for admin-editable settings; file-only leaves may omit it. */\n        validate?: (value: unknown) => string | undefined;\n    };",
+    "export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'devTools' | 'workItems' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsMessages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';",
+    "export interface FeatureGroupSpec {\n    id: FeatureGroupId;\n    heading: string;\n    testId: string;\n}",
+    "export type AdminSettingBadge = 'restart' | 'experimental' | 'preview';",
+    "export type FeatureSettingTab = 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'teamsMessages' | 'teams' | 'browser' | 'server' | 'sandboxes' | 'voice';",
+    "export interface AdminSettingUiSpec {\n    /** Settings tab the row renders on. Defaults to `'features'` when omitted. */\n    tab?: FeatureSettingTab;\n    group: FeatureGroupId;\n    /** Render order within the group (ascending). */\n    order: number;\n    label: string;\n    hint: string;\n    badge?: AdminSettingBadge;\n    /** Only render when this other (boolean) setting is currently on. */\n    dependsOn?: string;\n    /** Defaults to a toggle when omitted. */\n    control?: { type: 'select'; options: readonly { value: string; label: string }[] } | { type: 'workspace'; includeRepoGroups?: boolean } | { type: 'skill'; workspaceKey: string } | { type: 'textarea' } | { type: 'text'; placeholder?: string } | { type: 'number'; min?: number };\n    testId: string;\n}",
+    "export type AdminSettingDefinition = Omit<SettingSpec, 'runtime' | 'sourceTracked'> & {\n    /** Flat dot-notation key SettingService writes at SERVER scope, e.g. 'cron.enabled'. */\n    key: string;\n    /** Runtime behavior: 'live' (immediate), 'reloadable', or 'restartRequired'. */\n    runtime: AdminConfigFieldRuntime;\n};"
+  ],
+  "fieldTypes": {
+    "toolCompactness": "0 | 1 | 2 | 3",
+    "models.enabled": "string[]",
+    "models.reasoningEfforts": "Record<string, string>",
+    "models.providers": "Record<string, ProviderModelSettings>",
+    "logging": "LoggingConfig",
+    "teamsIc3OwnCommands.workspaceId": "string",
+    "teamsRouting.workspaceId": "string",
+    "teamsReactionDelegation.workspaceId": "string",
+    "teamsReactionDelegation.dispatcherSkill": "string",
+    "kusto.azureCli.account": "string",
+    "kusto.azureCli.tenant": "string",
+    "kusto.azureCli.subscription": "string",
+    "agentProviderRouting.auto": "AutoProviderRoutingConfig, ResolvedAutoProviderRoutingConfig",
+    "features.chatStylePrompts": "ChatStylePromptOverrides",
+    "skills.defaultSkills": "string[]",
+    "skills.globalExtraFolders": "string[]"
+  }
+}

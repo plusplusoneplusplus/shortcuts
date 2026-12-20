@@ -1,3 +1,7 @@
+import type { RepoEvent, RepoEventTrigger, RepoEventFilter } from './generated-helper-types';
+export type { RepoEvent, RepoEventTrigger, RepoEventFilter } from './generated-helper-types';
+import { REPO_EVENT_ACTIONS, REPO_EVENT_FILTER_FIELDS, REPO_EVENT_FILTER_OPS, MAX_REPO_EVENT_TRIGGERS, MAX_REPO_EVENT_FILTERS } from './generated-helper-types';
+export { REPO_EVENT_ACTIONS, REPO_EVENT_FILTER_FIELDS, REPO_EVENT_FILTER_OPS, MAX_REPO_EVENT_TRIGGERS, MAX_REPO_EVENT_FILTERS } from './generated-helper-types';
 /**
  * Repo-event triggers for schedules ("automations"): what a trigger looks
  * like, how it is validated, how it matches an event, and how it reads in
@@ -10,85 +14,11 @@
 
 export type RepoEventKind = 'pull_request' | 'issues' | 'release' | 'workflow_run';
 
-export const REPO_EVENT_ACTIONS = {
-    pull_request: [
-        'opened', 'closed', 'merged', 'reopened', 'synchronize', 'labeled', 'unlabeled',
-        'ready_for_review', 'converted_to_draft', 'edited',
-    ],
-    issues: ['opened', 'closed', 'reopened', 'labeled', 'unlabeled', 'assigned', 'edited'],
-    release: ['published', 'created', 'edited', 'deleted'],
-    workflow_run: ['completed'],
-} as const satisfies Record<RepoEventKind, readonly string[]>;
-
 export type RepoEventFilterField =
     | 'author' | 'title' | 'body' | 'base' | 'head' | 'labels' | 'draft' | 'merged'
     | 'tag' | 'workflow' | 'conclusion' | 'branch';
 
-/** Which filter fields each event kind carries. */
-export const REPO_EVENT_FILTER_FIELDS = {
-    pull_request: ['author', 'title', 'body', 'base', 'head', 'labels', 'draft', 'merged'],
-    issues: ['author', 'title', 'body', 'labels'],
-    release: ['author', 'title', 'body', 'tag', 'draft'],
-    workflow_run: ['author', 'workflow', 'conclusion', 'branch'],
-} as const satisfies Record<RepoEventKind, readonly RepoEventFilterField[]>;
-
 export type RepoEventFilterOp = 'equals' | 'contains' | 'starts_with' | 'one_of' | 'not_one_of' | 'matches';
-
-export const REPO_EVENT_FILTER_OPS: readonly RepoEventFilterOp[] = [
-    'equals', 'contains', 'starts_with', 'one_of', 'not_one_of', 'matches',
-];
-
-export interface RepoEventFilter {
-    field: RepoEventFilterField;
-    op: RepoEventFilterOp;
-    /** A list for `one_of` / `not_one_of`, a single string otherwise. */
-    value: string | string[];
-}
-
-/** Run when an event of `event` happens, for one of `actions` (all when absent), and every filter matches. */
-export interface RepoEventTrigger {
-    event: RepoEventKind;
-    actions?: string[];
-    filters?: RepoEventFilter[];
-}
-
-/**
- * One repo event, flattened. Free-text fields (title, body) are untrusted:
- * they only reach the agent inside the fire payload block.
- */
-export interface RepoEvent {
-    event: RepoEventKind;
-    action: string;
-    /** `owner/repo`. */
-    repo: string;
-    /** PR or issue number; workflow run id; release id. */
-    number: number;
-    url: string;
-    /** When the change happened, as far as the list endpoint tells. */
-    occurredAt: string;
-    /** Same event seen twice has the same key. */
-    dedupeKey: string;
-    author?: string;
-    title?: string;
-    body?: string;
-    base?: string;
-    head?: string;
-    headSha?: string;
-    labels?: string[];
-    /** For labeled/unlabeled. */
-    label?: string;
-    /** For assigned. */
-    assignee?: string;
-    draft?: boolean;
-    merged?: boolean;
-    tag?: string;
-    workflow?: string;
-    conclusion?: string;
-    branch?: string;
-}
-
-export const MAX_REPO_EVENT_TRIGGERS = 10;
-export const MAX_REPO_EVENT_FILTERS = 10;
 const MAX_FILTER_VALUE_CHARS = 200;
 const MAX_FILTER_VALUES = 50;
 /** Regex filters run on at most this much text. */

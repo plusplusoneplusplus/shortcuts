@@ -4,7 +4,14 @@ Covers the editable admin config registry in `packages/coc/` and the self-contai
 
 ## Config Spec (single source of truth)
 
-Every config setting is declared ONCE, at its config.yaml path, in `CONFIG_SPEC` (`packages/coc-client/src/config/config-spec.ts`), a nested tree of leaves built with the helpers in `coc-client/src/config/setting-spec.ts` (`setting`, `bool`, `str`, `num`, `enumOf`, `custom`, and `typed<File, Resolved>()` for structured or narrowed types). Derived from it:
+Every config setting is declared once, at its config.yaml path, in
+`packages/coc-native/rust/core/src/shared_helpers/config-registry.json`.
+Rust owns defaults, admin validation, path-mutation plans, registry selection
+and runtime flags. `shared-helper-types.mjs` generates `CONFIG_SPEC` trees
+and config contracts for coc-native and coc-shared, including explicit
+file/resolved type descriptors for structured and narrowed leaves. The
+dashboard keeps its browser validators and walkers; server consumers use
+coc-native's required capability.
 
 - `CLIConfig` = `FileConfigOf<typeof CONFIG_SPEC>` (everything optional) and `ResolvedCLIConfig` = `ResolvedConfigOf<…>` (a leaf with a default, and any section holding one, is required). JSDoc for a setting lives on its spec property.
 - `DEFAULT_CONFIG` = `buildSpecDefaults(CONFIG_SPEC)`; inside a section, a generically merged file-only leaf without a default stays present-as-undefined.
@@ -12,13 +19,19 @@ Every config setting is declared ONCE, at its config.yaml path, in `CONFIG_SPEC`
 
 A leaf declares a value spec (`boolean` | `string` | `number` | `enum` | `custom`) and a resolved `default`, plus:
 
-- `runtime` (`live` / `reloadable` / `restartRequired`): present means admin-editable. Those leaves, in spec order, become `ADMIN_SETTING_DEFINITIONS` in `coc-client/src/config/admin-setting-definitions.ts` (`{ key, ...leaf }`); custom admin leaves must define `validate`.
+- `runtime` (`live` / `reloadable` / `restartRequired`): present means admin-editable. Those leaves, in registry order, become `ADMIN_SETTING_DEFINITIONS`; custom admin leaves identify a Rust validator and a browser validator.
 - optional `absentFallback` — the value assumed when a partial config lacks the key, used for bootstrap-conservative flags whose resolved default is on
 - optional `runtimeFlag` (a property name in `RuntimeDashboardConfig.features`), optional `customMerge` (a hand-written namespace descriptor owns resolution; file-only `customMerge` leaves are not source-tracked), optional `sourceTracked: false` for generically merged file-only leaves without a source badge, and optional `ui` metadata (tab/group/order/label/hint/badge/dependsOn/control/testId) for a settings-tab Features section; omitted `ui.tab` places the row on Features, `ui.tab: 'teams'` places it on Connectors → Teams (`#admin/messaging`), `ui.tab: 'browser'` on Admin → Browser (`#admin/browser`) and `ui.tab: 'sandboxes'` on Admin → Sandboxes (`#admin/sandboxes`), instead of a Configure sub-tab. `ui.control` is a toggle by default, or `select`, `textarea`, `text` (single-line, optional placeholder), `number` (optional `min`), `workspace` or `skill`; testIds use `toggle-`, `textarea-`, `input-` (text/number) or `select-`
 - `ui.tab: 'server'` places a registry setting on Admin → Server. `serve.devTunnelPhonePortEnabled` defaults on and requires restart; off skips the dedicated phone listener and uses tunnel-wide tokens on the main port for Dev Tunnel pairing and renewal. Phones paired through a different port need to pair again.
 - `ui.control: { type: 'textarea' }` renders a multiline string draft with the shared page-scoped Save/Cancel controls
 
-Rows render by `ui.order` within a group (`getFeatureCardSettings`), with spec order breaking ties. `config-spec.ts`, `setting-spec.ts`, `admin-setting-definitions.ts` and `config-types.ts` (CLIConfig, ResolvedCLIConfig and the provider/logging config types) live in coc-client and stay dependency-free (no Node/zod imports): the server and the SPA both import them from `@plusplusoneplusplus/coc-client`. The zod schema (`coc/src/config/schema.ts`) and file loading (`coc/src/config.ts`) stay in the server. Do not add `satisfies SpecTree` to `CONFIG_SPEC`: the contextual type widens enum literals; `flattenSpec(CONFIG_SPEC)` already type-checks the tree. Helpers avoid `const` type parameters because ESLint parses with the root TypeScript 4.9.
+Rows render by `ui.order` within a group (`getFeatureCardSettings`), with
+registry order breaking ties. The browser imports coc-shared's generated
+tree and contracts with its Node-free helpers. Server config consumers import
+the native helpers; adapters retain original field references and apply Rust
+mutation plans. The zod file schema, structural namespace merge, file loading
+and persistence stay in `packages/coc`. Generated setting factories preserve
+enum literals and explicit type narrowing without `const` type parameters.
 
 ### Derived Consumers
 
@@ -41,8 +54,8 @@ Both `ServerService.GetServer` (`Server.features`, `config_revision`, `bind_addr
 
 ### Adding a Setting
 
-1. Add ONE leaf to `CONFIG_SPEC` at its config path. Set `runtime` to make it admin-editable, `ui` to surface it in a settings-tab Features section (`ui.tab` defaults to `features`) and `runtimeFlag` to expose it to the dashboard. A `custom` leaf also needs a `CUSTOM_FILE_SCHEMAS` entry in `config/schema.ts`.
-2. Only if `runtimeFlag` is set: add the flag name to `RuntimeDashboardConfig.features` in `packages/coc-client/src/contracts/admin.ts` (`AdminResolvedConfig`/`AdminConfigUpdate` absorb new keys via their index signatures).
+1. Add one leaf and any explicit type descriptor to the Rust registry. Set `runtime` for admin editing, `ui` for a settings-tab row and `runtimeFlag` for dashboard exposure. Custom validation needs matching Rust/browser rules and a `CUSTOM_FILE_SCHEMAS` entry in `config/schema.ts`. Run `npm run build:native:core -w packages/coc-native` to regenerate both trees and contracts.
+2. For a `runtimeFlag`, add its name to `RuntimeDashboardConfig.features` in `packages/coc-shared/src/coc/contracts/admin.ts` (`AdminResolvedConfig`/`AdminConfigUpdate` absorb new keys via their index signatures).
 
 Behavior-specific tests (what the flag gates) belong with the feature; the standard setting contract needs no new tests. Cross-field constraints belong in `CLIConfigSchema`/`validateConfigWithSchema()`; the admin write path re-validates the merged config before persisting, so admin updates and config-file loading reject the same invalid combinations.
 
@@ -293,7 +306,7 @@ Appearance has a section jump bar (`AppearanceSectionNav`, `APPEARANCE_SECTIONS`
 
 The Browser page (`#admin/browser`) has a section jump bar (`BrowserSectionNav`, `getBrowserSections` in `DesktopBrowserPreferences.tsx`) and three cards. **Desktop Preferences** groups Engine (default engine), Profiles & sign-ins (per-engine confirmed data clearing, WebView2 runtime link) and History (recording); it saves immediately over the desktop bridge to installation-wide desktop data, never server config or workspace preferences, and outside the desktop app renders a "Desktop only" availability notice instead of controls. **Browser features** (registry `ui.tab: 'browser'`, shown after the config loads, own Save/Cancel; Ctrl+S on the page saves only these keys) groups AI Browser Control (`browserAutomation`: `browserControl.enabled`, `.framesEnabled`, `.richPasteEnabled`, `.backgroundEnabled`, `.navigationApprovalEnabled`, `.cursorOverlayEnabled`, `features.sensitiveInput`) and Pages & Previews (`browserPages`). **Always-allowed sites** (`BrowserApprovedSites.tsx`, Global) uses the selected Admin server for listing, manual addition and removal (the SERVER setting `browser.approvedSites`, read and replaced whole over SettingService; `api/integrations.ts` `browserSitesApi`).
 
-Manual additions check the URL in the dashboard, append its site and write the whole list; the server validates every entry again and stores canonical sites. UI previews and server validation share `browserApprovalSite` / `validateBrowserApprovalUrl` from coc-client (`coc-client/src/browser-approval-site.ts`, uses `tldts`): canonical root-domain/private-suffix or exact-host scope, HTTP(S), all ports/paths. Invalid, credential-bearing, wildcard, public-suffix and approval-exempt local entries are rejected. Canonical duplicates return `added: false`; failed writes retain the input. Inline HTML previews (chat iframes) and link handlers are not browser settings and stay on Appearance and Integrations.
+Manual additions check the URL in the dashboard, append its site and write the whole list; the server validates every entry again and stores canonical sites. The dashboard uses coc-shared's browser approval helpers with `tldts`; the server uses Rust `shared_helpers/browser.rs` with the bundled public-suffix list. Parity tests cover canonical root-domain/private-suffix or exact-IP scope, HTTP(S), all ports/paths. Invalid, credential-bearing, wildcard, public-suffix and approval-exempt local entries are rejected. Canonical duplicates return `added: false`; failed writes retain the input. Inline HTML previews (chat iframes) and link handlers are not browser settings and stay on Appearance and Integrations.
 
 There is no Editors tab (its only setting, arXiv paste ingest, was removed); editor UI toggles live on Appearance. The Chat tab hosts the Chat card (follow-up suggestions, ask-user), the Chat Style card (`ChatStyleSettingsCard`, shown only while `features.chatStyleSelector` is on; the composer's "Configure styles…" links to `#admin/settings/chat`) and the chat registry card (Quick Ask, style selector, provider switching, usage-limit auto-retry); each card keeps its own Save/Cancel and Ctrl+S saves every dirty card on the visible tab. Selection defaults to `ai` and syncs with `#admin/settings/<sub>`; the default collapses to `#admin/settings`. Tests touching non-`ai` cards navigate via `gotoSettingsSubTab(...)`. The Providers tab shows `AccountsSection` (`admin/accounts/`: GitHub and Azure DevOps accounts per host with Default/Remove, GitHub device-code sign-in or token, Azure CLI connect and `az login` device code, owner/org rules card) above `ProviderTokensSection` (Azure DevOps org URL, Tavily key; SERVER settings `integrations.adoOrgUrl` and write-only `integrations.tavilyApiKey` with read-only `integrations.hasTavilyApiKey`; the key is never read back). Project settings > General has per-host account pickers (`ProjectAccountRows`, saved on the owning server as project bindings: the PROJECT setting `accounts.bindings.<host>`).
 

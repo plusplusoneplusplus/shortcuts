@@ -876,6 +876,11 @@ export interface AdoRestResult {
   error?: AdoRestError
 }
 
+export interface AgentProvidersQuotaResponse {
+  providers: ProviderQuotaResult[]
+  lastUpdated: string | null
+}
+
 export interface AnchorContext {
   contextBefore: string
   contextAfter: string
@@ -913,6 +918,55 @@ export interface AttachedFileBlock {
 
 export declare function attachedFileBlocks(text?: string | undefined | null): Array<AttachedFileBlock>
 
+export interface AutoProviderAvailability {
+  enabled: boolean
+  available: boolean
+  error?: string
+  reason?: string
+}
+
+export interface AutoProviderFallbackDecision {
+  provider: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'
+  used: boolean
+  providerEnabled: boolean
+  providerAvailable: boolean
+  reason: string
+  warnings: string[]
+}
+
+export interface AutoProviderQuotaCheck {
+  status: 'passed' | 'failed' | 'disabled' | 'missing' | 'not_checked' | 'unlimited'
+  minimumRemainingPercent: number
+  remainingPercent?: number
+  quotaType?: string
+  quotaTypes?: string[]
+  reason: string
+}
+
+export interface AutoProviderResolutionResult {
+  provider?: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'
+  selectedByAuto: boolean
+  fallbackUsed: boolean
+  error?: string
+  decisions: AutoProviderRuleDecision[]
+  fallback?: AutoProviderFallbackDecision
+  warnings: string[]
+}
+
+export interface AutoProviderRuleDecision {
+  provider: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'
+  ruleEnabled: boolean
+  providerEnabled: boolean
+  providerAvailable: boolean
+  eligible: boolean
+  selected: boolean
+  reason: string
+  availabilityReason?: string
+  normalThreshold: AutoProviderQuotaCheck
+weeklyGuard: AutoProviderQuotaCheck & { enabled: boolean }
+warnings: string[]
+}
+
 export interface BaseAnchorData {
   selectedText: string
   contextBefore: string
@@ -922,6 +976,125 @@ export interface BaseAnchorData {
 }
 
 export declare function batchRelocateAnchorPositions(content: string, anchors: Array<BaseAnchorData>, options?: AnchorMatchConfig | undefined | null): Array<AnchorRelocationResult>
+
+export interface BrowserAnnotationComment {
+  number: number
+  comment: string
+  selection: BrowserAnnotationPayloadSelection
+}
+
+export interface BrowserAnnotationPayloadSelection {
+  type: 'selection'
+  kind: 'element' | 'area'
+rect: { x: number; y: number; width: number; height: number }
+tag?: string
+immediate: boolean
+page: { url: string; title: string; viewport: { width: number; height: number; devicePixelRatio: number } }
+element?: { selector: string | null; shadowHosts: (string | null)[]; tag: string; id: string;
+classes: string[]; text: string; outerHTML: string }
+}
+
+export interface BrowserCommand {
+  action: 'tabs' | 'open' | 'select' | 'snapshot' | 'read' | 'click' | 'type' | 'select_option' | 'press' | 'scroll' | 'navigate' | 'wait' | 'screenshot' | 'eval' | 'frames' | 'paste_html' | 'request_human'
+  tab?: string
+  ref?: string
+  frame?: string
+  url?: string
+  text?: string
+  value?: string
+  key?: string
+  direction?: string
+  ms?: number
+  js?: string
+  all?: boolean
+  offset?: number
+  newTab?: boolean
+  submit?: boolean
+  format?: 'jpeg' | 'png'
+  view?: boolean
+  html?: string
+  replaceClipboard?: boolean
+}
+
+export interface BrowserCommandRequest {
+  id: string
+  turnId?: string
+  workspaceId: string
+  processId: string
+  command: BrowserCommand
+  selectedTab?: string
+  framesEnabled?: boolean
+  richPasteEnabled?: boolean
+  humanTakeoverEnabled?: boolean
+  cursorOverlayEnabled?: boolean
+  validateAfterTakeover?: boolean
+}
+
+export interface BrowserCommandResult {
+  tab?: string
+  title?: string
+  url?: string
+  tabs?: BrowserControlTab[]
+  elements?: BrowserControlElement[]
+  interactiveElements?: BrowserControlElement[]
+  frames?: BrowserControlFrame[]
+  frame?: string
+  document?: string
+  truncated?: string
+  text?: string
+  textTotal?: number
+  value?: unknown
+  valueJson?: string
+  valueTruncated?: boolean
+  handoffNote?: string
+image?: { data: string; mimeType: 'image/jpeg' | 'image/png' }
+}
+
+export interface BrowserControlElement {
+  ref: string
+  role: string
+  name: string
+  depth: number
+  checked?: boolean
+  frame?: string
+}
+
+export interface BrowserControlFrame {
+  id: string
+  parent?: string
+  origin: string
+  name: string
+  document: string
+  status: 'ready' | 'loading' | 'unavailable'
+  depth: number
+}
+
+export interface BrowserControlTab {
+  id: string
+  title: string
+  url: string
+  engine: 'electron' | 'webview2' | 'wkwebview'
+}
+
+export interface BrowserNavigationPrompt {
+  checkId: string
+  workspaceId: string
+  processId: string
+  turnId: string
+  site: string
+  url: string
+}
+
+export interface BrowserTakeoverState {
+  workspaceId: string
+  processId: string
+  turnId: string
+  routingRef: string
+  viewIds?: string[]
+  status: 'agent' | 'taking-over' | 'human' | 'checking' | 'terminated'
+  reason?: string
+  error?: string
+}
 
 /** Recursively build a complete immutable snapshot for one resolved Notes root. */
 export declare function buildNotesIndex(root: string, options?: NotesIndexBuildOptions | undefined | null): Promise<NotesIndex>
@@ -1015,6 +1188,16 @@ export interface ChecklistToolCall {
  * integer of at least 2.
  */
 export declare function chunkWhatsAppText(text: string, limit: number): Array<string>
+
+export interface CiFixCheck {
+  name: string
+  detailsUrl?: string
+}
+
+export interface CiFixOtherChecks {
+  cancelledChecks?: readonly CiFixCheck[]
+  pendingChecks?: readonly CiFixCheck[]
+}
 
 /**
  * Resolved Claude Code store inputs; path joining and environment defaults
@@ -2979,6 +3162,23 @@ export declare function processGitPatch(raw: string, maxLines?: number | undefin
  */
 export declare function processSchemaInfo(): NativeProcessSchemaInfo
 
+export interface ProviderQuotaResult {
+  id: 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand'
+  quotaTypes: ProviderQuotaType[]
+  error?: string
+}
+
+export interface ProviderQuotaType {
+  type: string
+  isUnlimitedEntitlement: boolean
+  usedRequests: number
+  entitlementRequests: number
+  remainingPercentage: number
+  usageAllowedWithExhaustedQuota: boolean
+  overage: number
+  resetDate?: string
+}
+
 /**
  * Stateless functions: account resolution, remote parsing, GitHub sign-in,
  * the Azure CLI account list. `fetch` (HTTP) and `az` (run `az`) are host
@@ -3318,6 +3518,43 @@ export declare function relocateAnchorPosition(content: string, anchor: BaseAnch
  */
 export declare function renameNotesEntry(root: string, oldPath: string, newPath: string, options: NotesEntryOptions): Promise<NotesRenameResult>
 
+export interface RepoEvent {
+  event: 'pull_request' | 'issues' | 'release' | 'workflow_run'
+  action: string
+  repo: string
+  number: number
+  url: string
+  occurredAt: string
+  dedupeKey: string
+  author?: string
+  title?: string
+  body?: string
+  base?: string
+  head?: string
+  headSha?: string
+  labels?: string[]
+  label?: string
+  assignee?: string
+  draft?: boolean
+  merged?: boolean
+  tag?: string
+  workflow?: string
+  conclusion?: string
+  branch?: string
+}
+
+export interface RepoEventFilter {
+  field: 'author' | 'title' | 'body' | 'base' | 'head' | 'labels' | 'draft' | 'merged' | 'tag' | 'workflow' | 'conclusion' | 'branch'
+  op: 'equals' | 'contains' | 'starts_with' | 'one_of' | 'not_one_of' | 'matches'
+  value: string | string[]
+}
+
+export interface RepoEventTrigger {
+  event: 'pull_request' | 'issues' | 'release' | 'workflow_run'
+  actions?: string[]
+  filters?: RepoEventFilter[]
+}
+
 /** One repository's gate. */
 export interface RepoGateEntry {
   repoId: string
@@ -3397,6 +3634,12 @@ export interface RepoReplaceOptions {
 export interface ResidualTask {
   type?: string
   description?: string
+}
+
+export interface ResolveAutoProviderOptions {
+  providerAvailability: Partial<Record<'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand', AutoProviderAvailability>>
+  quotaData?: AgentProvidersQuotaResponse | null
+  quotaStale?: boolean
 }
 
 /** Resolve the persisted origin scope. A local origin requires a workspace ID. */
@@ -3535,6 +3778,10 @@ export interface SharedChatConstants {
   ralphInstructionsBlockTag: string
   injectedPromptBlockTags: Array<string>
 }
+
+export declare function sharedHelper(operation: string, argsJson: string): string
+
+export declare function sharedHelperData(): string
 
 export declare function sortPullRequestsByCreatedDesc(prs: Array<PullRequestSortFacts>): Array<number>
 
@@ -3757,6 +4004,16 @@ export declare function translatePathForHostFilesystemAsync(targetPath: string, 
  * Proved in coc-api-core.
  */
 export declare function updateMaskVerdict(known: Array<boolean>): NativeMaskVerdict
+
+export interface UsageLimitRetryState {
+  provider: string
+  failedAt: string
+  firesAt: string
+  resetsAt?: string
+  resetSource: 'error' | 'quota' | 'backoff'
+  attempt: number
+  wakeupId: string
+}
 
 /**
  * Throw when `expr` is not a five-field cron expression; return otherwise.

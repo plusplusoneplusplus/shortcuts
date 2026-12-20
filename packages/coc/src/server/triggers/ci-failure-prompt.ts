@@ -1,7 +1,7 @@
 /**
  * Prompts the `ci-failure` condition monitor injects into the originating
- * conversation. The CI-fix and conflict-repair texts live in coc-shared
- * (`ci-fix-prompt.ts`), shared with the dashboard's "Fix now" button; this
+ * conversation. Rust owns the CI-fix and conflict-repair texts; the dashboard
+ * keeps its browser implementation and generated contracts. This
  * file adds the conflict give-up notice.
  */
 
@@ -11,7 +11,7 @@ export {
     buildConflictRepairPrompt,
     buildLogExcerptBlock,
     type CiFixCheck as CiFailingCheck,
-} from '@plusplusoneplusplus/coc-shared/coc';
+} from '@plusplusoneplusplus/coc-native';
 
 /** Strip the trailing "; human action required" from a repair status. */
 function plainReason(reason: string): string {

@@ -7,7 +7,8 @@
  */
 
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import { ADMIN_SETTING_DEFINITIONS, applyAdminSettingValue, validateAdminSettingValue, type AdminConfigFieldRuntime } from '@plusplusoneplusplus/coc-shared/coc';
+import { type AdminConfigFieldRuntime } from '@plusplusoneplusplus/coc-shared/coc';
+import { ADMIN_SETTING_DEFINITIONS, applyAdminSettingValue, validateAdminSettingValue } from '@plusplusoneplusplus/coc-native';
 
 export type { AdminConfigFieldRuntime };
 

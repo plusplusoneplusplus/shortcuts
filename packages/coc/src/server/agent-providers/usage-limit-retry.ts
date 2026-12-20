@@ -16,7 +16,7 @@
 import { randomUUID } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ProviderQuotaResult, UsageLimitResetSource, UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
-import { getExhaustedQuotaResetAt, isUsageLimitError, parseUsageLimitResetAt, readUsageLimitRetryState as readRetryStateFromMetadata, USAGE_LIMIT_RETRY_METADATA_KEY, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import { getExhaustedQuotaResetAt, isUsageLimitError, parseUsageLimitResetAt, readUsageLimitRetryState as readRetryStateFromMetadata, USAGE_LIMIT_RETRY_METADATA_KEY, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { WakeupEnqueueOptions } from '../cron/enqueue-wakeup';
 import { resolveActiveProvider } from '../processes/active-provider-session';

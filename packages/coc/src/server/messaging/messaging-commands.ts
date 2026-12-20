@@ -7,7 +7,7 @@
  */
 
 import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { getFiniteQuotaTypes, getQuotaPercent, getUnlimitedQuotaTypes } from '@plusplusoneplusplus/coc-shared/coc';
+import { getFiniteQuotaTypes, getQuotaPercent, getUnlimitedQuotaTypes } from '@plusplusoneplusplus/coc-native';
 import { formatMessagingHelp, type MessagingHelpFormat, type MessagingControlCommand } from '@plusplusoneplusplus/coc-native';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';

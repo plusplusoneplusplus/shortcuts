@@ -11,7 +11,7 @@ import * as path from 'path';
 import type { JsonValue } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { SettingScopeKind, type SettingScope } from '@plusplusoneplusplus/coc-api';
-import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-shared/coc';
+import { validateBrowserApprovalUrl } from '@plusplusoneplusplus/coc-native';
 import { INSTRUCTION_DIR, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { getAccountsService, type AccountsService } from '../accounts/accounts-service';
 import { DEFAULT_BROWSER_APPROVED_SITES, readBrowserApprovedSites, writeBrowserApprovedSites } from '../llm-tools/browser-navigation-approval';
