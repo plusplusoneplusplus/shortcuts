@@ -54,6 +54,34 @@ describe('TurnEngine', () => {
         tm.cleanup();
     });
 
+    it('owns usage pollers and stops them at turn cleanup', async () => {
+        const cb = vi.fn();
+        const read = vi.fn(async () => ({ currentTokens: 42 }));
+        const tm = new TurnEngine({ timeoutMs: 60_000 }, { onIdleTimeout: vi.fn() });
+        tm.startUsagePolling({ callback: cb, read, intervalMs: 100 });
+
+        await vi.advanceTimersByTimeAsync(100);
+        expect(read).toHaveBeenCalledOnce();
+        expect(cb).toHaveBeenCalledWith({ currentTokens: 42 });
+
+        tm.cleanup();
+        await vi.advanceTimersByTimeAsync(500);
+        expect(read).toHaveBeenCalledOnce();
+        expect(cb).toHaveBeenCalledOnce();
+    });
+
+    it('can stop usage polling before the final usage read', async () => {
+        const cb = vi.fn();
+        const read = vi.fn(async () => ({ currentTokens: 42 }));
+        const tm = new TurnEngine({ timeoutMs: 60_000 }, { onIdleTimeout: vi.fn() });
+        tm.startUsagePolling({ callback: cb, read, intervalMs: 100 });
+        await vi.advanceTimersByTimeAsync(100);
+        tm.stopUsagePolling();
+        await vi.advanceTimersByTimeAsync(500);
+        expect(read).toHaveBeenCalledOnce();
+        tm.cleanup();
+    });
+
     // ── Overall timeout ──────────────────────────────────────────────────
 
     it('fires onTimeout after timeoutMs', () => {

@@ -49,7 +49,7 @@ import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './
 import { isSupportedCodexImagePath } from './image-converter';
 import { getModelContextWindow } from './model-registry';
 import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutContextUsage, readCodexRolloutModel } from './codex-rollout-usage';
-import { createMidTurnUsagePoller, type MidTurnTokenUsage } from './mid-turn-usage';
+import { type MidTurnTokenUsage } from './mid-turn-usage';
 import { idleTimeoutErrorMessage } from './idle-watchdog';
 import { TurnEngine } from './turn-engine';
 import { resolveCodexExecutablePath } from './codex-exec-path';
@@ -1433,7 +1433,7 @@ export class CodexSDKService implements ISDKService {
         // reads, on the shared interval, so the meter moves during long turns.
         // Timer-driven and fire-and-forget: nothing here touches the stream
         // loop, and a missing/unreadable rollout is a silent no-op tick.
-        const midTurnUsagePoll = createMidTurnUsagePoller({
+        watchdog.startUsagePolling({
             callback: options.onTokenUsage,
             isActive: () => !abortController.signal.aborted,
             read: async (): Promise<MidTurnTokenUsage | undefined> => {
@@ -1586,7 +1586,7 @@ export class CodexSDKService implements ISDKService {
             // the read never delays streaming. Skipped for aborted turns.
             // Stop polling before the authoritative read, so no mid-turn value
             // can be published after the final one.
-            midTurnUsagePoll.dispose();
+            watchdog.stopUsagePolling();
             await compactionWatcher.scan();
             if (tokenUsage && threadId && !abortController.signal.aborted) {
                 tokenUsage = await this.enrichCodexContextUsage(tokenUsage, threadId);
@@ -1616,7 +1616,6 @@ export class CodexSDKService implements ISDKService {
         } finally {
             // Idempotent; also covers the error path, so no timer outlives the turn.
             watchdog.cleanup();
-            midTurnUsagePoll.dispose();
             signalCleanup?.();
             mcpCleanup();
             if (threadId) this.sessions.delete(threadId);
