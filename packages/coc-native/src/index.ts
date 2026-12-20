@@ -163,6 +163,7 @@ export type {
 
 export {
     changedFeedTopics,
+    continuePage,
     createChangeScopes,
     loadNativeApiCore,
     moveProjectToFront,
@@ -170,11 +171,15 @@ export {
     nativeApiCoreStatus,
     nativeSandboxCapacityRules,
     nextPendingToDrain,
+    pageOffset,
+    pageSize,
+    pageWindow,
     routeFollowUp,
+    updateMaskVerdict,
     watchStep,
 } from './api-core';
 export type {
-    ChangeScope, ChangeScopes, FollowUpFacts, FollowUpRoute, NativeApiCoreAddon, PrepareSlotCounts, PrepareSlotStep, SandboxAdmission, WatchStep,
+    ChangeScope, ChangeScopes, FollowUpFacts, FollowUpRoute, NativeApiCoreAddon, PageWindow, PrepareSlotCounts, PrepareSlotStep, SandboxAdmission, WatchStep,
 } from './api-core';
 
 export {

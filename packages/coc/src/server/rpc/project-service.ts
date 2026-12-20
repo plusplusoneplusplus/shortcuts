@@ -42,6 +42,7 @@ import {
     readRepoGroup, resolveRepoGroupMembers, updateRepoGroup, updateRepoGroupThreadPins, updateRepoGroupThreads,
     type RepoGroupFile, type RepoGroupModelChoice,
 } from '../workspaces/repo-group-workspace';
+import { checkUpdateMask } from './paging';
 
 export interface ProjectServiceDeps {
     dataDir: string;
@@ -432,9 +433,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             const input = req.project;
             if (!input?.id) {throw new ConnectError('project.id is required', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
-            if (paths.length === 0) {throw new ConnectError('update_mask names no fields', Code.InvalidArgument);}
-            const unknown = paths.filter(p => !UPDATABLE.has(p));
-            if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
+            checkUpdateMask(paths, UPDATABLE);
             const has = (p: string) => paths.includes(p);
             if (has('run_server_id') && !isRunServer(input.runServerId)) {
                 throw new ConnectError(`unknown server ${input.runServerId}`, Code.InvalidArgument);

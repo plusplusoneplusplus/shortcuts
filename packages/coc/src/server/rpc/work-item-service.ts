@@ -12,6 +12,7 @@ import { toConnectError } from './api-error';
 import type { MyWorkOps } from '../workspaces/my-work-ops';
 import type { Task as MyWorkTask } from '../workspaces/my-work-tasks';
 import { MY_WORK_WORKSPACE_ID } from '../workspaces/my-work-workspace';
+import { checkUpdateMask, pageSize, slicePage } from './paging';
 
 export interface WorkItemServiceDeps {
     /** The My Work lists; without them every call answers NotFound. */
@@ -74,10 +75,8 @@ export function createWorkItemService(deps: WorkItemServiceDeps): ServiceImpl<ty
             if (req.statuses.length) {items = items.filter(w => req.statuses.includes(w.status));}
             const q = req.query.trim().toLowerCase();
             if (q) {items = items.filter(w => w.title.toLowerCase().includes(q));}
-            const size = Math.min(req.pageSize > 0 ? req.pageSize : 200, 200);
-            const offset = Number.parseInt(req.pageToken || '0', 10) || 0;
-            const page = items.slice(offset, offset + size);
-            return { workItems: page, nextPageToken: offset + size < items.length ? String(offset + size) : '', total: items.length };
+            const page = slicePage(items, req.pageToken, pageSize(req.pageSize, 200, 200));
+            return { workItems: page.items, nextPageToken: page.nextPageToken, total: items.length };
         }),
 
         getWorkItem: req => connect(async () => ({ workItem: await find(req.repoId, req.id) })),
@@ -94,9 +93,7 @@ export function createWorkItemService(deps: WorkItemServiceDeps): ServiceImpl<ty
             const w = req.workItem;
             if (!w) {throw new ConnectError('work_item is required', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
-            if (paths.length === 0) {throw new ConnectError('update_mask names no fields', Code.InvalidArgument);}
-            const unknown = paths.filter(p => !UPDATABLE.has(p));
-            if (unknown.length) {throw new ConnectError(`can't update ${unknown.join(', ')} on My Work items`, Code.InvalidArgument);}
+            checkUpdateMask(paths, UPDATABLE);
             if (paths.includes('archived')) {
                 if (w.id || paths.length > 1 || !w.archived) {
                     throw new ConnectError('archived on My Work takes an empty id and archived=true alone', Code.InvalidArgument);

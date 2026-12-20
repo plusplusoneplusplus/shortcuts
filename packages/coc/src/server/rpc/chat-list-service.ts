@@ -15,6 +15,7 @@ import {
 import type { ChatFolder as FolderRecord } from '../processes/chat-folders';
 import { ChatListError, type ChatGroupState, type ChatListOps, type PinOrderEntry } from '../processes/chat-list-ops';
 import { parseGroupFolderKey } from '../processes/group-folder-store';
+import { checkUpdateMask } from './paging';
 
 type ChatListMethods = Pick<ServiceImpl<typeof ProjectService>,
     'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'updateChatGroupPlacement' | 'getChatList' | 'updateChatList'>;
@@ -45,13 +46,6 @@ function toGroup(g: ChatGroupState): ChatGroupPlacement {
     return create(ChatGroupPlacementSchema, { type: g.type, id: g.groupId, pinnedAt: ts(g.pinnedAt), folderId: g.folderId ?? '' });
 }
 
-function checkMask(paths: readonly string[] | undefined, allowed: readonly string[]): string[] {
-    const list = paths ?? [];
-    const unknown = list.filter(p => !allowed.includes(p));
-    if (list.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
-    return [...list];
-}
-
 const CODES = { 400: Code.InvalidArgument, 404: Code.NotFound } as const;
 
 async function guard<T>(run: () => Promise<T> | T): Promise<T> {
@@ -80,7 +74,7 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
         })),
 
         updateChatFolder: req => guard(async () => {
-            const paths = checkMask(req.updateMask?.paths, ['name', 'color', 'sort_index']);
+            const paths = checkUpdateMask(req.updateMask?.paths, ['name', 'color', 'sort_index']);
             const input = req.folder;
             if (!input?.id) {throw new ConnectError('folder.id is required', Code.InvalidArgument);}
             return {
@@ -104,7 +98,7 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
         }),
 
         updateChatGroupPlacement: req => guard(async () => {
-            const paths = checkMask(req.updateMask?.paths, ['pinned', 'folder_id']);
+            const paths = checkUpdateMask(req.updateMask?.paths, ['pinned', 'folder_id']);
             const input = req.group;
             if (!input?.type || !input.id) {throw new ConnectError('group.type and group.id are required', Code.InvalidArgument);}
             let state: ChatGroupState | undefined;
@@ -119,7 +113,7 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
         }),
 
         updateChatList: req => guard(async () => {
-            const paths = checkMask(req.updateMask?.paths, ['pin_order', 'read_at']);
+            const paths = checkUpdateMask(req.updateMask?.paths, ['pin_order', 'read_at']);
             if (!req.scopeId) {throw new ConnectError('scope_id is required', Code.InvalidArgument);}
             const pinned: PinnedItem[] = [];
             if (paths.includes('pin_order')) {

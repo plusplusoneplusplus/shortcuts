@@ -12,6 +12,7 @@ import {
     checkLogTailLines, validateCreateReviewComment, validateUpdateReviewThread, validateSubmitReview,
     validateUpdateReviewer, isResolvedThreadStatus, requestedThreadStatus,
 } from '../pull-request-reviews';
+import { mockPage, typescriptMockCore, type MockApiCore } from './mock-core';
 
 /** One mock pull request with everything PullRequestService can read about it. */
 export interface MockPullRequest {
@@ -242,7 +243,7 @@ function combined(checks: Check[]): ChecksState {
     return ChecksState.PASSING;
 }
 
-export function createMockPullRequestService(repos: Record<string, MockPullRequest[]>): ServiceImpl<typeof PullRequestService> {
+export function createMockPullRequestService(repos: Record<string, MockPullRequest[]>, core: MockApiCore = typescriptMockCore): ServiceImpl<typeof PullRequestService> {
     const list = (repoId: string) => {
         const found = repos[repoId];
         if (!found) {throw new ConnectError(`repo ${repoId} not found`, Code.NotFound);}
@@ -314,9 +315,8 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
                     for (const key of SUMMARY_ONLY) {(summary as unknown as Record<string, unknown>)[key] = empty[key];}
                     return summary;
                 });
-            const start = Number.parseInt(req.pageToken || '0', 10) || 0;
-            const end = start + Math.min(req.pageSize > 0 ? req.pageSize : 25, 100);
-            return { pullRequests: all.slice(start, end), nextPageToken: end < all.length ? String(end) : '' };
+            const { items, next } = mockPage(core, all, req.pageToken, Math.min(req.pageSize > 0 ? req.pageSize : 25, 100));
+            return { pullRequests: items, nextPageToken: next };
         },
         getPullRequest(req) {
             const pullRequest = clone(PullRequestSchema, one(req.repoId, req.number).pullRequest);

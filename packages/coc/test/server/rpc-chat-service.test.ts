@@ -818,7 +818,11 @@ describe('Connect RPC: ChatService', () => {
             limits.pop();
             // The store pages at most 200 turns; 1000 used to fail with an internal error.
             expect((await chats().listMessages({ chatId: 'g1', pageSize: 1000 })).messages.map(m => m.id)).toEqual(['t0', 't1']);
-            expect((await chats().listMessages({ chatId: 'g1', pageToken: 'junk' })).messages.length).toBe(2);
+            // A bad token is refused (the proved page-token rule), never read as the first page.
+            for (const pageToken of ['junk', '-1', '1x']) {
+                await expect(chats().listMessages({ chatId: 'g1', pageToken })).rejects.toMatchObject({ code: Code.InvalidArgument });
+            }
+            expect((await chats().listMessages({ chatId: 'g1', pageToken: '2' })).messages.length).toBe(2);
             await expect(chats().listMessages({ chatId: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
             expect(limits).toEqual([1, 200, 20, 20]);
             expect(fullReads).toBe(0);
