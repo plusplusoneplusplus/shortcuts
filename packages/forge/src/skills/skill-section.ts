@@ -1,3 +1,5 @@
+import { forgeSkillsExtractSection } from '@plusplusoneplusplus/coc-native';
+
 /**
  * Skill Section Extractor
  *
@@ -21,30 +23,6 @@ export class SkillSectionNotFoundError extends Error {
     }
 }
 
-interface SectionHeader {
-    name: string;
-    /** Offset where the header line begins. */
-    headerStart: number;
-    /** Offset immediately after the header line (where the section body begins). */
-    contentStart: number;
-}
-
-const SECTION_HEADER_RE = /^##[ \t]+Section:[ \t]*(.+?)[ \t]*$/gm;
-
-function findSectionHeaders(content: string): SectionHeader[] {
-    const headers: SectionHeader[] = [];
-    SECTION_HEADER_RE.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = SECTION_HEADER_RE.exec(content)) !== null) {
-        headers.push({
-            name: match[1].trim(),
-            headerStart: match.index,
-            contentStart: SECTION_HEADER_RE.lastIndex,
-        });
-    }
-    return headers;
-}
-
 /**
  * Extract the body of a `## Section: <name>` block from SKILL.md content.
  *
@@ -54,18 +32,9 @@ function findSectionHeaders(content: string): SectionHeader[] {
  * @throws SkillSectionNotFoundError if the section is absent.
  */
 export function extractSkillSection(content: string, sectionName: string): string {
-    const normalized = content.replace(/\r\n/g, '\n');
-    const target = sectionName.trim();
-    const headers = findSectionHeaders(normalized);
-
-    for (let i = 0; i < headers.length; i++) {
-        if (headers[i].name !== target) {
-            continue;
-        }
-        const start = headers[i].contentStart;
-        const end = i + 1 < headers.length ? headers[i + 1].headerStart : normalized.length;
-        return normalized.slice(start, end).trim();
+    const body = forgeSkillsExtractSection(content, sectionName);
+    if (body === undefined) {
+        throw new SkillSectionNotFoundError(sectionName.trim());
     }
-
-    throw new SkillSectionNotFoundError(target);
+    return body;
 }

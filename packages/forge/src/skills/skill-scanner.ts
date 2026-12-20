@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { forgeSkillsDescribeMarkdown } from '@plusplusoneplusplus/coc-native';
 import { DiscoveredSkill, ParsedSource, ScanResult } from './types';
 import { safeExists, safeReadDir, safeReadFile, safeStats, httpGetJson } from '../utils';
 import { execAsync } from '@plusplusoneplusplus/coc-core/platform';
@@ -424,30 +425,5 @@ function getLocalSkillDescription(skillFilePath: string): string | undefined {
 }
 
 export function extractDescriptionFromMarkdown(content: string): string | undefined {
-    const lines = content.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-
-    if (lines.length === 0) {
-        return undefined;
-    }
-
-    let startIndex = 0;
-    if (lines[0].startsWith('#')) {
-        startIndex = 1;
-    }
-
-    for (let i = startIndex; i < lines.length; i++) {
-        const line = lines[i];
-        if (!line.startsWith('#') && !line.startsWith('---') && !line.startsWith('```')) {
-            if (line.length > 100) {
-                return line.substring(0, 97) + '...';
-            }
-            return line;
-        }
-    }
-
-    if (lines[0].startsWith('#')) {
-        return lines[0].replace(/^#+\s*/, '');
-    }
-
-    return undefined;
+    return forgeSkillsDescribeMarkdown(content);
 }

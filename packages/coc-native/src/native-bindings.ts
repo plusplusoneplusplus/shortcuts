@@ -1718,6 +1718,29 @@ export declare function forgeReviewStats(comments: Array<any>): string
 
 export declare function forgeSeparateQuestionFromPaste(text: string): SeparatedPaste
 
+export declare function forgeSkillsDescribeMarkdown(content: string): string | null
+
+export declare function forgeSkillsExtractSection(content: string, sectionName: string): string | null
+
+/** JSON array of `[owner, repo]` pairs. */
+export declare function forgeSkillsFindGithubRepos(html: string): string
+
+export declare function forgeSkillsIsLocalPath(input: string): boolean
+
+/** `[owner, slug]`. */
+export declare function forgeSkillsParseClawhubUrl(url: string): Array<string> | null
+
+/** `[owner, repo, branch, path]`. */
+export declare function forgeSkillsParseGithubUrl(url: string): Array<string> | null
+
+/** JSON object with the frontmatter fields found. */
+export declare function forgeSkillsParseMetadata(content: string): string
+
+export declare function forgeSkillsParseVersion(content: string): string | null
+
+/** `[content, hadFrontmatter]` as JSON text. */
+export declare function forgeSkillsStripFrontmatter(content: string): string
+
 /** `.json`, `.md` or `.txt`. */
 export declare function forgeSniffContentExtension(content: string): string
 

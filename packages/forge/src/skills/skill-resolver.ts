@@ -14,20 +14,15 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { forgeSkillsParseMetadata, forgeSkillsStripFrontmatter } from '@plusplusoneplusplus/coc-native';
 import { PipelineCoreError, ErrorCode } from '@plusplusoneplusplus/coc-core/errors';
 
 // Re-export for backward compatibility
 export const DEFAULT_SKILLS_DIRECTORY = '.github/skills';
 
-const FRONTMATTER_REGEX = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/;
-
 /** Strip YAML frontmatter from a prompt file. */
 function extractPromptContent(fileContent: string): { content: string; hadFrontmatter: boolean } {
-    const match = fileContent.match(FRONTMATTER_REGEX);
-    if (match) {
-        return { content: fileContent.slice(match[0].length).trim(), hadFrontmatter: true };
-    }
-    return { content: fileContent.trim(), hadFrontmatter: false };
+    return forgeSkillsStripFrontmatter(fileContent);
 }
 
 /**
@@ -181,47 +176,12 @@ export function listSkills(
  */
 function parseSkillMetadata(content: string): SkillMetadata {
     const metadata: SkillMetadata = { raw: content };
-    
-    // Try to extract YAML frontmatter
-    const frontmatterMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-    if (frontmatterMatch) {
-        const frontmatter = frontmatterMatch[1];
-        
-        // Simple YAML parsing for common fields
-        const nameMatch = frontmatter.match(/^name:\s*["']?(.+?)["']?\s*$/m);
-        if (nameMatch) metadata.name = nameMatch[1];
-        
-        const descMatch = frontmatter.match(/^description:\s*["']?(.+?)["']?\s*$/m);
-        if (descMatch) metadata.description = descMatch[1];
-        
-        const versionMatch = frontmatter.match(/^version:\s*["']?(.+?)["']?\s*$/m);
-        if (versionMatch) metadata.version = versionMatch[1];
-
-        // Also check for nested metadata.version (e.g., metadata:\n  version: "0.0.1")
-        if (!metadata.version) {
-            const nestedVersionMatch = frontmatter.match(/^metadata:\s*\r?\n\s+version:\s*["']?(.+?)["']?\s*$/m);
-            if (nestedVersionMatch) metadata.version = nestedVersionMatch[1];
-        }
-        
-        // Parse variables array
-        const variablesMatch = frontmatter.match(/^variables:\s*\[([^\]]+)\]/m);
-        if (variablesMatch) {
-            metadata.variables = variablesMatch[1]
-                .split(',')
-                .map(v => v.trim().replace(/["']/g, ''))
-                .filter(v => v.length > 0);
-        }
-        
-        // Parse output array
-        const outputMatch = frontmatter.match(/^output:\s*\[([^\]]+)\]/m);
-        if (outputMatch) {
-            metadata.output = outputMatch[1]
-                .split(',')
-                .map(v => v.trim().replace(/["']/g, ''))
-                .filter(v => v.length > 0);
-        }
-    }
-    
+    const fields = forgeSkillsParseMetadata(content);
+    if (fields.name !== undefined) metadata.name = fields.name;
+    if (fields.description !== undefined) metadata.description = fields.description;
+    if (fields.version !== undefined) metadata.version = fields.version;
+    if (fields.variables !== undefined) metadata.variables = fields.variables;
+    if (fields.output !== undefined) metadata.output = fields.output;
     return metadata;
 }
 
