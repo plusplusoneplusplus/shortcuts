@@ -132,10 +132,8 @@ fn validate_auto(value: &Value) -> Option<String> {
                     "{key}.provider must be one of: copilot, codex, claude, opencode, freehand"
                 ));
             }
-            for (field, candidate) in [("enabled", rule.get("enabled"))] {
-                if candidate.is_some_and(|value| !undefined(value) && !value.is_boolean()) {
-                    return Some(format!("{key}.{field} must be a boolean"));
-                }
+            if rule.get("enabled").is_some_and(|value| !undefined(value) && !value.is_boolean()) {
+                return Some(format!("{key}.enabled must be a boolean"));
             }
             if let Some(value) =
                 rule.get("minimumRemainingPercent").filter(|value| !undefined(value))
