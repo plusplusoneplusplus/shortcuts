@@ -240,7 +240,8 @@ export const THREAD_SLICES_GUIDANCE = 'Large tasks: when the task is too big for
     + 'Push to an open PR only to fix its CI or review comments; if its scope changes anyway, update its title and description. '
     + 'A small machine, slow builds or a long session are not reasons to stop; go slower instead. '
     + 'End your turn before the criteria are met only when you are truly blocked or the user must decide something, and then say exactly what you need. '
-    + 'If a message tells you to continue, pick up the next slice.';
+    + 'If a message tells you to continue, pick up the next slice. '
+    + 'A message that reaches you mid-turn comes before the next slice: read it and do what it asks first, even if it changes or stops the plan.';
 
 /**
  * A project thread's way back to its project chat, the one chat that starts
