@@ -114,10 +114,14 @@ export function createTailnetListener(opts: TailnetListenerOptions): TailnetList
             if (verdict === 'allow') {opts.main.emit('upgrade', req, socket, head); return;}
             refuseUpgrade(socket, verdict);
         });
-        // Phones keep the URL they paired with, so reuse the port from last time; CoC's own port
+        // Phones keep the URL they paired with, so reuse the fallback port from last time; CoC's own port
         // may be taken on the Tailscale address (a `tailscale serve` rule, say), then try the next few.
+        // A saved port outside CoC's own range is stale (a run on another port wrote it): ignore it, or
+        // phones paired at CoC's own port could never reach it again.
+        const inRange = (candidate: number) => candidate >= main && candidate <= main + FALLBACK_PORTS;
         const saved = savedPort();
-        const candidates = [...new Set([...(saved ? [saved] : []), ...Array.from({ length: FALLBACK_PORTS + 1 }, (_, i) => main + i)])];
+        const reuse = saved !== undefined && inRange(saved) ? saved : undefined;
+        const candidates = [...new Set([...(reuse ? [reuse] : []), ...Array.from({ length: FALLBACK_PORTS + 1 }, (_, i) => main + i)])];
         let port: number | undefined;
         for (const candidate of candidates) {
             if (await tryListen(next, candidate, address)) { port = candidate; break; }
@@ -125,7 +129,10 @@ export function createTailnetListener(opts: TailnetListenerOptions): TailnetList
         if (port === undefined) {
             throw new Error(`ports ${main}-${main + FALLBACK_PORTS} are all in use on the Tailscale address ${address}`);
         }
-        if (port !== saved) {
+        // Only a fallback port needs remembering; on CoC's own port, drop any old one.
+        if (port === main) {
+            if (saved !== undefined) {try { fs.rmSync(portFile, { force: true }); } catch { /* best effort */ }}
+        } else if (port !== saved) {
             try { fs.mkdirSync(opts.dataDir, { recursive: true }); fs.writeFileSync(portFile, JSON.stringify({ port })); } catch { /* best effort */ }
         }
         server = next;
