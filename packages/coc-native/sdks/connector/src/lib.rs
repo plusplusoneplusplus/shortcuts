@@ -14,6 +14,7 @@ mod ic3_policy;
 mod mcp_policy;
 mod notification_scheduler;
 mod request;
+mod trouter_rules;
 mod whatsapp_bot;
 
 /// Referenced by the host addon so the linker keeps this crate's N-API

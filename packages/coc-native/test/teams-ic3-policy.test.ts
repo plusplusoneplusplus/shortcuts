@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { graphMessagePayload, graphPageUrl, graphPageValid, graphReactionUrl, graphRetryAfterMs } from '../src/teams-graph-request';
 import { graphHtmlToText, graphHttpFailure } from '../src/teams-graph-policy';
 import { mcpRetryAfterMs, mcpShouldRestartSession, mcpSseLastData } from '../src/teams-mcp-policy';
+import { parseTrouterFrameNative, trouterRegistrarFailure, trouterRetryDelayMs } from '../src/teams-trouter-rules';
 import { teamsValidateAction } from '../src/teams-action-policy';
 import {
     ic3DirectTargetValid, ic3FailureMapping, ic3OneOnOneVerified, ic3RequestWrites, ic3SourceChatValid, ic3SourceReaction, ic3ThreadRootValid,
@@ -67,5 +68,13 @@ describe('teams IC3 policy (real addon)', () => {
         expect(mcpRetryAfterMs('2', 0)).toBe(2000);
         expect(mcpSseLastData('data: a\n\ndata: b\n')).toBe('b');
         expect(mcpShouldRestartSession(404, true, true, 'tools/call')).toBe(true);
+    });
+
+    it('applies Trouter rules through the addon', () => {
+        const frame = parseTrouterFrameNative('3:::{"id":1,"body":{"type":"eventmessage","resourceType":"newmessage","resource":{"to":"19:a@thread.v2"}}}');
+        expect(frame.message).toMatchObject({ kind: 'message', conversationId: '19:a@thread.v2' });
+        expect(() => parseTrouterFrameNative('0::')).toThrow();
+        expect(trouterRegistrarFailure(429, '3', 0)).toEqual({ code: 'rate-limited', retryAfterMs: 3000 });
+        expect(trouterRetryDelayMs(0, 0, 0)).toBe(250);
     });
 });

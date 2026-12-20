@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import {
+    parseTrouterFrameNative, trouterAccount, trouterFailureMessage, trouterRegistrarFailure, trouterRetryDelayMs,
+} from '@plusplusoneplusplus/coc-native';
 import { boundedIc3, Ic3CredentialStore } from './ic3/ic3-credential';
 import type { Ic3TokenProvider } from './ic3/ic3-direct-message-config';
 
@@ -44,19 +47,6 @@ export interface TrouterStatus {
     error: TrouterNotificationError | null;
 }
 
-const FAILURE_MESSAGES: Record<TrouterFailure, string> = {
-    credentials: 'IC3 credential unavailable or invalid; verify Azure CLI sign-in and reader account identity',
-    authentication: 'Trouter authentication rejected; verify IC3 account permissions',
-    socket: 'Trouter socket unavailable; fallback reads remain active',
-    disconnected: 'Trouter disconnected; fallback reads remain active',
-    protocol: 'Trouter protocol failure; fallback reads remain active',
-    'heartbeat-timeout': 'Trouter heartbeat timed out; fallback reads remain active',
-    'registration-timeout': 'Trouter registration timed out; fallback reads remain active',
-    'registration-rejected': 'Trouter registration rejected; verify account permissions',
-    'registration-unavailable': 'Trouter registrar unavailable; fallback reads remain active',
-    'rate-limited': 'Trouter registration throttled; reconnect respects Retry-After',
-};
-
 export interface TrouterSocket {
     readonly readyState: number;
     readonly bufferedAmount: number;
@@ -65,31 +55,7 @@ export interface TrouterSocket {
     addEventListener(type: string, listener: (event: { data?: unknown }) => void): void;
 }
 
-function object(value: unknown): Record<string, unknown> {
-    if (typeof value === 'string') value = JSON.parse(value);
-    return value && typeof value === 'object' && !Array.isArray(value) ? { ...value } : {};
-}
-
-function text(...values: unknown[]): string | undefined {
-    return values.find((value): value is string => typeof value === 'string' && value.length > 0 && value.length <= 4096);
-}
-
-function conversation(value: string): string {
-    const decoded = decodeURIComponent(value);
-    return (decoded.split('/conversations/')[1] ?? decoded).split(/\/messages\/|;messageid=|[?#]/)[0];
-}
-
-export function trouterAccount(token: string): { tenantId: string; objectId: string } {
-    try {
-        const claims = object(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
-        const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-        if (typeof claims.tid === 'string' && typeof claims.oid === 'string'
-            && guid.test(claims.tid) && guid.test(claims.oid)) {
-            return { tenantId: claims.tid.toLowerCase(), objectId: claims.oid.toLowerCase() };
-        }
-    } catch { /* Only JWT identity can pin the separate IC3 account. */ }
-    throw new Error('Trouter requires a reader credential with tenant and object identity');
-}
+export { trouterAccount };
 
 export interface TrouterEffects {
     send: string[];
@@ -100,56 +66,20 @@ export interface TrouterEffects {
 
 /** Notifications carry no admission authority, even when source identity is missing. */
 export function parseTrouterFrame(raw: string, target: ((conversationId: string) => boolean) | null): TrouterEffects {
-    if (Buffer.byteLength(raw) > MAX_FRAME) throw new Error('Trouter frame exceeds limit');
-    const match = /^([0-8]):([^:]*):([^:]*)(?::([\s\S]*))?$/.exec(raw);
-    if (!match) throw new Error('Invalid Trouter frame');
-    const [, kind, ack, , payload] = match;
-    const result: TrouterEffects = { send: [] };
-    if (kind === '0' || kind === '7') throw new Error('Trouter disconnected');
-    if (kind === '2') result.send.push('2::');
-    if (kind === '5') {
-        const event = object(JSON.parse(payload ?? ''));
-        if (/^\d+\+$/.test(ack)) result.send.push(`6:::${ack.slice(0, -1)}+[]`);
-        if (event.name === 'trouter.connected') {
-            const connection = object(Array.isArray(event.args) ? event.args[0] : undefined);
-            const path = text(connection.surl, connection.url);
-            if (!path || /[\u0000-\u001f]/.test(path)) throw new Error('Invalid Trouter registration path');
-            const url = new URL(path);
-            // This opaque forwarding path is registrar data, never a credential-bearing fetch target.
-            if (!['https:', 'wss:'].includes(url.protocol) || url.username || url.password) {
-                throw new Error('Invalid Trouter registration path');
-            }
-            result.registrationPath = path;
-        } else if (event.name === 'trouter.message_loss') result.wake = { cause: 'message-loss' };
-    }
-    if (kind === '3') {
-        const request = object(JSON.parse(payload ?? ''));
-        if (!(typeof request.id === 'string' || typeof request.id === 'number')) throw new Error('Invalid Trouter request');
-        result.send.push(`3:::${JSON.stringify({ id: request.id, status: 200, headers: {} })}`);
-        const body = object(request.body);
-        if (text(body.type)?.toLowerCase() !== 'eventmessage') return result;
-        const resourceType = text(body.resourceType)?.toLowerCase();
-        if (resourceType !== 'newmessage' && resourceType !== 'messageupdate') return result;
-        const resource = object(body.resource);
-        const properties = object(resource.properties);
-        const activity = object(properties.activity);
-        const source = text(activity.sourceThreadId);
-        const stream = text(resource.to, body.to, resource.conversationLink, body.conversationLink, body.resourceLink);
-        const id = source ? conversation(source) : stream ? conversation(stream) : undefined;
-        if (!id || (id.toLowerCase().startsWith('48:') && id !== '48:notes') || !target?.(id)) return result;
-        const rootMessageId = text(activity.sourceReplyChainId, body.parentmessageid, body.parentMessageId,
-            resource.parentmessageid, resource.parentMessageId, resource.replyToId);
-        if (resourceType === 'newmessage') {
-            result.wake = { cause: 'message', conversationId: id, rootMessageId };
-        } else {
-            const messageId = text(resource.id);
-            if (messageId && !/[\u0000-\u0020/\\?#]/.test(messageId)
-                && (id === '48:notes' || /^19:[^\s/\\?#]+@(?:thread\.v2|unq\.gbl\.spaces)$/.test(id))
-                && Object.hasOwn(properties, 'emotions')) {
-                result.messageUpdate = { conversationId: id, messageId, rootMessageId, emotions: properties.emotions };
-                if (Object.hasOwn(body, 'time')) result.messageUpdate.eventTime = body.time;
-            }
-        }
+    const frame = parseTrouterFrameNative(raw);
+    const result: TrouterEffects = { send: frame.send };
+    if (frame.registrationPath) result.registrationPath = frame.registrationPath;
+    if (frame.messageLoss) result.wake = { cause: 'message-loss' };
+    const message = frame.message;
+    if (!message || !target?.(message.conversationId)) return result;
+    if (message.kind === 'message') {
+        result.wake = { cause: 'message', conversationId: message.conversationId, rootMessageId: message.rootMessageId };
+    } else {
+        result.messageUpdate = {
+            conversationId: message.conversationId, messageId: message.messageId as string,
+            rootMessageId: message.rootMessageId, emotions: message.emotions,
+        };
+        if (message.hasEventTime) result.messageUpdate.eventTime = message.eventTime;
     }
     return result;
 }
@@ -199,7 +129,7 @@ export class TrouterClient {
     }
 
     private failed(code: TrouterFailure): void {
-        const error = { code, message: FAILURE_MESSAGES[code] };
+        const error = { code, message: trouterFailureMessage(code) };
         this.status.error = error;
         try { this.options.onError?.({ ...error }); } catch { /* Error observers do not control recovery. */ }
     }
@@ -239,8 +169,7 @@ export class TrouterClient {
                 this.wake({ cause: 'disconnect' });
             }
             this.state('retrying');
-            const cap = Math.min(30_000, 500 * 2 ** Math.min(failures++, 8));
-            const delay = Math.max(retryAfter, Math.round(cap * (0.5 + Math.random() * 0.5)));
+            const delay = trouterRetryDelayMs(failures++, retryAfter);
             await this.wait(delay);
         }
     }
@@ -352,18 +281,14 @@ export class TrouterClient {
         }), signal);
         await response.body?.cancel();
         if (!response.ok) {
-            const value = response.headers.get('retry-after');
-            const delay = value === null ? 0 : /^\d+(\.\d+)?$/.test(value)
-                ? Number(value) * 1000 : Date.parse(value) - Date.now();
-            const code = response.status === 401 || response.status === 403 ? 'authentication'
-                : response.status === 429 ? 'rate-limited' : 'registration-rejected';
-            throw new RegistrarError(code, response.status === 429 && Number.isFinite(delay) ? Math.max(0, delay) : 0);
+            const failure = trouterRegistrarFailure(response.status, response.headers.get('retry-after'));
+            throw new RegistrarError(failure.code, failure.retryAfterMs);
         }
     }
 }
 
 class TrouterFailureError extends Error {
-    constructor(readonly code: TrouterFailure) { super(FAILURE_MESSAGES[code]); }
+    constructor(readonly code: TrouterFailure) { super(trouterFailureMessage(code)); }
 }
 
 class RegistrarError extends TrouterFailureError {
