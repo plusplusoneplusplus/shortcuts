@@ -7,7 +7,7 @@ import { type SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
 import { createNativeWhatsAppImage } from '../../helpers/native-whatsapp-image';
-import { GraphChannelReader } from '../../../../coc-connector/src/teams/graph/channel-reader';
+import { GraphChannelReader } from '@plusplusoneplusplus/coc-native';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
 import { TeamsChannelBindings } from '../../../src/server/messaging/teams-channel-binding';

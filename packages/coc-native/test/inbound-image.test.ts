@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GraphChannelReader } from '../../src/teams/graph/channel-reader';
+import { GraphChannelReader } from '../src/teams/graph/channel-reader';
 
 const account = { tenantId: 'tenant', objectId: 'user' };
 const token = (patch: Record<string, unknown> = {}) => 'header.' + Buffer.from(JSON.stringify({

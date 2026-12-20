@@ -1,4 +1,4 @@
-import { decodeGraphHtmlEntities, GraphClient, type GraphChannel, type GraphMessage, type GraphTeam } from '@plusplusoneplusplus/coc-connector/teams';
+import { decodeGraphHtmlEntities, GraphClient, type GraphChannel, type GraphMessage, type GraphTeam } from '@plusplusoneplusplus/coc-native';
 import { createCache, type CacheHandle } from '../cache';
 
 /** How long the joined teams and their channels are reused before Graph is asked again. */

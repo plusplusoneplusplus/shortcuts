@@ -16,7 +16,7 @@ vi.stubGlobal('fetch', (url: string, options?: RequestInit) => {
 });
 
 import { createTransport } from '../../src/teams/bot';
-import { GraphTransport } from '../../src/teams/graph/transport-graph';
+import { GraphTransport } from '@plusplusoneplusplus/coc-native';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
 import { Ic3ReactionClient } from '@plusplusoneplusplus/coc-native';
 import type { TeamsTransport } from '../../src/teams/types';

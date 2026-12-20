@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { InboundImage } from '@plusplusoneplusplus/coc-connector';
+import type { InboundImage } from '@plusplusoneplusplus/coc-native';
 import { registeredCacheCount } from '../../../src/server/cache';
 import {
     MAX_PENDING_IMAGE_CONTEXTS, PendingImages, PENDING_IMAGE_TTL_MS, type PendingImageScope,

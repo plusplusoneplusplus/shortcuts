@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GraphClient } from '../../src/teams/graph/graph-client';
+import { GraphClient } from '../src/teams/graph/graph-client';
 
 const base = 'https://graph.microsoft.com/v1.0';
 const item = (id: string, displayName: string) => ({ id, displayName });

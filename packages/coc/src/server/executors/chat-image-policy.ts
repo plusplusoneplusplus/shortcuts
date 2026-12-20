@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { downloadInboundImage } from '@plusplusoneplusplus/coc-connector';
+import { downloadInboundImage } from '@plusplusoneplusplus/coc-native';
 import { cleanupTempDir, MAX_IMAGE_BYTES, parseDataUrl } from '../core/image-utils';
 import { getRepoDataPath } from '../paths';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';

@@ -3,13 +3,12 @@
  */
 
 import type {
-    Ic3DirectMessageOptions, InboundTeamsMessage, RoutedTeamsOperations, TeamsOperationRoutes, TransportSendOptions,
+    GraphOutboundOptions, Ic3DirectMessageOptions, InboundTeamsMessage, TeamsChannel, TeamsOperationRoutes, TeamsTransport,
+    TransportSendOptions,
 } from '@plusplusoneplusplus/coc-native';
 import type { TeamsTrouterOptions } from './trouter';
-import type { TeamsReadHints } from '@plusplusoneplusplus/coc-native';
-import type { GraphOutboundOptions } from './graph/graph-credential';
 
-export type { InboundTeamsMessage, TransportSendOptions };
+export type { InboundTeamsMessage, TeamsChannel, TeamsTransport, TransportSendOptions };
 
 /**
  * Transport mode for the Teams bot.
@@ -110,42 +109,4 @@ export interface McpToolResult {
 
 export interface McpToolsListResult {
     tools: Array<{ name: string; description?: string; inputSchema?: Record<string, unknown> }>;
-}
-
-export interface TeamsChannel {
-    id: string;
-    displayName: string;
-    teamId?: string;
-    teamName?: string;
-}
-
-/**
- * TeamsTransport — abstraction over communication with Teams.
- * Two implementations: GraphTransport (Graph API) and McpTransport (MCP server).
- */
-export interface TeamsTransport {
-    readonly connectionId: string;
-    readonly operations: RoutedTeamsOperations;
-    /** Connect/initialize the transport with a bearer token. */
-    initialize(token: string, opts: { teamId?: string; channelId?: string; chatId?: string }): Promise<void>;
-    /** Send a message to a target (channelId or chatId). Returns the message ID. */
-    send(target: string, text: string, opts?: TransportSendOptions): Promise<string>;
-    /** Like an original channel post or its thread reply. Unsupported modes reject. */
-    reactToChannelMessage(target: InboundTeamsMessage): Promise<void>;
-    /** Poll for new messages since a timestamp or watermark. */
-    poll(target: string, since?: string, hints?: TeamsReadHints): Promise<{ messages: InboundTeamsMessage[]; nextSince: string }>;
-    /** Commit notification read progress only after the caller completes admission. */
-    commitNotificationRead?(target: string): void;
-    /** List channels in the team. */
-    listChannels(teamId: string): Promise<TeamsChannel[]>;
-    /** Resolve team/channel names to IDs (create if missing). */
-    resolveTeamAndChannel(teamName: string, channelName: string): Promise<{ teamId: string; channelId: string }>;
-    /** Update the bearer token (e.g. after refresh). */
-    setToken(token: string): void;
-    /** Set the target channel for the transport. */
-    setChannelId(channelId: string): void;
-    /** Disconnect/cleanup. */
-    stop(): void;
-    /** Enable verbose debug logging (default: false). */
-    debug?: boolean;
 }

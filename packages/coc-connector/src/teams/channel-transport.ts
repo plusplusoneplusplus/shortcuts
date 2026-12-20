@@ -9,10 +9,7 @@ import { graphHtmlToText, type TeamsReadHints } from '@plusplusoneplusplus/coc-n
 import { randomUUID } from 'node:crypto';
 import type { Ic3DirectMessageOptions } from '@plusplusoneplusplus/coc-native';
 import { Ic3Operations } from '@plusplusoneplusplus/coc-native';
-import { GraphClient } from './graph/graph-client';
-import { GraphOperations } from './graph/operations-graph';
-import { GraphCredentialStore, type GraphOutboundOptions } from './graph/graph-credential';
-import { GraphChannelReader } from './graph/channel-reader';
+import { GraphChannelReader, GraphClient, GraphCredentialStore, GraphOperations, type GraphOutboundOptions } from '@plusplusoneplusplus/coc-native';
 import { TEAMS_AZURE_CLI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-native';
 import { RoutedTeamsOperations, TeamsOperationError, type TeamsDestination, type TeamsOperationRoutes, type TeamsOperations } from '@plusplusoneplusplus/coc-native';
 

@@ -3,10 +3,10 @@ import { TeamsBot } from '../../src/teams/bot';
 import { McpClient } from '../../src/teams/mcp/mcp-client';
 import { ChannelTransport } from '../../src/teams/channel-transport';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
-import { GraphCredentialStore } from '../../src/teams/graph/graph-credential';
-import { GraphChannelReader } from '../../src/teams/graph/channel-reader';
+import { GraphCredentialStore } from '@plusplusoneplusplus/coc-native';
+import { GraphChannelReader } from '@plusplusoneplusplus/coc-native';
 import { Ic3Operations } from '@plusplusoneplusplus/coc-native';
-import type { GraphMessage } from '../../src/teams/graph/graph-client';
+import type { GraphMessage } from '@plusplusoneplusplus/coc-native';
 import type { TeamsBotOptions, InboundTeamsMessage } from '../../src/teams/types';
 
 const account = { tenantId: '11111111-1111-4111-8111-111111111111', objectId: '22222222-2222-4222-8222-222222222222' };

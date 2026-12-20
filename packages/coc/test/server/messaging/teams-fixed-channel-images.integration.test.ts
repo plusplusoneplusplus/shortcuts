@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { ImageDownloadError } from '@plusplusoneplusplus/coc-connector';
+import { ImageDownloadError } from '@plusplusoneplusplus/coc-native';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import { TeamsChannelBindings } from '../../../src/server/messaging/teams-channel-binding';
 import { createTeamsMessaging } from '../../../src/server/messaging/teams-messaging-handler';

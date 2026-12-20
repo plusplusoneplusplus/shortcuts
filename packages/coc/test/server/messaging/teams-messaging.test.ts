@@ -14,7 +14,8 @@ import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-
 import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '../../../src/server/messaging/teams-answer-format';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { ensureDocumentsTable } from '../../../src/server/storage/document-collection';
-import { McpClient, GraphClient, TeamsBot } from '@plusplusoneplusplus/coc-connector/teams';
+import { McpClient, TeamsBot } from '@plusplusoneplusplus/coc-connector/teams';
+import { GraphClient } from '@plusplusoneplusplus/coc-native';
 import { McpOauthManager, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from '../../../src/server/messaging/teams-answer-relay';
 import { getTeamsOAuthCredential, getTeamsMessagingCredential } from '../../../src/server/messaging/teams-native-auth';
@@ -61,14 +62,6 @@ vi.mock('@plusplusoneplusplus/coc-connector/teams', async importOriginal => ({
             }),
         };
     }),
-    GraphClient: vi.fn().mockImplementation(function () {
-        return {
-            resolveOrCreateTeamAndChannel: vi.fn().mockResolvedValue({
-                teamId: 'team-id-resolved',
-                channelId: 'channel-id-resolved',
-            }),
-        };
-    }),
     McpClient: vi.fn().mockImplementation(function () {
         return {
             initialize: vi.fn().mockResolvedValue(undefined),
@@ -80,6 +73,18 @@ vi.mock('@plusplusoneplusplus/coc-connector/teams', async importOriginal => ({
                     return { content: [{ type: 'text', text: JSON.stringify({ channels: [{ id: 'channel-id-resolved', displayName: 'TestChannel' }] }) }] };
                 }
                 return { content: [{ type: 'text', text: '{}' }] };
+            }),
+        };
+    }),
+}));
+
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    GraphClient: vi.fn().mockImplementation(function () {
+        return {
+            resolveOrCreateTeamAndChannel: vi.fn().mockResolvedValue({
+                teamId: 'team-id-resolved',
+                channelId: 'channel-id-resolved',
             }),
         };
     }),

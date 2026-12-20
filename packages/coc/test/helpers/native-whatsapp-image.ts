@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import { MessagingError, type MessagingInboundImage } from '@plusplusoneplusplus/coc-native';
-import { downloadInboundImage, ImageDownloadError, type InboundImage } from '@plusplusoneplusplus/coc-connector';
+import { downloadInboundImage, ImageDownloadError, type InboundImage } from '@plusplusoneplusplus/coc-native';
 
 /** Test stand-in for the image the native WhatsApp bot hands to consumers. */
 export function createNativeWhatsAppImage(image: MessagingInboundImage, lifetime: AbortSignal): InboundImage {

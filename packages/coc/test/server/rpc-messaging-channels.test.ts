@@ -3,7 +3,7 @@ import type { AddressInfo } from 'net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { MessagingService, MessagingState, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { GraphHttpError, type GraphChannel, type GraphListResponse, type GraphMessage, type GraphTeam } from '@plusplusoneplusplus/coc-connector/teams';
+import { GraphHttpError, type GraphChannel, type GraphListResponse, type GraphMessage, type GraphTeam } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerMessagingService, type MessagingServiceDeps } from '../../src/server/rpc/messaging-service';
 import { channelConversationId } from '../../src/server/rpc/messaging-channels';

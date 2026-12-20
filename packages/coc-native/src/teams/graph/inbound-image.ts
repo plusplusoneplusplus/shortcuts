@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
-import { graphChannelImageUrls, graphDecodeHtmlEntities } from '@plusplusoneplusplus/coc-native';
-import { downloadInboundImage, ImageDownloadError, type InboundImage } from '../../core/inbound-image';
+import { graphChannelImageUrls, graphDecodeHtmlEntities } from '../../teams-graph-request';
+import { downloadInboundImage, ImageDownloadError, type InboundImage } from '../../inbound-image-download';
 import type { GraphCredentialStore } from './graph-credential';
 
 export const decodeGraphHtmlEntities = graphDecodeHtmlEntities;

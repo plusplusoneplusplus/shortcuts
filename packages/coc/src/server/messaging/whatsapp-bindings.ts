@@ -5,7 +5,7 @@ import { getRepoDataPath } from '../paths';
 import { atomicWriteJsonUnique } from '../shared/fs-utils';
 import { ProcessOperationAdmission } from '../processes/process-operation-admission';
 import { releaseBotControlledConversation } from './bot-control-admission';
-import { ImageDownloadError } from '@plusplusoneplusplus/coc-connector';
+import { ImageDownloadError } from '@plusplusoneplusplus/coc-native';
 import { IncomingImagesError } from './incoming-images';
 import { PendingImagesError } from './pending-images';
 

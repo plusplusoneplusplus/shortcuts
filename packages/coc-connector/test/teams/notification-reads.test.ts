@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';
-import { GraphClient } from '../../src/teams/graph/graph-client';
+import { GraphClient } from '@plusplusoneplusplus/coc-native';
 import { McpHttpError } from '../../src/teams/mcp/mcp-client';
 
 const hints = { rootMessageIds: [] as string[], reconcile: false };

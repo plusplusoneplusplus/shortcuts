@@ -3,8 +3,8 @@ import {
     AuthError, Ic3CredentialStore, Ic3ReactionClient, NativeAddonLoadError, TeamsAzureCliCredential, overrideTeamsNatives,
 } from '@plusplusoneplusplus/coc-native';
 import { mockIc3Session } from './mock-ic3-session';
-import { GraphCredentialStore } from '../../src/teams/graph/graph-credential';
-import { GraphChannelReader } from '../../src/teams/graph/channel-reader';
+import { GraphCredentialStore } from '@plusplusoneplusplus/coc-native';
+import { GraphChannelReader } from '@plusplusoneplusplus/coc-native';
 import { TeamsBot } from '../../src/teams/bot';
 import { McpClient } from '../../src/teams/mcp/mcp-client';
 import { McpTransport } from '../../src/teams/mcp/transport-mcp';

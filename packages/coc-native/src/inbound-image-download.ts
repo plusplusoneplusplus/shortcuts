@@ -1,13 +1,10 @@
 import type { Readable } from 'node:stream';
 
-import {
-    hasRasterImageSignature, ImageDownloadError, isRasterImageMimeType,
-} from '@plusplusoneplusplus/coc-native';
-import type { ImageDownloadErrorCode, ImageDownloadOptions } from '@plusplusoneplusplus/coc-native';
-export type {
-    ImageDownloadOptions,
-    MessagingInboundImage as InboundImage,
-} from '@plusplusoneplusplus/coc-native';
+import { hasRasterImageSignature, isRasterImageMimeType } from './connector';
+import type { ImageDownloadOptions, MessagingInboundImage } from './sdks';
+import { ImageDownloadError, type ImageDownloadErrorCode } from './whatsapp-bot';
+export type { ImageDownloadOptions };
+export type InboundImage = MessagingInboundImage;
 
 
 export { ImageDownloadError };

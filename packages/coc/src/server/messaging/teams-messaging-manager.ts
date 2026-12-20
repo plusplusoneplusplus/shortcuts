@@ -14,7 +14,7 @@ import { TeamsBot } from '@plusplusoneplusplus/coc-connector/teams';
 import { TeamsOperationError, isIc3DirectMessageRegion, validateAction } from '@plusplusoneplusplus/coc-native';
 import { disposeTeamsOAuthCredentials, disposeTeamsMessagingCredentials, getTeamsMessagingCredential, TEAMS_MESSAGING_AUTH } from './teams-native-auth';
 import type { TeamsOAuthFlow } from './teams-oauth-flow';
-import { GraphClient } from '@plusplusoneplusplus/coc-connector/teams';
+import { GraphClient } from '@plusplusoneplusplus/coc-native';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { TeamsAttemptStore, type TeamsAttempt, type TeamsFailureCategory, type TeamsAttemptResult, type TeamsEventType, type TeamsSkipReason } from './teams-attempt-store';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from './teams-answer-relay';

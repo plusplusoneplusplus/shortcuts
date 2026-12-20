@@ -435,5 +435,13 @@ export {
 export type {
     Ic3ChatVerifier, Ic3DirectMessageOptions, Ic3DirectMessageRegion, Ic3TokenProvider,
 } from './teams/ic3/ic3-direct-message-config';
-export type { InboundTeamsMessage, TransportSendOptions } from './teams/types';
+export type { InboundTeamsMessage, TeamsChannel, TeamsTransport, TransportSendOptions } from './teams/types';
+export { GraphClient, GraphHttpError, GraphProtocolError } from './teams/graph/graph-client';
+export type { GraphChannel, GraphListResponse, GraphMessage, GraphTeam } from './teams/graph/graph-client';
+export { GraphTransport } from './teams/graph/transport-graph';
+export { GraphOperations, type GraphOperationsOptions } from './teams/graph/operations-graph';
+export { GraphCredentialStore, type GraphOutboundOptions } from './teams/graph/graph-credential';
+export { GraphChannelReader } from './teams/graph/channel-reader';
+export { decodeGraphHtmlEntities } from './teams/graph/inbound-image';
+export { downloadInboundImage } from './inbound-image-download';
 export { overrideTeamsNatives } from './teams/seams';

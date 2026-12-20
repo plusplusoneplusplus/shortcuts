@@ -1,10 +1,10 @@
-import { graphActionSupported, graphHttpFailure } from '@plusplusoneplusplus/coc-native';
+import { graphActionSupported, graphHttpFailure } from '../../teams-graph-policy';
 import { GraphClient, GraphHttpError, GraphProtocolError } from './graph-client';
 import {
     messageReceipt, requireSupport, TeamsOperationError,
     type OperationContext, type OperationSupport, type SendReceipt, type TeamsAction,
     type TeamsDestination, type TeamsMessageBody, type TeamsMessageRef, type TeamsOperations,
-} from '@plusplusoneplusplus/coc-native';
+} from '../operations';
 
 export interface GraphOperationsOptions {
     connectionId: string;
