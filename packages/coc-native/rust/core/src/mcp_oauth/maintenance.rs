@@ -206,7 +206,7 @@ fn dedup(entries: Vec<CacheEntry>, result: &mut MaintenancePassResult) -> Vec<Ca
         });
         let keep = group.remove(0);
         for drop in group {
-            if delete_pair(&drop) {
+            if delete_pair(drop) {
                 result.dedup.duplicates_removed += 1;
             }
         }
