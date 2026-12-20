@@ -35,7 +35,7 @@ import {
     resolveChatProvider,
     VALID_CHAT_PROVIDERS,
 } from '../tasks/task-types';
-import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
+import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-native';
 import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../executors/chat-mode-directive';
 import { readActiveProviderSession, turnProviderAttribution } from './active-provider-session';
 import {

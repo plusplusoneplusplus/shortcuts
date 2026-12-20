@@ -978,6 +978,25 @@ export interface ChatTitleSource {
   promptPreview?: string | null
 }
 
+export interface Checklist {
+  title?: string
+  steps: Array<ChecklistStep>
+}
+
+export interface ChecklistStep {
+  text: string
+  status: 'done' | 'in_progress' | 'pending'
+}
+
+export interface ChecklistToolCall {
+  id?: string
+  toolName?: string
+  name?: string
+  args?: unknown
+  result?: unknown
+  status?: string
+}
+
 /**
  * Split into chunks of at most `limit` UTF-16 code units on natural
  * boundaries, keeping every character. Throws for a `limit` that is not an
@@ -1082,6 +1101,11 @@ export interface CommentsSettings {
   aiClarificationHighlightColor: string
   aiCritiqueHighlightColor: string
   aiQuestionHighlightColor: string
+}
+
+export interface CommitChatContext {
+  commitHash: string
+  commitMessage?: string
 }
 
 export declare function comparePullRequestsByCreatedDesc(a: PullRequestSortFacts, b: PullRequestSortFacts): number
@@ -2975,6 +2999,14 @@ export declare function providersTokenCall(op: string, argsJson: string): Promis
  */
 export declare function providersTokenSync(op: string, argsJson: string): string
 
+export interface PullRequestChatContext {
+  prId: string
+  repoId?: string
+  prNumber?: number
+  prTitle?: string
+  originId?: string
+}
+
 export interface PullRequestDetectionOptions {
   remoteUrl?: string | null
 }
@@ -3267,6 +3299,11 @@ export interface RepoReplaceOptions {
   preserveCase?: boolean
 }
 
+export interface ResidualTask {
+  type?: string
+  description?: string
+}
+
 /** Resolve the persisted origin scope. A local origin requires a workspace ID. */
 export declare function resolveCanonicalOrigin(input: CanonicalOriginInput): CanonicalOriginIdentity
 
@@ -3309,6 +3346,14 @@ export declare function resolveWorkspaceExecutionContext(workingDirectory: strin
 /** `resolveWorkspaceExecutionContextAsync`. */
 export declare function resolveWorkspaceExecutionContextAsync(workingDirectory: string | undefined | null, win32: boolean): Promise<WorkspaceExecutionContext>
 
+export interface RestartResumeState {
+  interruptedAt: string
+  firesAt: string
+  attempt: number
+  wakeupId: string
+  fired?: boolean
+}
+
 /**
  * Where a follow-up goes: `direct`, `buffer`, `steer` or `enqueue`. Proved in
  * coc-api-core: a new turn never starts while one is live for the chat or a
@@ -3324,6 +3369,11 @@ export declare function routeFollowUp(facts: NativeFollowUpFacts): string
 export declare function runDevTunnelCli(cliPath: string, args: Array<string>, timeoutMs: number): Promise<DevTunnelCliResult>
 
 export declare function runMcpOauthMaintenancePass(cacheDir: string, nowMs: number, expiryWindowSeconds: number, skipServerUrls?: Array<string> | undefined | null): Promise<MaintenancePassResult>
+
+/** Required lifecycle helpers. JSON is the host's record transport, not executable code. */
+export declare function runtimeHelper(operation: string, argsJson: string): string
+
+export declare function runtimeHelperConstants(): string
 
 /**
  * May a sandbox holding the `requested` repository keys start, given the
@@ -3405,6 +3455,14 @@ export interface SseFrame {
   event?: string
   data: string
   id?: string
+}
+
+export interface StoppedChatResumeState {
+  resumable: boolean
+  reason?: 'strict-resume-failed'
+  message?: string
+  failedAt?: string
+  sdkSessionId?: string
 }
 
 export declare function stripAttachedFileBlocks(text: string): string
@@ -3515,6 +3573,13 @@ export declare function syntheticRemoteUrlForDetectedPr(pr: DetectedPullRequest)
  * is taken.
  */
 export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, wait: boolean): NativePrepareSlotStep
+
+export interface TaskTypeDef {
+  kind: string
+  label: string
+  exclusive: boolean
+  visible: boolean
+}
 
 export interface ToolCallLike {
   id: string

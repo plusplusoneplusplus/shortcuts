@@ -20,7 +20,7 @@ import { getProcessInfo, toQueueProcessId, type ProcessHead } from '@plusplusone
 import type { RepoGroupChatArchivedFilter, RepoGroupChatCounts, RepoGroupChatFeedQuery, RepoGroupChatFeedResponse, RepoGroupChatSource, RepoGroupChatStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { toProcessHistoryItem, type ProcessHistoryItem } from '../shared/process-history-item';
 import type { RepoGroupMember } from './repo-group-workspace';
-import { getTaskDef } from '@plusplusoneplusplus/coc-shared/coc';
+import { getTaskDef } from '@plusplusoneplusplus/coc-native';
 
 export const REPO_GROUP_CHAT_STATUSES: readonly RepoGroupChatStatus[] = ['running', 'queued', 'completed', 'failed', 'cancelled'];
 const TERMINAL_STATUSES = ['completed', 'failed', 'cancelled'] as const;

@@ -17,7 +17,8 @@
 import { randomUUID } from 'node:crypto';
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { AIProcess, ChatRelaySource, ProcessStore } from '@plusplusoneplusplus/forge';
-import { buildDashboardChatReference, getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
+import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
+import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-native';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { parseRemoteCloneKey, RemoteChatAdmissionError, type RemoteChatDispatchState, type WorkspaceDirectory } from '../servers/workspace-directory';
 import type { DelegatedJobRegistration } from '../delegation/delegated-job-store';

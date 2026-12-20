@@ -11,7 +11,7 @@ import { readRepoPreferences } from '../preferences-handler';
 import { syncDreamRunToTaskGroup } from '../task-groups/feature-sync';
 import type { TaskGroupService } from '../task-groups/task-group-service';
 import { type ChatProvider } from '../tasks/task-types';
-import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
+import { TaskDefs } from '@plusplusoneplusplus/coc-native';
 import { createDreamOps, type DreamOps } from '../dreams/dream-ops';
 import { DreamStore } from '../dreams/dream-store';
 import { DreamRunExecutor, type DreamRunRequestOptions } from '../dreams/dream-runner';

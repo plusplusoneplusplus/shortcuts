@@ -31,6 +31,8 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 
 `rust/core/src/shared_chat.rs` owns server prompt visibility, attached-file parsing, chat titles/previews, SSE frame parsing and the history page size. `src/shared-chat.ts` requires the capability without a TS fallback and preserves undefined SSE metadata fields. Strings cross N-API as UTF-16, including unpaired surrogates and preview cuts. `scripts/shared-chat-types.mjs` generates native and coc-shared chat declarations and constants from the built addon during `build:native:core`; CI checks both files for drift. Dashboard helpers stay TypeScript, with native/browser parity coverage.
 
+`rust/core/src/shared_runtime.rs` owns task-context validation, stopped/restart-resume readers, checklist folding, live tool/residual status, draft/folder validation and closed-sandbox wording. `src/shared-runtime.ts` requires the capability and keeps original metadata state references after native validation. The JSON boundary carries records, never executable code. `scripts/shared-runtime-constants.mjs` generates native and browser lifecycle contracts/constants from Rust; the dashboard keeps its TS helpers. Config, provider/quota, browser and schedule helpers have separate ownership.
+
 ## Binary resolution
 
 1. `COC_NATIVE_PATH`, `COC_NATIVE_SDKS_PATH`, `COC_SYMBOLS_LSP_PATH` or `COC_WEBVIEW2_PATH` / `COC_WKWEBVIEW_PATH`.

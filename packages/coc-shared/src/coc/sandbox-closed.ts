@@ -1,5 +1,6 @@
-/** What a user and an orchestrator are told when a thread's sandbox is gone for good. */
-export const SANDBOX_CLOSED_MESSAGE = "This thread's sandbox was closed. Start a new thread to continue.";
+import { SANDBOX_CLOSED_MESSAGE } from './generated-runtime-types';
+export { SANDBOX_CLOSED_MESSAGE } from './generated-runtime-types';
+
 
 /** `Error: Copilot SDK error: Working directory <sandbox folder> does not exist or is not a directory.` */
 const MISSING_SANDBOX_DIRECTORY = /^\s*(?:Error:\s*)?(?:[\w .-]*? error:\s*)?Working directory\s+(.+?)\s+does not exist or is not a directory\.?\s*$/i;

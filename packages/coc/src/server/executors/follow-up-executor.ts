@@ -34,7 +34,7 @@ import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, persistC
 import { readActiveProviderSession, advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution } from '../processes/active-provider-session';
 import type { ChatMode, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
-import { PROMPT_NOT_DELIVERED_REASON, STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
+import { PROMPT_NOT_DELIVERED_REASON, STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-native';
 import {
     getLogger,
     LogCategory,

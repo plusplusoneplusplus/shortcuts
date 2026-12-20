@@ -16,7 +16,7 @@
  * Questions never time out.
  */
 
-import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-shared/coc';
+import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { AskUserAnswerInput, AskUserAnswerValue, AskUserEmitControl, AskUserSSEPayload } from '../llm-tools/ask-user-tool';
 import type { MessagingJobOrigin } from './job-notices';

@@ -16,7 +16,8 @@
 
 import { randomUUID } from 'crypto';
 import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
-import { readRestartResumeState, RESTART_RESUME_METADATA_KEY, RESTART_RESUME_WAKEUP_PREFIX, type RestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
+import { type RestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
+import { readRestartResumeState, RESTART_RESUME_METADATA_KEY, RESTART_RESUME_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { WakeupEnqueueOptions } from '../cron/enqueue-wakeup';
 

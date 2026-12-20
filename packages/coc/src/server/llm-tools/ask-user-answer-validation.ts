@@ -1,4 +1,4 @@
-import { textareaAnswerError } from '@plusplusoneplusplus/coc-shared/coc';
+import { textareaAnswerError } from '@plusplusoneplusplus/coc-native';
 import type { AskUserAnswerInput, AskUserAnswerValue, AskUserQuestionType } from './ask-user-tool';
 
 export const SENSITIVE_INPUT_SINKS = ['browser.cookies'] as const;

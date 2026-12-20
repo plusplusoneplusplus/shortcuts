@@ -26,7 +26,7 @@ import {
     resolveChatProvider,
     type ChatProvider,
 } from '../tasks/task-types';
-import { TaskDefs, VALID_ENQUEUE_TYPES, VISIBLE_TASK_TYPE_LABELS } from '@plusplusoneplusplus/coc-shared/coc';
+import { TaskDefs, VALID_ENQUEUE_TYPES, VISIBLE_TASK_TYPE_LABELS } from '@plusplusoneplusplus/coc-native';
 import { isAutoProviderRoutingRequested, parseAutoProviderRoutingContext } from '../tasks/auto-provider-routing';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
