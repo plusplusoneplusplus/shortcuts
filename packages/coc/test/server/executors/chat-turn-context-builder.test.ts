@@ -260,6 +260,9 @@ describe('buildChatTurnContext', () => {
         expect(THREAD_TESTS_GUIDANCE).toContain('run the tests related to your change');
         expect(THREAD_TESTS_GUIDANCE).toContain('let CI cover them');
         expect(THREAD_TESTS_GUIDANCE).toContain('Never ask the user to unlock a screen or keep a display awake');
+        expect(THREAD_TESTS_GUIDANCE).toContain('do not ask the user about them');
+        expect(THREAD_TESTS_GUIDANCE).toContain('Open the PR anyway');
+        expect(THREAD_TESTS_GUIDANCE).toContain('name each failing test');
         const plain = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
         expect(plain.toolGuidance).not.toContain(THREAD_OWN_TASK_GUIDANCE);
         expect(plain.toolGuidance).not.toContain(THREAD_TESTS_GUIDANCE);

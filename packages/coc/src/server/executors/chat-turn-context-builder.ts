@@ -264,10 +264,15 @@ export const THREAD_OWN_TASK_GUIDANCE = 'Your task: you are the thread the proje
 /**
  * Hosts can be headless or have a locked screen (for example a Mac overnight);
  * a thread once blocked on the user to unlock it for unrelated GUI tests.
+ * Another stopped before opening its PR to ask about failures that were
+ * already on the default branch, on a card that named none of them.
  */
 export const THREAD_TESTS_GUIDANCE = 'Tests: run the tests related to your change. '
     + 'When GUI-only tests (WebView, Electron, headed browser) cannot run on this host (no display, locked screen), skip them locally and let CI cover them. '
-    + 'Never ask the user to unlock a screen or keep a display awake.';
+    + 'Never ask the user to unlock a screen or keep a display awake. '
+    + 'Tests that also fail without your change (on the default branch) are not yours: do not fix them in this PR and do not ask the user about them. '
+    + 'Open the PR anyway, list those failures in its description, and let CI decide; ask only when CI fails because of your change. '
+    + 'Whenever you do ask about tests, name each failing test and its error in the question.';
 
 /**
  * A project thread's way back to its project chat, the one chat that starts
