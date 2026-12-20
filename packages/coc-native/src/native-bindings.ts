@@ -956,6 +956,18 @@ export interface CanonicalOriginInput {
   workspaceId?: string | null
 }
 
+export interface CanvasReference {
+  canvasId: string
+  artifact: boolean
+  owner?: CanvasReferenceOwner
+}
+
+export interface CanvasReferenceOwner {
+  serverIdentity: string
+  workspaceId: string
+  processId: string
+}
+
 /**
  * The topics (by index) whose feed version moved since a subscription last
  * sent them, in order. Proved: exactly those. Extra entries of the longer
@@ -1149,6 +1161,13 @@ export interface DangerousCommandVerdict {
    * whole command for a rule defined by the pipe itself.
    */
   matchedSegment?: string
+}
+
+export interface DashboardChatReference {
+  serverIdentity: string
+  workspaceId: string
+  processId: string
+  artifactPath?: string
 }
 
 /**
@@ -3149,6 +3168,18 @@ export interface QueueStateSnapshot {
   executionReservations: Array<QueueStateReservation>
 }
 
+export interface RalphContext {
+  originalGoal: string
+  maxIterations?: number
+  currentIteration?: number
+  sessionId?: string
+  loopIndex?: number
+  phase?: 'grilling' | 'executing' | 'complete'
+humanInput?: {iteration:number;answeredAt:string;answers:Array<{question:string;answer:string|string[]}>;note?:string}
+finalCheck?: {kind:'goal-gap-check';checkIndex:number;sourceIteration:number;loopIndex:number}
+submit?: {kind:'submit-pr';submitIndex:number}
+}
+
 /** A file match with the complete native ordering tuple. */
 export interface RankedFileMatch {
   path: string
@@ -3197,6 +3228,70 @@ export declare function readSkillDirectory(skillDir: string, name: string): Prom
  * unreadable `SKILL.md` lists the skill without its fields.
  */
 export declare function readSkillFolder(installPath: string): Promise<string>
+
+export declare function referenceArtifactPath(value: string, isString: boolean): boolean
+
+export declare function referenceCanvasBuild(argsJson: string): string
+
+export declare function referenceCanvasParse(href: string): CanvasReference | null
+
+export declare function referenceChatLink(server: string, workspace: string, process: string, artifact?: string | undefined | null): string
+
+export declare function referenceChatParse(hash: string): DashboardChatReference | null
+
+export declare function referenceChatStyle(value: string, editable: boolean): boolean
+
+export interface ReferenceGrillingContext {
+  skills: Array<string>
+  ralph: ReferenceGrillingPhase
+}
+
+export interface ReferenceGrillingPhase {
+  phase: 'grilling'
+  sessionId: string
+}
+
+export declare function referenceGrillingSubmission(prompt: string, sessionId: string, skills: Array<string>): ReferenceGrillingSubmission
+
+export interface ReferenceGrillingSubmission {
+  mode: 'ask'
+  prompt: string
+  context: ReferenceGrillingContext
+}
+
+export declare function referenceHelperConstants(): string
+
+export declare function referencePullRequestSettled(value: string): boolean
+
+export declare function referenceRalphContext(payload: boolean, metadata: boolean): number
+
+export declare function referenceReceipt(value: string): boolean
+
+export declare function referenceRemoteBase(base: string, pageOrigin?: string | undefined | null): string
+
+export declare function referenceRemotePath(value: string): ReferenceRemoteProxyPath | null
+
+export interface ReferenceRemoteProxyPath {
+  endpoint: string
+  path: string
+}
+
+export declare function referenceStyleOverrides(entries: Array<ReferenceStyleValue>): Array<ReferenceStyleValue>
+
+export declare function referenceStylePrompt(style: string, entries: Array<ReferenceStyleValue>): string | null
+
+export declare function referenceStyleValidation(factsJson: string, keys: Array<string>): string | null
+
+export interface ReferenceStyleValue {
+  style: string
+  prompt: string
+}
+
+export declare function referenceThreadIndices(isNull: boolean, isBatch: boolean, flags: Array<boolean>): Array<number>
+
+export declare function referenceThreadPayload(content: string): string | null
+
+export declare function referenceThreadSearchText(title: string, reason: string, summary: string): string
 
 export interface RegisterMcpOAuthInput {
   requestId?: string
@@ -3579,6 +3674,25 @@ export interface TaskTypeDef {
   label: string
   exclusive: boolean
   visible: boolean
+}
+
+export interface ThreadResultBatch {
+  title: string
+  summary: string
+  results: Array<ThreadResultReport & {receipt:string}>
+}
+
+export interface ThreadResultReport {
+  title: string
+  initial?: boolean
+  outcome: 'completed' | 'failed' | 'cancelled' | 'waiting' | 'running'
+  summary: string
+  reason?: string
+  askBatchId?: string
+thread: {serverIdentity?:string;workspaceId:string;processId?:string;threadId:string;server?:string}
+branch?: string
+pullRequests?: Array<{name:string;url:string;state?:string;known?:boolean}>
+links: Array<string>
 }
 
 export interface ToolCallLike {

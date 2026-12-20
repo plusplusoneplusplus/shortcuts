@@ -1,5 +1,8 @@
+import { REMOTE_PROXY_PREFIX } from './generated-reference-types';
+export { REMOTE_PROXY_PREFIX } from './generated-reference-types';
+
 /** A registered endpoint is a transport locator, never permission to contact an arbitrary URL. */
-export const REMOTE_PROXY_PREFIX = '/remote/';
+
 
 /** Keep clone identities unchanged; only non-loopback viewers need the owning server's relay. */
 export function dashboardRemoteBaseUrl(baseUrl: string, pageOrigin?: string): string {

@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
     resolve: {
         alias: {
+            ...Object.fromEntries(['chat-reference','canvas-reference','remote-proxy','ralph','chat-style-prompts','thread-result-report','sentinel-job-review-instructions','contracts/common'].map(name => [
+                `browser-reference/${name}`, fileURLToPath(new URL(`../coc-shared/src/coc/${name}.ts`, import.meta.url)),
+            ])),
             ...Object.fromEntries(['agent-checklist','ask-user-textarea','chat-folder-validation','task-kinds','restart-resume','residual-tasks','tool-activity-status','sandbox-closed','prompt-delivery'].map(name => [
                 `browser-runtime/${name}`, fileURLToPath(new URL(`../coc-shared/src/coc/${name}.ts`, import.meta.url)),
             ])),

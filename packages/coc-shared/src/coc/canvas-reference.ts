@@ -1,15 +1,10 @@
-/** A record's durable owner, independent of connection aliases and live checkouts. */
-export interface CanvasReferenceOwner {
-    serverIdentity: string;
-    workspaceId: string;
-    processId: string;
-}
+import type { CanvasReferenceOwner, CanvasReference } from './generated-reference-types';
+export type { CanvasReferenceOwner, CanvasReference } from './generated-reference-types';
 
-export interface CanvasReference {
-    canvasId: string;
-    artifact: boolean;
-    owner?: CanvasReferenceOwner;
-}
+/** A record's durable owner, independent of connection aliases and live checkouts. */
+
+
+
 
 const RECORD_ID = /^[a-z0-9][a-z0-9-]{0,127}$/i;
 const OWNER_ID = /^[a-z0-9][a-z0-9_-]{0,511}$/i;

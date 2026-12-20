@@ -24,7 +24,7 @@ import * as path from 'path';
 import type { AddressInfo } from 'net';
 import type { Duplex } from 'stream';
 import { createPhoneGate, hasPairedDevices, isTailnetAddress, type PhoneDoor, type PhoneGateVerdict } from '@plusplusoneplusplus/coc-native';
-import { parseRemoteProxyPath, REMOTE_PROXY_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import { parseRemoteProxyPath, REMOTE_PROXY_PREFIX } from '@plusplusoneplusplus/coc-native';
 import { clientAddress } from './front';
 
 export const DEVICE_HEADER = 'x-coc-device';

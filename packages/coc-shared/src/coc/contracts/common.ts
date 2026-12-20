@@ -1,3 +1,8 @@
+import { CHAT_STYLES } from '../generated-reference-types';
+export { CHAT_STYLES, DEFAULT_CHAT_STYLE, CHAT_STYLE_LABELS } from '../generated-reference-types';
+import type { ChatStyle } from '../generated-reference-types';
+export type { ChatStyle } from '../generated-reference-types';
+
 export type JsonObject = Record<string, unknown>;
 
 export type ChatProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
@@ -12,26 +17,8 @@ export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh';
  * payload and in `process.metadata.chatStyle` so that switching *to* Default is
  * distinguishable from never having chosen a style.
  *
- * This file is the single source of truth for the values — nothing else may
- * re-list them.
+ * Wire values and contracts are generated from Rust; the dashboard guard stays here.
  */
-export type ChatStyle = 'default' | 'human' | 'direct' | 'terse' | 'structured';
-
-/** Stable wire values for {@link ChatStyle}, in display order (Default first). */
-export const CHAT_STYLES: readonly ChatStyle[] = ['default', 'human', 'direct', 'terse', 'structured'];
-
-/** Style a new conversation starts on, and the value an omitted field means. */
-export const DEFAULT_CHAT_STYLE: ChatStyle = 'default';
-
-/** Display labels for {@link ChatStyle}, keyed by wire value. */
-export const CHAT_STYLE_LABELS: Readonly<Record<ChatStyle, string>> = {
-  default: 'Default',
-  human: 'Human',
-  direct: 'Direct',
-  terse: 'Terse',
-  structured: 'Structured',
-};
-
 /** Runtime guard for the stable {@link ChatStyle} wire values. */
 export function isChatStyle(value: unknown): value is ChatStyle {
   return typeof value === 'string' && (CHAT_STYLES as readonly string[]).includes(value);
