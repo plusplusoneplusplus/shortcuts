@@ -349,7 +349,7 @@ See [sdk-wrapper.md](sdk-wrapper.md) for provider mechanics.
 ### Ownership and precedence
 
 Server configuration defaults to `~/.coc/config.yaml`; precedence is CLI > file > defaults.
-`CONFIG_SPEC` (`coc-client/src/config/config-spec.ts`) declares every setting; validation (`src/config/schema.ts`), types, defaults and the admin registry (`coc-client/src/config/admin-setting-definitions.ts`) derive from it.
+The Rust shared-helper config registry declares every setting and generates the native/browser `CONFIG_SPEC` trees and types. Rust owns defaults and admin decisions; file validation (`src/config/schema.ts`), structural merge and persistence stay in the server.
 `RuntimeConfigService` owns the resolved live server view.
 See [admin-config.md](admin-config.md) for runtime semantics and gates; use help for CLI-only options.
 
