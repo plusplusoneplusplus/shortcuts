@@ -3,4 +3,15 @@
  * replies (code fences, inline JSON, near-JSON, natural language). Used by
  * yaml-pipeline and map-reduce jobs; implemented in coc-native.
  */
-export { extractJSON, parseAIResponse } from '@plusplusoneplusplus/coc-native';
+import {
+    extractJSON as nativeExtractJSON,
+    parseAIResponse as nativeParseAIResponse,
+} from '@plusplusoneplusplus/coc-native';
+
+export function extractJSON(response: string): string | null {
+    return nativeExtractJSON(response);
+}
+
+export function parseAIResponse(response: string, outputFields: string[]): Record<string, unknown> {
+    return nativeParseAIResponse(response, outputFields);
+}
