@@ -1744,6 +1744,33 @@ export declare function forgeSkillsStripFrontmatter(content: string): string
 /** `.json`, `.md` or `.txt`. */
 export declare function forgeSniffContentExtension(content: string): string
 
+export declare function forgeTasksApplyDeepPrefix(prompt: string): string
+
+export declare function forgeTasksBuildAutoFolderBlock(tasksRoot: string, existingFolders: Array<string>): string
+
+export declare function forgeTasksBuildCreatePrompt(description: string, targetPath: string): string
+
+export declare function forgeTasksBuildCreatePromptWithName(name: string | undefined | null, description: string, targetPath: string, autoTasksRoot?: string | undefined | null, autoExistingFolders?: Array<string> | undefined | null): string
+
+/** `flags` is `[includeSourceFiles, includeDocs, includeConfigFiles, includeGitHistory]`. */
+export declare function forgeTasksBuildDiscoveryPrompt(featureDescription: string, keywords: Array<string>, flags: Array<boolean>, maxCommits: string, workspaceRoot: string): string
+
+export declare function forgeTasksBuildFromFeaturePrompt(description: string | undefined | null, planContent: string | undefined | null, specContent: string | undefined | null, relatedFiles: Array<string> | undefined | null, focus: string, name: string | undefined | null, targetPath: string): string
+
+export declare function forgeTasksBuildSystemPrompt(targetPath: string, autoTasksRoot?: string | undefined | null, existingFolders?: Array<string> | undefined | null): string
+
+export declare function forgeTasksCleanAiResponse(response: string): string
+
+export declare function forgeTasksCreatedFileCandidates(response: string, targetFolder: string): Array<string>
+
+/** JSON array text of the usable discovery items. */
+export declare function forgeTasksParseDiscoveryResponse(response: string): string
+
+/** `[baseName, docType | null]`. */
+export declare function forgeTasksParseFileName(fileName: string): Array<string | undefined | null>
+
+export declare function forgeTasksSanitizeFileName(name: string): string
+
 export declare function forgeTemplateHasVariables(templateText: string): boolean
 
 /** Replace `{{name}}` placeholders with already-rendered `values`. */

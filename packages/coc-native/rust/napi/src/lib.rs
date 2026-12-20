@@ -25,6 +25,7 @@ mod devtunnel;
 mod forge_git;
 mod forge_review;
 mod forge_skills;
+mod forge_tasks;
 mod forge_utils;
 mod git;
 mod github;
