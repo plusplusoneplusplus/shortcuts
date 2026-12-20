@@ -9,9 +9,14 @@
 
 import type { PrAutoFixSource } from '@plusplusoneplusplus/forge';
 import type { ConditionMonitorEvent, Trigger } from './trigger-types';
-import { CI_FAILURE_SETTLE_MAX_WAIT_MS, MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS, MAX_CONFLICT_FIX_TOTAL } from './trigger-types';
+import {
+    CI_FAILURE_SETTLE_MAX_WAIT_MS, MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS, MAX_CONFLICT_FIX_TOTAL, MAX_INFRA_RERUNS_PER_HEAD,
+} from './trigger-types';
 import type { EvaluationOutcome, EventEvaluator } from './trigger-manager';
-import { buildCiFailurePrompt, buildConflictGaveUpNotice, buildConflictHeadsUp, buildConflictRepairPrompt } from './ci-failure-prompt';
+import {
+    buildCiFailurePrompt, buildCiInfraSection, buildConflictGaveUpNotice, buildConflictHeadsUp, buildConflictRepairPrompt,
+    buildInfraRerunNote, withCiInfraSection, type CiInfraFailedJob, type CiInfraPromptMode,
+} from './ci-failure-prompt';
 
 // ============================================================================
 // Snapshot types (provider-agnostic; mirror the canonical PR check vocabulary)
@@ -66,13 +71,43 @@ export interface CiChecksFetcher {
     (args: { workspaceId: string; originId: string; prId: string }): Promise<CiPrChecksSnapshot>;
 }
 
+/** A GitHub Actions workflow run of a failed job. */
+export interface CiRunRef {
+    host: string;
+    owner: string;
+    repo: string;
+    runId: string;
+    /** The run attempt the failed job belongs to. */
+    attempt?: number;
+    /** Every job of that attempt finished (GitHub re-runs only completed runs). */
+    completed?: boolean;
+}
+
+/** A failed CI job and, when it is one, its CI infrastructure failure reason. */
+export interface CiFailedJob {
+    name: string;
+    jobId?: string;
+    run: CiRunRef;
+    /** Short reason (`registry limit`, `runner lost`, ...) from `ci-infra-classifier.ts`. */
+    infraReason?: string;
+}
+
+/** What the log fetcher found for the failing checks. */
+export interface CiFailureLogs {
+    /** Bounded log excerpt for the prompt. */
+    excerpt?: string;
+    /** Every failed job it could list, classified. */
+    jobs: CiFailedJob[];
+}
+
 /**
- * Fetches a truncated log excerpt for the currently-failing checks (AC-02).
- * Injected and OPTIONAL so the evaluator stays pure/unit-testable and the fix
- * still fires when logs cannot be fetched. Returns the excerpt to inject into
- * the prompt, or `undefined` when no logs are available. Implementations must
- * never throw on a transient log-fetch failure — resolve `undefined` instead;
- * the evaluator also guards the call so a rejection can never block the fix.
+ * Fetches a truncated log excerpt for the currently-failing checks (AC-02),
+ * plus their classified failed jobs. Injected and OPTIONAL so the evaluator
+ * stays pure/unit-testable and the fix still fires when logs cannot be
+ * fetched. A plain string is an excerpt with no job details. Implementations
+ * must never throw on a transient log-fetch failure — resolve `undefined`
+ * instead; the evaluator also guards the call so a rejection can never block
+ * the fix.
  */
 export interface CiLogFetcher {
     (args: {
@@ -80,7 +115,31 @@ export interface CiLogFetcher {
         originId: string;
         prId: string;
         failingChecks: CiCheckSnapshot[];
-    }): Promise<string | undefined>;
+    }): Promise<string | CiFailureLogs | undefined>;
+}
+
+/**
+ * Re-runs the failed jobs of one completed workflow run with the credentials
+ * CoC uses for that repository. Resolves `true` once the provider accepted it;
+ * never throws.
+ */
+export interface CiInfraRerunner {
+    (args: { workspaceId: string; originId: string; prId: string; run: CiRunRef }): Promise<boolean>;
+}
+
+/** Stable key of a workflow run across attempts. */
+export function ciRunKey(run: Pick<CiRunRef, 'host' | 'owner' | 'repo' | 'runId'>): string {
+    return `${run.host}/${run.owner}/${run.repo}/${run.runId}`.toLowerCase();
+}
+
+/**
+ * The failed job behind a failing check: by the job id in its details URL or
+ * check id (`check-<id>`; a GitHub Actions job id is its check-run id), else
+ * by name. `undefined` when the check is not a listed GitHub Actions job.
+ */
+export function failedJobForCheck(check: CiCheckSnapshot, jobs: readonly CiFailedJob[]): CiFailedJob | undefined {
+    const jobId = check.detailsUrl?.match(/\/actions\/runs\/\d+\/job\/(\d+)/)?.[1] ?? check.id.match(/^check-(\d+)$/)?.[1];
+    return (jobId ? jobs.find(job => job.jobId === jobId) : undefined) ?? jobs.find(job => job.name === check.name);
 }
 
 // ============================================================================
@@ -90,11 +149,17 @@ export interface CiLogFetcher {
 export class CiFailureEvaluator implements EventEvaluator {
     private readonly fetcher: CiChecksFetcher;
     private readonly logFetcher?: CiLogFetcher;
+    private readonly rerunner?: CiInfraRerunner;
     private readonly now: () => number;
 
-    constructor(fetcher: CiChecksFetcher, logFetcher?: CiLogFetcher, options: { now?: () => number } = {}) {
+    constructor(
+        fetcher: CiChecksFetcher,
+        logFetcher?: CiLogFetcher,
+        options: { now?: () => number; rerunner?: CiInfraRerunner } = {},
+    ) {
         this.fetcher = fetcher;
         this.logFetcher = logFetcher;
+        this.rerunner = options.rerunner;
         this.now = options.now ?? Date.now;
     }
 
@@ -151,6 +216,7 @@ export class CiFailureEvaluator implements EventEvaluator {
             attemptCount,
             attemptNotified,
             ciFailureWaitSince: undefined,
+            infraReruns: event.infraReruns?.sha === shaKey ? event.infraReruns : undefined,
             ...(snapshot.prKey ? { prKey: snapshot.prKey } : {}),
         };
 
@@ -172,7 +238,7 @@ export class CiFailureEvaluator implements EventEvaluator {
                 : snapshot.checksHeadSha !== snapshot.headSha || !snapshot.headSha || snapshot.checks.length === 0
                     ? 'Waiting for fresh current-head CI'
                     : snapshot.checks.some(c => c.status === 'pending' || c.status === 'running' || c.status === 'unknown')
-                        ? 'Waiting for current-head CI'
+                        ? (nextEvent.infraReruns?.note ? `${nextEvent.infraReruns.note}; waiting for CI` : 'Waiting for current-head CI')
                         : 'Monitoring; provider merge policies still apply');
             if (snapshot.mergeability?.state === 'conflicting' && !options?.manualCi) {
                 if (!snapshot.prKey || !snapshot.headSha || !snapshot.baseSha || !snapshot.headRef) {
@@ -279,23 +345,53 @@ export class CiFailureEvaluator implements EventEvaluator {
         // Best-effort: pre-fetch a truncated log excerpt to inject into the
         // prompt (AC-02). A log-fetch failure must NEVER block the fix from
         // firing, so the call is guarded and degrades to an excerpt-less prompt.
-        let logExcerpt: string | undefined;
+        let logs: CiFailureLogs | undefined;
         if (this.logFetcher) {
             try {
-                logExcerpt = await this.logFetcher({
+                const fetched = await this.logFetcher({
                     workspaceId: trigger.workspaceId,
                     originId: event.originId,
                     prId: event.prId,
                     failingChecks,
                 });
+                logs = typeof fetched === 'string' ? { excerpt: fetched, jobs: [] } : fetched;
             } catch {
-                logExcerpt = undefined;
+                logs = undefined;
             }
         }
 
-        const actionPrompt = buildCiFailurePrompt(snapshot.prNumber, failingChecks, snapshot.headRef, logExcerpt, {
+        // CI infrastructure failures (registry limit, lost runner, download
+        // timeouts): when they are ALL the head's failures, CoC re-runs the
+        // jobs itself, once per run, without waking the thread.
+        const infraJobs = new Map<CiCheckSnapshot, CiFailedJob>();
+        for (const check of failingChecks) {
+            const job = logs ? failedJobForCheck(check, logs.jobs) : undefined;
+            if (job?.infraReason) infraJobs.set(check, job);
+        }
+        const allInfra = infraJobs.size > 0 && infraJobs.size === failingChecks.length;
+        let infraMode: CiInfraPromptMode | undefined = infraJobs.size === 0 ? undefined : allInfra ? 'rerun-unavailable' : 'mixed';
+        if (allInfra && !options?.manualCi) {
+            const rerun = await this.rerunInfra(trigger, event, shaKey, [...infraJobs.values()]);
+            if (rerun.waiting) return this.noFire(event, { ...nextEvent, lastSeenChecks: priorChecks });
+            if (rerun.exhausted) infraMode = 'already-rerun';
+            if (rerun.record) {
+                const note = buildInfraRerunNote([...infraJobs.values()].map(job => ({ name: job.name, reason: job.infraReason as string })));
+                nextEvent.infraReruns = { sha: shaKey, runs: rerun.record, note };
+                if (rerun.all) return this.noFire(event, { ...nextEvent, repairStatus: note });
+            }
+        }
+
+        const promptChecks = failingChecks.map(check => {
+            const job = infraJobs.get(check);
+            return job ? { ...check, name: `${check.name} (CI infrastructure failure: ${job.infraReason})` } : check;
+        });
+        let actionPrompt = buildCiFailurePrompt(snapshot.prNumber, promptChecks, snapshot.headRef, logs?.excerpt, {
             cancelledChecks, pendingChecks,
         });
+        if (infraMode) {
+            const jobs: CiInfraFailedJob[] = [...infraJobs.values()].map(job => ({ name: job.name, reason: job.infraReason as string }));
+            actionPrompt = withCiInfraSection(actionPrompt, buildCiInfraSection({ prNumber: snapshot.prNumber, mode: infraMode, jobs }));
+        }
         return {
             fire: true,
             repairKind: 'ci',
@@ -304,6 +400,48 @@ export class CiFailureEvaluator implements EventEvaluator {
                 repairStatus: 'Repairing current-head CI; provider policies still apply' },
             actionPrompt,
         };
+    }
+
+    /**
+     * Re-run the runs of infra-failed jobs, within the caps: one rerun per run
+     * and {@link MAX_INFRA_RERUNS_PER_HEAD} per head. `record` is the updated
+     * rerun record when any run was re-run (`all` when every one was);
+     * `exhausted` when a run was already re-run once (its rerun failed again)
+     * or the head's budget is used up; `waiting` while the provider still
+     * reports the attempt CoC re-ran.
+     * Anything else (no rerunner, a run still going, the provider refused)
+     * falls back to waking the thread.
+     */
+    private async rerunInfra(
+        trigger: Trigger, event: ConditionMonitorEvent, sha: string, jobs: CiFailedJob[],
+    ): Promise<{ record?: Record<string, number>; all?: boolean; exhausted?: boolean; waiting?: boolean }> {
+        const previous = event.infraReruns?.sha === sha ? event.infraReruns.runs : {};
+        const runs = new Map<string, CiRunRef>();
+        for (const job of jobs) runs.set(ciRunKey(job.run), job.run);
+        // The provider still reports the attempt CoC re-ran: the new attempt has not started yet.
+        if ([...runs].some(([key, run]) => previous[key] !== undefined && run.attempt !== undefined && run.attempt <= previous[key])) {
+            return { waiting: true };
+        }
+        if ([...runs.keys()].some(key => previous[key] !== undefined)
+            || Object.keys(previous).length + runs.size > MAX_INFRA_RERUNS_PER_HEAD) {
+            return { exhausted: true };
+        }
+        if (!this.rerunner || trigger.inFlight || [...runs.values()].some(run => run.completed === false)) return {};
+        const record = { ...previous };
+        let all = true;
+        for (const [key, run] of runs) {
+            let ok = false;
+            try {
+                ok = await this.rerunner({ workspaceId: trigger.workspaceId, originId: event.originId, prId: event.prId, run });
+            } catch {
+                ok = false;
+            }
+            if (ok) record[key] = run.attempt ?? 1;
+            else all = false;
+        }
+        // Runs that were re-run are recorded even when another one was refused,
+        // so a repeat failure of them is never re-run a second time.
+        return Object.keys(record).length > Object.keys(previous).length ? { record, all } : {};
     }
 
     /**

@@ -104,6 +104,14 @@ export interface ConditionMonitorEvent {
      * (up to `CI_FAILURE_SETTLE_MAX_WAIT_MS`) so one turn sees every failure.
      */
     ciFailureWaitSince?: number;
+    /**
+     * Workflow runs CoC re-ran itself because every failure of the head was a
+     * CI infrastructure failure (`ci-infra-classifier.ts`). `runs` maps a run
+     * key (`host/owner/repo/runId`) to the run attempt that was re-run. Reset
+     * when the head SHA changes; caps: one rerun per run,
+     * `MAX_INFRA_RERUNS_PER_HEAD` per head.
+     */
+    infraReruns?: { sha: string; runs: Record<string, number>; note?: string };
 }
 
 /**
@@ -345,6 +353,8 @@ export const MAX_CI_FIX_ATTEMPTS = 10;
  * checks to finish before it fires anyway (listing the ones still running).
  */
 export const CI_FAILURE_SETTLE_MAX_WAIT_MS = 20 * 60_000;
+/** Most workflow runs CoC re-runs on its own for CI infrastructure failures per head SHA (one each). */
+export const MAX_INFRA_RERUNS_PER_HEAD = 2;
 export const MAX_CONFLICT_FIX_ATTEMPTS = 10;
 /** Bounds repair/push chains even when every repair changes the head. */
 export const MAX_CONFLICT_FIX_TOTAL = 10;

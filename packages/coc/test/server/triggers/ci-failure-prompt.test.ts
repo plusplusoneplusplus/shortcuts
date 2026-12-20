@@ -14,6 +14,9 @@ import {
     buildBranchDeliveryContract,
     buildLogExcerptBlock,
     buildConflictRepairPrompt,
+    buildCiInfraSection,
+    buildInfraRerunNote,
+    withCiInfraSection,
 } from '../../../src/server/triggers/ci-failure-prompt';
 
 describe('buildBranchDeliveryContract (AC-03)', () => {
@@ -175,5 +178,32 @@ describe('repair turns end after the push', () => {
         expect(ciPrompt).toMatch(/older commit, say so and end the turn/);
         expect(ciPrompt).toMatch(/Never run `gh run rerun` on a run that is not for the PR's newest commit/);
         expect(ciPrompt).toMatch(/also fails on `main`, or a package server is broken\), say so and end the turn/);
+    });
+});
+
+describe('CI infrastructure prompt helpers', () => {
+    const jobs = [{ name: 'rust', reason: 'registry limit' }, { name: 'docker', reason: 'runner lost' }];
+
+    it('words the rerun note for the PR chip', () => {
+        expect(buildInfraRerunNote(jobs)).toBe('Re-ran 2 jobs that failed on CI infrastructure (registry limit, runner lost)');
+        expect(buildInfraRerunNote([jobs[0], jobs[0]])).toBe('Re-ran 2 jobs that failed on CI infrastructure (registry limit)');
+        expect(buildInfraRerunNote([jobs[0]])).toBe('Re-ran 1 job that failed on CI infrastructure (registry limit)');
+    });
+
+    it('tells the thread what to do in each mode', () => {
+        const mixed = buildCiInfraSection({ prNumber: 7, mode: 'mixed', jobs });
+        expect(mixed).toContain('- rust (registry limit)\n- docker (runner lost)');
+        expect(mixed).toContain('do not re-run them: your push starts a new CI run');
+        const again = buildCiInfraSection({ prNumber: 7, mode: 'already-rerun', jobs });
+        expect(again).toContain('already re-ran the failed jobs once');
+        expect(again).toContain('Do not re-run them again');
+        expect(again).toContain('Post ONE comment on PR #7 that names the blocker');
+        const manual = buildCiInfraSection({ prNumber: 7, mode: 'rerun-unavailable', jobs });
+        expect(manual).toContain('re-run only the failed jobs, once (`gh run rerun <run-id> --failed`');
+    });
+
+    it('inserts the section after the summary paragraph', () => {
+        expect(withCiInfraSection('Summary.\n\nRest.', 'INFRA')).toBe('Summary.\n\nINFRA\n\nRest.');
+        expect(withCiInfraSection('Only line', 'INFRA')).toBe('Only line\n\nINFRA');
     });
 });
