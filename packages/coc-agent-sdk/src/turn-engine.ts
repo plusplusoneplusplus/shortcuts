@@ -37,6 +37,8 @@ export interface TurnEngineCallbacks {
     onCompaction?: (event: ProviderCompactionEvent) => void;
     /** Optional observer-error sink, used for diagnostics without changing turn outcome. */
     onCompactionError?: (error: unknown) => void;
+    /** Optional cleanup-error sink; cleanup failures never change the turn outcome. */
+    onCleanupError?: (error: unknown) => void;
 }
 
 export interface TurnEngineConfig {
@@ -56,6 +58,8 @@ export class TurnEngine {
     private _idleTimedOut = false;
     private _wallClockTimedOut = false;
     private readonly usagePollers = new Set<MidTurnUsagePoller>();
+    private readonly cleanups: Array<() => void> = [];
+    private disposed = false;
 
     private readonly callbacks: TurnEngineCallbacks;
     private readonly config: Required<TurnEngineConfig>;
@@ -113,6 +117,15 @@ export class TurnEngine {
         this.usagePollers.clear();
     }
 
+    /** Register turn-scoped resources for cleanup when this engine settles. */
+    registerCleanup(cleanup: () => void): void {
+        if (this.disposed) {
+            this.runCleanup(cleanup);
+            return;
+        }
+        this.cleanups.push(cleanup);
+    }
+
     /** Forward provider-specific compaction events through the shared turn lifecycle. */
     reportCompaction(event: ProviderCompactionEvent): void {
         try {
@@ -145,8 +158,24 @@ export class TurnEngine {
 
     /** Clear all timers. Call on settlement or cancellation. */
     cleanup(): void {
+        if (this.disposed) return;
+        this.disposed = true;
         this.watchdog.dispose();
         this.cancelTurnEndGrace();
         this.stopUsagePolling();
+        const cleanups = this.cleanups.splice(0);
+        for (const cleanup of cleanups) this.runCleanup(cleanup);
+    }
+
+    private runCleanup(cleanup: () => void): void {
+        try {
+            cleanup();
+        } catch (error) {
+            try {
+                this.callbacks.onCleanupError?.(error);
+            } catch {
+                // Cleanup diagnostics must not change the turn outcome.
+            }
+        }
     }
 }

@@ -182,6 +182,8 @@ export interface StreamingSessionRunOptions {
     onBackgroundTasksChanged?: (tasks: BackgroundTasksInfo) => void;
     /** Provider-run compaction sink. See SendMessageOptions.onCompaction. */
     onCompaction?: (event: import('./types').ProviderCompactionEvent) => void;
+    /** Configure turn-scoped resources on the shared engine before events start. */
+    onTurnEngine?: (engine: TurnEngine) => void;
     idleTimeoutMs?: number;
     attachments?: Attachment[];
     deliveryMode?: DeliveryMode;
@@ -260,9 +262,13 @@ export class StreamingSession {
         return new Promise<StreamingResult>((resolve, reject) => {
             this.resolve = resolve;
             this.reject = reject;
-            this.startTimers();
-            this.subscribeToEvents();
-            this.sendMessage();
+            try {
+                this.startTimers();
+                this.subscribeToEvents();
+                this.sendMessage();
+            } catch (error) {
+                this.settleError(error instanceof Error ? error : new Error(String(error)));
+            }
         });
     }
 
@@ -307,6 +313,7 @@ export class StreamingSession {
             {
                 onCompaction: event => this.options.onCompaction?.(event),
                 onCompactionError: cbError => this.sessionLog.debug({ err: cbError }, 'onCompaction callback error'),
+                onCleanupError: error => this.sessionLog.debug({ err: error }, 'Turn cleanup callback error'),
                 onTimeout: () => {
                     if (this.telemetry.activeToolCalls.size > 0) {
                         this.sessionLog.error(
@@ -372,6 +379,7 @@ export class StreamingSession {
                 },
             },
         );
+        this.options.onTurnEngine?.(this.timers);
         this.timers.start();
     }
 

@@ -86,6 +86,34 @@ describe('TurnEngine', () => {
         tm.cleanup();
     });
 
+    it('runs registered turn cleanup once and immediately cleans up late registrations', () => {
+        const tm = new TurnEngine({ timeoutMs: 60_000 }, { onIdleTimeout: vi.fn() });
+        const cleanup = vi.fn();
+        tm.registerCleanup(cleanup);
+        tm.cleanup();
+        tm.cleanup();
+        expect(cleanup).toHaveBeenCalledOnce();
+
+        const lateCleanup = vi.fn();
+        tm.registerCleanup(lateCleanup);
+        expect(lateCleanup).toHaveBeenCalledOnce();
+    });
+
+    it('continues cleanup when a registered callback throws', () => {
+        const cleanupError = vi.fn();
+        const tm = new TurnEngine({ timeoutMs: 60_000 }, {
+            onIdleTimeout: vi.fn(),
+            onCleanupError: cleanupError,
+        });
+        const secondCleanup = vi.fn();
+        tm.registerCleanup(() => { throw new Error('cleanup failed'); });
+        tm.registerCleanup(secondCleanup);
+
+        expect(() => tm.cleanup()).not.toThrow();
+        expect(cleanupError).toHaveBeenCalledWith(expect.objectContaining({ message: 'cleanup failed' }));
+        expect(secondCleanup).toHaveBeenCalledOnce();
+    });
+
     it('can stop usage polling before the final usage read', async () => {
         const cb = vi.fn();
         const read = vi.fn(async () => ({ currentTokens: 42 }));
