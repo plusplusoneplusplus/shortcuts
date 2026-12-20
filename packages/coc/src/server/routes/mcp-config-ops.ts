@@ -244,6 +244,7 @@ export interface McpServerPatch {
     args?: string[];
     env?: Record<string, string>;
     toolScope?: McpToolScope;
+    enabled?: boolean;
 }
 
 /** A partial policy patch: an omitted field is left alone, null clears it. */

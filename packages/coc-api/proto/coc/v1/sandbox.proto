@@ -409,6 +409,34 @@ message CreateSandboxRequest {
   SandboxFirstChat first_chat = 6;
   // One of this server's environments: per-repo setup, variables and secrets.
   string environment_id = 7;
+  // The requesting project's own MCP servers and skills and its off lists,
+  // for the sandbox's chats. Kept in the sandbox's data folder; never read back.
+  SandboxProjectExtensions project_extensions = 8;
+}
+
+// What a project adds to, or turns off for, the chats of a sandbox another
+// server made for it.
+message SandboxProjectExtensions {
+  // The project's own MCP servers: its .vscode/mcp.json "servers" map, as JSON
+  // (env values included).
+  string mcp_servers_json = 1;
+  // MCP server names the project turned off.
+  repeated string mcp_off = 2;
+  // Skill names the project turned off.
+  repeated string skills_off = 3;
+  // The project's own skills.
+  repeated SandboxProjectSkill skills = 4;
+}
+
+message SandboxProjectSkill {
+  string name = 1;
+  repeated SandboxProjectFile files = 2;
+}
+
+message SandboxProjectFile {
+  // Relative to the skill's folder, forward slashes.
+  string path = 1;
+  bytes content = 2;
 }
 
 message CreateSandboxResponse {

@@ -19,7 +19,7 @@ import type { McpServerToolsResult } from '../routes/mcp-tools-discovery';
 export const mcpExtensionId = (name: string) => `mcp:${name}`;
 
 const TOOL_SCOPES: McpToolScope[] = ['all', 'readonly', 'allowlist'];
-const DEFINITION_PATHS = ['description', 'mcp.args', 'mcp.env', 'mcp.tool_scope'];
+const DEFINITION_PATHS = ['description', 'enabled', 'mcp.args', 'mcp.env', 'mcp.tool_scope'];
 const UPDATE_PATHS = [...DEFINITION_PATHS, 'mcp.source'];
 const POLICY_PATHS = ['mcp_policy.enabled_servers', 'mcp_policy.enabled_tools'];
 
@@ -208,6 +208,7 @@ export function createMcpExtensions(ops: McpConfigOps) {
             const mcp = x.mcp;
             const patch: McpServerPatch = {};
             if (paths.includes('description')) {patch.description = x.description;}
+            if (paths.includes('enabled')) {patch.enabled = x.enabled;}
             if (paths.includes('mcp.args')) {patch.args = [...(mcp?.args ?? [])];}
             if (paths.includes('mcp.env')) {patch.env = { ...(mcp?.env ?? {}) };}
             if (paths.includes('mcp.tool_scope')) {

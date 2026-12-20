@@ -2356,8 +2356,9 @@ export const ExtensionService: GenService<{
    * ["auto_detect"] turns auto-detected skill folders (OneDrive, cloud
    * storage) ON or OFF.
    *
-   * MCP servers (repo_id required): description, mcp.args, mcp.env,
-   * mcp.tool_scope change the definition in its config file; mcp.source
+   * MCP servers (repo_id required): description, enabled (false writes
+   * "enabled": false, the server stays defined but no chat uses it), mcp.args,
+   * mcp.env, mcp.tool_scope change the definition in its config file; mcp.source
    * ("global" or "workspace") moves it to the other file. A server a member
    * repo defines is edited in that repo (FailedPrecondition). With an empty
    * id and kind EXTENSION_KIND_MCP_SERVER, mcp_policy.enabled_servers and

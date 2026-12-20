@@ -31,6 +31,7 @@ import { loadEffectiveMcpConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import { readRepoPreferences } from '../preferences-handler';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { resolveWorkspaceMcp, toRuntimeMcpServers } from '../workspaces/workspace-mcp-resolver';
+import { sandboxProjectExtensions, withProjectMcpServers } from '../workspaces/project-extensions';
 
 /** Per-server allow-list of ENABLED tool names. */
 export type EnabledMcpToolsMap = Record<string, string[]>;
@@ -146,7 +147,10 @@ export async function resolveChatMcpServersForWorkspace(opts: {
             workspace: { id: opts.workspaceId, rootPath },
             forceReload: opts.forceReload,
         });
-        return toRuntimeMcpServers(resolution.servers, workspace?.enabledMcpServers, enabledMcpTools);
+        const servers = toRuntimeMcpServers(resolution.servers, workspace?.enabledMcpServers, enabledMcpTools);
+        // A sandbox thread also gets its project's own servers and off list.
+        const project = await sandboxProjectExtensions(opts.store, opts.dataDir, opts.workspaceId);
+        return project ? withProjectMcpServers(servers, project) : servers;
     } catch {
         // Resolution must never break a chat turn — fall back to default load
         // (a group fails closed instead, as above).

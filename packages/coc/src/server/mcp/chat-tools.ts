@@ -214,13 +214,22 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
                 project: z.string().optional(),
                 instructions: z.string().optional(),
             }).optional().describe('Sandbox start for another CoC server: the server and project that asked.'),
+            projectExtensions: z.object({
+                mcpServers: z.record(z.string(), z.unknown()).optional(),
+                mcpOff: z.array(z.string()).optional(),
+                skillsOff: z.array(z.string()).optional(),
+                skills: z.array(z.object({
+                    name: z.string().min(1),
+                    files: z.array(z.object({ path: z.string().min(1), content: z.string() })),
+                })).optional(),
+            }).optional().describe('Sandbox start for another CoC server: the asking project\'s own MCP servers and skills and its off lists.'),
             autoCompact: z.object({ enabled: z.boolean(), thresholdTokens: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).optional().describe('Initial per-thread auto-compaction settings.'),
             attachments: z.array(z.record(z.string(), z.unknown())).optional().describe('Sandbox start: task attachments for uploads the content names.'),
             ...chatTuning,
         },
         annotations: { readOnlyHint: false, destructiveHint: false },
     }, args => run(async () => {
-        const newOnly = ['workspaceId', 'project', 'server', 'repos', 'title', 'requestId', 'origin', 'attachments', 'autoCompact'] as const;
+        const newOnly = ['workspaceId', 'project', 'server', 'repos', 'title', 'requestId', 'origin', 'projectExtensions', 'attachments', 'autoCompact'] as const;
         if (args.thread !== undefined) {
             const extra = newOnly.filter(key => args[key] !== undefined);
             if (extra.length > 0) {throw new Error(`${extra.join(', ')} only apply to a new thread; omit thread.`);}
@@ -270,6 +279,7 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
                 ...(args.title ? { title: args.title } : {}),
                 ...(args.requestId ? { requestId: args.requestId } : {}),
                 ...(args.origin ? { origin: args.origin } : {}),
+                ...(args.projectExtensions ? { projectExtensions: args.projectExtensions } : {}),
                 firstChat: { ...firstChat, ...(args.attachments?.length ? { attachments: args.attachments } : {}) },
             });
             return { sandbox };

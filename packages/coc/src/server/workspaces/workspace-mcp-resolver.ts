@@ -199,6 +199,7 @@ export function toRuntimeMcpServers(
     for (const name of names) {
         if (!isServerEnabled(enabledMcpServers, name)) continue;
         const { config, source } = servers[name];
+        if (config.enabled === false) continue;
         const base = config.tools ?? ['*'];
         const entry = enabledMcpTools?.[name];
         let tools: string[];

@@ -80,4 +80,16 @@ describe('Connect RPC: ExtensionService (MCP servers)', () => {
         await rpc.deleteExtension({ id: 'mcp:lint', repoId: 'r' });
         await expect(rpc.getExtension({ id: 'mcp:lint', repoId: 'r' })).rejects.toMatchObject({ code: Code.NotFound });
     });
+
+    it('switches one server off and on in its own config', async () => {
+        const off = async (on: boolean) => rpc.updateExtension({ repoId: 'r', updateMask: { paths: ['enabled'] }, extension: { id: 'mcp:docs', enabled: on } });
+        await off(false);
+        expect(JSON.parse(fs.readFileSync(path.join(repo, '.vscode', 'mcp.json'), 'utf-8')).servers.docs.enabled).toBe(false);
+        let listed = await rpc.listExtensions({ kinds: MCP, repoId: 'r', refresh: true });
+        expect(listed.extensions.find(x => x.name === 'docs')).toMatchObject({ enabled: false, mcp: { status: 'off' } });
+        await off(true);
+        expect(JSON.parse(fs.readFileSync(path.join(repo, '.vscode', 'mcp.json'), 'utf-8')).servers.docs).not.toHaveProperty('enabled');
+        listed = await rpc.listExtensions({ kinds: MCP, repoId: 'r', refresh: true });
+        expect(listed.extensions.find(x => x.name === 'docs')?.enabled).toBe(true);
+    });
 });

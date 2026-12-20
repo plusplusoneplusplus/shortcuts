@@ -35,6 +35,8 @@ export interface McpServerUpdate {
     /** Full env map replacement for specified keys (merged into existing keys). */
     env?: Record<string, string>;
     toolScope?: McpToolScope;
+    /** False writes `"enabled": false` (the server stays defined but unused); true removes it. */
+    enabled?: boolean;
 }
 
 export interface McpServerCreate {
@@ -367,4 +369,6 @@ function applyUpdate(entry: Record<string, unknown>, update: McpServerUpdate): v
         entry.env = { ...existing, ...update.env };
     }
     if (update.toolScope !== undefined) entry.toolScope = update.toolScope;
+    if (update.enabled === false) entry.enabled = false;
+    else if (update.enabled === true) delete entry.enabled;
 }

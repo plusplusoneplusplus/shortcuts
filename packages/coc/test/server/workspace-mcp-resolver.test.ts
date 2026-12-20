@@ -253,6 +253,14 @@ describe('policy boundaries', () => {
         expect(toRuntimeMcpServers(servers, null, { g: ['b'] })!.g.tools).toEqual(['b']);
     });
 
+    it('leaves out a server its definition switches off, even over another definition of the name', () => {
+        const servers = mergeWorkspaceMcpServers({
+            global: { g: { command: 'g' }, same: { command: 'global' } },
+            workspace: { same: { command: 'project', enabled: false } }, workspaceRoot: '/r',
+        });
+        expect(Object.keys(toRuntimeMcpServers(servers, null, null)!)).toEqual(['g']);
+    });
+
     it('honors the group server allow-list over member, group and global servers', async () => {
         memberConfig(fx.repoA, { fromA: { command: 'a-bin' } });
         fx.workspaces[0].enabledMcpServers = ['fromA'];
