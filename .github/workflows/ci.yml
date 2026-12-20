@@ -302,15 +302,19 @@ jobs:
 
       # Compiled dependency crates for a binary-cache miss, so a change to
       # CoC's Rust recompiles only CoC's own crates (measured on 4 cores: 53 s
-      # instead of 178 s). rust-cache drops the workspace's own crates before
-      # saving. Saved from main only, one entry per OS until Cargo.lock or the
-      # toolchain changes: pull-request copies no other branch can read, and
-      # they would crowd main's entries out of the 10 GB cache.
+      # instead of 178 s), and an SDK bump only the SDK crates (a cold SDK
+      # addon build is ~10 minutes on Windows). rust-cache drops the
+      # workspaces' own crates before saving. Saved from main only, one entry
+      # per OS until a Cargo.lock or the toolchain changes: pull-request copies
+      # no other branch can read, and they would crowd main's entries out of
+      # the 10 GB cache.
       - name: Reuse compiled Rust dependencies
-        if: steps.native-cache.outputs.cache-hit != 'true'
+        if: steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: packages/coc-native/rust
+          workspaces: |
+            packages/coc-native/rust
+            packages/coc-native/sdks/addon
           shared-key: coc-native-release
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -322,9 +326,17 @@ jobs:
         shell: bash
         run: cargo build --locked --manifest-path packages/coc-native/sdks/skiff/Cargo.toml --target-dir packages/coc-native/rust/target
 
+      # macOS and Windows restore main's node_modules (a cold `npm ci` is ~2
+      # minutes on Windows). The Linux leg builds in the bookworm image, whose
+      # glibc is older than the runner's that main's copy was installed on, so
+      # it installs its own.
       - name: Install dependencies
-        if: steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true'
+        if: (steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true') && runner.os == 'Linux'
         run: npm ci
+
+      - name: Restore dependencies
+        if: (steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true') && runner.os != 'Linux'
+        uses: ./.github/actions/node-deps
 
       - name: Build the addon
         if: steps.native-cache.outputs.cache-hit != 'true'
@@ -488,12 +500,51 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      # Saved from main only: pull-request copies no other branch can read.
+      # Saved from main only (native-rust-warm): pull-request copies no other
+      # branch can read.
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: packages/coc-native/rust
+          workspaces: &rust-checks-workspaces |
+            packages/coc-native/rust
+            packages/coc-native/sdks/connector
+          shared-key: native-rust-checks
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Rust formatting, lint and crate suites
+        shell: bash
+        run: bash scripts/ci/native-rust-checks.sh
+
+  # Saves native-rust-checks' compiled dependencies from main. That job skips
+  # pushes, so only the nightly run could save them, and pull requests found
+  # no cache: Windows rebuilt every dependency in debug, ~15 minutes, the last
+  # job to finish on a Rust pull request. On a push this only looks the entry
+  # up; it runs the suites (and saves) only when no entry exists yet, that is
+  # after a Cargo.lock or toolchain change.
+  native-rust-warm:
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+        include:
+          - os: ubuntu-latest
+            container: public.ecr.aws/docker/library/node:24-bookworm
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - id: rust-cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: *rust-checks-workspaces
+          shared-key: native-rust-checks
+          lookup-only: true
+      - name: Build what the Rust suites compile
+        if: steps.rust-cache.outputs.cache-hit != 'true'
         shell: bash
         run: bash scripts/ci/native-rust-checks.sh
   # The build every coc-test shard needs, done once. It is plain tsc and esbuild
