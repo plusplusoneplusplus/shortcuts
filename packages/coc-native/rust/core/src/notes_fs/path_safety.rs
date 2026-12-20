@@ -14,6 +14,8 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf, MAIN_SEPARATOR_STR};
 
+use coc_api_core::path_contain::{self, Comp, Norm};
+
 /// The status code every containment failure carries. There is only one.
 pub const PATH_SAFETY_STATUS_CODE: u16 = 403;
 
@@ -53,29 +55,66 @@ pub type PathSafetyResult = Result<ResolvedSafeNotesPath, PathSafetyError>;
 
 // ── Lexical helpers ──────────────────────────────────────────────────────────
 
+/// A path's components as `coc_api_core::path_contain` items, keyed so that
+/// equal keys mean equal components under one comparison rule, with the
+/// table to turn a normalized result back into a path.
+struct Keyed<K> {
+    table: Vec<(K, std::ffi::OsString)>,
+}
+
+impl<K: PartialEq> Keyed<K> {
+    fn new() -> Self {
+        Self { table: Vec::new() }
+    }
+
+    fn key(&mut self, key: K, raw: &std::ffi::OsStr) -> u64 {
+        if let Some(at) = self.table.iter().position(|(k, _)| *k == key) {
+            return at as u64;
+        }
+        self.table.push((key, raw.to_os_string()));
+        (self.table.len() - 1) as u64
+    }
+
+    fn comps<'a>(&mut self, path: &'a Path, key_of: impl Fn(Component<'a>) -> K) -> Vec<Comp> {
+        path.components()
+            .map(|c| match c {
+                Component::Prefix(_) | Component::RootDir => {
+                    Comp::Anchor(self.key(key_of(c), c.as_os_str()))
+                }
+                Component::CurDir => Comp::Cur,
+                Component::ParentDir => Comp::Parent,
+                Component::Normal(_) => Comp::Name(self.key(key_of(c), c.as_os_str())),
+            })
+            .collect()
+    }
+
+    fn path(&self, norm: &Norm) -> PathBuf {
+        let mut resolved = PathBuf::new();
+        for key in norm.anchors.iter().chain(norm.names.iter()) {
+            resolved.push(&self.table[*key as usize].1);
+        }
+        resolved
+    }
+}
+
 /// Fold `.` and `..` without touching the filesystem, the way `path.resolve`
 /// does. `..` above the root is clamped rather than escaping, which is what
-/// Node does too.
+/// Node does too. The fold is `coc_api_core::path_contain::normalize`, proved.
 fn normalize_lexically(path: &Path) -> PathBuf {
-    let mut prefix = PathBuf::new();
-    let mut stack: Vec<OsString> = Vec::new();
+    let mut keyed = Keyed::new();
+    let comps = keyed.comps(path, |c| c);
+    keyed.path(&path_contain::normalize(&comps))
+}
 
-    for component in path.components() {
-        match component {
-            Component::Prefix(_) | Component::RootDir => prefix.push(component.as_os_str()),
-            Component::CurDir => {}
-            Component::ParentDir => {
-                stack.pop();
-            }
-            Component::Normal(segment) => stack.push(segment.to_os_string()),
-        }
-    }
-
-    let mut resolved = prefix;
-    for segment in stack {
-        resolved.push(segment);
-    }
-    resolved
+/// The normalized `target` when it lies inside the normalized `root`, with
+/// components compared exactly (`Path::starts_with`'s rule). Proved in
+/// `coc_api_core::path_contain::contain`: an accepted path is the root
+/// followed only by plain names.
+pub fn contained_path(root: &Path, target: &Path) -> Option<PathBuf> {
+    let mut keyed = Keyed::new();
+    let root_comps = keyed.comps(root, |c| c);
+    let target_comps = keyed.comps(target, |c| c);
+    path_contain::contain(&root_comps, &target_comps).map(|norm| keyed.path(&norm))
 }
 
 /// `path.resolve(input)`: absolute paths are normalized, relative ones are
@@ -100,18 +139,19 @@ fn comparison_segment(segment: &std::ffi::OsStr) -> String {
     }
 }
 
-fn comparison_components(path: &Path) -> Vec<String> {
-    normalize_lexically(path).components().map(|c| comparison_segment(c.as_os_str())).collect()
+/// Whether `candidate` is `root` itself or lives beneath it, lexically,
+/// comparing components as [`comparison_segment`] does. The fold and the check
+/// are `coc_api_core::path_contain::contain`, proved.
+pub fn is_same_or_within_directory(candidate: &Path, root: &Path) -> bool {
+    let mut keyed = Keyed::new();
+    let key_of = |c: Component<'_>| (is_anchor(&c), comparison_segment(c.as_os_str()));
+    let root_comps = keyed.comps(root, key_of);
+    let candidate_comps = keyed.comps(candidate, key_of);
+    path_contain::contain(&root_comps, &candidate_comps).is_some()
 }
 
-/// Whether `candidate` is `root` itself or lives beneath it, lexically.
-pub fn is_same_or_within_directory(candidate: &Path, root: &Path) -> bool {
-    let root_components = comparison_components(root);
-    let candidate_components = comparison_components(candidate);
-    if candidate_components.len() < root_components.len() {
-        return false;
-    }
-    root_components.iter().zip(candidate_components.iter()).all(|(a, b)| a == b)
+fn is_anchor(c: &Component<'_>) -> bool {
+    matches!(c, Component::Prefix(_) | Component::RootDir)
 }
 
 /// `path.relative(from, to)`, lexically. Used to hand a path that was built by
