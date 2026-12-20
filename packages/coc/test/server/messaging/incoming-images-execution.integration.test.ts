@@ -5,9 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RepoQueueRegistry, SqliteProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { type SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-connector/teams';
-import type { InboundWAMessage } from '@plusplusoneplusplus/coc-connector/whatsapp';
-import { WhatsAppBot } from '../../../../coc-connector/src/whatsapp/bot';
-import { WhatsAppConnector, type WhatsAppConnectorOptions } from '@plusplusoneplusplus/coc-native';
+import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
+import { createNativeWhatsAppImage } from '../../helpers/native-whatsapp-image';
 import { GraphChannelReader } from '../../../../coc-connector/src/teams/graph/channel-reader';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { TeamsMessagingManager } from '../../../src/server/messaging/teams-messaging-manager';
@@ -23,11 +22,6 @@ import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
-    WhatsAppConnector: vi.fn(),
-}));
-
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
 const IMAGE_URL = `data:image/png;base64,${PNG.toString('base64')}`;
 const GROUP = 'group@g.us';
@@ -42,21 +36,9 @@ afterEach(async () => {
 });
 
 async function whatsappTransport(dataDir: string, handle: (msg: InboundWAMessage) => Promise<void>) {
-    let events!: WhatsAppConnectorOptions;
     let handling = Promise.resolve();
-    vi.mocked(WhatsAppConnector).mockImplementation(function(options) {
-        events = options;
-        return {
-            start: async () => options.onStatusChange?.('connected'),
-            stop: async () => {}, dispose: () => {},
-        } as unknown as WhatsAppConnector;
-    });
-    const bot = new WhatsAppBot({
-        sessionDir: path.join(dataDir, 'test-session'), printQR: false, receiveImages: true,
-        onMessage: msg => { handling = handle(msg); return handling; },
-    });
-    cleanup.push(() => bot.stop());
-    await bot.start();
+    const lifetime = new AbortController();
+    cleanup.push(() => lifetime.abort());
     let failing = false;
     let stalling = false;
     let downloads = 0;
@@ -67,17 +49,17 @@ async function whatsappTransport(dataDir: string, handle: (msg: InboundWAMessage
         return PNG;
     };
     const deliver: Deliver = async (id, text, images = false, replyTo, sender = 'sender') => {
-        await events.onMessage({
-            conversationId: GROUP, messageId: id, text, replyToId: replyTo,
-            raw: { chatJid: GROUP, senderJid: GROUP, participantJid: `${sender}@s.whatsapp.net`, fromMe: sender === 'sender' },
-            ...(images ? { images: [{ mimeType: 'image/png', download }] } : {}),
+        handling = handle({
+            chatJid: GROUP, senderJid: GROUP, participantJid: `${sender}@s.whatsapp.net`, fromMe: sender === 'sender',
+            messageId: id, text, quotedMessageId: replyTo,
+            ...(images ? { images: [createNativeWhatsAppImage({ mimeType: 'image/png', download }, lifetime.signal)] } : {}),
         });
         await handling;
     };
     return { deliver, downloadCount: () => downloads,
         failDownloads: (value: boolean) => { failing = value; },
         stallDownloads: (value: boolean) => { stalling = value; },
-        cancelDownloads: (): void | Promise<void> => bot.stop() };
+        cancelDownloads: (): void | Promise<void> => lifetime.abort() };
 }
 
 async function teamsTransport(handle: (msg: InboundTeamsMessage) => Promise<void>) {

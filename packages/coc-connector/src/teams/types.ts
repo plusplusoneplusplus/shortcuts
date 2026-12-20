@@ -5,7 +5,7 @@
 import type { Ic3DirectMessageOptions } from './ic3/ic3-direct-message-config';
 import type { RoutedTeamsOperations, TeamsOperationRoutes, TeamsMessageRef } from './operations';
 import type { TeamsTrouterOptions } from './trouter';
-import type { TeamsReadHints } from './notification-scheduler';
+import type { TeamsReadHints } from '@plusplusoneplusplus/coc-native';
 import type { GraphOutboundOptions } from './graph/graph-credential';
 import type { InboundImage } from '../core/inbound-image';
 

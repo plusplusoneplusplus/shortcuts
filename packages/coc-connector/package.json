@@ -6,13 +6,11 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./teams": { "types": "./dist/teams/index.d.ts", "default": "./dist/teams/index.js" },
-    "./whatsapp": { "types": "./dist/whatsapp/index.d.ts", "default": "./dist/whatsapp/index.js" }
+    "./teams": { "types": "./dist/teams/index.d.ts", "default": "./dist/teams/index.js" }
   },
   "files": [
     "dist",
-    "teams",
-    "whatsapp"
+    "teams"
   ],
   "scripts": {
     "build": "tsc",

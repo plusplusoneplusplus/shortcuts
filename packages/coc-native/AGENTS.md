@@ -1,6 +1,6 @@
 # coc-native
 
-Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/`) and the SDK addon (`sdks/addon/`: auth, Teams, WhatsApp). One module per capability on both sides. A missing, unloadable, or too-old binary is a hard `NativeAddonLoadError` naming the expected triple, every path tried, and the fix. No environment variable disables the addon. `COC_NATIVE_PATH` only selects which binary. `*Status()` accessors never throw.
+Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/`) and the SDK addon (`sdks/addon/`: auth, Teams, WhatsApp; it also links `sdks/connector/`, the WhatsApp bot crate `coc-connector` exposed as `NativeWhatsAppBot`, wrapped by `src/whatsapp-bot.ts`). One module per capability on both sides. A missing, unloadable, or too-old binary is a hard `NativeAddonLoadError` naming the expected triple, every path tried, and the fix. No environment variable disables the addon. `COC_NATIVE_PATH` only selects which binary. `*Status()` accessors never throw.
 
 ## Layout
 

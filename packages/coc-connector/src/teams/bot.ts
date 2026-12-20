@@ -18,7 +18,7 @@ import { McpTransport } from './mcp/transport-mcp';
 import { McpHttpError } from './mcp/mcp-client';
 import { GraphHttpError } from './graph/graph-client';
 import { TrouterClient, trouterAccount, type TrouterStatus } from './trouter';
-import { TeamsNotificationScheduler, type TeamsReadHints } from './notification-scheduler';
+import { TeamsNotificationScheduler, type TeamsReadHints } from '@plusplusoneplusplus/coc-native';
 import { TeamsAzureCliCredential } from './azure-cli-credential';
 import type { Ic3DirectMessageOptions } from './ic3/ic3-direct-message-config';
 import type { GraphOutboundOptions } from './graph/graph-credential';

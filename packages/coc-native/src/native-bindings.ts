@@ -3049,9 +3049,6 @@ export declare function validateWhatsAppMedia(bytes: Buffer, filename: string, m
  */
 export declare function watchStep(now: number, readAt: number, minIntervalMs: number, resyncMs: number, idleMs: number, hasFeed: boolean, moved: boolean): NativeWatchStep
 
-/** The WhatsApp bot status for a connector status. */
-export declare function whatsAppBotStatus(status: string): string
-
 /** The user-safe text of a WhatsApp attachment error code, or `null`. */
 export declare function whatsAppMediaErrorMessage(code: string): string | null
 

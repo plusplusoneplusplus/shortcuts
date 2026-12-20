@@ -1,6 +1,7 @@
+import { graphActionSupported, graphHttpFailure } from '@plusplusoneplusplus/coc-native';
 import { GraphClient, GraphHttpError, GraphProtocolError } from './graph-client';
 import {
-    actionDestination, messageReceipt, requireSupport, validateAction, TeamsOperationError,
+    messageReceipt, requireSupport, TeamsOperationError,
     type OperationContext, type OperationSupport, type SendReceipt, type TeamsAction,
     type TeamsDestination, type TeamsMessageBody, type TeamsMessageRef, type TeamsOperations,
 } from '../operations';
@@ -36,25 +37,8 @@ export class GraphOperations implements TeamsOperations {
 
     support(action: TeamsAction): OperationSupport {
         if (this.lifetime.signal.aborted) return { supported: false, reason: 'unavailable' };
-        try { validateAction(action, this.backend, this.connectionId); }
-        catch (error) {
-            if (error instanceof TeamsOperationError) return { supported: false, reason: 'unsupported' };
-            throw error;
-        }
-        const destination = actionDestination(action);
-        if (destination.kind === 'self'
-            || (action.kind !== 'send' && destination.kind !== 'channel')
-            || (action.kind === 'react' && action.reaction !== 'like')
-            || (action.kind !== 'react' && destination.kind === 'chat' && !!action.body.mentions?.length)) {
-            return { supported: false, reason: 'unsupported' };
-        }
-        if (action.kind !== 'send') {
-            const ref = action.kind === 'reply' ? action.parent : action.message;
-            if (ref.backend !== this.backend || ref.connectionId !== this.connectionId) {
-                return { supported: false, reason: 'unsupported' };
-            }
-        }
-        return { supported: true };
+        return graphActionSupported(action, this.connectionId)
+            ? { supported: true } : { supported: false, reason: 'unsupported' };
     }
 
     async send(destination: TeamsDestination, body: TeamsMessageBody, context?: OperationContext): Promise<SendReceipt> {
@@ -159,11 +143,9 @@ export class GraphOperations implements TeamsOperations {
             }
             if (error instanceof GraphHttpError) {
                 const { status } = error;
-                const code = status === 401 ? 'authentication' : status === 429 ? 'rate-limited'
-                    : status === 408 || status === 504 ? 'timeout'
-                    : status >= 500 ? 'unavailable' : status >= 400 ? 'rejected' : 'protocol';
-                throw new TeamsOperationError(`Graph request failed (HTTP ${status})`, this.backend, code,
-                    status >= 400 && status < 500 && status !== 408 ? 'rejected' : 'unknown', error.retryAfterMs);
+                const failure = graphHttpFailure(status);
+                throw new TeamsOperationError(`Graph request failed (HTTP ${status})`, this.backend, failure.code,
+                    failure.outcome, error.retryAfterMs);
             }
             if (outcome === 'not-attempted') {
                 throw new TeamsOperationError('Graph credential acquisition failed', this.backend, 'authentication', 'not-attempted');

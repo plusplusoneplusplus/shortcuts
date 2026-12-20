@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toQueueProcessId, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
-import type { InboundWAMessage } from '@plusplusoneplusplus/coc-connector/whatsapp';
+import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
 import { MessagingJobNotices, formatJobNotice, type JobNoticeTransport, type MessagingJobOrigin } from '../../../src/server/messaging/job-notices';
 import { AskUserQuestionRelayHub } from '../../../src/server/messaging/ask-user-relay';
 import { WhatsAppBindings } from '../../../src/server/messaging/whatsapp-bindings';

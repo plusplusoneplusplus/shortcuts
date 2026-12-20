@@ -2,7 +2,7 @@ import { IC3_SELF_CHAT, IC3_SOURCE_REPLY_TIMEOUT_MS, type Ic3DirectMessageOption
 import { boundedIc3, Ic3CredentialStore } from './ic3-credential';
 import { TeamsOperationError, type TeamsFailureCode, type TeamsDestination } from '../operations';
 import type { TransportSendOptions } from '../types';
-import { NativeTeamsError } from '@plusplusoneplusplus/coc-native';
+import { NativeTeamsError, ic3DirectTargetValid, ic3OneOnOneVerified, ic3SourceChatValid, ic3ThreadRootValid } from '@plusplusoneplusplus/coc-native';
 
 export type { Ic3DirectMessageOptions, Ic3DirectMessageRegion, Ic3TokenProvider }
     from './ic3-direct-message-config';
@@ -54,10 +54,10 @@ export class Ic3DirectMessageClient {
             throw new TeamsIc3SendError('source replies require a pinned account and a live source access check',
                 'authentication', 'not-attempted');
         }
-        if (chatId !== IC3_SELF_CHAT && !/^19:[^\s/\\?#]+@(?:thread\.v2|unq\.gbl\.spaces)$/.test(chatId)) {
+        if (chatId !== IC3_SELF_CHAT && !ic3SourceChatValid(chatId)) {
             throw new TeamsIc3SendError('invalid source chat', 'invalid-target', 'not-attempted');
         }
-        if (threadRootId !== undefined && (chatId === IC3_SELF_CHAT || !/^\d{1,20}$/.test(threadRootId))) {
+        if (threadRootId !== undefined && !ic3ThreadRootValid(chatId, threadRootId)) {
             throw new TeamsIc3SendError('invalid source thread root', 'invalid-target', 'not-attempted');
         }
         return this.sendMessage(chatId, text, undefined, caller, verifyAccess, threadRootId);
@@ -74,9 +74,8 @@ export class Ic3DirectMessageClient {
                 'unsupported', 'not-attempted');
         }
         if (destination) {
-            if (destination.kind !== 'chat' || !/^19:[^\s/\\?#]+@thread\.v2$/.test(conversationId)
-                || destination.connectionId !== this.options.connectionId || !destination.connectionId
-                || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(destination.recipientId ?? '')) {
+            if (destination.kind !== 'chat'
+                || !ic3DirectTargetValid(conversationId, destination.connectionId, this.options.connectionId, destination.recipientId)) {
                 throw new TeamsIc3SendError('invalid existing 1:1 destination or connection', 'invalid-target', 'not-attempted');
             }
             if (!this.options.expectedAccount || !this.options.verifyChat) {
@@ -119,12 +118,8 @@ export class Ic3DirectMessageClient {
                             'ic3', 'unavailable', 'not-attempted');
                     }
                     signal.throwIfAborted();
-                    const members = verified.memberIds?.map(id => typeof id === 'string' ? id.toLowerCase() : '');
-                    const recipient = destination.recipientId!.toLowerCase();
-                    if (verified.chatId !== conversationId || verified.connectionId !== destination.connectionId
-                        || verified.chatType !== 'oneOnOne' || members?.length !== 2
-                        || new Set(members).size !== 2 || !members.includes(credential.objectId!.toLowerCase())
-                        || recipient === credential.objectId!.toLowerCase() || !members.includes(recipient)) {
+                    if (!ic3OneOnOneVerified(verified, conversationId, destination.connectionId!,
+                        credential.objectId!, destination.recipientId!)) {
                         throw new TeamsOperationError('Destination is not the verified existing 1:1 chat for this account and recipient',
                             'ic3', 'invalid-target', 'not-attempted');
                     }

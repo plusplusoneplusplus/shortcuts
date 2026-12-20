@@ -1,14 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { ic3SourceChatValid, ic3SourceReaction } from '@plusplusoneplusplus/coc-native';
 import { Ic3CredentialStore } from './ic3-credential';
 import type { Ic3DirectMessageOptions, Ic3TokenProvider } from './ic3-direct-message-config';
 import { TeamsOperationError } from '../operations';
 import type { InboundTeamsMessage } from '../types';
-
-const sourceReactions = {
-    eyes: '1f440_eyes',
-    checkmark: '2714_heavycheckmark',
-    crossmark: '274c_crossmark',
-} as const;
 
 export class Ic3ReactionClient {
     private readonly credentials: Ic3CredentialStore;
@@ -64,7 +59,8 @@ export class Ic3ReactionClient {
         chatId: string, messageId: string, reaction: 'eyes' | 'checkmark' | 'crossmark',
         caller?: AbortSignal, timeoutMs?: number | null,
     ): Promise<void> {
-        if (!Object.hasOwn(sourceReactions, reaction)) {
+        const emoji = ic3SourceReaction(reaction);
+        if (!emoji) {
             throw new TeamsOperationError('IC3 source reaction is unsupported',
                 'ic3', 'unsupported', 'not-attempted');
         }
@@ -72,7 +68,7 @@ export class Ic3ReactionClient {
             throw new TeamsOperationError('IC3 source reaction requires a pinned source account',
                 'ic3', 'authentication', 'not-attempted');
         }
-        if ((chatId !== '48:notes' && !/^19:[^\s/\\?#]+@(?:thread\.v2|unq\.gbl\.spaces)$/.test(chatId))
+        if ((chatId !== '48:notes' && !ic3SourceChatValid(chatId))
             || !messageId.trim()) {
             throw new TeamsOperationError('IC3 source reaction has an invalid source target',
                 'ic3', 'invalid-target', 'not-attempted');
@@ -82,7 +78,7 @@ export class Ic3ReactionClient {
             await this.credentials.get(signal);
             signal.throwIfAborted();
             attempt.startWrite();
-            await this.credentials.setReaction(signal, chatId, messageId, sourceReactions[reaction]);
+            await this.credentials.setReaction(signal, chatId, messageId, emoji);
         }, caller, timeoutMs);
     }
 
