@@ -51,7 +51,7 @@ export interface AskUserOption {
 export interface AskUserArgs {
     /** Questions to post. Required unless `close` is given. */
     questions?: AskUserQuestion[];
-    /** Posted questions to close because the user answered them in chat (or they no longer matter). */
+    /** Posted questions to close because the user answered them in chat. */
     close?: AskUserCloseRequest[];
 }
 
@@ -406,9 +406,9 @@ export function createAskUserTool(deps: AskUserToolDeps) {
             'Use textarea for multi-line drafts the user may edit; use the returned answer as the final text, not the original draft. Drafts and answers are limited to 32 KiB UTF-8. ' +
             'Do NOT use it for a simple yes/no that can be inferred from context. ' +
             'To recommend an option, set `recommended` to its index; never write "(recommended)" in a label. ' +
-            'If the user answers an open question by typing in the chat instead of on the card (or it no longer matters), close it: ' +
-            'call ask_user with only `close`: [{ questionId, answer }] (the user\'s answer in their words; omit answer when it no longer matters), so the card stops waiting. ' +
-            'Do not close a question the user has not answered and that still matters. ' +
+            'If the user answers an open question by typing in the chat instead of on the card, close it: ' +
+            'call ask_user with only `close`: [{ questionId, answer }] (the user\'s answer, in their words), so the card stops waiting. ' +
+            'Never close a question the user has not answered, even if it seems to no longer matter; leave it open for the user to answer or dismiss on the card. ' +
             'If an answer is marked as needing more context, explain and re-ask the question if still needed instead of treating it as skipped. ' +
             'Only use when a human is present to answer; never in unattended or automated runs (cron ticks, headless queue runs, background loops).' +
             (sensitiveInputInSchema
@@ -483,9 +483,9 @@ export function createAskUserTool(deps: AskUserToolDeps) {
                         type: 'object',
                         properties: {
                             questionId: { type: 'string', description: 'Id of an open question (from the posted result or the open-questions note).' },
-                            answer: { type: 'string', description: 'The answer the user gave in chat, in their words. Omit when the question no longer matters.' },
+                            answer: { type: 'string', description: 'The answer the user gave in chat, in their words. Required: a close without it is refused.' },
                         },
-                        required: ['questionId'],
+                        required: ['questionId', 'answer'],
                     },
                     description: 'Close open questions the user answered in chat instead of on the card. Use without `questions`.',
                 },

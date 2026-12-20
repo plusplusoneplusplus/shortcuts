@@ -1487,6 +1487,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             scheduler: opts.backgroundScheduler,
             sandboxes: sandboxService,
             enqueueLocalChat: enqueueChatSpec,
+            pullRequestState: createSandboxPullRequestStateReader({ dataDir }),
             onRemoteChat: (link, chat) => projectNotifier.onRemoteThreadChat({
                 projectId: link.projectId, linkId: link.id, chatId: chat.processId, linkChat: true,
                 title: chat.title || chat.promptPreview || '',

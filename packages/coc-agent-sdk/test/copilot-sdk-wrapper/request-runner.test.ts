@@ -119,6 +119,50 @@ describe('RequestRunner.send() — native compaction drain', () => {
     });
 });
 
+describe('RequestRunner.send() — autopilot no-progress guard', () => {
+    it('stops autopilot continuations after a nudge that only repeats text, and re-enables them next request', async () => {
+        const { runner, mockClient } = makeRunner();
+        const { session, dispatchEvent, handlers } = createStreamingMockSession('guarded-session');
+        const update = vi.fn(async () => ({ success: true }));
+        Object.assign(session, { rpc: { mode: { set: vi.fn(async () => undefined) }, options: { update } } });
+        mockClient.createSession.mockResolvedValue(session);
+        mockClient.resumeSession.mockResolvedValue(session);
+
+        const run = runner.send({ prompt: 'what are you waiting for', sessionId: 'guarded-session', mode: 'autopilot', streaming: true, loadDefaultMcpConfig: false });
+        await vi.waitFor(() => expect(session.send).toHaveBeenCalledOnce());
+        dispatchEvent({ type: 'user.message', data: { content: 'what are you waiting for' } });
+        dispatchEvent({ type: 'assistant.message', data: { content: 'Waiting for the sandbox approval.' } });
+        dispatchEvent({ type: 'user.message', data: { content: 'continue', isAutopilotContinuation: true } });
+        dispatchEvent({ type: 'assistant.message', data: { content: 'Waiting for the sandbox approval.' } });
+        expect(update).toHaveBeenCalledWith({ autopilot: { continuationEnabled: false } });
+        dispatchEvent({ type: 'session.idle' });
+        await expect(run).resolves.toMatchObject({ success: true });
+        expect(handlers).toHaveLength(0);
+
+        const next = runner.send({ prompt: 'go on', sessionId: 'guarded-session', mode: 'autopilot', streaming: true, loadDefaultMcpConfig: false });
+        await vi.waitFor(() => expect(session.send).toHaveBeenCalledTimes(2));
+        expect(update).toHaveBeenLastCalledWith({ autopilot: { continuationEnabled: true } });
+        dispatchEvent({ type: 'assistant.message', data: { content: 'ok' } });
+        dispatchEvent({ type: 'session.idle' });
+        await expect(next).resolves.toMatchObject({ success: true });
+    });
+
+    it('does not touch autopilot options outside autopilot mode', async () => {
+        const { runner, mockClient } = makeRunner();
+        const { session, dispatchEvent } = createStreamingMockSession();
+        const update = vi.fn(async () => ({ success: true }));
+        Object.assign(session, { rpc: { options: { update } } });
+        mockClient.createSession.mockResolvedValue(session);
+        const run = runner.send({ prompt: 'q', mode: 'interactive', streaming: true, loadDefaultMcpConfig: false });
+        await vi.waitFor(() => expect(session.send).toHaveBeenCalledOnce());
+        dispatchEvent({ type: 'user.message', data: { isAutopilotContinuation: true } });
+        dispatchEvent({ type: 'assistant.message', data: { content: 'a' } });
+        dispatchEvent({ type: 'session.idle' });
+        await run;
+        expect(update).not.toHaveBeenCalled();
+    });
+});
+
 describe('RequestRunner.send() — availability', () => {
     it('returns failure when SDK is not available', async () => {
         const { runner } = makeRunner({

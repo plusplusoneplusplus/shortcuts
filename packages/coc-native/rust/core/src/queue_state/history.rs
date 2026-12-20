@@ -8,6 +8,15 @@
 //! statuses a predecessor lookup reaches, the status counts `getStats()`
 //! reports and the per-status listings are derived from here. Pinned to the
 //! TypeScript it replaced by `tests/fixtures/queue_history/golden.json`.
+//!
+//! Adding and trimming, and which entry a lookup by id finds, are
+//! `coc_api_core::queue_history`'s proved functions: the new task goes first,
+//! the cap trims only the oldest end and nothing is lost or duplicated, and a
+//! lookup finds the newest entry with the id.
+
+use std::collections::HashMap;
+
+use coc_api_core::queue_history::{self, Cap};
 
 /// One history entry: the key the manager maps to its task object, the
 /// task's id and its status (`None` when not a string).
@@ -43,12 +52,38 @@ impl Default for QueueHistory {
     }
 }
 
-/// The length `Array.prototype.slice(0, end)` keeps of `len` items.
-fn slice_len(len: usize, end: f64) -> usize {
-    let len = len as f64;
-    let end = if end.is_nan() { 0.0 } else { end.trunc() };
-    let kept = if end < 0.0 { (len + end).max(0.0) } else { end.min(len) };
-    kept as usize
+/// `maxHistorySize` as the cap `history.length > maxSize` then
+/// `slice(0, maxSize)` applies: `NaN` and `Infinity` never trim; a fraction
+/// counts as its whole part (`-0.5` is `0`); a negative cap drops that many.
+fn cap_of(max_size: f64) -> Cap {
+    if max_size.is_nan() {
+        return Cap::Unbounded;
+    }
+    let end = max_size.trunc();
+    if end >= 0.0 {
+        if end >= usize::MAX as f64 {
+            Cap::Unbounded
+        } else {
+            Cap::AtMost(end as usize)
+        }
+    } else if -end >= usize::MAX as f64 {
+        Cap::DropLast(usize::MAX)
+    } else {
+        Cap::DropLast((-end) as usize)
+    }
+}
+
+/// Each id as a number (equal ids, equal numbers), newest first, plus the
+/// number of `id` when an entry has it.
+fn id_keys(entries: &[HistoryEntry], id: Option<&str>) -> (Vec<u64>, Option<u64>) {
+    let mut seen: HashMap<&str, u64> = HashMap::new();
+    let mut keys = Vec::with_capacity(entries.len());
+    for e in entries {
+        let next = seen.len() as u64;
+        keys.push(*seen.entry(e.id.as_str()).or_insert(next));
+    }
+    let wanted = id.and_then(|id| seen.get(id).copied());
+    (keys, wanted)
 }
 
 impl QueueHistory {
@@ -85,18 +120,25 @@ impl QueueHistory {
         }
         let key = self.next_key;
         self.next_key = self.next_key.wrapping_add(1);
+        let keys: Vec<u64> = self.entries.iter().map(|e| u64::from(e.key)).collect();
+        let (kept, trimmed) =
+            queue_history::add_newest(&keys, u64::from(key), &cap_of(self.max_size));
         self.entries.insert(0, HistoryEntry { key, id: id.to_owned(), status });
-        let mut trimmed = Vec::new();
-        if self.entries.len() as f64 > self.max_size {
-            let kept = slice_len(self.entries.len(), self.max_size);
-            trimmed = self.entries.drain(kept..).map(|e| e.key).collect();
-        }
+        self.entries.truncate(kept.len());
+        let trimmed = trimmed.into_iter().map(|k| k as u32).collect();
         Some(HistoryAdd { key, trimmed })
     }
 
     /// The key of the newest entry with `id`.
     pub fn find(&self, id: &str) -> Option<u32> {
-        self.entries.iter().find(|e| e.id == id).map(|e| e.key)
+        self.newest(id).map(|e| e.key)
+    }
+
+    /// The newest entry with `id`.
+    fn newest(&self, id: &str) -> Option<&HistoryEntry> {
+        let (ids, wanted) = id_keys(&self.entries, Some(id));
+        let index = queue_history::newest_index(&ids, wanted?)?;
+        self.entries.get(index)
     }
 
     /// Remove the entry with `key`. Whether it was there.
@@ -143,19 +185,17 @@ impl QueueHistory {
     /// entry's, when it is `queued` or `running` (finished statuses hold
     /// nothing back).
     pub fn reachable_status(&self, id: &str) -> Option<&str> {
-        let status = self.entries.iter().find(|e| e.id == id)?.status.as_deref()?;
+        let status = self.newest(id)?.status.as_deref()?;
         matches!(status, "queued" | "running").then_some(status)
     }
 
     /// Per id, the newest entry's status when it is `queued` or `running`,
     /// newest first.
     pub fn reachable_statuses(&self) -> Vec<(String, String)> {
-        let mut seen = std::collections::HashSet::new();
+        let (ids, _) = id_keys(&self.entries, None);
         let mut out = Vec::new();
-        for e in &self.entries {
-            if !seen.insert(e.id.as_str()) {
-                continue;
-            }
+        for index in queue_history::newest_per_id(&ids) {
+            let e = &self.entries[index];
             if let Some(status @ ("queued" | "running")) = e.status.as_deref() {
                 out.push((e.id.clone(), status.to_owned()));
             }
@@ -174,13 +214,27 @@ mod tests {
 
     #[test]
     fn slice_semantics_for_odd_caps() {
-        assert_eq!(slice_len(5, 3.0), 3);
-        assert_eq!(slice_len(5, 2.5), 2);
-        assert_eq!(slice_len(5, -1.0), 4);
-        assert_eq!(slice_len(5, -9.0), 0);
-        assert_eq!(slice_len(5, f64::NEG_INFINITY), 0);
-        assert_eq!(slice_len(5, f64::INFINITY), 5);
-        assert_eq!(slice_len(5, 0.0), 0);
+        // Five entries after the add: how many each cap keeps.
+        let kept = |max: f64| {
+            let mut h = QueueHistory::default();
+            for id in ["a", "b", "c", "d"] {
+                h.add(id, None);
+            }
+            h.configure(true, max);
+            h.add("e", None).unwrap();
+            h.len()
+        };
+        assert_eq!(kept(3.0), 3);
+        assert_eq!(kept(2.5), 2);
+        assert_eq!(kept(-1.0), 4);
+        assert_eq!(kept(-9.0), 0);
+        assert_eq!(kept(f64::NEG_INFINITY), 0);
+        assert_eq!(kept(f64::INFINITY), 5);
+        assert_eq!(kept(f64::NAN), 5);
+        assert_eq!(kept(0.0), 0);
+        assert_eq!(kept(-0.5), 0);
+        assert_eq!(kept(5.0), 5);
+        assert_eq!(kept(7.0), 5);
     }
 
     #[test]

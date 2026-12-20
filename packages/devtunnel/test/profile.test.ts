@@ -12,6 +12,15 @@ const mocks = vi.hoisted(() => ({
     native: vi.fn(), load: vi.fn(), pairings: vi.fn(), instance: {},
     mint: vi.fn(), phone: vi.fn(),
     core: {
+        NativeDevTunnelHostRecovery: class {
+            endEpisode() {}
+            reset() {}
+            nudge() {}
+            attemptFailed() { return false; }
+            disconnected() { return false; }
+            nextDelay() { return { delayMs: 2000, attempt: 1 }; }
+            probeResult() { return false; }
+        },
         defaultDevTunnelId: vi.fn(), parseDevTunnelConfigText: vi.fn(), formatDevTunnelConfig: vi.fn(),
         canonicalDevTunnelPublicUrl: vi.fn(), resolveDevTunnelDurationMs: vi.fn(),
         devTunnelSingleHttpPort: vi.fn(), devTunnelPortListUrl: vi.fn(), devTunnelReconcileStep: vi.fn(),

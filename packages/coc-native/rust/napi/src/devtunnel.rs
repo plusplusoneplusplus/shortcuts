@@ -13,6 +13,7 @@ use coc_native_core::devtunnel::cli::{
 };
 use coc_native_core::devtunnel::config::{self, DevTunnelConfig};
 use coc_native_core::devtunnel::host::{HostEvent, HostProcess};
+use coc_native_core::devtunnel::recovery::HostRecovery;
 use coc_native_core::devtunnel::run::run_cli;
 use coc_native_core::devtunnel::timing::{compute_backoff_ms, DurationSetting};
 use coc_native_core::devtunnel::url;
@@ -185,6 +186,63 @@ pub fn resolve_dev_tunnel_duration_ms(setting: String, raw: Option<String>) -> R
 #[napi]
 pub fn compute_dev_tunnel_backoff_ms(index: f64, random: f64) -> f64 {
     compute_backoff_ms(index, random)
+}
+
+/// One reconnect delay and its one-based attempt number.
+#[napi(object)]
+pub struct DevTunnelReconnectDelay {
+    pub delay_ms: f64,
+    pub attempt: u32,
+}
+
+/// Reconnect episode and liveness state for one managed host.
+#[napi]
+pub struct NativeDevTunnelHostRecovery {
+    recovery: HostRecovery,
+}
+
+#[napi]
+impl NativeDevTunnelHostRecovery {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self { recovery: HostRecovery::default() }
+    }
+
+    #[napi]
+    pub fn end_episode(&mut self) {
+        self.recovery.end_episode();
+    }
+
+    #[napi]
+    pub fn reset(&mut self) {
+        self.recovery.reset();
+    }
+
+    #[napi]
+    pub fn nudge(&mut self) {
+        self.recovery.nudge();
+    }
+
+    #[napi]
+    pub fn attempt_failed(&mut self, notify_on_new_episode: bool) -> bool {
+        self.recovery.attempt_failed(notify_on_new_episode)
+    }
+
+    #[napi]
+    pub fn disconnected(&mut self) -> bool {
+        self.recovery.disconnected()
+    }
+
+    #[napi]
+    pub fn next_delay(&mut self, random: f64) -> DevTunnelReconnectDelay {
+        let (delay_ms, attempt) = self.recovery.next_delay(random);
+        DevTunnelReconnectDelay { delay_ms, attempt }
+    }
+
+    #[napi]
+    pub fn probe_result(&mut self, hosts: Option<f64>) -> bool {
+        self.recovery.probe_result(hosts)
+    }
 }
 
 /// A public URL's parts.

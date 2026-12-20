@@ -112,7 +112,7 @@ describe('PR patch cancellation boundaries', () => {
             controller.abort(reason);
             throw new Error('fatal: bad object head');
         });
-        await expect(getFullContextFileDiff(repo.localPath!, 'origin', '42', {
+        await expect(getFullContextFileDiff(repo.localPath!, {
             id: 42, number: 42, title: '', description: '', author: { id: 'fixture', displayName: 'Fixture' },
             sourceBranch: 'feature', targetBranch: 'main', status: 'open', isDraft: false,
             createdAt: new Date(0), updatedAt: new Date(0), url: '', repositoryId: 'fixture',

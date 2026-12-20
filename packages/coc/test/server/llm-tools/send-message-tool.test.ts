@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
-import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
+import { createSendMessageTools, isOwnTaskCopy } from '../../../src/server/llm-tools/send-message-tool';
 import { createSendToConversationTool, type SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import { chatImageId } from '../../../src/server/processes/chat-image-ids';
 import type { ServerListRow } from '../../../src/server/servers/server-list';
@@ -16,13 +16,13 @@ const PARENT = 'queue_parent';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 const PNG_ID = chatImageId(PNG);
 
-function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime?: SendToConversationRuntimeOptions; projectThread?: { projectChat(): string | undefined } } = {}) {
+function makeTools(opts: { workspaceId?: string; orchestrator?: boolean; runtime?: SendToConversationRuntimeOptions; projectThread?: { projectChat(): string | undefined }; firstMessage?: string } = {}) {
     const workspaceId = opts.workspaceId ?? 'ws-1';
     const store = {
         getWorkspaces: vi.fn().mockResolvedValue([{ id: workspaceId, name: workspaceId, rootPath: `/repo/${workspaceId}` }]),
         getProcess: vi.fn(async (id: string) => ({ id, metadata: { workspaceId, provider: 'copilot', ...(id === PARENT && opts.orchestrator ? { orchestrator: true } : {}) },
             // The invoking chat holds one user-attached image.
-            ...(id === PARENT ? { conversationTurns: [{ role: 'user', content: 'see this', images: [PNG] }] } : {}) }) as never),
+            ...(id === PARENT ? { conversationTurns: [{ role: 'user', content: opts.firstMessage ?? 'see this', images: [PNG] }] } : {}) }) as never),
     } as Partial<ProcessStore> as ProcessStore;
     const enqueueChat = vi.fn(async (_input: CreateTaskInput) => 'task-1');
     const deliver = vi.fn().mockResolvedValue({ turnIndex: 3 });
@@ -441,6 +441,34 @@ describe('send_message from a project thread (threads never start threads)', () 
         expect(deliver.mock.calls[0][0]).not.toHaveProperty('mode');
         expect(deliver.mock.calls[0][0]).not.toHaveProperty('model');
         expect(result).toMatchObject({ thread: 'queue_orch' });
+    });
+
+    const TASK = 'Start the last layer 2 lib: port packages/devtunnel to Rust, delete the old TypeScript, and run it on the MacBook.';
+
+    it('refuses to send the thread\'s own task back to the project chat', async () => {
+        const { sendMessage, deliver } = makeTools({ workspaceId: 'sandbox-sb', projectThread: projectThread('queue_orch'), firstMessage: TASK });
+        for (const content of [TASK, `Please start a thread:\n\n**${TASK.toUpperCase()}**`, TASK.slice(0, 90)]) {
+            expect(await sendMessage.handler!({ thread: 'project', content }, invocation)).toMatchObject({
+                error: expect.stringContaining('do it yourself'), dispatchState: 'not-started',
+            });
+        }
+        expect(deliver).not.toHaveBeenCalled();
+        // Separate work, a short excerpt, or a message to another thread still goes out.
+        await sendMessage.handler!({ thread: 'project', content: 'User asked for a separate thread: add dark mode to the dashboard.' }, invocation);
+        await sendMessage.handler!({ thread: 'project', content: 'port packages/devtunnel to Rust' }, invocation);
+        await sendMessage.handler!({ thread: 'queue_other', content: TASK }, invocation);
+        expect(deliver).toHaveBeenCalledTimes(3);
+    });
+
+    it('never treats a short first message or a failed store read as the thread\'s own task', async () => {
+        const short = { getProcess: vi.fn().mockResolvedValue({ conversationTurns: [{ role: 'user', content: 'Fix it' }] }) } as never;
+        expect(await isOwnTaskCopy(short, 'p', 'Fix it')).toBe(false);
+        const failing = { getProcess: vi.fn().mockRejectedValue(new Error('boom')) } as never;
+        expect(await isOwnTaskCopy(failing, 'p', TASK)).toBe(false);
+        expect(await isOwnTaskCopy(short, undefined, TASK)).toBe(false);
+        // A queue_ id falls back to its task id.
+        const queued = { getProcess: vi.fn(async (id: string) => id === 't1' ? { conversationTurns: [{ role: 'user', content: TASK }] } : undefined) } as never;
+        expect(await isOwnTaskCopy(queued, 'queue_t1', TASK)).toBe(true);
     });
 
     it('explains when the project chat is on another machine', async () => {

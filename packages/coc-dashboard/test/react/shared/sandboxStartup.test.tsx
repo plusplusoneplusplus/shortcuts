@@ -61,6 +61,10 @@ describe('sandbox startup helpers', () => {
         expect(threadStartupTimes(create(SandboxThreadSchema, { createdAt: at('2026-12-15T10:00:00Z') }))).toBeUndefined();
         const failed = create(SandboxStartupSchema, { steps: [{ step: 'clone', repo: 'app', durationMs: 900n, failed: true }], totalMs: 1_000n });
         expect(threadStartupTimes(create(SandboxThreadSchema, { startup: failed }))?.milestones).toEqual([{ label: 'Sandbox failed', ms: 1_000, failed: true }]);
+        // A failed submodule init also leaves the sandbox ready.
+        const submodules = create(SandboxStartupSchema, { steps: [{ step: 'submodules', repo: 'app', durationMs: 900n, failed: true }], totalMs: 1_000n });
+        expect(startupSteps(submodules).steps[0].label).toBe('Init submodules · app');
+        expect(threadStartupTimes(create(SandboxThreadSchema, { startup: submodules }))?.milestones).toEqual([{ label: 'Sandbox ready', ms: 1_000 }]);
     });
 });
 

@@ -43,9 +43,9 @@
  * to the CoC server handle, so stopping the tunnel or quitting Desktop can never
  * terminate an attached CoC server. This module imports nothing from `electron`.
  *
- * URL parsing, the timing knobs, backoff and the default host spawner are
- * Rust (`coc-native`'s Dev Tunnels capability); the state machine stays here
- * because it is orchestration around the caller's callbacks and timer seams.
+ * URL parsing, timing, recovery state and the default host spawner are Rust
+ * (`coc-native`'s Dev Tunnels capability); callback and timer orchestration
+ * stays here.
  */
 
 import {
@@ -451,16 +451,13 @@ export class DevTunnelHostManager {
     private _backoffTimer: Timer | undefined;
     private _restartTimer: Timer | undefined;
     private _livenessTimer: Timer | undefined;
-    private _livenessMisses = 0;
     private _probeInFlight = false;
     /** Bumped whenever an in-flight attempt must be abandoned (stop/reconfigure/timeout). */
     private _attemptSeq = 0;
     private _cliPath = '';
     private _settleResolve: ((state: DevTunnelHostState) => void) | undefined;
 
-    /** True while inside an auto-reconnect episode (post-online unexpected exit). */
-    private _episodeActive = false;
-    private _reconnectAttempts = 0;
+    private readonly _recovery = new (native().NativeDevTunnelHostRecovery)();
 
     constructor(deps: DevTunnelHostManagerDeps = {}) {
         this._ensureBinding = deps.ensureBinding ?? ((opts) => ensureDevTunnelHttpBinding(opts));
@@ -528,8 +525,7 @@ export class DevTunnelHostManager {
         this._teardownChild();
         this._clearBackoffTimer();
         this._clearRestartTimer();
-        this._endEpisode();
-        this._reconnectAttempts = 0;
+        this._recovery.reset();
         this._tunnelId = params.tunnelId;
         if (params.port !== undefined) {
             this._port = params.port;
@@ -555,7 +551,7 @@ export class DevTunnelHostManager {
         this._clearBackoffTimer();
         this._clearRestartTimer();
         this._teardownChild();
-        this._reconnectAttempts = 0;
+        this._recovery.reset();
         this._emitOff();
         this._resolveSettle();
         return this.state;
@@ -573,7 +569,7 @@ export class DevTunnelHostManager {
         this._clearBackoffTimer();
         this._clearRestartTimer();
         this._teardownChild();
-        this._reconnectAttempts = 0;
+        this._recovery.reset();
         this._phase = 'idle';
         this._resolveSettle();
     }
@@ -599,8 +595,7 @@ export class DevTunnelHostManager {
         }
         this._log(`[devtunnel] ${reason}: reconnecting now`);
         this._clearBackoffTimer();
-        this._episodeActive = true;
-        this._reconnectAttempts = 0;
+        this._recovery.nudge();
         void this._beginAttempt('reconnect');
     }
 
@@ -698,10 +693,8 @@ export class DevTunnelHostManager {
     private _onUrlReady(url: string): void {
         this._clearUrlTimer();
         this._phase = 'online';
-        this._reconnectAttempts = 0;
-        this._endEpisode();
+        this._recovery.reset();
         this._scheduleRestart();
-        this._livenessMisses = 0;
         this._scheduleLiveness();
         this._emit({ status: 'online', publicUrl: url });
         this._resolveSettle();
@@ -756,28 +749,10 @@ export class DevTunnelHostManager {
         this._phase = 'idle';
         this._emit({ status: 'failed', error });
         const result = this.state;
-        if (this._episodeActive) {
-            // Within an ongoing auto-reconnect episode → keep escalating quietly.
-            this._scheduleReconnect();
-        } else if (this._attemptTrigger === 'restart') {
-            // A periodic re-host that fails is the same "was working, now isn't"
-            // case as a post-online exit: notify once, then keep retrying with
-            // backoff rather than leaving a previously-Online tunnel stuck failed.
-            this._openEpisode(error);
-            this._scheduleReconnect();
-        } else if (this._attemptTrigger === 'launch') {
-            // App-initiated auto-start failure: notify once, then keep retrying with
-            // backoff so a machine that launched offline recovers on its own.
-            this._openEpisode(error);
-            this._scheduleReconnect();
-        } else {
-            // Manual Start/Retry failure: the caller shows the error (modal) from
-            // the returned state, so no notification — but the tunnel is still
-            // enabled, so keep retrying quietly until it comes up or is stopped.
-            this._episodeActive = true;
-            this._reconnectAttempts = 0;
-            this._scheduleReconnect();
+        if (this._recovery.attemptFailed(this._attemptTrigger === 'restart' || this._attemptTrigger === 'launch')) {
+            this._fireFailureNotification(error);
         }
+        this._scheduleReconnect();
         this._resolveSettle();
         return result;
     }
@@ -785,17 +760,10 @@ export class DevTunnelHostManager {
     /** A post-online unexpected exit opens (or continues) the reconnect episode. */
     private _beginEpisodeReconnect(error: DevTunnelHostErrorInfo): void {
         this._emit({ status: 'failed', error });
-        if (!this._episodeActive) {
-            this._openEpisode(error);
+        if (this._recovery.disconnected()) {
+            this._fireFailureNotification(error);
         }
         this._scheduleReconnect();
-    }
-
-    /** Open a reconnect episode: reset the backoff and notify exactly once. */
-    private _openEpisode(error: DevTunnelHostErrorInfo): void {
-        this._episodeActive = true;
-        this._reconnectAttempts = 0;
-        this._fireFailureNotification(error);
     }
 
     /** Read the current run intent without control-flow narrowing (it mutates). */
@@ -807,9 +775,8 @@ export class DevTunnelHostManager {
         if (!this._wantsRunning() || this._backoffTimer) {
             return;
         }
-        const delay = computeBackoffMs(this._reconnectAttempts, this._random());
-        this._reconnectAttempts += 1;
-        this._log(`[devtunnel] reconnect attempt ${this._reconnectAttempts} in ${Math.round(delay / 1_000)}s`);
+        const { delayMs: delay, attempt } = this._recovery.nextDelay(this._random());
+        this._log(`[devtunnel] reconnect attempt ${attempt} in ${Math.round(delay / 1_000)}s`);
         this._backoffTimer = this._setTimer(() => {
             this._backoffTimer = undefined;
             if (!this._wantsRunning()) {
@@ -887,17 +854,11 @@ export class DevTunnelHostManager {
         if (child !== this._child || this._phase !== 'online' || !this._wantsRunning()) {
             return;
         }
-        if (hosts === 0) {
-            this._livenessMisses += 1;
-        } else if (hosts !== undefined) {
-            this._livenessMisses = 0;
-        }
-        if (this._livenessMisses < DEVTUNNEL_LIVENESS_MISS_THRESHOLD) {
+        if (!this._recovery.probeResult(hosts)) {
             this._scheduleLiveness();
             return;
         }
         this._log(`[devtunnel] host for "${this._tunnelId}" shows no service connection; reconnecting`);
-        this._livenessMisses = 0;
         this._clearRestartTimer();
         // Detach-then-kill: the resulting exit is stale and opens no second episode.
         this._teardownChild();
@@ -968,7 +929,7 @@ export class DevTunnelHostManager {
     }
 
     private _endEpisode(): void {
-        this._episodeActive = false;
+        this._recovery.endEpisode();
     }
 
     private _clearUrlTimer(): void {

@@ -9,7 +9,7 @@
  * - excludeTools context exclusion respected
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, projectThreadsTurnDigest, THREAD_BLOCKED_GUIDANCE, THREAD_REPLY_GUIDANCE, THREAD_SLICES_GUIDANCE, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
+import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, projectThreadsTurnDigest, THREAD_BLOCKED_GUIDANCE, THREAD_REPLY_GUIDANCE, THREAD_OWN_TASK_GUIDANCE, THREAD_SLICES_GUIDANCE, THREAD_TESTS_GUIDANCE, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { THREAD_RESOLVE_GUIDANCE } from '../../../src/server/processes/thread-auto-resolve';
 
@@ -237,6 +237,26 @@ describe('buildChatTurnContext', () => {
         expect(plain.toolGuidance).not.toContain(THREAD_REPLY_GUIDANCE);
     });
 
+    it('tells project threads their first message is their own task, and how to treat GUI-only tests', async () => {
+        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [], toolGuidance: '' }));
+        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
+        for (const workspaceId of ['sandbox-sb1', 'group-p']) {
+            const ctx = await buildChatTurnContext({ store, workspaceId, processId: 't' });
+            expect(ctx.toolGuidance).toContain(THREAD_OWN_TASK_GUIDANCE);
+            expect(ctx.toolGuidance).toContain(THREAD_TESTS_GUIDANCE);
+        }
+        // A task that says "start ..." or "run it on the MacBook" is still the thread's own work.
+        expect(THREAD_OWN_TASK_GUIDANCE).toContain('do it yourself');
+        expect(THREAD_OWN_TASK_GUIDANCE).toContain('Never send your own task back to the project chat');
+        // A locked or headless host skips GUI-only suites instead of asking the user.
+        expect(THREAD_TESTS_GUIDANCE).toContain('run the tests related to your change');
+        expect(THREAD_TESTS_GUIDANCE).toContain('let CI cover them');
+        expect(THREAD_TESTS_GUIDANCE).toContain('Never ask the user to unlock a screen or keep a display awake');
+        const plain = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
+        expect(plain.toolGuidance).not.toContain(THREAD_OWN_TASK_GUIDANCE);
+        expect(plain.toolGuidance).not.toContain(THREAD_TESTS_GUIDANCE);
+    });
+
     it('tells project threads to work through a large task in slices until the user\'s done criteria are met', async () => {
         mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [], toolGuidance: '' }));
         const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
@@ -248,6 +268,7 @@ describe('buildChatTurnContext', () => {
         expect(THREAD_SLICES_GUIDANCE).toContain('one slice is not the result');
         expect(THREAD_SLICES_GUIDANCE).toContain('do not wait for its CI or merge: start the next slice');
         expect(THREAD_SLICES_GUIDANCE).toContain('always fresh from the latest base once the previous PR merged');
+        expect(THREAD_SLICES_GUIDANCE).toContain('in a repo with a .gitmodules, run `git submodule update --init --recursive`');
         expect(THREAD_SLICES_GUIDANCE).toContain('A small machine, slow builds or a long session are not reasons to stop');
         expect(THREAD_SLICES_GUIDANCE).toContain('Never push a new slice onto a PR that is already open');
         expect(THREAD_SLICES_GUIDANCE).toContain('update its title and description');

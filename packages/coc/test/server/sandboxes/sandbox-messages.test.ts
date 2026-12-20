@@ -49,7 +49,7 @@ describe('sandbox thread messages', () => {
     });
 
     it('carries startup timings: a sandbox\'s steps, its first chat\'s queue time, a thread\'s milestones', () => {
-        const startup = { steps: [{ step: 'clone' as const, repo: 'app', ms: 4200 }, { step: 'setup' as const, repo: 'app', ms: 900, failed: true }], totalMs: 5300 };
+        const startup = { steps: [{ step: 'clone' as const, repo: 'app', ms: 4200 }, { step: 'submodules' as const, repo: 'app', ms: 300 }, { step: 'setup' as const, repo: 'app', ms: 900, failed: true }], totalMs: 5300 };
         const sandbox = {
             id: 'sb1', title: 'Fix it', status: 'ready' as const, workspaceId: 'sandbox-sb1', rootPath: '/sb/sb1', branch: 'coc/fix', repos: [],
             createdAt: '2026-12-13T10:00:00.000Z', updatedAt: '2026-12-13T10:00:05.000Z', chats: [],

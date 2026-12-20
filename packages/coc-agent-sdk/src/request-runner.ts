@@ -37,6 +37,7 @@ import { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import { StreamingSession, StreamingResult } from './streaming-session';
 import { createMidTurnUsageThrottle } from './mid-turn-usage';
 import { captureCopilotToolInventory } from './copilot-tool-inventory';
+import { attachAutopilotNoProgressGuard, resumeAutopilotContinuation, type AutopilotGuardSession } from './autopilot-no-progress-guard';
 import { registerCopilotCocTools, isCocToolPermissionRequest, type CopilotCocTools } from './copilot-coc-tools';
 import type { TransformOptions, TransformResult } from './sdk-service-interface';
 import { SessionManager } from './session-manager';
@@ -542,6 +543,9 @@ export class RequestRunner {
                 await session.rpc.mode.set({ mode: options.mode });
                 sessionLog.debug({ mode: options.mode }, 'Mode set');
             }
+            if (options.mode === 'autopilot') {
+                await resumeAutopilotContinuation(session as AutopilotGuardSession, sessionLog);
+            }
 
             this.sessionManager.track(session);
 
@@ -561,19 +565,26 @@ export class RequestRunner {
 
             const activeSession = session;
             const runTurn = async () => {
-                if ((options.streaming || options.onStreamingChunk || timeoutMs > 120000) && typeof activeSession.on === 'function' && typeof activeSession.send === 'function') {
-                    const idleTimeoutMs = options.idleTimeoutMs ?? this.defaultIdleTimeoutMs;
-                    const streamingResult = await this.sendWithStreaming(activeSession, options.prompt, timeoutMs, options.onStreamingChunk, toolCallsMap, options.onToolEvent, idleTimeoutMs, preparedAttachments, options.deliveryMode, options.sessionId, options.onBackgroundTasksChanged, options.toolResultInterceptors, options.onTokenUsage, options.onCompaction);
-                    throwIfAborted();
-                    response = streamingResult.response;
-                    tokenUsage = streamingResult.tokenUsage;
-                    turnCount = streamingResult.turnCount;
-                    capturedToolCalls = streamingResult.toolCalls;
-                    userMessageEventId = streamingResult.userMessageEventId;
-                } else {
-                    const sendResult = await this.sendWithTimeout(activeSession, options.prompt, timeoutMs, preparedAttachments);
-                    throwIfAborted();
-                    response = sendResult?.data?.content || '';
+                const detachAutopilotGuard = options.mode === 'autopilot' && typeof activeSession.on === 'function'
+                    ? attachAutopilotNoProgressGuard(activeSession as AutopilotGuardSession, sessionLog)
+                    : undefined;
+                try {
+                    if ((options.streaming || options.onStreamingChunk || timeoutMs > 120000) && typeof activeSession.on === 'function' && typeof activeSession.send === 'function') {
+                        const idleTimeoutMs = options.idleTimeoutMs ?? this.defaultIdleTimeoutMs;
+                        const streamingResult = await this.sendWithStreaming(activeSession, options.prompt, timeoutMs, options.onStreamingChunk, toolCallsMap, options.onToolEvent, idleTimeoutMs, preparedAttachments, options.deliveryMode, options.sessionId, options.onBackgroundTasksChanged, options.toolResultInterceptors, options.onTokenUsage, options.onCompaction);
+                        throwIfAborted();
+                        response = streamingResult.response;
+                        tokenUsage = streamingResult.tokenUsage;
+                        turnCount = streamingResult.turnCount;
+                        capturedToolCalls = streamingResult.toolCalls;
+                        userMessageEventId = streamingResult.userMessageEventId;
+                    } else {
+                        const sendResult = await this.sendWithTimeout(activeSession, options.prompt, timeoutMs, preparedAttachments);
+                        throwIfAborted();
+                        response = sendResult?.data?.content || '';
+                    }
+                } finally {
+                    detachAutopilotGuard?.();
                 }
             };
             try {

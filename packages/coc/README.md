@@ -56,7 +56,7 @@ CoC verifies the chat is the exact `oneOnOne` between the signed-in account and 
 | `409` | Unavailable configuration, access, or connection, or a definite rejection (see `code`, `outcome`) |
 | `502` | Unknown delivery; the message may have arrived |
 
-**Never replay an unknown delivery automatically**; check through Teams reads first. CoC never retries, falls back to Graph/MCP, or switches region. IC3 is an experimental private protocol. Not supported: chat creation, group/channel targets, replies, mentions. Connector-level IC3 sends (`operationRoutes.chatSend`/`selfSend`) are covered in [coc-connector](../coc-connector/AGENTS.md).
+**Never replay an unknown delivery automatically**; check through Teams reads first. CoC never retries, falls back to Graph/MCP, or switches region. IC3 is an experimental private protocol. Not supported: chat creation, group/channel targets, replies, mentions. Connector-level IC3 sends (`operationRoutes.chatSend`/`selfSend`) are covered in [coc-native](../coc-native/AGENTS.md).
 
 ## Client library
 

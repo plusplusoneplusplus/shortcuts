@@ -187,6 +187,37 @@ describe('WakeupExecutor', () => {
         });
     });
 
+    describe('fireNow', () => {
+        it('runs a pending wakeup early with the note before its prompt, once, and drops its timer', async () => {
+            const w = makeWakeup({ id: 'w1' });
+            store.insert(w);
+            const executor = makeExecutor();
+            executor.arm(w);
+
+            expect(executor.fireNow('w1', 'PR #7 was merged.')).toBe(true);
+            // A second early fire while the first is handed off is refused.
+            expect(executor.fireNow('w1', 'again')).toBe(false);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(executeFollowUp).toHaveBeenCalledTimes(1);
+            expect(executeFollowUp.mock.calls[0][1]).toBe('PR #7 was merged.\n\nresume me');
+            expect(executeFollowUp.mock.calls[0][8]).toEqual({ source: 'wakeup', wakeupId: 'w1' });
+            expect(store.getById('w1')!.status).toBe('fired');
+            expect(jobs.has(wakeupTimerKey('w1'))).toBe(false);
+            await vi.advanceTimersByTimeAsync(60_000);
+            expect(executeFollowUp).toHaveBeenCalledTimes(1);
+            expect(executor.fireNow('w1')).toBe(false);
+        });
+
+        it('refuses missing and terminal wakeups', () => {
+            store.insert(makeWakeup({ id: 'done', status: 'fired' }));
+            const executor = makeExecutor();
+            expect(executor.fireNow('missing')).toBe(false);
+            expect(executor.fireNow('done')).toBe(false);
+            expect(executeFollowUp).not.toHaveBeenCalled();
+        });
+    });
+
     describe('cancel', () => {
         it('disarms the timer and marks the wakeup cancelled', async () => {
             const w = makeWakeup({ id: 'w1' });

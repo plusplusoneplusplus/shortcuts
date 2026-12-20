@@ -236,12 +236,30 @@ export const THREAD_SLICES_GUIDANCE = 'Large tasks: when the task is too big for
     + '(for example "a library only counts once its old code is deleted"); one slice is not the result. '
     + 'Once a slice\'s PR is open, do not wait for its CI or merge: start the next slice, on a branch stacked on the previous slice\'s branch (pass that branch as the PR `base`) '
     + 'when it builds on it, otherwise on a fresh branch from the latest default branch (always fresh from the latest base once the previous PR merged). '
+    + 'After creating or switching a branch in a repo with a .gitmodules, run `git submodule update --init --recursive`. '
     + 'Never push a new slice onto a PR that is already open: each push restarts its full CI, so it can never merge, and its title stops matching. '
     + 'Push to an open PR only to fix its CI or review comments; if its scope changes anyway, update its title and description. '
     + 'A small machine, slow builds or a long session are not reasons to stop; go slower instead. '
     + 'End your turn before the criteria are met only when you are truly blocked or the user must decide something, and then say exactly what you need. '
     + 'If a message tells you to continue, pick up the next slice. '
     + 'A message that reaches you mid-turn comes before the next slice: read it and do what it asks first, even if it changes or stops the plan.';
+
+/**
+ * A new thread's first message is the task the project chat delegated to it.
+ * Wording such as "start ..." or "run it on the MacBook" once read as a
+ * request to start a thread, and the thread sent its task back.
+ */
+export const THREAD_OWN_TASK_GUIDANCE = 'Your task: you are the thread the project chat started for this work. '
+    + 'Your first message is your own task, even when it says to start, port or run something on a machine: do it yourself here. '
+    + 'Never send your own task back to the project chat.';
+
+/**
+ * Hosts can be headless or have a locked screen (for example a Mac overnight);
+ * a thread once blocked on the user to unlock it for unrelated GUI tests.
+ */
+export const THREAD_TESTS_GUIDANCE = 'Tests: run the tests related to your change. '
+    + 'When GUI-only tests (WebView, Electron, headed browser) cannot run on this host (no display, locked screen), skip them locally and let CI cover them. '
+    + 'Never ask the user to unlock a screen or keep a display awake.';
 
 /**
  * A project thread's way back to its project chat, the one chat that starts
@@ -507,7 +525,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         tools: toolBundle.tools,
         toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : '')
             + (projectChat && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${PROJECT_ARTIFACT_GUIDANCE}` : '')
-            + (projectThread ? `\n\n${THREAD_REPLY_GUIDANCE}\n\n${THREAD_SLICES_GUIDANCE}` : '')
+            + (projectThread ? `\n\n${THREAD_OWN_TASK_GUIDANCE}\n\n${THREAD_REPLY_GUIDANCE}\n\n${THREAD_SLICES_GUIDANCE}\n\n${THREAD_TESTS_GUIDANCE}` : '')
             + (projectThread && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${UI_SCREENSHOT_GUIDANCE}` : '')
             + (projectThread && toolBundle.tools.some(tool => tool.name === SET_THREAD_RESOLVED_TOOL_NAME) ? `\n\n${THREAD_RESOLVE_GUIDANCE}` : ''),
         excludedTools,

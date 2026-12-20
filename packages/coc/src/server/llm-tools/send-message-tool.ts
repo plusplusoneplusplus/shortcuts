@@ -16,6 +16,7 @@
  */
 
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { isQueueProcessId, toTaskId, type ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     createSendToConversationTool,
     type SendToConversationArgs,
@@ -54,9 +55,40 @@ const THREADS_DO_NOT_START_THREADS = 'Threads do not start threads; nothing was 
 const NO_PROJECT_CHAT_HERE = 'This thread\'s project chat is on another machine, so nothing was sent. Put the request in your reply: '
     + 'your finished run goes back to the project chat.';
 
+const OWN_TASK_TO_PROJECT_CHAT = 'This is your own task (the first message the project chat sent you), so nothing was sent. '
+    + 'You are the thread doing this work: do it yourself here, even when it says to start, port or run something on a machine. '
+    + 'Message the project chat only about separate work, or put what you need in your reply.';
+
+/** Lowercase words only, so whitespace, punctuation and markdown do not hide a copy. */
+function normalizeForCompare(text: string): string {
+    return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/**
+ * True when `content` is essentially the thread's own task: it contains the
+ * thread's first user message, or is most of it. Short first messages and
+ * store failures never match, so ordinary messages always go through.
+ */
+export async function isOwnTaskCopy(store: ProcessStore, threadProcessId: string | undefined, content: string | undefined): Promise<boolean> {
+    if (!threadProcessId || typeof content !== 'string') {return false;}
+    try {
+        const proc = await store.getProcess(threadProcessId)
+            ?? (isQueueProcessId(threadProcessId) ? await store.getProcess(toTaskId(threadProcessId)) : undefined);
+        const firstTask = proc?.conversationTurns?.find(turn => turn.role === 'user')?.content;
+        if (typeof firstTask !== 'string') {return false;}
+        const task = normalizeForCompare(firstTask);
+        const sent = normalizeForCompare(content);
+        if (task.length < 40 || sent.length === 0) {return false;}
+        return sent.includes(task) || (task.includes(sent) && sent.length >= task.length * 0.6);
+    } catch {
+        return false;
+    }
+}
+
 /** A project thread's `send_message`: the Claude app rule (threads ask the project chat; they never start threads). */
 const PROJECT_THREAD_DESCRIPTION =
     'Message your project chat or another thread of this project. You are a project thread: you cannot start threads. '
+    + 'Your first message is your own task, even when it says to start or port something: do it yourself and never send it back to the project chat. '
     + 'When the user asks for separate or unrelated work, send it to the project chat with `thread: "project"`, copying the user\'s message verbatim '
     + '(add labeled context only if the request needs it), then tell the user in one line; the project chat decides whether to start a thread. '
     + 'Message another thread (its chat id) only when your work depends on its work, or its work depends on yours. '
@@ -138,6 +170,9 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
                 // Only the thread schema's fields: a thread never sets up or redirects another chat's turn.
                 const message = { content: rest.content, ...(rest.attachments !== undefined ? { attachments: rest.attachments } : {}), deliveryMode: 'steer' as const };
                 if (thread !== PROJECT_CHAT_THREAD) return run({ ...message, processId: thread }, invocation);
+                if (await isOwnTaskCopy(options.store, options.parentProcessId, rest.content)) {
+                    return { error: OWN_TASK_TO_PROJECT_CHAT, dispatchState: 'not-started' as const };
+                }
                 const projectChat = projectThread.projectChat();
                 if (!projectChat) return { error: NO_PROJECT_CHAT_HERE, dispatchState: 'not-started' as const };
                 return run({ ...message, processId: projectChat }, invocation);
