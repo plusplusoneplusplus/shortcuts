@@ -210,3 +210,15 @@ describe('ORCHESTRATOR_GUIDANCE: grouped multi-thread updates', () => {
         expect(ORCHESTRATOR_GUIDANCE).toContain('A reply about one thread stays a short plain answer.');
     });
 });
+
+describe('ORCHESTRATOR_GUIDANCE: pickup reaction', () => {
+    it('reacts with an emoji first on every new user message', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('your very first tool call in that turn is `react` with one emoji (👀 by default)');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('before any reading, searching or delegating');
+    });
+
+    it('skips thread results and wake-ups and keeps the reply', () => {
+        expect(ORCHESTRATOR_GUIDANCE).toContain('not for thread results, relayed thread messages or scheduled wake-ups');
+        expect(ORCHESTRATOR_GUIDANCE).toContain('The reaction never replaces your reply.');
+    });
+});
