@@ -23,7 +23,9 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
+import {
+    forgeGitIsValidCommitHash, forgeGitParseBehindAhead, forgeGitParseConfigValues, loadNativeGit,
+} from '@plusplusoneplusplus/coc-native';
 import type {
     NativeGitAddon,
     NativeGitBranchEntry,
@@ -487,7 +489,7 @@ export class BranchService {
         const configValues = async (key: string): Promise<string[]> => {
             try {
                 const output = await this.runGit(repoRoot, ['config', '--get-all', key]);
-                return output.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+                return forgeGitParseConfigValues(output);
             } catch {
                 return [];
             }
@@ -556,10 +558,7 @@ export class BranchService {
                 repoRoot,
                 ['rev-list', '--left-right', '--count', `${trackingBranch}...${branchName}`],
             )).trim();
-            const [behindStr = '', aheadStr = ''] = output.split(/\s+/);
-
-            const ahead = parseInt(aheadStr, 10) || 0;
-            const behind = parseInt(behindStr, 10) || 0;
+            const { behind, ahead } = forgeGitParseBehindAhead(output);
 
             return { trackingBranch, ahead, behind };
         } catch (error) {
@@ -1145,7 +1144,7 @@ export class BranchService {
      */
     private async exportPatchPayload(repoRoot: string, hash: string): Promise<GitPatchExportPayload> {
         const trimmedHash = hash.trim();
-        if (!/^[a-fA-F0-9]{4,40}$/.test(trimmedHash)) {
+        if (!forgeGitIsValidCommitHash(trimmedHash)) {
             throw new Error('Invalid commit hash');
         }
         const commitHash = (await this.runGit(
@@ -1184,7 +1183,7 @@ export class BranchService {
      */
     async exportCommitPatch(repoRoot: string, hash: string): Promise<GitPatchExportResult> {
         const trimmedHash = hash.trim();
-        if (!/^[a-fA-F0-9]{4,40}$/.test(trimmedHash)) {
+        if (!forgeGitIsValidCommitHash(trimmedHash)) {
             return { success: false, error: 'Invalid commit hash' };
         }
 

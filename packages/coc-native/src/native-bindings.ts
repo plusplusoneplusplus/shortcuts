@@ -1674,6 +1674,24 @@ export declare function forgeExtractJson(response: string): string | null
 /** Final text of the latest request; null when `turns` has no response to it. */
 export declare function forgeFinalReplyText(turns: Array<any>): string | null
 
+export declare function forgeGitIsMergeTreeConflict(message: string): boolean
+
+export declare function forgeGitIsPushUpToDate(text: string): boolean
+
+export declare function forgeGitIsValidCommitHash(text: string): boolean
+
+export declare function forgeGitParseBehindAhead(output: string): Array<number>
+
+export declare function forgeGitParseConfigValues(output: string): Array<string>
+
+export declare function forgeGitParseSymrefDefaultBranch(output: string): string | null
+
+export declare function forgeGitParseVersion(text: string): Array<number> | null
+
+export declare function forgeGitPushFailureDetail(text: string): string
+
+export declare function forgeGitSplitTokens(text: string): Array<string>
+
 export declare function forgeLatestNoteText(turns: Array<any>): string
 
 export declare function forgeMessagePreview(content: string | undefined | null, maxLength: number): string | null
