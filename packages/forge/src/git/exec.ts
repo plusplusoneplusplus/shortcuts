@@ -10,8 +10,8 @@ import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-na
 import { spawn } from 'child_process';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { ensureGitSafeDirectoryAsync } from './safe-directory';
-import { buildWslCommandArgs, getWslExecutablePath, resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-core/platform';
-import type { WslExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { buildWslCommandArgs, getWslExecutablePath, resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-native';
+import type { WslExecutionContext } from '@plusplusoneplusplus/coc-native';
 
 export interface ExecGitOptions {
     /** Maximum buffer size for stdout/stderr in bytes (default: 10 MB). */

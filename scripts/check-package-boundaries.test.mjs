@@ -34,6 +34,7 @@ function fixture() {
     pkg(root, 'app', { name: '@plusplusoneplusplus/app' });
     pkg(root, 'coc', { name: '@plusplusoneplusplus/coc' });
     pkg(root, 'coc-api', { name: '@plusplusoneplusplus/coc-api' });
+    pkg(root, 'coc-shared', { name: '@plusplusoneplusplus/coc-shared', exports: { './path-utils': './dist/path-utils.js' } });
     pkg(root, 'coc-dashboard', { name: '@plusplusoneplusplus/coc-dashboard' });
     pkg(root, 'sub', { name: '@plusplusoneplusplus/sub' });
     write(root, '.gitmodules', '[submodule "packages/sub"]\n\tpath = packages/sub\n\turl = https://example.invalid/sub.git\n');
@@ -101,7 +102,8 @@ test('scan reports each kind of boundary violation', (t) => {
     ].join('\n'));
     write(root, 'packages/coc-dashboard/src/view.tsx', [
         "import { api } from '@plusplusoneplusplus/coc-api';",
-        "import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';",
+        "import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';",
+        "import { obsolete } from '@plusplusoneplusplus/coc-core/platform/path-utils';",
         "import { helper } from './helper';",
         "import { core } from '@plusplusoneplusplus/core';",
         "import { types } from '../../coc/src/server/tasks/task-types';",
@@ -122,6 +124,7 @@ test('scan reports each kind of boundary violation', (t) => {
         'relative-cross-package packages/app/src/bad.ts -> ../../core/src/d',
         'relative-cross-package packages/coc-dashboard/src/view.tsx -> ../../coc/src/server/tasks/task-types',
         'spa-imports-server packages/coc-dashboard/src/view.tsx -> ../scripts/build-helper',
+        'spa-node-package packages/coc-dashboard/src/view.tsx -> @plusplusoneplusplus/coc-core/platform/path-utils',
         'spa-node-package packages/coc-dashboard/src/view.tsx -> @plusplusoneplusplus/core',
         'unexported-subpath packages/app/src/bad.ts -> @plusplusoneplusplus/core/internal',
     ]);

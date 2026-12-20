@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore, TaskDocument, TaskFolder, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { VALID_TASK_STATUSES, getFullTaskHierarchy } from '@plusplusoneplusplus/forge';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import { resolveCollision } from '../shared/fs-utils';
 import { resolveAllTaskRoots, resolveTaskRoot } from './task-root-resolver';
 import { TaskCacheService, taskCache } from './task-cache';

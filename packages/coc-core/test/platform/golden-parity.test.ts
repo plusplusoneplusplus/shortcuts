@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import * as platform from '../../src/platform';
+import * as platform from '@plusplusoneplusplus/coc-native';
 
 const golden = JSON.parse(fs.readFileSync(
     path.resolve(__dirname, '../../../coc-native/rust/base/tests/fixtures/workspace/golden.json'), 'utf8'));
@@ -24,9 +24,8 @@ function replay(cases: Case[], call: (input: any) => unknown): void {
             continue;
         }
         const win32 = c.input?.win32;
-        if (typeof win32 === 'boolean') {
-            Object.defineProperty(process, 'platform', { value: win32 ? 'win32' : 'linux', configurable: true });
-        }
+        // Rust's pure Host golden tests cover both platforms; N-API uses the real host.
+        if (typeof win32 === 'boolean' && win32 !== (realPlatform === 'win32')) continue;
         platform.clearWorkspaceExecutionCaches();
         try {
             if (c.error !== undefined) {
@@ -72,8 +71,8 @@ describe('platform golden parity', () => {
     });
 
     it('path resolution and normalization', () => {
-        replay(golden.resolveIn, (i) => platform.resolvePathInExecutionContext(i.base, ...i.segments));
-        replay(golden.resolveHostFilesystem, (i) => platform.resolvePathForHostFilesystem(i.base, ...i.segments));
+        replay(golden.resolveIn, (i) => platform.resolvePathInExecutionContext(i.base, [...i.segments]));
+        replay(golden.resolveHostFilesystem, (i) => platform.resolvePathForHostFilesystem(i.base, [...i.segments]));
         replay(golden.normalizeExecutionPath, (i) => platform.normalizeExecutionPath(i.path));
         replay(golden.isWslPath, (i) => platform.isWslPath(i.path));
     });

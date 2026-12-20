@@ -11,8 +11,8 @@ export default defineConfig({
             ...Object.fromEntries(['agent-checklist','ask-user-textarea','chat-folder-validation','task-kinds','restart-resume','residual-tasks','tool-activity-status','sandbox-closed','prompt-delivery'].map(name => [
                 `browser-runtime/${name}`, fileURLToPath(new URL(`../coc-shared/src/coc/${name}.ts`, import.meta.url)),
             ])),
-            '@plusplusoneplusplus/coc-core/platform/path-utils':
-                fileURLToPath(new URL('../coc-core/src/platform/path-utils.ts', import.meta.url)),
+            '@plusplusoneplusplus/coc-shared/path-utils':
+                fileURLToPath(new URL('../coc-shared/src/path-utils.ts', import.meta.url)),
             'browser-editor-anchor': fileURLToPath(new URL('../coc-shared/src/editor/anchor.ts', import.meta.url)),
             'browser-editor-parsing': fileURLToPath(new URL('../coc-shared/src/editor/parsing/markdown-parser.ts', import.meta.url)),
             'browser-text-matching': fileURLToPath(new URL('../coc-shared/src/utils/text-matching.ts', import.meta.url)),

@@ -7,7 +7,7 @@ import {
     ChatService, ChatView, httpStatusOf, createCocClient, createCocTransport, ServerService,
 } from '@plusplusoneplusplus/coc-api';
 import { BranchService } from '@plusplusoneplusplus/forge';
-import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
+import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remote-delegation-launch';
 import { levenshteinDistance } from '@plusplusoneplusplus/coc-native';
 
@@ -656,7 +656,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 return { state: 'unavailable' };
             }
             try {
-                await stat(resolvePathForHostFilesystem(ws.rootPath, '.git'));
+                await stat(resolvePathForHostFilesystem(ws.rootPath, ['.git']));
             } catch (err) {
                 return { state: (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'non-git' : 'unavailable' };
             }

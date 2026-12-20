@@ -6,12 +6,19 @@ import { WorkingTreeService } from '../../src/git/working-tree-service';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return {
+        ...actual,
+        getWslExecutablePath: () => 'C:\\Windows\\System32\\wsl.exe'
+    };
+});
+
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
-        getWslExecutablePath: () => 'C:\\Windows\\System32\\wsl.exe',
-        execFileAsync: vi.fn(),
+        execFileAsync: vi.fn()
     };
 });
 vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));

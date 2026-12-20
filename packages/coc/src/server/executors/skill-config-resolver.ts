@@ -19,7 +19,7 @@ import {
 import {
     resolvePathForHostFilesystem,
     resolveWorkspaceExecutionContext,
-} from '@plusplusoneplusplus/coc-core/platform';
+} from '@plusplusoneplusplus/coc-native';
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import { projectSkillsDir, sandboxProjectExtensions } from '../workspaces/project-extensions';
@@ -244,7 +244,7 @@ export async function resolveSkillConfig(
     // slot the (empty, virtual) group root's repo-local folder would occupy.
     for (const member of await resolveRepoGroupMemberSkillRoots(store, dataDir, workspaceId, options)) {
         try {
-            const hostMemberSkillsDir = resolvePathForHostFilesystem(member.rootPath, DEFAULT_SKILLS_SETTINGS.installPath);
+            const hostMemberSkillsDir = resolvePathForHostFilesystem(member.rootPath, [DEFAULT_SKILLS_SETTINGS.installPath]);
             await tryAddSkillDirectory(hostMemberSkillsDir);
         } catch (error) {
             if (options?.strict) throw error;
@@ -254,7 +254,7 @@ export async function resolveSkillConfig(
 
     if (root) {
         try {
-            const hostSkillsDir = resolvePathForHostFilesystem(root, DEFAULT_SKILLS_SETTINGS.installPath);
+            const hostSkillsDir = resolvePathForHostFilesystem(root, [DEFAULT_SKILLS_SETTINGS.installPath]);
             await tryAddSkillDirectory(hostSkillsDir);
         } catch (error) {
             if (options?.strict) throw error;
@@ -311,7 +311,7 @@ export async function resolveSkillConfig(
             try {
                 const hostPath = (path.isAbsolute(folder) || resolveWorkspaceExecutionContext(folder).kind === 'wsl')
                     ? resolvePathForHostFilesystem(folder)
-                    : (root ? resolvePathForHostFilesystem(root, folder) : null);
+                    : (root ? resolvePathForHostFilesystem(root, [folder]) : null);
                 if (hostPath) {
                     for (const candidate of expandSkillFolderCandidates(hostPath)) {
                         await tryAddSkillDirectory(candidate);
@@ -487,7 +487,7 @@ export async function resolveEffectiveSkillPaths(
     // this ordering matches resolveSkillConfig.
     for (const member of args.repoGroupMembers ?? []) {
         try {
-            const hostPath = resolvePathForHostFilesystem(member.rootPath, DEFAULT_SKILLS_SETTINGS.installPath);
+            const hostPath = resolvePathForHostFilesystem(member.rootPath, [DEFAULT_SKILLS_SETTINGS.installPath]);
             entries.push({
                 ...(await describeSkillDir(hostPath, 'repo-group-member', 'workspace')),
                 sourceRepoId: member.workspaceId,
@@ -501,7 +501,7 @@ export async function resolveEffectiveSkillPaths(
     // 1. Repo-local .github/skills (workspace-scoped).
     if (args.workspaceRootPath) {
         try {
-            const hostPath = resolvePathForHostFilesystem(args.workspaceRootPath, DEFAULT_SKILLS_SETTINGS.installPath);
+            const hostPath = resolvePathForHostFilesystem(args.workspaceRootPath, [DEFAULT_SKILLS_SETTINGS.installPath]);
             entries.push(await describeSkillDir(hostPath, 'repo', 'workspace'));
         } catch {
             // Non-fatal: skip repo-local when path translation fails.
@@ -550,7 +550,7 @@ export async function resolveEffectiveSkillPaths(
                     || resolveWorkspaceExecutionContext(folder).kind === 'wsl';
                 const hostPath = isAbsoluteOrWsl
                     ? resolvePathForHostFilesystem(folder)
-                    : resolvePathForHostFilesystem(args.workspaceRootPath, folder);
+                    : resolvePathForHostFilesystem(args.workspaceRootPath, [folder]);
                 entries.push(...(await describeSkillFolderCandidates(hostPath, 'repo-extra', 'workspace')).map(e => ({ ...e, configured: folder })));
             } catch {
                 entries.push({ source: 'repo-extra', scope: 'workspace', status: 'skipped', path: folder, configured: folder, note: 'Path could not be resolved' });

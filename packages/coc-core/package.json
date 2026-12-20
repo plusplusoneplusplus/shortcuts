@@ -13,7 +13,7 @@
         "dist/errors/index.d.ts"
       ],
       "errors/error-codes": [
-        "dist/errors/error-codes.d.ts"
+        "dist/errors/generated-codes.d.ts"
       ],
       "errors/pipeline-core-error": [
         "dist/errors/pipeline-core-error.d.ts"
@@ -23,9 +23,6 @@
       ],
       "platform": [
         "dist/platform/index.d.ts"
-      ],
-      "platform/path-utils": [
-        "dist/platform/path-utils.d.ts"
       ]
     }
   },
@@ -43,8 +40,8 @@
       "default": "./dist/errors/index.js"
     },
     "./errors/error-codes": {
-      "types": "./dist/errors/error-codes.d.ts",
-      "default": "./dist/errors/error-codes.js"
+      "types": "./dist/errors/generated-codes.d.ts",
+      "default": "./dist/errors/generated-codes.js"
     },
     "./errors/pipeline-core-error": {
       "types": "./dist/errors/pipeline-core-error.d.ts",
@@ -57,10 +54,6 @@
     "./platform": {
       "types": "./dist/platform/index.d.ts",
       "default": "./dist/platform/index.js"
-    },
-    "./platform/path-utils": {
-      "types": "./dist/platform/path-utils.d.ts",
-      "default": "./dist/platform/path-utils.js"
     }
   },
   "files": [

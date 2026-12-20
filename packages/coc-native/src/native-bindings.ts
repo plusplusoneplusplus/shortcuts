@@ -12,6 +12,85 @@
  * binary the loader resolves.
  */
 
+/** r" Well-known CoC error codes; the TypeScript constants are generated from this enum. */
+export declare const enum ErrorCode {
+  /** r" Operation was cancelled by user or system. */
+  Cancelled = 'CANCELLED',
+  /** r" Operation exceeded its timeout limit. */
+  Timeout = 'TIMEOUT',
+  /** r" All retry attempts have been exhausted. */
+  RetryExhausted = 'RETRY_EXHAUSTED',
+  /** r" AI invocation failed (SDK, CLI, or other backend). */
+  AiInvocationFailed = 'AI_INVOCATION_FAILED',
+  /** r" AI response could not be parsed. */
+  AiResponseParseFailed = 'AI_RESPONSE_PARSE_FAILED',
+  /** r" AI session pool exhausted. */
+  AiPoolExhausted = 'AI_POOL_EXHAUSTED',
+  /** r" Generic pipeline execution failure. */
+  PipelineExecutionFailed = 'PIPELINE_EXECUTION_FAILED',
+  /** r" Pipeline filter phase failed. */
+  PipelineFilterFailed = 'PIPELINE_FILTER_FAILED',
+  /** r" Pipeline input validation failed. */
+  PipelineInputInvalid = 'PIPELINE_INPUT_INVALID',
+  /** r" Pipeline configuration is invalid. */
+  PipelineConfigInvalid = 'PIPELINE_CONFIG_INVALID',
+  /** r" Split phase failed. */
+  MapReduceSplitFailed = 'MAP_REDUCE_SPLIT_FAILED',
+  /** r" Map phase failed for one or more items. */
+  MapReduceMapFailed = 'MAP_REDUCE_MAP_FAILED',
+  /** r" Reduce phase failed. */
+  MapReduceReduceFailed = 'MAP_REDUCE_REDUCE_FAILED',
+  /** r" Task exceeded its timeout. */
+  QueueTaskTimeout = 'QUEUE_TASK_TIMEOUT',
+  /** r" Task execution failed. */
+  QueueTaskFailed = 'QUEUE_TASK_FAILED',
+  /** r" Queue is not running. */
+  QueueNotRunning = 'QUEUE_NOT_RUNNING',
+  /** r" CSV parsing failed. */
+  CsvParseError = 'CSV_PARSE_ERROR',
+  /** r" Template rendering failed. */
+  TemplateError = 'TEMPLATE_ERROR',
+  /** r" Required template variable is missing. */
+  MissingVariable = 'MISSING_VARIABLE',
+  /** r" Prompt file resolution failed. */
+  PromptResolutionFailed = 'PROMPT_RESOLUTION_FAILED',
+  /** r" Skill resolution failed. */
+  SkillResolutionFailed = 'SKILL_RESOLUTION_FAILED',
+  /** r" Input generation failed. */
+  InputGenerationFailed = 'INPUT_GENERATION_FAILED',
+  /** r" File not found (wrapper for ENOENT). */
+  FileNotFound = 'FILE_NOT_FOUND',
+  /** r" Permission denied (wrapper for EACCES). */
+  PermissionDenied = 'PERMISSION_DENIED',
+  /** r" Generic file system error. */
+  FileSystemError = 'FILE_SYSTEM_ERROR',
+  /** r" Error code could not be determined. */
+  Unknown = 'UNKNOWN'
+}
+
+/** r" DAG workflow error codes; the TypeScript constants are generated from this enum. */
+export declare const enum WorkflowErrorCode {
+  /** r" Workflow has no nodes defined. */
+  WorkflowEmpty = 'WORKFLOW_EMPTY',
+  /** r" A `from` reference points to a non-existent node ID. */
+  UnknownNodeRef = 'UNKNOWN_NODE_REF',
+  /** r" The DAG contains a cycle. */
+  CycleDetected = 'CYCLE_DETECTED',
+  /** r" An AI-capable node is missing a required prompt or promptFile. */
+  MissingPrompt = 'MISSING_PROMPT',
+  /** r" A filter node is missing a required rule. */
+  MissingRule = 'MISSING_RULE',
+  /** r" A reduce node is missing a required strategy. */
+  MissingStrategy = 'MISSING_STRATEGY',
+  /** r" A script node is missing a required `run` command. */
+  MissingCommand = 'MISSING_COMMAND',
+  /** r" A merge node has fewer than two entries in `from`. */
+  MergeNeedsMultipleParents = 'MERGE_NEEDS_MULTIPLE_PARENTS',
+  /** r" A script node produced output that could not be parsed. */
+  ScriptInvalidOutput = 'SCRIPT_INVALID_OUTPUT',
+  /** r" A script node exited with a non-zero exit code. */
+  ScriptNonzeroExit = 'SCRIPT_NONZERO_EXIT'
+}
 /**
  * An Azure DevOps REST client with `azure-devops-node-api`'s request and
  * error semantics. Tokens are the caller's; only server location data is
@@ -1105,7 +1184,7 @@ export declare function buildPromptPreview(text?: string | undefined | null): st
 export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Promise<string>
 
 /** `buildWslCommandArgs`. */
-export declare function buildWslCommandArgs(linuxWorkingDirectory: string, distro: string | undefined | null, argv: Array<string>): Array<string>
+export declare function buildWslCommandArgs(context: WslExecutionContext, argv: Array<string>): Array<string>
 
 export declare function calculateSimilarity(a: string, b: string): number
 
@@ -1603,17 +1682,22 @@ export interface FuzzyMatch {
 export declare function getCharOffset(lines: Array<string>, line: number, column: number): number
 
 /** `getDefaultWslDistro`: the cached default distro; never spawns. */
-export declare function getDefaultWslDistro(win32: boolean): string | null
+export declare function getDefaultWslDistro(): string | null
 
 /**
  * `getDefaultWslDistroAsync`: spawns `wsl.exe -l -v` at most once per
  * definitive answer; concurrent callers share the spawn.
  */
-export declare function getDefaultWslDistroAsync(win32: boolean): Promise<string | null>
+export declare function getDefaultWslDistroAsync(): Promise<string | null>
 
 export declare function getLanguageDisplayName(language: string): string
 
 export declare function getSupportedReasoningEfforts(model?: ReasoningModelMetadata | undefined | null): Array<ReasoningEffort> | null
+
+/** Locate `wsl.exe` using the host's `SystemRoot` environment variable. */
+export declare function getWslExecutablePath(): string
+
+export declare function getWslUncRoot(p: string): string | null
 
 /** One branch as the branch list renders it. */
 export interface GitBranchEntry {
@@ -2270,6 +2354,8 @@ export declare function isExternalImageUrl(line: string): boolean
 
 export declare function isHorizontalRule(line: string): boolean
 
+export declare function isLinuxAbsolutePath(p: string): boolean
+
 export declare function isOrderedListItem(line: string): boolean
 
 /** Whether the MIME type names a PNG, JPEG, GIF or WebP image (lowercase). */
@@ -2289,8 +2375,16 @@ export declare function isUnorderedListItem(line: string): boolean
 
 export declare function isUserComment(comment: MarkdownComment): boolean
 
+export declare function isWindowsDrivePath(p: string): boolean
+
 /** `isWithinDirectory`. */
-export declare function isWithinDirectory(target: string, base: string, win32: boolean, defaultDistro?: string | undefined | null): boolean
+export declare function isWithinDirectory(target: string, base: string): boolean
+
+export declare function isWslExecutionContext(context: NativeWorkspaceExecutionContext): context is WslExecutionContext
+
+export declare function isWslPath(pathLike: string): boolean
+
+export declare function isWslUncPath(p: string): boolean
 
 export declare function knownReasoningEfforts(): Array<ReasoningEffort>
 
@@ -2317,6 +2411,8 @@ export interface MaintenanceRefreshResult {
   invalidated: number
   transientFailures: number
 }
+
+export declare function mapSystemErrorCode(nodeCode: string): ErrorCode
 
 export interface MarkdownComment {
   id: string
@@ -2798,6 +2894,18 @@ export interface NativeWhatsAppQuestion {
   hint: string
 }
 
+/**
+ * An execution context. `kind` is `windows` or `wsl`; the other fields are
+ * set only for the kind they belong to.
+ */
+export interface NativeWorkspaceExecutionContext {
+  kind: 'windows' | 'wsl'
+  workingDirectory?: string
+  linuxWorkingDirectory?: string
+  distro?: string
+  originalWorkingDirectory?: string
+}
+
 export declare function needsRelocationCheck(content: string, anchor: BaseAnchorData, startLine: number, endLine: number, startColumn: number, endColumn: number): boolean
 
 /**
@@ -2815,10 +2923,10 @@ export declare function nextCronTimeMs(expr: string, afterMs: number, timeZone: 
 export declare function nextPendingToDrain(obsolete: Array<boolean>, cancelled: boolean): number | null
 
 /** `normalizeExecutionPath`. */
-export declare function normalizeExecutionPath(pathLike: string, win32: boolean, defaultDistro?: string | undefined | null): string
+export declare function normalizeExecutionPath(pathLike: string): string
 
 /** `normalizeExecutionPathAsync`. */
-export declare function normalizeExecutionPathAsync(pathLike: string, win32: boolean): Promise<string>
+export declare function normalizeExecutionPathAsync(pathLike: string): Promise<string>
 
 /** Normalize a Git URL for grouping, preserving casing and Azure DevOps aliases. */
 export declare function normalizeRemoteUrl(raw: string): string
@@ -3113,6 +3221,8 @@ export declare function parseTableAlignments(line: string): Array<'left' | 'cent
 export declare function parseTableRow(line: string): Array<string>
 
 export declare function parseTables(content: string): Array<ParsedTable>
+
+export declare function parseWslUncPath(p: string): WslUncPath | null
 
 export interface PendingMcpOAuth {
   id: string
@@ -3655,13 +3765,13 @@ export declare function resolveCanonicalOriginId(input: CanonicalOriginInput): s
 export declare function resolveDevTunnelDurationMs(setting: string, raw?: string | undefined | null): number
 
 /** `resolvePathForHostFilesystem`. */
-export declare function resolvePathForHostFilesystem(basePath: string, segments: Array<string>, win32: boolean, defaultDistro?: string | undefined | null): string
+export declare function resolvePathForHostFilesystem(basePath: string, segments?: Array<string> | undefined | null): string
 
 /** `resolvePathForHostFilesystemAsync`. */
-export declare function resolvePathForHostFilesystemAsync(basePath: string, segments: Array<string>, win32: boolean): Promise<string>
+export declare function resolvePathForHostFilesystemAsync(basePath: string, segments?: Array<string> | undefined | null): Promise<string>
 
 /** `resolvePathInExecutionContext`. */
-export declare function resolvePathInExecutionContext(basePath: string, segments: Array<string>, win32: boolean, defaultDistro?: string | undefined | null): string
+export declare function resolvePathInExecutionContext(basePath: string, segments?: Array<string> | undefined | null): string
 
 export declare function resolveReasoningEffort(options: ResolveReasoningEffortOptions): ReasoningEffort | null
 
@@ -3679,10 +3789,10 @@ export declare function resolveRepoIdentity(input?: RepoIdentityInput | undefine
 export declare function resolveSafeNotesPath(root: string, path: string, options?: NotesSafePathOptions | undefined | null): Promise<NotesSafePathResult>
 
 /** `resolveWorkspaceExecutionContext`. */
-export declare function resolveWorkspaceExecutionContext(workingDirectory: string | undefined | null, win32: boolean, defaultDistro?: string | undefined | null): WorkspaceExecutionContext
+export declare function resolveWorkspaceExecutionContext(workingDirectory?: string | undefined | null): WindowsExecutionContext | WslExecutionContext
 
 /** `resolveWorkspaceExecutionContextAsync`. */
-export declare function resolveWorkspaceExecutionContextAsync(workingDirectory: string | undefined | null, win32: boolean): Promise<WorkspaceExecutionContext>
+export declare function resolveWorkspaceExecutionContextAsync(workingDirectory?: string | undefined | null): Promise<WindowsExecutionContext | WslExecutionContext>
 
 export interface RestartResumeState {
   interruptedAt: string
@@ -3942,6 +4052,10 @@ pullRequests?: Array<{name:string;url:string;state?:string;known?:boolean}>
 links: Array<string>
 }
 
+export declare function toForwardSlashes(p: string): string
+
+export declare function toNativePath(p: string): string
+
 export interface ToolCallLike {
   id: string
   toolName?: string
@@ -3950,6 +4064,8 @@ export interface ToolCallLike {
   result?: unknown
   status?: string
 }
+
+export declare function toWslUncPath(p: string, distro?: string | undefined | null): string
 
 /** Which files one `list` call walks. */
 export interface TranscriptListOptions {
@@ -3991,13 +4107,15 @@ export interface TranscriptStoreStats {
 }
 
 /** `translatePathForExecution`: throws for a path the context cannot reach. */
-export declare function translatePathForExecution(targetPath: string, context: WorkspaceExecutionContext): string
+export declare function translatePathForExecution(targetPath: string, context: NativeWorkspaceExecutionContext): string
 
 /** `translatePathForHostFilesystem`. */
-export declare function translatePathForHostFilesystem(targetPath: string, context: WorkspaceExecutionContext | undefined | null, win32: boolean, defaultDistro?: string | undefined | null): string
+export declare function translatePathForHostFilesystem(targetPath: string, context?: NativeWorkspaceExecutionContext | undefined | null): string
 
 /** `translatePathForHostFilesystemAsync`. */
-export declare function translatePathForHostFilesystemAsync(targetPath: string, context: WorkspaceExecutionContext | undefined | null, win32: boolean): Promise<string>
+export declare function translatePathForHostFilesystemAsync(targetPath: string, context?: NativeWorkspaceExecutionContext | undefined | null): Promise<string>
+
+export declare function trimTrailingPathSeparators(p: string): string
 
 /**
  * Whether an update mask is accepted, given whether each path is updatable.
@@ -4033,6 +4151,9 @@ export declare function validateWhatsAppMedia(bytes: Buffer, filename: string, m
 
 export declare function visiblePromptText(text?: string | undefined | null): string
 
+/** Warm the cache before establishing synchronous workspace identities. */
+export declare function warmWslDistroCache(): Promise<void>
+
 /**
  * The next step of a Watch stream that last read at `readAt` (ms since the
  * epoch). Proved: never reads sooner than `minIntervalMs` after the last
@@ -4044,17 +4165,12 @@ export declare function watchStep(now: number, readAt: number, minIntervalMs: nu
 /** The user-safe text of a WhatsApp attachment error code, or `null`. */
 export declare function whatsAppMediaErrorMessage(code: string): string | null
 
-/**
- * An execution context. `kind` is `windows` or `wsl`; the other fields are
- * set only for the kind they belong to.
- */
-export interface WorkspaceExecutionContext {
-  kind: string
+export interface WindowsExecutionContext {
+  kind: 'windows'
   workingDirectory?: string
-  linuxWorkingDirectory?: string
-  distro?: string
-  originalWorkingDirectory?: string
 }
+
+export declare function windowsPathToWslPath(p: string): string | null
 
 /**
  * Autosave one note through a `.tmp` sibling and a rename, so no reader ever
@@ -4069,8 +4185,17 @@ export declare function writeNote(root: string, path: string, content: string, e
  */
 export declare function writeNotesOrder(root: string, parentPath: string, order: Array<string>, options: NotesEntryOptions): Promise<void>
 
-/** `getWslExecutablePath`, given `%SystemRoot%`. */
-export declare function wslExecutablePath(systemRoot?: string | undefined | null): string
+export interface WslExecutionContext {
+  kind: 'wsl'
+  linuxWorkingDirectory: string
+  distro?: string
+  originalWorkingDirectory: string
+}
+
+export interface WslUncPath {
+  distro: string
+  linuxPath: string
+}
 export interface AutoMergeNotice {
   warning: string
   reason?: string

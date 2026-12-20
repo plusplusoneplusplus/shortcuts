@@ -35,8 +35,8 @@ import { gitNetworkEnv } from './network-env';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { createGitExecError, runGitViaWsl, translateWslArgs } from './exec';
 import { ensureGitSafeDirectoryAsync } from './safe-directory';
-import { buildWslCommandArgs, getWslExecutablePath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
-import type { WslExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { buildWslCommandArgs, getWslExecutablePath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
+import type { WslExecutionContext } from '@plusplusoneplusplus/coc-native';
 import {
     BranchStatus,
     GitRepositoryStatus,

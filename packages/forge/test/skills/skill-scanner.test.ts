@@ -7,9 +7,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as path from 'path';
 
 // Mock external dependencies before importing scanner
+// Mock external dependencies before importing scanner
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>(),
-    execAsync: vi.fn(),
+    execAsync: vi.fn()
 }));
 vi.mock('../../src/utils', async (importOriginal) => {
     const original = await importOriginal<typeof import('../../src/utils')>();

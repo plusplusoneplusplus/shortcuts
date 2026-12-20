@@ -13,7 +13,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import { sendError } from '../core/api-handler';
 import { handleAPIError, notFound } from '../errors';
 import { serveStaticFile } from '../shared/router';

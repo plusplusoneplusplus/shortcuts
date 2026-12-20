@@ -16,7 +16,7 @@ import type { DiscoveredSkill, ProcessStore, WorkspaceInfo } from '@plusplusonep
 import {
     DEFAULT_SKILLS_SETTINGS, detectSource, getBundledSkills, installBundledSkills, installSkills, resolveClawHubToGitHub, scanForSkills,
 } from '@plusplusoneplusplus/forge';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import {
     ExtensionKind, ExtensionSchema, ExtensionSetting, InstallAction, InstallResultSchema, SkillFolderStatus, SkillOrigin,
     type Extension, type InstallResult,

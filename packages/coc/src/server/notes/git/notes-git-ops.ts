@@ -8,7 +8,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import { execGitAsync } from '@plusplusoneplusplus/forge/git';
 import { getNotesRoot } from '../notes-paths';
 import type { NoteFileVersion, NotesGitDiff, NotesGitLogEntry, NotesGitStatus } from '@plusplusoneplusplus/coc-shared/coc';

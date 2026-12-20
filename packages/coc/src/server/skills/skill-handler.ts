@@ -17,7 +17,7 @@ import {
     resolvePathForHostFilesystem,
     resolvePathInExecutionContext,
     resolveWorkspaceExecutionContext,
-} from '@plusplusoneplusplus/coc-core/platform';
+} from '@plusplusoneplusplus/coc-native';
 import { readSkillDirectory, readSkillFolder } from '@plusplusoneplusplus/coc-native';
 import { sendJSON } from '../core/api-handler';
 import { handleAPIError, notFound, badRequest, internalError } from '../errors';
@@ -56,25 +56,25 @@ function dedupByName<T extends { name: string }>(skills: T[]): T[] {
 }
 
 export function getSkillsInstallPath(workspaceRoot: string): string {
-    return resolvePathForHostFilesystem(workspaceRoot, DEFAULT_SKILLS_SETTINGS.installPath);
+    return resolvePathForHostFilesystem(workspaceRoot, [DEFAULT_SKILLS_SETTINGS.installPath]);
 }
 
 function getSkillsSourcePath(workspaceRoot: string): string {
-    return resolvePathInExecutionContext(workspaceRoot, DEFAULT_SKILLS_SETTINGS.installPath);
+    return resolvePathInExecutionContext(workspaceRoot, [DEFAULT_SKILLS_SETTINGS.installPath]);
 }
 
 function resolveExtraSkillFolderSourcePath(workspaceRoot: string, folder: string): string {
     if (path.isAbsolute(folder) || resolveWorkspaceExecutionContext(folder).kind === 'wsl') {
         return folder;
     }
-    return resolvePathInExecutionContext(workspaceRoot, folder);
+    return resolvePathInExecutionContext(workspaceRoot, [folder]);
 }
 
 function resolveExtraSkillFolderInstallPath(workspaceRoot: string, folder: string): string {
     if (path.isAbsolute(folder) || resolveWorkspaceExecutionContext(folder).kind === 'wsl') {
         return resolvePathForHostFilesystem(folder);
     }
-    return resolvePathForHostFilesystem(workspaceRoot, folder);
+    return resolvePathForHostFilesystem(workspaceRoot, [folder]);
 }
 
 /**

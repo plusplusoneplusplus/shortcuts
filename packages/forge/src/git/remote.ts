@@ -1,5 +1,5 @@
 import { computeRemoteHash as nativeComputeRemoteHash, normalizeRemoteUrlForHash, loadNativeGit, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { execGitAsync } from './exec';
 import { ensureGitSafeDirectoryAsync } from './safe-directory';
 

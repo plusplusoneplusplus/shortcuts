@@ -61,7 +61,7 @@ import { unavailableToolInventory } from './tool-inventory';
 import { cocToolBridgeServer, type CocToolBridgeRegistration } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_CALL_TIMEOUT_MS, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import { evaluateClaudeImageFile, isSupportedCodexImagePath } from './image-converter';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import { spawn } from 'child_process';
 import { createRequire } from 'module';
 import * as crypto from 'crypto';

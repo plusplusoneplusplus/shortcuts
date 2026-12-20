@@ -24,7 +24,7 @@ import {
     getWslUncRoot,
     toForwardSlashes,
     trimTrailingPathSeparators,
-} from '@plusplusoneplusplus/coc-core/platform/path-utils';
+} from '@plusplusoneplusplus/coc-shared/path-utils';
 import { parseFilePathRef } from '../../../shared/file-path-utils';
 import { isSandboxWorkspaceId } from '../../../repos/virtualWorkspaceIds';
 import type { SourceCanvasFileRef } from './types';

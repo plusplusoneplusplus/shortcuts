@@ -6,18 +6,19 @@ import { projectRpcListener } from './helpers/project-rpc-server';
 import { workspaceRequest } from '../helpers/workspace-rpc-request';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
-vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
-        resolvePathForHostFilesystem: vi.fn((basePath: string, ...segments: string[]) => {
+        resolvePathForHostFilesystem: vi.fn((basePath: string, segments: string[] = []) => {
             if (basePath === '/home/tester/repo' && segments.length === 1 && segments[0] === '.git') {
-                return String.raw`\\wsl$\Ubuntu\home\tester\repo\.git`;
+                return String.raw `\\wsl$\Ubuntu\home\tester\repo\.git`;
             }
-            return actual.resolvePathForHostFilesystem(basePath, ...segments);
-        }),
+            return actual.resolvePathForHostFilesystem(basePath, [...segments]);
+        })
     };
 });
+
 
 // Pin host WSL detection off so the UNC-root assertions below exercise the path
 // predicate alone, regardless of what the test machine actually is.

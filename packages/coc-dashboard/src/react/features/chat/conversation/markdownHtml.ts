@@ -6,7 +6,7 @@
 import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseCanvasLink } from '../../../shared/canvasLink';
 import { linkifyFilePaths } from '../../../shared/file-path-utils';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
 import { createMarkdown, escapeAttr, parseExcalidrawLink } from '../../../../shared/markdown/markdownCore';
 
 export { getLocalFileLinkKind, parseExcalidrawLink } from '../../../../shared/markdown/markdownCore';

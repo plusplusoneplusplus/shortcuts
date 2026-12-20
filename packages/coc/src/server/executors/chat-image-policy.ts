@@ -6,7 +6,7 @@ import { getRepoDataPath } from '../paths';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-native';
 import type { ChatProvider } from '../tasks/task-types';
 
 /** Fixed messages safe to send through either messaging answer relay. */

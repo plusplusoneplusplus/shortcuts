@@ -9,9 +9,10 @@ import * as os from 'os';
 import * as fs from 'fs';
 
 // Mock utils before importing installer
+// Mock utils before importing installer
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>(),
-    execAsync: vi.fn(),
+    execAsync: vi.fn()
 }));
 vi.mock('../../src/utils', async (importOriginal) => {
     const original = await importOriginal<typeof import('../../src/utils')>();

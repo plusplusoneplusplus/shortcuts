@@ -4,16 +4,16 @@ import * as path from 'path';
 import { loadPullRequestPatch } from '../../src/server/repos/pr-patch';
 import type { RepoInfo } from '../../src/server/repos/types';
 
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return { ...actual, loadNativeGit: vi.fn(actual.loadNativeGit) };
-});
-vi.mock('@plusplusoneplusplus/coc-core/platform', async importOriginal => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
-    return { ...actual, resolveWorkspaceExecutionContext: vi.fn(actual.resolveWorkspaceExecutionContext) };
+    return {
+        ...actual,
+        loadNativeGit: vi.fn(actual.loadNativeGit),
+        resolveWorkspaceExecutionContext: vi.fn(actual.resolveWorkspaceExecutionContext)
+    };
 });
 import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 
 const repo: RepoInfo = {
     id: 'clone', name: 'sample', localPath: path.join(os.tmpdir(), 'pr-patch-sample'),

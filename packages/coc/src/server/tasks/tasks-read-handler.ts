@@ -15,7 +15,7 @@ import type * as http from 'http';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { handleAPIError, notFound } from '../errors';
 import { sendError } from '../core/api-handler';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import { registerRawRoot } from '../raw/raw-route';
 import type { Route } from '../types';
 import { createFilePreviewOps, FilePreviewError, HTML_EMBED_MAX_BYTES, htmlEmbedContentSecurityPolicy, resolveAllowedHtmlPath } from './file-preview-ops';

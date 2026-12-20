@@ -25,7 +25,7 @@ import {
     resolveSkillConfig,
 } from '../../../src/server/executors/skill-config-resolver';
 import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
-import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
+import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { resolveSelectedSkillReferences } from '../../../src/server/executors/prompt-builder';
 
@@ -131,8 +131,8 @@ describe('resolveSkillConfig', () => {
 
     it.each([false, true])('returns host paths for WSL repo-local and relative extra skills (strict: %s)', async (strict) => {
         const repoDir = String.raw`\\wsl$\Ubuntu\home\test\repo`;
-        const repoSkillsDir = resolvePathForHostFilesystem(repoDir, '.github/skills');
-        const extraSkillsDir = resolvePathForHostFilesystem(repoDir, 'extra-skills');
+        const repoSkillsDir = resolvePathForHostFilesystem(repoDir, ['.github/skills']);
+        const extraSkillsDir = resolvePathForHostFilesystem(repoDir, ['extra-skills']);
         const wslStore = createMockProcessStore({
             initialWorkspaces: [{
                 id: 'ws-wsl', name: 'WSL repo', rootPath: repoDir,

@@ -4,18 +4,25 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import * as execution from '@plusplusoneplusplus/coc-core/platform';
+import * as execution from '@plusplusoneplusplus/coc-native';
 import {
     loadCommitPatch, loadCommitShowPatch, loadComparisonPatch, loadRangePatch, loadWorkingTreePatch,
     type LocalPatchOptions,
 } from '../../src/diff/local-patch';
 
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return {
+        ...actual,
+        getWslExecutablePath: () => process.execPath
+    };
+});
+
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
-        execFileAsync: vi.fn(),
-        getWslExecutablePath: () => process.execPath,
+        execFileAsync: vi.fn()
     };
 });
 vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
@@ -142,6 +149,7 @@ describe('WSL executing patch transport cancellation', { timeout: 30_000 }, () =
         const { root, store, begin, wslRoot } = fixture();
         vi.spyOn(execution, 'resolveWorkspaceExecutionContext').mockReturnValue({
             kind: 'wsl', linuxWorkingDirectory: root.replaceAll('\\', '/').replace(/^[A-Za-z]:/, ''),
+            originalWorkingDirectory: wslRoot,
         });
         const controller = new AbortController(), reason = new Error('default distro abandoned');
         const pending = loadCommitPatch(wslRoot, 'HEAD', undefined, { signal: controller.signal });

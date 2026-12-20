@@ -14,15 +14,16 @@ import {
     clearGitSafeDirectoryCache,
     resolveGitSafeDirectory,
 } from '../../src/git/safe-directory';
-import { getDefaultWslDistroAsync } from '@plusplusoneplusplus/coc-core/platform';
+import { getDefaultWslDistroAsync } from '@plusplusoneplusplus/coc-native';
 
-vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
-        getDefaultWslDistroAsync: vi.fn(),
+        getDefaultWslDistroAsync: vi.fn()
     };
 });
+
 
 const mockedGetDefaultWslDistro = vi.mocked(getDefaultWslDistroAsync);
 

@@ -2,9 +2,9 @@
  * @plusplusoneplusplus/coc-core
  *
  * The bottom layer every CoC package may depend on: the logger, the base
- * error types and cancellation. Platform helpers (exec, WSL routing, path
- * security) are Node-only and live under `./platform`; the pure path string
- * helpers are browser-safe under `./platform/path-utils`.
+ * error types and cancellation. Execution transport lives under `./platform`;
+ * coc-native owns path and workspace helpers, and coc-shared/path-utils
+ * provides browser path helpers.
  */
 
 export {

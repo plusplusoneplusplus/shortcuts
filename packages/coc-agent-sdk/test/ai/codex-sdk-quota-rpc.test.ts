@@ -23,7 +23,7 @@ vi.mock('child_process', () => ({
 
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>(),
-    execFileAsync: vi.fn(),
+    execFileAsync: vi.fn()
 }));
 
 vi.mock('../../src/codex-exec-path', () => ({

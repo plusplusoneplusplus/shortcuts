@@ -15,19 +15,26 @@ import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { BranchService } from '../../src/git/branch-service';
 import { setLogger, nullLogger } from '@plusplusoneplusplus/coc-core/logger';
 
-vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
-        execAsync: vi.fn(),
-        execFileAsync: vi.fn(),
         getWslExecutablePath: vi.fn().mockReturnValue('C:\\Windows\\System32\\wsl.exe'),
         resolveWorkspaceExecutionContext: vi.fn((workingDirectory?: string) => {
             if (workingDirectory?.startsWith('\\\\wsl$')) {
                 return actual.resolveWorkspaceExecutionContext(workingDirectory);
             }
             return { kind: 'windows', workingDirectory };
-        }),
+        })
+    };
+});
+
+vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
+    return {
+        ...actual,
+        execAsync: vi.fn(),
+        execFileAsync: vi.fn()
     };
 });
 

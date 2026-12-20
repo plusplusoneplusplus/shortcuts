@@ -9,7 +9,7 @@
  */
 
 import type { NativeGitPatchStore } from '@plusplusoneplusplus/coc-native';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import type {
     GetFileDiffOptions,
     IDiffProvider,

@@ -16,10 +16,14 @@ import { createExecutionServer } from '../../src/server/index';
 const WORKSPACE_EXECUTION_EXPORTS = [
     'resolveWorkspaceExecutionContext', 'translatePathForExecution', 'translatePathForHostFilesystem',
     'resolvePathInExecutionContext', 'resolvePathForHostFilesystem', 'normalizeExecutionPath',
-    'isWithinDirectory', 'buildWslCommandArgs', 'normalizeWslExecutionPath', 'wslExecutablePath',
+    'isWithinDirectory', 'buildWslCommandArgs', 'normalizeWslExecutionPath', 'getWslExecutablePath',
     'getDefaultWslDistro', 'clearWorkspaceExecutionCaches', 'getDefaultWslDistroAsync',
     'resolveWorkspaceExecutionContextAsync', 'translatePathForHostFilesystemAsync',
     'resolvePathForHostFilesystemAsync', 'normalizeExecutionPathAsync',
+    'toForwardSlashes', 'isWindowsDrivePath', 'isLinuxAbsolutePath', 'isWslUncPath',
+    'getWslUncRoot', 'parseWslUncPath', 'trimTrailingPathSeparators', 'windowsPathToWslPath',
+    'toNativePath', 'toWslUncPath', 'mapSystemErrorCode', 'warmWslDistroCache',
+    'isWslExecutionContext', 'isWslPath',
 ];
 
 const MCP_OAUTH_EXPORTS = [
@@ -95,6 +99,8 @@ describe('native Notes capability at server startup', () => {
                 'module.exports.chunkWhatsAppText = real.chunkWhatsAppText;\n' +
                 'module.exports.stripWhatsAppGlobalPrefix = real.stripWhatsAppGlobalPrefix;\n' +
                 'module.exports.NativeTaskQueueStateHandle = real.NativeTaskQueueStateHandle;\n' +
+                'module.exports.sharedHelper = real.sharedHelper;\n' +
+                'module.exports.sharedHelperData = real.sharedHelperData;\n' +
                 `for (const name of ${JSON.stringify([...WORKSPACE_EXECUTION_EXPORTS, ...MCP_OAUTH_EXPORTS])}) module.exports[name] = real[name];\n`);
         process.env.COC_NATIVE_PATH = addonPath;
         resetNativeAddonCache();

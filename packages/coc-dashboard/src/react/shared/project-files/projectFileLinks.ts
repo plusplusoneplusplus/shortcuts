@@ -21,7 +21,7 @@
  * The owning server checks the path again (realpath containment) on read.
  */
 
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
+import { toForwardSlashes } from '@plusplusoneplusplus/coc-shared/path-utils';
 import { getRemoteCloneKey, getWorkspaceSelectionId, parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { getRemoteGroupWorkspacesSnapshot, isRemoteWorkspace, type RemoteWorkspaceInfo } from '../../repos/remoteWorkspaceAggregation';
 import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';

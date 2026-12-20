@@ -4,12 +4,19 @@ import { loadGitHistory } from '../../src/git/git-history';
 import { GitLogService } from '../../src/git/git-log-service';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return {
+        ...actual,
+        getWslExecutablePath: () => 'C:\\Windows\\System32\\wsl.exe'
+    };
+});
+
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
         ...actual,
-        getWslExecutablePath: () => 'C:\\Windows\\System32\\wsl.exe',
-        execFileAsync: vi.fn(),
+        execFileAsync: vi.fn()
     };
 });
 vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));

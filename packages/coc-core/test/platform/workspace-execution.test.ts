@@ -17,7 +17,7 @@ import {
     translatePathForExecution,
     translatePathForHostFilesystem,
     type WslExecutionContext,
-} from '../../src/platform/workspace-execution';
+} from '@plusplusoneplusplus/coc-native';
 
 describe('workspace-execution', () => {
     describe('getWslExecutablePath', () => {
@@ -86,7 +86,7 @@ describe('workspace-execution', () => {
             const ctx = resolveWorkspaceExecutionContext('/home/user/repo');
             expect(ctx.kind).toBe('wsl');
             if (ctx.kind === 'wsl') {
-                expect(ctx.distro).toBe(expectedDistro);
+                expect(ctx.distro ?? null).toBe(expectedDistro);
                 expect(ctx.linuxWorkingDirectory).toBe('/home/user/repo');
             }
         });
@@ -192,22 +192,22 @@ describe('workspace-execution', () => {
 
     describe('resolvePathInExecutionContext', () => {
         it.runIf(process.platform === 'win32')('uses native path resolution for Windows paths', () => {
-            expect(resolvePathInExecutionContext('C:\\repo', '.github', 'skills')).toBe(path.win32.resolve('C:\\repo', '.github', 'skills'));
+            expect(resolvePathInExecutionContext('C:\\repo', ['.github', 'skills'])).toBe(path.win32.resolve('C:\\repo', '.github', 'skills'));
         });
 
         it('builds Linux paths for WSL namespaces', () => {
-            expect(resolvePathInExecutionContext('\\\\wsl$\\Ubuntu\\home\\user\\repo', '.github', 'skills'))
+            expect(resolvePathInExecutionContext('\\\\wsl$\\Ubuntu\\home\\user\\repo', ['.github', 'skills']))
                 .toBe('/home/user/repo/.github/skills');
         });
     });
 
     describe('resolvePathForHostFilesystem', () => {
         it.runIf(process.platform === 'win32')('uses native filesystem paths for Windows roots', () => {
-            expect(resolvePathForHostFilesystem('C:\\repo', '.github', 'skills')).toBe(path.win32.resolve('C:\\repo', '.github', 'skills'));
+            expect(resolvePathForHostFilesystem('C:\\repo', ['.github', 'skills'])).toBe(path.win32.resolve('C:\\repo', '.github', 'skills'));
         });
 
         it.runIf(process.platform === 'win32')('converts Linux roots to WSL UNC paths for host filesystem access', () => {
-            const result = resolvePathForHostFilesystem('\\\\wsl$\\Ubuntu\\home\\user\\repo', '.github', 'skills');
+            const result = resolvePathForHostFilesystem('\\\\wsl$\\Ubuntu\\home\\user\\repo', ['.github', 'skills']);
             expect(result).toBe('\\\\wsl$\\Ubuntu\\home\\user\\repo\\.github\\skills');
         });
     });
@@ -299,11 +299,11 @@ describe('workspace-execution', () => {
         // the win32 behaviour runs everywhere.
         it('is a cache read that never spawns before the cache is warm', () => {
             clearWorkspaceExecutionCaches();
-            expect(getDefaultWslDistro()).toBeUndefined();
+            expect(getDefaultWslDistro()).toBeNull();
         });
 
-        it.runIf(process.platform !== 'win32')('returns undefined on non-Windows platforms', () => {
-            expect(getDefaultWslDistro()).toBeUndefined();
+        it.runIf(process.platform !== 'win32')('returns null on non-Windows platforms', () => {
+            expect(getDefaultWslDistro()).toBeNull();
         });
     });
 

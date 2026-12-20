@@ -7,7 +7,7 @@ import {
     toNativePath,
     toWslUncPath,
     windowsPathToWslPath,
-} from '../../src/platform/path-utils';
+} from '@plusplusoneplusplus/coc-native';
 
 describe('toForwardSlashes', () => {
     it('converts backslashes to forward slashes', () => {

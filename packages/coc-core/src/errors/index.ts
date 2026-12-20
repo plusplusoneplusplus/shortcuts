@@ -3,7 +3,7 @@ export {
     ErrorCode,
     ErrorCodeType,
     mapSystemErrorCode,
-} from './error-codes';
+} from './generated-codes';
 
 // Core error class and utilities
 export {

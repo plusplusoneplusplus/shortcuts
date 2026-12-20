@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect } from 'vitest';
 import * as path from 'path';
-import { isWithinDirectory } from '../../src/platform/path-security';
-import { clearWorkspaceExecutionCaches } from '../../src/platform/workspace-execution';
+import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
+import { clearWorkspaceExecutionCaches } from '@plusplusoneplusplus/coc-native';
 
 describe('isWithinDirectory', () => {
     it('returns true for a direct child path', () => {
@@ -70,7 +70,7 @@ describe('isWithinDirectory', () => {
     // asked about a bare Linux path before the cache is warm. It has to keep
     // denying then: an unresolved distro must never read as "same distro" as a
     // named one.
-    describe('with an unresolved default distro on win32', () => {
+    describe.runIf(process.platform === 'win32')('with an unresolved default distro on win32', () => {
         const originalPlatform = process.platform;
 
         afterEach(() => {

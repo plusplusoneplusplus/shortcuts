@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { clearWorkspaceExecutionCaches } from '@plusplusoneplusplus/coc-core/platform';
+import { clearWorkspaceExecutionCaches } from '@plusplusoneplusplus/coc-native';
 import type { IPty } from '../../../src/server/terminal/types';
 import { TerminalSessionManager, toSessionInfo } from '../../../src/server/terminal';
 
@@ -164,8 +164,7 @@ describe('TerminalSessionManager', () => {
             }
         });
 
-        it('should spawn WSL bash without a distro flag for Linux roots with no default distro on Windows', () => {
-            const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+        it.runIf(process.platform === 'win32')('should spawn WSL bash without a distro flag for Linux roots with no default distro on Windows', () => {
             const origSystemRoot = process.env.SystemRoot;
             process.env.SystemRoot = 'Z:\\DefinitelyMissingSystemRoot';
             clearWorkspaceExecutionCaches();
@@ -185,7 +184,6 @@ describe('TerminalSessionManager', () => {
                     delete process.env.SystemRoot;
                 }
                 clearWorkspaceExecutionCaches();
-                platformSpy.mockRestore();
             }
         });
 

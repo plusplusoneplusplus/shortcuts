@@ -1,9 +1,9 @@
 /**
  * Regression coverage for the de-vendored shared utilities.
  *
- * `coc-core/platform/path-utils` and `coc-shared` (e.g. `coc-shared/git/origin-id`) are imported by React
+ * `coc-shared/path-utils` and `coc-shared` (e.g. `coc-shared/git/origin-id`) are imported by React
  * components, but their implementations now live behind package boundaries —
- * path helpers in coc-core, browser-safe helpers in coc-shared. A
+ * browser-safe path and shared helpers in coc-shared. A
  * re-export that reaches the Node-only `coc-core/platform` barrel, or an
  * origin resolver that reaches back into `crypto`, would only break at bundle
  * time; the server TypeScript build compiles neither of these entry points.
@@ -20,7 +20,7 @@ import * as path from 'node:path';
 import ts from 'typescript';
 
 const BROWSER_SAFE_ENTRY_POINTS = [
-    '@plusplusoneplusplus/coc-core/platform/path-utils',
+    '@plusplusoneplusplus/coc-shared/path-utils',
     '@plusplusoneplusplus/coc-shared',
     '@plusplusoneplusplus/coc-shared/coc',
     '@plusplusoneplusplus/coc-shared/git/origin-id',

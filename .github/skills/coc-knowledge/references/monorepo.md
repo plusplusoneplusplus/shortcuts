@@ -13,7 +13,7 @@ are repository-relative; package manifests define public exports and privacy.
 | `coc-api/` | Protobuf contracts, generated Connect clients, transports and facades; [API](rest-api.md) |
 | `coc-shared/` | Browser-safe CoC contracts/configuration, Git identity and model reasoning with Rust-generated types, editor helpers |
 | `forge/` | Queue/process stores, Git adapters, skills, policies and utilities |
-| `coc-core/` | Logger, errors and cancellation; Node platform helpers and browser-safe path utilities |
+| `coc-core/` | TypeScript logger, error classes, cancellation and Node execution transport; Rust-generated error constants |
 | `coc-agent-sdk/` | Provider sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
 | `coc-sandboxes/` | Shared clones, worktrees, quotas, parking and cleanup; [sandbox rules](../../../../packages/coc-sandboxes/AGENTS.md) |
 | `coc-native/` | Rust/N-API capabilities, SDK bindings, Dev Tunnel profile runtime and native helpers; [native contracts](../../../../packages/coc-native/AGENTS.md) |
@@ -126,6 +126,10 @@ Rust also owns server durable chat/artifact/canvas references, strict one-hop re
 paths, Ralph context selection, chat-style rules and thread-result
 helpers. The dashboard keeps its TypeScript helpers; their contracts and policy
 text are generated from `shared_reference` Rust bindings and canonical data.
+Server path-string, directory-containment and workspace-execution helpers use
+coc-native's generated API. Rust reads the host platform and WSL distro itself;
+coc-shared/path-utils keeps the browser implementation. ErrorCode and
+WorkflowErrorCode constants derive from coc-base's N-API string enums.
 Server config, browser/provider/quota/usage, schedules, repo events and CI prompt
 helpers use Rust `shared_helpers`; browser contracts, config specs and helper
 data are generated while dashboard implementations stay TypeScript. Remaining

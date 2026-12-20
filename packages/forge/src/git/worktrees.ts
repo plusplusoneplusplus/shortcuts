@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execGitAsync, type ExecGitOptions } from './exec';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
-import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-core/platform';
+import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-native';
 
 /** Long enough for a full checkout of a large repository. */
 export const WORKTREE_TIMEOUT = 600_000;

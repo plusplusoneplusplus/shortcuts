@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@plusplusoneplusplus/coc-native', () => ({
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     loadNativeGit: () => { throw new Error('Missing/stale addon; npm run build:native -w packages/coc-native'); },
 }));
 
