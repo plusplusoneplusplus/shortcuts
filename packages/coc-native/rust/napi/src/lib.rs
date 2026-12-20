@@ -45,6 +45,7 @@ mod queue_state;
 mod queue_store;
 mod repo_files;
 mod sandbox_cache;
+mod sandbox_lifecycle;
 mod sandbox_quota;
 mod shared_chat;
 mod shared_editor;

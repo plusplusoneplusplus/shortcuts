@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { sandboxReleaseAction, sandboxWorktreeHoldsWork } from '../src/sandbox-lifecycle';
+
+describe('native sandbox release decisions', () => {
+    it('parks ready sandboxes only for an explicit always request or work to preserve', () => {
+        expect(sandboxReleaseAction({
+            status: 'ready', parkMode: 'always', hasUnsavedWork: false, force: false, hasUncommittedWork: false,
+        })).toBe('park');
+        expect(sandboxReleaseAction({
+            status: 'ready', parkMode: 'if-work', hasUnsavedWork: true, force: false, hasUncommittedWork: false,
+        })).toBe('park');
+        expect(sandboxReleaseAction({
+            status: 'ready', parkMode: 'if-work', hasUnsavedWork: false, force: false, hasUncommittedWork: false,
+        })).toBe('remove');
+        expect(sandboxReleaseAction({
+            status: 'failed', parkMode: 'always', hasUnsavedWork: true, force: false, hasUncommittedWork: false,
+        })).toBe('remove');
+    });
+
+    it('refuses removal of uncommitted work unless forced', () => {
+        expect(sandboxReleaseAction({
+            status: 'ready', parkMode: 'never', hasUnsavedWork: false, force: false, hasUncommittedWork: true,
+        })).toBe('refuse-uncommitted-work');
+        expect(sandboxReleaseAction({
+            status: 'ready', parkMode: 'never', hasUnsavedWork: false, force: true, hasUncommittedWork: true,
+        })).toBe('remove');
+    });
+
+    it('counts uncommitted, unpushed, and unmerged work as work to preserve', () => {
+        expect(sandboxWorktreeHoldsWork({ uncommitted: true, unpushedCommits: 0, unmergedCommits: 0 })).toBe(true);
+        expect(sandboxWorktreeHoldsWork({ uncommitted: false, unpushedCommits: 2, unmergedCommits: 0 })).toBe(true);
+        expect(sandboxWorktreeHoldsWork({ uncommitted: false, unpushedCommits: 0, unmergedCommits: 1 })).toBe(true);
+        expect(sandboxWorktreeHoldsWork({ uncommitted: false, unpushedCommits: 0, unmergedCommits: 0 })).toBe(false);
+    });
+});

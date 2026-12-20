@@ -230,6 +230,10 @@ export { loadNativeSandboxCache, nativeSandboxCacheStatus, sandboxCloneSlug, san
 export type { NativeSandboxCacheAddon } from './sandbox-cache';
 export { loadNativeSandboxQuota, nativeSandboxQuotaStatus, sandboxRepoLimits } from './sandbox-quota';
 export type { NativeSandboxQuotaAddon, NativeSandboxRepoLimit } from './sandbox-quota';
+export {
+    loadNativeSandboxLifecycle, nativeSandboxLifecycleStatus, sandboxReleaseAction, sandboxWorktreeHoldsWork,
+} from './sandbox-lifecycle';
+export type { NativeSandboxLifecycleAddon, SandboxParkMode, SandboxReleaseAction } from './sandbox-lifecycle';
 
 export {
     describeCron,

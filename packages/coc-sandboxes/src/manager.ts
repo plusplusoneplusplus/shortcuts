@@ -43,7 +43,7 @@ import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, sandboxCloneSlug, sandboxRepoKey, sandboxRepoLimits } from '@plusplusoneplusplus/coc-native';
+import { isPullRequestSettled, sandboxCloneSlug, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
 import { baseRefError, buildWorktreeBranch } from './refs';
@@ -257,7 +257,7 @@ export interface SandboxWorktreeWork {
 
 /** Whether a worktree holds work that closing the sandbox could cut short. */
 export function holdsWork(work: SandboxWorktreeWork): boolean {
-    return work.uncommitted || work.unpushedCommits > 0 || work.unmergedCommits > 0;
+    return sandboxWorktreeHoldsWork(work);
 }
 
 export interface AcquireOptions {
@@ -617,7 +617,18 @@ export class SandboxManager {
         if (record.status !== 'parked' && await this.options.activity.isBusy(record)) {throw new SandboxError(409, 'A chat in this sandbox is still running');}
 
         const location = path.dirname(record.rootPath);
-        const park = record.status === 'ready' && (options.park === 'always' || (options.park === true && await this.hasUnsavedWork(record)));
+        const parkMode = options.park === 'always' ? 'always' : options.park === true ? 'if-work' : 'never';
+        const hasUnsavedWork = record.status === 'ready' && parkMode === 'if-work'
+            ? await this.hasUnsavedWork(record)
+            : false;
+        const action = sandboxReleaseAction({
+            status: record.status,
+            parkMode,
+            hasUnsavedWork,
+            force: options.force === true,
+            hasUncommittedWork: false,
+        });
+        const park = action === 'park';
         let keptBranches: string[] = [];
         if (record.status !== 'parked') {
             const present = record.repos.filter(repo => fs.existsSync(repo.path));
@@ -627,8 +638,18 @@ export class SandboxManager {
                 if (park) {
                     keptBranches.push(...await this.withCloneLock(clone, () => this.snapshotWorktrees(record, repo)));
                     keptBranches.push(...(await this.worktreeWork(record, repo)).filter(holdsWork).flatMap(work => work.branch ? [work.branch] : []));
-                } else if (!options.force && (await this.worktreeWork(record, repo)).some(work => work.uncommitted)) {
-                    throw new SandboxError(409, `${repo.name} has uncommitted changes; discard with force to remove anyway`);
+                } else {
+                    const hasUncommittedWork = !options.force && (await this.worktreeWork(record, repo)).some(work => work.uncommitted);
+                    const repoAction = sandboxReleaseAction({
+                        status: record.status,
+                        parkMode,
+                        hasUnsavedWork,
+                        force: options.force === true,
+                        hasUncommittedWork,
+                    });
+                    if (repoAction === 'refuse-uncommitted-work') {
+                        throw new SandboxError(409, `${repo.name} has uncommitted changes; discard with force to remove anyway`);
+                    }
                 }
             }
             await this.discardFolder(record);
