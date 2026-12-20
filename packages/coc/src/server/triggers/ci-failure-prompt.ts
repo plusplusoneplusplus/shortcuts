@@ -33,3 +33,21 @@ export function buildConflictGaveUpNotice(args: {
         'Auto-fix tries again on its own once the PR has a new commit.',
     ].join(' ');
 }
+
+/**
+ * Steered into the owner thread's running turn when its PR becomes (or stays)
+ * conflicted after a push or after the target branch moved, so a long turn
+ * does not finish unaware that its PR cannot merge.
+ */
+export function buildConflictHeadsUp(args: {
+    prNumber: string | number; headRef?: string; baseRef?: string; headSha?: string; baseSha?: string;
+}): string {
+    const base = args.baseRef ? `\`${args.baseRef}\`` : 'the target branch';
+    const head = args.headRef ? `\`${args.headRef}\`` : 'the PR branch';
+    const at = args.headSha && args.baseSha ? ` (head ${args.headSha.slice(0, 7)}, ${base} at ${args.baseSha.slice(0, 7)})` : '';
+    return [
+        `PR #${args.prNumber} now has a merge conflict with ${base}${at}.`,
+        `Before you finish this turn, merge the latest ${base} into ${head}, resolve the conflict and push.`,
+        'A queued conflict-fix request is dropped on its own once the PR has a new commit.',
+    ].join(' ');
+}

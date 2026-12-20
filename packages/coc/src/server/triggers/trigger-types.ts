@@ -65,6 +65,11 @@ export interface ConditionMonitorEvent {
     conflictBlocked?: string;
     /** Conflict attempt key whose "gave up" notice was delivered to the owner thread. */
     conflictNoticeKey?: string;
+    /**
+     * Conflict attempt key the owner thread already knows about: a repair
+     * fired for it, or a heads-up was steered into the thread's running turn.
+     */
+    conflictSteerKey?: string;
     repairDelivery?: {
         id: string; prompt: string; state: 'pending' | 'admitted' | 'blocked'; attempts: number; retryAt?: number;
         /** Stored on the repair turn's `turnSource`; never part of the prompt. */

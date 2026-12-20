@@ -75,6 +75,8 @@ export interface WakeupExecutorDeps {
 export class WakeupExecutor {
     private readonly deps: WakeupExecutorDeps;
     private readonly now: () => number;
+    /** Wakeups whose follow-up is being handed off; guards a timer racing `fireNow`. */
+    private readonly firing = new Set<string>();
 
     constructor(deps: WakeupExecutorDeps) {
         this.deps = deps;
@@ -141,6 +143,20 @@ export class WakeupExecutor {
     }
 
     /**
+     * Fire a pending wakeup now instead of at its `firesAt` (something it was
+     * waiting for already happened). `note` is put before its prompt so the
+     * turn knows why it woke early. Returns false if it is missing, terminal or
+     * already firing. Like a timer fire, the follow-up runs detached.
+     */
+    fireNow(wakeupId: string, note?: string): boolean {
+        const wakeup = this.deps.store.getById(wakeupId);
+        if (!wakeup || wakeup.status !== 'pending' || this.firing.has(wakeupId)) return false;
+        this.disarm(wakeupId);
+        void this.fire(wakeupId, note);
+        return true;
+    }
+
+    /**
      * Disarm pending wakeup timers during shutdown without mutating persisted
      * state. Pending wakeups are re-armed on the next startup.
      */
@@ -169,7 +185,17 @@ export class WakeupExecutor {
      * Fired by the timer registry when a wakeup's delay elapses. Runs the
      * follow-up and marks the wakeup terminally fired/failed.
      */
-    private async fire(wakeupId: string): Promise<void> {
+    private async fire(wakeupId: string, note?: string): Promise<void> {
+        if (this.firing.has(wakeupId)) return;
+        this.firing.add(wakeupId);
+        try {
+            await this.fireOnce(wakeupId, note);
+        } finally {
+            this.firing.delete(wakeupId);
+        }
+    }
+
+    private async fireOnce(wakeupId: string, note?: string): Promise<void> {
         const logger = getLogger();
         const wakeup = this.deps.store.getById(wakeupId);
 
@@ -197,7 +223,7 @@ export class WakeupExecutor {
             const mode = await resolveFollowUpMode(this.deps.processStore, wakeup.processId);
             await this.deps.executeFollowUp(
                 wakeup.processId,
-                wakeup.prompt,
+                note ? `${note}\n\n${wakeup.prompt}` : wakeup.prompt,
                 undefined,
                 mode,
                 undefined,

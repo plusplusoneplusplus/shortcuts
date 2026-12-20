@@ -21,7 +21,7 @@
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ConversationTurn, PendingMessage, ProcessStore } from '@plusplusoneplusplus/forge';
 import { emitMessageQueued, emitMessageSteering } from '../streaming/sse-handler';
-import { readActiveProviderSession, turnProviderAttribution } from './active-provider-session';
+import { readActiveProviderSession, turnProviderAttribution, type ProcessBindingSource } from './active-provider-session';
 import { isLegacyPrOutcomeReview } from './legacy-sentinel-tasks';
 
 export interface IdlePendingDeliveryDeps {
@@ -92,41 +92,57 @@ export async function steerPendingMessagesWhileIdle(deps: IdlePendingDeliveryDep
         if (refusal) { deps.onRefused?.(processId, message.id, refusal); break; }
         const steered = await deps.steer(processId, message.content, message.id);
         if (!steered) { deps.onRefused?.(processId, message.id, 'the running turn did not accept the steer'); break; }
-        const boundary = typeof steered === 'object' ? steered : undefined;
-        const binding = readActiveProviderSession(proc);
         await deps.store.removePendingMessage(processId, message.id);
-        const appended = await deps.store.appendConversationTurn(processId, (turnIndex) => ({
-            role: 'user' as const,
-            content: message.displayContent ?? message.content,
-            timestamp: now(),
-            turnIndex,
-            ...(message.relayRequestId !== undefined ? { relayRequestId: message.relayRequestId } : {}),
-            ...(message.relayFrom ? { turnSource: message.relayFrom } : {}),
-            timeline: [{
-                type: 'steering' as const,
-                steeringId: message.id,
-                ...(boundary ? {
-                    contentOffset: boundary.contentOffset,
-                    timelineIndex: boundary.timelineIndex,
-                    eventOffset: boundary.eventOffset,
-                } : {}),
-                timestamp: boundary ? new Date(boundary.timestamp) : now(),
-            }],
-            optimisticId: message.id,
-            steered: true,
-            ...(message.pasteExternalized ? { pasteExternalized: true } : {}),
-            ...turnProviderAttribution(message.provider, message.provider === binding.provider ? binding.segmentId : undefined),
-        }));
-        const turnIndex = appended?.turn.turnIndex ?? -1;
-        emitMessageQueued(deps.store, processId, {
-            turnIndex, deliveryMode: 'immediate', delivered: 'steered', queuePosition: 0, optimisticId: message.id,
-        });
-        emitMessageSteering(deps.store, processId, {
-            turnIndex, optimisticId: message.id,
-            ...(boundary ? { boundary } : {}),
-            ...(appended?.turn ? { userTurn: appended.turn } : {}),
-        });
+        await recordSteeredUserTurn(deps.store, proc, message, steered, now);
         delivered++;
     }
     return delivered;
+}
+
+/**
+ * Record a message a running turn accepted as a steer: its user turn (marked
+ * steered, with the steering boundary) and the dashboard's `message-queued` /
+ * `message-steering` events. `message.id` is the steering id.
+ */
+export async function recordSteeredUserTurn(
+    store: ProcessStore,
+    proc: ProcessBindingSource & { id: string },
+    message: Pick<PendingMessage, 'id' | 'content' | 'displayContent' | 'relayRequestId' | 'relayFrom' | 'pasteExternalized' | 'provider'>,
+    steered: true | SteeringBoundary,
+    now: () => Date = () => new Date(),
+): Promise<void> {
+    const processId = proc.id;
+    const boundary = typeof steered === 'object' ? steered : undefined;
+    const binding = readActiveProviderSession(proc);
+    const appended = await store.appendConversationTurn(processId, (turnIndex) => ({
+        role: 'user' as const,
+        content: message.displayContent ?? message.content,
+        timestamp: now(),
+        turnIndex,
+        ...(message.relayRequestId !== undefined ? { relayRequestId: message.relayRequestId } : {}),
+        ...(message.relayFrom ? { turnSource: message.relayFrom } : {}),
+        timeline: [{
+            type: 'steering' as const,
+            steeringId: message.id,
+            ...(boundary ? {
+                contentOffset: boundary.contentOffset,
+                timelineIndex: boundary.timelineIndex,
+                eventOffset: boundary.eventOffset,
+            } : {}),
+            timestamp: boundary ? new Date(boundary.timestamp) : now(),
+        }],
+        optimisticId: message.id,
+        steered: true,
+        ...(message.pasteExternalized ? { pasteExternalized: true } : {}),
+        ...turnProviderAttribution(message.provider, message.provider === binding.provider ? binding.segmentId : undefined),
+    }));
+    const turnIndex = appended?.turn.turnIndex ?? -1;
+    emitMessageQueued(store, processId, {
+        turnIndex, deliveryMode: 'immediate', delivered: 'steered', queuePosition: 0, optimisticId: message.id,
+    });
+    emitMessageSteering(store, processId, {
+        turnIndex, optimisticId: message.id,
+        ...(boundary ? { boundary } : {}),
+        ...(appended?.turn ? { userTurn: appended.turn } : {}),
+    });
 }
