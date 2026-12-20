@@ -6,6 +6,7 @@ const FUNCTIONS = [
     'forgeGitParseVersion', 'forgeGitIsMergeTreeConflict', 'forgeGitPushFailureDetail',
     'forgeGitIsPushUpToDate', 'forgeGitParseSymrefDefaultBranch', 'forgeGitSplitTokens',
     'forgeGitParseConfigValues', 'forgeGitParseBehindAhead', 'forgeGitIsValidCommitHash',
+    'forgeGitIsCherryPickConflict', 'forgeGitIsAmConflict', 'forgeGitParseNameList',
 ] as const;
 
 export type NativeForgeGitAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
@@ -74,4 +75,19 @@ export function forgeGitParseBehindAhead(output: string): { behind: number; ahea
 /** A 4 to 40 character hex commit hash. */
 export function forgeGitIsValidCommitHash(text: string): boolean {
     return loadNativeForgeGit().forgeGitIsValidCommitHash(text);
+}
+
+/** A cherry-pick failure message that mentions a conflict. */
+export function forgeGitIsCherryPickConflict(message: string): boolean {
+    return loadNativeForgeGit().forgeGitIsCherryPickConflict(message);
+}
+
+/** A `git am` failure message that points at a conflict or a failed patch. */
+export function forgeGitIsAmConflict(message: string): boolean {
+    return loadNativeForgeGit().forgeGitIsAmConflict(message);
+}
+
+/** Non-empty lines of git output (`trim().split('\n').filter(Boolean)`). */
+export function forgeGitParseNameList(output: string): string[] {
+    return loadNativeForgeGit().forgeGitParseNameList(output);
 }
