@@ -5,8 +5,9 @@
  * For each failing check it reads the GitHub Actions run from the check's
  * `detailsUrl`, lists that run's failed jobs and downloads their logs through
  * the GitHub REST API (with the account connected for the repository; no `gh`
- * CLI), concatenates them, and truncates the combined text to the last ~200
- * lines so the injected fix prompt stays small.
+ * CLI). Every failed job gets its own bounded excerpt (the lines leading up to
+ * the job's last `##[error]`), and the jobs share a total line budget, so one
+ * long log can never push the other failures out of the fix prompt.
  *
  * Everything impure is isolated behind two injectables: a token resolver
  * (defaults to the connected accounts) and `fetch`. The URL parsing and
@@ -22,8 +23,14 @@ import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CiLogFetcher, CiCheckSnapshot } from './ci-failure-evaluator';
 import { githubTokenFor } from '../accounts/accounts-service';
 
-/** Keep the injected excerpt small — the tail of CI logs holds the failure. */
-export const DEFAULT_MAX_LOG_LINES = 200;
+/** Total lines kept across all failed jobs, so the injected prompt stays small. */
+export const DEFAULT_MAX_LOG_LINES = 300;
+
+/** Most lines kept for one failed job. */
+export const DEFAULT_MAX_JOB_LOG_LINES = 80;
+
+/** Fewest lines a job gets when many jobs share the total budget. */
+const MIN_JOB_LOG_LINES = 15;
 
 /** Per-request guard (a single job log can be large). */
 const LOG_REQUEST_TIMEOUT_MS = 30_000;
@@ -34,8 +41,10 @@ const FAILED_CONCLUSIONS = new Set(['failure', 'timed_out', 'startup_failure']);
 export interface CreateCiLogFetcherOptions {
     /** Server data directory: picks the connected GitHub account. */
     dataDir: string;
-    /** Max lines kept in the combined excerpt. Defaults to {@link DEFAULT_MAX_LOG_LINES}. */
+    /** Max lines kept across all jobs. Defaults to {@link DEFAULT_MAX_LOG_LINES}. */
     maxLines?: number;
+    /** Max lines kept for one job. Defaults to {@link DEFAULT_MAX_JOB_LOG_LINES}. */
+    maxJobLines?: number;
     /** `fetch` override (tests). */
     fetch?: AccountsFetch;
     /** Token resolver override. Defaults to {@link githubTokenFor}. */
@@ -108,6 +117,29 @@ export function truncateToLastLines(text: string, maxLines = DEFAULT_MAX_LOG_LIN
     return [`… [truncated: showing last ${limit} of ${lines.length} lines; ${omitted} omitted] …`, ...kept].join('\n');
 }
 
+/** GitHub Actions prefixes each log line with an ISO timestamp. */
+const LOG_TIMESTAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z /;
+
+/**
+ * The part of one job log that explains the failure: timestamps stripped, cut
+ * after the last `##[error]` line (what follows is post-job cleanup), then the
+ * last `maxLines` lines of that.
+ */
+export function jobFailureExcerpt(log: string, maxLines: number): string {
+    const lines = log.replace(/\r\n/g, '\n').split('\n').map(line => line.replace(LOG_TIMESTAMP, ''));
+    let end = lines.length;
+    for (let i = lines.length - 1; i >= 0; i--) {
+        if (lines[i].includes('##[error]')) { end = i + 1; break; }
+    }
+    return truncateToLastLines(lines.slice(0, end).join('\n'), maxLines);
+}
+
+/** Lines each of `jobCount` jobs may keep within the total budget. */
+export function perJobLineBudget(jobCount: number, maxLines: number, maxJobLines: number): number {
+    if (jobCount <= 0) return maxJobLines;
+    return Math.max(MIN_JOB_LOG_LINES, Math.min(maxJobLines, Math.floor(maxLines / jobCount)));
+}
+
 async function githubGet(fetchImpl: AccountsFetch, url: string, token: string): Promise<AccountsFetchResponse> {
     const response = await fetchImpl(url, {
         headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' },
@@ -117,41 +149,46 @@ async function githubGet(fetchImpl: AccountsFetch, url: string, token: string): 
     return response;
 }
 
-/** Failed-job logs of one run, each labeled with its job name. */
-async function failedJobLogs(fetchImpl: AccountsFetch, run: GithubActionsRun, token: string, maxLines: number): Promise<string[]> {
+/** A failed job of a run and its full log (empty when the log could not be read). */
+interface FailedJobLog { label: string; log: string }
+
+/** Failed jobs of one run with their logs. */
+async function failedJobLogs(fetchImpl: AccountsFetch, run: GithubActionsRun, token: string): Promise<FailedJobLog[]> {
     const repoApi = `${githubApiBase(run.host)}/repos/${encodeURIComponent(run.owner)}/${encodeURIComponent(run.repo)}`;
     const jobsResponse = await githubGet(fetchImpl, `${repoApi}/actions/runs/${run.runId}/jobs?filter=latest&per_page=100`, token);
     const { jobs = [] } = await jobsResponse.json() as { jobs?: Array<{ id: number; name?: string; conclusion?: string | null }> };
-    const sections: string[] = [];
+    const result: FailedJobLog[] = [];
     for (const job of jobs.filter(j => FAILED_CONCLUSIONS.has(j.conclusion ?? ''))) {
+        const label = `${job.name ?? `job ${job.id}`} (run ${run.runId})`;
         try {
-            const log = (await (await githubGet(fetchImpl, `${repoApi}/actions/jobs/${job.id}/logs`, token)).text()).trim();
-            if (log) sections.push(`===== ${job.name ?? `job ${job.id}`} (run ${run.runId}) =====\n${truncateToLastLines(log, maxLines)}`);
+            result.push({ label, log: (await (await githubGet(fetchImpl, `${repoApi}/actions/jobs/${job.id}/logs`, token)).text()).trim() });
         } catch (err) {
+            result.push({ label, log: '' });
             getLogger().debug(LogCategory.AI, `[CiLogFetcher] job ${job.id} log failed: ${err instanceof Error ? err.message : String(err)}`);
         }
     }
-    return sections;
+    return result;
 }
 
 /**
  * Create a {@link CiLogFetcher}. The returned fetcher downloads the failed-job
- * logs of each failing workflow run and returns a truncated combined excerpt
- * (or `undefined` when no logs could be collected).
+ * logs of each failing workflow run and returns one bounded section per failed
+ * job (or `undefined` when no failed-job log could be read).
  */
 export function createCiLogFetcher(options: CreateCiLogFetcherOptions): CiLogFetcher {
     const maxLines = options.maxLines ?? DEFAULT_MAX_LOG_LINES;
+    const maxJobLines = options.maxJobLines ?? DEFAULT_MAX_JOB_LOG_LINES;
     const fetchImpl = options.fetch ?? (fetch as unknown as AccountsFetch);
     const getToken = options.getToken
         ?? ((remoteUrl: string, workspaceId: string) => githubTokenFor(options.dataDir, { remoteUrl, repoId: workspaceId }));
 
     return async ({ workspaceId, failingChecks }): Promise<string | undefined> => {
-        const sections: string[] = [];
+        const jobs: FailedJobLog[] = [];
         for (const run of collectFailingRuns(failingChecks)) {
             try {
                 const token = await getToken(`https://${run.host}/${run.owner}/${run.repo}`, workspaceId);
                 if (!token) continue;
-                sections.push(...await failedJobLogs(fetchImpl, run, token, maxLines));
+                jobs.push(...await failedJobLogs(fetchImpl, run, token));
             } catch (err) {
                 // Best-effort per run: one failing run must not drop the others or block the fix.
                 getLogger().debug(
@@ -161,7 +198,15 @@ export function createCiLogFetcher(options: CreateCiLogFetcherOptions): CiLogFet
             }
         }
 
-        if (sections.length === 0) return undefined;
-        return truncateToLastLines(sections.join('\n\n'), maxLines);
+        if (!jobs.some(job => job.log)) return undefined;
+        const budget = perJobLineBudget(jobs.length, maxLines, maxJobLines);
+        let left = maxLines;
+        const sections = jobs.map(({ label, log }) => {
+            const excerpt = log && left > 0 ? jobFailureExcerpt(log, Math.min(budget, left)) : '';
+            left -= excerpt ? excerpt.split('\n').length : 0;
+            const body = excerpt || (log ? '(log omitted: excerpt budget used up; fetch it yourself)' : '(log unavailable; fetch it yourself)');
+            return `===== ${label} =====\n${body}`;
+        });
+        return sections.join('\n\n');
     };
 }

@@ -9,7 +9,7 @@
 
 import type { PrAutoFixSource } from '@plusplusoneplusplus/forge';
 import type { ConditionMonitorEvent, Trigger } from './trigger-types';
-import { MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS, MAX_CONFLICT_FIX_TOTAL } from './trigger-types';
+import { CI_FAILURE_SETTLE_MAX_WAIT_MS, MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS, MAX_CONFLICT_FIX_TOTAL } from './trigger-types';
 import type { EvaluationOutcome, EventEvaluator } from './trigger-manager';
 import { buildCiFailurePrompt, buildConflictGaveUpNotice, buildConflictHeadsUp, buildConflictRepairPrompt } from './ci-failure-prompt';
 
@@ -90,10 +90,12 @@ export interface CiLogFetcher {
 export class CiFailureEvaluator implements EventEvaluator {
     private readonly fetcher: CiChecksFetcher;
     private readonly logFetcher?: CiLogFetcher;
+    private readonly now: () => number;
 
-    constructor(fetcher: CiChecksFetcher, logFetcher?: CiLogFetcher) {
+    constructor(fetcher: CiChecksFetcher, logFetcher?: CiLogFetcher, options: { now?: () => number } = {}) {
         this.fetcher = fetcher;
         this.logFetcher = logFetcher;
+        this.now = options.now ?? Date.now;
     }
 
     async evaluate(trigger: Trigger, options?: { manualCi?: boolean }): Promise<EvaluationOutcome> {
@@ -148,6 +150,7 @@ export class CiFailureEvaluator implements EventEvaluator {
             attemptSha: shaKey,
             attemptCount,
             attemptNotified,
+            ciFailureWaitSince: undefined,
             ...(snapshot.prKey ? { prKey: snapshot.prKey } : {}),
         };
 
@@ -251,10 +254,27 @@ export class CiFailureEvaluator implements EventEvaluator {
             };
         }
 
+        // Other checks of this head are still running: wait for them (bounded)
+        // so one repair turn sees every failure instead of fixing them one CI
+        // round at a time. The failure stays "new" until the repair fires.
+        const pendingChecks = snapshot.checks.filter(c => c.status === 'pending' || c.status === 'running');
+        if (pendingChecks.length > 0 && !options?.manualCi) {
+            const waitSince = sameSha && event.ciFailureWaitSince !== undefined ? event.ciFailureWaitSince : this.now();
+            if (this.now() - waitSince < CI_FAILURE_SETTLE_MAX_WAIT_MS) {
+                return this.noFire(event, {
+                    ...nextEvent,
+                    lastSeenChecks: priorChecks,
+                    ciFailureWaitSince: waitSince,
+                    repairStatus: `CI failing; waiting for ${pendingChecks.length} running check${pendingChecks.length === 1 ? '' : 's'} before repairing`,
+                });
+            }
+        }
+
         // Under the cap — fire and record this attempt against the current SHA.
         // Name every currently-failing check (full picture), not only the newly
-        // failed ones.
+        // failed ones, plus cancelled and still-running checks of the head.
         const failingChecks = snapshot.checks.filter(c => c.status === 'failure');
+        const cancelledChecks = snapshot.checks.filter(c => c.status === 'cancelled');
 
         // Best-effort: pre-fetch a truncated log excerpt to inject into the
         // prompt (AC-02). A log-fetch failure must NEVER block the fix from
@@ -273,7 +293,9 @@ export class CiFailureEvaluator implements EventEvaluator {
             }
         }
 
-        const actionPrompt = buildCiFailurePrompt(snapshot.prNumber, failingChecks, snapshot.headRef, logExcerpt);
+        const actionPrompt = buildCiFailurePrompt(snapshot.prNumber, failingChecks, snapshot.headRef, logExcerpt, {
+            cancelledChecks, pendingChecks,
+        });
         return {
             fire: true,
             repairKind: 'ci',

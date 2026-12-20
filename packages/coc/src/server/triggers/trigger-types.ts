@@ -98,6 +98,12 @@ export interface ConditionMonitorEvent {
      * `attemptSha`, so the notice surfaces once (not on every subsequent poll).
      */
     attemptNotified?: boolean;
+    /**
+     * When (epoch ms) a new CI failure on `attemptSha` was first seen while
+     * other checks of that head were still running. The repair waits for them
+     * (up to `CI_FAILURE_SETTLE_MAX_WAIT_MS`) so one turn sees every failure.
+     */
+    ciFailureWaitSince?: number;
 }
 
 /**
@@ -333,6 +339,12 @@ export const MAX_ACTIVE_TRIGGERS = 50;
  * commit changes the head SHA.
  */
 export const MAX_CI_FIX_ATTEMPTS = 10;
+
+/**
+ * Longest a CI repair waits, after the first new failure, for the head's other
+ * checks to finish before it fires anyway (listing the ones still running).
+ */
+export const CI_FAILURE_SETTLE_MAX_WAIT_MS = 20 * 60_000;
 export const MAX_CONFLICT_FIX_ATTEMPTS = 10;
 /** Bounds repair/push chains even when every repair changes the head. */
 export const MAX_CONFLICT_FIX_TOTAL = 10;
