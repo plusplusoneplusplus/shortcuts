@@ -902,6 +902,8 @@ describe('remote project chats', () => {
         let reporting: RemoteProjectChats;
         const ORCHESTRATOR = 'queue_orchestrator';
 
+        let readPrState: ((url: string) => Promise<'open' | 'draft' | 'merged' | 'closed'>) | undefined;
+
         function createReporting(fetchImpl: typeof fetch = remoteFetch) {
             return new RemoteProjectChats({
                 dataDir: localData,
@@ -912,6 +914,7 @@ describe('remote project chats', () => {
                 serverIdentity: 'local-identity',
                 reportRun,
                 fetchImpl,
+                ...(readPrState ? { pullRequestState: readPrState } : {}),
             });
         }
 
@@ -926,6 +929,7 @@ describe('remote project chats', () => {
         }
 
         beforeEach(() => {
+            readPrState = undefined;
             reportRun = vi.fn(async (_report: ThreadRunReport) => ({ state: 'reported' as const }));
             reporting = createReporting();
         });
@@ -1159,6 +1163,41 @@ describe('remote project chats', () => {
                 expect(reportRun.mock.calls[1][0]).toMatchObject({
                     outcome: 'completed', summary: 'Opened the PR.', knownPullRequests: [{ url: PR, state: 'open' }],
                 });
+            });
+
+            it('keeps a thread row\'s PRs once its sandbox is gone, and reads their merge', async () => {
+                const { created, sandbox } = await runningThread();
+                prState = 'open';
+                const rowPrs = async () => (await reporting.list(groupId)).find(link => link.id === created.id)?.pullRequests;
+                expect(await rowPrs()).toEqual([expect.objectContaining({ url: PR, state: 'open' })]);
+
+                // The host deletes the sandbox: it no longer lists it, so nothing tracks the PR there.
+                const merged = vi.fn(async () => 'merged' as const);
+                readPrState = merged;
+                reporting = createReporting();
+                vi.spyOn(host, 'list').mockImplementation(async () => []);
+                expect(await rowPrs()).toEqual([expect.objectContaining({ url: PR, state: 'open' })]);
+                await vi.waitFor(() => expect(merged).toHaveBeenCalledWith(PR));
+                await vi.waitFor(async () => expect(await rowPrs()).toEqual([expect.objectContaining({ url: PR, state: 'merged' })]));
+
+                // Merged PRs are never read again.
+                await rowPrs();
+                expect(merged).toHaveBeenCalledOnce();
+                expect(sandbox.id).toBeTruthy();
+            });
+
+            it('keeps an earlier PR on the row after the sandbox\'s repo moves to a newer one', async () => {
+                const { created } = await runningThread();
+                prState = 'open';
+                const rowPrs = async () => (await reporting.list(groupId)).find(link => link.id === created.id)?.pullRequests;
+                await rowPrs();
+                const spy = vi.spyOn(host, 'list');
+                const list = spy.getMockImplementation()!;
+                spy.mockImplementation(async origin => (await list(origin)).map(item => ({
+                    ...item,
+                    repos: item.repos.map(repo => repo.pullRequest ? { ...repo, pullRequest: { url: `${PR}3`, id: 123, state: 'open' as const } } : repo),
+                })));
+                expect((await rowPrs())?.map(pr => pr.url)).toEqual([`${PR}3`, PR]);
             });
 
             it('leaves a PR opened in the run that just ended to that run\'s result', async () => {
