@@ -32,7 +32,6 @@ export const REQUIRED_BUILD_WORKSPACES = [
     '@plusplusoneplusplus/coc-api',
     '@plusplusoneplusplus/coc-sandboxes',
     '@plusplusoneplusplus/coc-connector',
-    '@plusplusoneplusplus/coc-mcp-oauth',
 ];
 
 export function buildRequiredWorkspacePackages({

@@ -190,7 +190,7 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 
 ## MCP OAuth token storage
 
-`rust/core/src/mcp_oauth/` reads the Claude Code, Codex and Copilot SDK MCP OAuth stores for `coc-mcp-oauth`; flows and refresh stay there. Synchronous: the store interface is.
+`rust/core/src/mcp_oauth/` reads Claude Code, Codex and Copilot SDK MCP OAuth stores and owns pending OAuth state plus Copilot cache maintenance. The store interface is synchronous; maintenance is asynchronous.
 
 - Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/mcp_oauth/golden.json` (from `generate-golden.cjs`) covers keys, Keychain service/account names, status, secret lookups and the exact bytes `clear` writes. JSON uses `transcripts::json::Json`; rewrites move integer-like keys first, as V8 does.
 - macOS shells out to `/usr/bin/security` so Claude Code's `apple-tool:` Keychain ACL never prompts. Linux searches the Secret Service by `service` and `username` (`dbus-secret-service`, as auth-sdk); locked items are skipped. Windows reads nothing. Every failure is "no secret".

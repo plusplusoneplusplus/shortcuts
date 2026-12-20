@@ -116,6 +116,17 @@ export declare class GitPatchStore {
   dispose(): void
 }
 
+export declare class McpOauthManager {
+  constructor(ttlMs?: number | undefined | null, nowMs?: number | undefined | null)
+  addPending(input: RegisterMcpOAuthInput, nowMs?: number | undefined | null): PendingMcpOAuth
+  getPending(id: string, nowMs?: number | undefined | null): PendingMcpOAuth | null
+  listPending(status?: string | undefined | null, processId?: string | undefined | null, workspaceId?: string | undefined | null, nowMs?: number | undefined | null): Array<PendingMcpOAuth>
+  resolve(id: string, status: string, error?: string | undefined | null, nowMs?: number | undefined | null): PendingMcpOAuth | null
+  remove(id: string): boolean
+  clear(): void
+  sweepExpired(nowMs?: number | undefined | null): void
+}
+
 /** An agent child speaking ACP on stdio. */
 export declare class NativeAcpConnection {
   /**
@@ -724,6 +735,8 @@ export declare class WorkItemsHandle {
   call(method: string, argsJson: string): Promise<string>
 }
 
+export declare function aadTokenEndpoint(authorizationServerUrl?: string | undefined | null): string | null
+
 /**
  * How to start the agent. `env` is the whole environment; omitted, the
  * agent inherits this process's.
@@ -939,6 +952,8 @@ export interface CodexMcpOAuthStoreOptions {
 }
 
 export declare function composeGitWorkingTreePatch(outputs: Array<string>, maxLines?: number | undefined | null, headings?: boolean | undefined | null): Promise<PatchResult>
+
+export declare function composeRefreshScope(originalScope?: string | undefined | null): string
 
 /** Reconnect delay for attempt `index`, jittered ±20% by `random` in `[0, 1)`. */
 export declare function computeDevTunnelBackoffMs(index: number, random: number): number
@@ -1790,6 +1805,23 @@ export declare function isRasterImageMimeType(mimeType: string): boolean
 /** `isWithinDirectory`. */
 export declare function isWithinDirectory(target: string, base: string, win32: boolean, defaultDistro?: string | undefined | null): boolean
 
+export interface MaintenanceDedupResult {
+  groups: number
+  duplicatesRemoved: number
+}
+
+export interface MaintenancePassResult {
+  dedup: MaintenanceDedupResult
+  refresh: MaintenanceRefreshResult
+}
+
+export interface MaintenanceRefreshResult {
+  attempted: number
+  succeeded: number
+  invalidated: number
+  transientFailures: number
+}
+
 /**
  * Screen one shell command against the built-in disallow list.
  *
@@ -2512,6 +2544,21 @@ export declare function parseMessagingCommand(text: string, platformName?: strin
  */
 export declare function parseSkillMd(content: string): string
 
+export interface PendingMcpOAuth {
+  id: string
+  serverName: string
+  serverUrl: string
+  authorizationUrl?: string
+  processId?: string
+  workspaceId?: string
+  status: string
+  createdAt: number
+  updatedAt: number
+  error?: string
+  originalMessage?: string
+  originalTurnIndex?: number
+}
+
 /**
  * Plan a mirror copy of one tree over another: the old `copyDirContents`
  * decisions, in the order it made them.
@@ -2761,6 +2808,17 @@ export declare function readSkillDirectory(skillDir: string, name: string): Prom
  */
 export declare function readSkillFolder(installPath: string): Promise<string>
 
+export interface RegisterMcpOAuthInput {
+  requestId?: string
+  serverName: string
+  serverUrl: string
+  authorizationUrl?: string
+  processId?: string
+  workspaceId?: string
+  originalMessage?: string
+  originalTurnIndex?: number
+}
+
 /**
  * A preparation finished: granted = its slot goes to the oldest waiter,
  * else the slot is freed. Proved: a waiter is woken whenever there is one.
@@ -2883,6 +2941,8 @@ export declare function routeFollowUp(facts: NativeFollowUpFacts): string
  */
 export declare function runDevTunnelCli(cliPath: string, args: Array<string>, timeoutMs: number): Promise<DevTunnelCliResult>
 
+export declare function runMcpOauthMaintenancePass(cacheDir: string, nowMs: number, expiryWindowSeconds: number, skipServerUrls?: Array<string> | undefined | null): Promise<MaintenancePassResult>
+
 /**
  * May a sandbox holding the `requested` repository keys start, given the
  * `active` sandboxes' keys, the server cap and `limits[i]` for
@@ -2898,6 +2958,8 @@ export declare function sandboxAdmission(active: Array<Array<string>>, maxTotal:
  * `free` bytes, `held` of which other preparations hold. Proved exact.
  */
 export declare function sandboxFitsDisk(free: number, held: number, bytes: number, reserve: number): boolean
+
+export declare function sanitizeRequestScope(scope: string): string
 
 /**
  * Query modes, scoping and caps for one content search.

@@ -11,9 +11,10 @@ use std::fs;
 use std::path::Path;
 
 use coc_native_core::mcp_oauth::{
-    clear_mcp_server_auth, decode_keychain_value, mcp_server_store_key, now_ms,
-    read_mcp_server_auth, AuthInfo, ClaudeStore, ClaudeStoreOptions, CodexStore, CodexStoreOptions,
-    SecretCache, CODEX_KEYRING_SERVICE,
+    clear_mcp_server_auth, compose_refresh_scope, decode_keychain_value, mcp_server_store_key,
+    now_ms, read_mcp_server_auth, sanitize_request_scope, AuthInfo, ClaudeStore,
+    ClaudeStoreOptions, CodexStore, CodexStoreOptions, McpOauthManager, PendingMcpOAuthStatus,
+    RegisterMcpOAuthInput, SecretCache, CODEX_KEYRING_SERVICE,
 };
 use serde_json::Value;
 
@@ -335,4 +336,48 @@ fn copilot_missing_cache_dir_is_unknown() {
 fn os_reader_reports_absent_secrets_as_none() {
     let service = format!("coc-native-mcp-oauth-test-{}", std::process::id());
     assert_eq!(coc_native_core::mcp_oauth::read_os_secret(&service, "nobody"), None);
+}
+
+#[test]
+fn refresh_scope_matches_typescript() {
+    assert_eq!(
+        sanitize_request_scope(
+            "https://graph.microsoft.com/.default https://graph.microsoft.com/User.Read"
+        ),
+        "https://graph.microsoft.com/User.Read"
+    );
+    assert_eq!(
+        sanitize_request_scope("api://one/.default api://two/.default"),
+        "api://one/.default api://two/.default"
+    );
+    assert_eq!(compose_refresh_scope(None), "offline_access");
+    assert_eq!(
+        compose_refresh_scope(Some(
+            "https://graph.microsoft.com/.default https://graph.microsoft.com/User.Read"
+        )),
+        "https://graph.microsoft.com/User.Read offline_access"
+    );
+}
+
+#[test]
+fn pending_oauth_manager_preserves_entries_and_expiry() {
+    let mut manager = McpOauthManager::new(Some(1000.0), 100.0);
+    let entry = manager.add_pending(
+        RegisterMcpOAuthInput {
+            request_id: Some("req-1".to_owned()),
+            server_name: "github".to_owned(),
+            server_url: "https://github.example/mcp".to_owned(),
+            authorization_url: Some("https://auth.example/login".to_owned()),
+            process_id: Some("p1".to_owned()),
+            workspace_id: Some("w1".to_owned()),
+            original_message: Some("run tests".to_owned()),
+            original_turn_index: Some(2.0),
+        },
+        100.0,
+    );
+    assert_eq!(entry.id, "req-1");
+    assert_eq!(manager.list_pending(None, None, None, 100.0).len(), 1);
+    let resolved = manager.resolve("req-1", PendingMcpOAuthStatus::Completed, None, 200.0).unwrap();
+    assert_eq!(resolved.status, PendingMcpOAuthStatus::Completed);
+    assert!(manager.get_pending("req-1", 1201.0).is_none());
 }

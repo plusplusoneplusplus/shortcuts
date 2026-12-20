@@ -5,7 +5,7 @@ import {
     CreateMcpAuthRequestRequestSchema, DeleteMcpAuthRequestRequestSchema, GetMcpAuthRequestRequestSchema,
     ListMcpAuthRequestsRequestSchema, McpAuthStatus, UpdateMcpAuthRequestRequestSchema,
 } from '@plusplusoneplusplus/coc-api';
-import { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
+import { McpOauthManager } from '@plusplusoneplusplus/coc-native';
 import { createMcpOauthOps } from '../../../src/server/mcp-oauth/mcp-oauth-ops';
 import { createMcpAuthRpcs } from '../../../src/server/rpc/mcp-auth';
 
