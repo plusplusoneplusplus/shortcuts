@@ -19,10 +19,10 @@
 //! - [`config`]: the `desktop-devtunnel.json` preference, parsed and written
 //!   byte-for-byte as before.
 //! - [`timing`]: reconnect backoff and the `COC_DEVTUNNEL_*` duration knobs.
+//! - [`recovery`]: reconnect episode, backoff and liveness state.
 //!
-//! The host state machine (timers, reconnect episodes, notifications) stays in
-//! TypeScript: it is orchestration around caller-supplied callbacks, and its
-//! seams are the host app's.
+//! The remaining host lifecycle orchestration stays in TypeScript around
+//! caller-supplied callbacks and timers.
 //!
 //! Regular expressions use `regress`, which implements JavaScript `RegExp`
 //! semantics (`\s`, `\b`, `/i` case folding), so each pattern is the
@@ -32,6 +32,7 @@ pub mod cli;
 pub mod config;
 pub mod host;
 mod js;
+pub mod recovery;
 pub mod run;
 pub mod timing;
 pub mod url;

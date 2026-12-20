@@ -240,6 +240,18 @@ export declare class NativeDevTunnelHost {
   kill(): void
 }
 
+/** Reconnect episode and liveness state for one managed host. */
+export declare class NativeDevTunnelHostRecovery {
+  constructor()
+  endEpisode(): void
+  reset(): void
+  nudge(): void
+  attemptFailed(notifyOnNewEpisode: boolean): boolean
+  disconnected(): boolean
+  nextDelay(random: number): DevTunnelReconnectDelay
+  probeResult(hosts?: number | undefined | null): boolean
+}
+
 /** The process store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeProcessStoreHandle {
   constructor(database: NativeDatabaseHandle)
@@ -1090,6 +1102,12 @@ export declare function devTunnelReconcileStep(tunnelId: string, port: number, r
 export interface DevTunnelReconcileStep {
   args?: Array<string>
   result?: DevTunnelConfigureResult
+}
+
+/** One reconnect delay and its one-based attempt number. */
+export interface DevTunnelReconnectDelay {
+  delayMs: number
+  attempt: number
 }
 
 /**

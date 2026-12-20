@@ -1001,6 +1001,19 @@ describe('DevTunnelHostManager liveness', () => {
         expect(h.manager.state.status).toBe('online');
     });
 
+    it('preserves a miss across an unknown probe and resets it after a healthy probe', async () => {
+        const probe = withProbe([0, undefined, 1, 0, undefined, 0]);
+        const h = makeManager({ livenessIntervalMs: LIVENESS_MS, probeHostConnections: probe.probeHostConnections });
+        const proc = await bringOnline(h);
+        for (const _ of [0, 1, 2, 3, 4]) {
+            await fireLiveness(h);
+            expect(proc.killed).toBe(false);
+        }
+        await fireLiveness(h);
+        expect(proc.killed).toBe(true);
+        expect(h.manager.state.error?.category).toBe('host-disconnected');
+    });
+
     it('ignores a probe answer that lands after Stop', async () => {
         let release: (n: number) => void = () => {};
         const h = makeManager({
