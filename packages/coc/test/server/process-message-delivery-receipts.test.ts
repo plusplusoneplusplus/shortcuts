@@ -516,6 +516,8 @@ describe('durable review admission', () => {
     });
 
     it.each(['cancelled', 'cancelling'] as const)('does not revive a %s parent', async status => {
+        // Stop lands on a live turn; the store never writes cancelling over a finished chat.
+        await store.updateProcess(processId, { status: 'running' });
         await store.updateProcess(processId, { status });
         await expect(deliver()).rejects.toThrow('stopped');
         expect(bridge.enqueue).not.toHaveBeenCalled();
