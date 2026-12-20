@@ -2,8 +2,8 @@
  * Canonical origin identity.
  *
  * Pure and synchronous — no Node.js dependencies (safe for browser bundles).
- * The server and the SPA both derive origin IDs from this module so that
- * persisted origin-scoped keys agree byte-for-byte.
+ * The dashboard derives origin IDs here. The server uses coc-native's Rust
+ * implementation; boundary tests pin their persisted keys byte-for-byte.
  *
  * Canonical origin IDs are:
  *   - GitHub: `gh_<owner>_<repo>`
@@ -15,25 +15,8 @@
 import { normalizeRemoteUrl as normalizeRemoteUrlForGrouping } from './normalize-url';
 import { sha256Hex } from './sha256';
 
-export type CanonicalOriginProvider = 'github' | 'azure-devops' | 'git' | 'local';
-
-export interface CanonicalOriginInput {
-    remoteUrl?: string | null;
-    workspaceId?: string | null;
-}
-
-export interface CanonicalOriginIdentity {
-    originId: string;
-    provider: CanonicalOriginProvider;
-    remoteUrl: string | null;
-    normalizedRemoteUrl: string | null;
-    workspaceId?: string;
-    owner?: string;
-    repo?: string;
-    org?: string;
-    project?: string;
-    remoteHash?: string;
-}
+import type { CanonicalOriginInput, CanonicalOriginIdentity } from './generated-types';
+export type { CanonicalOriginInput, CanonicalOriginIdentity, CanonicalOriginProvider } from './generated-types';
 
 /**
  * Normalise a remote URL for hashing purposes:

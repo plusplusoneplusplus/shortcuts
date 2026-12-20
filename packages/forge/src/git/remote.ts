@@ -1,8 +1,6 @@
-import { createHash } from 'crypto';
-import { loadNativeGit, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
+import { computeRemoteHash as nativeComputeRemoteHash, normalizeRemoteUrlForHash, loadNativeGit, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { execGitAsync } from './exec';
-import { normalizeRemoteUrlForHash } from '@plusplusoneplusplus/coc-shared/git/origin-id';
 import { ensureGitSafeDirectoryAsync } from './safe-directory';
 
 /**
@@ -25,8 +23,7 @@ function native(repoRoot: string): { addon: NativeGitAddon; wsl: boolean } {
  * Normalise a remote URL for hashing purposes.
  *
  * Historical protocol-sensitive normalisation, kept under its existing export
- * name. The implementation is shared with canonical origin hashing via
- * `./origin-id`; see {@link normalizeRemoteUrlForHash} for the rules.
+ * name. Rust owns this and canonical origin hashing.
  */
 export const normalizeRemoteUrl = normalizeRemoteUrlForHash;
 
@@ -62,8 +59,7 @@ export async function getRemoteUrl(repoRoot: string, remote = 'origin'): Promise
  * @returns 16-character lowercase hex string.
  */
 export function computeRemoteHash(remoteUrl: string): string {
-    const normalized = normalizeRemoteUrl(remoteUrl);
-    return createHash('sha256').update(normalized).digest('hex').slice(0, 16);
+    return nativeComputeRemoteHash(remoteUrl);
 }
 
 /**

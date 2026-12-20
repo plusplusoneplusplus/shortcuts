@@ -298,7 +298,7 @@ jobs:
         with:
           path: .native-tested
           lookup-only: true
-          key: coc-native-tested-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/**', '!packages/coc-native/sdks/addon/target/**', '!packages/coc-native/sdks/*/target/**', '!packages/coc-native/sdks/*/node/node_modules/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/**', 'packages/coc-native/test/**', 'packages/coc-native/package.json', 'packages/coc-native/tsconfig.json', 'packages/coc-native/vitest.config.ts', 'scripts/stage-native-binaries.mjs') }}
+          key: coc-native-tested-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/**', '!packages/coc-native/sdks/addon/target/**', '!packages/coc-native/sdks/*/target/**', '!packages/coc-native/sdks/*/node/node_modules/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/**', 'packages/coc-native/test/**', 'packages/coc-native/package.json', 'packages/coc-native/tsconfig.json', 'packages/coc-native/vitest.config.ts', 'packages/coc-shared/src/git/**', 'scripts/stage-native-binaries.mjs') }}
 
       # Compiled dependency crates for a binary-cache miss, so a change to
       # CoC's Rust recompiles only CoC's own crates (measured on 4 cores: 53 s
@@ -350,8 +350,8 @@ jobs:
         if: steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          if ! git diff --exit-code -- packages/coc-native/src/native-bindings.ts; then
-            echo "::error::packages/coc-native/src/native-bindings.ts is stale. Run \`npm run build:native -w packages/coc-native\` and commit the result."
+          if ! git diff --exit-code -- packages/coc-native/src/native-bindings.ts packages/coc-shared/src/git/generated-types.ts; then
+            echo "::error::Rust-generated bindings are stale. Run \`npm run build:native:core -w packages/coc-native\` and commit the result."
             exit 1
           fi
 

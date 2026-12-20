@@ -22,11 +22,15 @@ const LOAD_ERROR = new Error(
         '`npm run build:native -w packages/coc-native`.',
 );
 
-vi.mock('@plusplusoneplusplus/coc-native', () => ({
-    loadNativeGit: () => {
-        throw LOAD_ERROR;
-    },
-}));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return {
+        ...actual,
+        loadNativeGit: () => {
+            throw LOAD_ERROR;
+        },
+    };
+});
 
 import { detectRemoteUrl, getRemoteUrl } from '../../src/git/remote';
 

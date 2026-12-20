@@ -3,9 +3,8 @@
  *
  * Pure string utility — no Node.js dependencies (safe for browser bundles).
  *
- * This is the single source of truth for remote URL normalisation used by:
- *   - api-handler (server-side grouping / re-registration guard)
- *   - repoGrouping (SPA client sidebar grouping)
+ * The dashboard uses this implementation; the server uses coc-native's Rust
+ * implementation. Native boundary tests keep the two byte-identical.
  *
  * @param rawUrl Raw remote URL from `git remote get-url`.
  * @returns Normalized form: `host/user/repo` (no protocol, no .git suffix, no trailing slash).

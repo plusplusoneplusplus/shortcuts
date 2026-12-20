@@ -19,7 +19,7 @@ import {
     LogCategory,
 } from '@plusplusoneplusplus/coc-core';
 import { type ConversationTurn, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
 import {
     collectToolCallsFromTurns,
     detectPullRequestsInToolGroup,

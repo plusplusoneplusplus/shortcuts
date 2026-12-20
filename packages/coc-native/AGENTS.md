@@ -23,6 +23,8 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 
 `native-bindings.ts` is committed so `npm run build` stays plain `tsc`. CI regenerates it and fails on drift. It is `.ts`, not `.d.ts`, so consumers receive the declarations. After any `#[napi]` change, run `npm run build:native -w packages/coc-native` and commit the result. Doc comments belong on the Rust. UTF-16 index notes that Rust cannot express belong on the TypeScript alias.
 
+`rust/core/src/shared_git` owns server-side remote normalization, historical remote hashes, canonical origin IDs and clone matching. `src/shared-git.ts` requires that capability without a TS fallback. The dashboard uses coc-shared's browser implementation and `git/generated-types.ts`, copied from the Rust bindings by `scripts/shared-git-types.mjs` during `build:native:core`. Boundary tests compare both implementations, including persisted IDs and null/omitted fields.
+
 ## Binary resolution
 
 1. `COC_NATIVE_PATH`, `COC_NATIVE_SDKS_PATH`, `COC_SYMBOLS_LSP_PATH` or `COC_WEBVIEW2_PATH` / `COC_WKWEBVIEW_PATH`.
