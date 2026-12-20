@@ -120,6 +120,10 @@ PR URL parsing, PR-creation detection, stable created-time PR ordering, model
 reasoning selection, Markdown structural parsing and comment-anchor relocation.
 Lifecycle metadata validation, checklist folding, status wording and draft/folder
 rules also live in Rust, with generated browser contracts and a TS dashboard copy.
+Rust also owns server durable chat/artifact/canvas references, strict one-hop relay
+paths, Ralph context selection, chat-style rules and thread-result
+helpers. The dashboard keeps its TypeScript helpers; their contracts and policy
+text are generated from `shared_reference` Rust bindings and canonical data.
 The dashboard keeps coc-shared's Git identity, model reasoning, editor parsing and anchor implementations
 with declarations
 generated from coc-native's Rust bindings. TypeScript owns authenticated provider

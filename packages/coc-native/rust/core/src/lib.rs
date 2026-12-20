@@ -33,6 +33,7 @@ pub mod shared_chat;
 pub mod shared_editor;
 pub mod shared_git;
 pub mod shared_models;
+pub mod shared_reference;
 pub mod shared_runtime;
 pub mod skills;
 pub mod sqlite;
