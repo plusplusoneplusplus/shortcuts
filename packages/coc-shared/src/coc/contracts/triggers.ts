@@ -35,16 +35,8 @@ export interface ConditionMonitorEvent {
   repairDelivery?: { id: string; prompt: string; state: 'pending' | 'admitted' | 'blocked'; attempts: number; retryAt?: number };
 }
 
-/** Provider-qualified pull request watched by URL with server credentials. */
-export interface PrIdentity {
-  provider: 'github' | 'ado';
-  host: string;
-  repoPath: string;
-  number: number;
-  url: string;
-  workspaceId?: string;
-  originId?: string;
-}
+import type { PrIdentity } from '../../git/generated-types';
+export type { PrIdentity } from '../../git/generated-types';
 
 export type WatchedPrStatus = 'open' | 'draft' | 'merged' | 'closed';
 

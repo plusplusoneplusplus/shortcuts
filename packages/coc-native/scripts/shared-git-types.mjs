@@ -2,7 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 
-const TYPES = ['CanonicalOriginInput', 'CanonicalOriginIdentity', 'RepoIdentityInput', 'RepoIdentity'];
+const TYPES = [
+    'CanonicalOriginInput', 'CanonicalOriginIdentity', 'RepoIdentityInput', 'RepoIdentity',
+    'PrIdentity', 'AutoMergeNotice', 'DetectedPullRequest', 'ToolCallLike', 'PullRequestDetectionOptions',
+];
 
 /** Copy declarations, never runtime imports, into the browser-safe package. */
 export function renderSharedGitTypes(bindings) {

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 export default defineConfig({
     resolve: {
-        alias: Object.fromEntries(['origin-id', 'repo-identity', 'normalize-url'].map(name => [
+        alias: Object.fromEntries(['origin-id', 'repo-identity', 'normalize-url', 'pull-request-detection'].map(name => [
             `@plusplusoneplusplus/coc-shared/git/${name}`,
             fileURLToPath(new URL(`../coc-shared/src/git/${name}.ts`, import.meta.url)),
         ])),
