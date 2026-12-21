@@ -1,6 +1,6 @@
 /**
  * Tests the #skills route: SkillsView sub-tab navigation, SkillsInstalledPanel
- * (empty state, list with items), SkillsBundledPanel (bundled items render,
+ * (bundled sources, list with items), SkillsBundledPanel (bundled items render,
  * install-all button), and SkillsConfigPanel (global dir display).
  *
  * New data-testid attributes added to source:
@@ -105,16 +105,29 @@ test.describe('SkillsView – Tab navigation', () => {
 // ---------------------------------------------------------------------------
 
 test.describe('SkillsInstalledPanel', () => {
-    test('S.6 shows empty state when no skills are installed', async ({ page, serverUrl }) => {
-        // Auto-installed default bundled skills race with the page load. Force a
-        // clean empty state via the REST API before navigating.
+    test('S.6 shows bundled Global skills when no managed skills are installed', async ({ page, serverUrl }) => {
         await clearAllInstalledSkills(page, serverUrl);
+
+        const managed = await page.request.post(`${serverUrl}/rpc/coc.v1.ExtensionService/ListExtensions`, {
+            data: { kinds: ['EXTENSION_KIND_SKILL'] },
+        });
+        expect(managed.ok()).toBe(true);
+        expect((await managed.json()).extensions ?? []).toEqual([]);
+
+        const global = await page.request.post(`${serverUrl}/rpc/coc.v1.ExtensionService/ListExtensions`, {
+            data: { kinds: ['EXTENSION_KIND_SKILL'], globalSkillSources: true },
+        });
+        expect(global.ok()).toBe(true);
+        expect((await global.json()).extensions).toEqual(expect.arrayContaining([
+            expect.objectContaining({ name: 'skill-for-skills', installed: true, origin: 'SKILL_ORIGIN_BUNDLED' }),
+        ]));
 
         await gotoSkills(page, serverUrl);
 
-        // The default fresh server has no global skills installed
-        await expect(page.locator('[data-testid="skills-installed-empty"]')).toBeVisible({ timeout: 10_000 });
-        await expect(page.locator('[data-testid="skills-installed-empty"]')).toContainText('No global skills installed');
+        await expect(page.locator('[data-testid="skills-installed-item-skill-for-skills"]')).toBeVisible({ timeout: 10_000 });
+        await expect(page.locator('[data-testid="skills-installed-toggle-skill-for-skills"]')).toBeVisible();
+        await expect(page.locator('[data-testid="skills-installed-delete-btn-skill-for-skills"]')).toHaveCount(0);
+        await expect(page.locator('[data-testid="skills-installed-empty"]')).toHaveCount(0);
     });
 
     test('S.7 installed panel shows skill list after install', async ({ page, serverUrl }) => {
