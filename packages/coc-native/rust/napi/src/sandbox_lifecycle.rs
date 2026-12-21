@@ -1,6 +1,20 @@
 use coc_native_core::sandbox_lifecycle as core;
 use napi_derive::napi;
 
+#[napi(object)]
+pub struct NativeSandboxWorktree {
+    pub dir: String,
+    pub branch: Option<String>,
+}
+
+#[napi]
+pub fn sandbox_parse_worktrees(output: String) -> Vec<NativeSandboxWorktree> {
+    core::parse_worktrees(&output)
+        .into_iter()
+        .map(|worktree| NativeSandboxWorktree { dir: worktree.dir, branch: worktree.branch })
+        .collect()
+}
+
 #[napi]
 pub fn sandbox_worktree_holds_work(
     uncommitted: bool,

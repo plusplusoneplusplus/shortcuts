@@ -18,6 +18,35 @@ pub enum LifecycleRoute {
     NotReady,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct Worktree {
+    pub dir: String,
+    pub branch: Option<String>,
+}
+
+pub fn parse_worktrees(output: &str) -> Vec<Worktree> {
+    output
+        .replace("\r\n", "\n")
+        .split("\n\n")
+        .filter_map(|block| {
+            let lines: Vec<_> = block.split('\n').collect();
+            if lines.contains(&"bare") {
+                return None;
+            }
+            let dir = lines.iter().find_map(|line| line.strip_prefix("worktree "))?;
+            if dir.is_empty() {
+                return None;
+            }
+            let branch = lines
+                .iter()
+                .find_map(|line| line.strip_prefix("branch refs/heads/"))
+                .filter(|branch| !branch.is_empty())
+                .map(str::to_owned);
+            Some(Worktree { dir: dir.to_owned(), branch })
+        })
+        .collect()
+}
+
 pub fn lifecycle_route(operation: &str, status: &str, root_exists: bool) -> LifecycleRoute {
     match operation {
         "ensure-ready" => match status {
@@ -72,6 +101,18 @@ pub fn release_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_worktree_porcelain_without_bare_entries() {
+        let output = "worktree /bare.git\r\nbare\r\n\r\nworktree /one\r\nHEAD abc\r\nbranch refs/heads/topic\r\n\r\nworktree /two\r\ndetached\r\n\r\nworktree \r\n\r\n";
+        assert_eq!(
+            parse_worktrees(output),
+            vec![
+                Worktree { dir: "/one".into(), branch: Some("topic".into()) },
+                Worktree { dir: "/two".into(), branch: None },
+            ]
+        );
+    }
 
     #[test]
     fn worktree_holds_any_uncommitted_or_unmerged_work() {

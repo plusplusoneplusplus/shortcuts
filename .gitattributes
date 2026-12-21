@@ -10,3 +10,12 @@ docker/** text eol=lf
 # Transcript parity fixtures are byte-exact (BOM, invalid UTF-8, LF-delimited
 # JSONL); a CRLF checkout would shift snippet windows against golden.json.
 packages/coc-native/test/fixtures/transcripts/** -text
+
+# Contract tests compare these generated files byte for byte with what the
+# Rust build renders (LF). A CRLF Windows checkout fails them whenever the
+# native build is skipped on a cache hit, since only the build rewrites them.
+packages/coc-native/src/native-bindings.ts text eol=lf
+packages/coc-native/src/generated-*.ts text eol=lf
+packages/coc-shared/src/**/generated-*.ts text eol=lf
+packages/coc-shared/src/coc/config/config-types.ts text eol=lf
+packages/coc-core/src/errors/generated-codes.ts text eol=lf

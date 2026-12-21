@@ -43,7 +43,7 @@ import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
+import { isPullRequestSettled, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxParseWorktrees, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
 import { baseRefError, buildWorktreeBranch } from './refs';
@@ -922,13 +922,8 @@ export class SandboxManager {
     async worktrees(record: SandboxInfo, repo: SandboxRepo): Promise<{ dir: string; branch?: string }[]> {
         const root = realPath(record.rootPath);
         const clone = clonePath(path.dirname(record.rootPath), repo.url);
-        const listed = (await this.git(['worktree', 'list', '--porcelain'], clone)).split(/\r?\n\r?\n/).flatMap(block => {
-            const lines = block.split(/\r?\n/);
-            const dir = lines.find(line => line.startsWith('worktree '))?.slice('worktree '.length);
-            if (!dir || lines.includes('bare')) {return [];}
-            const branch = lines.find(line => line.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length);
-            return [{ dir, ...(branch ? { branch } : {}) }];
-        }).filter(entry => fs.existsSync(entry.dir) && isInside(realPath(entry.dir), root));
+        const listed = sandboxParseWorktrees(await this.git(['worktree', 'list', '--porcelain'], clone))
+            .filter(entry => fs.existsSync(entry.dir) && isInside(realPath(entry.dir), root));
         const mine = realPath(repo.path);
         if (fs.existsSync(repo.path) && (!fs.existsSync(path.join(repo.path, '.git')) || !listed.some(entry => realPath(entry.dir) === mine))) {
             throw new SandboxError(409, `Cannot inspect ${repo.name}: its checkout is missing Git metadata or worktree registration. Files and branches have been kept. Recover or inspect the checkout before closing the sandbox.`);
