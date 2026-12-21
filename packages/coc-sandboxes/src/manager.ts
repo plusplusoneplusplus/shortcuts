@@ -43,7 +43,7 @@ import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxParseWorktrees, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
+import { isPullRequestSettled, sandboxMatchesCopyPattern, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxParseWorktrees, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
 import { baseRefError, buildWorktreeBranch } from './refs';
@@ -314,13 +314,7 @@ const defaultGit: SandboxGitRunner = (args, cwd, opts) => execGitAsync(args, cwd
  * of the repo match nothing.
  */
 export function matchesCopyPattern(relPath: string, pattern: string): boolean {
-    const clean = pattern.trim().replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/^\/+|\/+$/g, '');
-    if (!clean || clean.split('/').includes('..')) {return false;}
-    const target = clean.includes('/') ? relPath : relPath.split('/').pop() ?? '';
-    const source = clean.split(/(\*\*|\*|\?)/).map(part =>
-        part === '**' ? '.*' : part === '*' ? '[^/]*' : part === '?' ? '[^/]' : part.replace(/[.+^${}()|[\]\\]/g, '\\$&'),
-    ).join('');
-    return new RegExp(`^${source}$`).test(target);
+    return sandboxMatchesCopyPattern(relPath, pattern);
 }
 
 interface PlannedRepo {
