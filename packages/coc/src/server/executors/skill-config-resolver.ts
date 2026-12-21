@@ -212,14 +212,15 @@ async function hashSkillFolders(targets: readonly string[]): Promise<string> {
  * edited; losing the rename race means using the winner's identical folder.
  */
 async function publishOnce(finalPath: string, build: (tempPath: string) => Promise<void>): Promise<void> {
-    if (fs.existsSync(finalPath)) return;
+    const exists = (target: string) => fs.promises.access(target).then(() => true, () => false);
+    if (await exists(finalPath)) return;
     const tempPath = `${finalPath}.tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
     try {
         await build(tempPath);
         try {
             await fs.promises.rename(tempPath, finalPath);
         } catch (error) {
-            if (!fs.existsSync(finalPath)) throw error;
+            if (!(await exists(finalPath))) throw error;
         }
     } finally {
         await fs.promises.rm(tempPath, { recursive: true, force: true });
