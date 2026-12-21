@@ -172,6 +172,13 @@ describe('remote project chats', () => {
         expect(fs.readFileSync(path.join(forwarded!.globalSkillsDir, 'one', 'SKILL.md'), 'utf8')).toBe('one');
     });
 
+    it('does not contact the host when the local plugin snapshot fails', async () => {
+        pluginSnapshot.mockRejectedValue(new Error('Cannot read local skill: ETIMEDOUT'));
+
+        await expect(chats.start(groupId, { content: 'Fix it' })).rejects.toThrow('Cannot read local skill: ETIMEDOUT');
+        expect(await host.list()).toHaveLength(0);
+    });
+
     it.each(['url', 'devtunnel'] as const)('propagates compaction settings through a %s host', async kind => {
         remoteKind = kind;
         const autoCompact = { enabled: true, thresholdTokens: 345_678 };
