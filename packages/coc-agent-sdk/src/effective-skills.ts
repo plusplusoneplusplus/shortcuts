@@ -11,9 +11,28 @@
  * (`core::skills::effective`).
  */
 
-export {
-    EFFECTIVE_SKILLS_MARKER,
-    findEffectiveSkillsFolder,
-    withoutShadowedPluginSkills,
+import {
+    EFFECTIVE_SKILLS_MARKER as NATIVE_EFFECTIVE_SKILLS_MARKER,
+    findEffectiveSkillsFolder as findNativeEffectiveSkillsFolder,
+    withoutShadowedPluginSkills as withoutNativeShadowedPluginSkills,
+    type EffectiveSkillsFolder as NativeEffectiveSkillsFolder,
 } from '@plusplusoneplusplus/coc-native';
-export type { EffectiveSkillsFolder } from '@plusplusoneplusplus/coc-native';
+
+export const EFFECTIVE_SKILLS_MARKER = NATIVE_EFFECTIVE_SKILLS_MARKER;
+
+export type EffectiveSkillsFolder = NativeEffectiveSkillsFolder;
+
+/** The staged folder among `skillDirectories`, if there is one. */
+export function findEffectiveSkillsFolder(skillDirectories: readonly string[] | undefined): EffectiveSkillsFolder | undefined {
+    return findNativeEffectiveSkillsFolder(skillDirectories);
+}
+
+/**
+ * Claude loads a plugin whole, so a plugin skill that lost its name to a
+ * higher layer would still be listed: each such plugin is swapped for a copy
+ * without those skills. Throws when the copy fails, since the original would
+ * show the skills that must stay hidden.
+ */
+export function withoutShadowedPluginSkills(pluginDirectories: readonly string[], folder: EffectiveSkillsFolder): string[] {
+    return withoutNativeShadowedPluginSkills(pluginDirectories, folder);
+}
