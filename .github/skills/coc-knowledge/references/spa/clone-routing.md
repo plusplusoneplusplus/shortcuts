@@ -295,25 +295,8 @@ Router, `RepoChatTab`, repo/group panel hosts and inline openers share
 a remote owner and the workspace id for a local owner. Selection never mirrors
 into a remote owner's bare workspace key. Explicit chat routes retain their
 requested process through failed reachability probes so ChatDetail can display
-the owning read error; unresolved remote owners skip local probes. Reloads,
-history and Sentinel returns use this same identity.
-
-`SentinelTodoConversationReferences` and hosted Sentinel assistant response links
-verify durable references through `resolveDashboardChatReference` before navigation
-starts the shared To-do excursion. Ten-second deadlines and navigation/owner/unmount
-cancellation suppress late results; failures retain the current chat with retry
-guidance. Display labels and unverified badges are metadata only; opening never
-writes ledger or parent state. Reference and Back-focus keys qualify owner identity.
-
-`useSentinelResponseLinks` admits plain response Markdown chat links and the same
-chat's delegated-result Open job anchors. Card routes come from the owner-validated
-delivery, so they skip the process read but keep owner qualification. Standard
-repo/group/member routes verify exact process, type and workspace on the concrete
-owner; remote sources qualify bare repo routes with their server. Artifact, external,
-user-turn and modified/new-tab links retain their handlers. Existing excursions keep
-the first origin while visiting linked chats, sharing the origin's remembered To-do
-view and transient pinned tab. Displayed mode and hydrated ownership identify the
-source Sentinel independently of its launch payload.
+the owning read error; unresolved remote owners skip local probes. Reloads
+and history use this same identity.
 
 `dashboardRoutes` reserves `#chat-references/<server>/<workspace>/<process>`
 without dispatching selection effects, including malformed links. Router renders
@@ -324,7 +307,7 @@ clone href, and synchronously applies normal routing. Unavailable links offer Re
 Topology changes revoke old reads; navigation, pagehide and unmount cancel them.
 Late responses cannot select another workspace or chat.
 
-Rail Open job links select through the tab's `selectTask`: pinned and Sentinel shortcuts
+Rail Open job links select through the tab's `selectTask`: pinned shortcuts
 are portaled from the tab, and Running/Queued rows (`RailJobStatuses`, rendered by
 `SplitWorkspacePanel`) use the `{ routeId, open }` the tab publishes via
 `RailJobOpenerContext`. A row uses it only when `routeId` matches the preview's;

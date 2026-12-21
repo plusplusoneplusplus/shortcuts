@@ -1,47 +1,6 @@
 use super::{number, text};
 use crate::{cron, transcripts::js_trim};
-use jiff::{
-    civil::DateTime,
-    tz::{AmbiguousOffset, TimeZoneDatabase},
-    Timestamp,
-};
 use serde_json::{json, Value};
-
-fn zone(name: &str) -> Result<jiff::tz::TimeZone, String> {
-    if name.is_empty() || name.starts_with(['+', '-']) {
-        return Err("Enter an IANA timezone".into());
-    }
-    TimeZoneDatabase::bundled()
-        .get(name)
-        .map_err(|_| format!("Invalid time zone specified: {name}"))
-}
-
-fn candidates(local: &str, name: &str) -> Result<Value, String> {
-    if !regex::Regex::new(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$").unwrap().is_match(local) {
-        return Err("Enter a date and time".into());
-    }
-    let civil: DateTime = format!("{local}:00").parse().map_err(|_| "Invalid date or time")?;
-    let zone = zone(name)?;
-    if civil.year() == 0 {
-        return Ok(json!([]));
-    }
-    let offsets = match zone.to_ambiguous_timestamp(civil).offset() {
-        AmbiguousOffset::Gap { .. } => return Ok(json!([])),
-        AmbiguousOffset::Unambiguous { offset } => vec![offset],
-        AmbiguousOffset::Fold { before, after } => vec![before, after],
-    };
-    let mut times = offsets
-        .iter()
-        .map(|offset| {
-            offset
-                .to_timestamp(civil)
-                .map(|timestamp| timestamp.to_string())
-                .map_err(|error| error.to_string())
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    times.sort();
-    Ok(json!(times.into_iter().map(|instant| instant.replace('Z', ".000Z")).collect::<Vec<_>>()))
-}
 
 fn scrub(expression: &str, now: i64, name: &str) -> Option<String> {
     let expression = js_trim(expression);
@@ -118,23 +77,6 @@ fn scrub(expression: &str, now: i64, name: &str) -> Option<String> {
 
 pub(super) fn call(operation: &str, args: &Value) -> Result<Value, String> {
     Ok(match operation {
-        "dateTimeCandidates" => return candidates(&text(&args[0]), &text(&args[1])),
-        "triggerLocalTime" => {
-            if !number(&args[0]).is_finite() {
-                return Err("Invalid time value".into());
-            }
-            let timestamp = Timestamp::from_millisecond(number(&args[0]) as i64)
-                .map_err(|_| "Invalid time value")?;
-            let civil = timestamp.to_zoned(zone(&text(&args[1]))?).datetime();
-            json!(format!(
-                "{:04}-{:02}-{:02}T{:02}:{:02}",
-                civil.year(),
-                civil.month(),
-                civil.day(),
-                civil.hour(),
-                civil.minute()
-            ))
-        }
         "validateScrubCron" => {
             if number(&args[1]).is_finite() {
                 json!(scrub(&text(&args[0]), number(&args[1]) as i64, &text(&args[2])))

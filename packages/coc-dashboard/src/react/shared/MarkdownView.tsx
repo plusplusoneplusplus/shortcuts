@@ -87,7 +87,7 @@ function getProcessDeepLinkHash(href: string | null): string | null {
 }
 
 export function MarkdownView({ html, sectionMarkdown, fullMarkdown, hideSectionCopy, tableWrapToggle = false }: MarkdownViewProps) {
-    const { wsId, chatId, conversationMode, conversationOwnerKey } = useChatRenderContext();
+    const { wsId, chatId, conversationOwnerKey } = useChatRenderContext();
     // HTML updates replace portal targets. Keep explicit choices in the transcript
     // owner, never in a global canvas cache or shared across repeated references.
     const expansionChoices = React.useMemo(() => new Map<string, boolean>(), [conversationOwnerKey, wsId, chatId]);
@@ -393,12 +393,7 @@ export function MarkdownView({ html, sectionMarkdown, fullMarkdown, hideSectionC
             )}
             {excalidrawPortals.map(({ mountEl, workspaceId, canvasId, key }) =>
                 createPortal(
-                    conversationMode === 'sentinel' ? <CanvasEmbed
-                        key={key}
-                        workspaceId={workspaceId}
-                        canvasId={canvasId}
-                        disclosureState={disclosureState(workspaceId, canvasId, key)}
-                    /> : <ExcalidrawPreview
+                    <ExcalidrawPreview
                         key={key}
                         workspaceId={workspaceId}
                         canvasId={canvasId}

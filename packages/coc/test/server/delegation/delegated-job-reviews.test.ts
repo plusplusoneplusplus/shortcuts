@@ -571,12 +571,11 @@ describe('delegated success/failure review scheduling', () => {
             child: { workspaceId: childWorkspace, processId: 'queue_ralph-first', sessionId: 'session' } });
         queue.emit('ralphSessionComplete', { workspaceId: childWorkspace, sessionId: 'session',
             processId: 'queue_last-iteration', totalIterations: 2, reason: 'user-stopped' });
-        await flush();
+        await vi.waitFor(() => expect(jobs.list(parentWorkspace).find(job => job.id === 'queue_ralph-first')?.terminal?.delivery.state).toBe('delivered'));
         expect(queue.getAll()).toHaveLength(0); expect(bridge.enqueue).not.toHaveBeenCalled();
         expect((await store.getProcess(parentId))?.conversationTurns).toMatchObject([
             { role: 'assistant', displayOnly: true, content: 'Delegated job "Ralph job" in "Child repository" was cancelled.' },
         ]);
-        expect(jobs.list(parentWorkspace).find(job => job.id === 'queue_ralph-first')?.terminal?.delivery.state).toBe('delivered');
         await restart(); expect((await store.getProcess(parentId))?.conversationTurns).toHaveLength(1);
     });
 

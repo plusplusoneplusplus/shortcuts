@@ -171,7 +171,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),
     isRalphEnabled: () => mockConfig.ralphEnabled,
-    isSentinelEnabled: () => false,
     isCronEnabled: () => mockConfig.cronEnabled,
     isCanvasEnabled: () => false,
     isCodexEnabled: () => false,
@@ -184,8 +183,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     getDefaultChatStyle: () => 'default',
     DASHBOARD_CONFIG_UPDATED_EVENT: 'dashboard-config-updated',
     isSessionContextAttachmentsEnabled: () => mockConfig.sessionContextAttachmentsEnabled,
-    getPrewarmDebounceMs: () => 500,
-    getWarmClientTtlMs: () => 300000,
 }));
 
 vi.mock('../../../../src/react/hooks/useAgentProviders', () => ({

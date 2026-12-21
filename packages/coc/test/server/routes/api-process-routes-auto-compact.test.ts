@@ -132,10 +132,6 @@ describe('auto-compact settings routes', () => {
             metadata: { type: 'chat', workspaceId: 'ws-a', mode: 'sentinel' } });
         await store.addProcess({ id: 'plain', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'p',
             metadata: { type: 'chat', workspaceId: 'ws-a', mode: 'ask' } });
-        await store.addProcess({ id: 'job', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'j',
-            metadata: { type: 'chat', workspaceId: 'ws-a', mode: 'autopilot',
-                sentinelScheduledJob: { workspaceId: 'ws-a', processId: 'sentinel', jobId: 'job-1' },
-                autoCompact: { enabled: true, thresholdTokens: 100000 } } });
     });
 
     const put = (id: string, body: unknown, ws = 'ws-a') => request(baseUrl, `/api/processes/${id}/auto-compact?workspace=${ws}`,

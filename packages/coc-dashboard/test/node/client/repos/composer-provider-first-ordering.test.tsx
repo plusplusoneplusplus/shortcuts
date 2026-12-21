@@ -48,7 +48,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isVoiceDictationEnabled: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => false,
-    isSentinelEnabled: () => false,
     isCronEnabled: () => false,
     isCanvasEnabled: () => false,
     getDefaultProvider: () => mockDefaultProvider,
@@ -59,8 +58,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     getDefaultChatStyle: () => 'default',
     DASHBOARD_CONFIG_UPDATED_EVENT: 'dashboard-config-updated',
     isSessionContextAttachmentsEnabled: () => false,
-    getPrewarmDebounceMs: () => 500,
-    getWarmClientTtlMs: () => 300000,
 }));
 
 vi.mock('../../../../src/react/api/cocClient', () => ({

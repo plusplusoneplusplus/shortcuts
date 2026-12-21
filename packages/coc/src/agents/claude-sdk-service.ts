@@ -48,7 +48,7 @@ import type {
 import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
 import type { ProviderCompactionEvent, ToolEvent } from './types';
 import { denyAllPermissions } from './types';
-import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult, CompactSessionOptions, PrewarmOptions } from './sdk-service-interface';
+import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult, CompactSessionOptions, WarmClientRef } from './sdk-service-interface';
 import { resolvePinnedWarmMax } from './warm-client-config';
 import { CompactUnsupportedError } from './sdk-service-interface';
 import type { IAccountQuotaResult } from './copilot-sdk-service';
@@ -1902,7 +1902,7 @@ export class ClaudeSDKService implements ISDKService {
      * deleted, archived or rewound). The next turn opens a fresh one with
      * `resume`. Best-effort; a key with no live session is a no-op.
      */
-    public async evictWarm(options: PrewarmOptions): Promise<void> {
+    public async evictWarm(options: WarmClientRef): Promise<void> {
         if (!options.warmKey) return;
         this.retireLiveSessions(session => session.warmKey === options.warmKey);
     }

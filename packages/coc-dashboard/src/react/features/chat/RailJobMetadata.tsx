@@ -24,7 +24,7 @@ export function RailJobMetadata({ job, status = job.status }: { job: JobMetadata
         : undefined;
     const entry = WORKFLOW_REGISTRY.find(candidate => candidate.mode === mode);
     const badgeKey = mode === 'autopilot' ? 'auto'
-        : mode === 'ask' || mode === 'ralph' || mode === 'sentinel' ? mode : undefined;
+        : mode === 'ask' || mode === 'ralph' ? mode : undefined;
     const typeLabel = getTaskDef(job.type ?? '')?.label || job.type;
     return <>
         {status && <ChatStatusPill status={status} type={job.type} showDuration={false} className="!h-[18px] !text-[10px]" />}
