@@ -20,7 +20,6 @@ import {
 import type { RepoData } from '../../src/react/repos/repoGrouping';
 import { RepoCard } from '../../src/react/repos/RepoCard';
 import { ReposView } from '../../src/react/repos/ReposView';
-import { RepoInfoTab } from '../../src/react/features/repo-detail/RepoInfoTab';
 import { TasksPanel } from '../../src/react/tasks/TasksPanel';
 import { AddRepoDialog } from '../../src/react/repos/AddRepoDialog';
 import { ReposGrid } from '../../src/react/repos/ReposGrid';
@@ -641,50 +640,6 @@ describe('AddRepoDialog', () => {
 
         await waitFor(() => expect(repositoryServiceMocks.browseWorkspaceFolders).toHaveBeenCalledTimes(2));
         expect(repositoryServiceMocks.browseWorkspaceFolders).toHaveBeenNthCalledWith(2, wslHome, undefined);
-    });
-});
-
-describe('RepoInfoTab', () => {
-    beforeEach(() => {
-        global.fetch = vi.fn().mockResolvedValue({
-            ok: true,
-            json: () => Promise.resolve({ processes: [] }),
-        });
-    });
-
-    it('renders metadata labels', () => {
-        const repo = makeRepo({
-            workspace: { id: 'ws-1', name: 'Test', rootPath: '/test/path' },
-            gitInfo: { branch: 'develop', dirty: true, isGitRepo: true, ahead: 2, behind: 1 },
-        });
-        render(<Wrap><RepoInfoTab repo={repo} /></Wrap>);
-        expect(screen.getByText('Path')).toBeDefined();
-        expect(screen.getByText('Branch')).toBeDefined();
-        expect(screen.getByText('Sync')).toBeDefined();
-    });
-
-    it('shows dirty indicator', () => {
-        const repo = makeRepo({
-            workspace: { id: 'ws-1', name: 'Test', rootPath: '/test' },
-            gitInfo: { branch: 'main', dirty: true, isGitRepo: true },
-        });
-        render(<Wrap><RepoInfoTab repo={repo} /></Wrap>);
-        expect(screen.getByText('main (dirty)')).toBeDefined();
-    });
-
-    it('shows synced when ahead and behind are 0', () => {
-        const repo = makeRepo({
-            workspace: { id: 'ws-1', name: 'Test', rootPath: '/test' },
-            gitInfo: { branch: 'main', dirty: false, isGitRepo: true, ahead: 0, behind: 0 },
-        });
-        render(<Wrap><RepoInfoTab repo={repo} /></Wrap>);
-        expect(screen.getByText('synced')).toBeDefined();
-    });
-
-    it('shows Recent Processes heading', () => {
-        const repo = makeRepo({ workspace: { id: 'ws-1', name: 'Test', rootPath: '/test' } });
-        render(<Wrap><RepoInfoTab repo={repo} /></Wrap>);
-        expect(screen.getByText('Recent Processes')).toBeDefined();
     });
 });
 

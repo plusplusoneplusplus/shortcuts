@@ -163,15 +163,15 @@ describe('generateDashboardHtml', () => {
     });
 
     it('embeds feature flags as a JSON features map in __DASHBOARD_CONFIG__', () => {
-        const html = generateDashboardHtml({ features: { serversEnabled: false, workItemsWorkflowEnabled: false } });
+        const html = generateDashboardHtml({ features: { serversEnabled: false, ralphEnabled: false } });
         expect(html).toContain('"serversEnabled":false');
-        expect(html).toContain('"workItemsWorkflowEnabled":false');
+        expect(html).toContain('"ralphEnabled":false');
     });
 
     it('reflects enabled flags in the embedded features map', () => {
-        const html = generateDashboardHtml({ features: { serversEnabled: true, workItemsWorkflowEnabled: true } });
+        const html = generateDashboardHtml({ features: { serversEnabled: true, ralphEnabled: true } });
         expect(html).toContain('"serversEnabled":true');
-        expect(html).toContain('"workItemsWorkflowEnabled":true');
+        expect(html).toContain('"ralphEnabled":true');
     });
 
     it('escapes < in embedded feature values to prevent script injection', () => {

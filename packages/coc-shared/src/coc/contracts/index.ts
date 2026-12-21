@@ -21,7 +21,6 @@ export * from './stats';
 export * from './task-groups';
 export * from './tasks';
 export * from './servers';
-export * from './work-items';
 export * from './workspaces';
 export * from './cron';
 export * from './triggers';
