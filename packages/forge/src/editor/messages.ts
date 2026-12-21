@@ -9,22 +9,15 @@
  */
 
 import type { SerializedAICommand, SerializedAIMenuConfig, AICommandMode } from '../ai';
-import type { PromptFileInfo, SkillInfo as DiscoverySkillInfo } from '../discovery';
 import type {
     CommentSelection,
     MarkdownComment,
     MermaidContext,
+    PromptFileInfo,
 } from '@plusplusoneplusplus/coc-native';
 
-// ---------------------------------------------------------------------------
-// Re-export referenced types for convenience
-// ---------------------------------------------------------------------------
-
-export type { PromptFileInfo };
-
 /**
- * Skill info as seen by the webview — a subset of the discovery SkillInfo
- * (omits `sourceFolder` which the UI does not need).
+ * Skill info as seen by the webview.
  */
 export interface SkillInfo {
     absolutePath: string;

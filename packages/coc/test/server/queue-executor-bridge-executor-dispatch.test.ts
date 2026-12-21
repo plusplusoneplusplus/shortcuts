@@ -85,8 +85,14 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
-        resolveSkillSync: vi.fn().mockReturnValue(undefined),
         gatherFeatureContext: vi.fn().mockResolvedValue({}),
+    };
+});
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return {
+        ...actual,
+        resolveSkillSync: vi.fn().mockReturnValue(undefined),
     };
 });
 vi.mock('../../src/agents', async (importOriginal) => {

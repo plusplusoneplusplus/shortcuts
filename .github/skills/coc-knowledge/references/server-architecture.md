@@ -93,7 +93,7 @@ Startup installs configured `skills.defaultSkills` into the global skills direct
 `DEFAULT_BUNDLED_SKILLS` in `src/config.ts` includes `propose-diff` for read-only
 patch proposals that require explicit user approval before application. Bundled
 payloads and their registry live in `packages/forge/resources/bundled-skills/`
-and `packages/forge/src/skills/bundled-skills-registry.ts`.
+and `BUNDLED_SKILLS_REGISTRY` in `packages/coc-native/rust/core/src/forge_skills/bundled.rs`.
 
 `infrastructure/queue-infrastructure.ts` restores SQLite queue state with execution
 stopped. Restoring a repo can create its executor before late-bound services exist.

@@ -12,8 +12,7 @@
  */
 
 import * as path from 'path';
-import { extractSkillSection } from '@plusplusoneplusplus/forge';
-import { resolveSkillSync } from '@plusplusoneplusplus/forge';
+import { extractSkillSection, resolveSkillSync } from '@plusplusoneplusplus/coc-native';
 import type { DreamInternalProcessPurpose } from './dream-internal-process';
 import { DREAM_CARD_CATEGORIES } from './types';
 

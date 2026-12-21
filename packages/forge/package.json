@@ -15,9 +15,6 @@
       "tasks": [
         "dist/tasks/index.d.ts"
       ],
-      "discovery": [
-        "dist/discovery/index.d.ts"
-      ],
       "editor/rendering": [
         "dist/editor/rendering/index.d.ts"
       ],
@@ -76,7 +73,6 @@
     "./history-paging": "./dist/history-paging.js",
     "./utils": "./dist/utils/index.js",
     "./tasks": "./dist/tasks/index.js",
-    "./discovery": "./dist/discovery/index.js",
     "./editor/rendering": "./dist/editor/rendering/index.js",
     "./editor/parsing": "./dist/editor/parsing/index.js",
     "./editor/anchor": "./dist/editor/anchor.js",

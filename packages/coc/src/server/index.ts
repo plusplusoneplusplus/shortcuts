@@ -87,7 +87,8 @@ import { buildRuntimeFeatures } from './config/runtime-config-handler';
 import { RuntimeConfigService } from '../config/runtime-config-service';
 import { createQueueRuntimeConfig } from './queue/queue-runtime-config';
 import { registerPluginUpdateJob } from './plugins';
-import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/forge';
+import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/coc-native';
+import { getBundledSkillsPath, getMyWorkSkillsPath } from '@plusplusoneplusplus/forge';
 import { createCLIAIInvoker } from '../ai-invoker';
 import { shortenHostname } from './core/hostname-utils';
 import { createRpcHandler } from './rpc/rpc-handler';
@@ -778,7 +779,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Auto-update stale globally-installed bundled skills (non-blocking on errors)
     if (resolvedConfig.skills.autoUpdate) {
         const globalSkillsDir = path.join(dataDir, 'skills');
-        autoUpdateBundledSkills(globalSkillsDir).then(result => {
+        autoUpdateBundledSkills(getBundledSkillsPath(), globalSkillsDir).then(result => {
             if (result.updated.length > 0) {
                 for (const u of result.updated) {
                     process.stderr.write(`[skills] Auto-updated "${u.name}" ${u.previousVersion} → ${u.newVersion}\n`);
@@ -798,7 +799,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     );
     if (defaultSkillsToInstall.length > 0) {
         const globalSkillsDir = path.join(dataDir, 'skills');
-        autoInstallDefaultSkills(globalSkillsDir, defaultSkillsToInstall).then(result => {
+        autoInstallDefaultSkills(getBundledSkillsPath(), globalSkillsDir, defaultSkillsToInstall).then(result => {
             for (const name of result.installed) {
                 process.stderr.write(`[skills] Auto-installed default skill "${name}"\n`);
             }
@@ -837,7 +838,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         runtimeConfigService.config.myWork?.enabled ?? false,
     );
     const myWorkSkillsDir = path.join(myWorkWorkspace.rootPath, DEFAULT_SKILLS_SETTINGS.installPath);
-    autoInstallMyWorkSkills(myWorkSkillsDir).then(result => {
+    autoInstallMyWorkSkills(getMyWorkSkillsPath(), myWorkSkillsDir).then(result => {
         for (const name of result.installed) {
             process.stderr.write(`[skills] Auto-installed My Work skill "${name}"\n`);
         }

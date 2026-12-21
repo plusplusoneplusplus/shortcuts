@@ -35,8 +35,8 @@ vi.mock('child_process', () => ({
     spawn: (...args: any[]) => mockSpawn(...args),
 }));
 
-vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
-    const original = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const original = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...original,
         resolveSkill: vi.fn().mockRejectedValue(new original.SkillResolverError('not mocked', 'SKILL_NOT_FOUND')),
@@ -506,7 +506,7 @@ describe('WrappedTaskExecutor', () => {
         it('runs skill post-action with task context and skill content', async () => {
             const inner = makeInnerExecutor({ status: 'completed', response: 'AI response' });
             // Mock resolveSkill — it's used for workspace-local resolution
-            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/forge');
+            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/coc-native');
             vi.mocked(resolveSkillMock).mockResolvedValueOnce('# Skill Instructions\nDo something.');
 
             mockExecuteSkill.mockResolvedValueOnce('skill output');
@@ -546,7 +546,7 @@ describe('WrappedTaskExecutor', () => {
 
         it('skill post-action includes failed status when AI task fails', async () => {
             const inner = makeInnerExecutor(undefined, true);
-            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/forge');
+            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/coc-native');
             vi.mocked(resolveSkillMock).mockResolvedValueOnce('# Skill content');
             mockExecuteSkill.mockResolvedValueOnce('skill output');
 
@@ -568,8 +568,8 @@ describe('WrappedTaskExecutor', () => {
 
         it('skill not found emits failed event and continues', async () => {
             const inner = makeInnerExecutor({ status: 'completed' });
-            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/forge');
-            const { SkillResolverError: SkillResolverErrorClass } = await import('@plusplusoneplusplus/forge');
+            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/coc-native');
+            const { SkillResolverError: SkillResolverErrorClass } = await import('@plusplusoneplusplus/coc-native');
             vi.mocked(resolveSkillMock).mockRejectedValueOnce(new SkillResolverErrorClass('not found', 'SKILL_NOT_FOUND'));
             mockResolveSkillConfig.mockResolvedValueOnce({ skillDirectories: [] });
 
@@ -628,7 +628,7 @@ describe('WrappedTaskExecutor', () => {
 
         it('executeSkill throwing emits failed event and continues', async () => {
             const inner = makeInnerExecutor({ status: 'completed' });
-            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/forge');
+            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/coc-native');
             vi.mocked(resolveSkillMock).mockResolvedValueOnce('# Skill');
             mockExecuteSkill.mockRejectedValueOnce(new Error('AI service error'));
 
@@ -662,7 +662,7 @@ describe('WrappedTaskExecutor', () => {
         it('runs mixed script and skill post-actions in order', async () => {
             const inner = makeInnerExecutor({ status: 'completed', response: 'done' });
             const mockExecuteSkill = vi.fn<(...args: any[]) => Promise<string>>().mockResolvedValueOnce('skill result');
-            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/forge');
+            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/coc-native');
             vi.mocked(resolveSkillMock).mockResolvedValueOnce('# Skill content');
 
             const executor = new WrappedTaskExecutor(inner, store, undefined, mockExecuteSkill);
@@ -699,7 +699,7 @@ describe('WrappedTaskExecutor', () => {
         it('escapes XML special characters in prompt and response', async () => {
             const inner = makeInnerExecutor({ status: 'completed', response: 'result with <tags> & "quotes"' });
             const mockExecuteSkill = vi.fn<(...args: any[]) => Promise<string>>().mockResolvedValueOnce('ok');
-            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/forge');
+            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/coc-native');
             vi.mocked(resolveSkillMock).mockResolvedValueOnce('# Skill');
 
             const executor = new WrappedTaskExecutor(inner, store, undefined, mockExecuteSkill);
@@ -724,7 +724,7 @@ describe('WrappedTaskExecutor', () => {
         it('includes model and working-directory when present', async () => {
             const inner = makeInnerExecutor({ status: 'completed' });
             const mockExecuteSkill = vi.fn<(...args: any[]) => Promise<string>>().mockResolvedValueOnce('ok');
-            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/forge');
+            const { resolveSkill: resolveSkillMock } = await import('@plusplusoneplusplus/coc-native');
             vi.mocked(resolveSkillMock).mockResolvedValueOnce('# Skill');
 
             const executor = new WrappedTaskExecutor(inner, store, undefined, mockExecuteSkill);

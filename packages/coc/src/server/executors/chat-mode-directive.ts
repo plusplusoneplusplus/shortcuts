@@ -27,8 +27,8 @@
  */
 
 import { READ_ONLY_SYSTEM_MESSAGE } from '../../agents';
-import { buildAutoFolderLocationBlock, loadInstructions } from '@plusplusoneplusplus/forge';
-import { toForwardSlashes } from '@plusplusoneplusplus/coc-native';
+import { buildAutoFolderLocationBlock } from '@plusplusoneplusplus/forge';
+import { loadInstructions, toForwardSlashes } from '@plusplusoneplusplus/coc-native';
 import type { AutoFolderContext, ConversationTurn, ProcessCompactionState, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ChatMode, ChatPayload, LegacyChatMode } from '../tasks/task-types';
 import {

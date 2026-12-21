@@ -14,6 +14,7 @@
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
+import { compareVersions, getBundledSkillsPath } from '@plusplusoneplusplus/forge';
 import {
     detectSource,
     scanForSkills,
@@ -22,12 +23,10 @@ import {
     installBundledSkills,
     DEFAULT_SKILLS_SETTINGS,
     resolveClawHubToGitHub,
-    parseBundledSkillVersion,
     parseSkillVersionFromFile,
     autoUpdateBundledSkills,
-    compareVersions,
-} from '@plusplusoneplusplus/forge';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
+    isWithinDirectory,
+} from '@plusplusoneplusplus/coc-native';
 import { setLogger } from '@plusplusoneplusplus/coc-core';
 import { readInstalledSkills } from '../server/skills/skill-handler';
 import { createCLIPinoLogger, pinoAdapterForPipelineCore } from '../pino-setup';
@@ -154,7 +153,7 @@ export async function executeSkillInstallBundled(
         fs.mkdirSync(installPath, { recursive: true });
     }
 
-    const allBundled = getBundledSkills(installPath);
+    const allBundled = getBundledSkills(getBundledSkillsPath(), installPath);
 
     if (allBundled.length === 0) {
         console.error('No bundled skills found.');
@@ -170,7 +169,7 @@ export async function executeSkillInstallBundled(
         return 1;
     }
 
-    const result = await installBundledSkills(toInstall, installPath, async () => options.replace ?? false);
+    const result = await installBundledSkills(toInstall, installPath, options.replace ?? false);
 
     for (const detail of result.details) {
         if (detail.action === 'skipped') {
@@ -244,7 +243,7 @@ export async function executeSkillInstall(
         }
     }
 
-    const result = await installSkills(skillsToInstall, resolvedSource, installPath, async () => options.replace ?? false);
+    const result = await installSkills(skillsToInstall, resolvedSource, installPath, options.replace ?? false);
 
     for (const detail of result.details) {
         if (detail.action === 'skipped') {
@@ -306,7 +305,7 @@ export async function executeSkillDelete(
 function getVersionStatus(globalDir: string, skillName: string): string {
     const installedSkillMd = path.join(globalDir, skillName, 'SKILL.md');
     const installedVersion = parseSkillVersionFromFile(installedSkillMd);
-    const bundledVersion = parseBundledSkillVersion(skillName);
+    const bundledVersion = parseSkillVersionFromFile(path.join(getBundledSkillsPath(), skillName, 'SKILL.md'));
 
     if (!bundledVersion) {
         // Not a bundled skill or bundled has no version
@@ -328,7 +327,7 @@ function getVersionStatus(globalDir: string, skillName: string): string {
 
 export async function executeSkillCheckUpdates(): Promise<number> {
     const globalDir = getGlobalSkillsDir();
-    const result = await autoUpdateBundledSkills(globalDir, { dryRun: true });
+    const result = await autoUpdateBundledSkills(getBundledSkillsPath(), globalDir, { dryRun: true });
 
     if (result.updated.length === 0) {
         console.log('All globally-installed bundled skills are up to date.');

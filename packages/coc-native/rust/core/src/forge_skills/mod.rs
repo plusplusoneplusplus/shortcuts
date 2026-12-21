@@ -1,9 +1,24 @@
-//! Pure text logic behind forge's `src/skills`: SKILL.md version and metadata
-//! parsing, `## Section:` extraction, frontmatter stripping, GitHub/ClawHub URL
-//! parsing and the first-line description. File copying, downloads, the
-//! installer and the resolver's fs scans stay in TypeScript.
+//! forge's `src/skills` and `src/discovery`, ported: SKILL.md version and
+//! metadata parsing, `## Section:` extraction, frontmatter stripping,
+//! GitHub/ClawHub URL parsing and the first-line description (this file); the
+//! skill resolver (`resolver`), source detection (`source`), scanning
+//! (`scanner`), installs from local folders and GitHub (`installer`, through
+//! `remote`), the bundled and My Work skills with their auto-install and
+//! auto-update (`bundled`), and repo instructions and prompt files
+//! (`discovery`). Paths and errors follow Node (`node_path`, `node_fs`).
+//! Pinned to the TypeScript by `tests/fixtures/forge_skills_io/golden.json`.
 
 use std::sync::LazyLock;
+
+pub mod bundled;
+pub mod discovery;
+pub mod installer;
+pub mod node_fs;
+pub mod node_path;
+pub mod remote;
+pub mod resolver;
+pub mod scanner;
+pub mod source;
 
 use regress::Regex;
 use serde_json::{Map, Value};

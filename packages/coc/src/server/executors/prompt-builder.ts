@@ -20,9 +20,9 @@ import { READ_ONLY_SYSTEM_MESSAGE } from '../../agents';
 import {
     buildAutoFolderLocationBlock,
     buildFollowPromptText,
-    loadInstructions,
 } from '@plusplusoneplusplus/forge';
 import {
+    loadInstructions,
     toForwardSlashes,
     toNativePath,
 } from '@plusplusoneplusplus/coc-native';
