@@ -4102,6 +4102,8 @@ export declare function sandboxCloneSlug(name: string, key: string): string
  */
 export declare function sandboxFitsDisk(free: number, held: number, bytes: number, reserve: number): boolean
 
+export declare function sandboxLifecycleRoute(operation: string, status: string, rootExists: boolean): string
+
 export declare function sandboxListClones(root: string): Promise<string[]>
 
 export declare function sandboxReleaseAction(status: string, parkMode: string, hasUnsavedWork: boolean, force: boolean, hasUncommittedWork: boolean): string
