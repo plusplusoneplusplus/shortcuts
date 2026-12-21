@@ -96,7 +96,6 @@ export interface AdminResolvedConfig {
     repoGroupAggregatedChats?: boolean;
     chatProviderSwitching?: boolean;
   };
-  workItems?: { hierarchy?: { enabled?: boolean }; sync?: { enabled?: boolean }; aiAuthoring?: { enabled?: boolean }; workflow?: { enabled?: boolean } };
   effortLevels?: { enabled?: boolean };
   [key: string]: unknown;
 }
@@ -162,10 +161,6 @@ export interface AdminConfigUpdate {
   'freehand.enabled'?: boolean;
   defaultProvider?: AdminDefaultProvider;
   'agentProviderRouting.auto'?: AdminAutoProviderRoutingConfig;
-  'workItems.hierarchy.enabled'?: boolean;
-  'workItems.sync.enabled'?: boolean;
-  'workItems.aiAuthoring.enabled'?: boolean;
-  'workItems.workflow.enabled'?: boolean;
   'features.diffContentSearch'?: boolean;
   'features.chatPad'?: boolean;
   'features.commitChatLens'?: boolean;
@@ -214,10 +209,6 @@ export interface RuntimeDashboardConfig {
     freehandEnabled: boolean;
     defaultProvider: AdminDefaultProvider;
     autoAgentProviderRoutingEnabled: boolean;
-    workItemsHierarchyEnabled: boolean;
-    workItemsSyncEnabled: boolean;
-    workItemsAiAuthoringEnabled: boolean;
-    workItemsWorkflowEnabled: boolean;
     gitCommitLookupEnabled: boolean;
     /** Full-content multi-file review search (`features.diffContentSearch`), default off. */
     diffContentSearchEnabled: boolean;

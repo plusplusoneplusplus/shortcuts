@@ -356,37 +356,14 @@ describe('readPreferences / writePreferences', () => {
         expect(loaded.lastDepth).toBe('deep');
     });
 
-    it('round-trips non-secret work item GitHub sync repo override', () => {
-        writeRepoPreferences(tmpDir, 'r', {
-            workItems: {
-                sync: {
-                    github: {
-                        owner: 'octo-org',
-                        repo: 'octo-repo',
-                    },
-                },
-            },
-        } as any);
-        const loaded = readRepoPreferences(tmpDir, 'r');
-        expect(loaded.workItems?.sync?.github).toEqual({ owner: 'octo-org', repo: 'octo-repo' });
-    });
-
-    it('isolates GitHub host/account preferences by workspace and preserves invalid selections for explicit failure', () => {
-        writeRepoPreferences(tmpDir, 'workspace-a', {
-            workItems: { sync: { github: { host: 'github.example', login: 'account-a' } } },
-        });
-        writeRepoPreferences(tmpDir, 'workspace-b', {
-            workItems: { sync: { github: { login: 'account-b' } } },
-        });
-        expect(readRepoPreferences(tmpDir, 'workspace-a').workItems?.sync?.github)
-            .toEqual({ host: 'github.example', login: 'account-a' });
-        expect(readRepoPreferences(tmpDir, 'workspace-b').workItems?.sync?.github)
-            .toEqual({ login: 'account-b' });
-        writeRepoPreferences(tmpDir, 'workspace-a', {
-            workItems: { sync: { github: { host: '', login: '' } } },
-        });
-        expect(readRepoPreferences(tmpDir, 'workspace-a').workItems?.sync?.github)
-            .toEqual({ host: '', login: '' });
+    it('drops the removed work-item sync preferences from an existing file', () => {
+        const repoPrefsPath = path.join(tmpDir, 'repos', 'r', 'preferences.json');
+        fs.mkdirSync(path.dirname(repoPrefsPath), { recursive: true });
+        fs.writeFileSync(repoPrefsPath, JSON.stringify({
+            lastDepth: 'deep',
+            workItems: { sync: { github: { owner: 'octo-org', repo: 'octo-repo' } } },
+        }), 'utf-8');
+        expect(readRepoPreferences(tmpDir, 'r')).toEqual({ lastDepth: 'deep' });
     });
 
     it('round-trips workspace dreams opt-in preference', () => {
@@ -415,69 +392,6 @@ describe('readPreferences / writePreferences', () => {
         const loaded = readRepoPreferences(tmpDir, 'r');
         expect(loaded.dreams).toBeUndefined();
         expect(JSON.stringify(loaded)).not.toContain('secret');
-    });
-
-    it('round-trips non-secret workspace Azure Boards project preference', () => {
-        writeRepoPreferences(tmpDir, 'r', {
-            workItems: {
-                sync: {
-                    azureBoards: {
-                        project: 'Project Alpha',
-                    },
-                },
-            },
-        } as any);
-        const loaded = readRepoPreferences(tmpDir, 'r');
-        expect(loaded.workItems?.sync?.azureBoards).toEqual({ project: 'Project Alpha' });
-    });
-
-    it('strips unknown and secret-shaped work item GitHub sync preference fields', () => {
-        const repoPrefsPath = path.join(tmpDir, 'repos', 'r', 'preferences.json');
-        fs.mkdirSync(path.dirname(repoPrefsPath), { recursive: true });
-        fs.writeFileSync(
-            repoPrefsPath,
-            JSON.stringify({
-                workItems: {
-                    sync: {
-                        github: {
-                            owner: 'octo-org',
-                            repo: 'octo-repo',
-                            token: 'secret',
-                        },
-                    },
-                },
-            }),
-            'utf-8'
-        );
-        const loaded = readRepoPreferences(tmpDir, 'r');
-        expect(loaded.workItems?.sync?.github).toEqual({ owner: 'octo-org', repo: 'octo-repo' });
-        expect(JSON.stringify(loaded)).not.toContain('secret');
-        expect(JSON.stringify(loaded)).not.toContain('token');
-    });
-
-    it('strips unknown and secret-shaped work item Azure Boards sync preference fields', () => {
-        const repoPrefsPath = path.join(tmpDir, 'repos', 'r', 'preferences.json');
-        fs.mkdirSync(path.dirname(repoPrefsPath), { recursive: true });
-        fs.writeFileSync(
-            repoPrefsPath,
-            JSON.stringify({
-                workItems: {
-                    sync: {
-                        azureBoards: {
-                            project: 'Project Alpha',
-                            pat: 'secret',
-                            token: 'secret',
-                        },
-                    },
-                },
-            }),
-            'utf-8'
-        );
-        const loaded = readRepoPreferences(tmpDir, 'r');
-        expect(loaded.workItems?.sync?.azureBoards).toEqual({ project: 'Project Alpha' });
-        expect(JSON.stringify(loaded)).not.toContain('secret');
-        expect(JSON.stringify(loaded)).not.toContain('token');
-        expect(JSON.stringify(loaded)).not.toContain('pat');
     });
 
     it('round-trips lastDepth normal through write and read', () => {
@@ -1154,15 +1068,6 @@ describe('preferences merge policy', () => {
                 defaultModel: 'gpt-4',
                 defaultModels: { task: 'gpt-4', ask: 'claude-3' },
                 activityFilters: { statusFilter: 'running' },
-                workItems: {
-                    sync: {
-                        github: {
-                            owner: 'plusplusoneplusplus',
-                            repo: 'shortcuts',
-                            pollingEnabled: true,
-                        },
-                    },
-                },
                 disabledLlmTools: ['memory'],
                 linkedRepoIds: ['ws-linked'],
             },
@@ -1172,14 +1077,6 @@ describe('preferences merge policy', () => {
                 defaultModel: '',
                 defaultModels: { task: '' },
                 activityFilters: { typeFilter: 'chat' },
-                workItems: {
-                    sync: {
-                        github: {
-                            pollingEnabled: false,
-                            pollIntervalMinutes: 10,
-                        },
-                    },
-                },
                 disabledLlmTools: ['create_bug', 'ask_user'],
                 linkedRepoIds: [],
             },
@@ -1191,16 +1088,6 @@ describe('preferences merge policy', () => {
             lastModels: { task: 'gpt-4', ask: 'claude-3' },
             defaultModels: { ask: 'claude-3' },
             activityFilters: { statusFilter: 'running', typeFilter: 'chat' },
-            workItems: {
-                sync: {
-                    github: {
-                        owner: 'plusplusoneplusplus',
-                        repo: 'shortcuts',
-                        pollingEnabled: false,
-                        pollIntervalMinutes: 10,
-                    },
-                },
-            },
             disabledLlmTools: ['ask_user'],
         });
     });
@@ -1825,7 +1712,7 @@ describe('registerPreferencesRoutes — sync engine wiring', () => {
     });
 
     // Regression: `applyRepoPreferencesLiveEffects` used to notify only for
-    // `replace` patches or ones carrying `workItems`, so a PATCH touching just
+    // `replace` patches, so a PATCH touching just
     // `autoPull` silently left the repo's server-side pull timer stale until the
     // next restart.
     it('PATCH with only autoPull triggers the live repo-preferences callback', async () => {
@@ -1865,144 +1752,6 @@ describe('registerPreferencesRoutes — sync engine wiring', () => {
         expect(res.statusCode).toBe(200);
         expect(onRepoPreferencesChanged).toHaveBeenCalledWith('my_work', expect.objectContaining({
             autoPull: { enabled: false, intervalMinutes: 15 },
-        }));
-    });
-
-    it('PATCH workItems GitHub polling prefs deep-merges owner/repo and triggers live callback', async () => {
-        writeRepoPreferences(tmpDir, 'my_work', {
-            workItems: {
-                sync: {
-                    github: {
-                        owner: 'plusplusoneplusplus',
-                        repo: 'shortcuts',
-                        pollingEnabled: true,
-                        pollIntervalMinutes: 5,
-                    },
-                },
-            },
-        });
-        const onRepoPreferencesChanged = vi.fn();
-        const routes: Route[] = [];
-        registerPreferencesRoutes(routes, tmpDir, undefined, onRepoPreferencesChanged);
-
-        const url = '/api/workspaces/my_work/preferences';
-        const found = findRoute(routes, 'PATCH', url)!;
-        const res = fakeRes();
-
-        await found.route.handler(fakeReq('PATCH', {
-            workItems: {
-                sync: {
-                    github: {
-                        pollingEnabled: false,
-                        pollIntervalMinutes: 10,
-                    },
-                },
-            },
-        }), res, found.match);
-
-        expect(res.statusCode).toBe(200);
-        expect(readRepoPreferences(tmpDir, 'my_work').workItems?.sync?.github).toEqual({
-            owner: 'plusplusoneplusplus',
-            repo: 'shortcuts',
-            pollingEnabled: false,
-            pollIntervalMinutes: 10,
-        });
-        expect(onRepoPreferencesChanged).toHaveBeenCalledWith('my_work', expect.objectContaining({
-            workItems: {
-                sync: {
-                    github: {
-                        owner: 'plusplusoneplusplus',
-                        repo: 'shortcuts',
-                        pollingEnabled: false,
-                        pollIntervalMinutes: 10,
-                    },
-                },
-            },
-        }));
-    });
-
-    it.each([{ host: null }, { login: 42 }, { login: '' }])(
-        'PATCH invalid GitHub auth selection stays unusable instead of restoring the previous selection: %j',
-        async selection => {
-            writeRepoPreferences(tmpDir, 'workspace-a', {
-                workItems: { sync: { github: { host: 'github.example', login: 'account-a' } } },
-            });
-            const routes: Route[] = [];
-            registerPreferencesRoutes(routes, tmpDir);
-            const found = findRoute(routes, 'PATCH', '/api/workspaces/workspace-a/preferences')!;
-            const res = fakeRes();
-            await found.route.handler(fakeReq('PATCH', {
-                workItems: { sync: { github: selection } },
-            }), res, found.match);
-            expect(res.statusCode).toBe(200);
-            const github = readRepoPreferences(tmpDir, 'workspace-a').workItems?.sync?.github;
-            if ('host' in selection) expect(github?.host).toBe('');
-            if ('login' in selection) expect(github?.login).toBe('');
-        },
-    );
-
-    it('PATCH workItems Azure Boards polling prefs preserves GitHub prefs and triggers live callback', async () => {
-        writeRepoPreferences(tmpDir, 'my_work', {
-            workItems: {
-                sync: {
-                    github: {
-                        owner: 'plusplusoneplusplus',
-                        repo: 'shortcuts',
-                    },
-                    azureBoards: {
-                        project: 'Project Alpha',
-                        pollingEnabled: true,
-                        pollIntervalMinutes: 5,
-                    },
-                },
-            },
-        });
-        const onRepoPreferencesChanged = vi.fn();
-        const routes: Route[] = [];
-        registerPreferencesRoutes(routes, tmpDir, undefined, onRepoPreferencesChanged);
-
-        const url = '/api/workspaces/my_work/preferences';
-        const found = findRoute(routes, 'PATCH', url)!;
-        const res = fakeRes();
-
-        await found.route.handler(fakeReq('PATCH', {
-            workItems: {
-                sync: {
-                    azureBoards: {
-                        project: 'Project Beta',
-                        pollingEnabled: false,
-                        pollIntervalMinutes: 10,
-                    },
-                },
-            },
-        }), res, found.match);
-
-        expect(res.statusCode).toBe(200);
-        expect(readRepoPreferences(tmpDir, 'my_work').workItems?.sync).toEqual({
-            github: {
-                owner: 'plusplusoneplusplus',
-                repo: 'shortcuts',
-            },
-            azureBoards: {
-                project: 'Project Beta',
-                pollingEnabled: false,
-                pollIntervalMinutes: 10,
-            },
-        });
-        expect(onRepoPreferencesChanged).toHaveBeenCalledWith('my_work', expect.objectContaining({
-            workItems: {
-                sync: {
-                    github: {
-                        owner: 'plusplusoneplusplus',
-                        repo: 'shortcuts',
-                    },
-                    azureBoards: {
-                        project: 'Project Beta',
-                        pollingEnabled: false,
-                        pollIntervalMinutes: 10,
-                    },
-                },
-            },
         }));
     });
 });

@@ -1,22 +1,11 @@
 /**
  * @vitest-environment jsdom
  *
- * Integration tests for usePrChatStatusItems rendered through PrStatusCard — the runtime
- * wiring that closes AC-01 (detect + persist + union) and AC-02 (card visible
- * with deep-link) at runtime.
- *
- * Covers:
- *   - AC-01 DoD #1 / AC-02 DoD #1: a PR detected in a `gh pr create` turn is
- *     unioned, its detail fetched, the row rendered, and a binding upserted.
- *   - AC-01 DoD #2: with no turns, a persisted binding alone surfaces the PR
- *     (reload with the creating turn collapsed) and is NOT re-posted.
- *   - AC-02 error state: a failed detail fetch shows an inline error + retry,
- *     and retry recovers.
- *   - empty: no detected PRs and no bindings → the card stays hidden.
- *   - mapPrDetailToCardPr pure-mapper edge cases.
+ * Runtime tests for usePrChatStatusItems: detection, persisted bindings, detail
+ * and checks fetches, retry, smart polling, remote routing, and the detail mappers.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, waitFor, act, within } from '@testing-library/react';
+import { render, fireEvent, waitFor, act } from '@testing-library/react';
 import React from 'react';
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 import { PR_STATUS_POLL_INTERVAL_MS } from '../../src/react/features/chat/conversation/prStatusFreshness';
@@ -47,22 +36,25 @@ vi.mock('../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: mocks.getCocClientForWorkspace,
 }));
 
-import { PrStatusCard } from '../../src/react/features/chat/conversation/PrStatusCard';
 import { mapPrDetailToCardPr, parseAutoMerge, parseAuthorIdentity, usePrChatStatusItems, type UsePrChatStatusItemsOptions } from '../../src/react/features/chat/conversation/usePrChatStatusItems';
 
-/** Test harness: renders usePrChatStatusItems' rows through the live PrStatusCard. */
-function ChatPrStatusCard(options: UsePrChatStatusItemsOptions) {
-    const { items, retry, expandChecks, refresh, refreshingKeys, lastUpdatedAt } = usePrChatStatusItems(options);
-    if (items.length === 0) return null;
+/** Test harness: shows the hook's rows and wires its actions to buttons. */
+function PrRows(options: UsePrChatStatusItemsOptions) {
+    const { items, retry, expandChecks, refresh } = usePrChatStatusItems(options);
     return (
-        <PrStatusCard
-            items={items}
-            onRetry={retry}
-            onExpandChecks={expandChecks}
-            onRefresh={() => refresh()}
-            refreshing={refreshingKeys.size > 0}
-            lastUpdatedAt={lastUpdatedAt}
-        />
+        <>
+            {items.map(item => (
+                <div key={item.key} data-testid={`row-${item.key}`}>
+                    <span>{item.pr?.title}</span>
+                    <span data-testid="branches">{`${item.pr?.sourceBranch} → ${item.pr?.targetBranch}`}</span>
+                    <span data-testid="error">{item.error}</span>
+                    {item.checks?.map(check => <span key={check.id} data-testid="check">{`${check.name}: ${check.status}`}</span>)}
+                    <button data-testid="retry" onClick={() => retry(item.key)} />
+                    <button data-testid="expand-checks" onClick={() => expandChecks(item.key)} />
+                </div>
+            ))}
+            <button data-testid="refresh" onClick={() => refresh()} />
+        </>
     );
 }
 
@@ -90,7 +82,7 @@ function turnWithPrCreate(url: string, id = 'tc1'): ClientConversationTurn {
     };
 }
 
-describe('ChatPrStatusCard / usePrChatStatusItems', () => {
+describe('usePrChatStatusItems', () => {
     beforeEach(() => {
         mocks.pullRequests.listChatBindingsForOrigin.mockReset();
         mocks.pullRequests.createChatBindingForOrigin.mockReset();
@@ -123,26 +115,17 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
             url: GH_URL,
         });
 
-        const { findByText, findByTestId, getByTestId } = render(
-            <ChatPrStatusCard turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+        const { findByText, getByTestId } = render(
+            <PrRows turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
         );
-
-        const toggle = await findByTestId('pr-status-card-toggle');
-        expect(toggle.getAttribute('aria-expanded')).toBe('false');
-        expect(toggle.textContent).toContain('1 pull request');
-        fireEvent.click(toggle);
 
         // Row renders with the fetched title + branches (AC-02 DoD #1).
         await findByText('Add PR status card');
-        expect(getByTestId('pr-status-card')).toBeTruthy();
-        expect(getByTestId(`pr-status-card-branches-${GH_ORIGIN}:42`).textContent).toContain('feature/card → main');
+        expect(getByTestId(`row-${GH_ORIGIN}:42`)).toBeTruthy();
+        expect(getByTestId('branches').textContent).toContain('feature/card → main');
 
         // Detail fetched against the detected PR's canonical origin.
         expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42', { workspaceId: 'ws1' });
-
-        // Deep-link points at the PR detail view for this repo.
-        const link = getByTestId(`pr-status-card-open-${GH_ORIGIN}:42`) as HTMLAnchorElement;
-        expect(link.getAttribute('href')).toBe('#repos/ws1/panel/pull-requests/ws1/42/overview');
 
         // Fresh detection persists a binding so it survives a later reload (AC-01).
         await waitFor(() =>
@@ -161,9 +144,8 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
             url: GH_URL,
         });
         const first = render(
-            <ChatPrStatusCard turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+            <PrRows turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
         );
-        fireEvent.click(await first.findByTestId('pr-status-card-toggle'));
         await first.findByText('Remembered title');
         await waitFor(() => expect(mocks.pullRequests.getChecksForOrigin).toHaveBeenCalledTimes(1));
         first.unmount();
@@ -173,9 +155,8 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
         mocks.pullRequests.getForOrigin.mockReset();
         mocks.pullRequests.getForOrigin.mockReturnValue(new Promise(resolve => { resolveDetail = resolve; }));
         const second = render(
-            <ChatPrStatusCard turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+            <PrRows turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
         );
-        fireEvent.click(await second.findByTestId('pr-status-card-toggle'));
         await second.findByText('Remembered title');
         await waitFor(() => expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledTimes(1));
         // The background refresh reads through the server cache (no force) and
@@ -187,7 +168,7 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
         await second.findByText('Fresh title');
     });
 
-    it('AC-03: eagerly fetches checks on load (inline summary), expanding shows the list deduped', async () => {
+    it('AC-03: eagerly fetches checks on load, and expanding does not refetch', async () => {
         mocks.pullRequests.listChatBindingsForOrigin.mockResolvedValue({ bindings: {} });
         mocks.pullRequests.getForOrigin.mockResolvedValue({
             number: 42,
@@ -206,11 +187,10 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
             ],
         });
 
-        const { findByText, findByTestId, getByTestId } = render(
-            <ChatPrStatusCard turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+        const { findByText, getByTestId, getAllByTestId } = render(
+            <PrRows turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
         );
 
-        fireEvent.click(await findByTestId('pr-status-card-toggle'));
         await findByText('Add PR status card');
 
         // Checks are fetched eagerly once the detail is ready — no toggle needed.
@@ -218,23 +198,13 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
             expect(mocks.pullRequests.getChecksForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42', { workspaceId: 'ws1' }),
         );
 
-        // The inline summary chips render on the Checks line without expanding.
-        const inlinePassing = await waitFor(() =>
-            getByTestId(`pr-status-card-checks-inline-${GH_ORIGIN}:42-count-passing`),
-        );
-        expect(inlinePassing.getAttribute('data-count')).toBe('1');
-        expect(getByTestId(`pr-status-card-checks-inline-${GH_ORIGIN}:42-count-failing`).getAttribute('data-count')).toBe('1');
-        expect(getByTestId(`pr-status-card-checks-inline-${GH_ORIGIN}:42-count-pending`).getAttribute('data-count')).toBe('1');
+        await waitFor(() => expect(getAllByTestId('check').map(el => el.textContent)).toEqual([
+            'build: success', 'unit: failure', 'e2e: pending',
+        ]));
 
-        // Expanding reveals the full per-check list and does NOT refetch (deduped).
-        fireEvent.click(getByTestId(`pr-status-card-checks-toggle-${GH_ORIGIN}:42`));
-        const panel = getByTestId(`pr-status-card-checks-${GH_ORIGIN}:42`);
-        expect(within(panel).getAllByTestId(`pr-checks-compact-${GH_ORIGIN}:42-row`)).toHaveLength(3);
-        expect(mocks.pullRequests.getChecksForOrigin).toHaveBeenCalledTimes(1);
-
-        // Collapsing then re-expanding still does not refetch.
-        fireEvent.click(getByTestId(`pr-status-card-checks-toggle-${GH_ORIGIN}:42`));
-        fireEvent.click(getByTestId(`pr-status-card-checks-toggle-${GH_ORIGIN}:42`));
+        // Asking for the checks again does not refetch them.
+        fireEvent.click(getByTestId('expand-checks'));
+        fireEvent.click(getByTestId('expand-checks'));
         expect(mocks.pullRequests.getChecksForOrigin).toHaveBeenCalledTimes(1);
     });
 
@@ -253,11 +223,10 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
         });
 
         // No turns → nothing detected; the binding is the only source.
-        const { findByText, findByTestId } = render(
-            <ChatPrStatusCard turns={[]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+        const { findByText } = render(
+            <PrRows turns={[]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
         );
 
-        fireEvent.click(await findByTestId('pr-status-card-toggle'));
         await findByText('Persisted PR');
         expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42', { workspaceId: 'ws1' });
         // Already bound → no upsert.
@@ -277,15 +246,13 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
                 createdAt: '2024-01-01T00:00:00Z',
             });
 
-        const { findByText, findByTestId, getByTestId } = render(
-            <ChatPrStatusCard turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+        const { findByText, getByTestId } = render(
+            <PrRows turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
         );
 
-        fireEvent.click(await findByTestId('pr-status-card-toggle'));
-        const errorRow = await waitFor(() => getByTestId(`pr-status-card-error-${GH_ORIGIN}:42`));
-        expect(errorRow.textContent).toContain('network down');
+        await waitFor(() => expect(getByTestId('error').textContent).toContain('network down'));
 
-        fireEvent.click(getByTestId(`pr-status-card-retry-${GH_ORIGIN}:42`));
+        fireEvent.click(getByTestId('retry'));
         await findByText('Recovered PR');
         expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledTimes(2);
     });
@@ -302,23 +269,22 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
             url: GH_URL,
         });
 
-        const { findByText, findByTestId, getByTestId } = render(
-            <ChatPrStatusCard turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+        const { findByText, getByTestId } = render(
+            <PrRows turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
         );
 
-        fireEvent.click(await findByTestId('pr-status-card-toggle'));
         await findByText('Add PR status card');
         // Initial load is not forced.
         expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledTimes(1);
         expect(mocks.pullRequests.getForOrigin).toHaveBeenLastCalledWith(GH_ORIGIN, '42', { workspaceId: 'ws1' });
 
-        fireEvent.click(getByTestId('pr-status-card-refresh'));
+        fireEvent.click(getByTestId('refresh'));
 
         // Manual refresh re-fetches with force=true to bypass the server cache.
         await waitFor(() => expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledTimes(2));
         expect(mocks.pullRequests.getForOrigin).toHaveBeenLastCalledWith(GH_ORIGIN, '42', { workspaceId: 'ws1', force: true });
         // The row content survives the refresh (no skeleton flash).
-        expect(getByTestId(`pr-status-card-branches-${GH_ORIGIN}:42`).textContent).toContain('feature/card → main');
+        expect(getByTestId('branches').textContent).toContain('feature/card → main');
     });
 
     it('AC-05: a pending PR auto-polls then stops once it merges', async () => {
@@ -350,7 +316,7 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
                 });
 
             render(
-                <ChatPrStatusCard turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+                <PrRows turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
             );
 
             // Flush the initial bindings + detail fetch.
@@ -389,7 +355,7 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
             });
 
             render(
-                <ChatPrStatusCard turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+                <PrRows turns={[turnWithPrCreate(GH_URL)]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
             );
 
             // Flush the initial bindings + detail + eager-checks fetches.
@@ -407,13 +373,13 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
         }
     });
 
-    it('empty: no detection and no bindings keeps the card hidden', async () => {
+    it('empty: no detection and no bindings shows no rows', async () => {
         mocks.pullRequests.listChatBindingsForOrigin.mockResolvedValue({ bindings: {} });
         const { container } = render(
-            <ChatPrStatusCard turns={[]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+            <PrRows turns={[]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
         );
         await waitFor(() => expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalled());
-        expect(container.querySelector('[data-testid="pr-status-card"]')).toBeNull();
+        expect(container.querySelector('[data-testid^="row-"]')).toBeNull();
         expect(mocks.pullRequests.getForOrigin).not.toHaveBeenCalled();
     });
 
@@ -424,7 +390,7 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
             // Empty turns → no detected PRs → no detail fetch; isolates the
             // bindings probe itself for the deferral assertion.
             render(
-                <ChatPrStatusCard turns={[]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
+                <PrRows turns={[]} workspaceId="ws1" remoteUrl={GH_REMOTE} taskId="t1" />,
             );
             // The bindings probe is non-critical chrome: it must NOT fire during
             // the synchronous mount/effect commit — it is deferred to browser
@@ -461,11 +427,10 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
             wsId === REMOTE_WS ? { pullRequests: remotePullRequests } : { pullRequests: mocks.pullRequests },
         );
 
-        const { findByText, findByTestId } = render(
-            <ChatPrStatusCard turns={[turnWithPrCreate(GH_URL)]} workspaceId={REMOTE_WS} remoteUrl={GH_REMOTE} taskId="t1" />,
+        const { findByText } = render(
+            <PrRows turns={[turnWithPrCreate(GH_URL)]} workspaceId={REMOTE_WS} remoteUrl={GH_REMOTE} taskId="t1" />,
         );
 
-        fireEvent.click(await findByTestId('pr-status-card-toggle'));
         await findByText('Remote PR');
 
         // Routed to the workspace's owning (remote) server, keyed by its id.

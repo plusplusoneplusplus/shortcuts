@@ -42,7 +42,6 @@ Connect RPC contracts and clients, and `coc-shared` holds browser-safe helpers.
 | Dashboard SPA · Composer | [spa/chat-composer.md](references/spa/chat-composer.md) | Input area toolbars, attachments, provider/mode/effort/style selectors, Ralph launch |
 | Dashboard SPA · Canvas | [spa/canvas.md](references/spa/canvas.md) | Canvas panel, extension bridge v2, Kusto canvases, source canvas |
 | Dashboard SPA · Artifacts | [spa/artifacts.md](references/spa/artifacts.md) | Artifact kinds (code, SVG sanitizer, HTML sandbox, images), chat artifact cards, `/artifact` |
-| Dashboard SPA · Work Items | [spa/work-items.md](references/spa/work-items.md) | Hierarchy tree, Local/Remote trackers, detail form, workflow + AI authoring gates |
 | Dashboard SPA · Git & PRs | [spa/git-and-prs.md](references/spa/git-and-prs.md) | Git tab controllers, branch range, cherry-pick, worktrees, composer PR chips, PR tab |
 | Dashboard SPA · Notes | [spa/notes.md](references/spa/notes.md) | Notes roots, editor integration, Notes Chat, external Tiptap package boundaries |
 | Dashboard SPA · Top Bar & Admin | [spa/top-bar-and-admin.md](references/spa/top-bar-and-admin.md) | Top bar cluster, admin overlay dialog, Skills Config, AI Provider page & quota |

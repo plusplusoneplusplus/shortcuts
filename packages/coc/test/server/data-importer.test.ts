@@ -590,15 +590,6 @@ describe('importData', () => {
                 defaultModel: 'gpt-4',
                 defaultModels: { task: 'gpt-4', ask: 'claude-3' },
                 activityFilters: { statusFilter: 'running' },
-                workItems: {
-                    sync: {
-                        github: {
-                            owner: 'plusplusoneplusplus',
-                            repo: 'shortcuts',
-                            pollingEnabled: true,
-                        },
-                    },
-                },
                 linkedRepoIds: ['ws-linked'],
                 disabledLlmTools: ['memory'],
             });
@@ -613,14 +604,6 @@ describe('importData', () => {
                         defaultModel: '',
                         defaultModels: { task: '' },
                         activityFilters: { typeFilter: 'chat' },
-                        workItems: {
-                            sync: {
-                                github: {
-                                    pollingEnabled: false,
-                                    pollIntervalMinutes: 10,
-                                },
-                            },
-                        },
                         linkedRepoIds: [],
                         disabledLlmTools: ['create_bug', 'ask_user'],
                     },
@@ -635,16 +618,6 @@ describe('importData', () => {
                 lastModels: { task: 'gpt-4', ask: 'claude-3' },
                 defaultModels: { ask: 'claude-3' },
                 activityFilters: { statusFilter: 'running', typeFilter: 'chat' },
-                workItems: {
-                    sync: {
-                        github: {
-                            owner: 'plusplusoneplusplus',
-                            repo: 'shortcuts',
-                            pollingEnabled: false,
-                            pollIntervalMinutes: 10,
-                        },
-                    },
-                },
                 disabledLlmTools: ['ask_user'],
             });
         });

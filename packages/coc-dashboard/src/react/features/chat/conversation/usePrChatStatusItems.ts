@@ -1,6 +1,6 @@
 /**
  * usePrChatStatusItems — runtime data layer that closes AC-01 (detect + persist)
- * and feeds AC-02's {@link PrStatusCard}.
+ * and feeds the composer's PR chips.
  *
  * Given a chat's loaded turns, workspace, remote URL, and task id this hook:
  *   1. resolves the chat's canonical origin (reusing {@link resolveCanonicalOriginId}),
@@ -53,7 +53,7 @@ import {
     type ToolCallBearingTurn,
 } from '@plusplusoneplusplus/coc-shared/git/pull-request-detection';
 import { PR_STATUS_POLL_INTERVAL_MS, shouldPollPrStatusItems } from './prStatusFreshness';
-import type { PrAutoMergeInfo, PrStatusCardItem, PrStatusCardPr } from './PrStatusCard';
+import type { PrAutoMergeInfo, PrStatusCardItem, PrStatusCardPr } from './prStatusItem';
 import { applyCachedPrStatusRow, prStatusRowCacheKey, readPrStatusRow, rememberPrStatusRow } from './prStatusRowCache';
 import { getRepoGit } from '../../../repos/repoGitRead';
 
