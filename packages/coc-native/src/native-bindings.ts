@@ -996,6 +996,52 @@ export declare class NativeTurnTimers {
   idleFired(now: number, suppressed: boolean): boolean
 }
 
+/**
+ * Every warm key of one registry: refcounts, starts in flight, idle
+ * deadlines, pins and the statuses observers saw.
+ */
+export declare class NativeWarmScopes {
+  /**
+   * `ttlMs` above zero turns warming on; `maxPinned` at or below zero turns
+   * pinning off.
+   */
+  constructor(ttlMs: number, maxPinned: number)
+  get warmingEnabled(): boolean
+  get ttlMs(): number
+  /** A turn takes the key. Pair it with one `release`. */
+  acquire(key: string, pin: boolean, now: number): WarmAcquire
+  /** The start an acquire attached to failed. */
+  attachFailed(key: string, generationId: number): Array<WarmStatusChange>
+  /** An acquire's own start succeeded; false when the key was evicted meanwhile. */
+  coldStarted(key: string, generationId: number): boolean
+  /** An acquire's own start failed. */
+  coldFailed(key: string, generationId: number): Array<WarmStatusChange>
+  /** A turn lets go of the key. */
+  release(key: string, keep: boolean, now: number): WarmRelease
+  /** Start a client ahead of the next turn. */
+  prewarm(key: string, pin: boolean, now: number): WarmPrewarm
+  /** A prewarm's start succeeded. */
+  prewarmed(key: string, generationId: number, now: number): WarmPrewarmed
+  /** A prewarm's start failed. */
+  prewarmFailed(key: string, generationId: number): Array<WarmStatusChange>
+  /** Drop the key. */
+  evict(key: string): WarmEviction
+  /** The earliest idle deadline (same clock as the times passed in). */
+  nextDeadline(): number | null
+  /** Keys whose idle deadline passed, earliest first; evict them. */
+  takeDue(now: number): Array<string>
+  status(key: string): 'cold' | 'warming' | 'warm' | 'active'
+  has(key: string): boolean
+  isWarm(key: string): boolean
+  isActive(key: string): boolean
+  isPinned(key: string): boolean
+  get size(): number
+  /** Keys in insertion order. */
+  keys(): Array<string>
+  /** The first key with a parked client and no turn. */
+  idleKey(): string | null
+}
+
 export declare class NativeWatchService {
   constructor(onBatch: (arg: WatchBatch) => void)
   subscribe(options: NativeWatchSubscriptionOptions): number
@@ -5136,6 +5182,62 @@ export declare function validateCronExpression(expr: string): void
 export declare function validateWhatsAppMedia(bytes: Buffer, filename: string, mimeType: string): string | null
 
 export declare function visiblePromptText(text?: string | undefined | null): string
+
+/** How an acquire gets its client. */
+export interface WarmAcquire {
+  /** The key's generation; pass it back with the start's result. */
+  generation: number
+  /**
+   * `hit`: reuse the parked client; `attach`: wait for the start in flight;
+   * `cold`: start one now and report `coldStarted` or `coldFailed`.
+   */
+  path: 'hit' | 'attach' | 'cold'
+  changes: Array<WarmStatusChange>
+}
+
+/** An eviction. */
+export interface WarmEviction {
+  /**
+   * The evicted generation, whose client (parked or starting) to stop;
+   * absent when the key had no entry.
+   */
+  generation?: number
+  changes: Array<WarmStatusChange>
+}
+
+/** What a prewarm asks for. */
+export interface WarmPrewarm {
+  generation: number
+  /**
+   * `skip`, `await` (the start in flight) or `start` (start one now and
+   * report `prewarmed` or `prewarmFailed`).
+   */
+  action: 'skip' | 'await' | 'start'
+  changes: Array<WarmStatusChange>
+}
+
+/** A prewarm's start finished. */
+export interface WarmPrewarmed {
+  /** The key was evicted meanwhile: stop the new client. */
+  stale: boolean
+  changes: Array<WarmStatusChange>
+}
+
+/** What a release asks for. */
+export interface WarmRelease {
+  /**
+   * `none`: nothing to do; `park`: the client stays, idle deadline running;
+   * `evict`: tear the key down now.
+   */
+  action: 'none' | 'park' | 'evict'
+  changes: Array<WarmStatusChange>
+}
+
+/** A key's status changed to `status`. */
+export interface WarmStatusChange {
+  key: string
+  status: 'cold' | 'warming' | 'warm' | 'active'
+}
 
 /** Warm the cache before establishing synchronous workspace identities. */
 export declare function warmWslDistroCache(): Promise<void>

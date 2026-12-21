@@ -45,8 +45,18 @@
  * pinned at once; pinning past the cap unpins the least recently pinned-used
  * key, which falls back to the normal idle TTL. CoC pins project orchestrator
  * chats so they never go cold between turns.
+ *
+ * Native bookkeeping
+ * ──────────────────
+ * The decisions (refcounts, which path an acquire takes, idle deadlines, pins,
+ * status coalescing, stale starts after an eviction) run in coc-native's
+ * `NativeWarmScopes` (`rust/core/src/warm_scopes.rs`). This class keeps the
+ * handles, the start promises, the listener and one unref'd timer to the
+ * earliest idle deadline (`Date.now()`, so fake timers drive it). Each key's
+ * start carries its generation; a result for an evicted generation is stale.
  */
 
+import { createWarmScopes, type NativeWarmScopes, type WarmStatusChange } from '@plusplusoneplusplus/coc-native';
 import { DEFAULT_PINNED_WARM_MAX } from './warm-client-config';
 
 export interface WarmClientHandle {
@@ -132,20 +142,17 @@ export interface WarmPinOptions {
     pin?: boolean;
 }
 
-/** Internal per-key record. */
-interface WarmEntry {
-    readonly key: string;
-    /** Parked, ready-to-reuse handle (set once warming resolves). */
+/** The client side of one key generation: its parked handle and start in flight. */
+interface WarmRecord {
+    readonly generation: number;
+    /** Parked, ready-to-reuse handle (set once its start resolves). */
     handle?: WarmClientHandle;
-    /** In-flight warm — present from prewarm or a cold-miss acquire until it settles. */
+    /** In-flight start, from prewarm or a cold-miss acquire. */
     warming?: Promise<WarmClientHandle>;
-    /** Idle TTL timer; runs only while the entry is parked (no active turns). */
-    idleTimer?: ReturnType<typeof setTimeout>;
-    /** Number of in-flight turns using this entry. Idle TTL runs only at 0. */
-    activeCount: number;
-    /** Pin recency stamp; set while the key is pinned (no idle TTL). */
-    pinnedAt?: number;
 }
+
+/** Longest single `setTimeout` (a longer delay fires at once in Node). */
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
 /**
  * Separator joining `(provider, scopeKey)` into a single map key.
@@ -171,36 +178,28 @@ export function makeWarmKey(provider: string, scopeKey?: string): string {
  * provider, so a single shared instance is also safe.
  */
 export class WarmClientRegistry {
-    private readonly entries = new Map<string, WarmEntry>();
-    private readonly ttlMs: number;
+    private readonly scopes: NativeWarmScopes;
+    private readonly records = new Map<string, WarmRecord>();
     private readonly logger?: WarmRegistryLogger;
     private readonly onStateChange?: WarmStateChangeListener;
-    /**
-     * Last status emitted per key, used to coalesce notifications so the listener
-     * only sees real transitions. A key absent here is implicitly `cold`; the
-     * entry is deleted when its status returns to `cold` so the map does not grow
-     * unbounded.
-     */
-    private readonly lastStatus = new Map<string, WarmStatus>();
-    private readonly maxPinned: number;
-    /** Monotonic stamp for pin recency (LRU unpin past the cap). */
-    private pinSeq = 0;
+    /** The one idle timer, armed for {@link timerAt}. */
+    private timer?: ReturnType<typeof setTimeout>;
+    private timerAt?: number;
 
     constructor(options: WarmClientRegistryOptions) {
-        this.ttlMs = options.ttlMs;
         this.logger = options.logger;
         this.onStateChange = options.onStateChange;
-        this.maxPinned = options.maxPinned ?? DEFAULT_PINNED_WARM_MAX;
+        this.scopes = createWarmScopes(Number(options.ttlMs), Number(options.maxPinned ?? DEFAULT_PINNED_WARM_MAX));
     }
 
     /** Whether warming is enabled (TTL configured above zero). */
     get warmingEnabled(): boolean {
-        return this.ttlMs > 0;
+        return this.scopes.warmingEnabled;
     }
 
     /** The configured idle TTL in milliseconds. */
     get idleTtlMs(): number {
-        return this.ttlMs;
+        return this.scopes.ttlMs;
     }
 
     /**
@@ -217,64 +216,45 @@ export class WarmClientRegistry {
      * fall back to a cold-start path.
      */
     async acquire(key: string, factory: WarmClientFactory, options?: WarmPinOptions): Promise<WarmAcquireResult> {
-        let entry = this.entries.get(key);
-        if (!entry) {
-            entry = { key, activeCount: 0 };
-            this.entries.set(key, entry);
-        }
-        entry.activeCount += 1;
-        this.clearIdleTimer(entry);
-        if (options?.pin) this.pinEntry(entry);
-        // The key is now active regardless of which path resolves below; signal
-        // it before any await so observers see the turn start immediately.
-        this.notify(key);
+        const step = this.scopes.acquire(key, options?.pin === true, Date.now());
+        const record = this.record(key, step.generation);
+        // The key is now active whichever path resolves below; signal it
+        // before any await so observers see the turn start immediately.
+        this.emit(step.changes);
+        this.schedule();
 
-        // Warm hit: a parked client is ready for reuse.
-        if (entry.handle) {
-            return { handle: entry.handle, warmHit: true };
+        if (step.path === 'hit' && record.handle) {
+            return { handle: record.handle, warmHit: true };
         }
 
-        // Attach to an in-flight warm started by prewarm or another acquire.
-        if (entry.warming) {
+        if (step.path === 'attach' && record.warming) {
             try {
-                const handle = await entry.warming;
+                const handle = await record.warming;
                 return { handle, warmHit: true };
             } catch (err) {
-                // The warm we attached to failed (e.g. prewarm's factory
-                // rejected). Roll back the refcount we took above so the entry
-                // does not leak `activeCount` — otherwise prewarm would no-op
-                // forever and the idle TTL could never reclaim this key. Mirror
-                // the cold-miss rollback below, then propagate so the caller
-                // cold-falls-back.
-                if (this.entries.get(key) === entry) {
-                    if (entry.activeCount > 0) entry.activeCount -= 1;
-                    if (!entry.handle && !entry.warming && entry.activeCount === 0) {
-                        this.entries.delete(key);
-                    }
-                }
-                this.notify(key);
+                // The start we attached to failed: drop this turn's hold so the
+                // key does not stay active forever, then let the caller fall back.
+                this.emit(this.scopes.attachFailed(key, step.generation));
+                this.forget(key, step.generation);
                 throw err;
             }
         }
 
-        // Cold miss: cold-start the client now and park it on success.
-        const warming = factory();
-        entry.warming = warming;
+        // Cold miss: start the client now and park it on success.
         try {
+            const warming = factory();
+            record.warming = warming;
             const handle = await warming;
-            if (this.entries.get(key) === entry) {
-                entry.handle = handle;
-                entry.warming = undefined;
+            if (this.scopes.coldStarted(key, step.generation)) {
+                record.handle = handle;
+                record.warming = undefined;
             }
             return { handle, warmHit: false };
         } catch (err) {
-            // Roll back so a failed cold-start leaves no orphan entry.
-            if (this.entries.get(key) === entry) {
-                entry.warming = undefined;
-                if (entry.activeCount > 0) entry.activeCount -= 1;
-                if (!entry.handle && entry.activeCount === 0) this.entries.delete(key);
-            }
-            this.notify(key);
+            // Roll back so a failed cold start leaves no orphan entry.
+            if (this.records.get(key) === record) record.warming = undefined;
+            this.emit(this.scopes.coldFailed(key, step.generation));
+            this.forget(key, step.generation);
             throw err;
         }
     }
@@ -289,21 +269,15 @@ export class WarmClientRegistry {
      * key, only the refcount is decremented.
      */
     async release(key: string, options: { keep: boolean }): Promise<void> {
-        const entry = this.entries.get(key);
-        if (!entry) return;
-
-        if (entry.activeCount > 0) entry.activeCount -= 1;
-        if (entry.activeCount > 0) return; // other turns still using this client
-
-        if (options.keep && this.ttlMs > 0 && entry.handle) {
-            this.startIdleTimer(entry);
-            this.notify(key); // active → warm (parked)
-            this.logger?.debug({ key, ttlMs: this.ttlMs }, 'Warm client parked; idle TTL started');
+        const step = this.scopes.release(key, options.keep, Date.now());
+        this.emit(step.changes);
+        if (step.action === 'park') {
+            this.schedule();
+            this.logger?.debug({ key, ttlMs: this.scopes.ttlMs }, 'Warm client parked; idle TTL started');
             return;
         }
-
-        // Abort/error, warming disabled, or nothing parked — tear down now.
-        await this.evict(key);
+        // Abort/error, warming disabled, or nothing parked: tear down now.
+        if (step.action === 'evict') await this.evict(key);
     }
 
     /**
@@ -322,45 +296,40 @@ export class WarmClientRegistry {
      * callers may ignore it (fire-and-forget) or await it for idempotency.
      */
     prewarm(key: string, factory: WarmClientFactory, options?: WarmPinOptions): Promise<void> {
-        if (this.ttlMs <= 0) return Promise.resolve(); // warming disabled
-
-        const existing = this.entries.get(key);
-        if (existing && options?.pin) this.pinEntry(existing);
-        if (existing) {
-            if (existing.activeCount > 0 || existing.handle) {
-                return Promise.resolve(); // active turn or already warm
-            }
-            if (existing.warming) {
-                return existing.warming.then(() => undefined, () => undefined); // already warming
-            }
+        const step = this.scopes.prewarm(key, options?.pin === true, Date.now());
+        this.schedule(); // a pin may have moved idle deadlines
+        if (step.action === 'skip') return Promise.resolve(); // disabled, active, or already warm
+        const record = this.record(key, step.generation);
+        if (step.action === 'await') {
+            return (record.warming ?? Promise.resolve()).then(() => undefined, () => undefined);
         }
 
-        const entry: WarmEntry = existing ?? { key, activeCount: 0 };
-        if (!existing) this.entries.set(key, entry);
-        if (options?.pin) this.pinEntry(entry);
-
-        const warming = factory();
-        entry.warming = warming;
-        this.notify(key); // absent → warming
+        let warming: Promise<WarmClientHandle>;
+        try {
+            warming = factory();
+        } catch (err) {
+            warming = Promise.reject(err);
+        }
+        record.warming = warming;
+        this.emit(step.changes); // absent → warming
         return warming.then(
             (handle) => {
-                if (this.entries.get(key) !== entry) {
+                const done = this.scopes.prewarmed(key, step.generation, Date.now());
+                if (done.stale) {
                     // Evicted mid-warm — stop the freshly created client.
                     handle.stop().catch(() => undefined);
                     return;
                 }
-                entry.handle = handle;
-                entry.warming = undefined;
-                if (entry.activeCount === 0) this.startIdleTimer(entry);
-                this.notify(key); // warming → warm
+                record.handle = handle;
+                record.warming = undefined;
+                this.emit(done.changes); // warming → warm
+                this.schedule();
                 this.logger?.debug({ key }, 'Prewarm complete; client parked');
             },
             (err) => {
-                if (this.entries.get(key) === entry && !entry.handle) {
-                    entry.warming = undefined;
-                    if (entry.activeCount === 0) this.entries.delete(key);
-                }
-                this.notify(key); // warming → cold (rolled back)
+                if (this.records.get(key) === record && !record.handle) record.warming = undefined;
+                this.emit(this.scopes.prewarmFailed(key, step.generation)); // warming → cold (rolled back)
+                this.forget(key, step.generation);
                 this.logger?.debug({ key, err: err instanceof Error ? err.message : String(err) }, 'Prewarm failed');
             },
         );
@@ -371,15 +340,17 @@ export class WarmClientRegistry {
      * (awaiting an in-flight warm first so a mid-warm eviction never leaks).
      */
     async evict(key: string): Promise<void> {
-        const entry = this.entries.get(key);
-        if (!entry) return;
-        this.entries.delete(key);
-        this.clearIdleTimer(entry);
-        this.notify(key); // any → cold (entry removed)
+        const step = this.scopes.evict(key);
+        if (step.generation == null) return;
+        const record = this.records.get(key);
+        if (record?.generation === step.generation) this.records.delete(key);
+        this.emit(step.changes); // any → cold (entry removed)
+        this.schedule();
+        if (record?.generation !== step.generation) return;
 
-        let handle = entry.handle;
-        if (!handle && entry.warming) {
-            handle = await entry.warming.catch(() => undefined);
+        let handle = record.handle;
+        if (!handle && record.warming) {
+            handle = await record.warming.catch(() => undefined);
         }
         if (handle) {
             try {
@@ -395,26 +366,25 @@ export class WarmClientRegistry {
      * so no child process outlives the service.
      */
     async evictAll(): Promise<void> {
-        const keys = [...this.entries.keys()];
+        const keys = this.scopes.keys();
         await Promise.allSettled(keys.map((key) => this.evict(key)));
     }
 
     /** Whether an entry (warming, ready, or active) exists for the key. */
     has(key: string): boolean {
-        return this.entries.has(key);
+        return this.scopes.has(key);
     }
 
     /** Whether a parked, ready-to-reuse handle exists for the key. */
     isWarm(key: string): boolean {
-        return this.entries.get(key)?.handle !== undefined;
+        return this.scopes.isWarm(key);
     }
 
     /**
      * Borrow a parked, idle warm handle for a one-off out-of-band operation
      * (e.g. history compaction) without taking a turn ref or disturbing the idle
      * TTL — the pool is left exactly as it was. Returns the first ready handle
-     * whose key has no in-flight turn (`activeCount === 0`), or `undefined` when
-     * nothing is parked.
+     * whose key has no in-flight turn, or `undefined` when nothing is parked.
      *
      * Out-of-band callers (such as `compactSession`) receive a session id but no
      * warm scope key, so this scans rather than taking a key: a warm client is a
@@ -424,106 +394,97 @@ export class WarmClientRegistry {
      * and parked for its normal next {@link acquire}.
      */
     peekIdleWarmHandle(): WarmClientHandle | undefined {
-        for (const entry of this.entries.values()) {
-            if (entry.handle && entry.activeCount === 0) return entry.handle;
-        }
-        return undefined;
+        const key = this.scopes.idleKey();
+        return key == null ? undefined : this.records.get(key)?.handle;
     }
 
     /** Whether the key is pinned (its parked client has no idle TTL). */
     isPinned(key: string): boolean {
-        return this.entries.get(key)?.pinnedAt !== undefined;
+        return this.scopes.isPinned(key);
     }
 
     /** Whether one or more turns are currently in flight on the key. */
     isActive(key: string): boolean {
-        return (this.entries.get(key)?.activeCount ?? 0) > 0;
+        return this.scopes.isActive(key);
     }
 
     /** Number of tracked entries (warming, ready, or active). */
     size(): number {
-        return this.entries.size;
+        return this.scopes.size;
     }
 
     /**
      * Externally-visible {@link WarmStatus} for a key — the synchronous read side
      * of warm state, complementing the push-based {@link
      * WarmClientRegistryOptions.onStateChange}. Returns `cold` for an absent key.
-     * Reuses the same canonical {@link currentStatus} calculation the change
-     * notifications use, so a snapshot read and a streamed transition never
-     * disagree (e.g. `warming` is never misclassified as `warm`).
+     * Snapshot reads and streamed transitions come from the same native state,
+     * so they never disagree.
      */
     getStatus(key: string): WarmStatus {
-        return this.currentStatus(key);
+        return this.scopes.status(key);
+    }
+
+    /** The record for the key's current generation, new when the generation is. */
+    private record(key: string, generation: number): WarmRecord {
+        let record = this.records.get(key);
+        if (record?.generation !== generation) {
+            record = { generation };
+            this.records.set(key, record);
+        }
+        return record;
+    }
+
+    /** Drop the generation's record once the native entry is gone. */
+    private forget(key: string, generation: number): void {
+        if (!this.scopes.has(key) && this.records.get(key)?.generation === generation) {
+            this.records.delete(key);
+        }
     }
 
     /**
-     * Compute the externally-visible {@link WarmStatus} for a key from its
-     * current entry. `active` takes precedence over `warm`/`warming` because an
-     * in-flight turn is the most salient state for the indicator.
+     * Push status changes to the listener. The listener is wrapped so it can
+     * never corrupt registry state or interrupt a lifecycle operation.
      */
-    private currentStatus(key: string): WarmStatus {
-        const entry = this.entries.get(key);
-        if (!entry) return 'cold';
-        if (entry.activeCount > 0) return 'active';
-        if (entry.handle) return 'warm';
-        if (entry.warming) return 'warming';
-        return 'cold';
-    }
-
-    /**
-     * Emit a state-change notification for a key if (and only if) its status
-     * changed since the last emit. Safe to call liberally after any mutation —
-     * redundant calls coalesce. The listener is wrapped so it can never corrupt
-     * registry state or interrupt a lifecycle operation.
-     */
-    private notify(key: string): void {
+    private emit(changes: WarmStatusChange[]): void {
         if (!this.onStateChange) return;
-        const status = this.currentStatus(key);
-        const prev = this.lastStatus.get(key) ?? 'cold';
-        if (prev === status) return;
-        if (status === 'cold') this.lastStatus.delete(key);
-        else this.lastStatus.set(key, status);
-        try {
-            this.onStateChange(key, status);
-        } catch {
-            /* a throwing listener must never break the registry */
+        for (const change of changes) {
+            try {
+                this.onStateChange(change.key, change.status);
+            } catch {
+                /* a throwing listener must never break the registry */
+            }
         }
     }
 
-    /**
-     * Pin an entry (or refresh its recency), then unpin the least recently used
-     * other pinned entries past `maxPinned`; those return to the idle TTL.
-     */
-    private pinEntry(entry: WarmEntry): void {
-        if (this.maxPinned <= 0) return;
-        entry.pinnedAt = ++this.pinSeq;
-        this.clearIdleTimer(entry);
-        const pinned = [...this.entries.values()]
-            .filter((e) => e.pinnedAt !== undefined)
-            .sort((a, b) => (a.pinnedAt ?? 0) - (b.pinnedAt ?? 0));
-        for (const victim of pinned.slice(0, Math.max(0, pinned.length - this.maxPinned))) {
-            victim.pinnedAt = undefined;
-            if (victim.handle && victim.activeCount === 0) this.startIdleTimer(victim);
-            this.logger?.debug({ key: victim.key, maxPinned: this.maxPinned }, 'Warm client unpinned (pin cap reached)');
+    /** Keep the one idle timer armed for the earliest idle deadline. */
+    private schedule(): void {
+        const at = this.scopes.nextDeadline();
+        if (at == null) {
+            this.clearTimer();
+            return;
         }
-    }
-
-    private startIdleTimer(entry: WarmEntry): void {
-        this.clearIdleTimer(entry);
-        if (entry.pinnedAt !== undefined) return; // pinned: no idle TTL
-        entry.idleTimer = setTimeout(() => {
-            entry.idleTimer = undefined;
-            this.evict(entry.key).catch(() => undefined);
-        }, this.ttlMs);
+        if (this.timer !== undefined && this.timerAt === at) return;
+        this.clearTimer();
+        this.timerAt = at;
+        const delay = Math.min(Math.max(0, at - Date.now()), MAX_TIMER_DELAY_MS);
+        this.timer = setTimeout(() => {
+            this.timer = undefined;
+            this.timerAt = undefined;
+            for (const key of this.scopes.takeDue(Date.now())) {
+                this.logger?.debug({ key }, 'Warm client idle TTL expired');
+                this.evict(key).catch(() => undefined);
+            }
+            this.schedule();
+        }, delay);
         // Never let a parked warm client keep the host process alive.
-        entry.idleTimer.unref?.();
+        this.timer.unref?.();
     }
 
-    private clearIdleTimer(entry: WarmEntry): void {
-        if (entry.idleTimer !== undefined) {
-            clearTimeout(entry.idleTimer);
-            entry.idleTimer = undefined;
+    private clearTimer(): void {
+        if (this.timer !== undefined) {
+            clearTimeout(this.timer);
+            this.timer = undefined;
+            this.timerAt = undefined;
         }
     }
 }

@@ -72,5 +72,6 @@ mod sqlite;
 mod task;
 mod task_group_store;
 mod transcripts;
+mod warm_scopes;
 mod watch;
 mod workspace_execution;

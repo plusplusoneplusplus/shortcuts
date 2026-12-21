@@ -105,6 +105,8 @@ export {
     loadNativeAgentTurn,
 } from './agent-turn';
 export type { NativeAgentTurnAddon, NativeAutopilotProgress, NativeTurnTimers, TurnTimerKind } from './agent-turn';
+export { createWarmScopes, loadNativeWarmScopes } from './warm-scopes';
+export type { NativeWarmScopes, NativeWarmScopesAddon, WarmStatusChange } from './warm-scopes';
 export {
     ClaudeCliClosedError,
     ClaudeCliConnection,
