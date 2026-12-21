@@ -181,6 +181,14 @@ pub fn base_ref_candidates(base_ref: Option<&str>, head: Option<&str>) -> Vec<St
     }
 }
 
+/// Whether two repo URLs name the same repository (same host and path, any scheme or `.git`).
+pub fn same_repo_url(a: &str, b: &str) -> bool {
+    match (parse(a), parse(b)) {
+        (Ok(left), Ok(right)) => key_of(&left) == key_of(&right),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -244,6 +252,13 @@ mod tests {
         );
         assert_eq!(base_ref_candidates(None, Some("main")), ["refs/remotes/origin/main", "HEAD"]);
         assert_eq!(base_ref_candidates(Some(""), None), ["HEAD"]);
+    }
+
+    #[test]
+    fn same_repo_ignores_scheme_case_and_suffix() {
+        assert!(same_repo_url("https://github.com/A/app.git", "git@github.com:a/APP"));
+        assert!(!same_repo_url("https://github.com/a/app", "https://github.com/a/other"));
+        assert!(!same_repo_url("not a url", "not a url"));
     }
 
     #[test]

@@ -4799,6 +4799,8 @@ export declare function sandboxRepoKey(host: string, segments: Array<string>): s
 
 export declare function sandboxRepoLimits(text: string): Array<NativeSandboxRepoLimit>
 
+export declare function sandboxSameRepoUrl(a: string, b: string): boolean
+
 export declare function sandboxSlugifyBranchComponent(input: string): string
 
 export declare function sandboxWorktreeHasUncommittedChanges(output: string, worktreePath: string, worktreePaths: Array<string>): boolean
