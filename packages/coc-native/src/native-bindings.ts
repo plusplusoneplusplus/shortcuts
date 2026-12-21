@@ -217,38 +217,28 @@ export declare class McpOauthManager {
   sweepExpired(nowMs?: number | undefined | null): void
 }
 
-/** An agent child speaking ACP on stdio. */
-export declare class NativeAcpConnection {
+/**
+ * One turn on a fresh agent process: started by the constructor, which
+ * opens the session; the agent is killed when the turn ends.
+ */
+export declare class NativeAcpTurn {
   /**
-   * Spawn the agent. Events arrive in batches (one per stdout read)
-   * through `onEvents`, which is held until the `closed` event or
-   * `dispose()`. Throws the close reason when the program cannot start
-   * (`failed to start '<command>': spawn <command> ENOENT`).
+   * Start the agent and open the session. Outputs arrive in batches
+   * through `onOutput`, which is held until the turn's last output.
    */
-  constructor(options: AcpConnectionOptions, onEvents: (arg: Array<AcpWireEvent>) => void)
-  get pid(): number
+  constructor(options: AcpTurnOptions, onOutput: (arg: Array<AcpTurnOutput>) => void)
+  /** Send the prompt, after `opened`. */
+  prompt(text: string, attachments: Array<AcpAttachment>): void
   /**
-   * Why the connection closed, once it has (natively; the `closed` event
-   * may still be on its way).
+   * Answer permission request `ask`: allowed or rejected, `lasting` for
+   * the session or location; `cancel` answers it cancelled.
    */
-  get closedReason(): string | null
+  answer(ask: number, approved: boolean, lasting: boolean, cancel: boolean): void
+  /** Ask the agent to stop (`session/cancel`) and kill it 5 s later. */
+  cancel(): void
   /**
-   * Send a request and return its id, whose outcome is a `response` event
-   * (or the `closed` event). `null` when already closed.
-   */
-  request(method: string, paramsJson?: string | undefined | null): number | null
-  /** Send a notification; a no-op once closed. */
-  notify(method: string, paramsJson?: string | undefined | null): void
-  /**
-   * Answer the agent request `id` (from its `request` event) with JSON
-   * text; a no-op once closed.
-   */
-  respond(id: string, resultJson: string): void
-  /** Answer the agent request `id` with a JSON-RPC error; a no-op once closed. */
-  respondError(id: string, code: number, message: string): void
-  /**
-   * Close (no `closed` event follows), release the callback and kill the
-   * agent's process tree if it is still running.
+   * Kill the agent now; the turn ends `connection disposed` unless it
+   * already ended.
    */
   dispose(): void
 }
@@ -937,40 +927,105 @@ export declare function aadTokenEndpoint(authorizationServerUrl?: string | undef
  * How to start the agent. `env` is the whole environment; omitted, the
  * agent inherits this process's.
  */
-export interface AcpConnectionOptions {
+export interface AcpAgentLaunch {
   command: string
   args: Array<string>
   cwd?: string
   env?: Record<string, string>
 }
 
-/** A JSON-RPC error the agent answered with. */
-export interface AcpWireError {
-  code: number
-  message: string
-  /** `error.data` as JSON text, when present. */
-  data?: string
+/** A file the user attached. */
+export interface AcpAttachment {
+  path: string
+  /** `file` or `directory`. */
+  type: string
+}
+
+/** One of CoC's MCP servers: its name and config as JSON text. */
+export interface AcpMcpServerConfig {
+  name: string
+  configJson: string
+}
+
+/** A name and a value (headers, environment variables). */
+export interface AcpNameValue {
+  name: string
+  value: string
 }
 
 /**
- * One thing the agent did, in wire order.
- *
- * - `notification`: `method`, `params` (JSON text).
- * - `request`: `id` (JSON text to answer with), `method`, `params`.
- * - `response`: `requestId` (from `request()`), then `result` (JSON text)
- *   or `error`.
- * - `closed`: `reason`; the agent exited and every pending request failed.
- *   Last and once; never sent after `dispose()`.
+ * Start the agent, complete the `initialize` handshake within `timeoutMs`
+ * and stop it. Rejects with why the agent can't be used.
  */
-export interface AcpWireEvent {
+export declare function acpProbe(agent: AcpAgentLaunch, timeoutMs: number): Promise<void>
+
+/**
+ * CoC's own tools as an MCP server: the HTTP endpoint and the stdio bridge
+ * child; the agent's capabilities pick one.
+ */
+export interface AcpToolBridge {
+  httpUrl: string
+  httpHeaders: Array<AcpNameValue>
+  command: string
+  args: Array<string>
+  env: Array<AcpNameValue>
+}
+
+/** What a turn needs before its prompt. */
+export interface AcpTurnOptions {
+  agent: AcpAgentLaunch
+  /** The session's working directory. */
+  cwd: string
+  /** The agent session to continue. */
+  sessionId?: string
+  /** Fail instead of starting a new session when it can't be continued. */
+  strictResume?: boolean
+  /** The chat's system message, trimmed; omitted or empty for none. */
+  systemText?: string
+  mcpServers: Array<AcpMcpServerConfig>
+  bridge?: AcpToolBridge
+}
+
+/**
+ * One thing a turn did, in order; `ended` or `error` comes last, once.
+ *
+ * - `skippedServer`: `name`, `transport` (an MCP server the agent can't use).
+ * - `loadFailed`: `message`; continuing the session failed, a new one follows.
+ * - `opened`: `sessionId`; send the prompt.
+ * - `activity`: the agent sent an update for this session.
+ * - `text`: `text`, `newBlock` (first text after a tool call).
+ * - `toolStart`: `toolCallId`, `toolName`, `parameters` (JSON text, absent
+ *   without an input object).
+ * - `toolInput`: `toolCallId`, `parameters`.
+ * - `toolProgress`: `toolCallId`, `toolName`, `message`.
+ * - `toolCompleted`: `toolCallId`, `toolName`, `result`.
+ * - `toolFailed`: `toolCallId`, `toolName`, `message`.
+ * - `usage`: `used`, `size`, `cost`, each when the update had it.
+ * - `permission`: `ask`, `request` (CoC's permission request as JSON
+ *   text), `toolCallId`; answer with `answer(ask, ...)`.
+ * - `ended`: `stopReason`.
+ * - `error`: `message`, or `noLoadSession` for a strict resume on an
+ *   agent that can't load sessions.
+ */
+export interface AcpTurnOutput {
   kind: string
-  method?: string
-  params?: string
-  id?: string
-  requestId?: number
+  sessionId?: string
+  message?: string
+  name?: string
+  transport?: string
+  text?: string
+  newBlock?: boolean
+  toolCallId?: string
+  toolName?: string
+  parameters?: string
   result?: string
-  error?: AcpWireError
-  reason?: string
+  used?: number
+  size?: number
+  cost?: number
+  ask?: number
+  request?: string
+  stopReason?: string
+  noLoadSession?: boolean
 }
 
 /** `resourceAreaUrl`'s answer. */

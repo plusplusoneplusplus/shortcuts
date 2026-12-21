@@ -49,13 +49,15 @@ export * from './pull-requests';
 
 // Auth (Microsoft, Claude, GitHub), Teams and WhatsApp: from the SDK repos.
 export * from './sdks';
-export { AcpConnection, AcpConnectionClosedError, AcpRpcError, loadNativeAcp, nativeAcpStatus } from './acp';
+export { AcpTurn, definedEnv, loadNativeAcp, nativeAcpStatus, probeAcpAgent } from './acp';
 export type {
-    AcpNotificationHandler,
-    AcpRequestHandler,
-    AcpSpawnOptions,
+    AcpAgentLaunch,
+    AcpAttachment,
+    AcpPermissionVerdict,
+    AcpToolBridge,
+    AcpTurnOptions,
+    AcpTurnOutput,
     NativeAcpAddon,
-    NativeAcpWireEvent,
 } from './acp';
 export { AdoRequestError, loadNativeAdo, NativeAdoRestClient } from './ado';
 export type {

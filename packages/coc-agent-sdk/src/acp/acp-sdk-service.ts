@@ -10,6 +10,11 @@
  * conversation), `session/prompt`, then kill the process. Nothing is cached
  * between turns; conversation continuity lives in the agent's own session store.
  *
+ * The protocol side of a turn (handshake, session, MCP servers, prompt blocks,
+ * update translation, permission options) is `AcpTurn` in coc-native (Rust).
+ * This class keeps CoC's side: timers, usage, the tool bridge, tool call
+ * records and the permission callback.
+ *
  * Not offered by ACP v1 stable, so reported as unsupported: steering a running
  * turn, history rewind, compaction and forking.
  */
@@ -17,7 +22,6 @@
 import { TurnText } from '../text-blocks';
 import type { PermissionRequest } from '@github/copilot-sdk';
 import type {
-    Attachment,
     MCPServerConfig,
     ProviderCompactionEvent,
     SendMessageOptions,
@@ -45,10 +49,15 @@ import { TurnEngine } from '../turn-engine';
 import { getSDKLogger } from '../logger';
 import { CocToolRuntime } from '../llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from '../llm-tools/bridge-server';
-import { buildCocLlmToolsHttpMcpConfig, buildCocLlmToolsMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from '../llm-tools/mcp-config';
-import { AcpConnection, AcpConnectionClosedError, AcpRpcError, type AcpNotificationHandler, type AcpRequestHandler } from '@plusplusoneplusplus/coc-native';
-import * as fs from 'fs';
-import * as path from 'path';
+import { buildCocLlmToolsHttpMcpConfig, buildCocLlmToolsMcpConfig } from '../llm-tools/mcp-config';
+import {
+    AcpTurn,
+    definedEnv,
+    probeAcpAgent,
+    type AcpPermissionVerdict,
+    type AcpToolBridge,
+    type AcpTurnOutput,
+} from '@plusplusoneplusplus/coc-native';
 
 /** ACP protocol version this client speaks. */
 export const ACP_PROTOCOL_VERSION = 1;
@@ -101,28 +110,18 @@ export interface AcpServiceOptions {
     usagePollIntervalMs?: number;
 }
 
-/** Grace period between a soft cancel and killing the agent. */
-const CANCEL_GRACE_MS = 5_000;
 const DEFAULT_PROBE_TIMEOUT_MS = 15_000;
-const PROGRESS_MAX_CHARS = 200;
-const IMAGE_MIME_TYPES: Record<string, string> = {
-    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
-};
 
-interface AgentCapabilities {
-    loadSession?: boolean;
-    promptCapabilities?: { image?: boolean };
-    mcpCapabilities?: { http?: boolean; sse?: boolean };
-    sessionCapabilities?: { systemPrompt?: unknown };
+/** A CoC MCP server config, as JSON, for the turn. */
+interface AcpMcpServerConfig {
+    name: string;
+    configJson: string;
 }
 
 interface ActiveTurn {
-    connection: AcpConnection;
-    sessionId: string;
+    turn: AcpTurn;
     cancel(): void;
 }
-
-type JsonRecord = Record<string, unknown>;
 
 export class AcpSDKService implements ISDKService {
     private availabilityCache: IAvailabilityResult | null = null;
@@ -137,27 +136,19 @@ export class AcpSDKService implements ISDKService {
     public async isAvailable(): Promise<IAvailabilityResult> {
         if (this.disposed) {return { available: false, error: `${this.spec.displayName} provider has been disposed` };}
         if (this.availabilityCache) {return this.availabilityCache;}
-        const connection = this.spawn({}, undefined, () => {}, async () => { throw new AcpRpcError(-32601, 'Method not found'); });
-        const timeoutMs = this.spec.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
-        let timer: ReturnType<typeof setTimeout> | undefined;
+        const args = typeof this.spec.args === 'function' ? this.spec.args({}) : this.spec.args;
         try {
-            await Promise.race([
-                this.initialize(connection),
-                new Promise((_, reject) => {
-                    timer = setTimeout(() => reject(new Error(`no ACP handshake within ${timeoutMs}ms`)), timeoutMs);
-                }),
-            ]);
+            await probeAcpAgent(
+                { command: this.spec.command, args, env: this.agentEnv() },
+                this.spec.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS,
+            );
             this.availabilityCache = { available: true };
         } catch (err) {
-            const message = err instanceof Error ? err.message : String(err);
             this.availabilityCache = {
                 available: false,
-                error: `${this.spec.displayName} is not available: ${message}` +
+                error: `${this.spec.displayName} is not available: ${errorText(err)}` +
                     (this.spec.installHint ? `\n${this.spec.installHint}` : ''),
             };
-        } finally {
-            if (timer) {clearTimeout(timer);}
-            connection.dispose();
         }
         return this.availabilityCache;
     }
@@ -189,17 +180,22 @@ export class AcpSDKService implements ISDKService {
         if (options.signal?.aborted) {return { success: false, error: 'Request aborted', sessionId: options.sessionId };}
 
         const cwd = options.workingDirectory ?? process.cwd();
+        const launch: AcpLaunchOptions = { model: options.model, reasoningEffort: options.reasoningEffort };
         let sessionId: string | undefined;
-        let replaying = false;
         let failure: string | undefined;
         let cancelled = false;
         const reply = new TurnText(chunk => options.onStreamingChunk?.(chunk));
-        let afterTool = false;
         const toolCalls = new Map<string, ToolCall>();
         const runningTools = new Set<string>();
         let tokenUsage: TokenUsage | undefined;
-        let killTimer: ReturnType<typeof setTimeout> | undefined;
-        let toolsCleanup: () => void = () => {};
+        let usageReader: AcpUsageReader | undefined;
+        // Report each compaction once per phase; re-reported only when it changes.
+        const reportedCompactions = new Map<string, string>();
+
+        const tools = await this.registerToolBridge(options);
+        let turn: AcpTurn | undefined;
+        let finish!: (end: { stopReason?: string } | { error: string; noLoadSession: boolean }) => void;
+        const ended = new Promise<{ stopReason?: string } | { error: string; noLoadSession: boolean }>(resolve => { finish = resolve; });
 
         const watchdog = new TurnEngine({
             idleTimeoutMs: options.idleTimeoutMs,
@@ -211,144 +207,121 @@ export class AcpSDKService implements ISDKService {
             onIdleTimeout: () => abortHard(idleTimeoutErrorMessage(options.idleTimeoutMs ?? 0)),
             onTimeout: () => abortHard(`Request timed out after ${options.timeoutMs}ms`),
         });
-
-        const onUpdate = (update: JsonRecord): void => {
-            watchdog.resetIdleTimer();
-            switch (update.sessionUpdate) {
-                case 'agent_message_chunk': {
-                    const raw = textOf(update.content);
-                    if (raw) {
-                        // The first text after a tool call starts a new block.
-                        const newBlock = afterTool;
-                        afterTool = false;
-                        reply.append(raw, newBlock);
-                    }
-                    return;
-                }
-                case 'tool_call':
-                case 'tool_call_update':
-                    afterTool = true;
-                    this.handleToolUpdate(update, options, toolCalls, runningTools);
-                    return;
-                case 'usage_update':
-                    tokenUsage = usageFrom(update, tokenUsage);
-                    return;
-                default:
-                    return; // thoughts, plans, commands, mode changes: not surfaced
-            }
-        };
-
-        const connection = this.spawn(
-            { model: options.model, reasoningEffort: options.reasoningEffort },
-            cwd,
-            (method, params) => {
-                if (method !== 'session/update' || replaying) {return;}
-                if (sessionId && params.sessionId !== sessionId) {return;}
-                if (params.update && typeof params.update === 'object') {onUpdate(params.update as JsonRecord);}
-            },
-            async (method, params) => {
-                if (method === 'session/request_permission') {
-                    return this.answerPermission(params, options, toolCalls, () => cancelled);
-                }
-                throw new AcpRpcError(-32601, `Method not found: ${method}`);
-            },
-            options.environmentVariables,
-        );
-
         function abortHard(reason: string): void {
             failure ??= reason;
-            connection.dispose();
+            turn?.dispose();
         }
         const cancelTurn = (): void => {
             if (cancelled) {return;}
             cancelled = true;
-            if (sessionId) {connection.notify('session/cancel', { sessionId });}
-            killTimer = setTimeout(() => connection.dispose(), CANCEL_GRACE_MS);
+            turn?.cancel();
         };
         const onSignal = () => cancelTurn();
         options.signal?.addEventListener('abort', onSignal);
 
-        try {
-            const capabilities = await this.initialize(connection);
-            const mcp = await this.buildMcpServers(options, capabilities);
-            toolsCleanup = mcp.cleanup;
-
-            const systemText = options.systemMessage?.content?.trim();
-            const supportsSystemPrompt = Boolean(capabilities.sessionCapabilities?.systemPrompt);
-            let prependSystem = false;
-
-            if (options.sessionId && capabilities.loadSession) {
-                replaying = true;
-                try {
-                    await connection.request('session/load', { sessionId: options.sessionId, cwd, mcpServers: mcp.servers });
-                    sessionId = options.sessionId;
-                } catch (err) {
-                    if (options.strictSessionResume || connection.closed) {throw err;}
-                    getSDKLogger().warn({ provider, sessionId: options.sessionId, error: errorText(err) },
-                        'ACP session/load failed; starting a new session');
-                } finally {
-                    replaying = false;
-                }
-            } else if (options.sessionId && options.strictSessionResume) {
-                return { success: false, error: `${name} cannot resume sessions (no loadSession capability)`, sessionId: options.sessionId };
+        const reportCompactions = async (): Promise<void> => {
+            if (!usageReader?.compactions || !options.onCompaction) {return;}
+            for (const event of await usageReader.compactions().catch(() => [])) {
+                const key = JSON.stringify(event);
+                if (reportedCompactions.get(event.id) === key) {continue;}
+                reportedCompactions.set(event.id, key);
+                watchdog.reportCompaction(event);
             }
+        };
 
-            if (!sessionId) {
-                const created = await connection.request<{ sessionId?: string }>('session/new', {
-                    cwd,
-                    mcpServers: mcp.servers,
-                    ...(systemText && supportsSystemPrompt ? { systemPrompt: systemText } : {}),
-                });
-                if (typeof created.sessionId !== 'string' || !created.sessionId) {
-                    throw new Error('session/new returned no sessionId');
-                }
-                sessionId = created.sessionId;
-                prependSystem = Boolean(systemText) && !supportsSystemPrompt;
-            }
-
-            this.active.set(sessionId, { connection, sessionId, cancel: cancelTurn });
-            options.onSessionCreated?.(sessionId);
+        /** The session is open: register the turn, then send the prompt. */
+        const onOpened = async (active: AcpTurn, opened: string): Promise<void> => {
+            sessionId = opened;
+            this.active.set(opened, { turn: active, cancel: cancelTurn });
+            options.onSessionCreated?.(opened);
             if (options.onToolInventory) {await options.onToolInventory(unavailableToolInventory(provider));}
-            if (cancelled) {return { success: false, error: 'Request aborted', sessionId };}
-
-            const prompt = buildPromptBlocks(
-                prependSystem ? `<system>\n${systemText}\n</system>\n\n${options.prompt}` : options.prompt,
-                options.attachments,
-                Boolean(capabilities.promptCapabilities?.image),
-            );
-            const usageReader = await this.startUsageTracking(sessionId, { model: options.model, reasoningEffort: options.reasoningEffort });
-            // Report each compaction once per phase; re-reported only when it changes.
-            const reportedCompactions = new Map<string, string>();
-            const reportCompactions = async (): Promise<void> => {
-                if (!usageReader?.compactions || !options.onCompaction) {return;}
-                for (const event of await usageReader.compactions().catch(() => [])) {
-                    const key = JSON.stringify(event);
-                    if (reportedCompactions.get(event.id) === key) {continue;}
-                    reportedCompactions.set(event.id, key);
-                    watchdog.reportCompaction(event);
-                }
-            };
+            if (cancelled) {
+                active.dispose();
+                return;
+            }
+            usageReader = await this.startUsageTracking(opened, launch);
             if (usageReader) {
+                const reader = usageReader;
                 watchdog.startUsagePolling({
                     callback: options.onTokenUsage,
                     read: () => {
                         void reportCompactions();
-                        return usageReader.read();
+                        return reader.read();
                     },
                     intervalMs: this.serviceOptions.usagePollIntervalMs,
                     onError: err => getSDKLogger().debug({ provider, error: errorText(err) }, 'ACP mid-turn usage read failed'),
                 });
             }
             watchdog.start();
-            const response = await connection.request<{ stopReason?: string }>('session/prompt', { sessionId, prompt });
+            active.prompt(options.prompt, (options.attachments ?? []).map(a => ({ path: a.path, type: a.type })));
+        };
+
+        const onOutput = (active: AcpTurn, output: AcpTurnOutput): void => {
+            switch (output.kind) {
+                case 'skippedServer':
+                    getSDKLogger().warn({ server: output.name, type: output.transport }, 'ACP agent does not support this MCP transport; skipping server');
+                    return;
+                case 'loadFailed':
+                    getSDKLogger().warn({ provider, sessionId: options.sessionId, error: output.message },
+                        'ACP session/load failed; starting a new session');
+                    return;
+                case 'opened':
+                    onOpened(active, output.sessionId ?? '').catch(err => abortHard(`${name} error: ${errorText(err)}`));
+                    return;
+                case 'activity':
+                    watchdog.resetIdleTimer();
+                    return;
+                case 'text':
+                    reply.append(output.text ?? '', output.newBlock ?? false);
+                    return;
+                case 'usage':
+                    tokenUsage = usageFrom(output, tokenUsage);
+                    return;
+                case 'permission':
+                    this.answerPermission(active, output, options, toolCalls, () => cancelled);
+                    return;
+                case 'ended':
+                    finish({ stopReason: output.stopReason });
+                    return;
+                case 'error':
+                    finish({ error: output.message ?? '', noLoadSession: output.noLoadSession ?? false });
+                    return;
+                default:
+                    handleToolOutput(output, options, toolCalls, runningTools);
+            }
+        };
+
+        try {
+            const args = typeof this.spec.args === 'function' ? this.spec.args(launch) : this.spec.args;
+            turn = new AcpTurn({
+                agent: { command: this.spec.command, args, cwd, env: this.agentEnv(options.environmentVariables) },
+                cwd,
+                sessionId: options.sessionId,
+                strictResume: options.strictSessionResume ?? false,
+                systemText: options.systemMessage?.content?.trim() ?? '',
+                mcpServers: toMcpServerConfigs(options.mcpServers),
+                bridge: tools?.bridge,
+            }, output => onOutput(turn!, output));
+            if (options.signal?.aborted) {cancelTurn();}
+
+            const end = await ended;
             watchdog.stopUsagePolling();
             reply.finish();
+            if ('error' in end) {
+                if (failure) {return { success: false, error: failure, sessionId };}
+                if (end.noLoadSession) {
+                    return { success: false, error: `${name} cannot resume sessions (no loadSession capability)`, sessionId: options.sessionId };
+                }
+                if (cancelled) {return { success: false, error: 'Request aborted', sessionId };}
+                getSDKLogger().error({ provider, sessionId, error: end.error }, 'ACP sendMessage failed');
+                return { success: false, error: `${name} error: ${end.error}`, sessionId };
+            }
             await reportCompactions();
             const tracked = usageReader ? await usageReader.read().catch(() => undefined) : undefined;
             if (tracked) {tokenUsage = { ...tokenUsage, ...tracked };}
 
             if (failure) {return { success: false, error: failure, sessionId };}
-            if (cancelled || response.stopReason === 'cancelled') {return { success: false, error: 'Request aborted', sessionId };}
+            if (cancelled || end.stopReason === 'cancelled') {return { success: false, error: 'Request aborted', sessionId };}
             return {
                 success: true,
                 response: reply.response,
@@ -364,11 +337,10 @@ export class AcpSDKService implements ISDKService {
             return { success: false, error: `${name} error: ${errorText(err)}`, sessionId };
         } finally {
             watchdog.cleanup();
-            if (killTimer) {clearTimeout(killTimer);}
             options.signal?.removeEventListener('abort', onSignal);
-            toolsCleanup();
-            connection.dispose();
-            if (sessionId && this.active.get(sessionId)?.connection === connection) {this.active.delete(sessionId);}
+            tools?.cleanup();
+            turn?.dispose();
+            if (sessionId && this.active.get(sessionId)?.turn === turn) {this.active.delete(sessionId);}
         }
     }
 
@@ -415,7 +387,7 @@ export class AcpSDKService implements ISDKService {
         const turn = this.active.get(sessionId);
         if (!turn) {return false;}
         turn.cancel();
-        turn.connection.dispose();
+        turn.turn.dispose();
         return true;
     }
 
@@ -441,7 +413,7 @@ export class AcpSDKService implements ISDKService {
     // ── Lifecycle ────────────────────────────────────────────────────────────
 
     public async cleanup(): Promise<void> {
-        for (const turn of this.active.values()) {turn.connection.dispose();}
+        for (const active of this.active.values()) {active.turn.dispose();}
         this.active.clear();
         this.availabilityCache = null;
     }
@@ -453,71 +425,29 @@ export class AcpSDKService implements ISDKService {
 
     // ── Internals ────────────────────────────────────────────────────────────
 
-    private spawn(
-        launch: AcpLaunchOptions,
-        cwd: string | undefined,
-        onNotification: AcpNotificationHandler,
-        onRequest: AcpRequestHandler,
-        extraEnv?: Record<string, string>,
-    ): AcpConnection {
-        const args = typeof this.spec.args === 'function' ? this.spec.args(launch) : this.spec.args;
-        return new AcpConnection({
-            command: this.spec.command,
-            args,
-            cwd,
-            env: this.spec.env || extraEnv ? { ...process.env, ...this.spec.env, ...extraEnv } : process.env,
-            onNotification,
-            onRequest,
-        });
+    /** The agent's whole environment. */
+    private agentEnv(extraEnv?: Record<string, string>): Record<string, string> {
+        return definedEnv(this.spec.env || extraEnv ? { ...process.env, ...this.spec.env, ...extraEnv } : process.env);
     }
 
-    private async initialize(connection: AcpConnection): Promise<AgentCapabilities> {
-        const result = await connection.request<{ protocolVersion?: number; agentCapabilities?: AgentCapabilities }>('initialize', {
-            protocolVersion: ACP_PROTOCOL_VERSION,
-            // CoC does not host the agent's file system or terminals; the agent uses its own tools.
-            clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-            clientInfo: { name: 'coc', version: '1' },
-        });
-        if (result.protocolVersion !== ACP_PROTOCOL_VERSION) {
-            throw new Error(`unsupported ACP protocol version ${String(result.protocolVersion)}`);
-        }
-        return result.agentCapabilities ?? {};
-    }
-
-    /** Convert CoC MCP configs (plus the CoC LLM-tools bridge) to ACP `McpServer` entries. */
-    private async buildMcpServers(
-        options: SendMessageOptions,
-        capabilities: AgentCapabilities,
-    ): Promise<{ servers: JsonRecord[]; cleanup: () => void }> {
-        const servers: JsonRecord[] = [];
-        for (const [serverName, config] of Object.entries(options.mcpServers ?? {})) {
-            const server = toAcpMcpServer(serverName, config, capabilities);
-            if (server) {servers.push(server);}
-        }
-        if (!options.tools?.length) {return { servers, cleanup: () => {} };}
-
+    /**
+     * Serve the chat's CoC LLM tools over the bridge; the turn offers the
+     * agent the HTTP form when it takes HTTP MCP servers, else the stdio child.
+     */
+    private async registerToolBridge(options: SendMessageOptions): Promise<{ bridge: AcpToolBridge; cleanup: () => void } | undefined> {
+        if (!options.tools?.length) {return undefined;}
         const runtime = new CocToolRuntime(options.tools, { sessionId: options.sessionId });
         const registration = await cocToolBridgeServer.register(runtime);
-        if (capabilities.mcpCapabilities?.http) {
-            const http = buildCocLlmToolsHttpMcpConfig(registration);
-            servers.push({
-                type: 'http',
-                name: COC_LLM_TOOLS_MCP_SERVER_NAME,
-                url: http.url,
-                headers: Object.entries(http.headers).map(([key, value]) => ({ name: key, value })),
-            });
-        } else {
-            // Agents without HTTP MCP support get the stdio bridge child.
-            const bridge = buildCocLlmToolsMcpConfig({ endpoint: registration.endpoint, token: registration.token });
-            servers.push({
-                name: COC_LLM_TOOLS_MCP_SERVER_NAME,
-                command: bridge.command,
-                args: bridge.args,
-                env: Object.entries(bridge.env).map(([key, value]) => ({ name: key, value })),
-            });
-        }
+        const http = buildCocLlmToolsHttpMcpConfig(registration);
+        const stdio = buildCocLlmToolsMcpConfig({ endpoint: registration.endpoint, token: registration.token });
         return {
-            servers,
+            bridge: {
+                httpUrl: http.url,
+                httpHeaders: pairs(http.headers),
+                command: stdio.command,
+                args: stdio.args,
+                env: pairs(stdio.env),
+            },
             cleanup: () => {
                 registration.unregister();
                 runtime.dispose();
@@ -525,80 +455,36 @@ export class AcpSDKService implements ISDKService {
         };
     }
 
-    private handleToolUpdate(
-        update: JsonRecord,
-        options: SendMessageOptions,
-        toolCalls: Map<string, ToolCall>,
-        running: Set<string>,
-    ): void {
-        const toolCallId = typeof update.toolCallId === 'string' ? update.toolCallId : undefined;
-        if (!toolCallId) {return;}
-        let call = toolCalls.get(toolCallId);
-        const parameters = isRecord(update.rawInput) ? update.rawInput : undefined;
-        if (!call) {
-            call = {
-                id: toolCallId,
-                name: toolNameOf(update),
-                status: 'running',
-                startTime: new Date(),
-                args: parameters ?? {},
-            };
-            toolCalls.set(toolCallId, call);
-            running.add(toolCallId);
-            options.onToolEvent?.({ type: 'tool-start', toolCallId, toolName: call.name, parameters });
-        } else if (parameters) {
-            call.args = parameters;
-        }
-
-        const output = contentText(update.content) ?? (update.rawOutput !== undefined ? stringify(update.rawOutput) : undefined);
-        const emit = (event: ToolEvent) => options.onToolEvent?.(event);
-        if (update.status === 'completed') {
-            call.status = 'completed';
-            call.endTime = new Date();
-            call.result = output ?? '';
-            call.progressMessage = undefined;
-            running.delete(toolCallId);
-            emit({ type: 'tool-complete', toolCallId, toolName: call.name, result: call.result });
-        } else if (update.status === 'failed') {
-            call.status = 'failed';
-            call.endTime = new Date();
-            call.error = output || 'Tool execution failed';
-            call.progressMessage = undefined;
-            running.delete(toolCallId);
-            emit({ type: 'tool-failed', toolCallId, toolName: call.name, error: call.error });
-        } else if (output) {
-            call.progressMessage = lastLine(output);
-            emit({ type: 'tool-progress', toolCallId, toolName: call.name, progressMessage: call.progressMessage });
-        }
-    }
-
-    private async answerPermission(
-        params: JsonRecord,
+    private answerPermission(
+        active: AcpTurn,
+        output: AcpTurnOutput,
         options: SendMessageOptions,
         toolCalls: Map<string, ToolCall>,
         isCancelled: () => boolean,
-    ): Promise<JsonRecord> {
-        const cancelledOutcome = { outcome: { outcome: 'cancelled' } };
-        if (isCancelled()) {return cancelledOutcome;}
-        const toolCall = isRecord(params.toolCall) ? params.toolCall : {};
-        const offered = Array.isArray(params.options) ? params.options.filter(isRecord) : [];
-        const request = toPermissionRequest(toolCall);
-        const handler = options.onPermissionRequest ?? denyAllPermissions;
-        let result = await handler(request, { sessionId: String(params.sessionId ?? '') });
-        if (result.kind === 'attributed') {result = result.result;}
-        if (isCancelled()) {return cancelledOutcome;}
-
-        const approved = isPermissionApproved(result);
-        const lasting = result.kind === 'approve-for-session' || result.kind === 'approve-for-location';
-        const preferred = approved ? (lasting ? ['allow_always', 'allow_once'] : ['allow_once', 'allow_always']) : ['reject_once', 'reject_always'];
-        const option = preferred.map(kind => offered.find(o => o.kind === kind)).find(Boolean);
-
-        const call = typeof toolCall.toolCallId === 'string' ? toolCalls.get(toolCall.toolCallId) : undefined;
-        if (call) {
-            call.permissionRequest = { kind: request.kind, timestamp: new Date() };
-            call.permissionResult = { approved, timestamp: new Date(), ...(approved ? {} : { reason: result.kind }) };
-        }
-        return option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : cancelledOutcome;
+    ): void {
+        const ask = output.ask ?? 0;
+        const decide = async (): Promise<AcpPermissionVerdict | undefined> => {
+            if (isCancelled()) {return undefined;}
+            const request = JSON.parse(output.request ?? '{}') as PermissionRequest;
+            const handler = options.onPermissionRequest ?? denyAllPermissions;
+            let result = await handler(request, { sessionId: output.sessionId ?? '' });
+            if (result.kind === 'attributed') {result = result.result;}
+            if (isCancelled()) {return undefined;}
+            const approved = isPermissionApproved(result);
+            const call = output.toolCallId ? toolCalls.get(output.toolCallId) : undefined;
+            if (call) {
+                call.permissionRequest = { kind: request.kind, timestamp: new Date() };
+                call.permissionResult = { approved, timestamp: new Date(), ...(approved ? {} : { reason: result.kind }) };
+            }
+            return { approved, lasting: result.kind === 'approve-for-session' || result.kind === 'approve-for-location' };
+        };
+        decide().then(
+            verdict => active.answer(ask, verdict),
+            err => {
+                getSDKLogger().warn({ provider: this.spec.provider, error: errorText(err) }, 'ACP permission handler failed');
+                active.answer(ask, { approved: false, lasting: false });
+            },
+        );
     }
 }
 
@@ -606,129 +492,81 @@ export class AcpSDKService implements ISDKService {
 // Mapping helpers
 // ============================================================================
 
-function isRecord(value: unknown): value is JsonRecord {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function errorText(err: unknown): string {
-    if (err instanceof AcpConnectionClosedError || err instanceof AcpRpcError) {return err.message;}
     return err instanceof Error ? err.message : String(err);
 }
 
-function stringify(value: unknown): string {
-    return typeof value === 'string' ? value : JSON.stringify(value);
+function pairs(values: Record<string, string> | undefined): { name: string; value: string }[] {
+    return Object.entries(values ?? {}).map(([name, value]) => ({ name, value }));
 }
 
-function textOf(block: unknown): string | undefined {
-    return isRecord(block) && block.type === 'text' && typeof block.text === 'string' ? block.text : undefined;
-}
-
-/** Text of a tool call's `content` list (content blocks, diffs, terminals). */
-function contentText(content: unknown): string | undefined {
-    if (!Array.isArray(content)) {return undefined;}
-    const parts: string[] = [];
-    for (const item of content) {
-        if (!isRecord(item)) {continue;}
-        if (item.type === 'content') {
-            const text = textOf(item.content);
-            if (text) {parts.push(text);}
-        } else if (item.type === 'diff' && typeof item.path === 'string') {
-            parts.push(`Edited ${item.path}`);
-        }
+/** Tool outputs from the turn onto CoC's tool calls and events. */
+function handleToolOutput(
+    output: AcpTurnOutput,
+    options: SendMessageOptions,
+    toolCalls: Map<string, ToolCall>,
+    running: Set<string>,
+): void {
+    const toolCallId = output.toolCallId;
+    if (!toolCallId) {return;}
+    const emit = (event: ToolEvent) => options.onToolEvent?.(event);
+    if (output.kind === 'toolStart') {
+        const parameters = output.parameters ? JSON.parse(output.parameters) as Record<string, unknown> : undefined;
+        const call: ToolCall = {
+            id: toolCallId,
+            name: output.toolName ?? 'tool',
+            status: 'running',
+            startTime: new Date(),
+            args: parameters ?? {},
+        };
+        toolCalls.set(toolCallId, call);
+        running.add(toolCallId);
+        emit({ type: 'tool-start', toolCallId, toolName: call.name, parameters });
+        return;
     }
-    return parts.length ? parts.join('\n') : undefined;
-}
-
-function lastLine(text: string): string {
-    const line = text.trimEnd().split('\n').pop() ?? '';
-    return line.length > PROGRESS_MAX_CHARS ? line.slice(-PROGRESS_MAX_CHARS) : line;
-}
-
-/** Tool name for display: CoC bridge tools lose their MCP server prefix. */
-function toolNameOf(update: JsonRecord): string {
-    const title = typeof update.title === 'string' && update.title ? update.title : undefined;
-    const kind = typeof update.kind === 'string' ? update.kind : undefined;
-    const name = title ?? kind ?? 'tool';
-    for (const prefix of [`${COC_LLM_TOOLS_MCP_SERVER_NAME}__`, `${COC_LLM_TOOLS_MCP_SERVER_NAME}_`, `mcp__${COC_LLM_TOOLS_MCP_SERVER_NAME}__`]) {
-        if (name.startsWith(prefix)) {return name.slice(prefix.length);}
+    const call = toolCalls.get(toolCallId);
+    if (!call) {return;}
+    switch (output.kind) {
+        case 'toolInput':
+            if (output.parameters) {call.args = JSON.parse(output.parameters) as Record<string, unknown>;}
+            return;
+        case 'toolProgress':
+            call.progressMessage = output.message ?? '';
+            emit({ type: 'tool-progress', toolCallId, toolName: call.name, progressMessage: call.progressMessage });
+            return;
+        case 'toolCompleted':
+            call.status = 'completed';
+            call.endTime = new Date();
+            call.result = output.result ?? '';
+            call.progressMessage = undefined;
+            running.delete(toolCallId);
+            emit({ type: 'tool-complete', toolCallId, toolName: call.name, result: call.result });
+            return;
+        case 'toolFailed':
+            call.status = 'failed';
+            call.endTime = new Date();
+            call.error = output.message ?? '';
+            call.progressMessage = undefined;
+            running.delete(toolCallId);
+            emit({ type: 'tool-failed', toolCallId, toolName: call.name, error: call.error });
+            return;
+        default:
     }
-    return name;
 }
 
-function usageFrom(update: JsonRecord, previous: TokenUsage | undefined): TokenUsage {
+function usageFrom(output: AcpTurnOutput, previous: TokenUsage | undefined): TokenUsage {
     const usage: TokenUsage = previous ?? {
         inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0, turnCount: 1,
     };
-    if (typeof update.used === 'number') {usage.currentTokens = update.used;}
-    if (typeof update.size === 'number') {usage.tokenLimit = update.size;}
-    if (isRecord(update.cost) && typeof update.cost.amount === 'number') {usage.cost = update.cost.amount;}
+    if (typeof output.used === 'number') {usage.currentTokens = output.used;}
+    if (typeof output.size === 'number') {usage.tokenLimit = output.size;}
+    if (typeof output.cost === 'number') {usage.cost = output.cost;}
     return usage;
 }
 
-/** Map an ACP tool call awaiting approval onto CoC's (Copilot-shaped) permission request. */
-function toPermissionRequest(toolCall: JsonRecord): PermissionRequest {
-    const toolCallId = typeof toolCall.toolCallId === 'string' ? toolCall.toolCallId : undefined;
-    const title = typeof toolCall.title === 'string' ? toolCall.title : '';
-    const input = isRecord(toolCall.rawInput) ? toolCall.rawInput : {};
-    const firstPath = Array.isArray(toolCall.locations) && isRecord(toolCall.locations[0]) ? toolCall.locations[0].path : undefined;
-    const filePath = typeof firstPath === 'string' ? firstPath : (typeof input.path === 'string' ? input.path : '');
-    let request: JsonRecord;
-    switch (toolCall.kind) {
-        case 'execute': {
-            const command = typeof input.command === 'string' ? input.command : title;
-            request = { kind: 'shell', fullCommandText: command, intention: title, commands: [], possiblePaths: [], possibleUrls: [], hasWriteFileRedirection: false, canOfferSessionApproval: false };
-            break;
-        }
-        case 'edit': case 'delete': case 'move':
-            request = { kind: 'write', fileName: filePath, intention: title, diff: '' };
-            break;
-        case 'read': case 'search':
-            request = { kind: 'read', path: filePath, intention: title };
-            break;
-        case 'fetch':
-            request = { kind: 'url', url: typeof input.url === 'string' ? input.url : '', intention: title };
-            break;
-        default:
-            request = { kind: 'custom-tool', toolName: title || 'tool', toolDescription: title, args: input };
-    }
-    return { ...request, ...(toolCallId ? { toolCallId } : {}) } as unknown as PermissionRequest;
-}
-
-function toAcpMcpServer(serverName: string, config: MCPServerConfig, capabilities: AgentCapabilities): JsonRecord | undefined {
-    if (config.enabled === false) {return undefined;}
-    const pairs = (values: Record<string, string> | undefined) =>
-        Object.entries(values ?? {}).map(([key, value]) => ({ name: key, value }));
-    if (config.type === 'http' || config.type === 'sse') {
-        if (!capabilities.mcpCapabilities?.[config.type]) {
-            getSDKLogger().warn({ server: serverName, type: config.type }, 'ACP agent does not support this MCP transport; skipping server');
-            return undefined;
-        }
-        return { type: config.type, name: serverName, url: config.url, headers: pairs(config.headers) };
-    }
-    if (!('command' in config)) {return undefined;}
-    return { name: serverName, command: config.command, args: config.args ?? [], env: pairs(config.env) };
-}
-
-/** Prompt content: the text plus attachments (images inline when supported, otherwise as paths). */
-function buildPromptBlocks(text: string, attachments: Attachment[] | undefined, imagesSupported: boolean): JsonRecord[] {
-    const blocks: JsonRecord[] = [];
-    const listed: string[] = [];
-    for (const attachment of attachments ?? []) {
-        const mimeType = IMAGE_MIME_TYPES[path.extname(attachment.path).toLowerCase()];
-        if (attachment.type === 'file' && mimeType && imagesSupported) {
-            try {
-                blocks.push({ type: 'image', mimeType, data: fs.readFileSync(attachment.path).toString('base64') });
-                continue;
-            } catch {
-                // Unreadable image: fall back to listing its path.
-            }
-        }
-        listed.push(attachment.path);
-    }
-    const fullText = listed.length
-        ? `${text}\n\nAttached files/directories:\n${listed.map(p => `- ${p}`).join('\n')}`
-        : text;
-    return [{ type: 'text', text: fullText }, ...blocks];
+/** CoC MCP configs for the turn; Rust maps them to ACP `McpServer` entries. */
+function toMcpServerConfigs(servers: Record<string, MCPServerConfig> | undefined): AcpMcpServerConfig[] {
+    return Object.entries(servers ?? {}).map(([name, config]) => ({ name, configJson: JSON.stringify(config) }));
 }
 
 // ============================================================================

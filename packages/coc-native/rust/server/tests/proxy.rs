@@ -336,11 +336,17 @@ async fn refused_upgrade_passes_the_upstream_answer() {
 
 #[tokio::test]
 async fn dead_upstream_is_502() {
-    // Bound but never listening: the port stays reserved (a parallel test's
-    // upstream can't take it) and every connect to it is refused.
-    let reserved = tokio::net::TcpSocket::new_v4().unwrap();
-    reserved.bind("127.0.0.1:0".parse().unwrap()).unwrap();
-    let free = reserved.local_addr().unwrap();
+    // An upstream that hangs up on every connection without answering: the
+    // port stays held (no parallel test can take it), unlike a closed port,
+    // and it fails the same way on every OS (a bound socket that never
+    // listens hung the connect on macOS).
+    let dead = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let free = dead.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = dead.accept().await {
+            drop(stream);
+        }
+    });
     let (tx, rx) = watch::channel(Readiness::Ready);
     let proxy = start_proxy(free, rx).await;
     let mut sender = connect(proxy).await;
