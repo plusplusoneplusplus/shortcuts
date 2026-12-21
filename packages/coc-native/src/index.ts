@@ -134,6 +134,23 @@ export {
 export type { CopilotCliEvent, CopilotCliLaunch, NativeCopilotCliAddon } from './copilot-cli';
 export { createClaudeTurn, loadNativeClaudeTurn } from './claude-turn';
 export type { ClaudeTurnOutput, NativeClaudeTurn, NativeClaudeTurnAddon } from './claude-turn';
+export {
+    ClaudeForkStore,
+    claudeAccountInfoQuota,
+    claudeContextSnapshot,
+    claudeOAuthUsageQuota,
+    claudeRateLimitQuota,
+    loadNativeClaudeSession,
+} from './claude-session';
+export type {
+    ClaudeContextSnapshot,
+    ClaudeForkStoreOptions,
+    ClaudePendingFork,
+    ClaudeQuotaSnapshot,
+    ClaudeResumeOptions,
+    ClaudeRewindPlan,
+    NativeClaudeSessionAddon,
+} from './claude-session';
 export { createCopilotTurn, loadNativeCopilotTurn } from './copilot-turn';
 export type { CopilotTurnOutput, NativeCopilotTurn, NativeCopilotTurnAddon } from './copilot-turn';
 export { NativeCopilotHttpClient, copilotHttpDefaultBindings, loadNativeCopilotHttp, nativeCopilotHttpStatus } from './copilot-http';

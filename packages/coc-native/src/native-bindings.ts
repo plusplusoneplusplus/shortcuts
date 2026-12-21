@@ -312,6 +312,32 @@ export declare class NativeClaudeCli {
   dispose(): void
 }
 
+/**
+ * Pending Claude forks under `<cocHome>/claude/forks`, transcripts under
+ * `<claudeConfigDir>/projects`.
+ */
+export declare class NativeClaudeForkStore {
+  constructor(cocHome: string, claudeConfigDir: string)
+  /** The session's transcript in any project folder, or `null`. */
+  transcriptPath(sessionId: string): Promise<string | null>
+  /**
+   * The fork still to be written for the session; a record whose
+   * transcript now exists is removed.
+   */
+  pending(sessionId: string): Promise<ClaudePendingFork | null>
+  /** How a run on the session resumes it. */
+  resumeOptions(sessionId: string): Promise<ClaudeResumeOptions>
+  /**
+   * Record a fork of the session (all of it, or up to `resumeSessionAt`)
+   * and return the new id.
+   */
+  fork(sessionId: string, resumeSessionAt?: string | undefined | null): Promise<string>
+  /** Plan a rewind that drops `eventId` (a user message) and what follows. */
+  planRewind(sessionId: string, eventId: string): Promise<ClaudeRewindPlan>
+  /** Store a fork under a new session id and return that id. */
+  record(fork: ClaudePendingFork): Promise<string>
+}
+
 /** One Claude turn (one prompt plus the steers sent into it). */
 export declare class NativeClaudeTurn {
   /**
@@ -1631,6 +1657,9 @@ export interface CiFixOtherChecks {
   pendingChecks?: readonly CiFixCheck[]
 }
 
+/** The account info (JSON text) as a full, unused quota window. */
+export declare function claudeAccountInfoQuota(infoJson: string): Array<ClaudeQuotaEntry>
+
 /**
  * One thing the CLI did, in order. `kind` names it:
  * - `message`: `method` (the message `type`: `system`, `assistant`, `user`,
@@ -1669,6 +1698,21 @@ export interface ClaudeCliLaunch {
 }
 
 /**
+ * The context fields of a `get_context_usage` reply (JSON text), or `null`
+ * when it carries none.
+ */
+export declare function claudeContextSnapshot(contextJson: string): ClaudeContextSnapshot | null
+
+/** The context fields of `TokenUsage` a `get_context_usage` reply carries. */
+export interface ClaudeContextSnapshot {
+  tokenLimit?: number
+  currentTokens?: number
+  systemTokens?: number
+  toolDefinitionsTokens?: number
+  conversationTokens?: number
+}
+
+/**
  * Resolved Claude Code store inputs; path joining and environment defaults
  * stay in Node.
  */
@@ -1683,6 +1727,61 @@ export interface ClaudeMcpOAuthStoreOptions {
   username?: string
   /** `$USER`, else the OS user; used when it is a plain name. */
   defaultUsername?: string
+}
+
+/**
+ * The OAuth usage endpoint's reply (JSON text) as its `five_hour` and
+ * `seven_day` windows.
+ */
+export declare function claudeOauthUsageQuota(usageJson: string): Array<ClaudeQuotaEntry>
+
+/** A fork the CLI has not written yet. */
+export interface ClaudePendingFork {
+  sourceSessionId: string
+  /**
+   * Keep the source history up to and including this transcript entry;
+   * absent: all of it.
+   */
+  resumeSessionAt?: string
+  /** ISO time; absent when recording: now. */
+  createdAt?: string
+}
+
+/** A quota window and the key it goes under in `quotaSnapshots`. */
+export interface ClaudeQuotaEntry {
+  key: string
+  snapshot: ClaudeQuotaSnapshot
+}
+
+/** One quota window (`IAccountQuotaSnapshot`). */
+export interface ClaudeQuotaSnapshot {
+  isUnlimitedEntitlement: boolean
+  entitlementRequests: number
+  usedRequests: number
+  usageAllowedWithExhaustedQuota: boolean
+  remainingPercentage: number
+  overage: number
+  resetDate?: string
+}
+
+/** A `rate_limit_event`'s `rate_limit_info` (JSON text) as one quota window. */
+export declare function claudeRateLimitQuota(infoJson: string): Array<ClaudeQuotaEntry>
+
+/**
+ * How a run on a session id resumes it: `resume` alone, or the CLI's fork
+ * flags (`forkSession`, `resumeSessionAt`, `sessionId`).
+ */
+export interface ClaudeResumeOptions {
+  resume: string
+  forkSession?: boolean
+  resumeSessionAt?: string
+  sessionId?: string
+}
+
+/** What a rewind will do: the fork to record and how many messages it drops. */
+export interface ClaudeRewindPlan {
+  fork: ClaudePendingFork
+  eventsRemoved: number
 }
 
 /**

@@ -19,7 +19,7 @@ import {
     sdkServiceRegistry,
 } from '../../src/sdk-service-registry';
 import { CompactUnsupportedError, isCompactUnsupportedError } from '../../src/sdk-service-interface';
-import { ClaudeForkStore } from '../../src/claude-cli/fork';
+import { ClaudeForkStore } from '@plusplusoneplusplus/coc-native';
 import type { TokenUsage } from '../../src/types';
 import { initSDKLogger, resetSDKLogger } from '../../src/logger';
 import { MID_TURN_TOKEN_USAGE_INTERVAL_MS } from '../../src/mid-turn-usage';
