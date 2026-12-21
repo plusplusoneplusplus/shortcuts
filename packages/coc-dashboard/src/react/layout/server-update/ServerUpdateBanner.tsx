@@ -18,7 +18,7 @@ export function ServerUpdateBanner({ visible, onReload, onDismiss }: ServerUpdat
             data-testid="server-update-banner"
             // Phones: pinned to the bottom, because the mobile nav bars are fixed
             // at the top and would cover an in-flow notice. md+: top of the shell.
-            className="fixed inset-x-0 bottom-0 z-[8100] w-full border-t border-[#5b4bdb]/40 bg-[#e8f3fc] px-4 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] text-[#1f2328] shadow-[0_-2px_8px_rgba(0,0,0,0.08)] dark:border-[#8577f5]/40 dark:bg-[#0f2a44] dark:text-[#cccccc] md:static md:z-auto md:border-t-0 md:border-b md:pb-1.5 md:shadow-none"
+            className="fixed inset-x-0 bottom-0 z-[10003] w-full border-t border-[#5b4bdb]/40 bg-[#e8f3fc] px-4 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] text-[#1f2328] shadow-[0_-2px_8px_rgba(0,0,0,0.08)] dark:border-[#8577f5]/40 dark:bg-[#0f2a44] dark:text-[#cccccc] md:relative md:border-t-0 md:border-b md:pb-1.5 md:shadow-none"
         >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-sm leading-snug">
