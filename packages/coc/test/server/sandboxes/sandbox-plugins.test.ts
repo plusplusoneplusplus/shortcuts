@@ -14,6 +14,18 @@ import { parseSandboxPluginSnapshot, sandboxPlugins, saveSandboxPluginSnapshot, 
 import { createSandboxRequestJson, createSandboxRequestMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { fakeGitHub, makeTarball, sha } from '../plugins/fake-github';
 
+const unavailable = vi.hoisted(() => ({ path: '' }));
+vi.mock('fs/promises', async importOriginal => {
+    const actual = await importOriginal<typeof import('fs/promises')>();
+    return {
+        ...actual,
+        readFile: (file: Parameters<typeof actual.readFile>[0], options?: Parameters<typeof actual.readFile>[1]) => {
+            if (file === unavailable.path) return Promise.reject(Object.assign(new Error('ETIMEDOUT: connection timed out, read'), { code: 'ETIMEDOUT' }));
+            return actual.readFile(file, options);
+        },
+    };
+});
+
 function write(file: string, value: string): void {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, value);
@@ -30,6 +42,7 @@ describe('remote sandbox plugins', () => {
         host = path.join(tmp, 'host');
     });
     afterEach(() => {
+        unavailable.path = '';
         vi.restoreAllMocks();
         resetPluginServicesForTests();
         fs.rmSync(tmp, { recursive: true, force: true });
@@ -113,6 +126,20 @@ describe('remote sandbox plugins', () => {
         expect(snapshot.globalSkills.find(skill => skill.name === 'standalone')?.files).toContainEqual({
             path: 'SKILL.md', content: Buffer.from('standalone').toString('base64'),
         });
+    });
+
+    it('identifies an unreadable skill and does not read it once disabled', async () => {
+        const skill = path.join(source, 'skills', 'offline', 'SKILL.md');
+        write(skill, 'cloud skill');
+        unavailable.path = skill;
+        const store = new SqliteProcessStore({ dbPath: ':memory:' });
+        const snapshot = () => pluginSnapshotForSandbox(store, source, 'project', { autoDetectDefaultFolders: false });
+
+        await expect(snapshot()).rejects.toThrow(`Cannot forward skill or plugin files from "${path.dirname(skill)}": ETIMEDOUT`);
+        write(path.join(source, 'preferences.json'), JSON.stringify({ globalDisabledSkills: ['offline'] }));
+        const result = await snapshot();
+        expect(result.globalDisabledSkills).toContain('offline');
+        expect(result.globalSkills.some(item => item.name === 'offline')).toBe(false);
     });
 
     it('installs a marketplace plugin at its pinned commit, only once, in the sandbox', async () => {
