@@ -1,4 +1,4 @@
-import { sdkServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
+import { sdkServiceRegistry } from '../../src/agents';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { ProcessLifecycleRunner } from '../../src/server/executors/process-lifecycle-runner';

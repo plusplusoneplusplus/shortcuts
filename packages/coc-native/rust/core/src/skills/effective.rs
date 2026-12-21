@@ -10,7 +10,7 @@
 //! higher layer would still be listed. [`without_shadowed_plugin_skills`]
 //! hands Claude a copy of such a plugin without those skills.
 //!
-//! Replaces `packages/coc-agent-sdk/src/effective-skills.ts`; the mirror key is
+//! Replaces `packages/coc/src/agents/effective-skills.ts`; the mirror key is
 //! the same SHA-256, so mirrors that code built are reused.
 
 use std::cmp::Ordering;

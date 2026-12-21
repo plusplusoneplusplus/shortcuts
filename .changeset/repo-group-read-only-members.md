@@ -1,5 +1,4 @@
 ---
-"@plusplusoneplusplus/coc-agent-sdk": minor
 "@plusplusoneplusplus/coc": minor
 ---
 

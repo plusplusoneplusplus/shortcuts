@@ -26,8 +26,8 @@ import { repoFilesWire } from './helpers/file-rpc';
 import { isProjectSearchWireRequest, projectSearchRequest } from '../helpers/project-search-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+vi.mock('../../src/agents', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../src/agents')>();
     return {
         ...actual,
         loadDefaultMcpConfig: vi.fn().mockReturnValue({ mcpServers: {} }),

@@ -61,7 +61,7 @@ describe.each(BROWSER_SAFE_ENTRY_POINTS)('%s browser boundary', entryPoint => {
             }
             expect(input).not.toMatch(/coc-native/);
             expect(input).not.toMatch(/\.node$/);
-            expect(input).not.toMatch(/coc-agent-sdk[/\\]dist[/\\][^/\\]*sdk-service/);
+            expect(input).not.toMatch(/coc[/\\]src[/\\]agents[/\\]/);
             expect(input).not.toMatch(/coc-core[/\\]dist[/\\]platform[/\\]workspace-execution/);
             expect(input).not.toMatch(/coc-core[/\\]dist[/\\]platform[/\\]exec-utils/);
             expect(input).not.toMatch(/coc-core[/\\]dist[/\\]platform[/\\]path-security/);
@@ -93,7 +93,7 @@ describe('server shared-runtime boundary', () => {
                         ? [path.join(dir, entry.name)] : []);
         }
         const runtimeLoads: string[] = [];
-        for (const pkg of ['coc', 'forge', 'coc-core', 'coc-api', 'coc-sandboxes', 'coc-agent-sdk', 'coc-native']) {
+        for (const pkg of ['coc', 'forge', 'coc-core', 'coc-api', 'coc-sandboxes', 'coc-native']) {
             for (const file of files(path.join(packagesRoot, pkg, 'src'))) {
                 const emitted = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
                     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },

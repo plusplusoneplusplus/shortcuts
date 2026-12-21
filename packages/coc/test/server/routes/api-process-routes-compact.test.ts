@@ -17,7 +17,7 @@ import { registerChatMessageTestRoutes } from '../helpers/chat-message-routes';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
-import { CompactUnsupportedError } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CompactUnsupportedError } from '../../../src/agents';
 import { chatReadDepsOf, registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 
 // ============================================================================
@@ -29,8 +29,8 @@ const requestedProviders: string[] = [];
 
 // Stub the SDK registry but keep the REAL isCompactUnsupportedError guard and the
 // REAL CompactUnsupportedError class (the route imports the guard dynamically).
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
-    const actual = await vi.importActual('@plusplusoneplusplus/coc-agent-sdk');
+vi.mock('../../../src/agents', async () => {
+    const actual = await vi.importActual('../../../src/agents');
     return {
         ...actual as object,
         sdkServiceRegistry: {

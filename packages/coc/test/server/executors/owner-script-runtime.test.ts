@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../../src/agents';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { OwnerScriptUnavailableError } from '../../../src/server/executors/owner-script-runner';
 import { buildSearchConversationsAddon } from '../../../src/server/executors/prompt-builder';

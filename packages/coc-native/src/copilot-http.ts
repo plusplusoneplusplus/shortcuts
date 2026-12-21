@@ -1,6 +1,6 @@
 /**
  * Direct Copilot HTTP inference, run natively (`rust/core/src/copilot_http`).
- * coc-agent-sdk's `CopilotHttpClient` drives it.
+ * coc's agent `CopilotHttpClient` drives it.
  *
  * Rust owns the endpoint policy, model bindings, request bodies, the shared
  * model catalog, the HTTP request (CLI header profile, no redirects, bounded

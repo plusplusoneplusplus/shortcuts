@@ -25,9 +25,9 @@
  * preserved; it only narrows the set when a server or tool is actually disabled.
  */
 
-import type { MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { MCPServerConfig } from '../../agents';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { loadEffectiveMcpConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import { loadEffectiveMcpConfig } from '../../agents';
 import { readRepoPreferences } from '../preferences-handler';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { resolveWorkspaceMcp, toRuntimeMcpServers } from '../workspaces/workspace-mcp-resolver';

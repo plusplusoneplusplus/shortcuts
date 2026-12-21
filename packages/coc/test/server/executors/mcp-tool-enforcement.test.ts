@@ -12,9 +12,9 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { MCPServerConfig } from '../../../src/agents';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { setHomeDirectoryOverride, clearMcpConfigCache } from '@plusplusoneplusplus/coc-agent-sdk';
+import { setHomeDirectoryOverride, clearMcpConfigCache } from '../../../src/agents';
 import {
     applyMcpAllowList,
     resolveChatMcpServers,

@@ -8,7 +8,7 @@
 //! `item.updated`, `item.completed`, `turn.completed`, `turn.failed`) plus
 //! `agent_message.delta`, the token-by-token reply text exec never reports.
 //!
-//! Ported from `coc-agent-sdk`'s `CodexAppServerClient.streamTurn`; values
+//! Ported from coc's agent `CodexAppServerClient.streamTurn`; values
 //! use [`Json`] so key order and number printing stay `JSON.stringify`'s.
 
 use crate::transcripts::json::{write_js_number, Json};

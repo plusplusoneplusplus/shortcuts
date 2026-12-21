@@ -34,7 +34,7 @@
  * directive instead — see `chat-mode-directive.ts`.
  */
 
-import type { SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { SystemMessageConfig } from '../../agents';
 import type { ChatProvider } from '../tasks/task-types';
 import { buildSourceLocationMarkdownLinkSystemMessage } from './prompt-builder';
 import { systemMessageBuilder } from './system-message-builder';

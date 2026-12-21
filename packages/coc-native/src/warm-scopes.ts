@@ -1,6 +1,6 @@
 /**
  * Warm provider client bookkeeping, run natively (`rust/core/src/warm_scopes.rs`).
- * coc-agent-sdk's `WarmClientRegistry` drives it.
+ * coc's agent `WarmClientRegistry` drives it.
  *
  * Rust owns the decisions per `(provider, scope)` key: reuse the parked
  * client, attach to the start in flight or start one; refcounts; idle

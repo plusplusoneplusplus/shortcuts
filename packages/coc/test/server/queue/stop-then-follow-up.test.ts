@@ -15,8 +15,8 @@ import { createMockProcessStore, createCompletedProcessWithSession } from '../..
 
 const sdkMocks = createMockSDKService();
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+vi.mock('../../../src/agents', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../src/agents')>();
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },

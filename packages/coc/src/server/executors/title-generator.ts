@@ -9,7 +9,7 @@
  */
 
 import type { ConversationTurn, ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
-import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ISDKService } from '../../agents';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { isQueueProcessId, toTaskId, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { visiblePromptText } from '@plusplusoneplusplus/coc-native';

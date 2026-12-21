@@ -6,7 +6,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Attachment } from '../../agents';
 export { isImageDataUrl } from '@plusplusoneplusplus/coc-native';
 
 /**

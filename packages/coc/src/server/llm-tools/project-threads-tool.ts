@@ -10,7 +10,7 @@
  * left out of the list and only counted. Offered only on orchestrator turns.
  */
 
-import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type Tool } from '../../agents';
 import type { ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 

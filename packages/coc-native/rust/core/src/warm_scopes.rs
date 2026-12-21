@@ -1,6 +1,6 @@
 //! Warm provider clients between turns: the bookkeeping, sans IO.
 //!
-//! coc-agent-sdk keeps a provider's client process (Copilot CLI, Codex
+//! coc's agent code keeps a provider's client process (Copilot CLI, Codex
 //! app-server) alive after a turn, per `(provider, scope)` key, so the next
 //! turn in that scope skips the cold start. This is the state behind it (layer
 //! 5 step 8 slice 5b): per key, whether a client is parked or being started,

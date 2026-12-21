@@ -15,9 +15,9 @@ import type {
     PauseMarker,
     TaskDelayMinutes,
 } from '@plusplusoneplusplus/forge';
-import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { StoredEffortTiersMap } from '../../agents';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
+import { resolveModelForProvider } from '../../agents';
 import { CHAT_STYLES, isChatStyle } from '@plusplusoneplusplus/coc-native';
 import { truncateDisplayName } from '../shared/queue-utils';
 import {

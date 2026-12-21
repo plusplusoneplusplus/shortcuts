@@ -1,6 +1,6 @@
 //! N-API binding for the Copilot request decisions (`core::copilot::request`).
 //!
-//! coc-agent-sdk's `RequestRunner` asks these before and around its session
+//! coc's agent `RequestRunner` asks these before and around its session
 //! calls; path resolution, the calls themselves and callbacks stay there.
 
 use coc_native_core::copilot::request::{

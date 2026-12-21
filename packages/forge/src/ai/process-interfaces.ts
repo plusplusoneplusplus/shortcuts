@@ -8,7 +8,8 @@
 
 import { AIBackendType } from './types';
 import type { TaskPriority } from '../queue/types';
-import type { TokenUsage, Attachment, SupportedProvider, ProviderCompactionEvent } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage, Attachment, ProviderCompactionEvent } from '@plusplusoneplusplus/coc-native';
+import type { SupportedProvider } from './agent-contract';
 import type {
     CodeReviewProcessMetadata,
     DiscoveryProcessMetadata,

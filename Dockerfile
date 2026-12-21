@@ -31,7 +31,6 @@ WORKDIR /src
 # (guarded by packages/coc/test/docker/dockerfile-contract.test.ts).
 COPY package.json package-lock.json ./
 COPY packages/coc-core/package.json        packages/coc-core/
-COPY packages/coc-agent-sdk/package.json   packages/coc-agent-sdk/
 COPY packages/forge/package.json           packages/forge/
 COPY packages/coc/package.json             packages/coc/
 COPY packages/coc-api/package.json         packages/coc-api/
@@ -68,7 +67,6 @@ ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1 \
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY packages/coc-core/package.json        packages/coc-core/
-COPY packages/coc-agent-sdk/package.json   packages/coc-agent-sdk/
 COPY packages/forge/package.json           packages/forge/
 COPY packages/coc/package.json             packages/coc/
 COPY packages/coc-api/package.json         packages/coc-api/

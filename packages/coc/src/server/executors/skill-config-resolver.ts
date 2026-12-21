@@ -24,7 +24,7 @@ import {
 import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import { projectSkillsDir, sandboxProjectExtensions } from '../workspaces/project-extensions';
-import { EFFECTIVE_SKILLS_MARKER } from '@plusplusoneplusplus/coc-agent-sdk';
+import { EFFECTIVE_SKILLS_MARKER } from '../../agents';
 import { resolveEffectiveSkills, type EffectiveSkillCandidate, type ShadowedSkillCandidate } from './effective-skills-resolver';
 
 /** Conventional subfolders probed under a user-supplied skill container. */

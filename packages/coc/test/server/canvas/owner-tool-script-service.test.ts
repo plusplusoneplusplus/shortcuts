@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runOwnerToolScript } from '../../../src/server/canvas/owner-tool-script-service';
 import { OwnerScriptUnavailableError } from '../../../src/server/executors/owner-script-runner';
-import type { ToolScriptRunResult } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ToolScriptRunResult } from '../../../src/agents';
 
 const success = { ok: true, result: { count: 1 }, logs: [{ level: 'log', text: 'hi' }], callCount: 1 } as ToolScriptRunResult;
 function setup() {

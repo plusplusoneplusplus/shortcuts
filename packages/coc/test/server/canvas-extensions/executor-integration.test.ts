@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { ClaudeSDKService, CodexSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { ClaudeSDKService, CodexSDKService } from '../../../src/agents';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
 import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';

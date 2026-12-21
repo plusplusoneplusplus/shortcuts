@@ -17,7 +17,7 @@ import type {
     Attachment,
     SDKInvocationResult,
     SystemMessageConfig,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import type { DeliveryMode, ModelInfo, ReasoningEffort } from '@plusplusoneplusplus/coc-native';
 import type {
     AIProcess,
@@ -27,7 +27,7 @@ import type {
     QueuedTask,
     TurnSource,
 } from '@plusplusoneplusplus/forge';
-import type { PermissionHandler } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { PermissionHandler } from '../../agents';
 import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-native';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
 import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, persistChatStyleOnUserTurn } from './chat-style-prompt';
@@ -39,7 +39,7 @@ import {
     getLogger,
     LogCategory,
 } from '@plusplusoneplusplus/coc-core';
-import { getModelContextWindow, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
+import { getModelContextWindow, resolveModelForProvider } from '../../agents';
 import { mergeConsecutiveContentItems, USER_STOP_INTERRUPTION_REASON, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { buildOpenQuestionsBlock } from '../llm-tools/ask-user-close';
 import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';

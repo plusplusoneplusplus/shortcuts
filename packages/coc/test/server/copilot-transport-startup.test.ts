@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT } from '../../src/agents';
 import { createExecutionServer } from '../../src/server/index';
 
 describe('Admin Copilot transport at server startup', () => {

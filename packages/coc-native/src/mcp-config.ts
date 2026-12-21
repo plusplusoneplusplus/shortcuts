@@ -1,6 +1,6 @@
 /**
  * MCP server config files, read natively (`rust/core/src/mcp_config.rs`).
- * coc-agent-sdk's `mcp-config-loader.ts` drives it.
+ * coc's agent `mcp-config-loader.ts` drives it.
  *
  * Rust reads and parses `~/.copilot/mcp-config.json` (global) and
  * `.vscode/mcp.json` (workspace), normalizes workspace entries to the SDK's

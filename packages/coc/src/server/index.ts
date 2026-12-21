@@ -48,7 +48,7 @@ import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
-import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerFreehandSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, registerFreehandSDKService } from '../agents';
 import { cleanupAllStalePasteFiles, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
@@ -434,7 +434,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Per-chat provider resolver: checks runtime enablement, then looks up the
     // SDK service. Returns the Copilot service unconditionally; blocks Codex/Claude
     // when their respective enabled flag is false in the live admin config.
-    const resolveAiServiceForProvider = (provider: import('./tasks/task-types').ChatProvider): import('@plusplusoneplusplus/coc-agent-sdk').ISDKService => {
+    const resolveAiServiceForProvider = (provider: import('./tasks/task-types').ChatProvider): import('../agents').ISDKService => {
         if (provider === 'codex') {
             const liveConfig = runtimeConfigService.config;
             if (!liveConfig.codex?.enabled) {

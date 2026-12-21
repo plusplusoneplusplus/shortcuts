@@ -10,7 +10,7 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import type { AddressInfo } from 'net';
-import { CocToolRuntime, runToolScript, type MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CocToolRuntime, runToolScript, type MCPServerConfig } from '../../../src/agents';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
     createExcludedMcpToolFilter,

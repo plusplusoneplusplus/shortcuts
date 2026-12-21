@@ -11,7 +11,7 @@
  * independently of preferences and saved session approvals.
  */
 
-import type { Tool, ToolInvocation, ToolResultObject } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Tool, ToolInvocation, ToolResultObject } from '../../agents';
 import type { ToolCallApprovalOutcome } from '@plusplusoneplusplus/forge';
 import type { AskUserApprovalDecision, AskUserLlmToolApproval } from '../llm-tools/ask-user-tool';
 import { LLM_TOOL_REGISTRY, isLlmToolApprovalGateable } from '../llm-tools/llm-tool-registry';

@@ -24,9 +24,9 @@ import type {
     CodexSDKService,
     ClaudeSDKService,
     ISDKService,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
-import { getSDKLogger, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '@plusplusoneplusplus/coc-agent-sdk';
+import { getSDKLogger, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '../../agents';
 import { getResolvedInstallState } from '../providers/provider-install';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AgentProvidersQuotaCache, AgentProvidersQuotaContext } from './quota-cache';

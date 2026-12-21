@@ -1,6 +1,6 @@
 /**
  * Copilot request decisions, run natively (`rust/core/src/copilot/request.rs`).
- * coc-agent-sdk's `RequestRunner` drives them.
+ * coc's agent `RequestRunner` drives them.
  *
  * Rust decides how a session is set up (model after create, streaming,
  * instruction directories, allowed paths, the read-only sandbox, plugin

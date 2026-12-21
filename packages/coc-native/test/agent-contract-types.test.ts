@@ -7,7 +7,7 @@ import { renderAgentContractTypes } from '../scripts/agent-contract-types.mjs';
 describe('agent SDK generated contracts', () => {
     it('matches the generated Rust bindings', () => {
         const bindings = fs.readFileSync(path.join(__dirname, '../src/native-bindings.ts'), 'utf8');
-        const generated = fs.readFileSync(path.join(__dirname, '../../coc-agent-sdk/src/generated-agent-contract.ts'), 'utf8');
+        const generated = fs.readFileSync(path.join(__dirname, '../src/generated-agent-contract.ts'), 'utf8');
         expect(generated).toBe(renderAgentContractTypes(bindings));
     });
 

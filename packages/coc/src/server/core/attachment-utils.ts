@@ -6,7 +6,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Attachment } from '../../agents';
 import { parseDataUrl, isImageDataUrl, saveImagesToTempFiles, MAX_IMAGE_BYTES } from './image-utils';
 import { getFileCategory } from './file-category';
 

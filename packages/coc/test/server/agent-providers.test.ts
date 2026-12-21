@@ -9,7 +9,7 @@ import {
 import { AgentProvidersQuotaCache, fetchAgentProvidersQuota } from '../../src/server/agent-providers/quota-cache';
 import { registerProviderQuotaTestRoute } from './helpers/agent-provider-test-routes';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
-import type { IAvailabilityResult } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { IAvailabilityResult } from '../../src/agents';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 

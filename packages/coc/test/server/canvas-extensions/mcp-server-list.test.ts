@@ -9,9 +9,9 @@ import {
     createMessageConnection, ErrorCodes, ResponseError, StreamMessageReader, StreamMessageWriter,
     type MessageConnection,
 } from 'vscode-jsonrpc/node';
-import { setHomeDirectoryOverride } from '@plusplusoneplusplus/coc-agent-sdk';
+import { setHomeDirectoryOverride } from '../../../src/agents';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createRuntimeToolInventory } from '@plusplusoneplusplus/coc-agent-sdk';
+import { createRuntimeToolInventory } from '../../../src/agents';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 import { listCanvasMcpServers } from '../../../src/server/canvas-extensions/mcp-server-list';
 import { ConversationToolInventoryStore } from '../../../src/server/storage/conversation-tool-inventory-store';

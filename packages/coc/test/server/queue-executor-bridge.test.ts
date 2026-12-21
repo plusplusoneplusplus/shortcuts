@@ -38,7 +38,7 @@ import {
     QueuedTask,
     TaskExecutionResult,
 } from '@plusplusoneplusplus/forge';
-import { modelMetadataStore } from '@plusplusoneplusplus/coc-agent-sdk';
+import { modelMetadataStore } from '../../src/agents';
 import type { ProcessStore, AIProcess } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor, createQueueExecutorBridge, defaultIsExclusive } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
@@ -71,8 +71,8 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         resolveSkillSync: (...args: any[]) => mockResolveSkillSync(...args),
     };
 });
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+vi.mock('../../src/agents', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../src/agents')>();
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },

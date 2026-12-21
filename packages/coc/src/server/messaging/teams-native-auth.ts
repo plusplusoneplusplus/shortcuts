@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import { TeamsOAuthCredential } from '@plusplusoneplusplus/coc-native';
-import type { MCPServerConfig, SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { MCPServerConfig, SendMessageOptions } from '../../agents';
 
 const messaging = new Map<string, TeamsOAuthCredential>();
 export const TEAMS_MESSAGING_AUTH = 'teams-messaging';

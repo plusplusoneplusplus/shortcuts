@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { CocToolRuntime, runToolScript, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CocToolRuntime, runToolScript, type Tool } from '../../../src/agents';
 import {
     applyLlmToolApprovalGate,
     formatLlmToolApprovalArgs,

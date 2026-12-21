@@ -1,9 +1,9 @@
-# CoC Agent SDK (`coc-agent-sdk`)
+# CoC agent providers (`coc/src/agents`)
 
 Provider-agnostic AI agent SDK for CoC. Manages AI session lifecycle, MCP server configuration, model registry and metadata, reasoning-effort resolution, folder trust, and provider quota snapshots where the backend exposes them. Backends behind one `ISDKService` interface: **Copilot** (CoC's own client for the pinned Copilot CLI runtime, `copilot-cli/client.ts`), **Codex** (optional `@openai/codex-sdk` plus the bundled `@openai/codex` CLI for quota/model-catalog RPCs), **Claude** (CoC's own client for the Claude Code CLI, `claude-cli/query.ts`, no SDK package; the pinned CLI binary packages `@anthropic-ai/claude-agent-sdk-<platform>` are optional dependencies), and any **ACP** agent (Agent Client Protocol v1 over stdio, no SDK dependency).
 
-Package: `@plusplusoneplusplus/coc-agent-sdk`
-Location: `packages/coc-agent-sdk/src/`
+Package: `@plusplusoneplusplus/coc` (subpath export `@plusplusoneplusplus/coc/agents`; the separate `coc-agent-sdk` package was folded into coc in layer 5 step 8)
+Location: `packages/coc/src/agents/` (tests in `packages/coc/test/agents/`, vitest project `agents`)
 Forge imports directly from this package.
 
 ## Files
@@ -103,7 +103,7 @@ Session calls never restart a stopped CLI (they reject once the session is
 disconnected); a failed `start()` can be retried. `stop()` detaches sessions,
 sends `runtime.shutdown`, closes stdin and waits up to the shutdown timeout for
 the runtime to exit on its own (it writes session state on the way out), then
-kills it. coc-agent-sdk does not depend on `@github/copilot-sdk`: it pins the
+kills it. The agent providers do not use `@github/copilot-sdk`: it pins the
 `@github/copilot-sdk-<platform>` runtime packages as optional dependencies.
 `coc` keeps the SDK only as the canvas extension API
 (`@github/copilot-sdk/extension`, resolved for extension hosts). Tests: `test/copilot-cli/client.test.ts` (fake connection) and
@@ -254,7 +254,7 @@ sdkServiceRegistry.register(SDK_PROVIDER_CODEX, svc);
 
 ### CLI spawn resolution
 
-Quota and model-catalog lookups spawn the `@openai/codex` CLI shipped as a dependency of `@openai/codex-sdk`; the bin path resolves at runtime relative to `coc-agent-sdk`, not from `PATH`, so a global Codex cannot silently change the app-server protocol version. `resolveCodexSpawn()` prefers the unpacked native binary (`resolveCodexExecutablePath()` → `app.asar.unpacked/@openai/codex-<platform>/…/bin/codex`) spawned **directly**, because in packaged desktop builds `process.execPath` is Electron and `@openai/codex/bin/codex.js` resolves inside `app.asar`. Falls back to `<node> codex.js` for normal CLI/global installs and dev-from-source.
+Quota and model-catalog lookups spawn the `@openai/codex` CLI shipped as a dependency of `@openai/codex-sdk`; the bin path resolves at runtime relative to coc's agent providers, not from `PATH`, so a global Codex cannot silently change the app-server protocol version. `resolveCodexSpawn()` prefers the unpacked native binary (`resolveCodexExecutablePath()` → `app.asar.unpacked/@openai/codex-<platform>/…/bin/codex`) spawned **directly**, because in packaged desktop builds `process.execPath` is Electron and `@openai/codex/bin/codex.js` resolves inside `app.asar`. Falls back to `<node> codex.js` for normal CLI/global installs and dev-from-source.
 
 ### Quota
 
@@ -313,7 +313,7 @@ For file changes the adapter snapshots dirty worktree files before the turn and 
 
 ## ClaudeSDKService Architecture
 
-Runs on CoC's own Claude client (`claude-cli/query.ts`, layer 5 step 7): `query()` speaks the Claude Code CLI's stream-json control protocol over the native `ClaudeCliConnection` (`@plusplusoneplusplus/coc-native`), with the same flags, environment markers (`CLAUDE_CODE_ENTRYPOINT=sdk-ts`, `CLAUDE_AGENT_SDK_VERSION` = the pinned SDK version, `CLAUDE_CODE_SDK_READS_SESSION_STATE=1`) and `initialize` fields (hooks as `hook_N` callback ids, system prompt) the pinned `@anthropic-ai/claude-agent-sdk` sends for the options CoC sets. CLI `can_use_tool` / `hook_callback` requests reach `canUseTool` and the hooks; `control_cancel_request` aborts their signal. As in the SDK, stdin stays open after the input stream ends until the run ends (a `result` with `session_state_changed: idle`, or 10 min after the result), the iterator ends on exit 0, an exit after an error `result` reads `Claude Code returned an error result: …`, an abort ends with `AbortError` `Claude Code process aborted by user`, and `return()` closes stdin and kills the CLI after 2 s. The CLI binary comes from the per-platform packages `@anthropic-ai/claude-agent-sdk-<platform>`, pinned at `CLAUDE_AGENT_SDK_VERSION` as coc-agent-sdk optional dependencies (`claudeCodeBinaryPackages` / `resolveClaudeCodeBinary`, musl first on a musl Linux; packaged desktop builds pass the `app.asar.unpacked` path; the server's Claude install installs this machine's package at that version). `claude-cli/runtime.ts` `loadClaudeRuntime()` is the service's seam (tests mock it): it fails with `ClaudeCodeNotInstalledError` when no binary is installed (the service reports `{ available: false }` with install guidance). No `@anthropic-ai/claude-agent-sdk` JavaScript is loaded. Tests: `test/claude-cli/query.test.ts` against a scripted CLI and the real pinned CLI against a scripted Messages API.
+Runs on CoC's own Claude client (`claude-cli/query.ts`, layer 5 step 7): `query()` speaks the Claude Code CLI's stream-json control protocol over the native `ClaudeCliConnection` (`@plusplusoneplusplus/coc-native`), with the same flags, environment markers (`CLAUDE_CODE_ENTRYPOINT=sdk-ts`, `CLAUDE_AGENT_SDK_VERSION` = the pinned SDK version, `CLAUDE_CODE_SDK_READS_SESSION_STATE=1`) and `initialize` fields (hooks as `hook_N` callback ids, system prompt) the pinned `@anthropic-ai/claude-agent-sdk` sends for the options CoC sets. CLI `can_use_tool` / `hook_callback` requests reach `canUseTool` and the hooks; `control_cancel_request` aborts their signal. As in the SDK, stdin stays open after the input stream ends until the run ends (a `result` with `session_state_changed: idle`, or 10 min after the result), the iterator ends on exit 0, an exit after an error `result` reads `Claude Code returned an error result: …`, an abort ends with `AbortError` `Claude Code process aborted by user`, and `return()` closes stdin and kills the CLI after 2 s. The CLI binary comes from the per-platform packages `@anthropic-ai/claude-agent-sdk-<platform>`, pinned at `CLAUDE_AGENT_SDK_VERSION` as coc optional dependencies (`claudeCodeBinaryPackages` / `resolveClaudeCodeBinary`, musl first on a musl Linux; packaged desktop builds pass the `app.asar.unpacked` path; the server's Claude install installs this machine's package at that version). `claude-cli/runtime.ts` `loadClaudeRuntime()` is the service's seam (tests mock it): it fails with `ClaudeCodeNotInstalledError` when no binary is installed (the service reports `{ available: false }` with install guidance). No `@anthropic-ai/claude-agent-sdk` JavaScript is loaded. Tests: `test/claude-cli/query.test.ts` against a scripted CLI and the real pinned CLI against a scripted Messages API.
 
 ### Streaming-input mode and background drain
 
@@ -524,9 +524,9 @@ Workspace MCP loading resolves from the per-request `workingDirectory`, not the 
 
 CoC LLM tools are assembled in the coc package as `Tool<any>[]` (`buildChatToolBundle()` / `applyLlmToolPreferences()`) and passed to every provider via `SendMessageOptions.tools`. Every provider (Copilot, Codex, Claude, ACP agents) consumes the **same already-filtered array** through one provider-neutral MCP bridge, so `ask_user`, conversation search, work-item/bug creation, wakeups/crons, Tavily, comments, and memory tools work uniformly.
 
-The tool contract (`Tool`, `ToolHandler`, `ToolInvocation`, `ToolResultObject`, `ZodSchema`) is owned natively by `coc-agent-sdk/src/types.ts`, keeping runtime + bridge free of a compile-time dependency on `@github/copilot-sdk`. `defineTool()` is a local pure data-merge. No `Tool` is handed to the Copilot runtime directly (CoC tools reach it over MCP). `Tool.handler` is optional (declaration-only tools); `CocToolRuntime.callTool` returns an error result for a handler-less tool instead of throwing, while local `defineTool()` still requires one.
+The tool contract (`Tool`, `ToolHandler`, `ToolInvocation`, `ToolResultObject`, `ZodSchema`) is owned by forge (`forge/src/ai/agent-contract.ts`, re-exported from `coc/src/agents/types.ts`, keeping runtime + bridge free of a compile-time dependency on `@github/copilot-sdk`. `defineTool()` is a local pure data-merge. No `Tool` is handed to the Copilot runtime directly (CoC tools reach it over MCP). `Tool.handler` is optional (declaration-only tools); `CocToolRuntime.callTool` returns an error result for a handler-less tool instead of throwing, while local `defineTool()` still requires one.
 
-### Pipeline (`coc-agent-sdk/src/llm-tools/`)
+### Pipeline (`coc/src/agents/llm-tools/`)
 
 1. `CocToolRuntime` wraps the per-invocation `Tool<any>[]`. `listTools()` returns JSON-schema descriptors; `listTools(true)` limits discovery to executable handlers. `executeTool(name, args, { signal?, toolCallId? })` invokes the original handler, preserves its complete raw result and propagates errors. `callTool()` uses that same boundary and normalizes results for MCP: leading text, inline binary images and visible failures. Invalid images and unsupported binary types return visible errors. Both call paths share invocation identity, request cancellation and `dispose()` cancellation. Upstream filtering controls the available tools. Installed extensions add their owner script policy through [extension tools](spa/canvas.md#extension-tools).
 2. `CocToolBridgeServer` (`cocToolBridgeServer` singleton) registers each runtime under a random bearer token on a lazily-started `127.0.0.1` HTTP server (Rust, `coc-native/rust/core/src/mcp_bridge`; the runtime stays in JS and the server asks it through one host callback, `{op:'list'}` or `{op:'call',name,arguments}`) serving `POST /list` / `POST /call`. `/call` awaits `callTool` with no server-side timeout, so blocking tools (`ask_user`) keep the request open until the SPA answers. Reference-counted: torn down when the last runtime unregisters. It also serves `POST /mcp`, a stateless MCP **Streamable HTTP** endpoint (`registration.mcpUrl`, same bearer token): one JSON-RPC message per POST, JSON replies, `202` for notifications, `405` for GET/DELETE, `400` for batches. `tools/call` is answered as an SSE stream that writes a `: keep-alive` comment every 15 s (`MCP_HEARTBEAT_MS`) until the result event, so HTTP clients with body/idle timeouts stay connected while a blocking tool waits.
@@ -545,7 +545,7 @@ Per request, only when `options.tools` is non-empty; disposed in `finally`.
 ## Logger Lifecycle
 
 ```ts
-import { initSDKLogger, resetSDKLogger } from '@plusplusoneplusplus/coc-agent-sdk';
+import { initSDKLogger, resetSDKLogger } from '@plusplusoneplusplus/coc/agents';
 initSDKLogger(pinoInstance);   // once at startup
 resetSDKLogger();              // in tests, restores the no-op logger
 ```
@@ -574,9 +574,9 @@ Status surfaces two ways, both off the same canonical `currentStatus(key)` calc:
 
 ## Testing Notes
 
-- **Shared `ISDKService` mock** in `packages/coc-agent-sdk/src/testing/` — vitest-free, exposed via the `@plusplusoneplusplus/coc-agent-sdk/testing` subpath. Factories: `createMockSDKService`, `createUnavailableMock`, `createStreamingMock`, `createFailingMock`, `createMockBridge`, `createExpiredSessionBridge`. Accepts an injectable mock-fn factory (`fn`); consumers pass `vi.fn` for spy assertions.
+- **Shared `ISDKService` mock** in `packages/coc/src/agents/testing/` — vitest-free, exposed via the `@plusplusoneplusplus/coc/agents/testing` subpath. Factories: `createMockSDKService`, `createUnavailableMock`, `createStreamingMock`, `createFailingMock`, `createMockBridge`, `createExpiredSessionBridge`. Accepts an injectable mock-fn factory (`fn`); consumers pass `vi.fn` for spy assertions.
 - `packages/coc/test/helpers/mock-sdk-service.ts` is a thin wrapper binding `vi.fn` and re-exporting the shared mock.
-- Lower-level mock helpers in `packages/coc-agent-sdk/test/helpers/mock-sdk.ts` (`MockCopilotClient` — a different layer).
+- Lower-level mock helpers in `packages/coc/test/agents/helpers/mock-sdk.ts` (`MockCopilotClient` — a different layer).
 - Set `serviceAny.sdkModule` and `serviceAny.availabilityCache` to bypass the real SDK.
 - Test provider SDK option mappings at the provider boundary: SDK module fakes, protocol fixtures, transcript/request assertions, stream-event assertions, or sanitized log assertions. Do not rely only on wrapper/adapter argument assertions for provider-owned option names.
 - `sdk-runtime.test.ts` starts the pinned runtime over stdio with isolated persistence, verifies initialized tool metadata and a real tool callback, and resumes the session through a fresh client. `COC_COPILOT_MCP_AUTH_RUNTIME=1` exercises managed and generic OAuth ownership on that runtime; the development-only CLI supplies native vault inspection and targeted cleanup helpers.

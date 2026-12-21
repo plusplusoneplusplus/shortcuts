@@ -4,7 +4,7 @@
  */
 
 import type { DecisionBackendName, DecisionResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ISDKService } from '../../agents';
 import { getServerLogger } from '../logging/server-logger';
 import { DecisionBackendError, type DecisionBackend, type DecisionContext } from './decision-backend';
 import { validateDecisionRequest } from './decision-validation';

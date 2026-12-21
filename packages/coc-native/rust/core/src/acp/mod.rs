@@ -1,7 +1,7 @@
 //! The Agent Client Protocol (ACP v1) client wire layer: newline-delimited
 //! JSON-RPC 2.0 over an agent child process's stdio.
 //!
-//! The connection was ported from `coc-agent-sdk`'s `acp/acp-connection.ts`
+//! The connection was ported from coc's agent `acp/acp-connection.ts`
 //! and stays pinned to it by `tests/fixtures/acp/golden.json`. The turn
 //! logic was ported from `AcpSDKService`, which now drives [`AcpTurn`]
 //! through `coc-native`'s `AcpTurn` wrapper.

@@ -3,7 +3,7 @@
 //! Providers deliver a turn's text as separate blocks: one before a tool
 //! call, another after it. Joined as-is they run together ("help.I'm"), both
 //! in the saved reply and in previews built from it, so each later block
-//! starts a new paragraph instead. Ported from coc-agent-sdk's
+//! starts a new paragraph instead. Ported from coc's agent
 //! `separateTextBlock`; whitespace is ECMAScript's (`\s`).
 
 use crate::forge_utils::is_js_whitespace;

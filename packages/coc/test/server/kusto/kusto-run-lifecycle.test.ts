@@ -3,7 +3,7 @@ import { recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CopilotSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CopilotSDKService } from '../../../src/agents';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 import * as kustoRuntime from '../../../src/server/kusto/kusto-client-runtime';

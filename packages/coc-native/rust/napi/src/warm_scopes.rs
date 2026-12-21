@@ -1,6 +1,6 @@
 //! N-API binding for the warm client bookkeeping (`core::warm_scopes`).
 //!
-//! coc-agent-sdk's `WarmClientRegistry` owns the clients, their start promises
+//! coc's agent `WarmClientRegistry` owns the clients, their start promises
 //! and one `setTimeout` to `nextDeadline()` (with `Date.now()`, so fake timers
 //! in tests still drive it); every decision comes from here.
 

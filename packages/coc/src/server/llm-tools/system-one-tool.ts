@@ -12,8 +12,8 @@
  * Gated by the `LLMToolSystemOne.enabled` admin flag at the addon level.
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
+import type { Tool } from '../../agents';
 import type { DecisionQuestion } from '@plusplusoneplusplus/coc-shared/coc';
 import { getServerLogger } from '../logging/server-logger';
 import { DecisionBackendError } from '../decisions/decision-backend';

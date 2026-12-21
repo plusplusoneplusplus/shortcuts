@@ -6,7 +6,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { mergeEffortTiersWithDefaults, isEffortTierKey, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
+import { mergeEffortTiersWithDefaults, isEffortTierKey, resolveModelForProvider } from '../../agents';
 import { ensureQueueProcessId, toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CreateTaskInput, QueuedTask } from '@plusplusoneplusplus/forge';

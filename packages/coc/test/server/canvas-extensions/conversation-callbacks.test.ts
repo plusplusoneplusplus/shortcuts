@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { SqliteProcessStore, type CreateTaskInput } from '@plusplusoneplusplus/forge';
-import { denyAllPermissions, type ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { denyAllPermissions, type ISDKService } from '../../../src/agents';
 import { createCanvasExtensionCallbacks } from '../../../src/server/canvas-extensions/conversation-callbacks';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 import { CANVAS_COMPLETE_TIMEOUT_MS, MAX_CANVAS_COMPLETE_PROMPT_CHARS } from '../../../src/server/canvas-extensions/completion';

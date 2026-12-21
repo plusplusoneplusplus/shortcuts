@@ -1,4 +1,4 @@
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '@plusplusoneplusplus/coc-native';
 import type { ConversationTurn } from './process-interfaces';
 import { estimateCopilotTokenCost } from './copilot-token-cost';
 import { resolveDisplayedUsdCost, type DisplayedUsdCostSource } from './displayed-usd-cost';

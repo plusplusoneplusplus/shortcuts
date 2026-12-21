@@ -14,7 +14,7 @@ import {
 import { moveProjectToFront, moveProjectToPlace } from '@plusplusoneplusplus/coc-native';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import type { TokenUsage as ForgeTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage as ForgeTokenUsage } from '../../agents';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
 import { createProjectContextMethods } from './project-context-service';

@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, copyFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { RepoQueueRegistry, SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../../src/agents';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { buildSearchConversationsAddon } from '../../../src/server/executors/prompt-builder';

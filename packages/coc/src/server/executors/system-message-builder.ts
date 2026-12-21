@@ -14,7 +14,7 @@
  */
 
 import type { AutoFolderContext, InstructionMode, InstructionScope } from '@plusplusoneplusplus/forge';
-import type { SystemMessageConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { SystemMessageConfig } from '../../agents';
 import {
     buildAutoFolderLocationBlock,
     loadInstructions,

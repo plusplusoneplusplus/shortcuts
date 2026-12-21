@@ -6,7 +6,7 @@
  * Results keep the former REST shapes; failures throw APIError.
  */
 
-import type { MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { MCPServerConfig } from '../../agents';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { badRequest, conflict, notFound } from '../errors';
 import { readRepoPreferences, writeRepoPreferences, validatePerRepoPreferences } from '../preferences-handler';

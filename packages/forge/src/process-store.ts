@@ -6,7 +6,7 @@
 import { AIProcess, AIProcessStatus, AIProcessType, ProcessEvent, ConversationTurn, TimelineItem, type SerializedAIProcess } from './ai/process-types';
 import type { ActiveProviderSession, BotControlMetadata, PendingMessage, ProcessCompactionState, GoalCheckEvent } from './ai/process-interfaces';
 import type { PipelinePhaseEvent, PipelineProgressEvent, ItemProcessEventData } from './pipeline-types';
-import type { ProviderCompactionEvent, TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ProviderCompactionEvent, TokenUsage } from '@plusplusoneplusplus/coc-native';
 import type { ConversationCostEstimate } from './ai/conversation-cost-estimate';
 import type { ProcessOwnerProjection, RelayRequestProjection } from './relay-request-projection';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';

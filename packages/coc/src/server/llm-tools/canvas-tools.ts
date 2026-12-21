@@ -8,7 +8,7 @@
 import * as crypto from 'crypto';
 import * as os from 'os';
 import * as path from 'path';
-import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type Tool } from '../../agents';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     CanvasStore, IMAGE_ARTIFACT_MIME_TYPES, isArtifactCanvasType, MAX_ARTIFACT_FILE_BYTES,

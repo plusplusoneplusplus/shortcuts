@@ -11,7 +11,7 @@ vi.mock('fs', async (importOriginal) => {
     return { ...actual, existsSync: vi.fn(actual.existsSync), readFileSync: vi.fn(actual.readFileSync), mkdirSync: vi.fn() };
 });
 
-import { ClaudeSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { ClaudeSDKService } from '../../src/agents';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { ProcessMessageDeliveryService } from '../../src/server/processes/process-message-delivery-service';

@@ -12,7 +12,7 @@
 //! file, unreadable bytes, malformed JSON, upstream format drift) yields
 //! `None` or an empty scan, never an error.
 //!
-//! Ported from `coc-agent-sdk`'s `codex-rollout-usage.ts`; its tests now run
+//! Ported from coc's agent `codex-rollout-usage.ts`; its tests now run
 //! against this through `coc-native`.
 
 use std::fs::{self, File};

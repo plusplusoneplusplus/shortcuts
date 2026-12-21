@@ -1,6 +1,6 @@
 //! Direct Copilot HTTP inference for one-shot text work (titles, commit
 //! messages, side notes, comment drafts, decisions), ported from
-//! `coc-agent-sdk/src/copilot-http`.
+//! `coc/src/agents/copilot-http`.
 //!
 //! One buffered request per completion, no session and no streaming:
 //!

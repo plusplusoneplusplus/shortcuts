@@ -19,7 +19,7 @@ import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { safeRm } from '../../helpers/safe-rm';
 import { executeCanvasTool, getCanvasTools } from '../../../src/server/canvas-extensions/tools';
 import type { OwnerScriptRunner } from '../../../src/server/executors/owner-script-runner';
-import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Tool } from '../../../src/agents';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 import { CONFIG_FILE_NAME } from '../../../src/config';
 

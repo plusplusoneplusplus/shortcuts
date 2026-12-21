@@ -1,4 +1,4 @@
-import { defineTool, type Tool, type ToolInvocation } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type Tool, type ToolInvocation } from '../../agents';
 import { resolveOwnerCanvasExtensions } from '../canvas-extensions/generated-packages';
 import type { CanvasExtensionInstanceDeps } from '../canvas-extensions/instance-service';
 

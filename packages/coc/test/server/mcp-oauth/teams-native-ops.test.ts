@@ -12,8 +12,8 @@ const fixture = vi.hoisted(() => ({
     legacyRead: vi.fn(),
     legacyClear: vi.fn(),
 }));
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async original => ({
-    ...await original<typeof import('@plusplusoneplusplus/coc-agent-sdk')>(),
+vi.mock('../../../src/agents', async original => ({
+    ...await original<typeof import('../../../src/agents')>(),
     loadDefaultMcpConfig: vi.fn(() => ({ mcpServers: {
         'Microsoft Teams': { type: 'http', url: fixture.serverUrl, tools: ['*'] },
     } })),

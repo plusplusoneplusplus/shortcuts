@@ -62,7 +62,7 @@ export function createQueueInfrastructure(
     getCronInfra?: () => import('../executors/executor-runtime-contracts').CronInfraDeps | undefined,
     getMcpOauthManager?: () => import('../mcp-oauth').McpOauthManager | undefined,
     provider?: 'copilot' | 'codex' | 'claude' | 'freehand',
-    resolveAiServiceForProvider?: (provider: import('../tasks/task-types').ChatProvider) => import('@plusplusoneplusplus/coc-agent-sdk').ISDKService,
+    resolveAiServiceForProvider?: (provider: import('../tasks/task-types').ChatProvider) => import('../../agents').ISDKService,
     getGlobalSystemPrompt?: () => string | undefined,
     getTriggerInfra?: () => import('../executors/executor-runtime-contracts').TriggerInfraDeps | undefined,
     getEnqueueChat?: () => import('../llm-tools/send-to-conversation-tool').EnqueueChatFn | undefined,

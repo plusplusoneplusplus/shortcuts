@@ -1,7 +1,6 @@
 ---
-"@plusplusoneplusplus/coc-agent-sdk": minor
+"@plusplusoneplusplus/coc": minor
 "@plusplusoneplusplus/forge": minor
-"@plusplusoneplusplus/coc": patch
 ---
 
 De-duplicate the platform utilities and canonical origin identity that were vendored into more than one package.

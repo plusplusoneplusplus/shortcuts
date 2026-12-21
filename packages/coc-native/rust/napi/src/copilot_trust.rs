@@ -1,5 +1,5 @@
 //! N-API binding for the Copilot CLI's trusted folders
-//! (`core::copilot::trusted_folders`). coc-agent-sdk's `trusted-folder.ts`
+//! (`core::copilot::trusted_folders`). coc's agent `trusted-folder.ts`
 //! picks the config path (home override, `XDG_CONFIG_HOME`) and logs.
 
 use std::path::Path;

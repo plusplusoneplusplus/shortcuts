@@ -3,7 +3,7 @@
  * too: what the admin page shows before a provider is enabled.
  */
 
-import type { SDKServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { SDKServiceRegistry } from '../../agents';
 
 export async function checkSdkAvailability(
     registry: Pick<SDKServiceRegistry, 'size' | 'getProviderNames' | 'get'> | undefined,

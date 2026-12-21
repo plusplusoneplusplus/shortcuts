@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CopilotHttpClient, CopilotSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CopilotHttpClient, CopilotSDKService } from '../../../src/agents';
 import { createDecisionService } from '../../../src/server/decisions/decision-service';
 import { createSystemOneTool } from '../../../src/server/llm-tools/system-one-tool';
 

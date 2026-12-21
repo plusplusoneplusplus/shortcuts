@@ -1,7 +1,7 @@
 //! The `codex app-server` client wire layer: newline-delimited JSON-RPC 2.0
 //! over `codex app-server --listen stdio://`.
 //!
-//! Ported from `coc-agent-sdk`'s `codex-app-server-client.ts` (its
+//! Ported from coc's agent `codex-app-server-client.ts` (its
 //! `CodexAppServerConnection` and `CodexAppServerClient`); `coc-native`'s
 //! `CodexAppServerClient` wraps [`client`]. The connection is pinned to that
 //! TypeScript by `tests/fixtures/codex/golden.json`.

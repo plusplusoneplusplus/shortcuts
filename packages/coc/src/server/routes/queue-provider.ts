@@ -1,4 +1,4 @@
-import { isEffortTierKey } from '@plusplusoneplusplus/coc-agent-sdk';
+import { isEffortTierKey } from '../../agents';
 import { resolveChatProvider, VALID_CHAT_PROVIDERS } from '../tasks/task-types';
 import { QueueOpError } from '../queue/queue-ops';
 import { getRestartUnsupportedReason, resolveEffortTierConfig } from './queue-enqueue';

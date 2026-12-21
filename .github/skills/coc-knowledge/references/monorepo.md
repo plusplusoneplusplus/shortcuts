@@ -14,7 +14,6 @@ are repository-relative; package manifests define public exports and privacy.
 | `coc-shared/` | Browser-safe CoC contracts/configuration, Git identity and model reasoning with Rust-generated types, editor helpers |
 | `forge/` | Queue/process stores, Git adapters, skills, policies and utilities |
 | `coc-core/` | TypeScript logger, error classes, cancellation and Node execution transport; Rust-generated error constants |
-| `coc-agent-sdk/` | Provider sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
 | `coc-sandboxes/` | Shared clones, worktrees, quotas, parking and cleanup; [sandbox rules](../../../../packages/coc-sandboxes/AGENTS.md) |
 | `coc-native/` | Rust/N-API capabilities, SDK bindings, Dev Tunnel profile runtime and native helpers; [native contracts](../../../../packages/coc-native/AGENTS.md) |
 | `monaco-kit/` | Shared Monaco integration and workers |
@@ -67,7 +66,7 @@ matching binaries.
 Root `build:packages` runs:
 
 ```text
-coc-native -> coc-core -> coc-shared -> coc-agent-sdk -> forge
+coc-native -> coc-core -> coc-shared -> forge -> coc (agent providers in coc/src/agents)
 -> coc-api -> coc-sandboxes -> monaco-kit
 -> coc -> coc-desktop
 ```

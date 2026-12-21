@@ -32,7 +32,7 @@ import { processResultText } from '@plusplusoneplusplus/forge';
 import type {
     Attachment,
     StoredEffortTiersMap,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import {
     getLogger,
     LogCategory,
@@ -42,7 +42,7 @@ import {
     mergeEffortTiersWithDefaults,
     modelMetadataStore,
     resolveModelForProvider,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import {
     mergeConsecutiveContentItems,
     toQueueProcessId,

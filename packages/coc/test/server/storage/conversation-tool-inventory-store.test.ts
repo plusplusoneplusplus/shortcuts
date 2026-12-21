@@ -7,7 +7,7 @@ import { initializeDatabase } from '@plusplusoneplusplus/forge';
 import {
     createRuntimeToolInventory, unavailableToolInventory,
     type RuntimeToolInventory, type ToolInventoryCategory,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../../src/agents';
 import { ConversationToolInventoryStore } from '../../../src/server/storage/conversation-tool-inventory-store';
 
 const categories: ToolInventoryCategory[] = [

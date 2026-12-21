@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { CompactUnsupportedError } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CompactUnsupportedError } from '../../../src/agents';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import { TaskQueueManager, type AIProcess, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
@@ -17,8 +17,8 @@ import { createMockSDKService } from '../../helpers/mock-sdk-service';
 
 const sdk = createMockSDKService();
 const compactSession = vi.fn();
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async importOriginal => ({
-    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>(),
+vi.mock('../../../src/agents', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/agents')>(),
     sdkServiceRegistry: { getOrThrow: () => ({ ...sdk.service, compactSession }) },
 }));
 

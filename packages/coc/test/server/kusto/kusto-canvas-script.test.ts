@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ToolScriptRunResult } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ToolScriptRunResult } from '../../../src/agents';
 import { CanvasMutationService } from '../../../src/server/canvas/canvas-mutation-service';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createEmptyKustoState, serializeKustoState } from '../../../src/server/canvas/kusto-state';

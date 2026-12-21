@@ -8,7 +8,7 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 |--------|------------|
 | CLI, runtime, storage | [Server](../../.github/skills/coc-knowledge/references/server-architecture.md) |
 | Settings | [Admin](../../.github/skills/coc-knowledge/references/admin-config.md) |
-| Provider/session policy | [SDK wrapper](../../.github/skills/coc-knowledge/references/sdk-wrapper.md) |
+| Provider/session policy, `src/agents` | [SDK wrapper](../../.github/skills/coc-knowledge/references/sdk-wrapper.md) |
 | Processes | [Process store](../../.github/skills/coc-knowledge/references/process-store.md) |
 | REST | [REST API](../../.github/skills/coc-knowledge/references/rest-api.md) |
 | SSE/WebSockets | [Streaming](../../.github/skills/coc-knowledge/references/streaming-architecture.md) |
@@ -34,6 +34,13 @@ Follow [root instructions](../../AGENTS.md). Load [coc-knowledge](../../.github/
 - `search_conversations` and `send_message` keep durable server identity, connection alias, and raw workspace id apart. Dashboard source requires an exact `target`. Relay failure never falls back to the local store.
 - `send_message` resolves returned sandbox `threadId` values only through the invoking project's links. Preparing chats reject follow-ups as not started; explicit workspace assertions must match the link's owner.
 - Implement plans on the source. Execute and own PR gates on the target.
+
+## Agent providers (`src/agents`)
+
+- `src/agents` is the former `coc-agent-sdk` package: Copilot, Codex, Claude and ACP providers, the CoC tool runtime and its MCP bridge. Their turn, request and file logic lives in Rust (`coc-native`, see its AGENTS.md); what stays here drives the Node child processes and tool handlers.
+- `src/agents` imports only `coc-core`, `coc-shared`, `coc-native` and `forge`, never `src/server`. Server code imports it through `src/agents/index.ts`; `@plusplusoneplusplus/coc/agents` (and `/agents/testing`) is the export for other packages and tests.
+- The agent contract types (`TokenUsage`, `ToolEvent`, `Attachment`, ...) are generated into `coc-native/src/generated-agent-contract.ts`; the tool contract (`Tool`, `ToolInvocation`, ...), `SupportedProvider`, `BackgroundTasksInfo` and the AI timeouts live in forge (`src/ai/agent-contract.ts`, `src/ai/timeout-defaults.ts`).
+- Tests are in `test/agents` and run as the vitest project `agents` (no `test/setup.ts` mocks); `npx vitest run --project agents`. CI runs it in `forge-test` on every OS; `coc-test` runs only the `node` project.
 
 ## Runtime
 

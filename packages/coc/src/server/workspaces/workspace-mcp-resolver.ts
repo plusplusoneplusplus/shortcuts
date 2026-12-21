@@ -32,9 +32,9 @@
 import * as crypto from 'crypto';
 import * as os from 'os';
 import * as path from 'path';
-import type { MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { MCPServerConfig } from '../../agents';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { loadDefaultMcpConfig, loadWorkspaceMcpConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import { loadDefaultMcpConfig, loadWorkspaceMcpConfig } from '../../agents';
 import { readRepoPreferences } from '../preferences-handler';
 import { isRepoGroupWorkspaceId, readRepoGroup, resolveRepoGroupMembers } from './repo-group-workspace';
 

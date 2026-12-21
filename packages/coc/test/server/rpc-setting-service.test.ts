@@ -8,7 +8,7 @@ import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf';
 import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
 import { Code } from '@connectrpc/connect';
 import { SettingScopeKind, SettingService, SettingSource, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import { CopilotSDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CopilotSDKService } from '../../src/agents';
 import { ADMIN_SETTING_DEFINITIONS } from '@plusplusoneplusplus/coc-shared/coc';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { createExecutionServer } from '../../src/server';

@@ -27,7 +27,7 @@
 
 import * as os from 'os';
 import * as path from 'path';
-import type { AgentMode } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { AgentMode } from '../../agents';
 import type { ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { systemMessageBuilder } from './system-message-builder';

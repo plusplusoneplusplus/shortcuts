@@ -15,7 +15,7 @@ import { seedQueueTask, seedWorkspace, request, updateServerSettings } from './f
 import type { Page } from '@playwright/test';
 import { openMoreMenuTimestamp } from './helpers/message-menu';
 import { WATCH_ROUTE, watchedChat } from './fixtures/chat-rpc';
-import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Tool } from '../../src/agents';
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
 

@@ -17,7 +17,7 @@ import {
     CLAUDE_AGENT_SDK_VERSION,
     claudeCodeBinaryName,
     claudeCodeBinaryPackages,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 
 // ============================================================================
 // Provider → package name mapping

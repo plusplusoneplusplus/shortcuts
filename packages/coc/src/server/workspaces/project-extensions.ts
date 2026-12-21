@@ -16,7 +16,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { MCPServerConfig } from '../../agents';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { SandboxProjectExtensions } from '@plusplusoneplusplus/coc-shared/coc';
 import { DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/forge';

@@ -1,6 +1,6 @@
 //! What one Claude Code turn's stream-json frames mean to CoC, sans IO.
 //!
-//! Ported from coc-agent-sdk's `ClaudeSDKService.sendTurn` frame loop. The
+//! Ported from coc's agent `ClaudeSDKService.sendTurn` frame loop. The
 //! caller feeds every CLI frame in wire order (in two steps, so it can stop
 //! between them when the turn is aborted), tells the turn when its own things
 //! happen (a steer was pushed, the post-drain quiet window ended, the user

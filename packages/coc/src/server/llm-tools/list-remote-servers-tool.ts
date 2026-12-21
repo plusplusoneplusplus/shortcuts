@@ -3,7 +3,7 @@
  * with each one's sandbox capacity (see `servers/server-list.ts`).
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 import { LIST_REMOTE_SERVERS_DESCRIPTION, type ServerListRow } from '../servers/server-list';
 
 export const LIST_REMOTE_SERVERS_TOOL_NAME = 'list_remote_servers';

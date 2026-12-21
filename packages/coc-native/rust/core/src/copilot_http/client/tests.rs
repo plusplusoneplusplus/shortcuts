@@ -1,6 +1,6 @@
 //! The client against a local HTTP fixture: every error code it can produce,
 //! the shared catalog, cancellation and cleanup. Ported from
-//! `coc-agent-sdk/test/copilot-http/client.test.ts` and extended.
+//! `coc/test/agents/copilot-http/client.test.ts` and extended.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;

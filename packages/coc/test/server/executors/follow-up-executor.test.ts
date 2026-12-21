@@ -17,8 +17,8 @@ import * as os from 'os';
 import * as path from 'path';
 import type { AIProcess, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
-import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache, sdkServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
-import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
+import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache, sdkServiceRegistry } from '../../../src/agents';
+import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '../../../src/agents';
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-runtime-config';
 import {

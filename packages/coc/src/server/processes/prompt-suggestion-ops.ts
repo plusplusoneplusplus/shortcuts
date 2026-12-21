@@ -10,7 +10,7 @@
  */
 
 import { readGlobalPreferences } from '../preferences-handler';
-import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ISDKService } from '../../agents';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     PromptAutocompleteService,

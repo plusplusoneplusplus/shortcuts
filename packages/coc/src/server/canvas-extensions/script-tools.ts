@@ -1,4 +1,4 @@
-import { RUN_TOOL_SCRIPT_TOOL_NAME } from '@plusplusoneplusplus/coc-agent-sdk';
+import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../../agents';
 import { LLM_TOOL_REGISTRY, isScriptableLlmTool } from '../llm-tools/llm-tool-registry';
 export const MAX_HOST_SCRIPT_RESULT_BYTES = 16 * 1024 * 1024;
 export const MAX_EXTENSION_SCRIPT_TOOLS = 16;

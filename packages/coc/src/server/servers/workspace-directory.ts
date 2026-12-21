@@ -43,7 +43,7 @@ function timestampOf(value: unknown): Timestamp | undefined {
 
 import type { ChatProvider } from '../tasks/task-types';
 import type { ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
-import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
+import { resolveModelForProvider } from '../../agents';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { createCache, type CacheHandle } from '../cache';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';

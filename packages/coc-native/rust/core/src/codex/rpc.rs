@@ -2,7 +2,7 @@
 //! rate limits, and compact a thread. Each spawns its own process, runs the
 //! exchange and stops it; nothing is shared with [`super::client`].
 //!
-//! Ported from the Codex service's `runAppServerRpc` callers in coc-agent-sdk
+//! Ported from the Codex service's `runAppServerRpc` callers in coc's agent providers
 //! (`readRateLimitsViaStdioAppServer`, `compactSession`): the same requests in
 //! the same order (`initialize`, `initialized` and the first call are sent at
 //! once), the same completion rules and the same error texts, except that an

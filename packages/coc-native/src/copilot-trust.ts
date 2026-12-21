@@ -1,6 +1,6 @@
 /**
  * The Copilot CLI's `trusted_folders` list, run natively
- * (`rust/core/src/copilot/trusted_folders.rs`). coc-agent-sdk's
+ * (`rust/core/src/copilot/trusted_folders.rs`). coc's agent
  * `trusted-folder.ts` picks the config path and logs.
  */
 

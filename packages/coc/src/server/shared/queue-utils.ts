@@ -1,5 +1,5 @@
 import type { TaskQueueManager } from '@plusplusoneplusplus/forge';
-import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Attachment } from '../../agents';
 
 /**
  * Truncate a display-name candidate to at most `max` characters.

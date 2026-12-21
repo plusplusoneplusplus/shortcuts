@@ -20,8 +20,8 @@ import { chatReadDepsOf, registerChatReadTestRoutes } from '../../helpers/chat-r
 // Mocks
 // ============================================================================
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async () => {
-    const actual = await vi.importActual('@plusplusoneplusplus/coc-agent-sdk');
+vi.mock('../../../src/agents', async () => {
+    const actual = await vi.importActual('../../../src/agents');
     return {
         ...actual as object,
         sdkServiceRegistry: { getOrThrow: () => ({ forkSession: vi.fn() }) },

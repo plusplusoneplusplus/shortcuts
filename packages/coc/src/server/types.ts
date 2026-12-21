@@ -4,7 +4,7 @@
 
 import type * as http from 'http';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ISDKService } from '../agents';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { DevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 export type { Route } from './shared/router';

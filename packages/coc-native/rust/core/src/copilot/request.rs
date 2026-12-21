@@ -1,7 +1,7 @@
 //! What one Copilot request asks of its session, sans IO (layer 5 step 8
 //! slice 5c).
 //!
-//! coc-agent-sdk's `RequestRunner` creates or resumes a session on the
+//! coc's agent `RequestRunner` creates or resumes a session on the
 //! Copilot CLI, configures it, runs one turn and closes it. The decisions
 //! behind that live here: which choices go into the session config and which
 //! are applied after it exists, the directory access policy, plugin

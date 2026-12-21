@@ -1,7 +1,7 @@
-import { sdkServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
+import { sdkServiceRegistry } from '../../src/agents';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
-import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { StoredEffortTiersMap } from '../../src/agents';
 import {
     prepareTaskForEnqueue,
     normalizeOrchestratorRequest,

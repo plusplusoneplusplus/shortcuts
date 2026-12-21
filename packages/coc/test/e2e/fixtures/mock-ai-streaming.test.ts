@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { createSubAgentToolEvents } from '@plusplusoneplusplus/coc-agent-sdk/testing';
+import { createSubAgentToolEvents } from '../../../src/agents/testing';
 import { createE2EMockSDKService, type MockToolEvent } from './mock-ai';
 
 describe('MockAI streaming and tool-event helpers', () => {

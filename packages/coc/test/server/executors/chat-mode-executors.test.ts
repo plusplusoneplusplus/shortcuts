@@ -17,9 +17,9 @@ import * as path from 'path';
 import * as os from 'os';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
-import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache } from '@plusplusoneplusplus/coc-agent-sdk';
+import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache } from '../../../src/agents';
 import { toQueueProcessId, USER_STOP_INTERRUPTION_REASON } from '@plusplusoneplusplus/forge';
-import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
+import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '../../../src/agents';
 import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-runtime-config';
 import { readDangerousCommandAudit } from '../../../src/server/executors/dangerous-command-audit';
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';
@@ -38,8 +38,8 @@ import { saveImagesToTempFiles } from '../../../src/server/core/image-utils';
 import * as imageStore from '../../../src/server/executors/image-store';
 import { prepareIncomingImages } from '../../../src/server/messaging/incoming-images';
 import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
-import { StreamingSession, type ISessionEvent, type IStreamableSession } from '../../../../coc-agent-sdk/src/streaming-session';
-import type { SendMessageOptions } from '@plusplusoneplusplus/coc-agent-sdk';
+import { StreamingSession, type ISessionEvent, type IStreamableSession } from '../../../src/agents/streaming-session';
+import type { SendMessageOptions } from '../../../src/agents';
 
 // ============================================================================
 // Mocks

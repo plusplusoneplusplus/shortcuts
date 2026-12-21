@@ -16,7 +16,7 @@ import {
     type MCPServerConfig,
     loadDefaultMcpConfig,
     loadWorkspaceMcpConfig,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import { initiateMcpOAuth, type McpOauthSdkService } from './mcp-oauth-initiator';
 import {
     clearMcpServerAuth,

@@ -136,7 +136,7 @@ export interface RepoGateState extends PrGateChainMetadata {
 /**
  * Default task execution configuration
  */
-import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
+import { DEFAULT_AI_TIMEOUT_MS } from '../ai/timeout-defaults';
 
 const DEFAULT_RETRY_ATTEMPTS = 3;
 const DEFAULT_RETRY_DELAY_MS = 1000;

@@ -18,7 +18,7 @@
  */
 
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type Tool } from '../../agents';
 import { PullRequestState, type PullRequest } from '@plusplusoneplusplus/coc-api';
 import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';

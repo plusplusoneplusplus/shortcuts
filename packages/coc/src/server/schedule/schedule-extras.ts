@@ -5,7 +5,7 @@
  * include_events). Multi-repo safe: refinement runs in the workspace's folder.
  */
 
-import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { ISDKService } from '../../agents';
 import { invokeOneShotAI } from '../core/one-shot-ai';
 import type { RepoEventPoller } from './repo-events/repo-event-poller';
 

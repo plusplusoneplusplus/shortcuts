@@ -5,8 +5,8 @@
  * All are gated by `kusto.enabled` during tool assembly.
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
+import type { Tool } from '../../agents';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { CanvasStore } from '../canvas/canvas-store';
 import {

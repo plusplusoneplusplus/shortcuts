@@ -1,6 +1,6 @@
 //! N-API binding for MCP server config files (`core::mcp_config`).
 //!
-//! coc-agent-sdk's `mcp-config-loader.ts` picks the paths and logs; reading,
+//! coc's agent `mcp-config-loader.ts` picks the paths and logs; reading,
 //! parsing, normalizing, caching and merging happen here. Server maps cross
 //! as JSON text, so the JavaScript side gets plain objects from `JSON.parse`.
 

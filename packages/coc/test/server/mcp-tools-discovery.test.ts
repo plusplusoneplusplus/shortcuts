@@ -29,7 +29,7 @@ import {
     discoverMcpToolsForServers,
     discoverWorkspaceMcpTools,
 } from '../../src/server/routes/mcp-tools-discovery';
-import { loadDefaultMcpConfig, loadWorkspaceMcpConfig, setHomeDirectoryOverride } from '@plusplusoneplusplus/coc-agent-sdk';
+import { loadDefaultMcpConfig, loadWorkspaceMcpConfig, setHomeDirectoryOverride } from '../../src/agents';
 import { mergeWorkspaceMcpServers } from '../../src/server/workspaces/workspace-mcp-resolver';
 
 /** The ordinary-repo effective resolution, as the route builds it. */

@@ -15,7 +15,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
-import { resolveModelForProvider, VALID_MODELS } from '@plusplusoneplusplus/coc-agent-sdk';
+import { resolveModelForProvider, VALID_MODELS } from '../../src/agents';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { createWorkspaceDirectory, RemoteChatAdmissionError } from '../../src/server/servers/workspace-directory';

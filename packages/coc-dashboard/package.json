@@ -16,7 +16,6 @@
     "@connectrpc/connect": "^2.4.1",
     "@excalidraw/excalidraw": "^0.18.1",
     "@monaco-editor/react": "^4.7.0",
-    "@plusplusoneplusplus/coc-agent-sdk": "^0.1.0",
     "@plusplusoneplusplus/coc-api": "^0.1.0",
     "@plusplusoneplusplus/coc-core": "^0.1.0",
     "@plusplusoneplusplus/coc-shared": "^0.1.0",

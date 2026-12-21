@@ -2,7 +2,7 @@
 
 AI tool factories injected into chat executor sessions. Each factory creates fresh
 tools per invocation; conversation-level tool data is explicitly owner-qualified. All tools use
-`defineTool()` and the `Tool` type imported directly from `@plusplusoneplusplus/coc-agent-sdk`
+`defineTool()` and the `Tool` type imported from coc's agent providers (`packages/coc/src/agents`; the `Tool` contract types live in forge)
 (the provider-neutral contract owner).
 
 ## Tool Registry
@@ -838,7 +838,7 @@ The model writes the body of an async JavaScript function that calls CoC tools a
 `await tools.<name>(args)`; only `{ result, logs, calls, callCount }` returns to context (a
 throw returns `isError` with `{ error: { name, message, code? }, logs, calls, callCount }`).
 `run-tool-script-tool.ts` adapts the provider-neutral engine `runToolScript()` in
-`coc-agent-sdk/src/llm-tools/tool-script-runner.ts`: the script runs in a `worker_threads`
+`coc/src/agents/llm-tools/tool-script-runner.ts`: the script runs in a `worker_threads`
 worker (eval'd source string, fresh `vm` context with `tools`, `console`, `ToolCallError`, no
 `require`/`process`/`fetch`/timers, 256 MB heap cap). Each call is proxied to the parent, which
 enforces 50 calls per script, 4 in flight (FIFO), and nesting depth 3 (`tools.run_tool_script`
@@ -1027,7 +1027,7 @@ source-location directive. Disabling a tool drops its whole tagged block with it
 
 The assembled `Tool<any>[]` bundle is passed to every provider via `SendMessageOptions.tools`.
 Every provider (Copilot, Codex, Claude, ACP agents) consumes the **same already-filtered array**
-through `coc-agent-sdk`'s provider-neutral MCP bridge (`CocToolRuntime` + `CocToolBridgeServer`
+through the agent providers' provider-neutral MCP bridge (`CocToolRuntime` + `CocToolBridgeServer`
 + the `coc-llm-tools-mcp` stdio bridge). The runtime calls the same in-process handler
 closures, so workspace/process context and blocking calls (approvals, `sensitive-input`) survive the bridge. Providers
 opt in based on `options.tools`; no executor changes are needed. See

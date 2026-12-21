@@ -17,7 +17,7 @@
  * that outlive the turn itself are tracked by {@link BackgroundCommandsTracker}.
  */
 
-import type { BackgroundTasksInfo } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { BackgroundTasksInfo } from '../../agents';
 
 export class BackgroundTasksRegistry {
     /** processId → latest snapshot with at least one active task. */

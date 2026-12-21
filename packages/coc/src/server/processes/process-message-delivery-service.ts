@@ -22,8 +22,8 @@ import type {
     ChatRelaySource,
     ConversationTurn,
 } from '@plusplusoneplusplus/forge';
-import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
-import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Attachment } from '../../agents';
+import { resolveModelForProvider } from '../../agents';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { CHAT_STYLES, DEFAULT_CHAT_STYLE, getRalphContext, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-native';
 import type { QueueExecutorBridge } from '../core/api-handler';

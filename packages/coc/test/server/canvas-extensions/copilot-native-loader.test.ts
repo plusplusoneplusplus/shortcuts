@@ -6,10 +6,10 @@ import { createServer } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CopilotClient, RuntimeConnection, type SessionConfig } from '@github/copilot-sdk';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { RequestRunner } from '../../../../coc-agent-sdk/src/request-runner';
-import { SessionManager } from '../../../../coc-agent-sdk/src/session-manager';
-import { findCopilotSdkRuntimePath } from '../../../../coc-agent-sdk/src/sdk-client-factory';
-import { CopilotCliClient } from '@plusplusoneplusplus/coc-agent-sdk';
+import { RequestRunner } from '../../../src/agents/request-runner';
+import { SessionManager } from '../../../src/agents/session-manager';
+import { findCopilotSdkRuntimePath } from '../../../src/agents/sdk-client-factory';
+import { CopilotCliClient } from '../../../src/agents';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
 import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
@@ -18,8 +18,8 @@ import { createCanvasExtensionTools } from '../../../src/server/llm-tools/canvas
 import { CANVAS_EXTENSION_LLM_TOOL_NAMES } from '../../../src/server/llm-tools/llm-tool-registry';
 import recorded from '../../fixtures/canvas-extensions/copilot-cli-1.0.78-tools.json';
 
-vi.mock('../../../../coc-agent-sdk/src/sdk-client-factory', async importOriginal => {
-    const actual = await importOriginal<typeof import('../../../../coc-agent-sdk/src/sdk-client-factory')>();
+vi.mock('../../../src/agents/sdk-client-factory', async importOriginal => {
+    const actual = await importOriginal<typeof import('../../../src/agents/sdk-client-factory')>();
     return { ...actual, findCopilotSdkRuntimePath: vi.fn(actual.findCopilotSdkRuntimePath) };
 });
 

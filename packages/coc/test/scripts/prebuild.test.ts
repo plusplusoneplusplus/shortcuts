@@ -63,14 +63,13 @@ describe('prebuild script', () => {
         // CI runs `npm run build:packages`. A workspace with its own `prebuild`
         // hook builds its dependencies itself, so the root script's order does
         // not have to be right for it — `forge` is built before `coc-api`
-        // there and always has been. A workspace *without* one, `coc-agent-sdk`
-        // above all, reaches its `tsc` with only what the root script has
+        // there and always has been. A workspace *without* one reaches its `tsc` with only what the root script has
         // already built, so for those the order is the whole guarantee.
         const rootScript: string = JSON.parse(
             fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'),
         ).scripts['build:packages'];
         const built = [...rootScript.matchAll(/-w packages\/([\w-]+)/g)].map(match => match[1]);
-        expect(built).toContain('coc-agent-sdk');
+        expect(built).toContain('coc-shared');
 
         for (const [index, dir] of built.entries()) {
             const name = `@plusplusoneplusplus/${dir}`;
@@ -124,12 +123,6 @@ describe('prebuild script', () => {
             },
             {
                 command: 'npm-test',
-                args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-agent-sdk'],
-                cwd: '/repo/root',
-                shell: undefined,
-            },
-            {
-                command: 'npm-test',
                 args: ['run', 'build', '-w', '@plusplusoneplusplus/forge'],
                 cwd: '/repo/root',
                 shell: undefined,
@@ -176,12 +169,6 @@ describe('prebuild script', () => {
             {
                 command: 'npm.cmd',
                 args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-shared'],
-                cwd: '/repo/root',
-                shell: true,
-            },
-            {
-                command: 'npm.cmd',
-                args: ['run', 'build', '-w', '@plusplusoneplusplus/coc-agent-sdk'],
                 cwd: '/repo/root',
                 shell: true,
             },

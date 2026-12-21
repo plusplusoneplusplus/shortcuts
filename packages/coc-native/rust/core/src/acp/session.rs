@@ -2,7 +2,7 @@
 //! attachments): the `initialize` handshake and what it answers, the MCP
 //! server list, the prompt blocks, and permission requests and answers.
 //!
-//! Ported from coc-agent-sdk's `AcpSDKService` helpers; output is
+//! Ported from coc's agent `AcpSDKService` helpers; output is
 //! `JSON.stringify` of the objects it built, key order included.
 
 use std::path::Path;

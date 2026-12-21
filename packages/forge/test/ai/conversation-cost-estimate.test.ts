@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { estimateCopilotTokenCost } from '../../src/ai/copilot-token-cost';
 import { computeConversationCostEstimate } from '../../src/ai/conversation-cost-estimate';
 import type { ConversationTurn } from '../../src/ai/process-types';
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '@plusplusoneplusplus/coc-native';
 
 const baseTime = new Date('2026-06-06T00:00:00Z');
 

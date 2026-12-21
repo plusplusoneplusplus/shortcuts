@@ -28,6 +28,7 @@ export {
 } from './loader';
 export type { NativeAddon, NativeAddonStatus } from './types';
 export * from './generated-base';
+export type * from './generated-agent-contract';
 export { loadNativeBase } from './base';
 export type { NativeBaseAddon } from './base';
 export * from './shared-git';

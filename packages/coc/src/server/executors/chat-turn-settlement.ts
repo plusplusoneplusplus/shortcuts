@@ -11,7 +11,7 @@
  */
 
 import { getProcessInfo, type AIProcess, type ConversationTurn, type ProcessStore } from '@plusplusoneplusplus/forge';
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '../../agents';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
 

@@ -15,7 +15,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 import type { AIProcess, ChatRelaySource, ProcessStore } from '@plusplusoneplusplus/forge';
 import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-native';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-native';

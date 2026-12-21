@@ -5,7 +5,7 @@
  * so nothing else is stored.
  */
 
-import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool } from '../../agents';
 
 export type ChecklistStepStatus = 'done' | 'in_progress' | 'pending';
 

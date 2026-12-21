@@ -7,7 +7,7 @@
  * only on turns in a sandbox that still has repos to add.
  */
 
-import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type Tool } from '../../agents';
 import type { SandboxAvailableRepo, SandboxRepo } from '@plusplusoneplusplus/coc-shared/coc';
 
 export const ADD_SANDBOX_REPO_TOOL_NAME = 'add_sandbox_repo';

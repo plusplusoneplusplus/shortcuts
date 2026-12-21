@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createSdkClient, type CopilotCliClient } from '@plusplusoneplusplus/coc-agent-sdk';
+import { createSdkClient, type CopilotCliClient } from '../../../src/agents';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';

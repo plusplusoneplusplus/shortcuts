@@ -1,7 +1,7 @@
 /**
  * Freehand's session journal, read natively (`rust/core/src/acp/freehand.rs`):
  * token usage summed from `model_call` records and its own compactions.
- * coc-agent-sdk's Freehand provider resolves the home folder and the model's
+ * coc's agent Freehand provider resolves the home folder and the model's
  * context window and maps the results onto CoC's usage and compaction events.
  */
 

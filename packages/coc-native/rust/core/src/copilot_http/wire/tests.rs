@@ -1,4 +1,4 @@
-//! Bodies and parsing, ported from `coc-agent-sdk/test/copilot-http/client.test.ts`
+//! Bodies and parsing, ported from `coc/test/agents/copilot-http/client.test.ts`
 //! plus every error branch.
 
 use serde_json::{json, Value};

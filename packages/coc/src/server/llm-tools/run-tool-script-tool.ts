@@ -6,7 +6,7 @@
  * The tool is built from the turn's FINAL tool list — after preference
  * filtering and the approval gate — so a script can only reach tools that are
  * enabled for this repo and mode, and gated tools still ask the user. The
- * engine (worker, budget, depth, abort) lives in coc-agent-sdk's
+ * engine (worker, budget, depth, abort) lives in coc's agent
  * `runToolScript`; this file only adapts it to a CoC tool.
  *
  * Gated by the `features.toolScripting` admin flag at the addon level.
@@ -24,7 +24,7 @@ import {
     type Tool,
     type ToolEvent,
     type ToolInvocation,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { createMcpScriptTools, MCP_CALL_TOOL_NAME, type McpScriptScope } from './mcp-script-tools';
 

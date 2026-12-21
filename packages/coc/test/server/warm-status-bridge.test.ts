@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { makeWarmKey, type WarmStatus, type WarmStateChangeListener } from '@plusplusoneplusplus/coc-agent-sdk';
+import { makeWarmKey, type WarmStatus, type WarmStateChangeListener } from '../../src/agents';
 import { WarmStatusBridge, type WarmStatusServiceLookup } from '../../src/server/streaming/warm-status-bridge';
 
 // ---------------------------------------------------------------------------

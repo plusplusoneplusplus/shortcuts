@@ -1,5 +1,5 @@
 /** Per-invocation `pad_set` tool: the agent writes key facts to the chat's Chat Pad. It never reads it back. */
-import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type Tool } from '../../agents';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { ChatPadStore, PadValidationError, MAX_PAD_KEY_LENGTH, MAX_PAD_VALUE_LENGTH } from '../pad/pad-store';
 import { emitPadUpdated } from '../streaming/sse-handler';

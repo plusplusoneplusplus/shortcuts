@@ -2,7 +2,7 @@ import { createCanvasExtensionTools, type CanvasExtensionRuntime } from '../llm-
 import type { OwnerScriptRunner } from './owner-script-runner';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { MCPServerConfig, Tool, ToolEvent } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { MCPServerConfig, Tool, ToolEvent } from '../../agents';
 import { CONFIG_FILE_NAME, DEFAULT_CONFIG, resolveConfig } from '../../config';
 import type { EnqueueChatFn, SendMessageFn, SendToConversationRuntimeOptions, SendToConversationToolOptions } from '../llm-tools/send-to-conversation-tool';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';

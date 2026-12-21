@@ -5,7 +5,7 @@
  * CLITaskExecutor.  No class state, no side-effects, no streaming references.
  */
 
-import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { Tool } from '../../agents';
 import type {
     AutoFolderContext,
     ConversationTurn,
@@ -15,8 +15,8 @@ import type {
 import type {
     SendMessageOptions,
     SystemMessageConfig,
-} from '@plusplusoneplusplus/coc-agent-sdk';
-import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
+import { READ_ONLY_SYSTEM_MESSAGE } from '../../agents';
 import {
     buildAutoFolderLocationBlock,
     buildFollowPromptText,

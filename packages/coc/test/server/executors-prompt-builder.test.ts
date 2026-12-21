@@ -49,8 +49,8 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     };
 });
 
-vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-agent-sdk')>();
+vi.mock('../../src/agents', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../src/agents')>();
     return {
         ...actual,
         loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
@@ -88,15 +88,14 @@ import {
 // The constant now rides the user turn (see chat-mode-directive.ts), but its
 // content contract is unchanged and still load-bearing.
 describe('READ_ONLY_SYSTEM_MESSAGE', () => {
-    it('does not permit arbitrary file writes', () => {
+    it('does not permit arbitrary file writes', async () => {
         // The message must restrict general writes; only the plan file, the
         // attached note file, and .goal.md specs are allowed exceptions. This
         // test is a regression guard: if someone widens the message to allow
         // broad writes the real constant (not the mock) should still contain
         // the restriction. We verify the exported constant directly.
         const { READ_ONLY_SYSTEM_MESSAGE: realMsg } =
-            // eslint-disable-next-line @typescript-eslint/no-var-requires
-            require('@plusplusoneplusplus/coc-agent-sdk') as { READ_ONLY_SYSTEM_MESSAGE: string };
+            await vi.importActual<typeof import('../../src/agents')>('../../src/agents');
         expect(realMsg).toContain('read-only');
         // Must not grant blanket write access
         expect(realMsg).not.toMatch(/you may (create|write|modify) any file/i);

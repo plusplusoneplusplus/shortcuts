@@ -17,6 +17,14 @@
       "types": "./dist/config.d.ts",
       "default": "./dist/config.js"
     },
+    "./agents": {
+      "types": "./dist/agents/index.d.ts",
+      "default": "./dist/agents/index.js"
+    },
+    "./agents/testing": {
+      "types": "./dist/agents/testing/index.d.ts",
+      "default": "./dist/agents/testing/index.js"
+    },
     "./package.json": "./package.json"
   },
   "bin": {
@@ -48,7 +56,6 @@
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@monaco-editor/react": "^4.7.0",
     "@openai/codex-sdk": "^0.170.0",
-    "@plusplusoneplusplus/coc-agent-sdk": "^0.1.0",
     "@plusplusoneplusplus/coc-api": "^0.1.0",
     "@plusplusoneplusplus/coc-core": "^0.1.0",
     "@plusplusoneplusplus/coc-shared": "^0.1.0",
@@ -110,6 +117,24 @@
     "vscode-jsonrpc": "^8.2.1",
     "ws": "^8.21.1",
     "zod": "^4.6.6"
+  },
+  "optionalDependencies": {
+    "@anthropic-ai/claude-agent-sdk-darwin-arm64": "0.3.327",
+    "@anthropic-ai/claude-agent-sdk-darwin-x64": "0.3.327",
+    "@anthropic-ai/claude-agent-sdk-linux-arm64": "0.3.327",
+    "@anthropic-ai/claude-agent-sdk-linux-arm64-musl": "0.3.327",
+    "@anthropic-ai/claude-agent-sdk-linux-x64": "0.3.327",
+    "@anthropic-ai/claude-agent-sdk-linux-x64-musl": "0.3.327",
+    "@anthropic-ai/claude-agent-sdk-win32-arm64": "0.3.327",
+    "@anthropic-ai/claude-agent-sdk-win32-x64": "0.3.327",
+    "@github/copilot-sdk-darwin-arm64": "1.0.34",
+    "@github/copilot-sdk-darwin-x64": "1.0.34",
+    "@github/copilot-sdk-linux-arm64": "1.0.34",
+    "@github/copilot-sdk-linux-x64": "1.0.34",
+    "@github/copilot-sdk-linuxmusl-arm64": "1.0.34",
+    "@github/copilot-sdk-linuxmusl-x64": "1.0.34",
+    "@github/copilot-sdk-win32-arm64": "1.0.34",
+    "@github/copilot-sdk-win32-x64": "1.0.34"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.2",

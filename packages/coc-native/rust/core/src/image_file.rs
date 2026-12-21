@@ -2,7 +2,7 @@
 //! data URL of a `view` tool result, and whether a file can go to Claude as a
 //! base64 image block.
 //!
-//! Replaces `packages/coc-agent-sdk/src/image-converter.ts`. Detection is
+//! Replaces `packages/coc/src/agents/image-converter.ts`. Detection is
 //! content first for Claude: the magic bytes decide the media type and a
 //! supported extension is only the fallback, so an image whose temp file lost
 //! its extension still goes through. Every limit is 10 MB.

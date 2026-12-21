@@ -8,7 +8,7 @@
  */
 
 import { buildRalphIterationPrompt } from './portable';
-import { isEffortTierKey } from '@plusplusoneplusplus/coc-agent-sdk';
+import { isEffortTierKey } from '../../agents';
 import { type TaskExecutionConfig } from '@plusplusoneplusplus/forge';
 import { RalphSessionStore } from './ralph-session-store';
 import type { RalphHumanInput } from './types';

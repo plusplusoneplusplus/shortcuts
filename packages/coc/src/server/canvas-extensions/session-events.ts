@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { AIProcessStatus, ConversationTurn, ProcessOutputEvent } from '@plusplusoneplusplus/forge';
-import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { TokenUsage } from '../../agents';
 
 /** One `session.event` payload, in the Copilot SDK's SessionEvent envelope. */
 export interface CopilotSessionEvent {

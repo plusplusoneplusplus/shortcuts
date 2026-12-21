@@ -9,7 +9,7 @@
  * It only adds: it never removes members or registers new repos.
  */
 
-import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { defineTool, type Tool } from '../../agents';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { WorkspaceDirectory } from '../servers/workspace-directory';
 import { isRepoGroupWorkspaceId, REPO_GROUP_DESCRIPTION_MAX_LENGTH, type RepoGroupMember } from '../workspaces/repo-group-workspace';

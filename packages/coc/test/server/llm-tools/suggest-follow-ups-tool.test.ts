@@ -1,4 +1,4 @@
-import { CocToolRuntime } from '@plusplusoneplusplus/coc-agent-sdk';
+import { CocToolRuntime } from '../../../src/agents';
 import { describe, it, expect } from 'vitest';
 import { createSuggestFollowUpsTool } from '../../../src/server/llm-tools/suggest-follow-ups-tool';
 

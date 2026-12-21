@@ -23,7 +23,7 @@ import type {
     SendMessageOptions,
     SystemMessageConfig,
     TokenUsage,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type {
     AIProcess,
@@ -33,7 +33,7 @@ import type {
     QueuedTask,
     TimelineItem,
 } from '@plusplusoneplusplus/forge';
-import type { DangerousCommandGuardOptions, Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import type { DangerousCommandGuardOptions, Tool } from '../../agents';
 import { buildDangerousCommandGuardWiring } from './dangerous-command-guard-wiring';
 import { recordDangerousCommandDecision } from './dangerous-command-audit';
 import {
@@ -41,7 +41,7 @@ import {
     findClaudeCatalogModel,
     modelMetadataStore,
     resolveModelForProvider,
-} from '@plusplusoneplusplus/coc-agent-sdk';
+} from '../../agents';
 import {
     getLogger,
     LogCategory,
