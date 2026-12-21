@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { ThreadQuestionCard } from './ThreadQuestionCard';
-import { AWAY_GROUP_TITLES, AWAY_GROUPS, awayDuration, type AwayGroup, type AwayPullRequest, type AwayRow, type AwaySummary } from './awaySummary';
+import { AWAY_GROUP_TITLES, AWAY_GROUPS, awayDuration, withAwayThreadGroups, type AwayGroup, type AwayPullRequest, type AwayRow, type AwaySummary } from './awaySummary';
 import { useRelayThreadHost } from './relayThreadContext';
 import { readLastRead } from './UnreadDivider';
 
@@ -92,11 +92,13 @@ function ThreadRowView({ row }: { row: AwayRow }) {
     );
 }
 
-export function AwaySummaryCard({ summary, expanded, onToggle }: {
+export function AwaySummaryCard({ summary: reportedSummary, expanded, onToggle }: {
     summary: AwaySummary;
     expanded: boolean;
     onToggle: () => void;
 }) {
+    const host = useRelayThreadHost();
+    const summary = withAwayThreadGroups(reportedSummary, host?.groupFor);
     const [allOf, setAllOf] = useState<Set<AwayGroup>>(new Set());
     const threads = summary.rows.length;
     return (
