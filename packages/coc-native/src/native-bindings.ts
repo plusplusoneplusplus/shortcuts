@@ -3408,9 +3408,22 @@ export interface NativeSandboxAdmission {
   index?: number
 }
 
+export interface NativeSandboxParsedRepoUrl {
+  url: string
+  host: string
+  segments: Array<string>
+  name: string
+}
+
 export interface NativeSandboxRepoLimit {
   target: string
   limit: number
+}
+
+export interface NativeSandboxRepoUrlParse {
+  ok: boolean
+  value?: NativeSandboxParsedRepoUrl
+  error?: string
 }
 
 export interface NativeSandboxWorktree {
@@ -4484,6 +4497,8 @@ export declare function sandboxFitsDisk(free: number, held: number, bytes: numbe
 export declare function sandboxLifecycleRoute(operation: string, status: string, rootExists: boolean): string
 
 export declare function sandboxListClones(root: string): Promise<string[]>
+
+export declare function sandboxParseRepoUrl(input: string): NativeSandboxRepoUrlParse
 
 export declare function sandboxParseWorktrees(output: string): Array<NativeSandboxWorktree>
 

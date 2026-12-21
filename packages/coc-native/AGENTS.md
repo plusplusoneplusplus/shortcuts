@@ -21,7 +21,7 @@ Rust/N-API capabilities for the CoC server. Two binaries: the main addon (`rust/
 
 ## Generated types
 
-`rust/core/src/sandbox_cache.rs` owns sandbox shared-clone repo keys, clone slugs, cache discovery, and size measurement. Filesystem scans run on a worker; missing roots are empty and other read errors surface. `rust/core/src/sandbox_quota.rs` owns sandbox per-repository quota text parsing. `rust/core/src/sandbox_lifecycle.rs` owns sandbox base-ref validation, release and work-preservation decisions. Their TypeScript wrappers require the N-API capabilities without TypeScript fallbacks; coc-sandboxes must use these exports.
+`rust/core/src/sandbox_cache.rs` owns sandbox shared-clone repo keys, clone slugs, cache discovery, and size measurement. Filesystem scans run on a worker; missing roots are empty and other read errors surface. `rust/core/src/sandbox_quota.rs` owns sandbox per-repository quota text parsing. `rust/core/src/sandbox_lifecycle.rs` owns sandbox base-ref validation, release and work-preservation decisions. `rust/core/src/sandbox_repo_url.rs` owns network-only sandbox repo URL parsing and Azure DevOps ref-view canonicalization. Their TypeScript wrappers require the N-API capabilities without TypeScript fallbacks; coc-sandboxes must use these exports.
 
 `native-bindings.ts` is committed so `npm run build` stays plain `tsc`. CI regenerates it and fails on drift. It is `.ts`, not `.d.ts`, so consumers receive the declarations. After any `#[napi]` change, run `npm run build:native -w packages/coc-native` and commit the result. Doc comments belong on the Rust. UTF-16 index notes that Rust cannot express belong on the TypeScript alias.
 
