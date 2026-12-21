@@ -23,6 +23,7 @@ mod claude_turn;
 mod codex_client;
 mod codex_items;
 mod codex_rollout;
+mod codex_service;
 mod connector;
 mod copilot_cli;
 mod copilot_http;

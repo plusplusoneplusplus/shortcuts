@@ -29,9 +29,8 @@ import type { ToolEvent } from './types';
 import { denyAllPermissions } from './types';
 import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, PrewarmOptions, RewindResult, CompactResult } from './sdk-service-interface';
 import { RewindUnsupportedError, CompactUnsupportedError } from './sdk-service-interface';
-import type { IAccountQuotaResult, IAccountQuotaSnapshot } from './copilot-sdk-service';
+import type { IAccountQuotaResult } from './copilot-sdk-service';
 import type { ToolCall } from './tool-call';
-import { randomUUID } from 'crypto';
 import { sdkServiceRegistry, CODEX_PROVIDER } from './sdk-service-registry';
 import { makeWarmKey, WarmClientFactory } from './warm-client-registry';
 import type { WarmStateChangeListener, WarmStatus } from './warm-client-registry';
@@ -39,7 +38,7 @@ import { WarmClientEngine } from './warm-client-runner';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { CodexAppServerClient, codexRolloutSize, compactCodexThread, loadNativeGit, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, readCodexToolItem, scanCodexRolloutCompactions, type CodexCompaction, type CodexToolPhase, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
+import { CodexAppServerClient, codexRolloutSize, compactCodexThread, loadNativeGit, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexNormalizeModel, codexRateLimitsQuota, createCodexExecTurn, type CodexCompaction, type CodexExecOutput, type NativeCodexExecTurn, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
@@ -58,7 +57,6 @@ import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
-import { TurnText } from './text-blocks';
 
 // ============================================================================
 // Install mode detection
@@ -509,37 +507,6 @@ interface CodexStartThreadOptions {
     modelReasoningEffort?: string;
 }
 
-interface CodexCatalogModel {
-    slug?: unknown;
-    display_name?: unknown;
-    visibility?: unknown;
-    default_reasoning_level?: unknown;
-    supported_reasoning_levels?: unknown;
-}
-
-interface CodexReasoningLevel {
-    effort?: unknown;
-}
-
-/**
- * Canonical low→high ordering of the reasoning levels Codex can advertise,
- * mirroring `ModelReasoningEffort` in `@openai/codex-sdk`'s `index.d.ts`. The
- * catalog reports levels in arbitrary order, so `normalizeReasoningLevels`
- * intersects against this list to both sort and drop anything unrecognised.
- * A level missing from here is silently dropped from the model's options, so it
- * must be extended whenever the SDK adds one.
- */
-const REASONING_LEVEL_ORDER: readonly string[] = [
-    'minimal',
-    'low',
-    'medium',
-    'high',
-    'xhigh',
-    'max',
-    'ultra',
-    'persistent',
-];
-
 // ============================================================================
 // Codex app-server RPC response types
 // ============================================================================
@@ -840,48 +807,7 @@ export class CodexSDKService implements ISDKService {
 
     private async loadModelCatalog(): Promise<IModelInfo[]> {
         const { stdout } = await this.runCodexCli(['debug', 'models'], { timeout: 30_000 });
-        const parsed = JSON.parse(stdout) as { models?: unknown };
-        if (!Array.isArray(parsed.models)) return [];
-        const models = parsed.models
-            .map(model => this.mapCatalogModel(model as CodexCatalogModel))
-            .filter((model): model is IModelInfo => model !== undefined);
-        if (models.length > 0) return models;
-        return [{ id: 'codex-default', name: 'Codex Provider Default' }];
-    }
-
-    private mapCatalogModel(model: CodexCatalogModel): IModelInfo | undefined {
-        if (typeof model.slug !== 'string' || !model.slug) return undefined;
-        if (model.visibility !== 'list') return undefined;
-        const supportedReasoningEfforts = this.normalizeReasoningLevels(model.supported_reasoning_levels);
-        const defaultReasoningEffort = typeof model.default_reasoning_level === 'string'
-            && supportedReasoningEfforts.includes(model.default_reasoning_level)
-            ? model.default_reasoning_level
-            : undefined;
-        return {
-            id: model.slug,
-            name: typeof model.display_name === 'string' && model.display_name ? model.display_name : model.slug,
-            capabilities: {
-                supports: {
-                    vision: false,
-                    reasoningEffort: supportedReasoningEfforts.length > 0,
-                    reasoning_effort: supportedReasoningEfforts,
-                },
-                limits: { max_context_window_tokens: 0 },
-            },
-            supportedReasoningEfforts,
-            ...(defaultReasoningEffort ? { defaultReasoningEffort } : {}),
-        } as IModelInfo;
-    }
-
-    private normalizeReasoningLevels(value: unknown): string[] {
-        if (!Array.isArray(value)) return [];
-        const efforts = new Set<string>();
-        for (const level of value as CodexReasoningLevel[]) {
-            if (typeof level.effort === 'string' && level.effort) {
-                efforts.add(level.effort);
-            }
-        }
-        return REASONING_LEVEL_ORDER.filter(effort => efforts.has(effort));
+        return codexCatalogModels(stdout) as unknown as IModelInfo[];
     }
 
     // ── Account quota via codex app-server RPC ────────────────────────────────
@@ -1170,9 +1096,10 @@ export class CodexSDKService implements ISDKService {
 
         let threadId: string | undefined;
         let sessionCreatedNotified = false;
-        const toolCalls = new Map<string, ToolCall>();
-        const startedToolCalls = new Set<string>();
-        const completedToolCalls = new Set<string>();
+        // Reply text, tool events and records, checklists and usage are read
+        // natively (coc-native's codex/exec_turn.rs); created once the model
+        // is known.
+        let execTurn: NativeCodexExecTurn | undefined;
         const fileChangeDiffTracker = new CodexFileChangeDiffTracker(options.workingDirectory);
         // Releases the per-invocation CoC LLM-tool MCP bridge (no-op when no tools).
         let mcpCleanup: () => void = () => {};
@@ -1186,14 +1113,14 @@ export class CodexSDKService implements ISDKService {
             onCompaction: options.onCompaction,
             // A long-running tool (e.g. ask_user blocked on a user widget) emits
             // nothing while it waits; the agent is blocked, not idle.
-            isIdleSuppressed: () => startedToolCalls.size > completedToolCalls.size,
+            isIdleSuppressed: () => (execTurn?.activeToolCount ?? 0) > 0,
             onIdleSuppressed: elapsedMs => {
                 getSDKLogger().debug(
                     {
                         provider: CODEX_PROVIDER,
                         threadId,
                         elapsedMs,
-                        activeToolCount: startedToolCalls.size - completedToolCalls.size,
+                        activeToolCount: execTurn?.activeToolCount ?? 0,
                     },
                     'Idle timeout suppressed — tool call(s) in flight; rescheduling',
                 );
@@ -1283,10 +1210,8 @@ export class CodexSDKService implements ISDKService {
 
             if (thread.id) notifySessionCreated(thread.id);
 
-            const reply = new TurnText(chunk => options.onStreamingChunk?.(chunk));
-            /** Reply text already streamed per agent_message item id. */
-            const streamedAgentMessages = new Map<string, string>();
-            let tokenUsage: TokenUsage | undefined;
+            const turn = createCodexExecTurn(effectiveModel ? getModelContextWindow(effectiveModel) : undefined);
+            execTurn = turn;
             await fileChangeDiffTracker.initialize();
             await compactionWatcher.begin(Boolean(options.sessionId));
             const streamed = await thread.runStreamed(this.buildCodexInput(options), { signal: abortController.signal });
@@ -1309,64 +1234,42 @@ export class CodexSDKService implements ISDKService {
                 if (abortController.signal.aborted) throw new Error('Request aborted');
             };
 
+            const runOutputs = async (outputs: CodexExecOutput[]): Promise<void> => {
+                for (const output of outputs) {
+                    switch (output.kind) {
+                        case 'sessionId':
+                            notifySessionCreated(output.text ?? '');
+                            break;
+                        case 'inventory':
+                            await captureInventory();
+                            break;
+                        case 'chunk':
+                            options.onStreamingChunk?.(output.text ?? '');
+                            break;
+                        case 'tool':
+                            this.emitToolEvent(options, JSON.parse(output.text ?? '{}') as ToolEvent);
+                            break;
+                        case 'enrich': {
+                            const parameters = await fileChangeDiffTracker.enrichParameters(
+                                JSON.parse(output.text ?? '[]') as CodexFileChange[],
+                            );
+                            await runOutputs(turn.enriched(JSON.stringify(parameters), Date.now()));
+                            break;
+                        }
+                        case 'fail':
+                            throw new Error(output.text ?? '');
+                    }
+                }
+            };
+
             for await (const event of streamed.events) {
                 // Every provider frame counts as activity, whatever its type.
                 watchdog.resetIdleTimer();
-                if (event.type === 'thread.started') {
-                    notifySessionCreated(event.thread_id);
-                }
-                await captureInventory();
-                if (event.type === 'thread.started') continue;
-                if (event.type === 'turn.completed') {
-                    tokenUsage = addCodexUsage(tokenUsage, event.usage, effectiveModel);
-                    continue;
-                }
-                if (event.type === 'turn.failed') {
-                    throw new Error(event.error?.message ?? 'Codex turn failed');
-                }
-                if (event.type === 'error') {
-                    throw new Error(event.message ?? 'Codex stream error');
-                }
-                if (event.type === 'item.started') {
-                    await this.handleCodexToolItem(event.item, 'started', options, toolCalls, startedToolCalls, completedToolCalls, fileChangeDiffTracker);
-                    continue;
-                }
-                if (event.type === 'item.updated') {
-                    await this.handleCodexToolItem(event.item, 'updated', options, toolCalls, startedToolCalls, completedToolCalls, fileChangeDiffTracker);
-                    continue;
-                }
-                if (event.type === 'agent_message.delta') {
-                    // app-server streams reply text token by token. The first
-                    // delta of an item gets the same block separator a
-                    // completed agent_message would.
-                    const streamedItem = streamedAgentMessages.get(event.item_id);
-                    streamedAgentMessages.set(event.item_id, (streamedItem ?? '') + event.delta);
-                    reply.append(event.delta, streamedItem === undefined);
-                    continue;
-                }
-                if (event.type === 'item.completed') {
-                    if ((event.item?.type === 'agent_message' || event.item?.type === 'agentMessage') && event.item.text) {
-                        const finalText = String(event.item.text);
-                        const streamedText = event.item.id ? streamedAgentMessages.get(String(event.item.id)) : undefined;
-                        if (streamedText !== undefined) {
-                            // Already streamed as deltas: emit only a tail the
-                            // deltas missed, never the whole message again.
-                            if (finalText.startsWith(streamedText) && finalText.length > streamedText.length) {
-                                const tail = finalText.slice(streamedText.length);
-                                reply.append(tail);
-                            }
-                            continue;
-                        }
-                        reply.append(finalText, true);
-                        continue;
-                    }
-                    await this.handleCodexToolItem(event.item, 'completed', options, toolCalls, startedToolCalls, completedToolCalls, fileChangeDiffTracker);
-                    continue;
-                }
+                await runOutputs(turn.push(JSON.stringify(event), Date.now()));
             }
 
             // A quiet stream also needs an explicit unavailable snapshot.
-            await captureInventory();
+            await runOutputs(turn.finish());
 
             // A timed-out turn settles as a failure even when the provider ends
             // the stream quietly on abort instead of throwing.
@@ -1384,6 +1287,7 @@ export class CodexSDKService implements ISDKService {
             // can be published after the final one.
             watchdog.stopUsagePolling();
             await compactionWatcher.scan();
+            let tokenUsage = turn.tokenUsage ? JSON.parse(turn.tokenUsage) as TokenUsage : undefined;
             if (tokenUsage && threadId && !abortController.signal.aborted) {
                 tokenUsage = await this.enrichCodexContextUsage(tokenUsage, threadId);
             }
@@ -1392,15 +1296,21 @@ export class CodexSDKService implements ISDKService {
             const reportedModel = effectiveModel ?? (threadId ? await this.readRolloutModel(threadId) : undefined);
 
             // Empty chunk signals end-of-stream to the executor's streaming consumer.
-            reply.finish();
+            options.onStreamingChunk?.('');
 
+            const toolCalls = (JSON.parse(turn.toolCalls) as Array<ToolCall & { startTime: number; endTime?: number }>)
+                .map(call => ({
+                    ...call,
+                    startTime: new Date(call.startTime),
+                    ...(call.endTime !== undefined ? { endTime: new Date(call.endTime) } : {}),
+                }));
             return {
                 success: true,
-                response: reply.response,
+                response: turn.response,
                 sessionId: threadId,
                 ...(tokenUsage ? { tokenUsage } : {}),
                 effectiveModel: reportedModel,
-                ...(toolCalls.size > 0 ? { toolCalls: Array.from(toolCalls.values()) } : {}),
+                ...(toolCalls.length > 0 ? { toolCalls } : {}),
             } as IInvocationResult;
         } catch (err) {
             // An idle/wall-clock kill aborts the controller, so without this the
@@ -1514,117 +1424,6 @@ export class CodexSDKService implements ISDKService {
         }
     }
 
-    private async handleCodexToolItem(
-        item: CodexItemEvent['item'] | undefined,
-        phase: CodexToolPhase,
-        options: SendMessageOptions,
-        toolCalls: Map<string, ToolCall>,
-        startedToolCalls: Set<string>,
-        completedToolCalls: Set<string>,
-        fileChangeDiffTracker: CodexFileChangeDiffTracker,
-    ): Promise<void> {
-        // Item classification and the tool-call shape run natively
-        // (coc-native's codex/items.rs); this keeps the per-turn bookkeeping.
-        const view = readCodexToolItem(item, phase);
-        if (view.todoList) {
-            if (item?.id && view.todoItems) this.emitCodexTodoList(item.id, view.todoItems, options, toolCalls);
-            return;
-        }
-        const normalized = view.tool;
-        if (!normalized) return;
-        if (normalized.enrichChanges) {
-            normalized.parameters = await fileChangeDiffTracker.enrichParameters(
-                (normalized.parameters.changes ?? []) as CodexFileChange[],
-            );
-        }
-
-        if (!view.completed) {
-            if (startedToolCalls.has(normalized.id)) {
-                const existing = toolCalls.get(normalized.id);
-                if (existing) {
-                    existing.args = normalized.parameters;
-                }
-                return;
-            }
-            startedToolCalls.add(normalized.id);
-            const now = new Date();
-            toolCalls.set(normalized.id, {
-                id: normalized.id,
-                name: normalized.toolName,
-                status: 'running',
-                startTime: now,
-                args: normalized.parameters,
-            });
-            this.emitToolEvent(options, {
-                type: 'tool-start',
-                toolCallId: normalized.id,
-                toolName: normalized.toolName,
-                parameters: normalized.parameters,
-            });
-            return;
-        }
-
-        if (completedToolCalls.has(normalized.id)) return;
-        if (!startedToolCalls.has(normalized.id)) {
-            await this.handleCodexToolItem(item, 'started', options, toolCalls, startedToolCalls, completedToolCalls, fileChangeDiffTracker);
-        }
-
-        const existing = toolCalls.get(normalized.id);
-        const endTime = new Date();
-        if (existing) {
-            existing.status = normalized.error ? 'failed' : 'completed';
-            existing.endTime = endTime;
-            existing.args = normalized.parameters;
-            if (normalized.error) {
-                existing.error = normalized.error;
-            } else {
-                existing.result = normalized.result;
-            }
-        }
-        completedToolCalls.add(normalized.id);
-
-        this.emitToolEvent(options, normalized.error
-            ? {
-                type: 'tool-failed',
-                toolCallId: normalized.id,
-                toolName: normalized.toolName,
-                error: normalized.error,
-            }
-            : {
-                type: 'tool-complete',
-                toolCallId: normalized.id,
-                toolName: normalized.toolName,
-                parameters: normalized.parameters,
-                result: normalized.result,
-            });
-    }
-
-    /** Last todo_list contents reported per Codex item id, so unchanged updates are skipped. */
-    private readonly codexTodoSnapshots = new Map<string, string>();
-
-    /**
-     * Codex keeps its to-do list in one `todo_list` item that it updates as
-     * steps change. Each change is reported as its own completed `todo_list`
-     * call carrying the whole list, so the dashboard's checklist card can take
-     * the latest one, live and after a reload.
-     */
-    private emitCodexTodoList(
-        itemId: string,
-        items: Array<{ text: string; completed: boolean }>,
-        options: SendMessageOptions,
-        toolCalls: Map<string, ToolCall>,
-    ): void {
-        const snapshot = JSON.stringify(items);
-        if (this.codexTodoSnapshots.get(itemId) === snapshot) return;
-        this.codexTodoSnapshots.set(itemId, snapshot);
-        const id = `${itemId}:todo:${randomUUID()}`;
-        const parameters = { items };
-        const now = new Date();
-        toolCalls.set(id, { id, name: 'todo_list', status: 'completed', startTime: now, endTime: now, args: parameters, result: '' });
-        this.emitToolEvent(options, { type: 'tool-start', toolCallId: id, toolName: 'todo_list', parameters });
-        this.emitToolEvent(options, { type: 'tool-complete', toolCallId: id, toolName: 'todo_list', parameters, result: '' });
-    }
-
     private emitToolEvent(options: SendMessageOptions, event: ToolEvent): void {
         try {
             options.onToolEvent?.(event);
@@ -1687,18 +1486,7 @@ export class CodexSDKService implements ISDKService {
     }
 
     private normalizeCodexModel(model: string | undefined): string | undefined {
-        if (!model) return undefined;
-        const normalized = model.toLowerCase();
-        if (normalized === 'codex-default' || normalized === 'provider-default') {
-            return undefined;
-        }
-        // CoC per-repo defaults are shared with Copilot. Do not pass provider-
-        // specific Copilot model IDs through to Codex, because ChatGPT-backed
-        // Codex accounts reject them before the turn starts.
-        if (normalized.startsWith('claude') || normalized.startsWith('gemini')) {
-            return undefined;
-        }
-        return model;
+        return codexNormalizeModel(model);
     }
 
     public async transform(
@@ -1947,21 +1735,6 @@ export class CodexSDKService implements ISDKService {
 // Mapping helpers (testable without spawning a process)
 // ============================================================================
 
-function emptyCodexTokenUsage(): TokenUsage {
-    return {
-        inputTokens: 0,
-        outputTokens: 0,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        totalTokens: 0,
-        turnCount: 0,
-    };
-}
-
-function codexUsageNumber(value: number | undefined): number {
-    return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}
-
 /**
  * The Codex SDK stops inheriting `process.env` once `env` is given, so the
  * server's own environment is copied first and the extra variables win.
@@ -1975,109 +1748,14 @@ export function codexProcessEnv(extra: Record<string, string>): Record<string, s
 }
 
 /**
- * Accumulate a Codex per-turn `Usage` into the shared `TokenUsage` envelope.
- *
- * The per-turn totals (input/output/cache/total) accumulate across turns. The
- * context meter is the **fallback** source only: after the stream settles,
- * {@link CodexSDKService.enrichCodexContextUsage} overwrites these fields with
- * the provider's real numbers from the thread's rollout `token_count` event.
- * The values set here survive only when that rollout read yields nothing.
- *   - `tokenLimit` = the model's static `contextWindow` from `MODEL_REGISTRY`
- *     (via `getModelContextWindow`). Left unset for models the registry does not
- *     know, so the indicator stays hidden rather than guessing a default.
- *   - `currentTokens` = a latest-turn occupancy snapshot, `input_tokens +
- *     output_tokens` of THIS turn (not a cumulative sum). `cached_input_tokens`
- *     is already a subset of `input_tokens`, so it is not added again; reasoning
- *     tokens are excluded because they do not persist in context across turns.
- *     Overwriting each turn means the newest snapshot wins, and Codex
- *     auto-compaction is handled naturally (the post-compaction turn reports the
- *     smaller context).
- *
- * `currentTokens`/`tokenLimit` are only set together, and only when the model is
- * known — an unknown model leaves the whole context meter unset (until the
- * rollout read supplies the provider's real window). The breakdown fields
- * (`systemTokens`, `toolDefinitionsTokens`, `conversationTokens`) are never
- * populated: Codex provides no breakdown and none is fabricated.
- */
-function addCodexUsage(
-    current: TokenUsage | undefined,
-    usage: CodexUsage | undefined,
-    modelId?: string,
-): TokenUsage | undefined {
-    if (!usage) return current;
-
-    const result = current ? { ...current } : emptyCodexTokenUsage();
-    result.inputTokens += codexUsageNumber(usage.input_tokens);
-    result.outputTokens += codexUsageNumber(usage.output_tokens);
-    result.cacheReadTokens += codexUsageNumber(usage.cached_input_tokens);
-    result.totalTokens = result.inputTokens + result.outputTokens;
-    result.turnCount += 1;
-
-    const tokenLimit = modelId ? getModelContextWindow(modelId) : undefined;
-    if (tokenLimit != null) {
-        result.tokenLimit = tokenLimit;
-        result.currentTokens = codexUsageNumber(usage.input_tokens) + codexUsageNumber(usage.output_tokens);
-    }
-    return result;
-}
-
-/**
- * Map a Codex rate limits RPC response to the IAccountQuotaResult format.
- *
- * Each Codex limit entry carries two rolling windows: `primary` (the ~5-hour
- * window) and `secondary` (the weekly window). Both are surfaced as separate
- * snapshots keyed `five_hour` / `seven_day` so the dashboard renders them with
- * the same "5h" / "Weekly" labels as Claude. When usage is broken out across
- * multiple limit ids the window keys are prefixed with the limit id to keep
- * them distinct. A window is skipped when the upstream omits it (Codex may
- * return a `null` secondary).
+ * Map a Codex rate limits RPC response to the IAccountQuotaResult format:
+ * each limit's `primary` (~5-hour) window as `five_hour` and its `secondary`
+ * (weekly) window as `seven_day`, prefixed with the limit id when usage is
+ * broken out over several limits. Decided natively (coc-native
+ * `codex/service.rs`).
  */
 export function mapCodexRateLimitsToQuota(result: CodexRateLimitsResult): IAccountQuotaResult {
-    const snapshots: Record<string, IAccountQuotaSnapshot> = {};
-    const entries = result.rateLimitsByLimitId
-        ? Object.entries(result.rateLimitsByLimitId)
-        : [[result.rateLimits.limitId || 'codex', result.rateLimits] as const];
-
-    const prefixWithLimitId = entries.length > 1;
-
-    for (const [limitId, entry] of entries) {
-        const prefix = prefixWithLimitId ? `${limitId}_` : '';
-        addCodexWindowSnapshot(snapshots, `${prefix}five_hour`, entry, entry.primary);
-        addCodexWindowSnapshot(snapshots, `${prefix}seven_day`, entry, entry.secondary);
-    }
-
-    return { quotaSnapshots: snapshots };
-}
-
-/**
- * Add one quota snapshot for a single Codex rate-limit window. No-ops when the
- * window is absent or carries a non-numeric `usedPercent`, so a missing weekly
- * window simply yields no `seven_day` snapshot rather than a bogus full bar.
- */
-function addCodexWindowSnapshot(
-    snapshots: Record<string, IAccountQuotaSnapshot>,
-    key: string,
-    entry: CodexRateLimitEntry,
-    window: CodexRateLimitWindow | null | undefined,
-): void {
-    if (!window || typeof window.usedPercent !== 'number' || !Number.isFinite(window.usedPercent)) {
-        return;
-    }
-
-    const remaining = Math.max(0, Math.min(1, (100 - window.usedPercent) / 100));
-    const resetDate = window.resetsAt
-        ? new Date(window.resetsAt * 1000).toISOString()
-        : undefined;
-
-    snapshots[key] = {
-        isUnlimitedEntitlement: entry.credits?.unlimited ?? false,
-        entitlementRequests: 100,
-        usedRequests: window.usedPercent,
-        remainingPercentage: remaining,
-        usageAllowedWithExhaustedQuota: entry.credits?.hasCredits ?? false,
-        overage: 0,
-        ...(resetDate ? { resetDate } : {}),
-    };
+    return codexRateLimitsQuota(result) as unknown as IAccountQuotaResult;
 }
 
 // ============================================================================

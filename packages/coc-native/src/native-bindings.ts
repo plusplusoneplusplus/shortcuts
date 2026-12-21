@@ -421,6 +421,32 @@ export declare class NativeCodexClient {
   close(): void
 }
 
+/** One Codex turn as the service reads it. */
+export declare class NativeCodexExecTurn {
+  /**
+   * `contextWindow`: the model's known context window, or nothing to
+   * leave the context meter unset.
+   */
+  constructor(contextWindow?: number | undefined | null)
+  /** The reply so far. */
+  get response(): string
+  /** Tool calls started and not finished yet. */
+  get activeToolCount(): number
+  /** The turn's `TokenUsage` as JSON text, once any request reported it. */
+  get tokenUsage(): string | null
+  /**
+   * The turn's `ToolCall` records as a JSON array (`startTime` and
+   * `endTime` in epoch ms).
+   */
+  get toolCalls(): string
+  /** One exec-style event (JSON text); `nowMs` stamps tool-call records. */
+  push(eventJson: string, nowMs: number): Array<CodexExecOutput>
+  /** The diff-enriched parameters (JSON object) an `enrich` output asked for. */
+  enriched(parametersJson: string, nowMs: number): Array<CodexExecOutput>
+  /** The stream ended. */
+  finish(): Array<CodexExecOutput>
+}
+
 /** A live CLI child. Dropping it (or `dispose`) kills the whole process tree. */
 export declare class NativeCopilotCli {
   /**
@@ -1697,6 +1723,12 @@ export interface CodexAppServerConnectionOptions {
   env?: Record<string, string>
 }
 
+/**
+ * `codex debug models` output as an `IModelInfo[]` JSON array. Throws when
+ * the output is not JSON.
+ */
+export declare function codexCatalogModels(stdout: string): string
+
 /** Thread options, in the SDK's `ThreadOptions` vocabulary. */
 export interface CodexClientThreadOptions {
   model?: string
@@ -1737,6 +1769,22 @@ export interface CodexCompaction {
  */
 export declare function codexCompactThread(spawn: CodexAppServerConnectionOptions, threadId: string): Promise<CodexCompaction>
 
+/**
+ * One thing to do, in order. `kind` names it; `text` is set as each kind
+ * lists:
+ * - `sessionId`: the thread id.
+ * - `inventory`: report the tool inventory as unavailable.
+ * - `chunk`: reply text, already in the response.
+ * - `tool`: a `ToolEvent` as JSON.
+ * - `enrich`: a finished file change's `changes` (JSON array); pass the
+ *   diff-enriched parameters to `enriched` before the next event.
+ * - `fail`: the turn failed with this message.
+ */
+export interface CodexExecOutput {
+  kind: 'sessionId' | 'inventory' | 'chunk' | 'tool' | 'enrich' | 'fail'
+  text?: string
+}
+
 /** Resolved Codex store inputs. */
 export interface CodexMcpOAuthStoreOptions {
   /** `$CODEX_HOME/.credentials.json`. */
@@ -1744,6 +1792,18 @@ export interface CodexMcpOAuthStoreOptions {
   /** `process.platform`; the keyring is read on `darwin` and `linux`. */
   platform: string
 }
+
+/**
+ * The model id to send Codex; `null` for Codex's own default (no model,
+ * `codex-default` / `provider-default`, Claude and Gemini ids).
+ */
+export declare function codexNormalizeModel(model?: string | undefined | null): string | null
+
+/**
+ * An `account/rateLimits/read` result (JSON text) as `IAccountQuotaResult`
+ * JSON.
+ */
+export declare function codexRateLimitsQuota(resultJson: string): string
 
 /**
  * `account/rateLimits/read` on a fresh app-server (10 s): the `result` as
