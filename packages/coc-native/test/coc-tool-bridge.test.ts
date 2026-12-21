@@ -1,3 +1,4 @@
+import * as net from 'net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { NativeCocToolBridgeServer, type CocToolBridgeRequest } from '../src/coc-tool-bridge';
 
@@ -8,6 +9,25 @@ async function post(url: string, token: string | undefined, body: unknown): Prom
         body: JSON.stringify(body),
     });
     return { status: response.status, type: response.headers.get('content-type'), text: await response.text() };
+}
+
+/**
+ * Whether a new connection to the endpoint is refused. The listener closes
+ * on its own task after the stop, so give it a moment; a pooled keep-alive
+ * connection (what `fetch` reuses) may still be served, by design.
+ */
+async function refusesConnections(endpoint: string): Promise<boolean> {
+    const { hostname, port } = new URL(endpoint);
+    for (let attempt = 0; attempt < 50; attempt++) {
+        const refused = await new Promise<boolean>(resolve => {
+            const socket = net.connect(Number(port), hostname);
+            socket.once('connect', () => { socket.destroy(); resolve(false); });
+            socket.once('error', () => resolve(true));
+        });
+        if (refused) return true;
+        await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    return false;
 }
 
 describe('NativeCocToolBridgeServer', () => {
@@ -65,6 +85,6 @@ describe('NativeCocToolBridgeServer', () => {
         expect(bridge.unregister(reg.token)).toBe(false);
         expect(bridge.endpoint).toBeNull();
         expect(bridge.activeCount).toBe(0);
-        await expect(post(`${reg.endpoint}/list`, reg.token, {})).rejects.toThrow();
+        expect(await refusesConnections(reg.endpoint)).toBe(true);
     });
 });
