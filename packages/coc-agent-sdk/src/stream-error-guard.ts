@@ -9,27 +9,8 @@
  * the per-session error-return path in the caller can surface them gracefully.
  */
 
+import { isAgentConnectionDisposed, isAgentStreamDestroyed } from '@plusplusoneplusplus/coc-native';
 import { getAIServiceLogger } from './logger';
-
-// ============================================================================
-// Error-pattern constants
-// ============================================================================
-
-const STREAM_DESTROYED_PATTERNS = [
-    'stream was destroyed',
-    'ERR_STREAM_DESTROYED',
-    'cannot call write after a stream was destroyed',
-    'EPIPE',
-    // Windows reports a broken pipe as EOF (libuv maps ERROR_BROKEN_PIPE to UV_EOF).
-    'write EOF',
-    'ECONNRESET',
-];
-
-const CONNECTION_DISPOSED_PATTERNS = [
-    'Connection is disposed',
-    'connection closed',
-    'Connection got disposed',
-];
 
 // ============================================================================
 // Standalone helpers (exported for use in RequestRunner / facade)
@@ -37,11 +18,10 @@ const CONNECTION_DISPOSED_PATTERNS = [
 
 /**
  * Returns true when an error message indicates the underlying JSON-RPC stream
- * has been destroyed (broken pipe, reset, etc.).
+ * has been destroyed (broken pipe, reset, etc.). Decided natively.
  */
 export function isStreamDestroyedError(errorMessage: string): boolean {
-    const lower = errorMessage.toLowerCase();
-    return STREAM_DESTROYED_PATTERNS.some(p => lower.includes(p.toLowerCase()));
+    return isAgentStreamDestroyed(errorMessage);
 }
 
 /**
@@ -49,8 +29,7 @@ export function isStreamDestroyedError(errorMessage: string): boolean {
  */
 export function isConnectionDisposedError(error: unknown): boolean {
     if (error instanceof Error) {
-        const msg = error.message;
-        if (CONNECTION_DISPOSED_PATTERNS.some(p => msg.includes(p))) return true;
+        if (isAgentConnectionDisposed(error.message)) return true;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         if ('code' in error && (error as any).code === 2) return true;
     }

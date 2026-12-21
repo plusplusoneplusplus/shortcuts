@@ -288,6 +288,10 @@ describe('buildChatTurnContext', () => {
         expect(folder.toolGuidance).toContain(THREAD_SLICES_GUIDANCE);
         expect(THREAD_SLICES_GUIDANCE).toContain('keep going until the user\'s own done criteria are met');
         expect(THREAD_SLICES_GUIDANCE).toContain('one slice is not the result');
+        // Next slice: fresh branch in the same checkout, no new sandbox or worktree.
+        expect(THREAD_SLICES_GUIDANCE).toContain('git switch -c <new branch> origin/<default branch>');
+        expect(THREAD_SLICES_GUIDANCE).toContain('do not ask the user about it or for a new sandbox');
+        expect(THREAD_SLICES_GUIDANCE).toContain('Do not add a git worktree per slice');
         expect(THREAD_SLICES_GUIDANCE).toContain('base every PR on the default branch, never on another open PR\'s branch');
         expect(THREAD_SLICES_GUIDANCE).toContain('open its PR only after the previous one merged');
         expect(THREAD_SLICES_GUIDANCE).not.toContain('stacked on the previous slice');

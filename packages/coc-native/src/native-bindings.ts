@@ -254,6 +254,22 @@ export declare class NativeAcpConnection {
 }
 
 /**
+ * One Autopilot request's progress: decides when nudged turns stopped
+ * making progress.
+ */
+export declare class NativeAutopilotProgress {
+  constructor()
+  get continuations(): number
+  /**
+   * Feed one session event. `subAgent`: the event has a `parentToolCallId`;
+   * `continuation`: `data.isAutopilotContinuation === true`; `toolRequests`:
+   * `data.toolRequests` is a non-empty array. Returns the stop reason the
+   * first time continuations must be switched off.
+   */
+  observe(eventType: string, subAgent: boolean, continuation: boolean, toolRequests: boolean): 'repeat-continuation' | 'text-only-continuation' | null
+}
+
+/**
  * One `EventService.Watch` changes subscription's pending scopes, a pair per
  * topic (by index). Each signal merges in with the proved `merge_scope`: no
  * workspace or item is lost or repeated, and a signal that names none widens
@@ -730,6 +746,40 @@ export declare class NativeTaskQueueStateHandle {
   planQueuedAdmission(processId: string, hasPredecessorKey: boolean, beforeQueued: boolean): QueueOrderAdmission
   /** The key of the queued task whose chain takes `repoId`'s released gate. */
   queuedGateSuccessor(repoId: string, releasedChain: string): number | null
+}
+
+/**
+ * One turn's wall-clock, idle and turn-end grace timers. Lengths that are
+ * zero, negative or not finite turn that timer off.
+ */
+export declare class NativeTurnTimers {
+  constructor(timeoutMs: number, idleMs: number, graceMs: number)
+  /** The idle window in ms, or null when the idle timer is off. */
+  get idleMs(): number | null
+  /** Whether the turn-end grace timer is armed. */
+  get graceArmed(): boolean
+  /** Arm the wall-clock cap and the idle window. */
+  start(now: number): void
+  /** Provider activity: restart the idle window. */
+  activity(now: number): void
+  /** `turn_end`: arm the grace timer unless it is armed. */
+  turnEnd(now: number): void
+  /** `turn_start`: cancel the grace timer. */
+  turnStart(): void
+  /** Clear every timer for good. */
+  dispose(): void
+  /** The earliest armed deadline (same clock as the times passed in). */
+  nextDeadline(): number | null
+  /**
+   * Take the timers due at `now`, earliest first: `timeout`, `idle`, `grace`.
+   * Call `idleFired` for an `idle`.
+   */
+  takeDue(now: number): Array<'timeout' | 'idle' | 'grace'>
+  /**
+   * After an idle fire: true when the turn is idle; false when it was
+   * suppressed (a fresh window started) or the timers are disposed.
+   */
+  idleFired(now: number, suppressed: boolean): boolean
 }
 
 export declare class NativeWatchService {
@@ -2594,6 +2644,15 @@ export declare function imageDownloadErrorMessage(code: string): string | null
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
 
+/** Whether an error message says the agent's JSON-RPC connection was disposed. */
+export declare function isAgentConnectionDisposed(message: string): boolean
+
+/**
+ * Whether an error message says the agent's JSON-RPC stream is gone
+ * (broken pipe, reset, destroyed stream).
+ */
+export declare function isAgentStreamDestroyed(message: string): boolean
+
 export declare function isBlockquote(line: string): boolean
 
 export declare function isCodeFenceEnd(line: string): boolean
@@ -4120,6 +4179,8 @@ export declare function sandboxCloneSlug(name: string, key: string): string
  * `free` bytes, `held` of which other preparations hold. Proved exact.
  */
 export declare function sandboxFitsDisk(free: number, held: number, bytes: number, reserve: number): boolean
+
+export declare function sandboxLifecycleRoute(operation: string, status: string, rootExists: boolean): string
 
 export declare function sandboxListClones(root: string): Promise<string[]>
 

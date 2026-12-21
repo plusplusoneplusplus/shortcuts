@@ -1,5 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { sandboxReleaseAction, sandboxWorktreeHoldsWork } from '../src/sandbox-lifecycle';
+import { sandboxLifecycleRoute, sandboxReleaseAction, sandboxWorktreeHoldsWork } from '../src/sandbox-lifecycle';
+
+describe('native sandbox lifecycle routing', () => {
+    it('routes ensure-ready based on record status and root presence', () => {
+        expect(sandboxLifecycleRoute('ensure-ready', 'ready', true)).toBe('ready');
+        expect(sandboxLifecycleRoute('ensure-ready', 'ready', false)).toBe('recover-missing-ready');
+        expect(sandboxLifecycleRoute('ensure-ready', 'parked')).toBe('restore-parked');
+        expect(sandboxLifecycleRoute('ensure-ready', 'removed')).toBe('revive-removed');
+        expect(sandboxLifecycleRoute('ensure-ready', 'preparing')).toBe('not-ready');
+        expect(sandboxLifecycleRoute('ensure-ready', undefined)).toBe('not-found');
+    });
+
+    it('routes explicit restore and revive requests without changing their status rules', () => {
+        expect(sandboxLifecycleRoute('restore', 'ready')).toBe('ready');
+        expect(sandboxLifecycleRoute('restore', 'parked')).toBe('restore-parked');
+        expect(sandboxLifecycleRoute('restore', 'removed')).toBe('not-found');
+        expect(sandboxLifecycleRoute('restore', 'failed')).toBe('invalid-state');
+        expect(sandboxLifecycleRoute('revive', 'ready')).toBe('ready');
+        expect(sandboxLifecycleRoute('revive', 'removed')).toBe('revive-removed');
+        expect(sandboxLifecycleRoute('revive', undefined)).toBe('not-found');
+        expect(sandboxLifecycleRoute('revive', 'parked')).toBe('invalid-state');
+    });
+});
 
 describe('native sandbox release decisions', () => {
     it('parks ready sandboxes only for an explicit always request or work to preserve', () => {

@@ -7,7 +7,7 @@ import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import { VoiceModelSchema, VoiceSchema, type ServerService, type Voice } from '../gen/coc/v1/server_pb';
 
-type VoiceRpcs = Pick<ServiceImpl<typeof ServerService>, 'installVoice' | 'deleteVoiceModel' | 'transcribeVoice'> & { voice(): Voice };
+type VoiceRpcs = Pick<ServiceImpl<typeof ServerService>, 'installVoice' | 'deleteVoiceModel' | 'transcribeVoice' | 'fixDictation' | 'recordDictationFix'> & { voice(): Voice };
 
 const CATALOG = [
     { id: 'tiny.en', sizeMb: 75, englishOnly: true, note: 'Fastest', recommended: false },
@@ -42,5 +42,7 @@ export function createMockVoice(): VoiceRpcs {
             if (req.audio.length < 44) {throw new ConnectError('Expected a WAV recording', Code.InvalidArgument);}
             return { text: 'Hello from the mock server.' };
         },
+        fixDictation: (req) => ({ text: req.text, terms: [] }),
+        recordDictationFix: (req) => ({ recorded: req.dictated === req.sent ? 0 : 1 }),
     };
 }

@@ -43,7 +43,7 @@ import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, sandboxCloneBytes, sandboxCloneSlug, sandboxListClones, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
+import { isPullRequestSettled, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
 import { baseRefError, buildWorktreeBranch } from './refs';
@@ -698,14 +698,15 @@ export class SandboxManager {
     async ensureReady(id: string): Promise<SandboxInfo> {
         return this.withSandboxLock(id, async () => {
             const record = this.get(id);
-            if (!record) {throw new SandboxError(404, `Sandbox "${id}" not found`);}
-            if (record.status === 'ready') {
-                if (fs.existsSync(record.rootPath)) {return record;}
+            const route = sandboxLifecycleRoute('ensure-ready', record?.status, record ? fs.existsSync(record.rootPath) : false);
+            if (route === 'not-found' || !record) {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+            if (route === 'ready') {return record;}
+            if (route === 'recover-missing-ready') {
                 this.save({ ...record, status: 'removed', updatedAt: this.now() });
                 return this.reviveRemoved(id);
             }
-            if (record.status === 'parked') {return this.restoreParked(id);}
-            if (record.status === 'removed') {return this.reviveRemoved(id);}
+            if (route === 'restore-parked') {return this.restoreParked(id);}
+            if (route === 'revive-removed') {return this.reviveRemoved(id);}
             throw new SandboxError(409, record.error ?? 'The sandbox is not ready');
         });
     }
@@ -714,7 +715,10 @@ export class SandboxManager {
     async restore(id: string): Promise<SandboxInfo> {
         return this.withSandboxLock(id, async () => {
             const record = this.get(id);
-            if (record?.status === 'ready') {return record;}
+            const route = sandboxLifecycleRoute('restore', record?.status);
+            if (route === 'not-found' || !record) {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+            if (route === 'ready') {return record;}
+            if (route === 'invalid-state') {throw new SandboxError(409, 'Only a parked sandbox can be restored');}
             return this.restoreParked(id);
         });
     }
@@ -782,7 +786,10 @@ export class SandboxManager {
     async revive(id: string): Promise<SandboxInfo> {
         return this.withSandboxLock(id, async () => {
             const record = this.get(id);
-            if (record?.status === 'ready') {return record;}
+            const route = sandboxLifecycleRoute('revive', record?.status);
+            if (route === 'not-found' || !record) {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+            if (route === 'ready') {return record;}
+            if (route === 'invalid-state') {throw new SandboxError(409, 'Only a removed sandbox can be brought back');}
             return this.reviveRemoved(id);
         });
     }

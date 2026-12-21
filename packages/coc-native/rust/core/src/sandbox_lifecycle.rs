@@ -7,6 +7,43 @@ pub enum ReleaseAction {
     RefuseUncommittedWork,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum LifecycleRoute {
+    Ready,
+    RestoreParked,
+    ReviveRemoved,
+    RecoverMissingReady,
+    NotFound,
+    InvalidState,
+    NotReady,
+}
+
+pub fn lifecycle_route(operation: &str, status: &str, root_exists: bool) -> LifecycleRoute {
+    match operation {
+        "ensure-ready" => match status {
+            "ready" if root_exists => LifecycleRoute::Ready,
+            "ready" => LifecycleRoute::RecoverMissingReady,
+            "parked" => LifecycleRoute::RestoreParked,
+            "removed" => LifecycleRoute::ReviveRemoved,
+            "" => LifecycleRoute::NotFound,
+            _ => LifecycleRoute::NotReady,
+        },
+        "restore" => match status {
+            "ready" => LifecycleRoute::Ready,
+            "parked" => LifecycleRoute::RestoreParked,
+            "" | "removed" => LifecycleRoute::NotFound,
+            _ => LifecycleRoute::InvalidState,
+        },
+        "revive" => match status {
+            "ready" => LifecycleRoute::Ready,
+            "removed" => LifecycleRoute::ReviveRemoved,
+            "" => LifecycleRoute::NotFound,
+            _ => LifecycleRoute::InvalidState,
+        },
+        _ => LifecycleRoute::InvalidState,
+    }
+}
+
 pub fn worktree_holds_work(
     uncommitted: bool,
     unpushed_commits: f64,
@@ -54,5 +91,31 @@ mod tests {
         );
         assert_eq!(release_action("failed", "always", true, true, true), ReleaseAction::Remove);
         assert_eq!(release_action("parked", "never", true, false, false), ReleaseAction::Remove);
+    }
+
+    #[test]
+    fn lifecycle_route_handles_ready_restore_and_revival_states() {
+        assert_eq!(lifecycle_route("ensure-ready", "ready", true), LifecycleRoute::Ready);
+        assert_eq!(
+            lifecycle_route("ensure-ready", "ready", false),
+            LifecycleRoute::RecoverMissingReady
+        );
+        assert_eq!(lifecycle_route("ensure-ready", "parked", false), LifecycleRoute::RestoreParked);
+        assert_eq!(
+            lifecycle_route("ensure-ready", "removed", false),
+            LifecycleRoute::ReviveRemoved
+        );
+        assert_eq!(lifecycle_route("ensure-ready", "preparing", true), LifecycleRoute::NotReady);
+        assert_eq!(lifecycle_route("ensure-ready", "", false), LifecycleRoute::NotFound);
+
+        assert_eq!(lifecycle_route("restore", "ready", false), LifecycleRoute::Ready);
+        assert_eq!(lifecycle_route("restore", "parked", false), LifecycleRoute::RestoreParked);
+        assert_eq!(lifecycle_route("restore", "removed", false), LifecycleRoute::NotFound);
+        assert_eq!(lifecycle_route("restore", "failed", false), LifecycleRoute::InvalidState);
+
+        assert_eq!(lifecycle_route("revive", "ready", false), LifecycleRoute::Ready);
+        assert_eq!(lifecycle_route("revive", "removed", false), LifecycleRoute::ReviveRemoved);
+        assert_eq!(lifecycle_route("revive", "", false), LifecycleRoute::NotFound);
+        assert_eq!(lifecycle_route("revive", "parked", false), LifecycleRoute::InvalidState);
     }
 }

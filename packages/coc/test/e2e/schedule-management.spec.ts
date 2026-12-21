@@ -474,7 +474,7 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
         // Wait for all 21 runs to be persisted before navigating
         let historyCount = 0;
         let attempts = 0;
-        while (historyCount < 21 && attempts < 50) {
+        while (historyCount < 21 && attempts < 300) {
             const histRes = await request(
                 `${serverUrl}/api/workspaces/ws-mgmt-ui-pag/schedules/${schedule.id}/history`,
             );
@@ -485,6 +485,7 @@ test.describe('Schedule Management - Edit, Delete & Run History', () => {
             }
             attempts++;
         }
+        expect(historyCount).toBe(21);
 
         await navigateToSchedules(page, serverUrl, 'ws-mgmt-ui-pag');
         await clickScheduleItem(page, 'Pagination Test');
