@@ -71,7 +71,7 @@ function normalize(value: any, loose: boolean, key?: string): any {
         for (const [name, root] of Object.entries(roots)) {
             for (const spelling of [root, root.replace(/\\/g, '/')]) text = text.split(spelling).join(`<${name}>`);
         }
-        if (key === 'error') {
+        if (key === 'error' || key === 'throws') {
             text = text.split('\n')[0].replace(/\\/g, '/');
             if (loose && text.includes(' failed: ')) text = text.slice(0, text.indexOf(' failed: ') + ' failed: '.length);
         }

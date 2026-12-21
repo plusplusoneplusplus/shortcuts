@@ -85,7 +85,7 @@ fn normalize(value: &Json, roots: &Roots, key: &str, loose: bool) -> Json {
                     text = text.replace(&spelling, &format!("<{name}>"));
                 }
             }
-            if key == "error" {
+            if key == "error" || key == "throws" {
                 text = text.split('\n').next().unwrap_or("").replace('\\', "/");
                 if loose {
                     if let Some(index) = text.find(" failed: ") {
