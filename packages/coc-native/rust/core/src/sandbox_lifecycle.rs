@@ -1,5 +1,7 @@
 //! Pure sandbox release and work-preservation decisions.
 
+use std::path::{Path, PathBuf};
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum ReleaseAction {
     Park,
@@ -45,6 +47,49 @@ pub fn parse_worktrees(output: &str) -> Vec<Worktree> {
             Some(Worktree { dir: dir.to_owned(), branch })
         })
         .collect()
+}
+
+pub fn worktree_has_uncommitted_changes(
+    output: &str,
+    worktree_path: &str,
+    worktree_paths: &[String],
+) -> bool {
+    let current = normalized_path(Path::new(worktree_path));
+    let other_paths: Vec<_> = worktree_paths
+        .iter()
+        .map(|path| normalized_path(Path::new(path)))
+        .filter(|path| path != &current)
+        .collect();
+
+    output.lines().any(|line| {
+        if line.trim().is_empty() {
+            return false;
+        }
+        let Some(untracked) = line.strip_prefix("?? ") else {
+            return true;
+        };
+        let untracked = untracked.strip_suffix('/').unwrap_or(untracked);
+        let nested = normalized_path(&current.join(untracked));
+        !other_paths.iter().any(|other| other.starts_with(&nested))
+    })
+}
+
+fn normalized_path(path: &Path) -> PathBuf {
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::Prefix(_) | std::path::Component::RootDir => {
+                normalized.push(component.as_os_str());
+            }
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                normalized.pop();
+            }
+            std::path::Component::Normal(_) => normalized.push(component.as_os_str()),
+        }
+    }
+    normalized
 }
 
 pub fn lifecycle_route(operation: &str, status: &str, root_exists: bool) -> LifecycleRoute {
@@ -112,6 +157,29 @@ mod tests {
                 Worktree { dir: "/two".into(), branch: None },
             ]
         );
+    }
+
+    #[test]
+    fn ignores_only_untracked_directories_containing_another_worktree() {
+        let root = tempfile::tempdir().unwrap();
+        let current = root.path().join("app");
+        let nested = current.join("nested");
+        let elsewhere = root.path().join("elsewhere");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        let current = current.to_string_lossy().into_owned();
+        let nested = nested.to_string_lossy().into_owned();
+        let elsewhere = elsewhere.to_string_lossy().into_owned();
+        let worktrees = vec![current.clone(), nested];
+
+        assert!(!worktree_has_uncommitted_changes("?? nested/\n", &current, &worktrees));
+        assert!(worktree_has_uncommitted_changes("?? other/\n", &current, &worktrees));
+        assert!(worktree_has_uncommitted_changes(" M README.md\n", &current, &worktrees));
+        assert!(worktree_has_uncommitted_changes(
+            "?? nested/\n",
+            &current,
+            &[current.clone(), elsewhere]
+        ));
     }
 
     #[test]

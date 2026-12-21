@@ -413,6 +413,23 @@ describe('SandboxManager', () => {
         expect(git(clonePath(manager.sandboxesDir, repo.url), 'rev-parse', sandbox.branch).trim()).not.toBe('');
     });
 
+    it('does not count a nested worktree directory as uncommitted work', async () => {
+        const sandbox = await ready();
+        const repo = sandbox.repos[0];
+        const nestedPath = path.join(repo.path, 'nested');
+        const nestedBranch = `${sandbox.branch}-nested`;
+        git(repo.path, 'worktree', 'add', '-q', '-b', nestedBranch, nestedPath);
+
+        try {
+            const work = await manager.worktreeWork(sandbox, repo, { lookupMerged: false });
+            expect(work).toHaveLength(2);
+            expect(work.every(entry => !entry.uncommitted)).toBe(true);
+        } finally {
+            git(clonePath(manager.sandboxesDir, repo.url), 'worktree', 'remove', '--force', nestedPath);
+            git(clonePath(manager.sandboxesDir, repo.url), 'branch', '-D', nestedBranch);
+        }
+    });
+
     it('preserves both repositories and another sandbox sharing the clone on a locked-root failure', async () => {
         const created = await manager.acquire({ repos: [{ url: URL_APP }, { url: URL_LIB }] });
         await manager.waitForPrepared(created.id);

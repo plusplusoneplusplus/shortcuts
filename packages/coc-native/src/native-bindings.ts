@@ -4408,6 +4408,8 @@ export declare function sandboxRepoKey(host: string, segments: Array<string>): s
 
 export declare function sandboxRepoLimits(text: string): Array<NativeSandboxRepoLimit>
 
+export declare function sandboxWorktreeHasUncommittedChanges(output: string, worktreePath: string, worktreePaths: Array<string>): boolean
+
 export declare function sandboxWorktreeHoldsWork(uncommitted: boolean, unpushedCommits: number, unmergedCommits: number): boolean
 
 export declare function sanitizeRequestScope(scope: string): string

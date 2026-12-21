@@ -43,7 +43,7 @@ import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxParseWorktrees, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
+import { isPullRequestSettled, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxParseWorktrees, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
 import { baseRefError, buildWorktreeBranch } from './refs';
@@ -947,12 +947,11 @@ export class SandboxManager {
         for (const entry of listed) {
             const base = { repo: repo.name, path: entry.dir, main: realPath(entry.dir) === mine, ...(entry.branch ? { branch: entry.branch } : {}) };
             try {
-                const uncommitted = (await this.git(['status', '--porcelain'], entry.dir)).split(/\r?\n/).some(line => {
-                    if (!line.trim()) {return false;}
-                    // A worktree nested in this one shows as an untracked folder: not a change here.
-                    const nested = line.startsWith('?? ') ? realPath(path.join(entry.dir, line.slice(3).replace(/\/$/, ''))) : '';
-                    return !(nested && others.some(other => other !== realPath(entry.dir) && (other === nested || isInside(other, nested))));
-                });
+                const uncommitted = sandboxWorktreeHasUncommittedChanges(
+                    await this.git(['status', '--porcelain'], entry.dir),
+                    realPath(entry.dir),
+                    others,
+                );
                 const unpushedCommits = Number((await this.git(['rev-list', '--count', 'HEAD', '--not', '--remotes'], entry.dir)).trim()) || 0;
                 let unmergedCommits = 0;
                 if (unpushedCommits === 0 && mainRef) {
