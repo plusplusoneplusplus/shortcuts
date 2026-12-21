@@ -13,7 +13,15 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { nativeSkillsStatus, parseSkillMd, readSkillDirectory, readSkillFolder } from '../src/skills';
+import {
+    EFFECTIVE_SKILLS_MARKER,
+    findEffectiveSkillsFolder,
+    nativeSkillsStatus,
+    parseSkillMd,
+    readSkillDirectory,
+    readSkillFolder,
+    withoutShadowedPluginSkills,
+} from '../src/skills';
 
 interface Content { utf8?: string; base64?: string }
 interface Entry { path: string; kind: 'file' | 'dir' | 'symlink'; content?: Content; target?: string }
@@ -85,5 +93,40 @@ describe('skills capability', () => {
         const expected = { name: 'one', description: 'block', promptBody: 'Body', references: [], scripts: ['a.sh', 'b.sh'] };
         expect(await readSkillFolder(root)).toEqual([expected]);
         expect(await readSkillDirectory(skill, 'one')).toEqual(expected);
+    });
+});
+
+describe('effective skills folders', () => {
+    let tmp: string;
+    beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'eff-boundary-')); });
+    afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+
+    it('reads the marker into a plain object without an absent claudePlugin key', () => {
+        const staged = path.join(tmp, 'staged');
+        fs.mkdirSync(staged);
+        fs.writeFileSync(path.join(staged, EFFECTIVE_SKILLS_MARKER), JSON.stringify({ shadowedPluginSkills: ['/a', 3] }));
+        const found = findEffectiveSkillsFolder([path.join(tmp, 'none'), staged]);
+        expect(found).toStrictEqual({ root: staged, shadowedPluginSkills: ['/a'] });
+        expect(Object.keys(found!)).toEqual(['root', 'shadowedPluginSkills']);
+        expect(findEffectiveSkillsFolder(undefined)).toBeUndefined();
+        fs.writeFileSync(path.join(staged, EFFECTIVE_SKILLS_MARKER), 'null');
+        expect(findEffectiveSkillsFolder([staged])).toBeUndefined();
+    });
+
+    it('mirrors a plugin without its shadowed skills and throws a readable error on failure', () => {
+        const plugin = path.join(tmp, 'plug');
+        for (const name of ['keep', 'lost']) {
+            fs.mkdirSync(path.join(plugin, 'skills', name), { recursive: true });
+            fs.writeFileSync(path.join(plugin, 'skills', name, 'SKILL.md'), name);
+        }
+        const folder = { root: path.join(tmp, 'staged'), claudePlugin: path.join(tmp, 'cp'), shadowedPluginSkills: [path.join(plugin, 'skills', 'lost')] };
+        const [mirror] = withoutShadowedPluginSkills([plugin], folder);
+        expect(path.dirname(mirror)).toBe(path.join(tmp, 'cp-mirrors'));
+        expect(fs.readdirSync(path.join(mirror, 'skills'))).toEqual(['keep']);
+        expect(withoutShadowedPluginSkills([plugin], { ...folder, claudePlugin: undefined })).toEqual([plugin]);
+
+        fs.rmSync(path.join(tmp, 'cp-mirrors'), { recursive: true });
+        fs.writeFileSync(path.join(tmp, 'cp-mirrors'), 'blocker');
+        expect(() => withoutShadowedPluginSkills([plugin], folder)).toThrow(/^Cannot build the skill-filtered copy of plugin .*refusing to load it unfiltered/);
     });
 });

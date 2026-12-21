@@ -21,6 +21,10 @@ export interface ClaudeSessionPlan {
     askModeAllowedTools: string[];
     guardsAskModeShell: boolean;
     additionalDirectories: string[];
+    /** `Read(//<folder>/**)` per read-only folder, for the allowed tools. */
+    readOnlyAllowRules: string[];
+    /** `Edit(//<folder>/**)` per read-only folder, for the disallowed tools. */
+    readOnlyDenyRules: string[];
     sandbox?: { allowWrite: string[]; denyWrite: string[] };
     disallowedTools: string[];
     systemPrompt?: { text: string; mode: 'replace' | 'append' };
@@ -69,6 +73,8 @@ export function planClaudeSession(input: ClaudeSessionInput): ClaudeSessionPlan 
         askModeAllowedTools: plan.askModeAllowedTools,
         guardsAskModeShell: plan.guardsAskModeShell,
         additionalDirectories: plan.additionalDirectories,
+        readOnlyAllowRules: plan.readOnlyAllowRules,
+        readOnlyDenyRules: plan.readOnlyDenyRules,
         ...(plan.sandbox ? { sandbox: { allowWrite: plan.sandbox.allowWrite, denyWrite: plan.sandbox.denyWrite } } : {}),
         disallowedTools: plan.disallowedTools,
         ...(plan.systemPrompt != null

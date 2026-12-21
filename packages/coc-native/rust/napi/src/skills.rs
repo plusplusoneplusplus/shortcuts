@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use coc_native_core::skills::{
-    decode_utf8, parse_skill_md as core_parse_skill_md, parsed_to_json,
+    decode_utf8, effective, parse_skill_md as core_parse_skill_md, parsed_to_json,
     read_skill_directory as core_read_skill_directory, read_skill_folder as core_read_skill_folder,
     skill_to_json, skills_to_json,
 };
@@ -47,4 +47,51 @@ pub fn read_skill_directory(
 pub fn parse_skill_md(content: String) -> String {
     let units = decode_utf8(content.as_bytes());
     parsed_to_json(&core_parse_skill_md(&units))
+}
+
+/// A staged "effective skills" folder (`core::skills::effective`).
+#[napi(object)]
+pub struct EffectiveSkillsFolder {
+    /// The staged folder: one subfolder per winning skill.
+    pub root: String,
+    /// Claude plugin folder holding the project and Global winners, when there are any.
+    pub claude_plugin: Option<String>,
+    /// Skill folders of plugins that lost a name to a higher layer.
+    pub shadowed_plugin_skills: Vec<String>,
+}
+
+/// The first of `skillDirectories` holding a readable
+/// `.coc-effective-skills.json` marker, read like `JSON.parse` would (a
+/// marker that is `null` or does not parse does not count); `null` when none
+/// does. Synchronous.
+#[napi]
+pub fn find_effective_skills_folder(
+    skill_directories: Option<Vec<String>>,
+) -> Option<EffectiveSkillsFolder> {
+    effective::find_effective_skills_folder(&skill_directories.unwrap_or_default()).map(|f| {
+        EffectiveSkillsFolder {
+            root: f.root,
+            claude_plugin: f.claude_plugin,
+            shadowed_plugin_skills: f.shadowed_plugin_skills,
+        }
+    })
+}
+
+/// `pluginDirectories` with every plugin that holds one of the folder's
+/// shadowed skills swapped for a copy without them, under
+/// `<claudePlugin>-mirrors` (keyed by plugin, content and hidden skills; never
+/// rewritten). Throws when a plugin can't be read or copied: handing Claude
+/// the original would show the hidden skills. Synchronous.
+#[napi]
+pub fn without_shadowed_plugin_skills(
+    plugin_directories: Vec<String>,
+    folder: EffectiveSkillsFolder,
+) -> napi::Result<Vec<String>> {
+    let folder = effective::EffectiveSkillsFolder {
+        root: folder.root,
+        claude_plugin: folder.claude_plugin,
+        shadowed_plugin_skills: folder.shadowed_plugin_skills,
+    };
+    effective::without_shadowed_plugin_skills(&plugin_directories, &folder)
+        .map_err(napi::Error::from_reason)
 }

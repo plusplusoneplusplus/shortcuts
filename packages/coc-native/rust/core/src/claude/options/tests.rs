@@ -76,10 +76,9 @@ fn folders_and_sandbox_on_posix() {
 
     input.read_only_directories = vec![s("/w/ro/./a/..")];
     let plan = plan_session(&input);
-    assert_eq!(
-        plan.additional_directories,
-        vec![s("/w/extra"), s("/w/ro"), s("/home/u/.coc"), s("/tmp")]
-    );
+    assert_eq!(plan.additional_directories, vec![s("/w/extra"), s("/home/u/.coc"), s("/tmp")]);
+    assert_eq!(plan.read_only_allow_rules, vec![s("Read(//w/ro/**)")]);
+    assert_eq!(plan.read_only_deny_rules, vec![s("Edit(//w/ro/**)")]);
     assert_eq!(
         plan.sandbox,
         Some(WriteSandbox {
@@ -100,7 +99,7 @@ fn macos_folds_case_only_for_the_write_list() {
     let plan = plan_session(&input);
     assert_eq!(
         plan.additional_directories,
-        vec![s("/w/repo"), s("/W/Repo"), s("/ro"), s("/home/u/.coc"), s("/tmp")]
+        vec![s("/w/repo"), s("/W/Repo"), s("/home/u/.coc"), s("/tmp")]
     );
     assert_eq!(plan.sandbox.unwrap().allow_write, vec![s("/w/repo"), s("/home/u/.coc"), s("/tmp")]);
 }
@@ -110,12 +109,14 @@ fn windows_resolves_and_folds_case() {
     let mut input = base("win32");
     input.working_directory = Some(s("C:/W/Repo"));
     input.additional_directories = vec![s("c:\\w\\repo\\"), s("C:/W/Repo")];
-    input.read_only_directories = vec![s("D:\\ro")];
+    input.read_only_directories = vec![s("D:\\Ro\\B\\"), s("")];
     let plan = plan_session(&input);
     assert_eq!(
         plan.additional_directories,
-        vec![s("c:\\w\\repo"), s("D:\\ro"), s("C:\\Users\\u\\.coc"), s("C:\\Temp")]
+        vec![s("c:\\w\\repo"), s("C:\\Users\\u\\.coc"), s("C:\\Temp")]
     );
+    assert_eq!(plan.read_only_allow_rules, vec![s("Read(//d/Ro/B/**)")]);
+    assert_eq!(plan.read_only_deny_rules, vec![s("Edit(//d/Ro/B/**)")]);
     assert_eq!(
         plan.sandbox.unwrap().allow_write,
         vec![s("c:\\w\\repo"), s("C:\\Users\\u\\.coc"), s("C:\\Temp")]

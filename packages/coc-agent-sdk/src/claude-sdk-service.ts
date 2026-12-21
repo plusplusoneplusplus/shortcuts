@@ -1154,7 +1154,10 @@ export class ClaudeSDKService implements ISDKService {
             const canUseTool = guardsAskModeShell
                 ? this.buildAskModeCanUseTool(options)
                 : undefined;
-            const effectiveAllowedTools = [...allowedTools, ...askModeAllowed];
+            // Read-only folders are rules, not added directories (those are
+            // writable in Claude's sandbox): read without a prompt, never edit.
+            const effectiveAllowedTools = [...allowedTools, ...askModeAllowed, ...plan.readOnlyAllowRules];
+            const effectiveDisallowedTools = [...disallowedTools, ...plan.readOnlyDenyRules];
             const drainCapMs = this.resolveBackgroundDrainCapMs(options);
             // Arm the drain cap lazily — only when a `result` defers settle with
             // background work still tracked. A no-background turn never arms it.
@@ -1231,7 +1234,7 @@ export class ClaudeSDKService implements ISDKService {
                     ...systemPromptOptions,
                     ...(Object.keys(mcpServers).length > 0 ? { mcpServers } : {}),
                     ...(effectiveAllowedTools.length > 0 ? { allowedTools: effectiveAllowedTools } : {}),
-                    ...(disallowedTools.length > 0 ? { disallowedTools } : {}),
+                    ...(effectiveDisallowedTools.length > 0 ? { disallowedTools: effectiveDisallowedTools } : {}),
                     ...resumeOptions,
                     ...(liveCanUseTool ? { canUseTool: liveCanUseTool } : {}),
                     ...buildClaudePluginOptions(options),

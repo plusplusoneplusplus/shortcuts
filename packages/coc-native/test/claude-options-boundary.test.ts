@@ -39,7 +39,12 @@ describe('planClaudeSession', () => {
         expect(open.additionalDirectories).toEqual([coc, os.tmpdir()]);
         expect(open.sandbox).toBeUndefined();
         const locked = planClaudeSession({ workingDirectory: work, readOnlyDirectories: [ro] });
-        expect(locked.additionalDirectories).toEqual([ro, coc, os.tmpdir()]);
+        expect(locked.additionalDirectories).toEqual([coc, os.tmpdir()]);
+        const rule = process.platform === 'win32'
+            ? '//' + ro.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_: string, d: string) => d.toLowerCase()) + '/**'
+            : `/${ro}/**`;
+        expect(locked.readOnlyAllowRules).toEqual([`Read(${rule})`]);
+        expect(locked.readOnlyDenyRules).toEqual([`Edit(${rule})`]);
         expect(locked.sandbox).toEqual({ allowWrite: [work, coc, os.tmpdir()], denyWrite: [ro] });
     });
 

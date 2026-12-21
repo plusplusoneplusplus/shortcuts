@@ -76,6 +76,8 @@ export function PluginsPanel({ addToast }: PluginsPanelProps) {
     if (loadError) return <p className="ar-teams-error" role="alert" data-testid="plugins-load-error">{loadError}</p>;
     if (!state) return <p className="ar-hint" data-testid="plugins-loading">Loading plugins…</p>;
 
+    const installedCount = state.plugins.filter(p => p.id !== GLOBAL_SKILLS_PLUGIN_ID).length;
+
     return (
         <div data-testid="plugins-panel">
             <div role="tablist" aria-label="Plugins views" style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
@@ -83,7 +85,7 @@ export function PluginsPanel({ addToast }: PluginsPanelProps) {
                     <button key={v.id} type="button" role="tab" aria-selected={view === v.id}
                         className={`ar-btn ar-btn-sm${view === v.id ? '' : ' ar-btn-ghost'}`}
                         onClick={() => setView(v.id)} data-testid={`plugins-view-${v.id}`}>
-                        {v.label}{v.id === 'installed' ? ` (${state.plugins.length})` : v.id === 'marketplaces' ? ` (${state.marketplaces.length})` : ''}
+                        {v.label}{v.id === 'installed' ? ` (${installedCount})` : v.id === 'marketplaces' ? ` (${state.marketplaces.length})` : ''}
                     </button>
                 ))}
             </div>
@@ -107,13 +109,13 @@ function InstalledView({ api, state, run, onBrowse, onChecked }: { api: PluginsA
                 <div className="ar-row">
                     <button type="button" className="ar-btn ar-btn-sm" aria-expanded={globalOpen}
                         onClick={() => setGlobalOpen(open => !open)}>{globalOpen ? 'Hide skills' : 'Manage skills'}</button>
-                    <AdminToggle checked={isGloballyOn(state.enablement, global.id)} aria-label="Global on for all chats"
+                    <AdminToggle checked={isGloballyOn(state.enablement, global.id)} aria-label="Global skills on"
                         onChange={on => { void run(() => api.setEnabled(global.id, 'global', on ? null : false), `Global turned ${on ? 'on' : 'off'}`); }} />
                 </div>
                 {globalOpen && <SkillsView embedded />}
             </SettingsCard>}
             <SettingsCard title="Installed plugins"
-                description="Each plugin is on for every Claude and Copilot chat unless you turn it off here, in a project, or in a chat. Plugins installed straight into Claude Code or Copilot CLI are not loaded in CoC."
+                description="Each plugin is on for every chat unless you turn it off here, in a project, or in a chat. Plugins installed straight into Claude Code or Copilot CLI are not loaded in CoC."
                 data-testid="plugins-installed-card">
                 {installed.length === 0 && (
                     <div className="ar-row ar-hint" data-testid="plugins-installed-empty">

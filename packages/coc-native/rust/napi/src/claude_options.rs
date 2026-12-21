@@ -48,6 +48,10 @@ pub struct ClaudeSessionPlan {
     /// Ask mode with the guard on: shell calls go through the permission callback.
     pub guards_ask_mode_shell: bool,
     pub additional_directories: Vec<String>,
+    /// `Read(//<folder>/**)` per read-only folder (allowed tools).
+    pub read_only_allow_rules: Vec<String>,
+    /// `Edit(//<folder>/**)` per read-only folder (disallowed tools).
+    pub read_only_deny_rules: Vec<String>,
     pub sandbox: Option<ClaudeWriteSandbox>,
     pub disallowed_tools: Vec<String>,
     /// CoC's system text and whether it `replace`s or `append`s to Claude Code's.
@@ -88,6 +92,8 @@ pub fn claude_plan_session(input: ClaudeSessionInput) -> ClaudeSessionPlan {
         ask_mode_allowed_tools: plan.ask_mode_allowed_tools,
         guards_ask_mode_shell: plan.guards_ask_mode_shell,
         additional_directories: plan.additional_directories,
+        read_only_allow_rules: plan.read_only_allow_rules,
+        read_only_deny_rules: plan.read_only_deny_rules,
         sandbox: plan.sandbox.map(|sandbox| ClaudeWriteSandbox {
             allow_write: sandbox.allow_write,
             deny_write: sandbox.deny_write,

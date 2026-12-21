@@ -222,6 +222,40 @@ describe('repo-group-chat-context', () => {
         })).toBe(true);
     });
 
+    it('keeps a project\'s read-only members read-only in a chat opened in a member repo', async () => {
+        const repoC = await registerRepo('ws-v2-ccc', 'Repo C');
+        // No project: nothing to add.
+        expect(await resolveRepoGroupChatContext(store, tmpDir, 'ws-v2-aaa')).toBeUndefined();
+        const ws = await createRepoGroup(tmpDir, store, {
+            name: 'Policy',
+            members: ['ws-v2-aaa', 'ws-v2-bbb'],
+            readOnly: { 'ws-v2-bbb': true },
+        });
+        // A second project marks the same repo and another one read-only; each root is listed once.
+        await createRepoGroup(tmpDir, store, {
+            name: 'Other',
+            members: ['ws-v2-aaa', 'ws-v2-bbb', 'ws-v2-ccc'],
+            readOnly: { 'ws-v2-bbb': true, 'ws-v2-ccc': true },
+        });
+
+        const ctx = await resolveRepoGroupChatContext(store, tmpDir, 'ws-v2-aaa');
+        expect(ctx!.additionalDirectories).toEqual([]);
+        expect(ctx!.readOnlyDirectories).toEqual([repoB, repoC]);
+        expect(ctx!.promptBlock).toContain(`<${REPO_GROUP_CONTEXT_TAG}>`);
+        expect(ctx!.promptBlock).toContain(`- Repo B [read-only]: ${repoB}`);
+        expect(ctx!.promptBlock).toContain(`- Repo C [read-only]: ${repoC}`);
+
+        // A read-only repo opened directly is not read-only to itself.
+        expect((await resolveRepoGroupChatContext(store, tmpDir, 'ws-v2-bbb'))!.readOnlyDirectories).toEqual([repoC]);
+        // A repo outside every project, and a project with no read-only members, add nothing.
+        await registerRepo('ws-v2-ddd', 'Repo D');
+        expect(await resolveRepoGroupChatContext(store, tmpDir, 'ws-v2-ddd')).toBeUndefined();
+        await updateRepoGroup(tmpDir, store, ws.id, { readOnly: { 'ws-v2-bbb': false } });
+        fs.rmSync(repoC, { recursive: true, force: true });
+        expect((await resolveRepoGroupChatContext(store, tmpDir, 'ws-v2-aaa'))!.readOnlyDirectories).toEqual([repoB]);
+        expect(await resolveRepoGroupChatContext(store, tmpDir, 'ws-v2-unknown')).toBeUndefined();
+    });
+
     it('rejects overlapping read-only and read-write member roots', async () => {
         const nestedRoot = path.join(repoA, 'nested');
         fs.mkdirSync(nestedRoot, { recursive: true });

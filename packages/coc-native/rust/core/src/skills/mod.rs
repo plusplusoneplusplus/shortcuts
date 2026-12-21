@@ -9,6 +9,7 @@
 //! and dedup, `source`/`folderPath` labels, usage ordering and the per-workspace
 //! cache stay in TypeScript.
 
+pub mod effective;
 pub mod folder;
 pub mod json;
 pub mod parse;

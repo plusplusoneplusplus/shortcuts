@@ -225,6 +225,23 @@ describe('remote follow-up through the real remote router', () => {
 
         expect(sendMessageCalls(calls)).toHaveLength(0);
         expect((await remote.store.getProcess('chat-elsewhere'))?.conversationTurns).toHaveLength(2);
+    });
+
+    it('reports a verification timeout at GetChat without sending a follow-up', async () => {
+        await addChat(remote, 'chat-timeout');
+        const failing = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+            const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+            if (url.endsWith('/rpc/coc.v1.ChatService/GetChat')) {
+                throw new TypeError('fetch failed', { cause: Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) });
+            }
+            return fetch(input, init);
+        }) as typeof fetch;
+        const { directory, calls } = directoryFor(remote, failing);
+
+        await expect(directory.postRemoteChat!({
+            serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-timeout', content: 'Do not send',
+        })).rejects.toMatchObject({ dispatchState: 'not-started', message: expect.stringContaining('timed out at ChatService.GetChat') });
+        expect(sendMessageCalls(calls)).toHaveLength(0);
         expect(await queuedTasks(remote)).toHaveLength(0);
     });
 

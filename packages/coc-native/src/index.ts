@@ -110,6 +110,25 @@ export type { NativeWarmScopes, NativeWarmScopesAddon, WarmStatusChange } from '
 export { createCopilotModelFallback, loadNativeCopilotRequest } from './copilot-request';
 export { loadNativeCopilotTrust } from './copilot-trust';
 export type { CopilotFolderTrust, NativeCopilotTrustAddon } from './copilot-trust';
+export {
+    evaluateClaudeImageFile,
+    isImageFilePath,
+    isSupportedCodexImagePath,
+    loadNativeImageFile,
+    MAX_CLAUDE_IMAGE_BYTES,
+    MAX_IMAGE_FILE_SIZE,
+    sniffClaudeImageMediaType,
+    sniffUnsupportedImageFormat,
+    tryConvertImageFileToDataUrl,
+    tryReadImageAsBase64,
+} from './image-file';
+export type {
+    ClaudeImageEvaluation,
+    ClaudeImageSkip,
+    ClaudeImageSkipReason,
+    ClaudeImageSource,
+    NativeImageFileAddon,
+} from './image-file';
 export { createMcpConfigCache, loadNativeMcpConfig, mergeMcpServerMaps } from './mcp-config';
 export type { McpConfigFileLoad, McpSkippedServer, NativeMcpConfigAddon, NativeMcpConfigCache } from './mcp-config';
 export type {
@@ -438,13 +457,16 @@ export type {
 } from './mcp-oauth';
 
 export {
+    EFFECTIVE_SKILLS_MARKER,
+    findEffectiveSkillsFolder,
     loadNativeSkills,
     nativeSkillsStatus,
     parseSkillMd,
     readSkillDirectory,
     readSkillFolder,
+    withoutShadowedPluginSkills,
 } from './skills';
-export type { NativeParsedSkillMd, NativeSkillEntry, NativeSkillsAddon } from './skills';
+export type { EffectiveSkillsFolder, NativeParsedSkillMd, NativeSkillEntry, NativeSkillsAddon } from './skills';
 
 export { loadNativeNotesIndex, nativeNotesIndexStatus } from './notes-index';
 export type {

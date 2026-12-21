@@ -75,6 +75,11 @@ pub struct SessionPlan {
     /// Ask mode with the guard on: shell calls go through the permission callback.
     pub guards_ask_mode_shell: bool,
     pub additional_directories: Vec<String>,
+    /// `Read(//<folder>/**)` per read-only folder: read without a prompt.
+    pub read_only_allow_rules: Vec<String>,
+    /// `Edit(//<folder>/**)` per read-only folder: blocks the edit tools and
+    /// joins the sandbox's write denies for shell commands.
+    pub read_only_deny_rules: Vec<String>,
     pub sandbox: Option<WriteSandbox>,
     pub disallowed_tools: Vec<String>,
     pub system_prompt: Option<SystemPrompt>,
@@ -101,6 +106,8 @@ pub fn plan_session(input: &SessionInput) -> SessionPlan {
         ask_mode_allowed_tools,
         guards_ask_mode_shell,
         additional_directories: additional_directories(input),
+        read_only_allow_rules: read_only_rules(input, "Read"),
+        read_only_deny_rules: read_only_rules(input, "Edit"),
         sandbox: (!input.read_only_directories.is_empty()).then(|| WriteSandbox {
             allow_write: writable_directories(input),
             deny_write: input.read_only_directories.clone(),
@@ -220,8 +227,10 @@ fn resolve_unique<'a>(
     out
 }
 
-/// Folders Claude may read beyond its working directory: the caller's extra
-/// and read-only folders, then `~/.coc` and the temp folder.
+/// Folders Claude may use beyond its working directory: the caller's extra
+/// folders, then `~/.coc` and the temp folder. Read-only folders are not
+/// among them: every added directory is writable in Claude's sandbox, and a
+/// sandbox `denyWrite` does not take it back, so they go in as rules.
 fn additional_directories(input: &SessionInput) -> Vec<String> {
     let win32 = input.platform == "win32";
     let coc = coc_home(input);
@@ -231,10 +240,33 @@ fn additional_directories(input: &SessionInput) -> Vec<String> {
         input
             .additional_directories
             .iter()
-            .chain(&input.read_only_directories)
             .map(String::as_str)
             .chain([coc.as_str(), input.temp_dir.as_str()]),
     )
+}
+
+/// `<tool>(//<folder>/**)` per read-only folder, in Claude Code's rule path
+/// form: `//` from the filesystem root, POSIX separators, a Windows drive as
+/// a lower-case first segment (`C:\a` is `//c/a`).
+fn read_only_rules(input: &SessionInput, tool: &str) -> Vec<String> {
+    let win32 = input.platform == "win32";
+    input
+        .read_only_directories
+        .iter()
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| format!("{tool}(/{}/**)", rule_path(&node_path_resolve(win32, dir), win32)))
+        .collect()
+}
+
+fn rule_path(resolved: &str, win32: bool) -> String {
+    let mut path = if win32 { resolved.replace('\\', "/") } else { resolved.to_owned() };
+    if win32 {
+        let bytes = path.as_bytes();
+        if bytes.len() >= 2 && bytes[1] == b':' && bytes[0].is_ascii_alphabetic() {
+            path = format!("/{}{}", (bytes[0] as char).to_ascii_lowercase(), &path[2..]);
+        }
+    }
+    path.trim_end_matches('/').to_owned()
 }
 
 /// Folders the write sandbox allows: the extra folders, the working

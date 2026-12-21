@@ -233,6 +233,13 @@ pub fn terminate(snapshot: &Snapshot, grace: Duration, host: &dyn ProcessHost) -
         return TerminateResult::default();
     }
     end(&targets, Signal::Term, &mut signalled);
+    // Track the targets as they look now too. A member that exec'd or setsid'd
+    // after the capture (a `perl` that became `sh` and leads its own group)
+    // no longer matches its captured name or group; once SIGTERM ends its
+    // parent it is reparented away and would otherwise go unseen.
+    let mut tracked = snapshot.clone();
+    tracked.members.extend(targets.into_iter().filter(|target| !snapshot.members.contains(target)));
+    let snapshot = &tracked;
 
     host.sleep(grace);
     let Ok(after) = host.list() else {
