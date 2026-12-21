@@ -1268,7 +1268,6 @@ features default off.
 
 | Flag | Accessor | Default |
 |---|---|---|
-| `workItems.sync.enabled` | — | Usable sync UI only when `workItems.hierarchy.enabled` is also true |
 | `features.gitWorktreeExecution` | `isGitWorktreeExecutionEnabled()` | off |
 | `features.explorerEditorTabs` | `isExplorerEditorTabsEnabled()` | on |
 | `features.fileHistory` | `isFileHistoryEnabled()` | off |
@@ -1555,7 +1554,7 @@ session ID, phase, and ordered child process IDs).
 
 The SPA consumes `@plusplusoneplusplus/coc-client` for typed REST transport. Domains:
 admin, processes, queue, schedules, tasks, notes, memory,
-skills, preferences, seen-state, agentProviders, git (work items are on `WorkItemService` through `api/workItems.ts`). The git domain covers
+skills, preferences, seen-state, agentProviders, git. The git domain covers
 commit/diff/branch helpers, operation history, the patch-transfer export/apply methods
 behind cross-clone cherry-pick, and the worktree-execution `listWorktrees` /
 `cleanupWorktree` helpers — see [git-and-prs.md](git-and-prs.md).

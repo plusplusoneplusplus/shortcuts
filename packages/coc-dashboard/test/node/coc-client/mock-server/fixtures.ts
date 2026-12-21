@@ -1,4 +1,4 @@
-import type { AIProcess, ProcessDetailResponse, ProcessListResponse, QueuedTask, QueueListResponse, QueueStats, WorkItem, WorkItemListResponse, WorkspaceInfo, WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AIProcess, ProcessDetailResponse, ProcessListResponse, QueuedTask, QueueListResponse, QueueStats, WorkspaceInfo, WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 const now = '2026-01-01T00:00:00.000Z';
 
@@ -45,30 +45,6 @@ export function mockProcessDetailResponse(process: AIProcess = mockProcess()): P
     process,
     children: [],
     total: 1,
-  };
-}
-
-export function mockWorkItem(overrides: Partial<WorkItem> = {}): WorkItem {
-  return {
-    id: 'wi-1',
-    repoId: 'repo-a',
-    title: 'Mock work item',
-    description: 'A deterministic mock work item',
-    status: 'planning',
-    createdAt: now,
-    updatedAt: now,
-    source: 'manual',
-    priority: 'normal',
-    tags: [],
-    ...overrides,
-  };
-}
-
-export function mockWorkItemListResponse(items: WorkItem[] = [mockWorkItem()]): WorkItemListResponse {
-  return {
-    items,
-    total: items.length,
-    hasMore: false,
   };
 }
 

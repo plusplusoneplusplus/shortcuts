@@ -287,20 +287,6 @@ export const CONFIG_SPEC = {
         "globalExtraFolders": typed<string[]>()(setting({ "default": [], "sourceTracked": false, "value": {"kind":"custom"} })),
         "autoDetectDefaultFolders": setting({ "default": true, "sourceTracked": false, "value": {"kind":"boolean"} })
     },
-    "workItems": {
-        "hierarchy": {
-            "enabled": setting({ "absentFallback": false, "default": true, "runtime": "live", "runtimeFlag": "workItemsHierarchyEnabled", "ui": {"group":"workItems","hint":"Extends the Work Items tab into an Epic → Feature → PBI → Work Item / Bug hierarchy board.","label":"Work Items Hierarchy Board","order":10,"testId":"toggle-work-items-hierarchy-enabled"}, "value": {"kind":"boolean"} })
-        },
-        "sync": {
-            "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "workItemsSyncEnabled", "ui": {"badge":"preview","group":"workItems","hint":"Enables remote provider integration for hierarchy mode: provider status, imports, save-to-provider updates, and background polling. Requires the hierarchy board and never stores provider tokens.","label":"Remote Work Items","order":20,"tab":"integrations","testId":"toggle-work-items-sync-enabled"}, "value": {"kind":"boolean"} })
-        },
-        "aiAuthoring": {
-            "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "workItemsAiAuthoringEnabled", "ui": {"badge":"experimental","group":"workItems","hint":"Adds AI-assisted work item creation and improvement to the Work Items tab.","label":"Work Items AI Authoring","order":30,"testId":"toggle-work-items-ai-authoring-enabled"}, "value": {"kind":"boolean"} })
-        },
-        "workflow": {
-            "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "workItemsWorkflowEnabled", "ui": {"badge":"experimental","group":"workItems","hint":"Enables the durable Work Items/Goals command-center workflow.","label":"Work Items Workflow","order":40,"testId":"toggle-work-items-workflow-enabled"}, "value": {"kind":"boolean"} })
-        }
-    },
     "effortLevels": {
         "enabled": setting({ "default": true, "runtime": "live", "runtimeFlag": "effortLevelsEnabled", "ui": {"badge":"experimental","group":"aiModes","hint":"Use a single Very Low / Low / Medium / High effort selector in chat composers instead of separate model and reasoning-effort controls. Configure tier mappings per provider on the AI Provider page; turn this off to use the legacy controls.","label":"Effort Tiers","order":40,"tab":"ai","testId":"toggle-effort-levels-enabled"}, "value": {"kind":"boolean"} })
     }

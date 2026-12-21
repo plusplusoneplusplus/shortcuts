@@ -140,11 +140,6 @@ export const FEATURE_CARD_GROUPS = [
         "testId": "feature-group-dev-tools"
     },
     {
-        "heading": "Work Items",
-        "id": "workItems",
-        "testId": "feature-group-work-items"
-    },
-    {
         "heading": "AI Execution Modes",
         "id": "aiModes",
         "testId": "feature-group-ai-modes"

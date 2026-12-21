@@ -46,7 +46,6 @@ export type ResolvedConfigNamespaceValues = Pick<
     | 'store'
     | 'monitoring'
     | 'skills'
-    | 'workItems'
     | 'effortLevels'
 >;
 

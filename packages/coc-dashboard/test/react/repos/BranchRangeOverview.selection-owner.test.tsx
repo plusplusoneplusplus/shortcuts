@@ -4,9 +4,6 @@ import { BranchRangeOverview } from '../../../src/react/features/git/branches/Br
 import type { BranchRangeInfo } from '../../../src/react/features/git/branches/BranchChanges';
 import { registerCloneBaseUrls, setActiveCloneForRouting } from '../../../src/react/repos/cloneRegistry';
 
-vi.mock('../../../src/react/features/git/branches/BranchAllFilesDiff', () => ({
-    BranchAllFilesDiff: () => null,
-}));
 vi.mock('../../../src/react/features/git/diff/diffCommentApi', () => ({
     listDiffCommentsForRange: () => Promise.resolve([]),
 }));

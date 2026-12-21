@@ -2725,79 +2725,6 @@
       "hasDefault": true
     },
     {
-      "key": "workItems.hierarchy.enabled",
-      "absentFallback": false,
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "workItemsHierarchyEnabled",
-      "ui": {
-        "group": "workItems",
-        "hint": "Extends the Work Items tab into an Epic → Feature → PBI → Work Item / Bug hierarchy board.",
-        "label": "Work Items Hierarchy Board",
-        "order": 10,
-        "testId": "toggle-work-items-hierarchy-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "workItems.sync.enabled",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "workItemsSyncEnabled",
-      "ui": {
-        "badge": "preview",
-        "group": "workItems",
-        "hint": "Enables remote provider integration for hierarchy mode: provider status, imports, save-to-provider updates, and background polling. Requires the hierarchy board and never stores provider tokens.",
-        "label": "Remote Work Items",
-        "order": 20,
-        "tab": "integrations",
-        "testId": "toggle-work-items-sync-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "workItems.aiAuthoring.enabled",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "workItemsAiAuthoringEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "workItems",
-        "hint": "Adds AI-assisted work item creation and improvement to the Work Items tab.",
-        "label": "Work Items AI Authoring",
-        "order": 30,
-        "testId": "toggle-work-items-ai-authoring-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "workItems.workflow.enabled",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "workItemsWorkflowEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "workItems",
-        "hint": "Enables the durable Work Items/Goals command-center workflow.",
-        "label": "Work Items Workflow",
-        "order": 40,
-        "testId": "toggle-work-items-workflow-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "effortLevels.enabled",
       "default": true,
       "runtime": "live",
@@ -2859,11 +2786,6 @@
       "id": "devTools",
       "heading": "Development Tools",
       "testId": "feature-group-dev-tools"
-    },
-    {
-      "id": "workItems",
-      "heading": "Work Items",
-      "testId": "feature-group-work-items"
     },
     {
       "id": "aiModes",
@@ -2968,7 +2890,7 @@
   ],
   "adminContracts": [
     "export type AdminSettingValueSpec =\n    | { kind: 'boolean' }\n    | {\n        kind: 'string';\n        nonEmpty?: boolean;\n        maxLength?: number;\n        /** Accept null/undefined; applying null clears the stored value. */\n        nullable?: boolean;\n        /** Applying '' also clears the stored value (requires nullable). */\n        clearOnEmpty?: boolean;\n        /** Validation error message override. */\n        message?: string;\n    }\n    | {\n        kind: 'number';\n        integer?: boolean;\n        /** Exclusive lower bound (value must be strictly greater). */\n        gt?: number;\n        min?: number;\n        max?: number;\n        /** Accept null; applying null clears the stored value. */\n        nullable?: boolean;\n        /** Validation error message override. */\n        message?: string;\n    }\n    | {\n        kind: 'enum';\n        values: readonly string[];\n        /** Accept null/undefined; applying null clears the stored value. */\n        nullable?: boolean;\n        /** Validation error message override. */\n        message?: string;\n    }\n    | {\n        kind: 'custom';\n        /** Required for admin-editable settings; file-only leaves may omit it. */\n        validate?: (value: unknown) => string | undefined;\n    };",
-    "export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'devTools' | 'workItems' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsMessages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';",
+    "export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'devTools' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsMessages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';",
     "export interface FeatureGroupSpec {\n    id: FeatureGroupId;\n    heading: string;\n    testId: string;\n}",
     "export type AdminSettingBadge = 'restart' | 'experimental' | 'preview';",
     "export type FeatureSettingTab = 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'teamsMessages' | 'teams' | 'browser' | 'server' | 'sandboxes' | 'voice';",

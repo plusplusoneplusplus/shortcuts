@@ -30,11 +30,7 @@ to each endpoint.
 
 ### Fetch consumers and contract coverage
 
-The SPA's `react/utils/readSseStream.ts` wraps `parseSseBuffer` in an async generator,
-preserves split UTF-8 characters, and releases the reader lock on completion or error.
-Early consumer returns cancel the reader; an unterminated final frame is dropped. Storage
-and task generation consume complete frames and own their existing payload dispatch. Raw `EventSource` chat hooks keep their own reconnection and
-replay behavior.
+Raw `EventSource` chat hooks keep their own reconnection and replay behavior.
 
 `coc-client/test/realtime/sse.test.ts` compares actual `ProcessSseClient` listener names
 against server `writeNamedEvent` literals, including its separate `done` listener.

@@ -93,7 +93,6 @@ describe('Config', () => {
             expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.minimumRemainingPercent)).toEqual([33, 33, 10]);
             expect(DEFAULT_CONFIG.agentProviderRouting.auto.rules.map(rule => rule.weeklyGuard.minimumRemainingPercent)).toEqual([33, 33, 10]);
             expect(DEFAULT_CONFIG.agentProviderRouting.auto.fallbackProvider).toBe('copilot');
-            expect(DEFAULT_CONFIG.workItems.sync.enabled).toBe(false);
             expect(DEFAULT_CONFIG.effortLevels.enabled).toBe(true);
         });
 
@@ -1285,15 +1284,6 @@ timeout: 300
                 '    enabled: true',
                 '    timeoutMs: 30000',
                 '    model: gpt-normalize',
-                'workItems:',
-                '  aiAuthoring:',
-                '    enabled: true',
-                '  hierarchy:',
-                '    enabled: true',
-                '  sync:',
-                '    enabled: true',
-                '  workflow:',
-                '    enabled: true',
                 'effortLevels:',
                 '  enabled: true',
                 'copilot:',
@@ -1816,20 +1806,6 @@ timeout: 300
                     "sounds": true,
                     "whisperPath": undefined,
                   },
-                  "workItems": {
-                    "aiAuthoring": {
-                      "enabled": false,
-                    },
-                    "hierarchy": {
-                      "enabled": true,
-                    },
-                    "sync": {
-                      "enabled": false,
-                    },
-                    "workflow": {
-                      "enabled": false,
-                    },
-                  },
                 },
                 "sources": {
                   "LLMToolSystemOne.enabled": "default",
@@ -1982,10 +1958,6 @@ timeout: 300
                   "voice.model": "default",
                   "voice.sounds": "default",
                   "voice.whisperPath": "default",
-                  "workItems.aiAuthoring.enabled": "default",
-                  "workItems.hierarchy.enabled": "default",
-                  "workItems.sync.enabled": "default",
-                  "workItems.workflow.enabled": "default",
                 },
               }
             `);
@@ -2050,7 +2022,6 @@ timeout: 300
             const defaults = getDefaultValues();
             expect(defaults['chat.followUpSuggestions.enabled']).toBe(DEFAULT_CONFIG.chat.followUpSuggestions.enabled);
             expect(defaults['chat.followUpSuggestions.count']).toBe(DEFAULT_CONFIG.chat.followUpSuggestions.count);
-            expect(defaults['workItems.hierarchy.enabled']).toBe(DEFAULT_CONFIG.workItems.hierarchy.enabled);
         });
 
         it('should return undefined for keys with undefined defaults', () => {
