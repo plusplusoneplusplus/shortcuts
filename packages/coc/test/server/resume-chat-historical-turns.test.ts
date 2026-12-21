@@ -38,7 +38,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
         executePipeline: vi.fn(),
-        gatherFeatureContext: vi.fn(),
     };
 });
 vi.mock('../../src/agents', async (importOriginal) => {
@@ -47,9 +46,12 @@ vi.mock('../../src/agents', async (importOriginal) => {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
         executePipeline: vi.fn(),
-        gatherFeatureContext: vi.fn(),
     };
 });
+vi.mock('../../src/server/tasks/task-yaml', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../src/server/tasks/task-yaml')>(),
+    gatherFeatureContext: vi.fn(),
+}));
 
 vi.mock('../../src/ai-invoker', () => ({
     createCLIAIInvoker: vi.fn().mockReturnValue(vi.fn()),

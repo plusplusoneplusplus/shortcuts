@@ -2906,24 +2906,21 @@ export declare function forgeTasksBuildCreatePrompt(description: string, targetP
 
 export declare function forgeTasksBuildCreatePromptWithName(name: string | undefined | null, description: string, targetPath: string, autoTasksRoot?: string | undefined | null, autoExistingFolders?: Array<string> | undefined | null): string
 
-/** `flags` is `[includeSourceFiles, includeDocs, includeConfigFiles, includeGitHistory]`. */
-export declare function forgeTasksBuildDiscoveryPrompt(featureDescription: string, keywords: Array<string>, flags: Array<boolean>, maxCommits: string, workspaceRoot: string): string
-
 export declare function forgeTasksBuildFromFeaturePrompt(description: string | undefined | null, planContent: string | undefined | null, specContent: string | undefined | null, relatedFiles: Array<string> | undefined | null, focus: string, name: string | undefined | null, targetPath: string): string
 
 export declare function forgeTasksBuildSystemPrompt(targetPath: string, autoTasksRoot?: string | undefined | null, existingFolders?: Array<string> | undefined | null): string
 
-export declare function forgeTasksCleanAiResponse(response: string): string
+/**
+ * The feature folder files for a from-feature prompt. Rejects when a plan or
+ * spec exists but does not read: the Node error code, a newline, the message.
+ */
+export declare function forgeTasksReadFeatureFolder(folder: string): Promise<FeatureFolderFiles>
 
-export declare function forgeTasksCreatedFileCandidates(response: string, targetFolder: string): Array<string>
+/** The `archive` folder node for `archive_dir` (coc's `buildArchiveFolderNode`). */
+export declare function forgeTasksScanArchiveFolder(archiveDir: string): Promise<ScannedTaskFolder>
 
-/** JSON array text of the usable discovery items. */
-export declare function forgeTasksParseDiscoveryResponse(response: string): string
-
-/** `[baseName, docType | null]`. */
-export declare function forgeTasksParseFileName(fileName: string): Array<string | undefined | null>
-
-export declare function forgeTasksSanitizeFileName(name: string): string
+/** The active task tree under `tasks_folder` (`getFullTaskHierarchy`). */
+export declare function forgeTasksScanHierarchy(tasksFolder: string): Promise<ScannedTaskFolder>
 
 export declare function forgeTemplateHasVariables(templateText: string): boolean
 
@@ -6410,6 +6407,19 @@ export interface EmphasisSpan {
   end: number
 }
 
+/** What a feature folder holds for a from-feature prompt. */
+export interface FeatureFolderFiles {
+  /** `related.yaml` text, when the file exists and reads. */
+  relatedYaml?: string
+  /**
+   * Why an existing `related.yaml` did not read (the old code logged it
+   * and went on without related items).
+   */
+  relatedError?: string
+  planContent?: string
+  specContent?: string
+}
+
 /**
  * One file a commit touched.
  *
@@ -6863,6 +6873,45 @@ export interface RewindResult {
    * their session id is unchanged.
    */
   newSessionId?: string
+}
+
+/** One markdown file of the tree. */
+export interface ScannedTaskDocument {
+  baseName: string
+  docType?: string
+  fileName: string
+  filePath: string
+  /** `stats.mtime` in epoch ms. */
+  modifiedTime: number
+  isArchived: boolean
+  relativePath?: string
+  /**
+   * The trimmed frontmatter text of a task document, when it has some.
+   * Always `None` for context documents, which carry no status.
+   */
+  frontmatter?: string
+}
+
+/** One folder of the tree; `tasks` is always empty, so it is not carried. */
+export interface ScannedTaskFolder {
+  name: string
+  folderPath: string
+  relativePath: string
+  isArchived: boolean
+  children: Array<ScannedTaskFolder>
+  documentGroups: Array<ScannedTaskGroup>
+  singleDocuments: Array<ScannedTaskDocument>
+  /** Present only when the folder holds at least one context document. */
+  contextDocuments?: Array<ScannedTaskDocument>
+}
+
+/** Documents sharing a base name, folder and archived state. */
+export interface ScannedTaskGroup {
+  baseName: string
+  documents: Array<ScannedTaskDocument>
+  isArchived: boolean
+  /** The latest `modified_time` of the group, the first one on ties. */
+  latestModifiedTime: number
 }
 
 /** SDK availability check result */

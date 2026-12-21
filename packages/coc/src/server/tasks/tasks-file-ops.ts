@@ -11,16 +11,17 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { ProcessStore, TaskDocument, TaskFolder, WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { VALID_TASK_STATUSES, getFullTaskHierarchy } from '@plusplusoneplusplus/forge';
+import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import { resolveCollision } from '../shared/fs-utils';
 import { resolveAllTaskRoots, resolveTaskRoot } from './task-root-resolver';
+import { VALID_TASK_STATUSES, scanArchiveFolder, scanTaskHierarchy } from './task-yaml';
 import { TaskCacheService, taskCache } from './task-cache';
 import {
-    buildArchiveFolderNode, copyRecursive, isWithinTrustedReadOnlyDir, mergeTaskFoldersAsVirtualRoot,
+    copyRecursive, isWithinTrustedReadOnlyDir, mergeTaskFoldersAsVirtualRoot,
     readTasksSettings, resolveAndValidatePath, writeTasksSettings,
 } from './tasks-handler-utils';
+import type { TaskDocument, TaskFolder } from '@plusplusoneplusplus/coc-native';
 
 /** A failed task operation, with the HTTP-style status the old route sent. */
 export class TaskOpError extends Error {
@@ -115,12 +116,12 @@ export function createTasksFileOps(deps: TasksFileOpsDeps): TasksFileOps {
         if (cached) {return cached;}
 
         const scanFolder = async (folderPath: string) => {
-            const hierarchy = await getFullTaskHierarchy(folderPath);
+            const hierarchy = await scanTaskHierarchy(folderPath);
             annotateTaskRootPath(hierarchy, folderPath);
             const archiveDir = path.join(folderPath, 'archive');
             try {
                 if ((await fs.promises.stat(archiveDir)).isDirectory()) {
-                    const archiveNode = await buildArchiveFolderNode(archiveDir);
+                    const archiveNode = await scanArchiveFolder(archiveDir);
                     annotateTaskRootPath(archiveNode, folderPath);
                     hierarchy.children = hierarchy.children || [];
                     hierarchy.children.push(archiveNode);

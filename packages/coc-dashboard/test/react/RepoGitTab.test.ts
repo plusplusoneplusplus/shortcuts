@@ -505,7 +505,7 @@ describe('RepoGitTab', () => {
         });
 
         it('keeps the status fresh on a slow read-only poll', () => {
-            expect(source).toContain('setInterval(refreshStatus, AUTO_PULL_STATUS_POLL_MS)');
+            expect(source).toContain('startLiveRead({ read: refreshStatus, everyMs: AUTO_PULL_STATUS_POLL_MS })');
         });
 
         it('re-reads the status after persisting an interval change', () => {

@@ -1,0 +1,4 @@
+Word lists for the composer word hint (`hooks/useWordHint.ts`), one word per line, loaded on first use.
+
+- `english-words.txt`: common English words, most frequent first. From [google-10000-english](https://github.com/first20hours/google-10000-english), `google-10000-english-usa-no-swears.txt`. Derived from the Google Web Trillion Word Corpus (Brants & Franz, LDC); subsets distributed by Peter Norvig under the MIT license; corpus editing and cleanup by Josh Kaufman.
+- `tech-words.txt`: software and web terms, sorted; they rank below every English word. From the [cspell dictionaries](https://github.com/streetsidesoftware/cspell-dicts) by Street Side Software (MIT license): `@cspell/dict-software-terms` 5.4.11 (softwareTerms, software-tools, networkingTerms, webServices, coding-compound-terms) and `@cspell/dict-fullstack` 3.2.9 (fullstack). Letter-only words of 5+ letters, lowercased, minus words already in `english-words.txt`.

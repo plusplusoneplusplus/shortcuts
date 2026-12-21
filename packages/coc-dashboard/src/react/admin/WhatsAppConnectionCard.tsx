@@ -4,6 +4,7 @@ import { SettingsCard } from './SettingsCard';
 import { WhatsAppPairingContent, WhatsAppStatusIndicator, type WhatsAppConnectionState } from './WhatsAppConnectionUI';
 import { useAdminServer, type AdminServerAccess } from './adminTarget';
 import { messagingFetch } from '../api/messagingConnections';
+import { startLiveRead } from '../api/liveRead';
 
 interface WhatsAppStatus {
     enabled: boolean;
@@ -86,12 +87,11 @@ export function WhatsAppConnectionCard() {
 
     useEffect(() => {
         mounted.current = true;
-        void load();
-        const timer = setInterval(() => void load(), pairing ? 2000 : 5000);
+        const live = startLiveRead({ read: load, everyMs: pairing ? 2000 : 5000, inAdmin: true });
         return () => {
             mounted.current = false;
             requestId.current++;
-            clearInterval(timer);
+            live.stop();
         };
     }, [load, pairing]);
 

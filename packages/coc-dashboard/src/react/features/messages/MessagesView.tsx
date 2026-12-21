@@ -16,6 +16,7 @@ import {
     channelRouteId, conversationTime, conversationTitle, getMessagingStore, messageTime, parseChannelRouteId, useMessaging,
     type ChannelRef, type MessagingSnapshot, type MessagingStore,
 } from './messagingStore';
+import { startLiveRead } from '../../api/liveRead';
 
 const MUTED_TEXT = 'text-[#616161] dark:text-[#a0a0a0]';
 const TYPING_THROTTLE_MS = 3000;
@@ -362,10 +363,7 @@ function ChannelPane({ channel, s, store, isMobile }: { channel: ChannelRef; s: 
     const newestId = s.posts.at(-1)?.message?.id;
     useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'end' }); }, [newestId]);
     useEffect(() => {
-        const timer = setInterval(() => {
-            if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {void store.refreshChannel();}
-        }, CHANNEL_REFRESH_MS);
-        return () => clearInterval(timer);
+        return startLiveRead({ read: () => store.refreshChannel(), everyMs: CHANNEL_REFRESH_MS, readNow: false }).stop;
     }, [store, channel.teamId, channel.channelId]);
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="messages-channel-view">

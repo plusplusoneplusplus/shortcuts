@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { SettingsCard } from './SettingsCard';
 import { WhatsAppQRCode } from './WhatsAppConnectionUI';
 import { useAdminServer, type AdminServerAccess } from './adminTarget';
+import { startLiveRead } from '../api/liveRead';
 
 type Mode = 'PAIRING_MODE_SSH' | 'PAIRING_MODE_DEV_TUNNEL' | 'PAIRING_MODE_TAILSCALE';
 
@@ -66,11 +67,13 @@ export function PhonePairingCard() {
     // While a code is shown: count down, and refresh the list so the new phone appears.
     useEffect(() => {
         if (!pairing) return;
-        const timer = setInterval(() => {
-            setNow(Date.now());
-            void load();
-        }, 3000);
-        return () => clearInterval(timer);
+        return startLiveRead({
+            everyMs: 3000, readNow: false, inAdmin: true,
+            read: () => {
+                setNow(Date.now());
+                return load();
+            },
+        }).stop;
     }, [pairing, load]);
 
     useEffect(() => {
