@@ -139,7 +139,7 @@ export interface ConversationAreaProps {
     isScrolledUp: boolean;
     scrollRef: React.RefObject<HTMLDivElement>;
     /** Ref attached to the inner turns container (for minimap navigation) */
-    turnsContainerRef?: React.RefObject<HTMLDivElement | null>;
+    turnsContainerRef?: React.RefObject<HTMLDivElement>;
     onScrollToBottom: () => void;
     isPending: boolean;
     task: any;

@@ -1,4 +1,26 @@
-export const WORKFLOW_REGISTRY = [
+export type ChatMode = 'ask' | 'autopilot' | 'ralph' | 'sentinel';
+export type ChatModeCategory = 'primary' | 'workflow';
+export type ChatModeSurface = 'new-chat' | 'follow-up';
+export type ChatModeFeatureFlag = 'ralph' | 'sentinel';
+
+export interface WorkflowRegistryEntry {
+    mode: ChatMode;
+    icon: string;
+    label: string;
+    tooltip: string;
+    dotClass: string;
+    border: string;
+    ring: string;
+    text: string;
+    category: ChatModeCategory;
+    /** Offered without asking for it by name. */
+    defaultVisible?: boolean;
+    /** Hidden unless this feature is on. */
+    featureFlag?: ChatModeFeatureFlag;
+    surfaces: readonly ChatModeSurface[];
+}
+
+export const WORKFLOW_REGISTRY: readonly WorkflowRegistryEntry[] = [
     {
         mode: 'ask',
         icon: '💡',
@@ -51,13 +73,8 @@ export const WORKFLOW_REGISTRY = [
         featureFlag: 'sentinel',
         surfaces: ['new-chat'],
     },
-] as const;
+];
 
-export type WorkflowRegistryEntry = typeof WORKFLOW_REGISTRY[number];
-export type ChatMode = WorkflowRegistryEntry['mode'];
-export type ChatModeCategory = WorkflowRegistryEntry['category'];
-export type ChatModeSurface = WorkflowRegistryEntry['surfaces'][number];
-export type ChatModeFeatureFlag = NonNullable<WorkflowRegistryEntry['featureFlag']>;
 export type ChatModeFeatureFlags = Partial<Record<ChatModeFeatureFlag, boolean>>;
 
 export interface VisibleChatModeOptions {

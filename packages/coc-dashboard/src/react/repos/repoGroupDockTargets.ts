@@ -2,7 +2,7 @@
  * Dock target options for a repo group (the group root, then its members).
  * Its own module so light hosts (the Projects view) need not load RepoGroupView.
  */
-import type { DockTarget } from '../features/repo-detail/useWorkspaceDock';
+import type { DockTarget } from '../features/repo-detail/WorkspaceDockToggle';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
 
 /** Label suffix explaining why a member cannot be targeted; mirrors RepoGroupDialog. */

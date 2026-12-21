@@ -50,7 +50,7 @@ import { EffortTierSelector } from './EffortTierSelector';
 import { ORCHESTRATOR_EFFORT_NOTE } from './orchestratorEffort';
 import type { CustomModelEffort } from './EffortTierSelector';
 import { ChatStyleSelector } from './ChatStyleSelector';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ChatStyle, ReasoningEffort } from '@plusplusoneplusplus/coc-shared/coc';
 import { useChatStyleSelectorEnabled } from '../../hooks/feature-flags/useChatStyleSelectorEnabled';
 import { resolveEffortTier, resolveEffectiveTier } from '../../utils/resolveEffortTier';
 import { getDraft, setDraft, clearDraft, newChatDraftKey } from './hooks/useDraftStore';
@@ -927,7 +927,7 @@ export function InitialChatComposer({
             return {
                 ...(shouldSendProviderOverride(selectedProvider) ? { provider: selectedProvider } : {}),
                 model: activeCustomModelEffort.model,
-                ...(activeCustomModelEffort.reasoningEffort ? { reasoningEffort: activeCustomModelEffort.reasoningEffort } : {}),
+                ...(activeCustomModelEffort.reasoningEffort ? { reasoningEffort: activeCustomModelEffort.reasoningEffort as ReasoningEffort } : {}),
             };
         }
         const tierPayload = useEffortTierMode ? resolveEffortTier(selectedEffortTier, effortTierMap) : null;

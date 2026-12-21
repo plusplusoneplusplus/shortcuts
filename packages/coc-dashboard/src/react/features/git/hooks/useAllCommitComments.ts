@@ -50,7 +50,7 @@ async function pollTaskResult<T>(client: CocClient, taskId: string, timeoutMs = 
         const { task } = await readQueueTask(client, taskId);
         if (task.status === 'completed') return task.result as T;
         if (task.status === 'failed' || task.status === 'cancelled') {
-            throw new Error(task.error || `Task ${task.status}`);
+            throw new Error(task.error ? String(task.error) : `Task ${task.status}`);
         }
         delay = Math.min(delay * 1.5, 5000);
     }

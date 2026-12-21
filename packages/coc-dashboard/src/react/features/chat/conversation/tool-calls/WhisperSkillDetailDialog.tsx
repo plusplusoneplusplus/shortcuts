@@ -170,7 +170,7 @@ export function WhisperSkillDetailDialogProvider({ children, boundaryRef, scopeK
         const resizeObserver = typeof ResizeObserver !== 'undefined' && boundary
             ? new ResizeObserver(update)
             : null;
-        resizeObserver?.observe(boundary);
+        if (boundary) resizeObserver?.observe(boundary);
         window.addEventListener('resize', update);
         window.addEventListener('scroll', update, true);
         return () => {

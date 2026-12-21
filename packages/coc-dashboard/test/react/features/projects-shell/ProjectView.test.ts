@@ -270,6 +270,16 @@ describe('panelThreads with an orchestrator', () => {
         expect(items[0].subtitle).toBe('Renamed the tab.');
     });
 
+    it('gives a sandbox thread and its chats their last output time as ISO text', () => {
+        const link = thread({
+            id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Plan perf',
+            chatId: 'p1', chatStatus: 'running', updatedAt: ts('2026-12-10T11:00:00Z'), lastOutputAt: ts('2026-12-10T11:05:00Z'),
+            sandboxChats: [{ chatId: 'p2', status: 'running', lastOutputAt: ts('2026-12-10T11:06:00Z') }],
+        });
+        expect(panelThreads([], { kind: 'project', project }, null, { sandbox: [link] }).map(i => i.lastOutputAt))
+            .toEqual(['2026-12-10T11:05:00.000Z', '2026-12-10T11:06:00.000Z']);
+    });
+
     it('lists a sandbox thread\'s artifacts and those of the other chats in its sandbox, read from the sandbox', () => {
         const link = thread({
             id: 'rc1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Plan perf',

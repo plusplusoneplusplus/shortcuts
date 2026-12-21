@@ -10,8 +10,7 @@ import { Button } from '../../../ui/Button';
 import { cn } from '../../../ui/cn';
 import { formatRelativeTime } from '../../../utils/format';
 import { CronIcon } from '../../chat/icons/CronIcon';
-import { getProviderLabel } from '../../chat/ProviderBadge';
-import type { ChatProvider } from '../../../utils/providerSelection';
+import { getProviderLabel, type ChatProvider } from '../../chat/ProviderBadge';
 import {
     CHAT_AUTOMATION_GROUP_LABELS,
     formatCronInterval,

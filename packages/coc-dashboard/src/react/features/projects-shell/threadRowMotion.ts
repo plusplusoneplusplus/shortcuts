@@ -46,6 +46,7 @@ const STAGE_RGB: Record<ThreadStage, string> = {
     review: '22,163,74',
     failed: '220,38,38',
     waiting: '194,65,12',
+    limited: '212,160,23',
     working: '91,75,219',
     residual: '91,75,219',
     idle: '163,163,163',

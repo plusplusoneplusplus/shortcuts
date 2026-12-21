@@ -111,6 +111,14 @@ jobs:
       - uses: ./.github/actions/node-deps
       - run: npm run lint
       - run: node packages/coc-native/scripts/agent-contract-types.mjs --check
+      # Vitest and esbuild strip types without checking them, so only this
+      # catches a dashboard type error.
+      - name: Type-check the dashboard
+        run: |
+          npm run build -w packages/coc-core
+          npm run build -w packages/coc-shared
+          npm run build -w packages/coc-api
+          npm run typecheck -w packages/coc-dashboard
       - name: Protobuf lint and generated code check
         run: |
           npm run lint:proto -w packages/coc-api

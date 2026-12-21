@@ -39,6 +39,7 @@ import { ProviderConfigPanel } from './ProviderConfigPanel';
 import { BatchCommandPanel } from './BatchCommandPanel';
 import {
     classifyPr,
+    type AttentionGroup,
 } from './pr-attention-groups';
 import { buildQueueFilterCounts, matchesFilter, scopeForFilter } from './pr-derived-data';
 import type { QueueFilter, QueueFilterCounts } from './pr-derived-data';

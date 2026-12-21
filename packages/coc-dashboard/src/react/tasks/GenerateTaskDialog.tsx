@@ -561,7 +561,7 @@ export function GenerateTaskDialog({
             <FloatingDialog
                 open
                 id="generate-task-overlay"
-                onClose={isSubmitting ? undefined : onClose}
+                onClose={isSubmitting ? () => {} : onClose}
                 onMinimize={isSubmitting ? undefined : onMinimize}
                 disableClose={isSubmitting}
                 title="📋 Generate Plan"
@@ -579,7 +579,7 @@ export function GenerateTaskDialog({
         <Dialog
             open
             id="generate-task-overlay"
-            onClose={isSubmitting ? undefined : onClose}
+            onClose={isSubmitting ? () => {} : onClose}
             onMinimize={isSubmitting ? undefined : onMinimize}
             disableClose={isSubmitting}
             title="📋 Generate Plan"
