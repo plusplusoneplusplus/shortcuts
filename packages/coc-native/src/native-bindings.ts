@@ -2150,6 +2150,12 @@ export interface CopilotCliLaunch {
   env?: Record<string, string>
 }
 
+/**
+ * A compaction reply's `contextWindow` (JSON text) as CoC's context fields,
+ * or `null` when it carries no usable numbers.
+ */
+export declare function copilotCompactContextUsage(contextWindowJson?: string | undefined | null): string | null
+
 /** What `ensureCopilotFolderTrusted` did. */
 export interface CopilotFolderTrust {
   /** The folder as stored and compared. */
@@ -2173,6 +2179,12 @@ export interface CopilotMcpServerFacts {
 /** `use` the effective servers, `disable` (send `{}`) or `omit` the field. */
 export declare function copilotMcpServersChoice(effectiveCount: number, explicitEmpty: boolean): 'use' | 'disable' | 'omit'
 
+/**
+ * `account.getQuota`'s result (JSON text) with each `remainingPercentage`
+ * as a clamped 0-1 fraction (`null` where `Number()` gives `NaN`).
+ */
+export declare function copilotNormalizeAccountQuota(rawJson: string): string
+
 /** Remote servers to probe for OAuth, in order. */
 export declare function copilotOauthProbeServers(servers: Array<CopilotMcpServerFacts>): Array<string>
 
@@ -2181,15 +2193,23 @@ export declare function copilotPermissionRoute(isCocTool: boolean, hasReadOnlyDi
 
 export declare function copilotPlanSession(facts: CopilotRequestFacts): CopilotSessionPlan
 
-/** One request's choices, with every directory already resolved. */
+/**
+ * One request's choices. Extra roots are resolved here against the working
+ * directory (Node's `path.resolve`).
+ */
 export interface CopilotRequestFacts {
   hasModel: boolean
   hasReasoningEffort: boolean
   streaming: boolean
   hasChunkCallback: boolean
-  /** `additionalDirectories`, resolved; absent when not given. */
+  /**
+   * The request's working directory; relative roots resolve against it,
+   * else against this process's working directory.
+   */
+  workingDirectory?: string
+  /** `additionalDirectories` as given; absent when not given. */
   additionalDirectories?: Array<string>
-  /** `readOnlyDirectories`, resolved; absent when not given. */
+  /** `readOnlyDirectories` as given; absent when not given. */
   readOnlyDirectories?: Array<string>
   hasPluginDirectories: boolean
   /** `loadDefaultMcpConfig !== false`. */
@@ -2200,6 +2220,8 @@ export interface CopilotRequestFacts {
   cocHome: string
   /** `os.tmpdir()`. */
   tempDir: string
+  /** `process.platform`. */
+  platform: string
 }
 
 /** The read-only sandbox (`options.update({ sandboxConfig })`). */

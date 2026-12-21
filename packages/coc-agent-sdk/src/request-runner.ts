@@ -91,33 +91,29 @@ export function applyDangerousCommandGuardToPermissionHandler(
     };
 }
 
-function resolvePolicyDirectory(options: SendMessageOptions, directory: string): string {
-    return path.resolve(options.workingDirectory ?? process.cwd(), directory);
-}
-
 /**
  * How the session is set up, decided in Rust (`copilot/request.rs`).
- * Writable and read-only external roots (e.g. repo-group members) are
- * resolved against the working directory here; Rust de-duplicates them into
+ * Rust resolves writable and read-only external roots (e.g. repo-group
+ * members) against the working directory and de-duplicates them into
  * the path permissions and the custom instruction search
  * (`AGENTS.md`, `.github/copilot-instructions.md`), since Copilot only
  * discovers those from the working directory by default.
  */
 function planCopilotSession(options: SendMessageOptions): CopilotSessionPlan {
-    const resolve = (directories: string[] | undefined) =>
-        directories?.map(directory => resolvePolicyDirectory(options, directory));
     return loadNativeCopilotRequest().copilotPlanSession({
         hasModel: !!options.model,
         hasReasoningEffort: !!options.reasoningEffort,
         streaming: !!options.streaming,
         hasChunkCallback: !!options.onStreamingChunk,
-        additionalDirectories: resolve(options.additionalDirectories),
-        readOnlyDirectories: resolve(options.readOnlyDirectories),
+        workingDirectory: options.workingDirectory,
+        additionalDirectories: options.additionalDirectories,
+        readOnlyDirectories: options.readOnlyDirectories,
         hasPluginDirectories: !!options.pluginDirectories,
         loadDefaultMcp: options.loadDefaultMcpConfig !== false,
         hasExplicitMcp: options.mcpServers !== undefined,
         cocHome: path.join(os.homedir(), '.coc'),
         tempDir: os.tmpdir(),
+        platform: process.platform,
     });
 }
 
