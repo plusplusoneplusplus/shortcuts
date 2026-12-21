@@ -48,7 +48,6 @@ import { useStreamStall } from './streamStall';
 import { composerTextAfterStop, stopChatAndCollectRestored, stopRestoreNotice } from './stopRestore';
 import { observeChatRequest } from './observeChatRequest';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
-import { isCompactionFailureSuperseded } from '../../utils/compactionFailureNotice';
 import { buildMetadataProcess, isProjectOrchestratorChat } from '../../utils/chatUtils';
 import { resolveChatWorkspaceId } from '../../utils/resolveChatWorkspaceId';
 import type { QueuedMessage } from '../../utils/chatUtils';
@@ -64,10 +63,11 @@ import { useSendMessage } from './hooks/useSendMessage';
 import { useQueuedTaskPoll } from '../../queue/hooks/useQueuedTaskPoll';
 import { useChatWindowActions } from './hooks/useChatWindowActions';
 import { useFollowUpComposerSettings } from './hooks/useFollowUpComposerSettings';
+import { useChatCompaction } from './hooks/useChatCompaction';
+import { useSessionTokens } from './hooks/useSessionTokens';
 import { useChatRestart } from './hooks/useChatRestart';
 import { useChatSidePanels } from './hooks/useChatSidePanels';
 import { usePublishChatToPanel } from './hooks/usePublishChatToPanel';
-import type { ModelInfo } from '../../hooks/useModels';
 import { ChatHeader } from './ChatHeader';
 import { ConversationArea } from './ConversationArea';
 import { useQuickAskSidenotes } from './quick-ask/useQuickAskSidenotes';
@@ -298,12 +298,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const getDictationContext = useCallback(() => chatContextText(turnsRef.current), []);
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
-    // Optimistic `/compact` in-progress state for the triggering tab (AC-02).
-    // The compact POST is blocking, so `processDetails.metadata.compaction`
-    // won't reflect 'running' here until it settles — this local flag drives the
-    // synthetic bubble live; reloads / other tabs derive it from process state.
-    const [compacting, setCompacting] = useState(false);
-    const [localCompactInstructions, setLocalCompactInstructions] = useState<string | undefined>(undefined);
     const [error, setErrorState] = useState<string | null>(null);
     const lastFailedMessageRef = useRef('');
     const setError = useCallback((message: string | null) => {
@@ -354,11 +348,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [copied, setCopied] = useState(false);
     const [selectedMode, setSelectedMode] = useState<ChatMode>('ask');
     const [skills, setSkills] = useState<SkillItem[]>([]);
-    const [sessionTokenLimit, setSessionTokenLimit] = useState<number | undefined>(undefined);
-    const [sessionCurrentTokens, setSessionCurrentTokens] = useState<number | undefined>(undefined);
-    const [sessionSystemTokens, setSessionSystemTokens] = useState<number | undefined>(undefined);
-    const [sessionToolTokens, setSessionToolTokens] = useState<number | undefined>(undefined);
-    const [sessionConversationTokens, setSessionConversationTokens] = useState<number | undefined>(undefined);
     const [pendingQueue, setPendingQueue] = useState<QueuedMessage[]>([]);
     const [backgroundTasks, setBackgroundTasks] = useState<import('./hooks/useChatSSE').BackgroundTasksState | null>(null);
     const [pendingAskUserBatch, setPendingAskUserBatch] = useState<import('./hooks/useChatSSE').AskUserBatch | null>(null);
@@ -458,32 +447,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const browserRoutingRef = browserWorkspaceId
         ? browserSourceClone ? buildRemoteCloneKey(browserSourceClone.serverId, browserWorkspaceId) : browserWorkspaceId
         : undefined;
-    // `/compact` in-progress state (AC-02). The triggering tab uses the optimistic
-    // local flag (the compact POST is blocking); reloads and other tabs derive it
-    // from the persisted process metadata fetched via processes.get.
-    const persistedCompaction = metadataProcess?.metadata?.compaction as
-        { state?: string; customInstructions?: string; error?: string; taskId?: string; startedAt?: string; completedAt?: string } | undefined;
-    // A failed compaction leaves a quiet note until the user dismisses it or
-    // newer work finishes after it; the dismissal is remembered per attempt so
-    // it doesn't come back on reload. The metadata itself is left as is.
-    const compactionFailureSuperseded = useMemo(
-        () => isCompactionFailureSuperseded(persistedCompaction, turns, metadataProcess),
-        [persistedCompaction, turns, metadataProcess],
-    );
-    const failedCompactionKey = persistedCompaction?.state === 'failed' && persistedCompaction.error && !compactionFailureSuperseded
-        ? `coc:compaction-dismissed:${processId}:${persistedCompaction.taskId ?? persistedCompaction.startedAt ?? ''}`
-        : undefined;
-    const [dismissedCompactionKey, setDismissedCompactionKey] = useState<string | undefined>(undefined);
-    const compactionErrorDismissed = failedCompactionKey !== undefined && (dismissedCompactionKey === failedCompactionKey
-        || (() => { try { return window.localStorage.getItem(failedCompactionKey) === '1'; } catch { return false; } })());
-    const dismissCompactionError = useCallback(() => {
-        if (!failedCompactionKey) return;
-        try { window.localStorage.setItem(failedCompactionKey, '1'); } catch { /* storage unavailable */ }
-        setDismissedCompactionKey(failedCompactionKey);
-    }, [failedCompactionKey]);
-    const compactionQueued = persistedCompaction?.state === 'queued';
-    const isCompacting = compacting || persistedCompaction?.state === 'running';
-    const compactInstructions = compacting ? localCompactInstructions : persistedCompaction?.customInstructions;
+    const {
+        isCompacting, compactionQueued, compactInstructions, compactionError, dismissCompactionError, handleCompactingChange,
+    } = useChatCompaction({ taskId, processId, metadataProcess, turns });
     const sessionModel = metadataProcess?.metadata?.model as string | undefined;
     const rawReasoningEffort = metadataProcess?.metadata?.reasoningEffort;
     const sessionReasoningEffort = rawReasoningEffort === 'low'
@@ -809,8 +775,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     useEffect(() => {
         planPatchedRef.current = false;
         goalPatchedRef.current = false;
-        setCompacting(false);
-        setLocalCompactInstructions(undefined);
     }, [taskId]);
 
     // ── Resolve existing implementation runs from task metadata ─────────
@@ -843,34 +807,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // effect that uses it is defined below `refreshConversation`.
     const prevStatusRef = useRef<string | undefined>(undefined);
 
-    // Seed tokenLimit from the session provider's model catalog as soon as
-    // sessionModel is known.
-    // Only runs when sessionTokenLimit is still undefined to avoid clobbering
-    // a value already received via SSE (conversation-snapshot / token-usage).
-    useEffect(() => {
-        if (!sessionModel || sessionTokenLimit !== undefined) return;
-        const info = activeProviderModels.find((m: ModelInfo) => m.id === sessionModel);
-        if (info?.tokenLimit && info.tokenLimit > 0) {
-            setSessionTokenLimit(info.tokenLimit);
-        }
-    }, [activeProviderModels, sessionModel, sessionTokenLimit]);
-
-    // Seed session token state from a freshly-fetched process record so the
-    // ContextWindowIndicator shows real usage immediately on cold load —
-    // including completed / non-running chats that never open the SSE stream
-    // (the only other source of this data; `useChatSSE` gates on
-    // `task.status === 'running'`). Each setter is guarded by a numeric type
-    // check, mirroring the `conversation-snapshot` SSE handler, so absent
-    // fields never clobber existing/SSE values with `undefined`. The persisted
-    // AIProcess fields map to the `session*` aliases the indicator consumes.
-    const seedSessionTokensFromProcess = useCallback((loadedProcess: any) => {
-        if (!loadedProcess) return;
-        if (typeof loadedProcess.tokenLimit === 'number') setSessionTokenLimit(loadedProcess.tokenLimit);
-        if (typeof loadedProcess.currentTokens === 'number') setSessionCurrentTokens(loadedProcess.currentTokens);
-        if (typeof loadedProcess.systemTokens === 'number') setSessionSystemTokens(loadedProcess.systemTokens);
-        if (typeof loadedProcess.toolDefinitionsTokens === 'number') setSessionToolTokens(loadedProcess.toolDefinitionsTokens);
-        if (typeof loadedProcess.conversationTokens === 'number') setSessionConversationTokens(loadedProcess.conversationTokens);
-    }, []);
+    const { values: sessionTokens, setters: sessionTokenSetters, seedSessionTokensFromProcess, resetSessionTokens } =
+        useSessionTokens(sessionModel, activeProviderModels);
 
     const pinnedFile = createdFiles.at(-1);
 
@@ -965,14 +903,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             return last?.role === 'assistant' && last.streaming ? prev.slice(0, -1) : prev;
         });
     }, [setTurnsAndRef]);
-
-    // Toggle the optimistic `/compact` in-progress state for this tab (AC-02).
-    // useSendMessage calls this `true` (with typed instructions) when compaction
-    // starts and `false` when it settles.
-    const handleCompactingChange = useCallback((running: boolean, instructions?: string) => {
-        setCompacting(running);
-        setLocalCompactInstructions(running ? instructions : undefined);
-    }, []);
 
     const refreshConversation = useCallback(async (pid: string, accept?: () => boolean, staleReads = 0) => {
         try {
@@ -1094,7 +1024,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const handleAutoCompactState = useCallback((autoCompact: ProcessAutoCompactState) => {
         setProcessDetails((prev: any) => prev ? { ...prev, metadata: { ...prev.metadata, autoCompact } } : prev);
     }, []);
-    const cancelQueuedAutoCompaction = useCallback(async () => {
+    const cancelCompaction = useCallback(async () => {
         if (!processId) return;
         await chatRpc(client).compactChat({ chatId: processId, cancel: true });
         await refreshConversation(processId);
@@ -1201,15 +1131,15 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         workspaceId: owningWorkspaceId,
         client,
         metadata: metadataProcess?.metadata,
-        usedTokens: sessionCurrentTokens,
-        tokenLimit: sessionTokenLimit,
+        usedTokens: sessionTokens.sessionCurrentTokens,
+        tokenLimit: sessionTokens.sessionTokenLimit,
         manualCompact: {
             onCompact: compactNow,
             disabled: !historyOwnerAvailable || readOnly || !processId || inputDisabled || sending || isActiveGeneration || isCompacting || compactionQueued || conversationProvider === 'freehand',
             pending: isCompacting,
         },
         onState: handleAutoCompactState,
-        onCancelQueued: cancelQueuedAutoCompaction,
+        onCancelQueued: cancelCompaction,
     });
 
     const sendFollowUpWithPrefix = useCallback(async (overrideContent?: string, deliveryMode?: any) => {
@@ -1333,11 +1263,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setProcessDetails,
         setPendingQueue,
         setSuggestions,
-        setSessionTokenLimit,
-        setSessionCurrentTokens,
-        setSessionSystemTokens,
-        setSessionToolTokens,
-        setSessionConversationTokens,
+        ...sessionTokenSetters,
         setBackgroundTasks,
         setTurnsAndRef,
         refreshConversation,
@@ -1442,11 +1368,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setTurnsAndRef([]);
         setProcessDetails(null);
         setSuggestions([]);
-        setSessionTokenLimit(undefined);
-        setSessionCurrentTokens(undefined);
-        setSessionSystemTokens(undefined);
-        setSessionToolTokens(undefined);
-        setSessionConversationTokens(undefined);
+        resetSessionTokens();
         if (!reloading) {
             clearAttachments();
             textPaste.clearPaste();
@@ -2274,12 +2196,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         waitingOnUsageLimit={waitingOnUsageLimit}
                         isCompacting={isCompacting}
                         compactionQueued={compactionQueued}
-                        compactionError={failedCompactionKey && !compactionErrorDismissed ? persistedCompaction?.error : undefined}
+                        compactionError={compactionError}
                         onDismissCompactionError={dismissCompactionError}
                         onCancelCompaction={() => {
-                            if (!processId) return;
-                            void chatRpc(client).compactChat({ chatId: processId, cancel: true })
-                                .then(() => refreshConversation(processId))
+                            void cancelCompaction()
                                 .catch(error => addToast(getSpaCocClientErrorMessage(error, 'Failed to cancel compaction.'), 'error'));
                         }}
                         compactInstructions={compactInstructions}
@@ -2477,11 +2397,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     settingsPending={composerSettingsPending}
                     allowedModes={effectiveAllowedModes}
                     workingDirectory={workingDirectory}
-                    sessionTokenLimit={sessionTokenLimit}
-                    sessionCurrentTokens={sessionCurrentTokens}
-                    sessionSystemTokens={sessionSystemTokens}
-                    sessionToolTokens={sessionToolTokens}
-                    sessionConversationTokens={sessionConversationTokens}
+                    {...sessionTokens}
                     contextAutoCompact={contextAutoCompact}
                     providerSwitchDisabledReason={providerSwitchDisabledReason}
                     fixedEffortNote={isProjectOrchestrator ? ORCHESTRATOR_EFFORT_NOTE : undefined}
