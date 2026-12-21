@@ -33,9 +33,6 @@ import { TurnEngine } from './turn-engine';
 import { SessionTelemetry } from './session-telemetry';
 import type { CapturedToolExecutionResult } from './tool-result-images';
 
-/** How long the background task list may take before the run keeps waiting. */
-const BACKGROUND_TASKS_READ_MS = 2000;
-
 /** A run's lifecycle: Idle until `run()`, Streaming until it settles or fails. */
 export const enum StreamingState {
     Idle      = 'Idle',
@@ -404,13 +401,6 @@ export class StreamingSession {
                 }
                 break;
             }
-            case 'assistant.idle':
-            case 'session.background_tasks_changed':
-                this.sessionLog.info(
-                    { type: event.type, agentId: event.agentId, waiting: this.turn.waitingForBackgroundTasks, state: this.turn.state },
-                    'Background work event',
-                );
-                break;
             case 'abort':
                 this.sessionLog.debug({ reason: event.data?.reason }, 'Session aborted — settling with partial result');
                 break;
@@ -462,7 +452,6 @@ export class StreamingSession {
                     this.sessionLog.debug('Background tasks active — deferring settle to session.idle');
                     this.notifyBackgroundTasksChanged(true);
                     break;
-                case 'checkBackgroundTasks': void this.checkBackgroundTasks(); break;
                 case 'readTodos': this.handleTodosChanged(); break;
                 case 'settle': this.settle(output); break;
                 case 'fail': {
@@ -597,46 +586,6 @@ export class StreamingSession {
         const { event: toolEvent } = this.telemetry.recordToolProgress(toolCallId, output.text ?? undefined);
         if (toolEvent && this.options.onToolEvent) {
             try { this.options.onToolEvent(toolEvent); } catch { /* non-fatal */ }
-        }
-    }
-
-    /**
-     * The agent went idle while background tasks hold `session.idle` back.
-     * When only detached shells still run (they outlive the session, and
-     * `RequestRunner` tracks them after the turn), the reply is final: settle
-     * now instead of waiting for the command to end. Background agents and
-     * attached shells keep the run open, as does a list that cannot be read.
-     */
-    private async checkBackgroundTasks(): Promise<void> {
-        const list = (this.session?.rpc as { tasks?: { list?: () => Promise<{ tasks?: unknown[] }> } } | undefined)?.tasks?.list;
-        if (typeof list !== 'function') return;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        try {
-            const result = await Promise.race([
-                list.call((this.session.rpc as { tasks: unknown }).tasks),
-                new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), BACKGROUND_TASKS_READ_MS); }),
-            ]);
-            if (!result || !Array.isArray(result.tasks)) {
-                this.sessionLog.info({ timedOut: !result }, 'Agent idle while waiting for background tasks: no task list');
-                return;
-            }
-            const running = result.tasks.filter(task => (task as { status?: unknown }).status === 'running');
-            const onlyDetachedShells = running.every(task => {
-                const t = task as { type?: unknown; attachmentMode?: unknown };
-                return t.type === 'shell' && t.attachmentMode === 'detached';
-            });
-            this.sessionLog.info({
-                running: running.map(task => {
-                    const t = task as { type?: unknown; attachmentMode?: unknown };
-                    return `${String(t.type)}:${String(t.attachmentMode ?? '')}`;
-                }),
-            }, 'Agent idle while waiting for background tasks');
-            if (!onlyDetachedShells || !this.turn) return;
-            this.apply(this.turn.onlyDetachedShellsLeft());
-        } catch (error) {
-            this.sessionLog.info({ err: error instanceof Error ? error.message : String(error) }, 'Could not list background tasks');
-        } finally {
-            if (timer) clearTimeout(timer);
         }
     }
 

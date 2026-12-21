@@ -12,9 +12,7 @@ use napi_derive::napi;
 /// One thing to do, in order. `kind` names it; the other fields are set as
 /// each kind lists:
 /// - `chunk`: `text`.
-/// - `activity`, `startGrace`, `cancelGrace`, `backgroundTasks`,
-///   `checkBackgroundTasks` (list the session's tasks, then call
-///   `onlyDetachedShellsLeft` when only detached shells run), `readTodos`.
+/// - `activity`, `startGrace`, `cancelGrace`, `backgroundTasks`, `readTodos`.
 /// - `toolStart`: `id?`, `name?` (bare for CoC's tools), `parentId?`,
 ///   `json?` (`data.arguments` as JSON text).
 /// - `toolComplete`: `id?`, `success`, `json?` (`data.result` as JSON text),
@@ -28,7 +26,7 @@ use napi_derive::napi;
 #[napi(object)]
 pub struct CopilotTurnOutput {
     #[napi(
-        ts_type = "'chunk' | 'activity' | 'startGrace' | 'cancelGrace' | 'toolStart' | 'toolComplete' | 'toolProgress' | 'compaction' | 'contextUsage' | 'backgroundTasks' | 'checkBackgroundTasks' | 'readTodos' | 'settle' | 'fail'"
+        ts_type = "'chunk' | 'activity' | 'startGrace' | 'cancelGrace' | 'toolStart' | 'toolComplete' | 'toolProgress' | 'compaction' | 'contextUsage' | 'backgroundTasks' | 'readTodos' | 'settle' | 'fail'"
     )]
     pub kind: String,
     pub text: Option<String>,
@@ -96,9 +94,6 @@ fn outputs(actions: Vec<CopilotTurnAction>) -> Vec<CopilotTurnOutput> {
                 CopilotTurnOutput { json: Some(json), ..CopilotTurnOutput::of("contextUsage") }
             }
             CopilotTurnAction::BackgroundTasks => CopilotTurnOutput::of("backgroundTasks"),
-            CopilotTurnAction::CheckBackgroundTasks => {
-                CopilotTurnOutput::of("checkBackgroundTasks")
-            }
             CopilotTurnAction::ReadTodos => CopilotTurnOutput::of("readTodos"),
             CopilotTurnAction::Settle(result) => CopilotTurnOutput {
                 text: Some(result.response),
@@ -173,13 +168,6 @@ impl NativeCopilotTurn {
     #[napi]
     pub fn steer_failed(&mut self) -> Vec<CopilotTurnOutput> {
         outputs(self.inner.steer_failed())
-    }
-
-    /// After `checkBackgroundTasks`: only detached shells still run, so the
-    /// reply is final.
-    #[napi]
-    pub fn only_detached_shells_left(&mut self) -> Vec<CopilotTurnOutput> {
-        outputs(self.inner.only_detached_shells_left())
     }
 
     /// The turn-end grace timer fired.

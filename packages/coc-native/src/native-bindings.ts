@@ -365,11 +365,6 @@ export declare class NativeCopilotTurn {
   steerStarted(): boolean
   /** The steer's send failed. */
   steerFailed(): Array<CopilotTurnOutput>
-  /**
-   * After `checkBackgroundTasks`: only detached shells still run, so the
-   * reply is final.
-   */
-  onlyDetachedShellsLeft(): Array<CopilotTurnOutput>
   /** The turn-end grace timer fired. */
   graceFired(): Array<CopilotTurnOutput>
   /** The run failed outside the event stream (send error, timeout). */
@@ -1675,9 +1670,7 @@ export declare function copilotHttpDefaultBindings(): string
  * One thing to do, in order. `kind` names it; the other fields are set as
  * each kind lists:
  * - `chunk`: `text`.
- * - `activity`, `startGrace`, `cancelGrace`, `backgroundTasks`,
- *   `checkBackgroundTasks` (list the session's tasks, then call
- *   `onlyDetachedShellsLeft` when only detached shells run), `readTodos`.
+ * - `activity`, `startGrace`, `cancelGrace`, `backgroundTasks`, `readTodos`.
  * - `toolStart`: `id?`, `name?` (bare for CoC's tools), `parentId?`,
  *   `json?` (`data.arguments` as JSON text).
  * - `toolComplete`: `id?`, `success`, `json?` (`data.result` as JSON text),
@@ -1690,7 +1683,7 @@ export declare function copilotHttpDefaultBindings(): string
  * - `fail`: `error`.
  */
 export interface CopilotTurnOutput {
-  kind: 'chunk' | 'activity' | 'startGrace' | 'cancelGrace' | 'toolStart' | 'toolComplete' | 'toolProgress' | 'compaction' | 'contextUsage' | 'backgroundTasks' | 'checkBackgroundTasks' | 'readTodos' | 'settle' | 'fail'
+  kind: 'chunk' | 'activity' | 'startGrace' | 'cancelGrace' | 'toolStart' | 'toolComplete' | 'toolProgress' | 'compaction' | 'contextUsage' | 'backgroundTasks' | 'readTodos' | 'settle' | 'fail'
   text?: string
   id?: string
   name?: string
