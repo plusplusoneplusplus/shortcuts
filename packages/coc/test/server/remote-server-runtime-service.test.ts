@@ -91,7 +91,7 @@ describe('RemoteServerRuntimeService', () => {
         service: RemoteServerRuntimeService;
         connector: DevTunnelConnector;
     } {
-        const store = new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase(), dataDir);
+        const store = new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase());
         const connector = options?.connector ?? new DevTunnelConnector();
         const service = new RemoteServerRuntimeService({
             store,
@@ -166,7 +166,7 @@ describe('RemoteServerRuntimeService', () => {
             res.end(JSON.stringify({ server: { name: 'remote-box', version: '1.2.3', startedAt: new Date().toISOString() } }));
         }));
         remoteServer = remote.server;
-        const store = new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase(), dataDir);
+        const store = new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase());
         const service = new RemoteServerRuntimeService({ store, connector: new DevTunnelConnector(), listHealthRefreshMs: 0 });
         store.create({ kind: 'url', label: 'Remote', url: remote.baseUrl });
 

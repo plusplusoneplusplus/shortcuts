@@ -20,7 +20,7 @@ afterEach(() => {
 function setup(kind: 'ssh' | 'devtunnel' | 'url', onRuntimeObserved?: (serverId: string) => void) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'remote-identity-'));
     dataDirs.push(dir);
-    const store = new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase(), dir);
+    const store = new RemoteServerStore(new SqliteProcessStore({ dbPath: ':memory:' }).getDatabase());
     const server = store.create(kind === 'ssh'
         ? { kind, label: 'Remote', host: 'remote', localPort: 51000 }
         : kind === 'devtunnel' ? { kind, label: 'Remote', tunnelId: 'tunnel' }

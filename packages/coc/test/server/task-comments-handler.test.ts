@@ -113,7 +113,7 @@ describe('TaskCommentsManager', () => {
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-comments-unit-'));
-        manager = new TaskCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
+        manager = new TaskCommentsManager(sharedTestDatabase(tmpDir));
     });
 
     afterEach(() => {
@@ -270,24 +270,9 @@ describe('TaskCommentsManager', () => {
         it('persists comments across manager instances', async () => {
             await manager.addComment('ws1', 'task.md', makeCommentData());
             // Verify by creating a new manager pointing to the same dir
-            const manager2 = new TaskCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
+            const manager2 = new TaskCommentsManager(sharedTestDatabase(tmpDir));
             const comments = await manager2.getComments('ws1', 'task.md');
             expect(comments).toHaveLength(1);
-        });
-
-        it('imports legacy comment files once and keeps them as a backup folder', async () => {
-            const wsDir = path.join(tmpDir, 'repos', 'ws1', 'tasks-comments');
-            fs.mkdirSync(wsDir, { recursive: true });
-            const legacy = { ...makeCommentData({ comment: 'From file' }), id: 'legacy-1', createdAt: 't', updatedAt: 't' };
-            fs.writeFileSync(path.join(wsDir, `${manager.hashFilePath('task.md')}.json`), JSON.stringify({ comments: [legacy], settings: {} }), 'utf8');
-
-            expect((await manager.getComments('ws1', 'task.md')).map(c => c.comment)).toEqual(['From file']);
-            expect(fs.existsSync(wsDir)).toBe(false);
-            expect(fs.existsSync(`${wsDir}.imported`)).toBe(true);
-
-            await manager.deleteAllComments('ws1', 'task.md');
-            const fresh = new TaskCommentsManager(sharedTestDatabase(tmpDir), tmpDir);
-            expect(await fresh.getComments('ws1', 'task.md')).toEqual([]);
         });
 
         it('maintains comment order', async () => {
@@ -362,24 +347,6 @@ describe('TaskCommentsManager', () => {
             const counts2 = await manager.getCommentCounts('ws2');
             expect(counts1['task.md']).toBe(1);
             expect(counts2['task.md']).toBe(2);
-        });
-
-        it('skips corrupted legacy JSON files on import', async () => {
-            const wsDir = path.join(tmpDir, 'repos', 'ws1', 'tasks-comments');
-            fs.mkdirSync(wsDir, { recursive: true });
-            fs.writeFileSync(path.join(wsDir, 'bad.json'), '{{broken', 'utf8');
-            await manager.addComment('ws1', 'good.md', makeCommentData({ filePath: 'good.md' }));
-            const counts = await manager.getCommentCounts('ws1');
-            expect(counts['good.md']).toBe(1);
-            expect(Object.keys(counts)).toHaveLength(1);
-        });
-
-        it('skips files with empty comments array', async () => {
-            const wsDir = path.join(tmpDir, 'repos', 'ws1', 'tasks-comments');
-            fs.mkdirSync(wsDir, { recursive: true });
-            fs.writeFileSync(path.join(wsDir, 'empty.json'), JSON.stringify({ comments: [], settings: {} }), 'utf8');
-            const counts = await manager.getCommentCounts('ws1');
-            expect(Object.keys(counts)).toHaveLength(0);
         });
     });
 
@@ -466,42 +433,10 @@ describe('TaskCommentsManager', () => {
         });
 
         it('prefers new hash over legacy hash when both exist', async () => {
-            // Manually write a file under the legacy hash key
-            const legacyPath = '.vscode/tasks/feature/plan.md';
-            const legacyHash = manager.hashFilePath(legacyPath);
-            const wsDir = path.join(tmpDir, 'repos', 'ws1', 'tasks-comments');
-            fs.mkdirSync(wsDir, { recursive: true });
-            const legacyStorage = {
-                comments: [{
-                    id: 'legacy-id',
-                    filePath: legacyPath,
-                    selection: { startLine: 1, startColumn: 0, endLine: 1, endColumn: 10 },
-                    selectedText: '# Legacy',
-                    comment: 'Legacy comment',
-                    status: 'open',
-                    createdAt: new Date().toISOString(),
-                    updatedAt: new Date().toISOString(),
-                }],
-                settings: { showResolved: true, highlightColor: '#ffeb3b' },
-            };
-            fs.writeFileSync(path.join(wsDir, `${legacyHash}.json`), JSON.stringify(legacyStorage), 'utf8');
-
-            // Also manually write a file under the new hash key
-            const newHash = manager.hashFilePath('feature/plan.md');
-            const newStorage = {
-                comments: [{
-                    id: 'new-id',
-                    filePath: 'feature/plan.md',
-                    selection: { startLine: 1, startColumn: 0, endLine: 1, endColumn: 10 },
-                    selectedText: '# New',
-                    comment: 'New comment',
-                    status: 'open',
-                    createdAt: new Date().toISOString(),
-                    updatedAt: new Date().toISOString(),
-                }],
-                settings: { showResolved: true, highlightColor: '#ffeb3b' },
-            };
-            fs.writeFileSync(path.join(wsDir, `${newHash}.json`), JSON.stringify(newStorage), 'utf8');
+            await manager.addComment('ws1', '.vscode/tasks/feature/plan.md', makeCommentData({ comment: 'Legacy comment' }));
+            await manager.writeComments('ws1', 'feature/plan.md', [
+                { ...makeCommentData({ comment: 'New comment' }), id: 'new-id', createdAt: 't', updatedAt: 't' },
+            ]);
 
             // Read should get the new hash file (primary takes priority)
             const comments = await manager.getComments('ws1', 'feature/plan.md');

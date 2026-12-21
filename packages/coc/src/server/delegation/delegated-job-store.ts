@@ -1,14 +1,10 @@
-import * as fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { getOrCreateServerIdentity } from '../servers/server-identity';
-import { getRepoDataPath } from '../paths';
 import { DocumentCollection } from '../storage/document-collection';
 import { parsePullRequestUrl } from '../triggers/pr-status-fetcher';
 
-/** Legacy per-workspace JSON ledger, imported into SQLite on first read. */
-export const DELEGATED_JOBS_FILE = 'delegated-jobs.json';
 export const DELEGATED_JOBS_COLLECTION = 'delegated-jobs';
 /** The whole workspace ledger is one record, so every check sees every row. */
 const LEDGER_ID = 'ledger';
@@ -106,13 +102,10 @@ function pullRequestKey(pr: DelegatedJobPullRequest['pr']): string {
  * One ledger per originating workspace, stored as a single record in the
  * `delegated-jobs` collection of the SQLite `documents` table.
  * Reads return detached snapshots and re-validate the whole ledger.
- * A legacy `delegated-jobs.json` is imported on first read only when it
- * validates; an unreadable one is left in place and the read throws.
  * The server owns the ledger. Child output is data, never routing authority.
  */
 export class DelegatedJobStore {
     private readonly docs: DocumentCollection<unknown>;
-    private readonly imported = new Set<string>();
 
     constructor(db: NativeDatabase, private readonly dataDir: string) {
         this.docs = new DocumentCollection(db, DELEGATED_JOBS_COLLECTION);
@@ -121,22 +114,8 @@ export class DelegatedJobStore {
     get serverIdentity(): string { return getOrCreateServerIdentity(this.dataDir); }
 
     list(workspaceId: string): DelegatedJob[] {
-        this.importLegacy(workspaceId);
         const raw = this.docs.get(workspaceId, LEDGER_ID);
         return raw === undefined ? [] : this.parse(workspaceId, raw);
-    }
-
-    private importLegacy(workspaceId: string): void {
-        if (this.imported.has(workspaceId)) return;
-        const file = getRepoDataPath(this.dataDir, workspaceId, DELEGATED_JOBS_FILE);
-        if (fs.existsSync(file)) {
-            // A stored ledger is authoritative: the file is a leftover from an interrupted import.
-            if (this.docs.get(workspaceId, LEDGER_ID) === undefined) {
-                this.save(workspaceId, this.parse(workspaceId, JSON.parse(fs.readFileSync(file, 'utf8'))));
-            }
-            fs.rmSync(file, { force: true });
-        }
-        this.imported.add(workspaceId);
     }
 
     private parse(workspaceId: string, raw: unknown): DelegatedJob[] {

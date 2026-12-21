@@ -188,7 +188,7 @@ export class TeamsMessagingManager {
 
     private getAttemptStore(): TeamsAttemptStore | null {
         if (!this.getObservabilityEnabled() || !this.getDatabase) return null;
-        return this.history ??= new TeamsAttemptStore(this.getDatabase(), this.dataDir);
+        return this.history ??= new TeamsAttemptStore(this.getDatabase());
     }
 
     setMessageHandler(handler: (msg: InboundTeamsMessage, observe: (type: TeamsEventType) => void) => Promise<void>): void {

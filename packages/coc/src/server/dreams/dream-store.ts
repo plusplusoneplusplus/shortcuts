@@ -1,7 +1,4 @@
 import * as crypto from 'crypto';
-import * as fs from 'fs/promises';
-import * as path from 'path';
-import { getRepoDataPath } from '@plusplusoneplusplus/forge';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { DocumentCollection } from '../storage/document-collection';
 import type {
@@ -29,18 +26,7 @@ import {
     DREAM_RUN_STATUSES,
 } from './types';
 
-interface StoredDreamCardsFile {
-    version: 1;
-    cards: DreamCard[];
-}
-
-interface StoredDreamRunsFile {
-    version: 1;
-    runs: DreamRunRecord[];
-}
-
 export interface DreamStoreOptions {
-    dataDir: string;
     /** The process store's database, which holds the cards and runs. */
     db: NativeDatabase;
     /**
@@ -385,18 +371,14 @@ export const DREAMS_COLLECTION = 'dreams';
 
 /**
  * Dream cards and runs, one record per list per workspace in the `dreams`
- * documents collection. Legacy `dreams/cards.json` and `dreams/runs.json`
- * files are imported on first read and deleted; an invalid file stays and the
- * read throws.
+ * documents collection.
  */
 export class DreamStore {
-    private readonly dataDir: string;
     private readonly docs: DocumentCollection<unknown>;
     private readonly onRunChanged?: (run: DreamRunRecord) => void;
     private writeQueue: Promise<void> = Promise.resolve();
 
     constructor(options: DreamStoreOptions) {
-        this.dataDir = options.dataDir;
         this.docs = new DocumentCollection(options.db, DREAMS_COLLECTION);
         this.onRunChanged = options.onRunChanged;
     }
@@ -415,55 +397,16 @@ export class DreamStore {
         return result;
     }
 
-    /** Stored list, importing (then deleting) the legacy `dreams/<id>.json` file the first time. */
-    private async readList<T>(workspaceId: string, id: 'cards' | 'runs', parse: (raw: unknown) => T[]): Promise<T[]> {
-        const stored = this.docs.get(workspaceId, id);
-        if (stored !== undefined) return stored as T[];
-        const legacy = path.join(getRepoDataPath(this.dataDir, workspaceId, 'dreams'), `${id}.json`);
-        let raw: string;
-        try {
-            raw = await fs.readFile(legacy, 'utf-8');
-        } catch (err: any) {
-            if (err?.code === 'ENOENT') return [];
-            throw err;
-        }
-        const list = parse(JSON.parse(raw));
-        this.docs.put(workspaceId, id, list);
-        await fs.rm(legacy, { force: true });
-        return list;
-    }
-
-    private async readCards(workspaceId: string): Promise<DreamCard[]> {
-        return this.readList(workspaceId, 'cards', parsed => {
-            if (Array.isArray(parsed)) {
-                return parsed as DreamCard[];
-            }
-            if (
-                typeof parsed === 'object'
-                && parsed !== null
-                && Array.isArray((parsed as StoredDreamCardsFile).cards)
-            ) {
-                return (parsed as StoredDreamCardsFile).cards;
-            }
-            throw new Error(`Invalid dream cards file for workspace '${workspaceId}'`);
-        });
+    private readCards(workspaceId: string): DreamCard[] {
+        return (this.docs.get(workspaceId, 'cards') as DreamCard[] | undefined) ?? [];
     }
 
     private async writeCards(workspaceId: string, cards: DreamCard[]): Promise<void> {
         this.docs.put(workspaceId, 'cards', cards);
     }
 
-    private async readRuns(workspaceId: string): Promise<DreamRunRecord[]> {
-        return this.readList(workspaceId, 'runs', parsed => {
-            if (
-                typeof parsed === 'object'
-                && parsed !== null
-                && Array.isArray((parsed as StoredDreamRunsFile).runs)
-            ) {
-                return (parsed as StoredDreamRunsFile).runs;
-            }
-            throw new Error(`Invalid dream runs file for workspace '${workspaceId}'`);
-        });
+    private readRuns(workspaceId: string): DreamRunRecord[] {
+        return (this.docs.get(workspaceId, 'runs') as DreamRunRecord[] | undefined) ?? [];
     }
 
     private async writeRuns(workspaceId: string, runs: DreamRunRecord[]): Promise<void> {

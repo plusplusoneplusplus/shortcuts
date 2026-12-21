@@ -2,12 +2,14 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { DELEGATED_JOBS_FILE } from '../../delegation/delegated-job-store';
 import { REMOTE_DELEGATION_REQUESTS_FILE } from '../../delegation/remote-delegation-request-store';
 import { REMOTE_DELEGATION_ADMISSIONS_FILE } from '../../delegation/remote-delegation-admission-store';
 import { TEAMS_CHANNEL_BINDINGS_FILE } from '../../messaging/teams-channel-binding';
 import { EMPTY_COLLECT_RESULT, type StorageSnapshotDomain } from './types';
 import { getErrorMessage, listRepoFiles } from './snapshot-fs';
+
+/** Per-repo ledger file from before the ledger moved to SQLite. Wipe still clears a leftover one. */
+const DELEGATED_JOBS_FILE = 'delegated-jobs.json';
 
 /** Operational delivery receipts stay machine-local and are cleared with server data. */
 export function createDelegatedJobsDomain(): StorageSnapshotDomain<string[]> {

@@ -1,4 +1,3 @@
-import * as path from 'path';
 import { randomUUID } from 'crypto';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { DocumentCollection } from '../storage/document-collection';
@@ -38,9 +37,6 @@ export interface TeamsAttempt {
 type AttemptRecord = Omit<TeamsAttempt, 'stage' | 'degraded'>;
 /** `seq` orders attempts (newest first) even when two start in the same millisecond. */
 type StoredAttempt = AttemptRecord & { seq: number };
-const STAGES: TeamsAttemptStage[] = ['started', 'authenticating', 'resolving', 'starting-polling', 'connected'];
-const RESULTS: TeamsAttemptResult[] = ['disconnected', 'superseded', 'failed', 'interrupted'];
-const CATEGORIES: TeamsFailureCategory[] = ['configuration', 'authentication', 'resolution', 'polling', 'unknown'];
 const EVENTS: TeamsEventType[] = ['poll-failed', 'inbound-observed', 'inbound-skipped',
     'dispatch-command', 'dispatch-queued', 'dispatch-follow-up', 'dispatch-failed',
     'reply-attempt', 'reply-accepted', 'reply-rejected'];
@@ -48,103 +44,26 @@ const SKIP_REASONS: TeamsSkipReason[] = ['initial', 'unchanged', 'own', 'empty',
 const FAILURE_EVENTS: Partial<Record<TeamsEventType, TeamsActivityFailureCategory>> = {
     'poll-failed': 'polling', 'dispatch-failed': 'dispatch', 'reply-rejected': 'send',
 };
-const TOTAL_KEYS: string[] = ['poll-success', ...EVENTS];
 const MAX_EVENTS = 100;
 const MAX_COMPLETED = 200;
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const COLLECTION = 'teams-attempts';
 /** Attempt history belongs to the machine, not to a workspace. */
 const GLOBAL = '';
-const LEGACY_FILE = 'teams-attempts.json';
-
-function isTimestamp(value: unknown): value is string {
-    return typeof value === 'string'
-        && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
-        && Number.isFinite(Date.parse(value))
-        && new Date(value).toISOString() === value;
-}
-
-function readAttempt(value: unknown): AttemptRecord {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Teams attempt history');
-    const row = value as Record<string, unknown>;
-    if (typeof row.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(row.id)
-        || !isTimestamp(row.startedAt)
-        || !Array.isArray(row.phases) || row.phases.length < 1 || row.phases.length > STAGES.length
-        || row.phases.some((phase: unknown) => {
-            if (!phase || typeof phase !== 'object') return true;
-            const p = phase as Record<string, unknown>;
-            return !STAGES.includes(p.stage as TeamsAttemptStage) || !isTimestamp(p.at);
-        })
-        || (row.endedAt !== undefined && !isTimestamp(row.endedAt))
-        || (row.result !== undefined && !RESULTS.includes(row.result as TeamsAttemptResult))
-        || (row.failureCategory !== undefined && !CATEGORIES.includes(row.failureCategory as TeamsFailureCategory))
-        || (row.events !== undefined && (!Array.isArray(row.events) || row.events.length > MAX_EVENTS
-            || row.events.some((event: unknown) => {
-                if (!event || typeof event !== 'object' || Array.isArray(event)) return true;
-                const e = event as Record<string, unknown>;
-                return !isTimestamp(e.at)
-                    || !EVENTS.includes(e.type as TeamsEventType)
-                    || (e.category !== undefined && !(e.type === 'inbound-skipped'
-                        ? SKIP_REASONS.includes(e.category as TeamsSkipReason)
-                        : FAILURE_EVENTS[e.type as TeamsEventType] === e.category))
-                    || (e.reason !== undefined && (!SKIP_REASONS.includes(e.reason as TeamsSkipReason) || e.type !== 'inbound-skipped'));
-            })))
-        || (row.totals !== undefined && (!row.totals || typeof row.totals !== 'object' || Array.isArray(row.totals)
-            || Object.entries(row.totals).some(([key, count]) =>
-                !TOTAL_KEYS.includes(key) || !Number.isSafeInteger(count) || (count as number) < 0)))
-        || (row.pollSuccessCount !== undefined && (!Number.isSafeInteger(row.pollSuccessCount) || (row.pollSuccessCount as number) < 0))
-        || (row.lastPollSuccessAt !== undefined && !isTimestamp(row.lastPollSuccessAt))
-        || (row.lastSendSuccessAt !== undefined && !isTimestamp(row.lastSendSuccessAt))
-        || (row.pollDegraded !== undefined && typeof row.pollDegraded !== 'boolean')
-        || (row.sendDegraded !== undefined && typeof row.sendDegraded !== 'boolean')
-        || (row.endedAt === undefined) !== (row.result === undefined)) {
-        throw new Error('Invalid Teams attempt history');
-    }
-    const events = (row.events as Array<TeamsAttemptEvent & { reason?: TeamsSkipReason }> | undefined ?? []).map(e => ({
-        at: e.at, type: e.type,
-        ...((e.category ?? e.reason ?? FAILURE_EVENTS[e.type])
-            ? { category: e.category ?? e.reason ?? FAILURE_EVENTS[e.type] } : {}),
-    }));
-    const totals: Record<string, number> = row.totals
-        ? Object.fromEntries(Object.entries(row.totals))
-        : { 'poll-success': row.pollSuccessCount as number | undefined ?? 0 };
-    if (!row.totals) {
-        for (const event of events) totals[event.type] = (totals[event.type] ?? 0) + 1;
-    }
-    return {
-        id: row.id,
-        startedAt: row.startedAt,
-        phases: row.phases.map((p: { stage: TeamsAttemptStage; at: string }) => ({ stage: p.stage, at: p.at })),
-        ...(row.endedAt ? { endedAt: row.endedAt as string, result: row.result as TeamsAttemptResult } : {}),
-        ...(row.failureCategory ? { failureCategory: row.failureCategory as TeamsFailureCategory } : {}),
-        events,
-        totals,
-        pollSuccessCount: row.pollSuccessCount as number | undefined ?? 0,
-        ...(row.lastPollSuccessAt ? { lastPollSuccessAt: row.lastPollSuccessAt as string } : {}),
-        ...(row.lastSendSuccessAt ? { lastSendSuccessAt: row.lastSendSuccessAt as string } : {}),
-        pollDegraded: row.pollDegraded as boolean | undefined ?? false,
-        sendDegraded: row.sendDegraded as boolean | undefined ?? false,
-    };
-}
 
 /**
  * Server-global, privacy-allowlisted history of normal Teams bridge connections.
  * One record per attempt in the `teams-attempts` collection of the SQLite
  * `documents` table, newest first in memory; each change writes only the
- * attempt it touched. A legacy `teams-attempts.json` is imported once and deleted.
+ * attempt it touched.
  */
 export class TeamsAttemptStore {
     private readonly docs: DocumentCollection<StoredAttempt>;
     private attempts: StoredAttempt[];
     private activeId: string | null = null;
 
-    constructor(db: NativeDatabase, dataDir: string, private readonly now: () => Date = () => new Date()) {
+    constructor(db: NativeDatabase, private readonly now: () => Date = () => new Date()) {
         this.docs = new DocumentCollection<StoredAttempt>(db, COLLECTION);
-        this.docs.importLegacyFile(GLOBAL, path.join(dataDir, LEGACY_FILE), raw => {
-            if (!Array.isArray(raw)) throw new Error('Invalid Teams attempt history');
-            // The legacy file lists attempts newest first.
-            return raw.map(readAttempt).map((a, i): [string, StoredAttempt] => [a.id, { ...a, seq: raw.length - i }]);
-        });
         this.attempts = this.docs.list(GLOBAL).sort((a, b) => b.seq - a.seq);
         const interruptedAt = this.now().toISOString();
         for (const attempt of this.attempts) {

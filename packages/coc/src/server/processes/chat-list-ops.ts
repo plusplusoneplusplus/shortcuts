@@ -71,15 +71,14 @@ export interface ChatListOps {
 
 export interface ChatListDeps {
     store: ChatListStore;
-    dataDir: string;
     folders: ChatFolderGroupStore;
     groupFolders?: GroupFolderStore;
     groupPins?: GroupPinStore;
 }
 
-export function createChatListOps({ store, dataDir, folders, groupFolders, groupPins }: ChatListDeps): ChatListOps {
-    const filed = groupFolders ?? new GroupFolderStore(store.getDatabase(), dataDir);
-    const pins = groupPins ?? new GroupPinStore(store.getDatabase(), dataDir);
+export function createChatListOps({ store, folders, groupFolders, groupPins }: ChatListDeps): ChatListOps {
+    const filed = groupFolders ?? new GroupFolderStore(store.getDatabase());
+    const pins = groupPins ?? new GroupPinStore(store.getDatabase());
 
     async function workspace(id: string): Promise<string> {
         if (!id) {throw new ChatListError(400, 'a workspace id is required');}

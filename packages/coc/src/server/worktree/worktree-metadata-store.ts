@@ -6,8 +6,7 @@
  * list (AC-06) and run-detail chips (AC-05) enumerate worktrees scoped
  * strictly to the selected workspace. The actual worktree checkouts live in
  * `<dataDir>/repos/<workspaceId>/git-worktrees/<id>/` directories created by
- * the worktree service. A legacy `git-worktrees/index.json` is imported on
- * first access and deleted.
+ * the worktree service.
  *
  * This module is pure persistence — it never runs Git. Git creation/removal is
  * the worktree service's job.
@@ -23,8 +22,6 @@ export type { WorktreeMetadata };
 
 /** Directory (under the repo data root) that holds worktree checkouts. */
 export const WORKTREES_DIR = 'git-worktrees';
-/** Legacy index filename inside {@link WORKTREES_DIR}. */
-export const WORKTREES_INDEX_FILE = 'index.json';
 export const WORKTREES_COLLECTION = 'git-worktrees';
 
 export interface WorktreeMetadataStoreOptions {
@@ -36,7 +33,6 @@ export interface WorktreeMetadataStoreOptions {
 
 export class WorktreeMetadataStore {
     private readonly docs: DocumentCollection<WorktreeMetadata>;
-    private readonly imported = new Set<string>();
 
     constructor(private readonly options: WorktreeMetadataStoreOptions) {
         this.docs = new DocumentCollection(options.db, WORKTREES_COLLECTION);
@@ -52,31 +48,19 @@ export class WorktreeMetadataStore {
         return path.join(this.getWorktreesDir(workspaceId), id);
     }
 
-    private importLegacy(workspaceId: string): void {
-        if (this.imported.has(workspaceId)) return;
-        this.imported.add(workspaceId);
-        this.docs.importLegacyFile(workspaceId, path.join(this.getWorktreesDir(workspaceId), WORKTREES_INDEX_FILE),
-            raw => (Array.isArray(raw) ? raw as WorktreeMetadata[] : [])
-                .filter(entry => entry && typeof entry === 'object' && typeof entry.id === 'string')
-                .map(entry => [entry.id, { ...entry, workspaceId }]));
-    }
-
     /** Return every worktree record for a workspace, newest first. */
     async list(workspaceId: string): Promise<WorktreeMetadata[]> {
-        this.importLegacy(workspaceId);
         return this.docs.list(workspaceId)
             .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
     }
 
     /** Return a single worktree record, or `null` when it is not recorded. */
     async get(workspaceId: string, id: string): Promise<WorktreeMetadata | null> {
-        this.importLegacy(workspaceId);
         return this.docs.get(workspaceId, id) ?? null;
     }
 
     /** Insert or replace a worktree record (keyed by `id`). Returns the stored record. */
     async upsert(record: WorktreeMetadata): Promise<WorktreeMetadata> {
-        this.importLegacy(record.workspaceId);
         this.docs.put(record.workspaceId, record.id, record);
         return record;
     }
@@ -90,7 +74,6 @@ export class WorktreeMetadataStore {
         id: string,
         mutate: (record: WorktreeMetadata) => WorktreeMetadata,
     ): Promise<WorktreeMetadata | null> {
-        this.importLegacy(workspaceId);
         return this.docs.update(workspaceId, id, current => current && mutate(current)) ?? null;
     }
 
