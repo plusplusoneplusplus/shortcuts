@@ -7,7 +7,6 @@ import * as path from 'path';
 import { PassThrough, Writable } from 'node:stream';
 import {
     ClaudeSDKService,
-    addClaudeContextUsage,
     fetchClaudeOAuthQuota,
     mapClaudeAccountInfoToQuota,
     mapClaudeRateLimitInfoToQuota,
@@ -24,7 +23,7 @@ import { ClaudeForkStore } from '../../src/claude-cli/fork';
 import type { TokenUsage } from '../../src/types';
 import { initSDKLogger, resetSDKLogger } from '../../src/logger';
 import { MID_TURN_TOKEN_USAGE_INTERVAL_MS } from '../../src/mid-turn-usage';
-import { acquireClaudeCredential, AuthError } from '@plusplusoneplusplus/coc-native';
+import { acquireClaudeCredential, AuthError, createClaudeTurn } from '@plusplusoneplusplus/coc-native';
 
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
@@ -2917,7 +2916,41 @@ describe('ClaudeSDKService.sendMessage', () => {
     });
 });
 
-describe('addClaudeContextUsage', () => {
+/**
+ * The turn's `TokenUsage` after `existing` (replayed as a `result` frame plus
+ * a context reply) and then `context`, through the native Claude turn.
+ */
+function addClaudeContextUsage(existing: TokenUsage | undefined, context: Record<string, unknown> | undefined): TokenUsage | undefined {
+    const turn = createClaudeTurn('prompt', 'session', false);
+    if (existing) {
+        turn.push(JSON.stringify({
+            type: 'result',
+            subtype: 'success',
+            usage: {
+                input_tokens: existing.inputTokens - existing.cacheReadTokens - existing.cacheWriteTokens,
+                output_tokens: existing.outputTokens,
+                cache_read_input_tokens: existing.cacheReadTokens,
+                cache_creation_input_tokens: existing.cacheWriteTokens,
+            },
+            num_turns: existing.turnCount,
+            ...(existing.actualUsdCost !== undefined ? { total_cost_usd: existing.actualUsdCost } : {}),
+            ...(existing.duration !== undefined ? { duration_ms: existing.duration } : {}),
+        }));
+        turn.process();
+        turn.addContextUsage(JSON.stringify({
+            ...(existing.tokenLimit !== undefined ? { maxTokens: existing.tokenLimit } : {}),
+            ...(existing.currentTokens !== undefined ? { totalTokens: existing.currentTokens } : {}),
+            ...(existing.systemTokens !== undefined ? { systemPromptSections: [{ tokens: existing.systemTokens }] } : {}),
+            ...(existing.toolDefinitionsTokens !== undefined ? { systemTools: [{ tokens: existing.toolDefinitionsTokens }] } : {}),
+            ...(existing.conversationTokens !== undefined ? { messageBreakdown: { unattributedTokens: existing.conversationTokens } } : {}),
+        }));
+    }
+    if (context) turn.addContextUsage(JSON.stringify(context));
+    const usage = turn.tokenUsage;
+    return usage ? JSON.parse(usage) as TokenUsage : undefined;
+}
+
+describe('Claude turn context usage', () => {
     it('creates a context-only token usage envelope for Claude quota snapshots', () => {
         const usage = addClaudeContextUsage(undefined, {
             totalTokens: 1200,

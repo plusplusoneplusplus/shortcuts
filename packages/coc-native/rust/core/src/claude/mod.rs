@@ -5,7 +5,9 @@
 //! [`connection`] maps that onto the shared JSON-RPC-over-stdio layer.
 
 pub mod connection;
+pub mod turn;
 
 pub use connection::{
     ClaudeCallError, ClaudeConnection, ClaudeEvent, ClaudeSpawnOptions, STREAM_JSON_ARGS,
 };
+pub use turn::{context_snapshot, ClaudeTurn, ClaudeTurnAction, ClaudeUsage};

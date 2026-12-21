@@ -312,6 +312,54 @@ export declare class NativeClaudeCli {
   dispose(): void
 }
 
+/** One Claude turn (one prompt plus the steers sent into it). */
+export declare class NativeClaudeTurn {
+  /**
+   * `promptUuid`: the uuid sent with the prompt. `sessionId`: the id the
+   * turn starts on. `live`: the turn runs on a live session that stays
+   * open after it.
+   */
+  constructor(promptUuid: string, sessionId: string, live: boolean)
+  /** The reply so far. */
+  get response(): string
+  get hasChunks(): boolean
+  /** Tool calls started this turn. */
+  get startedToolCount(): number
+  /** Tool calls started and not answered yet. */
+  get activeToolCount(): number
+  get backgroundTaskCount(): number
+  /** The CLI took the prompt. */
+  get accepted(): boolean
+  /** The prompt's transcript uuid: the turn's rewind anchor. */
+  get userMessageEventId(): string | null
+  /** The session id the turn runs on now. */
+  get sessionId(): string
+  /** The turn's `TokenUsage` as JSON text, once known. */
+  get tokenUsage(): string | null
+  /**
+   * First half of a frame (JSON text): prompt delivery, session id, tool
+   * inventory.
+   */
+  push(frameJson: string): Array<ClaudeTurnOutput>
+  /** Second half of the frame given to `push`. */
+  process(): Array<ClaudeTurnOutput>
+  /** May a steer join this turn now? */
+  steerAllowed(): boolean
+  /** A steer went into the turn's input. */
+  steerPushed(): Array<ClaudeTurnOutput>
+  /** The post-drain quiet window ended. */
+  postDrainFired(): Array<ClaudeTurnOutput>
+  /**
+   * The user stopped a finished reply's background tasks; `null` when
+   * there is nothing to stop.
+   */
+  stopBackgroundTasks(): Array<ClaudeTurnOutput> | null
+  /** The turn is over: its background tasks are dropped. */
+  teardown(): Array<ClaudeTurnOutput>
+  /** Fold a `get_context_usage` reply (JSON text) into the turn's usage. */
+  addContextUsage(contextJson: string): void
+}
+
 export declare class NativeCocToolBridge {
   /**
    * `heartbeatMs`: SSE keep-alive interval while a tool call is pending
@@ -1609,6 +1657,27 @@ export interface ClaudeMcpOAuthStoreOptions {
   username?: string
   /** `$USER`, else the OS user; used when it is a plain name. */
   defaultUsername?: string
+}
+
+/**
+ * One thing to do, in order. `kind` names it; the other fields are set as
+ * each kind lists:
+ * - `chunk`: `text` (reply text, already in the response).
+ * - `sessionId`: `text` (the session id the CLI named).
+ * - `inventory`: `json?` (the `init` frame; absent = inventory unavailable).
+ * - `tool`: `json` (a `ToolEvent`), `args` (the call's recorded arguments).
+ * - `backgroundTasks`: `json` (the `onBackgroundTasksChanged` summary).
+ * - `retireLive`, `armDrainCap`, `armPostDrain`, `settle`.
+ * - `fail`: `text` (the error).
+ * - `compaction`: `json` (a `ProviderCompactionEvent`).
+ * - `rateLimit`: `json` (the rate-limit info).
+ * - `permissionDenied`: `json` (the frame).
+ */
+export interface ClaudeTurnOutput {
+  kind: 'chunk' | 'sessionId' | 'inventory' | 'tool' | 'backgroundTasks' | 'retireLive' | 'armDrainCap' | 'armPostDrain' | 'settle' | 'fail' | 'compaction' | 'rateLimit' | 'permissionDenied'
+  text?: string
+  json?: string
+  args?: string
 }
 
 /** Delete every metadata/token file pair for `serverUrl`; whether any went. */

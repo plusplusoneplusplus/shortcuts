@@ -17,7 +17,7 @@ vi.mock('../../src/claude-cli/runtime', async importOriginal => ({
 }));
 
 import { ClaudeSDKService } from '../../src/claude-sdk-service';
-import { ClaudePromptDelivery } from '../../src/claude-prompt-delivery';
+import { createClaudeTurn } from '@plusplusoneplusplus/coc-native';
 import { loadClaudeRuntime } from '../../src/claude-cli/runtime';
 import { resetSDKLogger } from '../../src/logger';
 
@@ -138,34 +138,47 @@ describe('ClaudeSDKService prompt delivery', () => {
     });
 });
 
-describe('ClaudePromptDelivery', () => {
+/** Feeds frames to a native Claude turn for prompt `p1`. */
+function deliveryOf(...frames: Frame[]) {
+    const turn = createClaudeTurn('p1', SESSION, false);
+    for (const frame of frames) {
+        turn.push(JSON.stringify(frame));
+        turn.process();
+    }
+    return turn;
+}
+
+describe('Claude prompt delivery', () => {
     it('takes the CLI lifecycle "started" for this prompt as delivery', () => {
-        const delivery = new ClaudePromptDelivery('p1');
-        delivery.onFrame({ type: 'command_lifecycle', command_uuid: 'p1', state: 'queued' });
-        expect(delivery.accepted).toBe(false);
-        delivery.onFrame({ type: 'command_lifecycle', command_uuid: 'p1', state: 'started' });
-        expect(delivery.accepted).toBe(true);
-        expect(delivery.stamped).toBe(true);
+        expect(deliveryOf({ type: 'command_lifecycle', command_uuid: 'p1', state: 'queued' }).accepted).toBe(false);
+        const turn = deliveryOf(
+            { type: 'command_lifecycle', command_uuid: 'p1', state: 'queued' },
+            { type: 'command_lifecycle', command_uuid: 'p1', state: 'started' },
+        );
+        expect(turn.accepted).toBe(true);
+        // stamped: the transcript holds the prompt under its uuid
+        expect(turn.userMessageEventId).toBe('p1');
     });
 
     it('ignores a cancelled lifecycle and unstamped content once the CLI stamps frames', () => {
-        const delivery = new ClaudePromptDelivery('p1');
-        delivery.onFrame({ type: 'command_lifecycle', command_uuid: 'p1', state: 'cancelled' });
-        delivery.onFrame({ type: 'assistant', message: { content: [{ type: 'text', text: 'old' }] } });
-        delivery.onFrame({ type: 'result', subtype: 'success', result: 'old' });
-        expect(delivery.accepted).toBe(false);
+        const turn = deliveryOf(
+            { type: 'command_lifecycle', command_uuid: 'p1', state: 'cancelled' },
+            { type: 'assistant', message: { content: [{ type: 'text', text: 'old' }] } },
+            { type: 'result', subtype: 'success', result: 'old' },
+        );
+        expect(turn.accepted).toBe(false);
     });
 
     it('judges a CLI that stamps nothing by its reply, not by a synthetic message', () => {
-        const synthetic = new ClaudePromptDelivery('p1');
-        synthetic.onFrame({ type: 'assistant', message: { model: '<synthetic>', content: [{ type: 'text', text: 'No response requested.' }] } });
-        synthetic.onFrame({ type: 'result', subtype: 'success', result: '' });
+        const synthetic = deliveryOf(
+            { type: 'assistant', message: { model: '<synthetic>', content: [{ type: 'text', text: 'No response requested.' }] } },
+            { type: 'result', subtype: 'success', result: '' },
+        );
         expect(synthetic.accepted).toBe(false);
 
-        const real = new ClaudePromptDelivery('p1');
-        real.onFrame({ type: 'assistant', message: { model: 'claude', content: [{ type: 'text', text: 'hi' }] } });
+        const real = deliveryOf({ type: 'assistant', message: { model: 'claude', content: [{ type: 'text', text: 'hi' }] } });
         expect(real.accepted).toBe(true);
         // taken on reply content alone: no proof the transcript holds this uuid
-        expect(real.stamped).toBe(false);
+        expect(real.userMessageEventId).toBeNull();
     });
 });

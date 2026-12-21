@@ -10,8 +10,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { StreamingSession, type ISessionEvent, type IStreamableSession } from '../../src/streaming-session';
-import { createClaudeCompactionTracker } from '../../src/claude-compaction';
-import { scanCodexRolloutCompactions } from '@plusplusoneplusplus/coc-native';
+import { createClaudeTurn, scanCodexRolloutCompactions } from '@plusplusoneplusplus/coc-native';
 import { createCodexCompactionWatcher } from '../../src/codex-rollout-usage';
 import { createFreehandUsageReader, parseFreehandJournalCompactions } from '../../src/acp/freehand-usage';
 import type { ProviderCompactionEvent } from '../../src/types';
@@ -201,26 +200,38 @@ describe('Copilot infinite-session compaction', () => {
 
 // ── Claude Code ─────────────────────────────────────────────────────────────
 
+/** The compaction events a Claude turn reports for these `system` frames. */
+function claudeCompactions(frames: Array<Record<string, unknown>>): ProviderCompactionEvent[] {
+    const turn = createClaudeTurn('prompt', 'session', false);
+    const events: ProviderCompactionEvent[] = [];
+    for (const frame of frames) {
+        const outputs = [...turn.push(JSON.stringify({ type: 'system', ...frame })), ...turn.process()];
+        for (const output of outputs) {
+            if (output.kind === 'compaction') events.push(JSON.parse(output.json!) as ProviderCompactionEvent);
+        }
+    }
+    return events;
+}
+
 describe('Claude Code auto-compaction', () => {
     it('reports status → boundary → result once, with boundary token counts', () => {
-        const events: ProviderCompactionEvent[] = [];
-        const tracker = createClaudeCompactionTracker(e => events.push(e));
-        tracker.onStatus({ status: 'compacting' });
-        tracker.onStatus({ status: 'compacting' });
-        tracker.onBoundary({ compact_metadata: { trigger: 'auto', pre_tokens: 180_000, post_tokens: 30_000 } });
-        tracker.onStatus({ status: null, compact_result: 'success' });
-        expect(events).toEqual([
+        expect(claudeCompactions([
+            { subtype: 'status', status: 'compacting' },
+            { subtype: 'status', status: 'compacting' },
+            { subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 180_000, post_tokens: 30_000 } },
+            { subtype: 'status', status: null, compact_result: 'success' },
+        ])).toEqual([
             { id: 'claude-compaction-1', phase: 'started', trigger: 'threshold' },
             { id: 'claude-compaction-1', phase: 'completed', trigger: 'threshold', tokensBefore: 180_000, tokensAfter: 30_000 },
         ]);
     });
 
     it('reports a failure and starts a new id for the next compaction', () => {
-        const events: ProviderCompactionEvent[] = [];
-        const tracker = createClaudeCompactionTracker(e => events.push(e));
-        tracker.onStatus({ status: 'compacting' });
-        tracker.onStatus({ status: null, compact_result: 'failed', compact_error: 'prompt too long' });
-        tracker.onBoundary({ compact_metadata: { trigger: 'auto', pre_tokens: 1 } });
+        const events = claudeCompactions([
+            { subtype: 'status', status: 'compacting' },
+            { subtype: 'status', status: null, compact_result: 'failed', compact_error: 'prompt too long' },
+            { subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 1 } },
+        ]);
         expect(events.map(e => [e.id, e.phase, e.error])).toEqual([
             ['claude-compaction-1', 'started', undefined],
             ['claude-compaction-1', 'failed', 'prompt too long'],
@@ -229,12 +240,11 @@ describe('Claude Code auto-compaction', () => {
     });
 
     it('ignores manual boundaries and status frames without a compaction', () => {
-        const emit = vi.fn();
-        const tracker = createClaudeCompactionTracker(emit);
-        tracker.onBoundary({ compact_metadata: { trigger: 'manual', pre_tokens: 5 } });
-        tracker.onStatus({ status: 'requesting' });
-        tracker.onStatus({ status: null });
-        expect(emit).not.toHaveBeenCalled();
+        expect(claudeCompactions([
+            { subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 5 } },
+            { subtype: 'status', status: 'requesting' },
+            { subtype: 'status', status: null },
+        ])).toEqual([]);
     });
 });
 

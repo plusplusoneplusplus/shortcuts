@@ -130,6 +130,8 @@ export {
     loadNativeCopilotCli,
 } from './copilot-cli';
 export type { CopilotCliEvent, CopilotCliLaunch, NativeCopilotCliAddon } from './copilot-cli';
+export { createClaudeTurn, loadNativeClaudeTurn } from './claude-turn';
+export type { ClaudeTurnOutput, NativeClaudeTurn, NativeClaudeTurnAddon } from './claude-turn';
 export { createCopilotTurn, loadNativeCopilotTurn } from './copilot-turn';
 export type { CopilotTurnOutput, NativeCopilotTurn, NativeCopilotTurnAddon } from './copilot-turn';
 export { NativeCopilotHttpClient, copilotHttpDefaultBindings, loadNativeCopilotHttp, nativeCopilotHttpStatus } from './copilot-http';
