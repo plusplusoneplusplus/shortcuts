@@ -1,6 +1,6 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import type { ModelChoice, ModelChoiceSchema } from '@plusplusoneplusplus/coc-api';
-import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AgentProviderStatus, ReasoningEffort } from '@plusplusoneplusplus/coc-shared/coc';
 import type { EffortTierKey, LocalEffortTiersMap } from '../hooks/useProviderEffortTiers';
 import { getConfiguredDefaultProvider, getDefaultProvider, isAutoAgentProviderRoutingEnabled } from './config';
 
@@ -19,7 +19,7 @@ export interface AgentSelectorProvider {
 export interface ResolvedComposerAiSelection {
     provider?: ConcreteChatProvider;
     model?: string;
-    reasoningEffort?: string;
+    reasoningEffort?: ReasoningEffort;
     effortTier?: EffortTierKey;
     autoProviderRouting?: true;
 }
@@ -115,7 +115,7 @@ export function aiSelectionFromModelChoice(choice: ModelChoice | undefined): Res
     return {
         ...(isConcreteChatProvider(choice.provider) ? { provider: choice.provider } : {}),
         ...(choice.model ? { model: choice.model } : {}),
-        ...(choice.effort ? { reasoningEffort: choice.effort } : {}),
+        ...(choice.effort ? { reasoningEffort: choice.effort as ReasoningEffort } : {}),
         ...(choice.effortTier ? { effortTier: choice.effortTier as EffortTierKey } : {}),
     };
 }

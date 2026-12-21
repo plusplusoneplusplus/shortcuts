@@ -14,6 +14,7 @@ import type {
     CommentSelection,
 } from '../../../comments/task-comments-types';
 import { commentsApi } from '../../api/comments';
+import type { DocumentContext } from '../../utils/document-context';
 
 // ============================================================================
 // Request/Response Types
@@ -37,12 +38,6 @@ export interface UpdateCommentRequest {
     anchor?: CommentAnchor;
 }
 
-export interface DocumentContext {
-    surroundingLines?: string;
-    nearestHeading?: string;
-    allHeadings?: string[];
-    filePath?: string;
-}
 
 export interface ResolveWithAIResult {
     totalCount: number;

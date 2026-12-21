@@ -9,6 +9,7 @@ import {
     useMemo,
     useRef,
     useState,
+    type MutableRefObject,
     type Ref,
 } from 'react';
 import { cn } from '../ui/cn';
@@ -121,7 +122,7 @@ export function RepoGroupGitMemberPicker({
         if (typeof selectRef === 'function') {
             selectRef(element);
         } else if (selectRef) {
-            selectRef.current = element;
+            (selectRef as MutableRefObject<HTMLButtonElement | null>).current = element;
         }
     }, [selectRef]);
 

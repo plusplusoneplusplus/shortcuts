@@ -317,8 +317,8 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
         const dotShape = (repo.gitInfoLoading || repo.gitInfo?.isGitRepo !== false) ? 'rounded-full' : 'rounded-sm';
         const queueStatus = repoQueueStatusMap[ws.id] ?? 'idle';
         const accessibleLabel = getRepoQueueAccessibleLabel(getRepoDisplayName(ws), queueStatus);
-        const showBefore = repoDropIndicator?.targetId === ws.id && repoDropIndicator.position === 'before';
-        const showAfter = repoDropIndicator?.targetId === ws.id && repoDropIndicator.position === 'after';
+        const showBefore = repoDropIndicator?.targetId === ws.id && repoDropIndicator?.position === 'before';
+        const showAfter = repoDropIndicator?.targetId === ws.id && repoDropIndicator?.position === 'after';
         const isDragging = draggedRepoId === ws.id;
         return (
             <div
@@ -564,8 +564,8 @@ export function RepoTabStrip({ repos, selectedRepoId, onSelect, unseenCounts, on
                                             const flatIdx = flatFilteredRepos.indexOf(repo);
                                             const isHighlighted = flatIdx === overflowHighlight;
                                             const orderIndex = allRepoIds.indexOf(ws.id);
-                                            const showBefore = repoDropIndicator?.targetId === ws.id && repoDropIndicator.position === 'before';
-                                            const showAfter = repoDropIndicator?.targetId === ws.id && repoDropIndicator.position === 'after';
+                                            const showBefore = repoDropIndicator?.targetId === ws.id && repoDropIndicator?.position === 'before';
+                                            const showAfter = repoDropIndicator?.targetId === ws.id && repoDropIndicator?.position === 'after';
                                             const rowClassName =
                                                 'w-full flex items-center gap-2 h-8 px-3 text-xs text-left transition-colors ' +
                                                 (isHighlighted
