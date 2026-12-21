@@ -3,13 +3,18 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakePlugin, fakePluginsApi, pluginComponents } from '../../../helpers/fake-plugins-api';
 
-const mocks = vi.hoisted(() => ({ fake: null as unknown as ReturnType<typeof import('../../../helpers/fake-plugins-api').fakePluginsApi> }));
-vi.mock('../../../../src/react/admin/adminTarget', () => ({ useAdminServer: () => ({ client: { options: {} } }) }));
+const mocks = vi.hoisted(() => ({
+    fake: null as unknown as ReturnType<typeof import('../../../helpers/fake-plugins-api').fakePluginsApi>,
+    client: { options: {} },
+    listGlobalSkills: vi.fn(),
+}));
+vi.mock('../../../../src/react/admin/adminTarget', () => ({ useAdminServer: () => ({ client: mocks.client }) }));
 vi.mock('../../../../src/react/admin/plugins/pluginsApi', async importOriginal => ({
     ...await importOriginal<typeof import('../../../../src/react/admin/plugins/pluginsApi')>(),
     pluginsApi: () => mocks.fake.api,
 }));
 vi.mock('../../../../src/react/features/skills/SkillsView', () => ({ SkillsView: () => <div data-testid="global-skills-content" /> }));
+vi.mock('../../../../src/react/features/skills/skillExtensions', () => ({ listGlobalSkills: mocks.listGlobalSkills }));
 
 import { PluginsPanel } from '../../../../src/react/admin/plugins/PluginsPanel';
 
@@ -23,7 +28,11 @@ const state = (over: object = {}) => ({
 
 describe('PluginsPanel', () => {
     const addToast = vi.fn();
-    beforeEach(() => { mocks.fake = fakePluginsApi(state()); addToast.mockReset(); });
+    beforeEach(() => {
+        mocks.fake = fakePluginsApi(state());
+        mocks.listGlobalSkills.mockReset().mockResolvedValue([]);
+        addToast.mockReset();
+    });
 
     it('says where to turn plugins on when the server has them off', async () => {
         mocks.fake.api.list.mockRejectedValue(new ConnectError('plugins are turned off (plugins.enabled)', Code.FailedPrecondition));
@@ -67,10 +76,49 @@ describe('PluginsPanel', () => {
         const card = await screen.findByTestId('global-skills-plugin');
         expect(card.nextElementSibling?.getAttribute('data-testid')).toBe('plugins-installed-card');
         expect(card.querySelector('[data-testid="plugin-remove"]')).toBeNull();
+        await waitFor(() => expect(mocks.listGlobalSkills).toHaveBeenCalledWith(mocks.client));
+        expect(within(card).queryByRole('link')).toBeNull();
         fireEvent.click(within(card).getByRole('button', { name: 'Manage skills' }));
         expect(screen.getByTestId('global-skills-content')).toBeTruthy();
         await act(async () => { fireEvent.click(within(card).getByRole('checkbox', { name: 'Global skills on' })); });
         expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('global@coc', 'global', false);
+    });
+
+    it('links the unreadable skill count to the first affected installed skill', async () => {
+        const global = fakePlugin('global@coc', 'Global');
+        mocks.fake = fakePluginsApi(state({ plugins: [global] }));
+        mocks.listGlobalSkills.mockResolvedValue([
+            { name: 'good' },
+            { name: 'cloud skill', readError: 'dataless placeholder' },
+            { name: 'offline', readError: 'EIO' },
+        ]);
+        render(<PluginsPanel addToast={addToast} />);
+        const warning = await screen.findByRole('link', { name: "2 skills can't be read" });
+        expect(warning).toHaveAttribute('href', '#skills/installed/cloud%20skill');
+        expect(mocks.listGlobalSkills).toHaveBeenCalledWith(mocks.client);
+        expect(mocks.fake.api.setEnabled).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Manage skills' }));
+        expect(screen.getByRole('link', { name: "2 skills can't be read" })).toBeTruthy();
+        mocks.listGlobalSkills.mockResolvedValue([{ name: 'offline', readError: 'EIO' }]);
+        fireEvent.click(screen.getByRole('button', { name: 'Hide skills' }));
+        expect(await screen.findByRole('link', { name: "1 skill can't be read" })).toHaveAttribute('href', '#skills/installed/offline');
+    });
+
+    it('closes the embedded list when following the warning', async () => {
+        mocks.fake = fakePluginsApi(state({ plugins: [fakePlugin('global@coc', 'Global')] }));
+        mocks.listGlobalSkills.mockResolvedValue([{ name: 'offline', readError: 'EIO' }]);
+        render(<PluginsPanel addToast={addToast} />);
+        const warning = await screen.findByRole('link', { name: "1 skill can't be read" });
+        fireEvent.click(screen.getByRole('button', { name: 'Manage skills' }));
+        fireEvent.click(warning);
+        expect(screen.queryByTestId('global-skills-content')).toBeNull();
+    });
+
+    it('shows a skill list failure instead of implying all skills are readable', async () => {
+        mocks.fake = fakePluginsApi(state({ plugins: [fakePlugin('global@coc', 'Global')] }));
+        mocks.listGlobalSkills.mockRejectedValue(new Error('Skill list failed'));
+        render(<PluginsPanel addToast={addToast} />);
+        expect(await screen.findByRole('alert')).toHaveTextContent('Skill list failed');
     });
     it('removes a plugin only after confirming', async () => {
         render(<PluginsPanel addToast={addToast} />);
