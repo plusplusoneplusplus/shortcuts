@@ -52,7 +52,6 @@
   },
   "overrides": {
     "@github/copilot": "1.0.78",
-    "plist": "5.2.2",
     "@azure/msal-node": "7.1.1",
     "plist": "5.2.2",
     "@excalidraw/excalidraw": {
