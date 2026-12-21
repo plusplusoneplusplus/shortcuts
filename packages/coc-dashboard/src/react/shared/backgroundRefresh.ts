@@ -6,7 +6,11 @@
  */
 import { isAdminShellHash } from '../admin/adminDialogRoute';
 
+export function pageHidden(): boolean {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
 export function backgroundRefreshPaused(): boolean {
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return true;
+    if (pageHidden()) return true;
     return typeof window !== 'undefined' && isAdminShellHash(window.location.hash);
 }

@@ -56,6 +56,7 @@ import { PR_STATUS_POLL_INTERVAL_MS, shouldPollPrStatusItems } from './prStatusF
 import type { PrAutoMergeInfo, PrStatusCardItem, PrStatusCardPr } from './prStatusItem';
 import { applyCachedPrStatusRow, prStatusRowCacheKey, readPrStatusRow, rememberPrStatusRow } from './prStatusRowCache';
 import { getRepoGit } from '../../../repos/repoGitRead';
+import { startLiveRead } from '../../../api/liveRead';
 
 export interface UsePrChatStatusItemsOptions {
     /** Currently-loaded conversation turns (PRs are detected in their tool output). */
@@ -844,11 +845,11 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
     runRefreshRef.current = runRefresh;
     useEffect(() => {
         if (!isPolling) return undefined;
-        const intervalId = setInterval(() => {
+        return startLiveRead({
+            everyMs: PR_STATUS_POLL_INTERVAL_MS, readNow: false,
             // Background tick: refresh every row silently, spinning nothing.
-            runRefreshRef.current(associationsRef.current, false);
-        }, PR_STATUS_POLL_INTERVAL_MS);
-        return () => clearInterval(intervalId);
+            read: () => runRefreshRef.current(associationsRef.current, false),
+        }).stop;
     }, [isPolling]);
 
     const itemsWithNotices = useMemo(() => applyAutoMergeNotices(items, detected), [items, detected]);

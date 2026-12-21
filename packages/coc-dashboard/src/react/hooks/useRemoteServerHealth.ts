@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { getServerHealth, type RemoteServer, type RemoteServerHealth, type ServerRegistryOwner } from '../utils/serverRegistry';
+import { startLiveRead } from '../api/liveRead';
 
 const POLL_INTERVAL_MS = 30_000;
 
@@ -75,13 +76,11 @@ export function useRemoteServerHealth(servers: RemoteServer[], owner?: ServerReg
             if (cancelledRef.current) { return; }
             setHealthStates(results);
         };
-        pollRef.current = () => { void poll(); };
-
-        void poll();
-        const id = setInterval(() => { void poll(); }, POLL_INTERVAL_MS);
+        const live = startLiveRead({ read: poll, everyMs: POLL_INTERVAL_MS, inAdmin: true });
+        pollRef.current = live.refresh;
         return () => {
             cancelledRef.current = true;
-            clearInterval(id);
+            live.stop();
             pollRef.current = undefined;
         };
     }, [servers, owner]);

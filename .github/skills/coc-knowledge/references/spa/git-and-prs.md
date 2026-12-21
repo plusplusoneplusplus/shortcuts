@@ -906,7 +906,7 @@ Freshness lives in the pure `conversation/prStatusFreshness.ts`.
 pending/running, auto-merge armed/queued, or unresolved reviewer approval; it goes
 false once everything is merged or closed. Because checks and reviewers are
 eager-loaded, a never-expanded row with pending checks or waiting reviewers still keeps
-the poll alive. `setInterval(PR_STATUS_POLL_INTERVAL_MS = 45s)` is armed only while
+the poll alive. `startLiveRead` (`PR_STATUS_POLL_INTERVAL_MS` = 45s) is armed only while
 `isPolling`.
 
 Force-refresh threads `{ force }` through

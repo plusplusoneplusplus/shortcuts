@@ -117,8 +117,10 @@ describe('useGitAutoRefresh', () => {
         act(() => { vi.advanceTimersByTime(GIT_AUTO_REFRESH_INTERVAL_MS * 2); });
         expect(refreshAll).not.toHaveBeenCalled();
 
+        // The missed refresh happens on return, then the interval goes on.
         setPageVisibility('visible');
-        act(() => { vi.advanceTimersByTime(GIT_AUTO_REFRESH_INTERVAL_MS); });
         expect(refreshAll).toHaveBeenCalledTimes(1);
+        act(() => { vi.advanceTimersByTime(GIT_AUTO_REFRESH_INTERVAL_MS); });
+        expect(refreshAll).toHaveBeenCalledTimes(2);
     });
 });

@@ -16,6 +16,7 @@ import { SettingsCard } from './SettingsCard';
 import { AdminRow } from './adminControls';
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
+import { startLiveRead } from '../api/liveRead';
 
 const POLL_MS = 1000;
 
@@ -125,8 +126,7 @@ export function VoiceModelsCard({ addToast }: VoiceModelsCardProps) {
     };
     useEffect(() => {
         if (!downloading) return;
-        const timer = setInterval(() => { void load(); }, POLL_MS);
-        return () => clearInterval(timer);
+        return startLiveRead({ read: load, everyMs: POLL_MS, readNow: false, inAdmin: true }).stop;
     }, [downloading, load]);
 
     const download = async (model: string) => {

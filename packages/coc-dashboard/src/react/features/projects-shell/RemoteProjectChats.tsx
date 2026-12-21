@@ -22,7 +22,6 @@ import {
     type RepoSandboxSetup, type SandboxApplyResult, type SandboxCloseCheck, type SandboxPullRequestResult, type SandboxThread,
 } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { serverChangesLive, subscribeServerChanges } from '../../api/serverChanges';
 import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import {
     applySandboxThread,
@@ -44,11 +43,11 @@ import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
 import { SandboxCloseConfirmDialog, closeCheckFromListing, closeCheckNeedsConfirm } from './SandboxCloseConfirm';
 import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 import { Dialog, cn } from '../../ui';
 import { AttachmentPreviews } from '../../ui/AttachmentPreviews';
 import { useFileAttachments } from '../chat/hooks/useFileAttachments';
 import type { ChatAttachment } from '../../types/attachments';
+import { startLiveRead } from '../../api/liveRead';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 /**
@@ -89,72 +88,45 @@ function feedKey(projectId: string, baseUrl?: string): string {
 }
 
 function openFeed(projectId: string, baseUrl?: string): RemoteChatsFeed {
-    // One read at a time: a refresh tick during a slow read is skipped, so
-    // the read is never thrown away and reads never pile up on a slow server.
-    let live = true;
-    let pending = false;
-    let again = false;
-    const feed: RemoteChatsFeed = {
-        listeners: new Set(),
-        state: { chats: null, error: null },
-        reload: () => {
-            if (pending) again = true;
-            else load();
-        },
-        stop: () => {
-            live = false;
-            window.clearInterval(timer);
-            window.clearTimeout(trailing);
-            unsubscribe();
-            window.removeEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
-        },
-    };
+    let open = true;
     const publish = (state: RemoteChatsState) => {
         feed.state = state;
         for (const listener of [...feed.listeners]) listener(state);
     };
-    let loadedAt = 0;
-    const load = () => {
-        pending = true;
-        loadedAt = Date.now();
-        listSandboxThreads(projectId, baseUrl)
-            .then(list => { if (live) publish({ chats: list, error: null }); })
-            .catch(err => { if (live) publish({ chats: feed.state.chats, error: getSpaCocClientErrorMessage(err, 'Could not load remote chats.') }); })
-            .finally(() => {
-                pending = false;
-                // A reload asked for during the read gets one fresh read.
-                if (live && again) {
-                    again = false;
-                    load();
-                }
-            });
-    };
-    // Another view changed the project's links (e.g. Remove from project): every list reads again.
-    const onChanged = (event: Event) => {
-        if ((event as CustomEvent<{ projectId?: string }>).detail?.projectId === projectId) feed.reload();
-    };
-    window.addEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
     // The owning server signals sandbox changes (its own and its remotes', and
     // each thread it starts or finishes): read again then, at most once per
     // signal gap, and only rarely otherwise.
-    const client = getCocClientFor(baseUrl);
-    let trailing: number | undefined;
-    const unsubscribe = subscribeServerChanges(client, 'sandboxes', () => {
-        if (backgroundRefreshPaused()) return;
-        // A listing read before the change is stale: the next read asks the server.
-        forgetSandboxThreadRead(projectId, baseUrl);
-        if (trailing !== undefined) return;
-        trailing = window.setTimeout(() => {
-            trailing = undefined;
-            if (live) feed.reload();
-        }, Math.max(0, loadedAt + REMOTE_CHATS_SIGNAL_GAP_MS - Date.now()));
+    const live = startLiveRead({
+        everyMs: REMOTE_CHATS_REFRESH_MS,
+        signals: {
+            client: getCocClientFor(baseUrl), topics: ['sandboxes'], gapMs: REMOTE_CHATS_SIGNAL_GAP_MS, everyMs: REMOTE_CHATS_SIGNALLED_REFRESH_MS,
+            // A listing read before the change is stale: the next read asks the server.
+            onSignal: () => forgetSandboxThreadRead(projectId, baseUrl),
+        },
+        read: async () => {
+            try {
+                const list = await listSandboxThreads(projectId, baseUrl);
+                if (open) publish({ chats: list, error: null });
+            } catch (err) {
+                if (open) publish({ chats: feed.state.chats, error: getSpaCocClientErrorMessage(err, 'Could not load remote chats.') });
+            }
+        },
     });
-    load();
-    const timer = window.setInterval(() => {
-        if (pending || backgroundRefreshPaused()) return;
-        if (serverChangesLive(client) && Date.now() - loadedAt < REMOTE_CHATS_SIGNALLED_REFRESH_MS) return;
-        load();
-    }, REMOTE_CHATS_REFRESH_MS);
+    // Another view changed the project's links (e.g. Remove from project): every list reads again.
+    const onChanged = (event: Event) => {
+        if ((event as CustomEvent<{ projectId?: string }>).detail?.projectId === projectId) live.refresh();
+    };
+    window.addEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
+    const feed: RemoteChatsFeed = {
+        listeners: new Set(),
+        state: { chats: null, error: null },
+        reload: live.refresh,
+        stop: () => {
+            open = false;
+            live.stop();
+            window.removeEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
+        },
+    };
     return feed;
 }
 

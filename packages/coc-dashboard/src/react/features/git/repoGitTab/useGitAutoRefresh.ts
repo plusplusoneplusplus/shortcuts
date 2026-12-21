@@ -8,11 +8,12 @@
  * (never fetch/pull/push/rebase) and relies on `refreshAll`'s in-progress guard
  * to avoid overlapping a manual, websocket, or earlier timed refresh.
  *
- * The interval is (re)started when the tab becomes visible and cleared on
- * unmount, on `workspaceId` change, and whenever the tab or page is hidden.
+ * The interval is cleared on unmount, on `workspaceId` change and while the tab
+ * is not displayed. A tick missed while the page was hidden runs on return.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { startLiveRead } from '../../../api/liveRead';
 
 /** Timed Git tab refresh cadence: exactly five minutes. */
 export const GIT_AUTO_REFRESH_INTERVAL_MS = 5 * 60_000;
@@ -25,27 +26,13 @@ export interface UseGitAutoRefreshOptions {
     active?: boolean;
 }
 
-function isPageVisible(): boolean {
-    return typeof document === 'undefined' || document.visibilityState !== 'hidden';
-}
-
 export function useGitAutoRefresh({ workspaceId, refreshAll, active = true }: UseGitAutoRefreshOptions): void {
     // Read through a ref so a new `refreshAll` identity doesn't restart the clock.
     const refreshAllRef = useRef(refreshAll);
     refreshAllRef.current = refreshAll;
 
-    const [pageVisible, setPageVisible] = useState(isPageVisible);
     useEffect(() => {
-        if (typeof document === 'undefined') return;
-        const onChange = () => setPageVisible(isPageVisible());
-        document.addEventListener('visibilitychange', onChange);
-        return () => document.removeEventListener('visibilitychange', onChange);
-    }, []);
-
-    const enabled = active && pageVisible;
-    useEffect(() => {
-        if (!enabled) return;
-        const handle = setInterval(() => refreshAllRef.current(), GIT_AUTO_REFRESH_INTERVAL_MS);
-        return () => clearInterval(handle);
-    }, [workspaceId, enabled]);
+        if (!active) return;
+        return startLiveRead({ read: () => refreshAllRef.current(), everyMs: GIT_AUTO_REFRESH_INTERVAL_MS, readNow: false }).stop;
+    }, [workspaceId, active]);
 }
