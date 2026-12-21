@@ -43,8 +43,10 @@ export function findEffectiveSkillsFolder(skillDirectories: readonly string[] | 
 
 /**
  * Claude loads a plugin whole, so a plugin skill that lost its name to a
- * project skill would still be listed. Give Claude a mirror of such a plugin
- * (links to everything in it) without the losing skills.
+ * project skill, or that is disabled, would still be listed. Give Claude a
+ * copy of such a plugin without those skills. Copies work the same on every
+ * platform. When the copy fails this throws: handing Claude the original
+ * plugin would show the skills that must stay hidden.
  */
 export function withoutShadowedPluginSkills(
     pluginDirectories: readonly string[],
@@ -55,23 +57,26 @@ export function withoutShadowedPluginSkills(
     const mirrorRoot = `${folder.claudePlugin}-mirrors`;
     return pluginDirectories.map((pluginDir, index) => {
         const skillsDir = path.join(pluginDir, 'skills');
+        let skills: string[];
         try {
-            const skills = fs.readdirSync(skillsDir);
-            if (!skills.some(name => shadowed.has(path.resolve(skillsDir, name)))) return pluginDir;
-            const mirror = path.join(mirrorRoot, `${index}-${path.basename(pluginDir)}`);
-            fs.rmSync(mirror, { recursive: true, force: true });
-            fs.mkdirSync(path.join(mirror, 'skills'), { recursive: true });
-            for (const entry of fs.readdirSync(pluginDir)) {
-                if (entry !== 'skills') fs.symlinkSync(path.join(pluginDir, entry), path.join(mirror, entry), 'dir');
-            }
-            for (const name of skills) {
-                if (!shadowed.has(path.resolve(skillsDir, name))) {
-                    fs.symlinkSync(path.join(skillsDir, name), path.join(mirror, 'skills', name), 'dir');
-                }
-            }
-            return mirror;
+            skills = fs.readdirSync(skillsDir);
         } catch {
-            return pluginDir;
+            return pluginDir; // No skills folder, nothing to hide.
         }
+        if (!skills.some(name => shadowed.has(path.resolve(skillsDir, name)))) return pluginDir;
+        const mirror = path.join(mirrorRoot, `${index}-${path.basename(pluginDir)}`);
+        try {
+            fs.rmSync(mirror, { recursive: true, force: true });
+            fs.cpSync(pluginDir, mirror, {
+                recursive: true,
+                dereference: true,
+                filter: source => !shadowed.has(path.resolve(source)),
+            });
+        } catch (error) {
+            throw new Error(
+                `Cannot build the skill-filtered copy of plugin "${pluginDir}"; refusing to load it unfiltered: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+        return mirror;
     });
 }

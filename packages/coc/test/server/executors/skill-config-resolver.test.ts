@@ -141,6 +141,12 @@ describe('resolveSkillConfig', () => {
         const pluginSkills = fs.readdirSync(path.join(plugin, 'skills'));
         expect(pluginSkills).toEqual(expect.arrayContaining(['globonly', 'review']));
         expect(pluginSkills).not.toContain('off');
+
+        // Explicit selection: a disabled name resolves to nothing, a winner to its staged file.
+        expect(resolveSelectedSkillReferences(['off'], result.skillDirectories, result.disabledSkills)).toEqual([]);
+        const [selected] = resolveSelectedSkillReferences(['review', 'off'], result.skillDirectories, result.disabledSkills);
+        expect(selected.name).toBe('review');
+        expect(fs.readFileSync(selected.skillFilePath, 'utf8')).toBe('# review\n');
     });
 
     it('includes bundled skills path as lowest-priority directory', async () => {

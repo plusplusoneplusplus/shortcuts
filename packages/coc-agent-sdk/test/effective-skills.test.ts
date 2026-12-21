@@ -35,4 +35,17 @@ describe('effective skills folder', () => {
         expect(result[0]).not.toBe(plugin);
         expect(fs.readdirSync(path.join(result[0], 'skills'))).toEqual(['keep']);
     });
+
+    it('throws instead of returning the original plugin when the copy fails', () => {
+        const plugin = path.join(tmp, 'plug');
+        fs.mkdirSync(path.join(plugin, 'skills', 'lost'), { recursive: true });
+        // A file where the mirror folder must go makes the copy fail.
+        const claudePlugin = path.join(tmp, 'staged-claude-plugin');
+        fs.writeFileSync(`${claudePlugin}-mirrors`, 'blocker');
+        expect(() => withoutShadowedPluginSkills([plugin], {
+            root: path.join(tmp, 'staged'),
+            claudePlugin,
+            shadowedPluginSkills: [path.join(plugin, 'skills', 'lost')],
+        })).toThrow(/refusing to load it unfiltered/);
+    });
 });
