@@ -34,7 +34,7 @@ import {
 import { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
 import { StreamingSession, StreamingResult } from './streaming-session';
 import type { TurnEngine } from './turn-engine';
-import { listRunningCopilotShells, type CopilotTasksSession } from './copilot-background-shells';
+import { abortWithShells, listRunningCopilotShells, type CopilotTasksSession } from './copilot-background-shells';
 import { createMidTurnUsageThrottle } from './mid-turn-usage';
 import { captureCopilotToolInventory } from './copilot-tool-inventory';
 import { attachAutopilotNoProgressGuard, resumeAutopilotContinuation, type AutopilotGuardSession } from './autopilot-no-progress-guard';
@@ -548,7 +548,8 @@ export class RequestRunner {
                 sessionLog.debug('Abort signal received — disconnecting session');
                 const disconnect = () => session?.disconnect().catch(() => {});
                 const abort = typeof (session as { abort?: () => Promise<void> }).abort === 'function'
-                    ? (session as { abort: () => Promise<void> }).abort().catch(() => undefined).then(disconnect)
+                    ? abortWithShells(session as CopilotTasksSession, () => (session as { abort: () => Promise<void> }).abort())
+                        .catch(() => undefined).then(disconnect)
                     : disconnect();
                 Promise.resolve(abort).catch(() => {});
             };

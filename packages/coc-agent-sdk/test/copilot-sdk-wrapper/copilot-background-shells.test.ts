@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { listRunningCopilotShells } from '../../src/copilot-background-shells';
+import { abortWithShells, listRunningCopilotShells } from '../../src/copilot-background-shells';
 
 const session = (list: (() => Promise<unknown>) | undefined) => ({ rpc: list ? { tasks: { list } } : {} }) as never;
 
@@ -31,5 +31,45 @@ describe('listRunningCopilotShells', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe('abortWithShells (Stop ends the session\'s shell commands)', () => {
+    const alive = (pid: number) => {
+        try { process.kill(pid, 0); return true; } catch { return false; }
+    };
+    const waitFor = async (check: () => boolean, ms: number) => {
+        const end = Date.now() + ms;
+        while (Date.now() < end) {
+            if (check()) return true;
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        return check();
+    };
+
+    it.skipIf(process.platform === 'win32')('captures the running shell, aborts, then ends what the CLI left', async () => {
+        const { spawn } = await import('child_process');
+        const shell = spawn('sh', ['-c', 'sleep 300 & wait'], { stdio: 'ignore' });
+        const other = spawn('sleep', ['300'], { stdio: 'ignore' });
+        try {
+            await new Promise(resolve => setTimeout(resolve, 200));
+            const session = { rpc: { tasks: { list: async () => ({ tasks: [{ id: 't1', type: 'shell', status: 'running', pid: shell.pid }] }) } } };
+            const order: string[] = [];
+            const result = await abortWithShells(session, async () => { order.push('abort'); return 'done'; });
+            expect(result).toBe('done');
+            expect(order).toEqual(['abort']);
+            expect(await waitFor(() => !alive(shell.pid!) || shell.exitCode !== null || shell.signalCode !== null, 5000)).toBe(true);
+            expect(alive(other.pid!)).toBe(true);
+        } finally {
+            shell.kill('SIGKILL');
+            other.kill('SIGKILL');
+        }
+    }, 15000);
+
+    it('still aborts when the session cannot list its tasks', async () => {
+        const failing = { rpc: { tasks: { list: async () => { throw new Error('boom'); } } } };
+        await expect(abortWithShells(failing, async () => 7)).resolves.toBe(7);
+        await expect(abortWithShells({}, async () => 8)).resolves.toBe(8);
+        await expect(abortWithShells({}, async () => { throw new Error('abort failed'); })).rejects.toThrow('abort failed');
     });
 });
