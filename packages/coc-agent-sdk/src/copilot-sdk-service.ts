@@ -8,7 +8,6 @@
  * @see session-manager.ts   — active-session tracking / abort
  * @see streaming-session.ts  — streaming state machine
  * @see model-registry.ts    — model definitions and live listing
- * @see stream-error-guard.ts — process-level ERR_STREAM_DESTROYED guard
  * @see request-runner.ts    — sendMessage / transform execution logic
  * @see image-converter.ts   — image-file → data-URL conversion
  */
@@ -36,7 +35,7 @@ import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
 import { fetchModelsFromClient } from './model-registry';
 export type { StreamingResult, IStreamableSession, StreamingState, StreamingSessionRunOptions, BackgroundTasksInfo } from './streaming-session';
 import { SessionManager } from './session-manager';
-import { StreamErrorGuard, isStreamDestroyedError } from './stream-error-guard';
+import { isStreamDestroyedError } from './stream-error-guard';
 import { RequestRunner } from './request-runner';
 import type { ISDKService, TransformOptions, TransformResult, PrewarmOptions, RewindResult, CompactResult } from './sdk-service-interface';
 import { sdkServiceRegistry, COPILOT_PROVIDER } from './sdk-service-registry';
@@ -131,7 +130,6 @@ export class CopilotSDKService implements ISDKService {
     private disposed = false;
 
     private readonly sessionManager = new SessionManager();
-    private readonly streamErrorGuard = new StreamErrorGuard();
     private readonly requestRunner: RequestRunner;
     private readonly warmEngine: WarmClientEngine;
     private readonly warmRegistry: WarmClientEngine['registry'];
@@ -207,7 +205,6 @@ export class CopilotSDKService implements ISDKService {
             aiLog.error({ err }, 'Failed to load the native Copilot CLI connection');
             return this.availabilityCache;
         }
-        this.streamErrorGuard.install();
         this.availabilityCache = { available: true, sdkPath };
         aiLog.debug({ sdkPath }, 'SDK available');
         return this.availabilityCache;
@@ -571,7 +568,6 @@ export class CopilotSDKService implements ISDKService {
         await this.sessionManager.abortAll();
         // Stop every warm client so no provider child process outlives the service.
         await this.warmEngine.dispose();
-        this.streamErrorGuard.remove();
         this.availabilityCache = null;
     }
 
@@ -600,7 +596,6 @@ export class CopilotSDKService implements ISDKService {
     public dispose(): void {
         this.disposed = true;
         this.httpClient?.dispose();
-        this.streamErrorGuard.remove();
         this.cleanup().catch(() => {});
     }
 }

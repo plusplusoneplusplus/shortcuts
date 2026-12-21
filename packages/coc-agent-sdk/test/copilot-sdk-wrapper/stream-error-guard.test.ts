@@ -2,14 +2,12 @@
  * Unit tests for:
  * - isStreamDestroyedError() standalone helper
  * - isConnectionDisposedError() standalone helper
- * - StreamErrorGuard class (install / remove lifecycle)
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
     isStreamDestroyedError,
     isConnectionDisposedError,
-    StreamErrorGuard,
 } from '../../src/stream-error-guard';
 
 
@@ -89,102 +87,5 @@ describe('isConnectionDisposedError', () => {
         expect(isConnectionDisposedError(null)).toBe(false);
         expect(isConnectionDisposedError(undefined)).toBe(false);
         expect(isConnectionDisposedError(42)).toBe(false);
-    });
-});
-
-// ============================================================================
-// StreamErrorGuard
-// ============================================================================
-
-describe('StreamErrorGuard', () => {
-    let guard: StreamErrorGuard;
-
-    beforeEach(() => {
-        guard = new StreamErrorGuard();
-    });
-
-    afterEach(() => {
-        guard.remove();
-    });
-
-    it('starts with null handlers', () => {
-        expect(guard.handler).toBeNull();
-        expect(guard.rejectionHandler).toBeNull();
-    });
-
-    it('install() registers both process listeners', () => {
-        const uncaughtBefore = process.listenerCount('uncaughtException');
-        const rejectionBefore = process.listenerCount('unhandledRejection');
-
-        guard.install();
-
-        expect(guard.handler).not.toBeNull();
-        expect(guard.rejectionHandler).not.toBeNull();
-        expect(process.listenerCount('uncaughtException')).toBe(uncaughtBefore + 1);
-        expect(process.listenerCount('unhandledRejection')).toBe(rejectionBefore + 1);
-    });
-
-    it('remove() deregisters both listeners', () => {
-        guard.install();
-        const uncaughtAfterInstall = process.listenerCount('uncaughtException');
-        const rejectionAfterInstall = process.listenerCount('unhandledRejection');
-
-        guard.remove();
-
-        expect(guard.handler).toBeNull();
-        expect(guard.rejectionHandler).toBeNull();
-        expect(process.listenerCount('uncaughtException')).toBe(uncaughtAfterInstall - 1);
-        expect(process.listenerCount('unhandledRejection')).toBe(rejectionAfterInstall - 1);
-    });
-
-    it('remove() is a no-op when not installed', () => {
-        expect(() => guard.remove()).not.toThrow();
-        expect(guard.handler).toBeNull();
-        expect(guard.rejectionHandler).toBeNull();
-    });
-
-    it('install() is idempotent — does not accumulate listeners', () => {
-        const uncaughtBefore = process.listenerCount('uncaughtException');
-        const rejectionBefore = process.listenerCount('unhandledRejection');
-
-        guard.install();
-        guard.install(); // second call should replace, not add
-
-        expect(process.listenerCount('uncaughtException')).toBe(uncaughtBefore + 1);
-        expect(process.listenerCount('unhandledRejection')).toBe(rejectionBefore + 1);
-    });
-
-    it('uncaughtException handler absorbs ERR_STREAM_DESTROYED', () => {
-        guard.install();
-        const handler = guard.handler!;
-
-        // Should not throw — swallowed
-        expect(() => handler(new Error('stream was destroyed'))).not.toThrow();
-        expect(() => handler(new Error('ERR_STREAM_DESTROYED'))).not.toThrow();
-        expect(() => handler(new Error('write EPIPE'))).not.toThrow();
-    });
-
-    it('uncaughtException handler re-throws non-stream errors', () => {
-        guard.install();
-        const handler = guard.handler!;
-
-        expect(() => handler(new Error('some unrelated crash'))).toThrow('some unrelated crash');
-    });
-
-    it('unhandledRejection handler absorbs ERR_STREAM_DESTROYED rejections', () => {
-        guard.install();
-        const rejHandler = guard.rejectionHandler!;
-
-        expect(() => rejHandler(new Error('ERR_STREAM_DESTROYED'))).not.toThrow();
-        expect(() => rejHandler(new Error('stream was destroyed'))).not.toThrow();
-        expect(() => rejHandler(new Error('write EPIPE'))).not.toThrow();
-    });
-
-    it('unhandledRejection handler silently ignores non-stream rejections', () => {
-        guard.install();
-        const rejHandler = guard.rejectionHandler!;
-
-        // Non-stream errors are let through for default Node.js handling — no throw
-        expect(() => rejHandler(new Error('some other rejection'))).not.toThrow();
     });
 });

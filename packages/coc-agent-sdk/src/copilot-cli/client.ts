@@ -449,7 +449,12 @@ export class CopilotCliClient {
                     errors.push(error instanceof Error ? error : new Error(String(error)));
                 }
             }
+            const exited = new Promise<void>(resolve => connection.onClose(() => resolve()));
             await withTimeout(connection.request('runtime.shutdown', {}), SHUTDOWN_TIMEOUT_MS, 'runtime.shutdown timed out').catch(() => undefined);
+            // Like the SDK: EOF on stdin lets the runtime finish writing session
+            // state and exit on its own; it is killed only if it lingers.
+            connection.endInput();
+            await withTimeout(exited, SHUTDOWN_TIMEOUT_MS, 'Copilot CLI did not exit').catch(() => undefined);
         }
         for (const session of [...this.sessions.values()]) session.markDisconnected();
         connection.dispose();

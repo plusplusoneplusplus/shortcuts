@@ -4228,12 +4228,11 @@ describe('createQueueExecutorBridge', () => {
             displayName: 'B',
         });
 
-        // Wait for both tasks to complete
-        await delay(500);
+        // Wait for both tasks to complete (polling: a loaded runner can take longer than a fixed delay)
+        await vi.waitFor(() => expect(queueManager.getHistory()).toHaveLength(2), { timeout: 10_000 });
 
         expect(completedTasks).toContain('A');
         expect(completedTasks).toContain('B');
-        expect(queueManager.getHistory()).toHaveLength(2);
 
         executor.dispose();
     });
@@ -4246,9 +4245,10 @@ describe('createQueueExecutorBridge', () => {
             maxConcurrency: 1,
         });
 
+        // Only this test's tasks: a slow runner can still deliver a late call from an earlier test.
         const executionOrder: string[] = [];
         mockSendMessage.mockImplementation(async (opts: any) => {
-            executionOrder.push(opts.prompt);
+            if (/(high|low)-task/.test(opts.prompt)) executionOrder.push(opts.prompt);
             return { success: true, response: 'ok' };
         });
 
@@ -4267,9 +4267,9 @@ describe('createQueueExecutorBridge', () => {
             config: {},
         });
 
-        // Resume and wait
+        // Resume and wait for both
         queueManager.resume();
-        await delay(500);
+        await vi.waitFor(() => expect(executionOrder).toHaveLength(2), { timeout: 10_000 });
 
         // High priority should execute first
         expect(executionOrder[0]).toContain('high-task');
@@ -4296,14 +4296,16 @@ describe('createQueueExecutorBridge', () => {
         queueManager.enqueue({
             type: 'chat',
             priority: 'normal',
-            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'test' },
+            payload: { kind: 'chat' as const, mode: 'ask', prompt: 'paused-task' },
             config: {},
         });
 
         // Wait a bit — task should NOT execute
         await delay(300);
 
-        expect(mockSendMessage).not.toHaveBeenCalled();
+        // Only this test's task: a slow runner can still deliver a late call from an earlier test.
+        const pausedTaskCalls = () => mockSendMessage.mock.calls.filter(([opts]: any[]) => String(opts?.prompt).includes('paused-task'));
+        expect(pausedTaskCalls()).toHaveLength(0);
         expect(queueManager.getQueued()).toHaveLength(1);
 
         // Resume — task should execute
@@ -4314,7 +4316,7 @@ describe('createQueueExecutorBridge', () => {
         queueManager.resume();
         await taskCompleted;
 
-        expect(mockSendMessage).toHaveBeenCalledOnce();
+        expect(pausedTaskCalls()).toHaveLength(1);
         expect(queueManager.getHistory()).toHaveLength(1);
 
         executor.dispose();

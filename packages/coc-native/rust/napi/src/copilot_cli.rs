@@ -160,6 +160,13 @@ impl NativeCopilotCli {
         self.connection.respond_error(&request_id, code, &message);
     }
 
+    /// Close the CLI's stdin (EOF) so it can exit on its own; its exit
+    /// arrives as the `closed` event. Requests sent afterwards never reach it.
+    #[napi]
+    pub fn end_input(&self) {
+        self.connection.end_input();
+    }
+
     /// Kill the CLI now. No event follows: the connection is closed with
     /// `Copilot CLI connection closed` and requests still waiting are the
     /// caller's to fail.

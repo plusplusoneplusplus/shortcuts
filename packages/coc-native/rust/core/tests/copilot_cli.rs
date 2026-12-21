@@ -197,6 +197,19 @@ fn closes_with_the_exit_code_and_stderr() {
 }
 
 #[test]
+fn ending_input_lets_the_cli_exit_on_its_own() {
+    let Some(cli) = Cli::start() else { return };
+    cli.call("connect", Some("{}")).unwrap();
+    cli.connection.end_input();
+    loop {
+        if let Event::Closed { reason } = cli.next() {
+            assert_eq!(reason, "CLI server exited with code 0");
+            break;
+        }
+    }
+}
+
+#[test]
 fn reports_a_missing_program_like_the_sdk() {
     let options =
         CopilotSpawnOptions { command: "coc-no-such-copilot".into(), ..Default::default() };
