@@ -19,7 +19,8 @@ import {
     SDK_PROVIDER_CLAUDE,
     sdkServiceRegistry,
 } from '../../src/sdk-service-registry';
-import { RewindUnsupportedError, isRewindUnsupportedError, CompactUnsupportedError, isCompactUnsupportedError } from '../../src/sdk-service-interface';
+import { CompactUnsupportedError, isCompactUnsupportedError } from '../../src/sdk-service-interface';
+import { ClaudeForkStore } from '../../src/claude-cli/fork';
 import type { TokenUsage } from '../../src/types';
 import { initSDKLogger, resetSDKLogger } from '../../src/logger';
 import { MID_TURN_TOKEN_USAGE_INTERVAL_MS } from '../../src/mid-turn-usage';
@@ -3290,123 +3291,95 @@ describe('mapOAuthUsageToQuota', () => {
 
 describe('ClaudeSDKService session operations', () => {
     let svc: ClaudeSDKService;
-    const forkSessionFn = vi.fn();
-    const getSessionMessagesFn = vi.fn();
+    let forkRoot: string;
+    let projectDir: string;
+    const SESSION = '22222222-2222-4222-8222-222222222222';
+
+    /** A chronological chain: u1 → a1 → u2(anchor) → a2. */
+    const chain = [
+        { type: 'user', uuid: 'u1', parentUuid: null },
+        { type: 'assistant', uuid: 'a1', parentUuid: 'u1' },
+        { type: 'user', uuid: 'u2', parentUuid: 'a1' },
+        { type: 'assistant', uuid: 'a2', parentUuid: 'u2' },
+    ];
 
     beforeEach(() => {
-        svc = new ClaudeSDKService();
-        mockDynamicImport.mockReset();
-        forkSessionFn.mockReset();
-        getSessionMessagesFn.mockReset();
-        mockDynamicImport.mockResolvedValue({
-            query: vi.fn(),
-            forkSession: forkSessionFn,
-            getSessionMessages: getSessionMessagesFn,
+        quotaMkdir.mockRestore(); // the fork store creates its folder for real
+        forkRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-svc-fork-'));
+        projectDir = path.join(forkRoot, 'claude', 'projects', '-repo');
+        fs.mkdirSync(projectDir, { recursive: true });
+        fs.writeFileSync(path.join(projectDir, `${SESSION}.jsonl`), chain.map(e => JSON.stringify(e)).join('\n') + '\n');
+        svc = new ClaudeSDKService({
+            forkStore: new ClaudeForkStore({ cocHome: path.join(forkRoot, 'coc'), claudeConfigDir: path.join(forkRoot, 'claude') }),
         });
+        mockDynamicImport.mockReset();
+        mockDynamicImport.mockResolvedValue({ query: vi.fn() });
     });
 
     afterEach(() => {
         svc.dispose();
+        fs.rmSync(forkRoot, { recursive: true, force: true });
     });
 
-    it('forkSession delegates to the Claude SDK forkSession export', async () => {
-        forkSessionFn.mockResolvedValueOnce({ sessionId: 'forked-id' });
+    const pendingFork = (id: string) =>
+        JSON.parse(fs.readFileSync(path.join(forkRoot, 'coc', 'claude', 'forks', `${id}.json`), 'utf8'));
 
-        const result = await svc.forkSession('source-id');
+    it('forkSession returns a new id whose first run forks the whole session', async () => {
+        const forked = await svc.forkSession(SESSION);
 
-        expect(forkSessionFn).toHaveBeenCalledWith('source-id');
-        expect(result).toBe('forked-id');
+        expect(forked).not.toBe(SESSION);
+        expect(pendingFork(forked)).toMatchObject({ sourceSessionId: SESSION });
+        expect(pendingFork(forked).resumeSessionAt).toBeUndefined();
     });
 
-    it('forkSession throws an explicit error when the installed SDK lacks fork support', async () => {
-        mockDynamicImport.mockReset();
-        mockDynamicImport.mockResolvedValue({ query: vi.fn() });
-        const unsupportedSvc = new ClaudeSDKService();
-
-        await expect(unsupportedSvc.forkSession('any-id')).rejects.toThrow(/does not export forkSession/);
-
-        unsupportedSvc.dispose();
+    it('forkSession rejects a session with no transcript', async () => {
+        await expect(svc.forkSession('33333333-3333-4333-8333-333333333333')).rejects.toThrow(/no transcript/);
     });
 
-    // ── rewindSession — native fork at the anchor's predecessor (AC-01) ──────
+    // ── rewindSession — fork at the anchor's predecessor (AC-01) ─────────────
 
-    /** A chronological chain: u1 → a1 → u2(anchor) → a2. */
-    const chain = [
-        { type: 'user', uuid: 'u1' },
-        { type: 'assistant', uuid: 'a1' },
-        { type: 'user', uuid: 'u2' },
-        { type: 'assistant', uuid: 'a2' },
-    ];
+    it('rewindSession forks at the message BEFORE the anchor and returns the new session id', async () => {
+        const result = await svc.rewindSession(SESSION, 'u2');
 
-    it('rewindSession forks at the entry BEFORE the anchor and returns the new session id', async () => {
-        getSessionMessagesFn.mockResolvedValueOnce(chain);
-        forkSessionFn.mockResolvedValueOnce({ sessionId: 'forked-branch-id' });
-
-        const result = await svc.rewindSession('sess-1', 'u2');
-
-        // `upToMessageId` is inclusive, so forking at the anchor itself would
-        // KEEP the user message we are meant to drop.
-        expect(forkSessionFn).toHaveBeenCalledWith('sess-1', { upToMessageId: 'a1' });
-        expect(result).toEqual({
-            eventsRemoved: 2,
-            upToEventId: 'u2',
-            newSessionId: 'forked-branch-id',
-        });
-    });
-
-    it('rewindSession throws RewindUnsupportedError when the SDK lacks fork/read support', async () => {
-        mockDynamicImport.mockReset();
-        mockDynamicImport.mockResolvedValue({ query: vi.fn() });
-        const unsupportedSvc = new ClaudeSDKService();
-
-        const err = await unsupportedSvc.rewindSession('sess-1', 'u2').catch((e) => e);
-
-        expect(err).toBeInstanceOf(RewindUnsupportedError);
-        expect(isRewindUnsupportedError(err)).toBe(true);
-        expect(err).toMatchObject({ code: 'REWIND_UNSUPPORTED', provider: CLAUDE_PROVIDER });
-
-        unsupportedSvc.dispose();
-    });
-
-    it('rewindSession throws RewindUnsupportedError when only forkSession is exported', async () => {
-        mockDynamicImport.mockReset();
-        mockDynamicImport.mockResolvedValue({ query: vi.fn(), forkSession: forkSessionFn });
-        const partialSvc = new ClaudeSDKService();
-
-        await expect(partialSvc.rewindSession('sess-1', 'u2')).rejects.toBeInstanceOf(RewindUnsupportedError);
-        expect(forkSessionFn).not.toHaveBeenCalled();
-
-        partialSvc.dispose();
+        // The fork keeps history up to and including its cut, so cutting at
+        // the anchor itself would KEEP the user message we are meant to drop.
+        expect(result).toEqual({ eventsRemoved: 2, upToEventId: 'u2', newSessionId: expect.any(String) });
+        expect(result.newSessionId).not.toBe(SESSION);
+        expect(pendingFork(result.newSessionId!)).toMatchObject({ sourceSessionId: SESSION, resumeSessionAt: 'a1' });
     });
 
     it('rewindSession rejects an anchor that is absent from the transcript', async () => {
-        getSessionMessagesFn.mockResolvedValueOnce(chain);
-
-        await expect(svc.rewindSession('sess-1', 'nope')).rejects.toThrow(/no transcript entry 'nope'/);
-        expect(forkSessionFn).not.toHaveBeenCalled();
+        await expect(svc.rewindSession(SESSION, 'nope')).rejects.toThrow(/no transcript entry 'nope'/);
+        expect(fs.existsSync(path.join(forkRoot, 'coc', 'claude', 'forks'))).toBe(false);
     });
 
     it('rewindSession rejects an anchor that is the first transcript entry', async () => {
-        getSessionMessagesFn.mockResolvedValueOnce(chain);
-
-        await expect(svc.rewindSession('sess-1', 'u1')).rejects.toThrow(/first transcript entry/);
-        expect(forkSessionFn).not.toHaveBeenCalled();
+        await expect(svc.rewindSession(SESSION, 'u1')).rejects.toThrow(/first transcript entry/);
     });
 
-    it('rewindSession never restores files — no rewindFiles call is made (AC-05)', async () => {
-        getSessionMessagesFn.mockResolvedValueOnce(chain);
-        forkSessionFn.mockResolvedValueOnce({ sessionId: 'forked-branch-id' });
-        const rewindFiles = vi.fn();
-        mockDynamicImport.mockResolvedValue({
-            query: vi.fn(),
-            forkSession: forkSessionFn,
-            getSessionMessages: getSessionMessagesFn,
-            rewindFiles,
-        });
+    it('rewindSession leaves the original transcript untouched and loads no SDK (AC-05)', async () => {
+        const before = fs.readFileSync(path.join(projectDir, `${SESSION}.jsonl`), 'utf8');
 
-        await svc.rewindSession('sess-1', 'u2');
+        await svc.rewindSession(SESSION, 'u2');
 
-        expect(rewindFiles).not.toHaveBeenCalled();
+        expect(fs.readFileSync(path.join(projectDir, `${SESSION}.jsonl`), 'utf8')).toBe(before);
+        expect(mockDynamicImport).not.toHaveBeenCalled();
+    });
+
+    it('the next turn on a rewound session runs the CLI fork with the new id', async () => {
+        const { newSessionId } = await svc.rewindSession(SESSION, 'u2');
+        const mockQuery = vi.fn().mockReturnValue(makeMessages([
+            { type: 'system', subtype: 'init', session_id: newSessionId },
+            { type: 'result', subtype: 'success', result: 'ok', session_id: newSessionId },
+        ]));
+        mockDynamicImport.mockResolvedValue({ query: mockQuery });
+
+        const result = await svc.sendMessage({ prompt: 'again', sessionId: newSessionId });
+
+        expect(result.success).toBe(true);
+        expect(result.sessionId).toBe(newSessionId);
+        const options = mockQuery.mock.calls[0][0].options;
+        expect(options).toMatchObject({ resume: SESSION, forkSession: true, resumeSessionAt: 'a1', sessionId: newSessionId });
     });
 
     // compactSession is now supported for Claude via the native `/compact`
@@ -3931,6 +3904,36 @@ describe('ClaudeSDKService.sendMessage rewind anchor (AC-04)', () => {
 
         expect(result.success).toBe(true);
         expect(result.userMessageEventId).toBe('uuid-user-1');
+    });
+
+    it('uses the uuid CoC sent with the prompt once the CLI takes it (no echo)', async () => {
+        let sentUuid: string | undefined;
+        queryFn.mockImplementationOnce((params: { prompt: AsyncIterable<{ uuid?: string }> }) => (async function* () {
+            for await (const message of params.prompt) {
+                sentUuid = message.uuid;
+                break;
+            }
+            yield { type: 'command_lifecycle', command_uuid: 'someone-else', state: 'started' };
+            yield { type: 'command_lifecycle', command_uuid: sentUuid, state: 'started' };
+            yield { type: 'assistant', message: { content: [{ type: 'text', text: 'hi' }] } };
+            yield { type: 'result', subtype: 'success', result: 'hi' };
+        })());
+
+        const result = await svc.sendMessage({ prompt: 'hello' });
+
+        expect(sentUuid).toMatch(/^[0-9a-f-]{36}$/);
+        expect(result.userMessageEventId).toBe(sentUuid);
+    });
+
+    it('has no anchor when the CLI never takes the prompt', async () => {
+        queryFn.mockImplementationOnce(() => (async function* () {
+            yield { type: 'command_lifecycle', command_uuid: 'someone-else', state: 'started' };
+            yield { type: 'result', subtype: 'success', result: '' };
+        })());
+
+        const result = await svc.sendMessage({ prompt: 'hello' });
+
+        expect(result.userMessageEventId).toBeUndefined();
     });
 
     it('keeps the first anchor when the turn emits several user frames', async () => {

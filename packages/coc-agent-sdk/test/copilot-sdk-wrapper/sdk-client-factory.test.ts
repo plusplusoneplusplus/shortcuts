@@ -94,8 +94,10 @@ it('pins the SDK and CLI versions used by all workspaces', () => {
     // coc-agent-sdk runs the runtime with its own client: it pins the runtime packages, not the SDK.
     const agentSdk = JSON.parse(fs.readFileSync(path.join(root, 'packages', 'coc-agent-sdk', 'package.json'), 'utf8'));
     expect(agentSdk.dependencies?.['@github/copilot-sdk'] ?? agentSdk.peerDependencies?.['@github/copilot-sdk']).toBeUndefined();
-    expect(Object.keys(agentSdk.optionalDependencies)).toHaveLength(8);
-    for (const version of Object.values(agentSdk.optionalDependencies)) expect(version).toBe('1.0.34');
+    const copilotPins = Object.entries(agentSdk.optionalDependencies as Record<string, string>)
+        .filter(([name]) => name.startsWith('@github/copilot-sdk-'));
+    expect(copilotPins).toHaveLength(8);
+    for (const [, version] of copilotPins) expect(version).toBe('1.0.34');
     const forge = JSON.parse(fs.readFileSync(path.join(root, 'packages', 'forge', 'package.json'), 'utf8'));
     expect(forge.dependencies?.['@github/copilot-sdk']).toBeUndefined();
     const sdk = lock.packages['node_modules/@github/copilot-sdk'];

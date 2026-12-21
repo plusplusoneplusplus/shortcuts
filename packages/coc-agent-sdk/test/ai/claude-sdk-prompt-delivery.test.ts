@@ -145,6 +145,7 @@ describe('ClaudePromptDelivery', () => {
         expect(delivery.accepted).toBe(false);
         delivery.onFrame({ type: 'command_lifecycle', command_uuid: 'p1', state: 'started' });
         expect(delivery.accepted).toBe(true);
+        expect(delivery.stamped).toBe(true);
     });
 
     it('ignores a cancelled lifecycle and unstamped content once the CLI stamps frames', () => {
@@ -164,5 +165,7 @@ describe('ClaudePromptDelivery', () => {
         const real = new ClaudePromptDelivery('p1');
         real.onFrame({ type: 'assistant', message: { model: 'claude', content: [{ type: 'text', text: 'hi' }] } });
         expect(real.accepted).toBe(true);
+        // taken on reply content alone: no proof the transcript holds this uuid
+        expect(real.stamped).toBe(false);
     });
 });

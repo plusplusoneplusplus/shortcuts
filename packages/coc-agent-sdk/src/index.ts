@@ -170,6 +170,12 @@ export type {
 } from './claude-sdk-service';
 
 export {
+    CLAUDE_AGENT_SDK_VERSION,
+    claudeCodeBinaryPackages,
+    claudeCodeBinaryName,
+} from './claude-cli/query';
+
+export {
     AcpSDKService,
     registerAcpSDKService,
     ACP_PROTOCOL_VERSION,

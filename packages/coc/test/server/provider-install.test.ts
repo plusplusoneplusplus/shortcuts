@@ -13,7 +13,9 @@ import {
     clearInstallStates,
     getInstallState,
     getResolvedInstallState,
+    providerInstallSpec,
 } from '../../src/server/providers/provider-install';
+import { CLAUDE_AGENT_SDK_VERSION, claudeCodeBinaryPackages } from '@plusplusoneplusplus/coc-agent-sdk';
 
 describe('Provider SDK installs', () => {
     let dataDir: string;
@@ -33,13 +35,26 @@ describe('Provider SDK installs', () => {
             expect(getResolvedInstallState('codex').status).toBe('installed');
         });
 
-        it('reports the Claude Agent SDK package as installed', () => {
+        it('reports the Claude Code CLI package as installed', () => {
             expect(getResolvedInstallState('claude').status).toBe('installed');
         });
 
         it('reports not-installed for a provider with no package', () => {
             expect(getResolvedInstallState('unknown').status).toBe('not-installed');
             expect(getInstallState('never-set-provider').status).toBe('not-installed');
+        });
+    });
+
+    describe('providerInstallSpec', () => {
+        it('installs this machine\'s Claude Code CLI package at the pinned version, not the Agent SDK', () => {
+            const spec = providerInstallSpec('claude');
+            expect(spec).toBe(`${claudeCodeBinaryPackages()[0]}@${CLAUDE_AGENT_SDK_VERSION}`);
+            expect(spec).toMatch(/^@anthropic-ai\/claude-agent-sdk-[a-z0-9]+-[a-z0-9]+(-musl)?@\d+\.\d+\.\d+$/);
+        });
+
+        it('installs Codex by its package name and knows no other provider', () => {
+            expect(providerInstallSpec('codex')).toBe('@openai/codex-sdk');
+            expect(providerInstallSpec('unknown')).toBeUndefined();
         });
     });
 

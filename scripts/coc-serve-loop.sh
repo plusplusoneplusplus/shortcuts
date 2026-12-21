@@ -108,7 +108,7 @@ build_coc() {
     if npm run coc:link; then
         # Re-run npm install after coc:link because npm link inside workspace packages
         # (packages/forge, packages/coc) triggers a workspace tree re-evaluation that
-        # prunes optional peer dependencies (@openai/codex-sdk, @anthropic-ai/claude-agent-sdk)
+        # prunes optional peer dependencies (@openai/codex-sdk)
         # from root node_modules. A second install restores them from the local cache.
         npm install || {
             status=$?

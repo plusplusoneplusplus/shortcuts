@@ -446,7 +446,7 @@ export function AIProviderPage(props: AIProviderPageProps) {
             available: providerAvailability['claude']?.available ?? false,
             locked: false,
             source: 'config',
-            note: '@anthropic-ai/claude-agent-sdk',
+            note: 'Claude Code CLI (bundled)',
             installStatus: sdkInstallStatuses['claude'],
         },
         {

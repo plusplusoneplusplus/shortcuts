@@ -26,6 +26,11 @@ export class ClaudePromptDelivery {
         return this.taken;
     }
 
+    /** The CLI stamped a frame with this prompt's uuid as taken (not just reply content seen). */
+    get stamped(): boolean {
+        return this.taken && this.stamping;
+    }
+
     onFrame(value: unknown): void {
         if (this.taken || typeof value !== 'object' || value === null) return;
         const frame = value as Frame;
