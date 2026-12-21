@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
 import { createPullRequestGit, isPushUpToDate, pullRequestGit, pushFailureDetail } from '../../src/git/pull-request-git';
-import { setGitNetworkEnvProvider } from '../../src/git/network-env';
-import { ensureGitSafeDirectoryAsync } from '../../src/git/safe-directory';
+import { setGitNetworkEnvProvider } from '@plusplusoneplusplus/coc-native';
+import { ensureGitSafeDirectoryAsync } from '@plusplusoneplusplus/coc-native';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { resolveWorkspaceExecutionContext, translatePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 
@@ -10,6 +10,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
     ...(await (async (original) => ({
         ...await original<typeof import('@plusplusoneplusplus/coc-native')>(),
         loadNativeGit: vi.fn(() => ({ execGit: vi.fn() })),
+        ensureGitSafeDirectoryAsync: vi.fn(),
     }))(importOriginal)),
     ...(await (async (importOriginal) => {
         const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
@@ -20,7 +21,6 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
         };
     })(importOriginal))
 }));
-vi.mock('../../src/git/safe-directory', () => ({ ensureGitSafeDirectoryAsync: vi.fn() }));
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-core/platform')>();
     return {
