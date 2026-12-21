@@ -2709,6 +2709,44 @@ export declare function formatWhatsAppOutbound(turn: NativeWhatsAppOutbound): st
  */
 export declare function formatWhatsAppQuestion(question: NativeWhatsAppQuestion): string
 
+/** One `compaction` / `compaction_failed` record. */
+export interface FreehandJournalCompaction {
+  /** UTF-8 byte offset of the record in the slice. */
+  offset: number
+  completed: boolean
+  trigger: 'overflow' | 'threshold' | 'other'
+  tokensBefore?: number
+  tokensAfter?: number
+  error?: string
+}
+
+/**
+ * The journal of `sessionId` under Freehand's `home`, or `null` for an id
+ * that cannot be a session folder name.
+ */
+export declare function freehandJournalPath(home: string, sessionId: string): string | null
+
+/** The journal's size in bytes (0 when unreadable). */
+export declare function freehandJournalSize(path: string): Promise<number>
+
+/** The summed `model_call` records of one journal slice. */
+export interface FreehandJournalUsage {
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  totalTokens: number
+  turnCount: number
+  /**
+   * With `currentTokens`, only when the window was given and the latest
+   * non-compaction call had input.
+   */
+  tokenLimit?: number
+  currentTokens?: number
+  /** Summed `cost_usd`; absent when no call was priced. */
+  costUsd?: number
+}
+
 export interface FuzzyMatch {
   offset: number
   similarity: number
@@ -4324,6 +4362,12 @@ export interface ParsedField {
   json: string
 }
 
+/** Compactions in a journal slice (text). */
+export declare function parseFreehandJournalCompactions(text: string): Array<FreehandJournalCompaction>
+
+/** Usage in a journal slice (text); `null` without a model call. */
+export declare function parseFreehandJournalUsage(text: string, tokenLimit?: number | undefined | null): FreehandJournalUsage | null
+
 /**
  * Parse `--porcelain=v2 --branch` text produced somewhere else.
  *
@@ -4708,6 +4752,15 @@ export declare function readCopilotMcpServerAuth(cacheDir: string, nowMs: number
  * without usable turns.
  */
 export declare function readCopilotSessionState(sessionStateDir: string, sessionId: string): Promise<string | null>
+
+/** Compactions in what the journal gained after byte `start`. */
+export declare function readFreehandJournalCompactions(path: string, start: number): Promise<FreehandJournalCompaction[]>
+
+/**
+ * Usage in what the journal gained after byte `start`; `null` when nothing
+ * new or no model call.
+ */
+export declare function readFreehandJournalUsage(path: string, start: number, tokenLimit?: number | undefined | null): Promise<FreehandJournalUsage | null>
 
 /** Read one note's text and mtime. Rejects with a 404 when it is missing. */
 export declare function readNote(root: string, path: string, options: NotesContentOptions): Promise<NotesFileContent>

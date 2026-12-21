@@ -14,6 +14,7 @@
 #![cfg_attr(test, allow(dead_code))]
 
 mod acp;
+mod acp_freehand;
 mod ado;
 mod agent_turn;
 mod api_core;
