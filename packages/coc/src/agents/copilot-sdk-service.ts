@@ -18,7 +18,7 @@ import { validateTransport } from './copilot-http/config';
 import type { CopilotProviderConfig } from './copilot-http/types';
 import type { CopilotCliClient as CopilotClient } from './copilot-cli/client';
 import { DEFAULT_MICROSOFT_CLIENT_ID } from '@plusplusoneplusplus/coc-native';
-import { loadNativeCopilotCli } from '@plusplusoneplusplus/coc-native';
+import { copilotCompactContextUsage, loadNativeCopilotCli, normalizeCopilotAccountQuota } from '@plusplusoneplusplus/coc-native';
 import { getAIServiceLogger } from './logger';
 import { createSdkClient, getLastCopilotElectronSpawn, resolveCopilotCli } from './sdk-client-factory';
 import { resolveCliStoredToken } from './cli-stored-token';
@@ -75,53 +75,10 @@ export interface IAccountQuotaSnapshot {
     resetDate?: string;
 }
 
-/**
- * The Copilot CLI reports `remainingPercentage` on a 0-100 scale; every
- * consumer of IAccountQuotaSnapshot expects a 0-1 fraction.
- */
-export function normalizeCopilotAccountQuota(raw: IAccountQuotaResult): IAccountQuotaResult {
-    const quotaSnapshots: Record<string, IAccountQuotaSnapshot> = {};
-    for (const [type, snap] of Object.entries(raw?.quotaSnapshots ?? {})) {
-        const pct = Number(snap.remainingPercentage);
-        quotaSnapshots[type] = {
-            ...snap,
-            remainingPercentage: Number.isFinite(pct) ? Math.max(0, Math.min(1, pct / 100)) : pct,
-        };
-    }
-    return { quotaSnapshots };
-}
-
 export interface IAccountQuotaResult {
     quotaSnapshots: Record<string, IAccountQuotaSnapshot>;
 }
 
-/**
- * Map the `@experimental` `HistoryCompactContextWindow` off a
- * `HistoryCompactResult` onto {@link CompactResult.contextUsage}. The provider's
- * field names line up one-for-one with the five context fields CoC persists, so
- * this is a straight copy of whichever ones the reply actually carries.
- *
- * Returns `undefined` when the field is absent (older SDK builds) or carries no
- * usable numbers, which routes the caller onto the subtraction fallback.
- */
-function mapCopilotCompactContextWindow(contextWindow: unknown): Partial<TokenUsage> | undefined {
-    if (!contextWindow || typeof contextWindow !== 'object') return undefined;
-    const cw = contextWindow as Record<string, unknown>;
-    const num = (value: unknown): number | undefined =>
-        typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
-    const usage: Partial<TokenUsage> = {};
-    const tokenLimit = num(cw.tokenLimit);
-    const currentTokens = num(cw.currentTokens);
-    const systemTokens = num(cw.systemTokens);
-    const toolDefinitionsTokens = num(cw.toolDefinitionsTokens);
-    const conversationTokens = num(cw.conversationTokens);
-    if (tokenLimit != null) usage.tokenLimit = tokenLimit;
-    if (currentTokens != null) usage.currentTokens = currentTokens;
-    if (systemTokens != null) usage.systemTokens = systemTokens;
-    if (toolDefinitionsTokens != null) usage.toolDefinitionsTokens = toolDefinitionsTokens;
-    if (conversationTokens != null) usage.conversationTokens = conversationTokens;
-    return Object.keys(usage).length > 0 ? usage : undefined;
-}
 
 export class CopilotSDKService implements ISDKService {
     private static instance: CopilotSDKService | null = null;
@@ -372,7 +329,7 @@ export class CopilotSDKService implements ISDKService {
     private async runHistoryCompact(session: unknown, customInstructions?: string): Promise<CompactResult> {
         const request = customInstructions ? { customInstructions } : {};
         const result = await (session as any).rpc.history.compact(request);
-        const contextUsage = mapCopilotCompactContextWindow(result?.contextWindow);
+        const contextUsage = copilotCompactContextUsage(result?.contextWindow) as Partial<TokenUsage> | undefined;
         return {
             success: result?.success ?? false,
             tokensRemoved: result?.tokensRemoved ?? 0,

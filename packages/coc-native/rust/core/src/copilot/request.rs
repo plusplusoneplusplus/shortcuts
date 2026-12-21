@@ -8,10 +8,24 @@
 //! isolation, whether MCP servers are loaded, whether the turn streams, how a
 //! permission request is routed, which remote MCP servers get an OAuth probe,
 //! when a default model the account lost is swapped for Auto, and what an
-//! empty answer means. The runner keeps the session calls, callbacks, path
-//! resolution (Node's `path.resolve`) and logging.
+//! empty answer means, plus the extra roots resolved against the working
+//! directory ([`resolve_roots`]). The runner keeps the session calls,
+//! callbacks and logging.
 
 use std::collections::HashSet;
+
+use coc_base::workspace::node_path_resolve_from;
+
+/// Extra roots resolved like Node's `path.resolve(workingDirectory ??
+/// process.cwd(), root)`; `None` stays `None`.
+pub fn resolve_roots(
+    win32: bool,
+    working_directory: Option<&str>,
+    roots: Option<&[String]>,
+) -> Option<Vec<String>> {
+    let from = working_directory.unwrap_or("");
+    roots.map(|roots| roots.iter().map(|root| node_path_resolve_from(win32, from, root)).collect())
+}
 
 /// Copilot's own router; every account has it.
 pub const AUTO_MODEL: &str = "auto";

@@ -110,7 +110,7 @@ export {
 export type { NativeAgentTurnAddon, NativeAutopilotProgress, NativeTurnTimers, TurnTimerKind } from './agent-turn';
 export { createWarmScopes, loadNativeWarmScopes } from './warm-scopes';
 export type { NativeWarmScopes, NativeWarmScopesAddon, WarmStatusChange } from './warm-scopes';
-export { createCopilotModelFallback, loadNativeCopilotRequest } from './copilot-request';
+export { copilotCompactContextUsage, createCopilotModelFallback, loadNativeCopilotRequest, normalizeCopilotAccountQuota } from './copilot-request';
 export { loadNativeCopilotTrust } from './copilot-trust';
 export type { CopilotFolderTrust, NativeCopilotTrustAddon } from './copilot-trust';
 export {
