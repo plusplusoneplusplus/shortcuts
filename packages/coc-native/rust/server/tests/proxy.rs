@@ -336,7 +336,11 @@ async fn refused_upgrade_passes_the_upstream_answer() {
 
 #[tokio::test]
 async fn dead_upstream_is_502() {
-    let free = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
+    // Bound but never listening: the port stays reserved (a parallel test's
+    // upstream can't take it) and every connect to it is refused.
+    let reserved = tokio::net::TcpSocket::new_v4().unwrap();
+    reserved.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let free = reserved.local_addr().unwrap();
     let (tx, rx) = watch::channel(Readiness::Ready);
     let proxy = start_proxy(free, rx).await;
     let mut sender = connect(proxy).await;

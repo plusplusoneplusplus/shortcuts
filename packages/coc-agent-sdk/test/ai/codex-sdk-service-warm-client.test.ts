@@ -114,9 +114,9 @@ describe('CodexSDKService — warm-client reuse (AC-02)', () => {
         expect(registrySize(svc)).toBe(2);
 
         let sizeWhenCompacting = -1;
-        (svc as unknown as { runAppServerRpc: unknown }).runAppServerRpc = vi.fn(async () => {
+        (svc as unknown as { compactOnAppServer: unknown }).compactOnAppServer = vi.fn(async () => {
             sizeWhenCompacting = registrySize(svc!);
-            return { success: true, tokensRemoved: 0, messagesRemoved: 0 };
+            return { unsupported: false };
         });
         await svc.compactSession('thread-1');
 
