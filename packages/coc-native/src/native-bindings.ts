@@ -535,6 +535,15 @@ export declare class NativeCopilotHttp {
   cleanup(): void
 }
 
+/** Default models the account lost, for one runner. */
+export declare class NativeCopilotModelFallback {
+  constructor()
+  /** Start this turn on Auto (a default model already known to be gone). */
+  startOnAuto(model: string | undefined | null, modelIsDefault: boolean): boolean
+  /** The turn failed with `error`: run it again on Auto, remembering the model. */
+  retryOnAuto(model: string | undefined | null, modelIsDefault: boolean, effectiveModel: string | undefined | null, error: string): boolean
+}
+
 /** One Copilot run (one `session.send` plus the steers sent into it). */
 export declare class NativeCopilotTurn {
   /**
@@ -2077,6 +2086,9 @@ export declare function computeRemoteHash(raw: string): string
  */
 export declare function continuePage(offset: number, returned: number, hasMore: boolean): string
 
+/** `reply`, `tools-only` (success with an empty reply) or `no-response`. */
+export declare function copilotAnswerOutcome(responseIsEmpty: boolean, turnCount: number): 'reply' | 'tools-only' | 'no-response'
+
 /**
  * One thing the CLI did, in order. `kind` names it:
  * - `notification`: `method`, `params` (JSON text).
@@ -2114,6 +2126,69 @@ export interface CopilotCliLaunch {
 /** The built-in model bindings, as JSON. */
 export declare function copilotHttpDefaultBindings(): string
 
+/** A configured MCP server, for the OAuth probe. */
+export interface CopilotMcpServerFacts {
+  name: string
+  /** The config's `type`. */
+  kind?: string
+  /** The host's auth router owns it. */
+  routed: boolean
+}
+
+/** `use` the effective servers, `disable` (send `{}`) or `omit` the field. */
+export declare function copilotMcpServersChoice(effectiveCount: number, explicitEmpty: boolean): 'use' | 'disable' | 'omit'
+
+/** Remote servers to probe for OAuth, in order. */
+export declare function copilotOauthProbeServers(servers: Array<CopilotMcpServerFacts>): Array<string>
+
+/** Who answers a permission request. */
+export declare function copilotPermissionRoute(isCocTool: boolean, hasReadOnlyDirectories: boolean, requestsSandboxBypass: boolean): 'approve-once' | 'reject' | 'handler'
+
+export declare function copilotPlanSession(facts: CopilotRequestFacts): CopilotSessionPlan
+
+/** One request's choices, with every directory already resolved. */
+export interface CopilotRequestFacts {
+  hasModel: boolean
+  hasReasoningEffort: boolean
+  streaming: boolean
+  hasChunkCallback: boolean
+  /** `additionalDirectories`, resolved; absent when not given. */
+  additionalDirectories?: Array<string>
+  /** `readOnlyDirectories`, resolved; absent when not given. */
+  readOnlyDirectories?: Array<string>
+  hasPluginDirectories: boolean
+  /** `loadDefaultMcpConfig !== false`. */
+  loadDefaultMcp: boolean
+  /** `mcpServers` was given (even `{}`). */
+  hasExplicitMcp: boolean
+  /** CoC's data folder (`~/.coc`). */
+  cocHome: string
+  /** `os.tmpdir()`. */
+  tempDir: string
+}
+
+/** The read-only sandbox (`options.update({ sandboxConfig })`). */
+export interface CopilotSandboxPolicy {
+  readwritePaths: Array<string>
+  readonlyPaths: Array<string>
+}
+
+/** How the session is set up. */
+export interface CopilotSessionPlan {
+  /** Model and effort go through `setModel` after the session exists. */
+  setModelAfterCreate: boolean
+  streaming: boolean
+  /** Absent: leave `instructionDirectories` out. */
+  instructionDirectories?: Array<string>
+  /** `permissions.paths.add`, in order. */
+  allowPaths: Array<string>
+  sandbox?: CopilotSandboxPolicy
+  /** `options.update({ installedPlugins: [] })`. */
+  isolatePlugins: boolean
+  /** Read the effective MCP config. */
+  loadMcp: boolean
+}
+
 /**
  * One thing to do, in order. `kind` names it; the other fields are set as
  * each kind lists:
@@ -2141,6 +2216,9 @@ export interface CopilotTurnOutput {
   error?: string
   turnCount?: number
 }
+
+/** Whether the turn takes the streaming path. */
+export declare function copilotUsesStreaming(streaming: boolean, hasChunkCallback: boolean, timeoutMs: number): boolean
 
 export declare function createAnchorData(content: string, startLine: number, endLine: number, startColumn: number, endColumn: number, options?: AnchorMatchConfig | undefined | null): BaseAnchorData
 
@@ -3247,6 +3325,9 @@ export declare function isBlockquote(line: string): boolean
 export declare function isCodeFenceEnd(line: string): boolean
 
 export declare function isCodeFenceStart(line: string): CodeFenceStart
+
+/** The CLI refused the turn because the account has no such model. */
+export declare function isCopilotModelUnavailableError(message: string): boolean
 
 export declare function isDataUrl(line: string): boolean
 

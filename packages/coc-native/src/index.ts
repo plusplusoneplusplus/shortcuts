@@ -107,6 +107,15 @@ export {
 export type { NativeAgentTurnAddon, NativeAutopilotProgress, NativeTurnTimers, TurnTimerKind } from './agent-turn';
 export { createWarmScopes, loadNativeWarmScopes } from './warm-scopes';
 export type { NativeWarmScopes, NativeWarmScopesAddon, WarmStatusChange } from './warm-scopes';
+export { createCopilotModelFallback, loadNativeCopilotRequest } from './copilot-request';
+export type {
+    CopilotMcpServerFacts,
+    CopilotRequestFacts,
+    CopilotSandboxPolicy,
+    CopilotSessionPlan,
+    NativeCopilotModelFallback,
+    NativeCopilotRequestAddon,
+} from './copilot-request';
 export {
     ClaudeCliClosedError,
     ClaudeCliConnection,
