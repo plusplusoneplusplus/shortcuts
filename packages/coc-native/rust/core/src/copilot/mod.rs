@@ -2,8 +2,10 @@
 //!
 //! - [`connection`]: the CLI child process and its framed JSON-RPC.
 //! - [`turn`]: what one run's `session.event` stream means to CoC, sans IO.
+//! - [`request`]: how one request sets up and runs its session, sans IO.
 
 pub mod connection;
+pub mod request;
 pub mod turn;
 
 pub use connection::{

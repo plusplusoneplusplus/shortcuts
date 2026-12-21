@@ -42,7 +42,7 @@ import { registerCopilotCocTools, isCocToolPermissionRequest, type CopilotCocToo
 import type { TransformOptions, TransformResult } from './sdk-service-interface';
 import { SessionManager } from './session-manager';
 import { isStreamDestroyedError } from './stream-error-guard';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
+import { isWithinDirectory, loadNativeCopilotRequest, createCopilotModelFallback, type CopilotSessionPlan, type NativeCopilotModelFallback } from '@plusplusoneplusplus/coc-native';
 import { prepareWslImageOptions } from './wsl-image-attachments';
 import { isSupportedCodexImagePath } from './image-converter';
 import {
@@ -96,17 +96,29 @@ function resolvePolicyDirectory(options: SendMessageOptions, directory: string):
 }
 
 /**
- * Writable and read-only external roots (e.g. repo-group members), resolved
- * against the working directory and de-duplicated. These roots get path
- * permissions and are also searched for custom instruction files
+ * How the session is set up, decided in Rust (`copilot/request.rs`).
+ * Writable and read-only external roots (e.g. repo-group members) are
+ * resolved against the working directory here; Rust de-duplicates them into
+ * the path permissions and the custom instruction search
  * (`AGENTS.md`, `.github/copilot-instructions.md`), since Copilot only
  * discovers those from the working directory by default.
  */
-function resolveAccessibleDirectories(options: SendMessageOptions): string[] {
-    return [...new Set([
-        ...(options.additionalDirectories ?? []),
-        ...(options.readOnlyDirectories ?? []),
-    ].map(directory => resolvePolicyDirectory(options, directory)))];
+function planCopilotSession(options: SendMessageOptions): CopilotSessionPlan {
+    const resolve = (directories: string[] | undefined) =>
+        directories?.map(directory => resolvePolicyDirectory(options, directory));
+    return loadNativeCopilotRequest().copilotPlanSession({
+        hasModel: !!options.model,
+        hasReasoningEffort: !!options.reasoningEffort,
+        streaming: !!options.streaming,
+        hasChunkCallback: !!options.onStreamingChunk,
+        additionalDirectories: resolve(options.additionalDirectories),
+        readOnlyDirectories: resolve(options.readOnlyDirectories),
+        hasPluginDirectories: !!options.pluginDirectories,
+        loadDefaultMcp: options.loadDefaultMcpConfig !== false,
+        hasExplicitMcp: options.mcpServers !== undefined,
+        cocHome: path.join(os.homedir(), '.coc'),
+        tempDir: os.tmpdir(),
+    });
 }
 
 // ============================================================================
@@ -120,19 +132,17 @@ function resolveAccessibleDirectories(options: SendMessageOptions): string[] {
 /** Copilot's own router; every account has it. */
 const AUTO_MODEL = 'auto';
 
-/** The CLI rejects a turn this way, before running it, when the account has no such model. */
-function isModelUnavailableError(error: unknown): boolean {
-    return /Model "[^"]+" is not available/i.test(error instanceof Error ? error.message : String(error));
-}
-
 export class RequestRunner {
     /**
-     * The CLI's own default model was unavailable to this account once: later
-     * turns without a chosen model start on Auto instead of failing first.
+     * Default models (the CLI's own, or `options.modelIsDefault`) the CLI
+     * reported unavailable to this account: later turns on them start on Auto
+     * instead of failing first.
      */
-    private cliDefaultModelUnavailable = false;
-    /** Default models (`options.modelIsDefault`) the CLI reported unavailable. */
-    private readonly unavailableDefaultModels = new Set<string>();
+    private modelFallbackState: NativeCopilotModelFallback | undefined;
+
+    private get modelFallback(): NativeCopilotModelFallback {
+        return (this.modelFallbackState ??= createCopilotModelFallback());
+    }
 
     constructor(
         private readonly isAvailable: () => Promise<SDKAvailabilityResult>,
@@ -144,32 +154,24 @@ export class RequestRunner {
 
     private async configureDirectoryPolicy(
         session: CopilotSession,
-        options: SendMessageOptions,
+        plan: CopilotSessionPlan,
     ): Promise<void> {
-        const resolveDirectory = (directory: string) => resolvePolicyDirectory(options, directory);
-        const accessibleDirectories = resolveAccessibleDirectories(options);
-        if (accessibleDirectories.length === 0) return;
-
-        for (const directory of accessibleDirectories) {
+        for (const directory of plan.allowPaths) {
             const added = await session.rpc.permissions.paths.add({ path: directory });
             if (!added.success) {
                 throw new Error(`Failed to apply directory access policy: could not allow "${directory}"`);
             }
         }
 
-        if (!options.readOnlyDirectories?.length) return;
+        if (!plan.sandbox) return;
         const updated = await session.rpc.options.update({
             sandboxConfig: {
                 enabled: true,
                 addCurrentWorkingDirectory: true,
                 userPolicy: {
                     filesystem: {
-                        readwritePaths: [
-                            ...(options.additionalDirectories ?? []).map(resolveDirectory),
-                            path.join(os.homedir(), '.coc'),
-                            os.tmpdir(),
-                        ],
-                        readonlyPaths: options.readOnlyDirectories.map(resolveDirectory),
+                        readwritePaths: plan.sandbox.readwritePaths,
+                        readonlyPaths: plan.sandbox.readonlyPaths,
                     },
                 },
             },
@@ -186,9 +188,9 @@ export class RequestRunner {
      */
     private async configurePluginIsolation(
         session: CopilotSession,
-        options: SendMessageOptions,
+        plan: CopilotSessionPlan,
     ): Promise<void> {
-        if (!options.pluginDirectories) return;
+        if (!plan.isolatePlugins) return;
         const updated = await session.rpc.options.update({ installedPlugins: [] });
         if (!updated.success) {
             throw new Error('Failed to turn off natively installed Copilot plugins');
@@ -240,6 +242,7 @@ export class RequestRunner {
             client = options.client ?? await this.createClient(options.workingDirectory, options.environmentVariables);
             throwIfAborted();
             const preparedAttachments = this.prepareAttachments(options.attachments, options.workingDirectory);
+            const plan = planCopilotSession(options);
 
             // Build session options — start with the required permission handler
             // so we can incrementally add optional fields.
@@ -273,11 +276,15 @@ export class RequestRunner {
                             }
                         }
                     };
-                    const sandboxBypass = !!options.readOnlyDirectories?.length
-                        && !!(request as PermissionRequest & { requestSandboxBypass?: boolean }).requestSandboxBypass;
-                    // CoC's own bridged tools run without a prompt, as native tools did.
-                    const handlerResult = isCocToolPermissionRequest(request) ? { kind: 'approve-once' as const }
-                        : sandboxBypass ? { kind: 'reject' as const }
+                    // CoC's own bridged tools run without a prompt, as native tools did;
+                    // a sandbox bypass under read-only roots is refused.
+                    const route = loadNativeCopilotRequest().copilotPermissionRoute(
+                        isCocToolPermissionRequest(request),
+                        !!options.readOnlyDirectories?.length,
+                        !!(request as PermissionRequest & { requestSandboxBypass?: boolean }).requestSandboxBypass,
+                    );
+                    const handlerResult = route === 'approve-once' ? { kind: 'approve-once' as const }
+                        : route === 'reject' ? { kind: 'reject' as const }
                         : effectiveHandler(request, invocation);
                     if (handlerResult && typeof (handlerResult as Promise<PermissionRequestResult>).then === 'function') {
                         return (handlerResult as Promise<PermissionRequestResult>).then(r => {
@@ -292,13 +299,13 @@ export class RequestRunner {
                     return syncResult;
                 },
             };
-            const switchModelAfterSessionCreate = !!(options.model && options.reasoningEffort);
+            const switchModelAfterSessionCreate = plan.setModelAfterCreate;
 
             if (options.workingDirectory) sessionOptions.workingDirectory = options.workingDirectory;
             if (options.model && !switchModelAfterSessionCreate) sessionOptions.model = options.model;
             // Token streaming: `assistant.message_delta` events only flow when the
             // session asks for them, so any caller with a chunk callback gets them.
-            if (options.streaming || options.onStreamingChunk) sessionOptions.streaming = true;
+            if (plan.streaming) sessionOptions.streaming = true;
             if (options.systemMessage) sessionOptions.systemMessage = options.systemMessage;
             if (options.reasoningEffort && !switchModelAfterSessionCreate) sessionOptions.reasoningEffort = options.reasoningEffort;
             if (options.contextTier && !switchModelAfterSessionCreate) sessionOptions.contextTier = options.contextTier;
@@ -309,10 +316,7 @@ export class RequestRunner {
             // CoC-managed plugins only: an explicit list (even []) also stops the
             // CLI's natively installed plugins (see configurePluginIsolation).
             if (options.pluginDirectories) sessionOptions.pluginDirectories = options.pluginDirectories;
-            const instructionDirectories = resolveAccessibleDirectories(options);
-            if (instructionDirectories.length || options.additionalDirectories || options.readOnlyDirectories) {
-                sessionOptions.instructionDirectories = instructionDirectories;
-            }
+            if (plan.instructionDirectories) sessionOptions.instructionDirectories = plan.instructionDirectories;
             if (options.infiniteSessions !== undefined) sessionOptions.infiniteSessions = options.infiniteSessions;
             if (options.onUserInputRequest) sessionOptions.onUserInputRequest = options.onUserInputRequest;
             if (options.onMcpAuthRequest) {
@@ -320,8 +324,7 @@ export class RequestRunner {
             }
 
             // Load and merge MCP server configurations
-            const shouldLoadDefaultMcp = options.loadDefaultMcpConfig !== false;
-            if (shouldLoadDefaultMcp || options.mcpServers !== undefined) {
+            if (plan.loadMcp) {
                 const effectiveMcpConfig = loadEffectiveMcpConfig({
                     workingDirectory: options.workingDirectory,
                     explicitMcpServers: options.mcpServers,
@@ -335,12 +338,16 @@ export class RequestRunner {
                 }, 'Effective MCP config loaded');
                 if (effectiveMcpConfig.error) aiLog.debug({ error: effectiveMcpConfig.error }, 'Effective MCP config error');
 
-                if (finalMcpServers && Object.keys(finalMcpServers).length > 0) {
+                const mcpChoice = loadNativeCopilotRequest().copilotMcpServersChoice(
+                    Object.keys(finalMcpServers ?? {}).length,
+                    options.mcpServers !== undefined && Object.keys(options.mcpServers).length === 0,
+                );
+                if (mcpChoice === 'use') {
                     // Forge's MCPLocalServerConfig allows optional `args`; the SDK requires `string[]`.
                     // The SDK treats missing args as [] at runtime, so the cast is safe.
                     sessionOptions.mcpServers = finalMcpServers as SessionConfig['mcpServers'];
                     aiLog.debug({ serverCount: Object.keys(finalMcpServers).length }, 'Using MCP servers');
-                } else if (options.mcpServers !== undefined && Object.keys(options.mcpServers).length === 0) {
+                } else if (mcpChoice === 'disable') {
                     sessionOptions.mcpServers = {};
                     aiLog.debug('MCP servers explicitly disabled');
                 }
@@ -399,8 +406,8 @@ export class RequestRunner {
             }
 
             const sessionLog = createSessionLogger(session.sessionId);
-            await this.configureDirectoryPolicy(session, options);
-            await this.configurePluginIsolation(session, options);
+            await this.configureDirectoryPolicy(session, plan);
+            await this.configurePluginIsolation(session, plan);
             options.onSessionCreated?.(session.sessionId);
             authRouter?.ready(session);
 
@@ -477,9 +484,14 @@ export class RequestRunner {
                 const rpc = (session as unknown as { rpc?: { mcp?: { oauth?: { login?: (p: { serverName: string }) => Promise<{ authorizationUrl?: string }> } } } }).rpc;
                 const loginFn = rpc?.mcp?.oauth?.login;
                 if (typeof loginFn === 'function') {
-                    const remoteServers = Object.entries(sessionOptions.mcpServers as Record<string, { type?: string; url?: string }>)
-                        .filter(([name, cfg]) => (cfg.type === 'http' || cfg.type === 'sse')
-                            && !authRouter?.owns(name, cfg.url ?? ''));
+                    const configured = sessionOptions.mcpServers as Record<string, { type?: string; url?: string }>;
+                    const remoteServers = loadNativeCopilotRequest().copilotOauthProbeServers(
+                        Object.entries(configured).map(([name, cfg]) => ({
+                            name,
+                            kind: typeof cfg.type === 'string' ? cfg.type : undefined,
+                            routed: !!authRouter?.owns(name, cfg.url ?? ''),
+                        })),
+                    ).map(name => [name, configured[name]] as const);
                     if (remoteServers.length > 0) {
                         sessionLog.debug({ remoteServerCount: remoteServers.length }, '[MCP OAuth] Proactively probing OAuth for remote MCP servers');
                         // Fire-and-forget: don't block the message send
@@ -573,7 +585,7 @@ export class RequestRunner {
 
             const activeSession = session;
             const runTurn = async () => {
-                const usesStreaming = (options.streaming || options.onStreamingChunk || timeoutMs > 120000)
+                const usesStreaming = loadNativeCopilotRequest().copilotUsesStreaming(!!options.streaming, !!options.onStreamingChunk, timeoutMs)
                     && typeof activeSession.on === 'function'
                     && typeof activeSession.send === 'function';
                 const configureTurnEngine = usesStreaming && options.mode === 'autopilot'
@@ -605,11 +617,9 @@ export class RequestRunner {
             };
             // A default model (the CLI's own, or a repo default the user never
             // picked for this chat) can be one the account no longer has.
-            const defaultModel = !options.model || options.modelIsDefault === true;
-            const knownUnavailable = options.model
-                ? this.unavailableDefaultModels.has(options.model)
-                : this.cliDefaultModelUnavailable;
-            if (defaultModel && knownUnavailable) {
+            const chosenModel = options.model || undefined;
+            const modelIsDefault = options.modelIsDefault === true;
+            if (this.modelFallback.startOnAuto(chosenModel, modelIsDefault)) {
                 await session.setModel(AUTO_MODEL);
                 effectiveModel = AUTO_MODEL;
             }
@@ -618,10 +628,9 @@ export class RequestRunner {
             } catch (error) {
                 // The turn never started on an unavailable default model, so
                 // run it on Auto instead. A model the user picked still fails.
-                if (!defaultModel || effectiveModel === AUTO_MODEL || !isModelUnavailableError(error)) throw error;
+                const message = error instanceof Error ? error.message : String(error);
+                if (!this.modelFallback.retryOnAuto(chosenModel, modelIsDefault, effectiveModel || undefined, message)) throw error;
                 throwIfAborted();
-                if (options.model) this.unavailableDefaultModels.add(options.model);
-                else this.cliDefaultModelUnavailable = true;
                 sessionLog.warn({ err: error, model: options.model }, 'Copilot default model is not available; using Auto');
                 await session.setModel(AUTO_MODEL);
                 effectiveModel = AUTO_MODEL;
@@ -631,8 +640,9 @@ export class RequestRunner {
             const durationMs = Date.now() - startTime;
             sessionLog.debug({ durationMs }, 'Request completed');
 
-            if (!response) {
-                if (turnCount > 0) {
+            const outcome = loadNativeCopilotRequest().copilotAnswerOutcome(!response, turnCount);
+            if (outcome !== 'reply') {
+                if (outcome === 'tools-only') {
                     sessionLog.debug({ durationMs, turnCount }, 'Empty text response — treating as success (tool-based execution)');
                     result = { success: true, response: '', sessionId: session.sessionId, effectiveModel, tokenUsage, toolCalls: capturedToolCalls, userMessageEventId };
                     return result;
