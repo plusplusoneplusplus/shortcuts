@@ -102,5 +102,6 @@ These are every REST route the server registers (`registerAllRoutes` in `package
 | `/mcp` | MCP server (streamable HTTP) for agents that operate this server |
 | `/ws` | Process events WebSocket (dashboard realtime) |
 | `/ws/terminal` | Terminal PTY WebSocket |
+| `/ws/browser` | Pages of a chat in the server's own browser: frames, input and tab list ([tools](llm-tools.md#server-browser)) |
 | `/ws/language-server` | Language server WebSocket |
 | `/`, `/index.html`, `/assets/*`, `/icon.svg` | Dashboard SPA and its hashed assets |

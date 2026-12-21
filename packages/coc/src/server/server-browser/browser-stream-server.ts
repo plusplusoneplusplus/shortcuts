@@ -1,0 +1,165 @@
+import type * as http from 'node:http';
+import type { Duplex } from 'node:stream';
+import { WebSocket, WebSocketServer } from 'ws';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamServerMessage } from '@plusplusoneplusplus/coc-shared/coc';
+import { getServerLogger } from '../logging/server-logger';
+import type { ServerBrowser } from './server-browser';
+import { serverBrowserChatKey } from './server-browser-runtime';
+import type { ServerBrowserTab } from './server-browser-tab';
+import type { FrameViewer } from './tab-screencast';
+
+const HEARTBEAT_MS = 30_000;
+/** Page events come in bursts; viewers get one tab list for each. */
+const TABS_DELAY_MS = 30;
+/** Pages change their title without any event, so a watched one is asked. */
+const TITLE_MS = 1000;
+
+interface Viewer {
+    socket: WebSocket;
+    chat: string;
+    alive: boolean;
+    watching?: { tab: ServerBrowserTab; frames: FrameViewer; titles: ReturnType<typeof setInterval> };
+    tabsTimer?: ReturnType<typeof setTimeout>;
+}
+
+/**
+ * Streams a chat's pages in the server's own browser to dashboards, and plays their mouse and
+ * keyboard back. It takes the fixed messages of `BrowserStreamClientMessage`, never raw CDP.
+ * Pages outlive their viewers: a dropped connection only stops the frames.
+ */
+export class BrowserStreamServer {
+    private readonly wss = new WebSocketServer({ noServer: true });
+    private readonly viewers = new Set<Viewer>();
+    private readonly heartbeat: ReturnType<typeof setInterval>;
+    private readonly offChange: () => void;
+
+    constructor(private readonly store: Pick<ProcessStore, 'getProcess'>, private readonly browser: ServerBrowser, private readonly enabled: () => boolean) {
+        this.offChange = browser.onChange(chat => {
+            for (const viewer of this.viewers) if (viewer.chat === chat) this.sendTabsSoon(viewer);
+        });
+        this.heartbeat = setInterval(() => this.beat(), HEARTBEAT_MS);
+        this.heartbeat.unref();
+    }
+
+    handleUpgrade(request: http.IncomingMessage, socket: Duplex, head: Buffer): void {
+        this.wss.handleUpgrade(request, socket, head, ws => { void this.connect(ws, request); });
+    }
+
+    /** Disconnects viewers after the server's own browser was turned off. */
+    syncEnabled(): void {
+        if (!this.enabled()) for (const viewer of this.viewers) viewer.socket.close(BROWSER_STREAM_OFF, 'Server browser is off');
+    }
+
+    closeAll(): void {
+        clearInterval(this.heartbeat);
+        this.offChange();
+        for (const viewer of this.viewers) viewer.socket.close(1001, 'Server shutting down');
+        this.wss.close();
+    }
+
+    private async connect(socket: WebSocket, request: http.IncomingMessage): Promise<void> {
+        socket.on('error', error => getServerLogger().warn({ err: error }, 'Browser stream WebSocket error'));
+        if (!this.enabled()) { socket.close(BROWSER_STREAM_OFF, 'Server browser is off'); return; }
+        const query = new URL(request.url!, 'http://localhost').searchParams;
+        const workspaceId = query.get('workspaceId') ?? '';
+        const processId = query.get('processId') ?? '';
+        // Messages sent right after connecting must not be lost while the chat is looked up.
+        const early: string[] = [];
+        let viewer: Viewer | undefined;
+        socket.on('message', data => {
+            if (viewer) this.receive(viewer, String(data));
+            else early.push(String(data));
+        });
+        const process = await this.store.getProcess(processId, workspaceId).catch(() => undefined);
+        if (process?.metadata?.workspaceId !== workspaceId) { socket.close(4001, 'Unknown chat'); return; }
+        if (socket.readyState !== WebSocket.OPEN) return;
+        const connected = viewer = { socket, chat: serverBrowserChatKey(workspaceId, processId), alive: true };
+        this.viewers.add(connected);
+        socket.on('pong', () => { connected.alive = true; });
+        socket.on('close', () => {
+            this.viewers.delete(connected);
+            this.unwatch(connected);
+        });
+        this.sendTabs(connected);
+        for (const data of early) this.receive(connected, data);
+    }
+
+    private receive(viewer: Viewer, data: string): void {
+        let message: BrowserStreamClientMessage;
+        try { message = JSON.parse(data) as BrowserStreamClientMessage; } catch { return; }
+        if (message.type === 'drawn') {
+            viewer.watching?.tab.screencast.drawn(viewer.watching.frames);
+            return;
+        }
+        const { tab } = message;
+        this.handle(viewer, message).catch((error: unknown) => {
+            // Input and frames of a page that just closed or moved on are not worth a message.
+            if (tab === null || message.type === 'input' || message.type === 'watch') return;
+            this.send(viewer, { type: 'error', tab, message: error instanceof Error ? error.message : String(error) });
+        });
+    }
+
+    private async handle(viewer: Viewer, message: Exclude<BrowserStreamClientMessage, { type: 'drawn' }>): Promise<void> {
+        this.browser.touch();
+        if (message.type === 'open') {
+            const tab = await this.browser.openTab(viewer.chat, message.tab);
+            if (tab.state().url === 'about:blank') await tab.navigate(message.url);
+            return;
+        }
+        if (message.type === 'watch') this.unwatch(viewer);
+        const tab = this.browser.currentTabs(viewer.chat).find(tab => tab.view === message.tab);
+        if (!tab) return;
+        switch (message.type) {
+            case 'watch': {
+                const { seq, width, height, scale } = message;
+                const prefix = Buffer.from([seq & 0xff]);
+                const frames: FrameViewer = {
+                    scale: Math.min(Math.max(Number(scale) || 1, 1), 3),
+                    send: jpeg => { if (viewer.socket.readyState === WebSocket.OPEN) viewer.socket.send(Buffer.concat([prefix, jpeg])); },
+                };
+                viewer.watching = { tab, frames, titles: setInterval(() => { void tab.follow().catch(() => {}); }, TITLE_MS) };
+                if (width && height) await tab.resize(width, height);
+                // Another watch may have replaced this one while the page was resized.
+                if (viewer.watching?.frames === frames) await tab.screencast.watch(frames);
+                break;
+            }
+            case 'navigate': await tab.navigate(message.url); break;
+            case 'nav': await tab.nav(message.action); break;
+            case 'input': await tab.input(message.input); break;
+            case 'close': await this.browser.closeTab(tab.id); break;
+        }
+    }
+
+    private unwatch(viewer: Viewer): void {
+        const { watching } = viewer;
+        viewer.watching = undefined;
+        clearInterval(watching?.titles);
+        void watching?.tab.screencast.unwatch(watching.frames).catch(() => {});
+    }
+
+    private sendTabsSoon(viewer: Viewer): void {
+        viewer.tabsTimer ??= setTimeout(() => this.sendTabs(viewer), TABS_DELAY_MS);
+    }
+
+    private sendTabs(viewer: Viewer): void {
+        viewer.tabsTimer = undefined;
+        // A page that is still opening has no address yet.
+        const tabs = this.browser.currentTabs(viewer.chat).map(tab => tab.state()).filter(tab => tab.url !== 'about:blank');
+        this.send(viewer, { type: 'tabs', tabs });
+    }
+
+    private send(viewer: Viewer, message: BrowserStreamServerMessage): void {
+        if (viewer.socket.readyState === WebSocket.OPEN) viewer.socket.send(JSON.stringify(message));
+    }
+
+    private beat(): void {
+        for (const viewer of this.viewers) {
+            if (!viewer.alive) { viewer.socket.terminate(); continue; }
+            viewer.alive = false;
+            viewer.socket.ping();
+            // A page somebody is looking at is in use, even when nothing on it changes.
+            if (viewer.watching) this.browser.touch();
+        }
+    }
+}

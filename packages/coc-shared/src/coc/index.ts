@@ -8,6 +8,7 @@ export * from './agent-checklist';
 export * from './residual-tasks';
 export * from './tool-activity-status';
 export * from './browser-control';
+export * from './browser-stream';
 export * from './pull-request-url';
 export * from './dashboard-discovery';
 export * from './date-time-trigger';

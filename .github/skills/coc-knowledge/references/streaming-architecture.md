@@ -404,7 +404,7 @@ layer and the WS upgrade path allow cross-origin access **from loopback origins 
   `Access-Control-Allow-Origin: *`**. Disallowed origins get no ACAO header. Same-origin and
   no-`Origin` requests are unaffected.
 - WS: `attachWebSocketUpgradeHandler()` (`streaming/websocket.ts`) calls
-  `isWebSocketOriginAllowed()` before dispatching `/ws` or `/ws/terminal`. A non-loopback
+  `isWebSocketOriginAllowed()` before dispatching `/ws`, `/ws/terminal` or `/ws/browser`. A non-loopback
   `Origin` gets `403 Forbidden` and a destroyed socket; a missing `Origin` (non-browser client)
   is allowed.
 - Always-on for loopback origins.

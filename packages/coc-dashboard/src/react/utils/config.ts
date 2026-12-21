@@ -42,6 +42,7 @@ interface DashboardConfig {
     browserDemoRecordingEnabled?: boolean;
     browserAnnotationEnabled?: boolean;
     browserBackgroundControlEnabled?: boolean;
+    serverBrowserEnabled?: boolean;
     browserNavigationApprovalEnabled?: boolean;
     mcpOauthEnabled?: boolean;
     commitChatLensEnabled?: boolean;
@@ -424,6 +425,11 @@ export function isKustoEnabled(): boolean {
 
 export function isBrowserControlEnabled(): boolean {
     return isFeatureEnabled('browserControlEnabled');
+}
+
+/** Returns true when chats on this page's server use that server's own browser. */
+export function isServerBrowserEnabled(): boolean {
+    return isBrowserControlEnabled() && getConfig().serverBrowserEnabled === true;
 }
 
 /** Returns true when the default-off desktop browser demo recorder is enabled. */

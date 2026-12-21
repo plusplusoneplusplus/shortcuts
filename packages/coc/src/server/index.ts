@@ -57,6 +57,7 @@ import { sweepOrphanedRunningProcesses, collectResumableFollowUpProcessIds } fro
 import { clearStaleBackgroundCommandStatus, watchBackgroundCommandStatus } from './processes/background-command-status';
 import { backgroundCommandsTracker } from './streaming/background-tasks-registry';
 import { ServerBrowser } from './server-browser/server-browser';
+import { BrowserStreamServer } from './server-browser/browser-stream-server';
 import { ServerBrowserRuntime, serverBrowserChatKey } from './server-browser/server-browser-runtime';
 import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from './processes/restart-intent';
 import { isSandboxWorkspaceId } from './sandboxes/sandbox-service';
@@ -152,6 +153,7 @@ interface CloseHandlerDeps {
     wsServer: ProcessWebSocketServer;
     terminalWsServer?: { closeAll(): void };
     serverBrowser?: { stop(): Promise<void> };
+    browserStream?: { closeAll(): void };
     rpcWsServer?: { close(): void };
     terminalSessionManager?: { destroyAll(): void };
     languageServerInfra?: { dispose(): Promise<void> };
@@ -243,6 +245,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.adoDispose?.();
 
         deps.terminalSessionManager?.destroyAll();
+        deps.browserStream?.closeAll();
         await deps.serverBrowser?.stop();
         deps.terminalWsServer?.closeAll();
         deps.rpcWsServer?.close();
@@ -1094,6 +1097,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     // Page streams (EventService.Watch) over WebSockets, outside the browser's 6 HTTP connections.
     const rpcWsServer = createRpcWebSocketServer(() => handleRpc.router());
+    const browserStream = new BrowserStreamServer(store, serverBrowser, () => useServerBrowser() && wsServer.browserControl.getEnabled());
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     wsServer = createWebSocketInfrastructure(
@@ -1116,6 +1120,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             releaseOrchestratorWarmClients(event, sdkServiceRegistry);
         },
         rpcWsServer,
+        browserStream,
     );
     wsServer.onProcessEvent((message, workspaceId) => {
         signalServerMessage(changeFeed, message);
@@ -1137,6 +1142,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     runtimeConfigService.onChange(() => {
         wsServer.browserControl.syncPolicies();
         if (!useServerBrowser() || !wsServer.browserControl.getEnabled()) void serverBrowser.stop();
+        browserStream.syncEnabled();
     });
     const { taskWatcher, notesWatcher } =
         await createWatcherInfrastructure(store, dataDir, wsServer, bridge, notesSearchService, watchService);
@@ -1255,6 +1261,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             terminalWsServer: terminalInfra?.terminalWsServer,
             rpcWsServer,
             serverBrowser,
+            browserStream,
             terminalSessionManager: terminalInfra?.terminalSessionManager,
             languageServerInfra,
             remoteServerConnector,

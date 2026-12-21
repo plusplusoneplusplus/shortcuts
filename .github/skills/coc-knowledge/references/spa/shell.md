@@ -735,6 +735,22 @@ commands delayed on the server. Paused scopes survive workspace switches with ba
 control off; Return requires the owning foreground surface. Snapshots and credentials
 never enter handoff state persistence. Runtime state and optional notes stay in memory.
 
+### Server browser tabs
+
+A chat whose owning server has `browserControl.serverBrowserEnabled` uses that
+server's browser for loopback addresses, in the desktop app and the web dashboard.
+`useServerBrowserChat` (`ChatDetail`) reads the owner's setting, holds the chat's
+`/ws/browser` connection (`unified-right-panel/serverBrowser.ts`) and publishes the chat to its panel scope.
+Pages the agent or another page opens become panel tabs and reveal the panel; pages
+already open when the chat comes on screen join the strip without taking focus.
+
+- `ServerBrowserView` draws frames to a canvas and streams only while its tab, the
+  panel and the window are visible. The page takes the view's size.
+- Keys go to the page except app and clipboard shortcuts (`unified-right-panel/serverBrowserKeys.ts`). A
+  hidden text field collects pasted and composed text.
+- A dropped connection reconnects and resumes. A page that is gone waits for Open again.
+- Server side: [server browser](../llm-tools.md#server-browser).
+
 ### Background browser control
 
 With default-on `browserControl.backgroundEnabled` (runtime flag

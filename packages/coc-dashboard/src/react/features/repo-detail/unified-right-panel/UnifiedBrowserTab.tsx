@@ -65,6 +65,8 @@ export interface UnifiedBrowserTabProps {
     onPageState: (id: string, page: { url: string; title: string }) => void;
     /** Resolve a `coc://` address to a page with this tab's owners; a string is an inline error. */
     resolveCocPage: (address: CocAddress) => CocPage | string;
+    /** Takes a typed address that opens somewhere other than this tab's own page; true when it did. */
+    openElsewhere?: (url: string) => boolean;
     /**
      * Live sessions of this tab's `coc://terminal` page; empty when it shows
      * another page. The panel confirms before a close kills them.
@@ -123,7 +125,7 @@ function cocEntry(text: string, resolve: (address: CocAddress) => CocPage | stri
  * The web app offers Open in system browser instead.
  */
 export function UnifiedBrowserTab({
-    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, favoritesEnabled, resolveCocPage, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, selectedChatId = null, gitMembers,
+    workspaceId, routingRef, tabId, viewId, sessionKey, chatId, url, relatedEngine, active, visible, nativeCovered, onNavigate, onPageState, onOpenHistoryUrl, historyOwnerKey, favoritesEnabled, resolveCocPage, openElsewhere, onTerminalSessionsChange, cocOpenRequest, onClose, onDirtyChange, onRegisterSave, onCanvasTitle, selectedChatId = null, gitMembers,
 }: UnifiedBrowserTabProps) {
     const bridge = desktopBrowserBridge();
     // A tab opened (or reopened) at a `coc://` address resolves it once.
@@ -386,6 +388,7 @@ export function UnifiedBrowserTab({
             setError(result.reason);
             return;
         }
+        if (openElsewhere?.(result.url)) return result.url;
         setError(null);
         setNotice(null);
         setPage(null);

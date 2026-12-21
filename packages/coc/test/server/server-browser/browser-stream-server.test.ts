@@ -1,0 +1,175 @@
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
+import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamServerMessage, type BrowserStreamTab } from '@plusplusoneplusplus/coc-shared/coc';
+import { BrowserStreamServer } from '../../../src/server/server-browser/browser-stream-server';
+import { findChromium } from '../../../src/server/server-browser/chromium-executable';
+import { ServerBrowser } from '../../../src/server/server-browser/server-browser';
+import { ServerBrowserRuntime } from '../../../src/server/server-browser/server-browser-runtime';
+
+function installedChromium(): string | undefined {
+    try { return findChromium(); } catch { return undefined; }
+}
+
+const store = { getProcess: async (id: string) => (id === 'p' || id === 'q' ? { id, metadata: { workspaceId: 'ws' } } : undefined) as never };
+const eventually = <T>(check: () => T) => vi.waitFor(check, { timeout: 10_000, interval: 20 });
+
+/** Width and height of a JPEG. */
+function jpegSize(jpeg: Buffer): [number, number] {
+    for (let at = 2; at < jpeg.length; at += 2 + jpeg.readUInt16BE(at + 2)) {
+        if (jpeg[at + 1] >= 0xc0 && jpeg[at + 1] <= 0xc3) return [jpeg.readUInt16BE(at + 7), jpeg.readUInt16BE(at + 5)];
+    }
+    throw new Error('not a JPEG');
+}
+
+class Viewer {
+    tabs: BrowserStreamTab[] | undefined;
+    errors: string[] = [];
+    frames: { seq: number; jpeg: Buffer }[] = [];
+    closed?: number;
+    private readonly socket: WebSocket;
+    constructor(url: string, processId = 'p', private readonly draws = true) {
+        this.socket = new WebSocket(`${url}/ws/browser?workspaceId=ws&processId=${processId}`);
+        this.socket.on('close', code => { this.closed = code; });
+        this.socket.on('error', () => {});
+        this.socket.on('message', (data: Buffer, binary) => {
+            if (binary) {
+                this.frames.push({ seq: data[0], jpeg: data.subarray(1) });
+                if (this.draws) this.send({ type: 'drawn' });
+                return;
+            }
+            const message = JSON.parse(String(data)) as BrowserStreamServerMessage;
+            if (message.type === 'tabs') this.tabs = message.tabs;
+            else this.errors.push(message.message);
+        });
+    }
+    send(message: BrowserStreamClientMessage): void { this.socket.send(JSON.stringify(message)); }
+    close(): void { this.socket.close(); }
+}
+
+describe('BrowserStreamServer', () => {
+    let pages: http.Server;
+    let streams: http.Server;
+    let base: string;
+    let url: string;
+    let browser: ServerBrowser;
+    let stream: BrowserStreamServer;
+    let enabled: boolean;
+    const listen = (server: http.Server) => new Promise<number>(resolve => server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)));
+
+    beforeEach(async () => {
+        enabled = true;
+        pages = http.createServer((request, response) => {
+            response.setHeader('Content-Type', 'text/html');
+            response.end(request.url === '/second' ? '<title>Second</title><h1>Second</h1>' : `<title>Home</title>
+                <style>body{margin:0} button,input{position:absolute;left:0;width:100px;height:40px} button{top:0} input{top:50px} a{position:absolute;top:100px;height:40px}</style>
+                <button onclick="document.title='Clicked'">Click</button>
+                <input oninput="document.title='Typed '+this.value">
+                <a href="/second" target="_blank">Popup</a>`);
+        });
+        base = `http://localhost:${await listen(pages)}`;
+        browser = new ServerBrowser({ args: ['--no-sandbox'] });
+        stream = new BrowserStreamServer(store, browser, () => enabled);
+        streams = http.createServer().on('upgrade', (request, socket, head) => stream.handleUpgrade(request, socket, head));
+        url = `ws://127.0.0.1:${await listen(streams)}`;
+    });
+    afterEach(async () => {
+        stream.closeAll();
+        await browser.stop();
+        pages.close();
+        streams.close();
+    });
+
+    it('turns viewers away while the browser is off and when it is turned off', async () => {
+        const viewer = new Viewer(url);
+        await eventually(() => expect(viewer.tabs).toEqual([]));
+        enabled = false;
+        stream.syncEnabled();
+        await eventually(() => expect(viewer.closed).toBe(BROWSER_STREAM_OFF));
+        const late = new Viewer(url);
+        await eventually(() => expect(late.closed).toBe(BROWSER_STREAM_OFF));
+    });
+
+    it('refuses an unknown chat and never starts Chromium for watching', async () => {
+        const stranger = new Viewer(url, 'nobody');
+        await eventually(() => expect(stranger.closed).toBe(4001));
+        const viewer = new Viewer(url);
+        await eventually(() => expect(viewer.tabs).toEqual([]));
+        expect(browser.running).toBe(false);
+    });
+
+    // Chromium is not installed on every test machine.
+    describe.skipIf(!installedChromium())('with Chromium', () => {
+        it('opens, shows and drives a page with mouse and keyboard', async () => {
+            const viewer = new Viewer(url);
+            await eventually(() => expect(viewer.tabs).toEqual([]));
+            viewer.send({ type: 'open', tab: 'view-1', url: `${base}/` });
+            await eventually(() => expect(viewer.tabs).toEqual([{ id: 'view-1', title: 'Home', url: `${base}/`, loading: false, canGoBack: false, canGoForward: false }]));
+
+            viewer.send({ type: 'watch', seq: 7, tab: 'view-1', width: 400, height: 300, scale: 2 });
+            await eventually(() => expect(viewer.frames.map(frame => jpegSize(frame.jpeg))).toContainEqual([800, 600]));
+            expect(viewer.frames.every(frame => frame.seq === 7)).toBe(true);
+            expect(viewer.frames.map(frame => jpegSize(frame.jpeg))).toContainEqual([400, 300]);
+
+            const click = (x: number, y: number) => {
+                for (const event of ['move', 'down', 'up'] as const) {
+                    viewer.send({ type: 'input', tab: 'view-1', input: { kind: 'mouse', event, x: x / 400, y: y / 300, button: event === 'move' ? 'none' : 'left', buttons: event === 'down' ? 1 : 0, clicks: event === 'move' ? 0 : 1 } });
+                }
+            };
+            const key = (key: string, extra = {}) => {
+                for (const event of ['down', 'up'] as const) viewer.send({ type: 'input', tab: 'view-1', input: { kind: 'key', event, key, code: '', keyCode: key.toUpperCase().charCodeAt(0), ...extra } });
+            };
+            click(50, 20);
+            await eventually(() => expect(viewer.tabs![0].title).toBe('Clicked'));
+            click(50, 70);
+            key('h');
+            viewer.send({ type: 'input', tab: 'view-1', input: { kind: 'text', text: 'éllo' } });
+            await eventually(() => expect(viewer.tabs![0].title).toBe('Typed héllo'));
+            key('a', { primary: true });
+            key('x');
+            await eventually(() => expect(viewer.tabs![0].title).toBe('Typed x'));
+
+            // A focused, untouched page sends nothing more.
+            await new Promise(resolve => setTimeout(resolve, 700));
+            const still = viewer.frames.length;
+            await new Promise(resolve => setTimeout(resolve, 1200));
+            expect(viewer.frames.length).toBe(still);
+
+            // A window the page opens becomes a tab of its own.
+            click(20, 110);
+            await eventually(() => expect(viewer.tabs!.map(tab => tab.title)).toEqual(['Typed x', 'Second']));
+            viewer.send({ type: 'navigate', tab: 'view-1', url: `${base}/second` });
+            await eventually(() => expect(viewer.tabs![0]).toMatchObject({ title: 'Second', canGoBack: true }));
+            viewer.send({ type: 'nav', tab: 'view-1', action: 'back' });
+            await eventually(() => expect(viewer.tabs![0]).toMatchObject({ title: 'Home', canGoForward: true }));
+            viewer.send({ type: 'navigate', tab: 'view-1', url: 'https://outside.invalid/' });
+            await eventually(() => expect(viewer.errors.join()).toContain('opens only pages'));
+            viewer.send({ type: 'close', tab: 'view-1' });
+            await eventually(() => expect(viewer.tabs!.map(tab => tab.title)).toEqual(['Second']));
+        }, 30_000);
+
+        it('shares pages with the agent, keeps chats apart and keeps pages when a viewer leaves', async () => {
+            const runtime = new ServerBrowserRuntime({ getEnabled: () => true, execute: vi.fn() }, browser, () => true);
+            const viewer = new Viewer(url);
+            const other = new Viewer(url, 'q');
+            await eventually(() => expect(viewer.tabs && other.tabs).toEqual([]));
+            const { tab } = await runtime.execute('ws', 'p', { action: 'open', url: `${base}/` });
+            await eventually(() => expect(viewer.tabs).toMatchObject([{ id: tab, title: 'Home' }]));
+            viewer.send({ type: 'open', tab: 'mine', url: `${base}/second` });
+            await eventually(() => expect(viewer.tabs).toHaveLength(2));
+            const { tabs } = await runtime.execute('ws', 'p', { action: 'tabs' });
+            expect(tabs!.map(entry => entry.title)).toEqual(['Home', 'Second']);
+            viewer.close();
+            const again = new Viewer(url);
+            await eventually(() => expect(again.tabs).toMatchObject([{ id: tab }, { id: 'mine', title: 'Second' }]));
+            // Asking again for the same view, as after a reconnect, does not open it twice.
+            again.send({ type: 'open', tab: 'mine', url: `${base}/second` });
+            await new Promise(resolve => setTimeout(resolve, 300));
+            expect(browser.currentTabs('["ws","p"]')).toHaveLength(2);
+            expect(other.tabs).toEqual([]);
+            await browser.closeChat('["ws","p"]');
+            await eventually(() => expect(again.tabs).toEqual([]));
+        }, 30_000);
+    });
+});

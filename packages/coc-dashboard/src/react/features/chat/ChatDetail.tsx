@@ -61,6 +61,7 @@ import { useHistoryStep } from '../../hooks/ui/useHistoryStep';
 import { deriveOpenCanvasMemory, type OpenCanvasMemory } from './openCanvasMemory';
 import { WhisperDiffDock, useWhisperDiffPanelState, useWhisperDiffState, WHISPER_DIFF_EVENT } from './whisper-diff';
 import type { WhisperDiffOpenContext } from './conversation/tool-calls/WhisperCollapsedGroup';
+import { useServerBrowserChat } from '../repo-detail/unified-right-panel/useServerBrowserChat';
 import { useUnifiedPanelHostForChat } from '../repo-detail/unified-right-panel/unifiedPanelHost';
 import { setWorkspaceDockOpen, useWorkspaceDockToggle } from '../repo-detail/WorkspaceDockToggle';
 import { useUnifiedPanelTree } from '../repo-detail/unified-right-panel/unifiedPanelTree';
@@ -772,6 +773,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // of those the entry points below keep their existing sibling columns.
     const unifiedPanelHost = useUnifiedPanelHostForChat(taskId);
     useBrowserControlScope(unifiedPanelHost || isPopOut ? browserRoutingRef : null, unifiedPanelHost?.workspaceId);
+
+    useServerBrowserChat(browserWorkspaceId, browserRoutingRef, processId);
 
     // Commit rows in this conversation open in the panel's Git tab, so the chat
     // stays on screen; without a target they keep the workspace Git route.

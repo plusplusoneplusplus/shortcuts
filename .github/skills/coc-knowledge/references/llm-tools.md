@@ -748,6 +748,20 @@ desktop relay per command, and `getGuidance()` tells the agent which one it has.
 - `request_human` and `paste_html` are unavailable. `alert` is accepted; `confirm` and
   `prompt` are dismissed. Downloads are denied.
 
+Dashboards share those pages over `/ws/browser?workspaceId&processId`
+(`BrowserStreamServer`; messages in `packages/coc-shared/src/coc/browser-stream.ts`, never raw
+CDP). A viewer gets the chat's tab list and JPEG frames of the one page it watches,
+and its mouse and keyboard go straight to the page, outside the agent's command queue.
+
+- `TabScreencast` renders the next frame only after a viewer drew the last, and sends a
+  page that stays still once more at the viewer's pixel ratio.
+- The page takes the size of the newest viewer. A page nobody watches keeps its last size.
+- Closing the connection stops frames, not pages. A watched page keeps Chromium running.
+- Native popups (`<select>` lists, the page's context menu), copying out and file
+  choosers do not reach the viewer.
+
+The panel side is in [shell](spa/shell.md#server-browser-tabs).
+
 Page control (`packages/coc/src/browser-control`, exported as
 `@plusplusoneplusplus/coc/browser-control`) is shared with the desktop's native tabs.
 It imports neither Electron nor the server.

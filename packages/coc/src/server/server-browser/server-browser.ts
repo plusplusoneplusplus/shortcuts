@@ -6,6 +6,7 @@ export const MAX_TABS_PER_CHAT = 10;
 const IDLE_STOP_MS = 15 * 60_000;
 
 interface Chat {
+    key: string;
     /** Chromium's isolated cookie and storage context for the chat. */
     context: string;
     tabs: Map<string, ServerBrowserTab>;
@@ -27,6 +28,7 @@ export class ServerBrowser {
     private readonly chats = new Map<string, Promise<Chat>>();
     private readonly contexts = new Map<string, Chat>();
     private readonly starting = new Map<string, Promise<ServerBrowserTab>>();
+    private readonly listeners = new Set<(chat: string) => void>();
     private idle?: ReturnType<typeof setTimeout>;
 
     constructor(private readonly options: ServerBrowserOptions = {}) {}
@@ -39,14 +41,29 @@ export class ServerBrowser {
         return [...(await this.chats.get(chat))?.tabs.values() ?? []];
     }
 
-    async openTab(chatKey: string): Promise<ServerBrowserTab> {
+    /** Tabs of a chat right now, without counting as use. */
+    currentTabs(chat: string): ServerBrowserTab[] {
+        return [...[...this.contexts.values()].find(({ key }) => key === chat)?.tabs.values() ?? []];
+    }
+
+    /** Calls back with the chat whose tabs opened, closed or changed. */
+    onChange(listener: (chat: string) => void): () => void {
+        this.listeners.add(listener);
+        return () => { this.listeners.delete(listener); };
+    }
+
+    /** Opens a tab, or returns the one that already shows in the panel view `view`. */
+    async openTab(chatKey: string, view?: string): Promise<ServerBrowserTab> {
         this.touch();
+        const existing = view && this.currentTabs(chatKey).find(tab => tab.view === view);
+        if (existing) return existing;
         const process = await (this.process ?? this.start());
         const chat = await this.chat(process, chatKey);
         if (chat.tabs.size >= MAX_TABS_PER_CHAT) throw new Error(`This chat already has ${MAX_TABS_PER_CHAT} browser tabs; open the page in an existing tab`);
         const { targetId } = await process.send('Target.createTarget', { url: 'about:blank', browserContextId: chat.context }) as { targetId: string };
         const tab = await this.starting.get(targetId);
         if (!tab) throw new Error('Browser tab closed while opening');
+        if (view) tab.view = view;
         return tab;
     }
 
@@ -61,6 +78,7 @@ export class ServerBrowser {
         this.chats.delete(chatKey);
         await this.chromium?.send('Target.disposeBrowserContext', { browserContextId: chat.context });
         this.contexts.delete(chat.context);
+        this.notify(chatKey);
     }
 
     async stop(): Promise<void> {
@@ -99,7 +117,7 @@ export class ServerBrowser {
             chat = (async () => {
                 const { browserContextId } = await process.send('Target.createBrowserContext', { disposeOnDetach: true }) as { browserContextId: string };
                 await process.send('Browser.setDownloadBehavior', { behavior: 'deny', browserContextId });
-                const created: Chat = { context: browserContextId, tabs: new Map() };
+                const created: Chat = { key, context: browserContextId, tabs: new Map() };
                 this.contexts.set(browserContextId, created);
                 return created;
             })();
@@ -126,7 +144,7 @@ export class ServerBrowser {
     private attach(info: { targetId: string; browserContextId?: string }, sessionId: string): void {
         const chat = info.browserContextId ? this.contexts.get(info.browserContextId) : undefined;
         if (!chat || chat.tabs.size >= MAX_TABS_PER_CHAT) { void this.closeTab(info.targetId).catch(() => {}); return; }
-        const tab = new ServerBrowserTab(this.chromium!, info.targetId, sessionId);
+        const tab = new ServerBrowserTab(this.chromium!, info.targetId, sessionId, () => this.notify(chat.key));
         chat.tabs.set(tab.id, tab);
         const ready = tab.start().then(() => tab);
         this.starting.set(tab.id, ready);
@@ -141,16 +159,23 @@ export class ServerBrowser {
             if (!tab) continue;
             chat.tabs.delete(id);
             tab.close(new Error(reason));
+            this.notify(chat.key);
         }
     }
 
+    private notify(chat: string): void {
+        for (const listener of this.listeners) listener(chat);
+    }
+
     private reset(error: Error): void {
-        for (const chat of this.contexts.values()) for (const tab of chat.tabs.values()) tab.close(error);
+        const chats = [...this.contexts.values()];
+        for (const chat of chats) for (const tab of chat.tabs.values()) tab.close(error);
         this.process = undefined;
         this.chromium = undefined;
         this.chats.clear();
         this.contexts.clear();
         this.starting.clear();
         clearTimeout(this.idle);
+        for (const { key } of chats) this.notify(key);
     }
 }
