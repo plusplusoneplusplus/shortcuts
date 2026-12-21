@@ -37,6 +37,7 @@ import { buildWebView2 } from './build-webview2.mjs';
 import { buildWkWebView } from './build-wkwebview.mjs';
 import { writeSharedGitTypes } from './shared-git-types.mjs';
 import { writeSharedModelTypes } from './shared-model-types.mjs';
+import { writeAgentContractTypes } from './agent-contract-types.mjs';
 import { writeSharedEditorTypes } from './shared-editor-types.mjs';
 import { writeSharedChatTypes } from './shared-chat-types.mjs';
 import { writeRuntimeConstants } from './shared-runtime-constants.mjs';
@@ -281,6 +282,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     writeBaseTypes(packageRoot);
     writeSharedGitTypes(packageRoot);
     writeSharedModelTypes(packageRoot);
+    writeAgentContractTypes(packageRoot);
     writeSharedEditorTypes(packageRoot);
     writeSharedChatTypes(packageRoot, nativeBinaryName());
     writeRuntimeConstants(packageRoot, nativeBinaryName());

@@ -11,100 +11,12 @@ import type { Attachment, SendMessageOptions, TokenUsage, PermissionHandler } fr
 import type { CopilotDirectErrorCode } from './copilot-http/errors';
 import type { CopilotCompletionDiagnostics } from './copilot-http/types';
 import type { WarmStateChangeListener, WarmStatus } from './warm-client-registry';
-
-// ============================================================================
-// Provider-Agnostic Primitive Types
-// ============================================================================
-
-/**
- * Minimal model descriptor that every SDK provider must supply.
- * `ModelInfo` (model-info.ts) satisfies it structurally.
- */
-export interface IModelInfo {
-    /** Unique model identifier (e.g. 'gpt-4.1', 'claude-sonnet-4.6') */
-    id: string;
-    /** Human-readable model name */
-    name: string;
-    /**
-     * Provider-supplied model description (e.g. Claude CLI's
-     * "Sonnet 4.6 · Best for everyday tasks"). Used for alias/family matching
-     * when a configured model id is not an exact catalog id.
-     */
-    description?: string;
-    /**
-     * Reasoning-effort levels this model supports, when the provider advertises
-     * them (e.g. `['low', 'medium', 'high', 'xhigh']`). Omitted or empty means
-     * the model exposes no selectable effort levels, so effort is left to the
-     * provider default. Surfaced by the admin model/effort-tier UIs.
-     */
-    supportedReasoningEfforts?: string[];
-}
-
-/**
- * Availability check result returned by any SDK provider.
- * `SDKAvailabilityResult` (types.ts) satisfies it structurally.
- */
-export interface IAvailabilityResult {
-    /** Whether the provider is available and ready */
-    available: boolean;
-    /** Human-readable error message when not available */
-    error?: string;
-    errorCode?: string;
-}
-
-/**
- * Invocation result returned by any SDK provider's sendMessage call.
- * `SDKInvocationResult` (types.ts) satisfies it structurally.
- */
-export interface IInvocationResult {
-    /** Whether the invocation completed without error */
-    success: boolean;
-    /** Response text from the AI (populated on success) */
-    response?: string;
-    /** Error message (populated on failure) */
-    error?: string;
-    /** Session ID used for this request, if a session was created */
-    sessionId?: string;
-    /** Model that the provider actually used. Omitted means provider default. */
-    effectiveModel?: string;
-    /** Aggregated token usage / provider diagnostics, when the provider reports them. */
-    tokenUsage?: TokenUsage;
-    /**
-     * Provider-native id of the user message that began this turn — the durable
-     * anchor for history rewind, persisted onto the user turn's `sdkEventId` and
-     * handed back to {@link ISDKService.rewindSession}.
-     *
-     * Each provider supplies its own flavour of id:
-     * - copilot — the `user.message` event id from the live event stream
-     * - claude  — the user message's transcript uuid (`forkSession`'s `upToMessageId`)
-     * - codex   — never populated; codex has no rewind primitive
-     *
-     * Undefined means the turn is simply not rewindable.
-     */
-    userMessageEventId?: string;
-}
-
-/**
- * Result of a successful {@link ISDKService.rewindSession} call (AC-02).
- *
- * Reports how many provider events the truncation dropped and echoes the anchor
- * event id it truncated to (that event and everything after it are removed).
- */
-export interface RewindResult {
-    /** Number of provider events removed by the truncation. */
-    eventsRemoved: number;
-    /** The anchor event id truncated to — this event and all later ones are gone. */
-    upToEventId: string;
-    /**
-     * Set only by providers whose rewind is a *fork* rather than an in-place
-     * truncate: Claude branches the transcript into a brand-new session and
-     * leaves the original untouched on disk, so the caller must swap this id
-     * onto the process's `sdkSessionId` for the conversation to continue on the
-     * rewound branch. Providers that truncate in place leave this undefined —
-     * their session id is unchanged.
-     */
-    newSessionId?: string;
-}
+import type {
+    IModelInfo, IAvailabilityResult, IInvocationResult, RewindResult, CompactResult, PrewarmOptions,
+} from './generated-agent-contract';
+export type {
+    IModelInfo, IAvailabilityResult, IInvocationResult, RewindResult, CompactResult, PrewarmOptions,
+} from './generated-agent-contract';
 
 /**
  * Error thrown by {@link ISDKService.rewindSession} when the provider does not
@@ -144,33 +56,6 @@ export function isRewindUnsupportedError(err: unknown): err is RewindUnsupported
             err !== null &&
             (err as { code?: unknown }).code === 'REWIND_UNSUPPORTED')
     );
-}
-
-/**
- * Result of a successful {@link ISDKService.compactSession} call (AC-01).
- *
- * Mirrors the Copilot SDK's `HistoryCompactResult`: it reports whether the
- * compaction ran, how much context the summarization reclaimed, and the summary
- * text it produced. Unlike {@link RewindResult}, compaction summarizes older
- * turns in place rather than truncating to an anchor — so there is no event id.
- * `summaryContent` is omitted when the provider produced no summary (e.g. a
- * no-op or failed compaction).
- */
-export interface CompactResult {
-    /** Whether compaction completed successfully. */
-    success: boolean;
-    /** Number of tokens freed by compaction. */
-    tokensRemoved: number;
-    /** Number of messages removed (summarized away) during compaction. */
-    messagesRemoved: number;
-    /** Summary text produced by compaction; omitted when none was produced. */
-    summaryContent?: string;
-    /**
-     * Context usage measured AFTER compaction rewrote the transcript. Omitted
-     * when the provider exposes no post-compaction read; the caller then derives
-     * the new total by subtracting `tokensRemoved`.
-     */
-    contextUsage?: Partial<TokenUsage>;
 }
 
 /**
@@ -270,29 +155,6 @@ export interface TransformResult {
     tokenUsage?: TokenUsage;
 }
 
-/**
- * Options for a {@link ISDKService.prewarm} call.
- *
- * Prewarm spins up (or keeps alive) the provider client process for the next
- * turn without creating a session. `warmKey` is a provider-neutral scope key:
- * together with the provider it forms the warm-client key, so a prewarm and the
- * follow-up send for the same conversation reuse one client.
- */
-export interface PrewarmOptions {
-    /**
-     * Provider-neutral warm scope key. CoC supplies the conversation process id.
-     */
-    warmKey: string;
-    /**
-     * Working directory for the warm client process and per-turn execution
-     * context. This is not part of the warm-client key.
-     */
-    workingDirectory?: string;
-    /** Pin the warm client (no idle TTL); see `SendMessageOptions.pinWarm`. */
-    pinWarm?: boolean;
-    /** The chat's environment variables, so the warm process starts with them (`SendMessageOptions.environmentVariables`). */
-    environmentVariables?: Record<string, string>;
-}
 
 // ============================================================================
 // ISDKService — Main Interface

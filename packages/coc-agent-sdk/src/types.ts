@@ -6,7 +6,14 @@
 import type { DeliveryMode, ReasoningEffort } from '@plusplusoneplusplus/coc-native';
 import type { ToolCall } from './tool-call';
 import type { MidTurnTokenUsageCallback } from './mid-turn-usage';
-export interface AIInvocationResult { success: boolean; response?: string; error?: string; }
+import type {
+    AIInvocationResult, UserInputRequest, UserInputResponse, TokenUsage, SystemMessageConfig,
+    Attachment, ToolEvent, McpOAuthEvent, ProviderCompactionEvent,
+} from './generated-agent-contract';
+export type {
+    AIInvocationResult, UserInputRequest, UserInputResponse, TokenUsage, SystemMessageConfig,
+    Attachment, ToolEvent, McpOAuthEvent, ProviderCompactionEvent, SDKAvailabilityResult,
+} from './generated-agent-contract';
 
 // ============================================================================
 // Tool contract — native, provider-neutral types
@@ -286,38 +293,7 @@ export interface ExtendedSdkRequest {
     [key: string]: unknown;
 }
 
-// ============================================================================
-// User Input Types
-//
-// These mirror the SDK's UserInputRequest / UserInputResponse / UserInputHandler
-// which are defined in `@github/copilot-sdk/dist/types.d.ts` but NOT publicly
-// exported from the package index. Re-defined locally to avoid deep-path imports.
-// ============================================================================
 
-/**
- * Request for user input from the agent (enables SDK built-in ask_user tool).
- */
-export interface UserInputRequest {
-    /** The question to ask the user */
-    question: string;
-    /** Optional choices for multiple-choice questions */
-    choices?: string[];
-    /**
-     * Whether to allow freeform text input in addition to choices.
-     * @default true
-     */
-    allowFreeform?: boolean;
-}
-
-/**
- * Response to a user input request.
- */
-export interface UserInputResponse {
-    /** The user's answer */
-    answer: string;
-    /** Whether the answer was freeform (not from choices) */
-    wasFreeform: boolean;
-}
 
 /**
  * Handler for user input requests from the agent.
@@ -327,109 +303,8 @@ export type UserInputHandler = (
     invocation: { sessionId: string },
 ) => Promise<UserInputResponse> | UserInputResponse;
 
-// ============================================================================
-// Token Usage
-// ============================================================================
 
-/**
- * Aggregated token usage data from SDK events.
- *
- * Accumulated from provider usage events:
- * - Copilot `assistant.usage` events (per-turn) and `session.usage_info`
- *   events (session-level quota info)
- * - Codex `turn.completed.usage` events (per-turn totals; Codex has no native
- *   context-window signal, so `tokenLimit`/`currentTokens` are derived from the
- *   model registry and the thread's rollout `token_count` event)
- * - Claude `result.usage` events plus optional `getContextUsage()` context
- *   window data
- */
-export interface TokenUsage {
-    /** Total input tokens consumed across all turns */
-    inputTokens: number;
-    /** Total output tokens generated across all turns */
-    outputTokens: number;
-    /** Total cache-read tokens across all turns */
-    cacheReadTokens: number;
-    /** Total cache-write tokens across all turns */
-    cacheWriteTokens: number;
-    /** Sum of inputTokens + outputTokens */
-    totalTokens: number;
-    /** Provider-reported non-USD billing units, such as Copilot premium request units */
-    cost?: number;
-    /** Provider-native USD cost, such as Claude total_cost_usd */
-    actualUsdCost?: number;
-    /** Estimated USD token cost derived from published Copilot per-token pricing */
-    estimatedUsdCost?: number;
-    /** Native-first USD cost selected for display: actualUsdCost when present, else estimatedUsdCost */
-    displayedUsdCost?: number;
-    /** Source used for displayedUsdCost */
-    displayedUsdCostSource?: 'native' | 'estimated' | 'mixed';
-    /** Estimated USD token cost by billing category */
-    costBreakdown?: {
-        inputUsd: number;
-        cachedInputUsd: number;
-        cacheWriteUsd: number;
-        outputUsd: number;
-    };
-    /** Pricing table source for estimatedUsdCost */
-    pricingSource?: string;
-    /** True when one or more models did not have a matching pricing table entry */
-    pricingUnavailable?: boolean;
-    /** Cumulative duration in ms across all turns (if reported by the SDK) */
-    duration?: number;
-    /** Number of assistant.usage events received (one per turn) */
-    turnCount: number;
-    /** Session-level token limit (last seen from session.usage_info) */
-    tokenLimit?: number;
-    /** Session-level current token count (last seen from session.usage_info) */
-    currentTokens?: number;
-    /** Tokens consumed by the system prompt (from session.usage_info breakdown) */
-    systemTokens?: number;
-    /** Tokens consumed by tool definitions (from session.usage_info breakdown) */
-    toolDefinitionsTokens?: number;
-    /** Tokens consumed by conversation history (from session.usage_info breakdown) */
-    conversationTokens?: number;
-}
 
-// ============================================================================
-// System Message Configuration
-//
-// Forge uses a simplified union (`mode: 'append' | 'replace'` + `content`)
-// while the SDK uses a discriminated union of two separate interfaces.
-// Keep the forge version for backward compatibility — it's structurally
-// compatible with the SDK's union at the call site.
-// ============================================================================
-
-/**
- * Configuration for customizing the system message on a Copilot SDK session.
- *
- * - `append` — Keeps the SDK's default system message and appends your content after it.
- * - `replace` — Replaces the entire default system message with your own.
- */
-export interface SystemMessageConfig {
-    /** How the content interacts with the default system message. */
-    mode: 'append' | 'replace';
-    /** The system message content to append or use as replacement. */
-    content: string;
-}
-
-// ============================================================================
-// Attachment Types
-// ============================================================================
-
-/**
- * File or directory attachment for SDK messages.
- * The SDK send-side accepts a missing display name, but its persisted session
- * resume schema requires one for every attachment.
- */
-export interface Attachment {
-    /** Attachment type: file or directory */
-    type: 'file' | 'directory';
-    /** Absolute path to the file or directory */
-    path: string;
-    /** Display name shown to the AI and persisted for SDK session resume */
-    displayName: string;
-}
 
 // ============================================================================
 // Send Message Options
@@ -768,29 +643,6 @@ export interface SendMessageOptions {
 }
 
 /**
- * Event emitted when an MCP server requires OAuth authentication during a
- * Copilot SDK session.
- *
- * @experimental
- */
-export interface McpOAuthEvent {
-    /** Display name of the MCP server requiring OAuth. */
-    serverName: string;
-    /** URL of the MCP server requiring OAuth. */
-    serverUrl: string;
-    /**
-     * Authorization URL the user must open in a browser to complete the
-     * OAuth flow. Undefined if cached tokens are valid or the proactive
-     * login RPC is not exposed by the SDK build in use.
-     */
-    authorizationUrl?: string;
-    /** Unique identifier for this OAuth request (matches the SDK event id). */
-    requestId: string;
-    /** SDK session that emitted the event. */
-    sessionId: string;
-}
-
-/**
  * Observational callback invoked after a specific MCP or SDK tool completes
  * successfully. The tool's own execution is unaffected — this is a pure
  * side-channel for callers that want to react to tool results (e.g. for
@@ -804,63 +656,7 @@ export type ToolResultInterceptor = (
     toolCallId: string,
 ) => void;
 
-/**
- * Tool execution lifecycle event emitted during streaming.
- */
-export interface ToolEvent {
-    type: 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress';
-    toolCallId: string;
-    toolName?: string;
-    /**
-     * Parent tool call ID when this tool is executed by a subagent
-     * (typically nested under a `task` tool call).
-     */
-    parentToolCallId?: string;
-    /** Tool input parameters (for 'tool-start' events). */
-    parameters?: Record<string, unknown>;
-    /** Tool output result (for 'tool-complete' events). */
-    result?: string;
-    /** Error message (for 'tool-failed' events). */
-    error?: string;
-    /**
-     * Latest human-readable progress message (for 'tool-progress' events).
-     *
-     * Provider-neutral: emitted only by providers that report progress while a
-     * tool is still running (today Copilot's `tool.execution_progress`). Only
-     * the newest message is carried — never a history.
-     */
-    progressMessage?: string;
-}
 
-/**
- * Lifecycle of a compaction the provider ran on its own inside a turn
- * (Copilot infinite sessions, Claude Code auto-compact, Codex and Freehand
- * auto-compaction). CoC's explicit `/compact` runs do not use this: they go
- * through `ISDKService.compactSession`.
- *
- * Events with the same `id` describe one compaction: `started` (only from
- * providers that announce it), then `completed` or `failed`. A provider that
- * reports compaction only after the fact sends just the terminal event.
- */
-export interface ProviderCompactionEvent {
-    /** Stable for one compaction attempt within the turn. */
-    id: string;
-    phase: 'started' | 'completed' | 'failed';
-    /**
-     * What started it: `threshold` (context crossed the provider's automatic
-     * threshold), `overflow` (the model rejected an over-long request) or
-     * `other`.
-     */
-    trigger: 'threshold' | 'overflow' | 'other';
-    /** `background` when the turn keeps running while it compacts. */
-    execution?: 'background' | 'blocking';
-    /** Context tokens before compaction, when known. */
-    tokensBefore?: number;
-    /** Context tokens after compaction (terminal events), when known. */
-    tokensAfter?: number;
-    /** Failure reason (for `failed`). */
-    error?: string;
-}
 
 // ============================================================================
 // Agent Mode Types
@@ -941,17 +737,4 @@ export interface SDKInvocationResult extends AIInvocationResult {
      * undefined when no such event was observed (turn is not rewindable).
      */
     userMessageEventId?: string;
-}
-
-/**
- * SDK availability check result
- */
-export interface SDKAvailabilityResult {
-    errorCode?: string;
-    /** Whether the SDK is available and can be used */
-    available: boolean;
-    /** Path to the SDK if found */
-    sdkPath?: string;
-    /** Error message if not available */
-    error?: string;
 }
