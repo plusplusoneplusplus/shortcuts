@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseSandboxRepoUrl } from '../src/repo-url';
+import { sandboxParseRepoUrl as parseSandboxRepoUrl } from '../src/sandbox-repo-url';
 
 describe('parseSandboxRepoUrl', () => {
     it.each([

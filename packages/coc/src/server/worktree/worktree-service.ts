@@ -19,8 +19,15 @@
  */
 
 import * as fs from 'fs';
-import { addWorktree, execGitAsync, removeWorktree, updateSubmodules, type ExecGitOptions } from '@plusplusoneplusplus/coc-native';
-import { buildWorktreeBranch } from '@plusplusoneplusplus/coc-sandboxes';
+import {
+    addWorktree,
+    execGitAsync,
+    removeWorktree,
+    sandboxBuildWorktreeBranch,
+    sandboxSlugifyBranchComponent,
+    updateSubmodules,
+    type ExecGitOptions,
+} from '@plusplusoneplusplus/coc-native';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { WorktreeMetadataStore } from './worktree-metadata-store';
@@ -72,7 +79,15 @@ export interface RemoveWorktreeResult {
     alreadyCleaned: boolean;
 }
 
-export { slugifyBranchComponent, buildWorktreeBranch } from '@plusplusoneplusplus/coc-sandboxes';
+/** A safe Git branch path component: lowercase, collapsed to `-`, capped at 40; `run` when empty. */
+export function slugifyBranchComponent(input: string | undefined): string {
+    return sandboxSlugifyBranchComponent(input);
+}
+
+/** The dedicated branch name `coc/<slug>-<8hex>`; the hex comes from `id`, so it is stable across retries. */
+export function buildWorktreeBranch(slug: string | undefined, id: string): string {
+    return sandboxBuildWorktreeBranch(slug, id);
+}
 
 export class GitWorktreeService {
     private readonly store: WorktreeMetadataStore;

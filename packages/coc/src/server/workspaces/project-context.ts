@@ -20,8 +20,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { computeWorkspaceId, type ProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { execGitAsync } from '@plusplusoneplusplus/coc-native';
-import { parseSandboxRepoUrl } from '@plusplusoneplusplus/coc-sandboxes';
+import { execGitAsync, sandboxParseRepoUrl as parseSandboxRepoUrl } from '@plusplusoneplusplus/coc-native';
 import { gitAuthHeader, gitHeaderEnv } from '../accounts/git-credentials';
 import { ProjectFilePathError, resolveProjectFilePath } from './project-files';
 import {

@@ -6,14 +6,13 @@ npm workspaces under `packages/`. Node.js 24 or newer.
 
 | Package | Owns |
 |---------|------|
-| `coc` | CLI, HTTP server, agent providers (`src/agents`); [server architecture](server-architecture.md) |
+| `coc` | CLI, HTTP server, agent providers (`src/agents`), sandbox manager (`src/server/sandboxes`); [server architecture](server-architecture.md) |
 | `coc-dashboard` | React dashboard, built into the server's client assets; [shell](spa/shell.md) |
 | `coc-desktop` | Electron host, browser integration, installers; [rules](../../../../packages/coc-desktop/AGENTS.md) |
 | `coc-api` | Protobuf contracts, generated Connect clients, mock server; [API](rest-api.md) |
 | `coc-shared` | Browser-safe contracts, config types and helpers |
 | `forge` | Process and queue stores, Git adapters, skills, connectors, utilities |
 | `coc-core` | Logger, errors, cancellation, process execution |
-| `coc-sandboxes` | Sandbox checkouts, clone cache, quotas, cleanup; [rules](../../../../packages/coc-sandboxes/AGENTS.md) |
 | `coc-native` | Rust capabilities behind N-API, SDK bindings, helper binaries; [rules](../../../../packages/coc-native/AGENTS.md) |
 | `monaco-kit` | Shared Monaco setup and workers |
 

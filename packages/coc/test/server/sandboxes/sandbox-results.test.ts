@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { clonePath } from '@plusplusoneplusplus/coc-sandboxes';
+import { sandboxClonePath as clonePath } from '@plusplusoneplusplus/coc-native';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';

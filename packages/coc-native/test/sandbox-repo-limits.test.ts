@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseRepoLimits } from '../src/manager';
+import { parseSandboxRepoLimits as parseRepoLimits } from '../src/sandbox-manager';
 
 describe('sandbox repo quota configuration', () => {
     it('normalizes URL and host/path entries to the same repo key', () => {
