@@ -40,6 +40,7 @@ describe('CodexSDKService steering', () => {
             const service = svc;
             let threadId: string | undefined;
             let steered: boolean | undefined;
+            let steering: Promise<void> | undefined;
             const result = await service.sendMessage({
                 prompt: 'please wait',
                 workingDirectory: os.tmpdir(),
@@ -51,10 +52,12 @@ describe('CodexSDKService steering', () => {
                         steered = await service.steerSession(id, 'also do X');
                         if (!steered) { await new Promise(r => setTimeout(r, 20)); return attempt(); }
                     };
-                    void attempt();
+                    steering = attempt();
                 },
             });
             expect(result.success).toBe(true);
+            // The turn can finish before the steer call's own answer is handled.
+            await steering;
             expect(steered).toBe(true);
             expect(result.response).toBe('steered: also do X');
             expect(result.sessionId).toBe(threadId);
