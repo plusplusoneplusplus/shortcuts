@@ -36,6 +36,9 @@ function identify(repo: string): void {
     git(repo, 'config', 'user.email', 'ralph@example.com');
     git(repo, 'config', 'user.name', 'Ralph');
     git(repo, 'config', 'commit.gpgsign', 'false');
+    // Windows runners set core.autocrlf=true globally, which would check
+    // files out with CRLF and break the byte-for-byte expectations below.
+    git(repo, 'config', 'core.autocrlf', 'false');
 }
 
 /** A repository with one commit on `main`. */
