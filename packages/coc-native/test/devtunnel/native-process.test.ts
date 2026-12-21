@@ -169,8 +169,11 @@ describe('DevTunnelHostManager supervising a real host child', () => {
 
         let sleeper = 0;
         if (!windows) {
-            await waitFor(() => fs.existsSync(`${process.env.FAKE_DT_STATE}.sleep`));
-            sleeper = Number(fs.readFileSync(`${process.env.FAKE_DT_STATE}.sleep`, 'utf8'));
+            // The shell's `>` creates the file before `echo` writes the pid.
+            const sleepFile = `${process.env.FAKE_DT_STATE}.sleep`;
+            const readSleeper = () => (fs.existsSync(sleepFile) ? Number(fs.readFileSync(sleepFile, 'utf8')) : 0);
+            await waitFor(() => readSleeper() > 0);
+            sleeper = readSleeper();
             expect(alive(sleeper)).toBe(true);
         }
         expect((await manager.stop()).status).toBe('off');
