@@ -161,6 +161,8 @@ interface CloseHandlerDeps {
     triggerManager?: { shutdownAll(): void };
     triggerInfraDispose?: () => void;
     backgroundScheduler: { shutdown(): Promise<void> };
+    /** Startup skill installs still running; settled before close returns. */
+    skillInstalls?: Promise<unknown>[];
     mcpOauthDispose?: () => void;
     teamsMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose?(): void };
     teamsIc3OwnCommands?: { dispose(): Promise<void> };
@@ -211,6 +213,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.triggerManager?.shutdownAll();
         deps.triggerInfraDispose?.();
         await deps.backgroundScheduler.shutdown();
+        await Promise.allSettled(deps.skillInstalls ?? []);
         deps.mcpOauthDispose?.();
         await (deps.teamsMessagingManager?.disconnectForShutdown?.() ?? deps.teamsMessagingManager?.disconnect());
         deps.teamsMessagingManager?.dispose?.();
@@ -776,10 +779,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     heapMonitor.start(backgroundScheduler);
     registerPluginUpdateJob(backgroundScheduler, dataDir, () => runtimeConfigService.config.plugins?.enabled === true);
 
+    // Startup skill installs run on the native thread pool; close() waits for
+    // them so nothing is still copying into the data dir after the server stops.
+    const skillInstalls: Promise<unknown>[] = [];
+
     // Auto-update stale globally-installed bundled skills (non-blocking on errors)
     if (resolvedConfig.skills.autoUpdate) {
         const globalSkillsDir = path.join(dataDir, 'skills');
-        autoUpdateBundledSkills(getBundledSkillsPath(), globalSkillsDir).then(result => {
+        skillInstalls.push(autoUpdateBundledSkills(getBundledSkillsPath(), globalSkillsDir).then(result => {
             if (result.updated.length > 0) {
                 for (const u of result.updated) {
                     process.stderr.write(`[skills] Auto-updated "${u.name}" ${u.previousVersion} → ${u.newVersion}\n`);
@@ -788,7 +795,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             for (const e of result.errors) {
                 process.stderr.write(`[skills] Failed to update "${e.name}": ${e.error}\n`);
             }
-        }).catch(() => { /* best-effort — never block startup */ });
+        }).catch(() => { /* best-effort — never block startup */ }));
     }
 
     // Auto-install default bundled skills into the global skills dir (non-blocking on errors).
@@ -799,14 +806,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     );
     if (defaultSkillsToInstall.length > 0) {
         const globalSkillsDir = path.join(dataDir, 'skills');
-        autoInstallDefaultSkills(getBundledSkillsPath(), globalSkillsDir, defaultSkillsToInstall).then(result => {
+        skillInstalls.push(autoInstallDefaultSkills(getBundledSkillsPath(), globalSkillsDir, defaultSkillsToInstall).then(result => {
             for (const name of result.installed) {
                 process.stderr.write(`[skills] Auto-installed default skill "${name}"\n`);
             }
             for (const e of result.errors) {
                 process.stderr.write(`[skills] Failed to install default skill "${e.name}": ${e.error}\n`);
             }
-        }).catch(() => { /* best-effort — never block startup */ });
+        }).catch(() => { /* best-effort — never block startup */ }));
     }
 
     // Mirror installed bundled skills to each enabled provider that loads skills from its own
@@ -838,14 +845,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         runtimeConfigService.config.myWork?.enabled ?? false,
     );
     const myWorkSkillsDir = path.join(myWorkWorkspace.rootPath, DEFAULT_SKILLS_SETTINGS.installPath);
-    autoInstallMyWorkSkills(getMyWorkSkillsPath(), myWorkSkillsDir).then(result => {
+    skillInstalls.push(autoInstallMyWorkSkills(getMyWorkSkillsPath(), myWorkSkillsDir).then(result => {
         for (const name of result.installed) {
             process.stderr.write(`[skills] Auto-installed My Work skill "${name}"\n`);
         }
         for (const e of result.errors) {
             process.stderr.write(`[skills] Failed to install My Work skill "${e.name}": ${e.error}\n`);
         }
-    }).catch(() => { /* best-effort — never block startup */ });
+    }).catch(() => { /* best-effort — never block startup */ }));
     bridge.registerRepoId(myWorkWorkspace.id, myWorkWorkspace.rootPath);
 
     // Seed default notes when the feature is toggled on at runtime (off→on)
@@ -1225,6 +1232,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         server, store, wsServer, port: publicPort, host: publicHost, url,
         routes: [...builtinRoutes({ store, serverIdentity }), ...routes].map(({ method, pattern }) => ({ method, pattern })),
         close: buildCloseHandler({
+            skillInstalls,
             recordRestartIntent: () => { recordRestartIntent(dataDir, queueFacade, 'shutdown', Date.now(), () => bridge.getLiveTurns()); },
             kustoDispose: () => { unsubscribeKustoConfig(); kustoRuntime.dispose(); },
             canvasRunsDispose: () => { unsubscribeCanvasRunsConfig(); canvasMutations.dispose(); },
