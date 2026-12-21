@@ -47,10 +47,6 @@ describe('ADMIN_EDITABLE_KEYS', () => {
             'features.commitChatLens',
             'features.commitChatLensDormantMode',
             'features.autoAgentProviderRouting',
-            'workItems.hierarchy.enabled',
-            'workItems.sync.enabled',
-            'workItems.aiAuthoring.enabled',
-            'workItems.workflow.enabled',
             'effortLevels.enabled',
         ];
         for (const k of expected) {
@@ -285,10 +281,6 @@ describe('validate()', () => {
         'claude.enabled',
         'features.commitChatLens',
         'features.autoAgentProviderRouting',
-        'workItems.hierarchy.enabled',
-        'workItems.sync.enabled',
-        'workItems.aiAuthoring.enabled',
-        'workItems.workflow.enabled',
         'effortLevels.enabled',
     ];
 
@@ -424,10 +416,6 @@ describe('apply()', () => {
         ['excalidraw.enabled', (c) => c.excalidraw?.enabled],
         ['mcpOauth.enabled', (c) => c.mcpOauth?.enabled],
         ['features.commitChatLens', (c) => c.features?.commitChatLens],
-        ['workItems.hierarchy.enabled', (c) => c.workItems?.hierarchy?.enabled],
-        ['workItems.sync.enabled', (c) => c.workItems?.sync?.enabled],
-        ['workItems.aiAuthoring.enabled', (c) => c.workItems?.aiAuthoring?.enabled],
-        ['workItems.workflow.enabled', (c) => c.workItems?.workflow?.enabled],
         ['effortLevels.enabled', (c) => c.effortLevels?.enabled],
     ];
 
@@ -537,7 +525,6 @@ describe('runtime classification', () => {
         'excalidraw.enabled',
         'features.commitChatLens',
         'features.commitChatLensDormantMode',
-        'workItems.hierarchy.enabled', 'workItems.sync.enabled', 'workItems.aiAuthoring.enabled',
     ];
 
     for (const key of liveFeatures) {
