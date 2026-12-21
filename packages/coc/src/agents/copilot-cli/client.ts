@@ -169,7 +169,9 @@ function rpcProxy(call: (method: string, params: Record<string, unknown>) => Pro
 
 /** One CLI session (`CopilotSession`'s surface CoC uses). */
 export class CopilotCliSession {
-    declare readonly rpc: RpcProxy;
+    // Set in the constructor as a non-enumerable property (no `declare`:
+    // Playwright's Babel transform rejects declare fields).
+    readonly rpc!: RpcProxy;
     private readonly handlers = new Set<(event: SessionEvent) => void>();
     private readonly typedHandlers = new Map<string, Set<(event: SessionEvent) => void>>();
     private disconnected = false;
@@ -312,7 +314,9 @@ export class CopilotCliSession {
 
 /** A CLI child and its sessions (`CopilotClient`'s surface CoC uses). */
 export class CopilotCliClient {
-    declare readonly rpc: RpcProxy;
+    // Set in the constructor as a non-enumerable property (no `declare`:
+    // Playwright's Babel transform rejects declare fields).
+    readonly rpc!: RpcProxy;
     private connection: CopilotCliConnection | undefined;
     private startPromise: Promise<void> | undefined;
     private readonly sessions = new Map<string, CopilotCliSession>();
