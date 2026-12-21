@@ -360,8 +360,12 @@ describe('delegated success/failure review scheduling', () => {
         await reviews.schedule(job);
         await store.appendConversationTurn(parentId, turnIndex => ({ role: 'assistant', content: 'Saved answer', timestamp: new Date(), turnIndex }));
         queueMessagingResult.mockImplementationOnce(() => { throw new Error('outbox write failed'); });
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
         queue.markStarted(id); queue.markCompleted(id, 'Saved answer');
-        await flush();
+        // Settling is async; restart only after the failed settle has finished, not after a fixed delay.
+        await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(
+            expect.stringContaining('Could not settle review'), expect.any(Error)));
+        logged.mockRestore();
         expect(jobs.list(parentWorkspace).find(row => row.id === job.id)?.terminal?.delivery.state).toBe('queued');
         await restart();
         expect(queueMessagingResult).toHaveBeenLastCalledWith(expect.objectContaining({ receiptId: id, body: 'Saved answer' }));
@@ -451,9 +455,10 @@ describe('delegated success/failure review scheduling', () => {
         queue.enqueue({ id: 'active', processId: parentId, type: 'chat', priority: 'normal', payload: { workspaceId: parentWorkspace } });
         queue.markStarted('active'); queue.markCompleted('active', 'Done');
         await flush();
-        release(); await pending; await flush();
+        release(); await pending;
+        // The recheck runs from the queue's terminal event; slow hosts need longer than one flush.
+        await vi.waitFor(() => expect(row().terminal?.delivery.state).toBe('delivered'), { timeout: 10_000 });
         expect(delivery.deliverNoticeOnce).toHaveBeenCalledTimes(2);
-        expect(row().terminal?.delivery.state).toBe('delivered');
         expect((await store.getProcess(parentId))?.conversationTurns).toHaveLength(1);
     });
 
