@@ -796,8 +796,8 @@ export function validateSessionContextAttachmentsForSend(options: {
     }
     for (const item of contextItems) {
         if (item.kind !== 'commit' && item.kind !== 'git-file') continue;
-        const scopeError = item.kind === 'git-file' ? gitFileContextScopeError : gitCommitContextScopeError;
-        const error = scopeError(item, options.activeRoutingRef === undefined ? options.activeWorkspaceId : options.activeRoutingRef);
+        const owner = options.activeRoutingRef === undefined ? options.activeWorkspaceId : options.activeRoutingRef;
+        const error = item.kind === 'git-file' ? gitFileContextScopeError(item, owner) : gitCommitContextScopeError(item, owner);
         if (error) return error;
     }
     if (contextItems.some(item => item.kind !== 'git-file' && item.kind !== 'commit' && item.kind !== 'diff-selection' && item.kind !== 'file-selection' && item.sourceWorkspaceId !== options.activeWorkspaceId)) {

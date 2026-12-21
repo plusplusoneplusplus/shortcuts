@@ -420,6 +420,25 @@ describe('ServersView', () => {
         expect((screen.getByTestId('edit-server-submit-btn') as HTMLButtonElement).textContent).toContain('Save Changes');
     });
 
+    it('editing an SSH server keeps it an SSH server', async () => {
+        registryMocks.listRemoteServers.mockResolvedValue([SSH_REMOTE]);
+
+        render(<ServersView />);
+        switchToGrid();
+        await waitFor(() => expect(screen.getAllByTestId('server-card')).toHaveLength(2));
+
+        fireEvent.click(screen.getByTestId('server-card-menu-btn'));
+        fireEvent.click(screen.getByTestId('server-card-menu-edit'));
+        fireEvent.change(screen.getByTestId('edit-server-label-input'), { target: { value: 'Build box' } });
+        await act(async () => {
+            fireEvent.click(screen.getByTestId('edit-server-submit-btn'));
+        });
+
+        await waitFor(() => expect(registryMocks.updateRemoteServer).toHaveBeenCalledWith('c', {
+            kind: 'ssh', label: 'Build box', host: 'ubuntu-arm', localPort: 4000,
+        }));
+    });
+
     it('editing a Direct URL server calls update and refreshes the list', async () => {
         registryMocks.listRemoteServers
             .mockResolvedValueOnce([URL_REMOTE])

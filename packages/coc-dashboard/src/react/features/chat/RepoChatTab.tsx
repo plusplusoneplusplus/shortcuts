@@ -21,6 +21,7 @@ import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { useMobileWorkspacePane } from '../repo-detail/mobileWorkspacePane';
 import { ChatListPane } from './ChatListPane';
+import type { QueuePauseOptions } from './ChatListPauseMenus';
 import { ChatDetailPane } from './ChatDetailPane';
 import { RefreshSidebarButton } from './RefreshSidebarButton';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
@@ -133,7 +134,6 @@ function buildRalphSessionHash(
     return fileName ? base + '/' + encodeURIComponent(fileName) : base;
 }
 
-type QueuePauseOptions = { durationHours?: 1 | 2 | 3 | 4 | 8; until?: number | string };
 
 function isQueuePauseOptions(value: unknown): value is QueuePauseOptions {
     return !!value

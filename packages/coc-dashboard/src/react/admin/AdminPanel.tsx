@@ -808,7 +808,7 @@ export function AdminPanel() {
                                             className={`ar-nav-item${isActive ? ' is-active' : ''}`}
                                             onClick={() => handleNavItemClick(item)}
                                             data-testid={item.testId}
-                                            data-tab={isTool ? item.action.tab : undefined}
+                                            data-tab={item.action.kind === 'tool' ? item.action.tab : undefined}
                                             aria-label={item.label}
                                             aria-current={isActive ? 'page' : undefined}
                                             title={item.label}

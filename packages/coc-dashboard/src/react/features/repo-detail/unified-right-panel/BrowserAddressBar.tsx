@@ -7,7 +7,7 @@ import { nativeViewAddressField } from './NativeViewTab';
 import type { AddressSuggestion } from './gitAddressSuggestions';
 
 /** A suggestion row: a history entry or a page's own local suggestion. */
-type SuggestionRow = Pick<BrowserHistorySuggestion, 'url' | 'title' | 'completion'> & Partial<AddressSuggestion>;
+type SuggestionRow = Pick<BrowserHistorySuggestion, 'url' | 'title'> & Partial<Pick<BrowserHistorySuggestion, 'completion'> & AddressSuggestion>;
 
 /** Editing stays local; matching, ranking and persistence belong to main. */
 export function BrowserAddressBar({ inputRef, url, committedPage, history, localSuggest, enabled, ownerKey, invalid, onEdit, onOpen, onCopyError, showAddressMenu, onMenuError, leading }: {
