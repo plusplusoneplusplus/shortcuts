@@ -101,8 +101,8 @@ Disposal cancels requests/retries. Tabs still share HTTP/1.1's per-origin limit;
 the hidden grace and brief handoff overlap can temporarily consume the six slots.
 
 `chunk` events carry token-sized deltas. Each provider asks for them: Claude sets
-`includePartialMessages` and `ClaudePartialTextStream` turns main-agent `stream_event` text
-deltas into chunks, then skips the finished message's already-streamed text. Copilot sessions get
+`includePartialMessages` and the native Claude turn (coc-native `claude/turn.rs`) turns main-agent
+`stream_event` text deltas into chunks, then skips the finished message's already-streamed text. Copilot sessions get
 `streaming: true` whenever `onStreamingChunk` is set, which enables `assistant.message_delta`.
 ACP forwards `agent_message_chunk`.
 Executors persist the partial turn every 5 s or 400 chunks. Live text reaches the browser through SSE only.

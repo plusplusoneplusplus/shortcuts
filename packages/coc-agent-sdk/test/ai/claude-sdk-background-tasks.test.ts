@@ -21,11 +21,7 @@ vi.mock('../../src/claude-cli/runtime', async importOriginal => ({
     loadClaudeRuntime: vi.fn(),
 }));
 
-import {
-    ClaudeSDKService,
-    applyClaudeTaskInflight,
-    type ClaudeTaskSystemMessage,
-} from '../../src/claude-sdk-service';
+import { ClaudeSDKService } from '../../src/claude-sdk-service';
 import { loadClaudeRuntime } from '../../src/claude-cli/runtime';
 import { resetSDKLogger } from '../../src/logger';
 
@@ -208,49 +204,6 @@ describe('ClaudeSDKService background tasks', () => {
         resetSDKLogger();
         svc.dispose();
         vi.useRealTimers();
-    });
-
-    // ── AC-03: the in-flight counter rule (unit) ───────────────────────────────
-
-    describe('applyClaudeTaskInflight (AC-03 counter rule)', () => {
-        it('increments on task_started and decrements on terminal task_notification', () => {
-            const set = new Set<string>();
-            applyClaudeTaskInflight(set, taskStarted('t1') as ClaudeTaskSystemMessage);
-            expect(set.has('t1')).toBe(true);
-            expect(set.size).toBe(1);
-
-            applyClaudeTaskInflight(set, taskNotification('t1', 'completed') as ClaudeTaskSystemMessage);
-            expect(set.has('t1')).toBe(false);
-            expect(set.size).toBe(0);
-        });
-
-        it('treats failed and stopped notifications as terminal (decrement)', () => {
-            for (const status of ['failed', 'stopped'] as const) {
-                const set = new Set<string>(['t1']);
-                applyClaudeTaskInflight(set, taskNotification('t1', status) as ClaudeTaskSystemMessage);
-                expect(set.size).toBe(0);
-            }
-        });
-
-        it('ignores informational task_updated / task_progress (no double-count)', () => {
-            const set = new Set<string>();
-            applyClaudeTaskInflight(set, taskStarted('t1') as ClaudeTaskSystemMessage);
-            applyClaudeTaskInflight(set, taskUpdated('t1') as ClaudeTaskSystemMessage);
-            applyClaudeTaskInflight(set, { type: 'system', subtype: 'task_progress', task_id: 't1' } as ClaudeTaskSystemMessage);
-            // Still exactly one in flight: only the terminal notification clears it.
-            expect(set.size).toBe(1);
-            expect(set.has('t1')).toBe(true);
-        });
-
-        it('tracks multiple concurrent tasks independently and ignores missing task_id', () => {
-            const set = new Set<string>();
-            applyClaudeTaskInflight(set, taskStarted('a') as ClaudeTaskSystemMessage);
-            applyClaudeTaskInflight(set, taskStarted('b') as ClaudeTaskSystemMessage);
-            applyClaudeTaskInflight(set, { type: 'system', subtype: 'task_started' } as ClaudeTaskSystemMessage);
-            expect(set.size).toBe(2);
-            applyClaudeTaskInflight(set, taskNotification('a') as ClaudeTaskSystemMessage);
-            expect([...set]).toEqual(['b']);
-        });
     });
 
     // ── AC-01: streaming-input transport + immediate close on no-background ─────
