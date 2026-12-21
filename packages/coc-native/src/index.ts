@@ -226,7 +226,7 @@ export type {
     ChangeScope, ChangeScopes, ChatRecovery, FollowUpFacts, FollowUpRoute, NativeApiCoreAddon, PageWindow, PrepareSlotCounts, PrepareSlotStep, SandboxAdmission, WatchStep,
 } from './api-core';
 
-export { loadNativeSandboxCache, nativeSandboxCacheStatus, sandboxCloneSlug, sandboxRepoKey } from './sandbox-cache';
+export { loadNativeSandboxCache, nativeSandboxCacheStatus, sandboxCloneBytes, sandboxCloneSlug, sandboxListClones, sandboxRepoKey } from './sandbox-cache';
 export type { NativeSandboxCacheAddon } from './sandbox-cache';
 export { loadNativeSandboxQuota, nativeSandboxQuotaStatus, sandboxRepoLimits } from './sandbox-quota';
 export type { NativeSandboxQuotaAddon, NativeSandboxRepoLimit } from './sandbox-quota';
