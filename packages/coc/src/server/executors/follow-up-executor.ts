@@ -18,10 +18,9 @@ import type {
     SDKInvocationResult,
     SystemMessageConfig,
 } from '../../agents';
-import type { DeliveryMode, ModelInfo, ReasoningEffort } from '@plusplusoneplusplus/coc-native';
+import type { AutoFolderContext, DeliveryMode, ModelInfo, ReasoningEffort } from '@plusplusoneplusplus/coc-native';
 import type {
     AIProcess,
-    AutoFolderContext,
     ConversationTurn,
     ProcessStore,
     QueuedTask,

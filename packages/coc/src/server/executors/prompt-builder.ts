@@ -7,7 +7,6 @@
 
 import type { Tool } from '../../agents';
 import type {
-    AutoFolderContext,
     ConversationTurn,
     ProcessStore,
     QueuedTask,
@@ -18,7 +17,6 @@ import type {
 } from '../../agents';
 import { READ_ONLY_SYSTEM_MESSAGE } from '../../agents';
 import {
-    buildAutoFolderLocationBlock,
     buildFollowPromptText,
     loadInstructions,
 } from '@plusplusoneplusplus/forge';
@@ -71,6 +69,7 @@ import {
     normalizeChatMode,
     resolveInstructionMode,
 } from '../tasks/task-types';
+import { buildAutoFolderLocationBlock, type AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 
 
 // ============================================================================

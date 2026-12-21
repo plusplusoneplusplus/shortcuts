@@ -10,8 +10,8 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import { FileSchema, TaskInfoSchema, type File, type FileService } from '@plusplusoneplusplus/coc-api';
-import type { TaskDocument, TaskFolder } from '@plusplusoneplusplus/forge';
 import { TaskConflictError, TaskOpError, type TasksFileOps } from '../tasks/tasks-file-ops';
+import type { TaskDocument, TaskFolder } from '@plusplusoneplusplus/coc-native';
 
 type Impl = ServiceImpl<typeof FileService>;
 type TaskInit = MessageInitShape<typeof TaskInfoSchema>;

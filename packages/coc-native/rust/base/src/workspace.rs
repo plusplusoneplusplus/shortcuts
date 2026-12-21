@@ -619,6 +619,64 @@ fn win32_split_root(p: &str) -> (String, &str) {
     (String::new(), p)
 }
 
+/// Node's `path.join(...parts)` for the given flavour: the non-empty parts
+/// joined with the separator, then normalized (`.` dropped, `..` folded, `/`
+/// turned into `\` on win32). No parts, or only empty ones, give `.`.
+pub fn node_path_join(win32: bool, parts: &[&str]) -> String {
+    let parts: Vec<&str> = parts.iter().copied().filter(|part| !part.is_empty()).collect();
+    if parts.is_empty() {
+        return ".".to_owned();
+    }
+    if !win32 {
+        return posix_normalize(&parts.join("/"));
+    }
+    let mut joined = parts.join("\\");
+    // A first part that is not itself a UNC root must not become one by its
+    // leading separators: Node folds them to one.
+    let is_sep = |c: u8| c == b'\\' || c == b'/';
+    let first = parts[0].as_bytes();
+    let unc_first = first.len() > 2 && is_sep(first[0]) && is_sep(first[1]) && !is_sep(first[2]);
+    if !unc_first {
+        let leading = joined.bytes().take_while(|&c| is_sep(c)).count();
+        if leading >= 2 {
+            joined = format!("\\{}", &joined[leading..]);
+        }
+    }
+    win32_normalize(&joined)
+}
+
+/// `path.posix.normalize`.
+fn posix_normalize(path: &str) -> String {
+    let absolute = path.starts_with('/');
+    let trailing = path.ends_with('/');
+    let mut out: Vec<&str> = Vec::new();
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                if matches!(out.last(), Some(last) if *last != "..") {
+                    out.pop();
+                } else if !absolute {
+                    out.push("..");
+                }
+            }
+            name => out.push(name),
+        }
+    }
+    let mut body = out.join("/");
+    if body.is_empty() && !absolute {
+        body.push('.');
+    }
+    if trailing && !body.is_empty() {
+        body.push('/');
+    }
+    if absolute {
+        format!("/{body}")
+    } else {
+        body
+    }
+}
+
 fn win32_normalize(p: &str) -> String {
     let (root, tail) = win32_split_root(p);
     let absolute = root.ends_with('\\');
