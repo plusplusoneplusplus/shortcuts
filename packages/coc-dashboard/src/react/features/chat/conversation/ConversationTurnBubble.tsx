@@ -118,7 +118,6 @@ interface ConversationTurnBubbleProps {
     wsId?: string;
     sourceSelectionId?: string;
     sourceBaseUrl?: string;
-    conversationMode?: string;
     /** Resolved server/workspace owner, including remote endpoint identity. */
     conversationOwnerKey?: string;
     /** Index of this turn in the conversation, emitted as data-turn-index for snapshot selection. */
@@ -1440,7 +1439,7 @@ export function ConversationTurnBubble(props: ConversationTurnBubbleProps) {
     return <TurnBubble {...props} />;
 }
 
-function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationMode, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn, reaction }: ConversationTurnBubbleProps) {
+function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInterrupted, interruptedAction, processType, wsId, sourceSelectionId, sourceBaseUrl, conversationOwnerKey, turnIndex, onGoToTurnReference, onAttachContext, onReplyToSelection, onPinTurn, onArchiveTurn, onRewindTurn, onEditTurn, editTurnDisabledReason, inlineEditor, processId, openNotePath, provider, rewindProvider, activeProviderSegment, sidenotes, onCreateSidenote, onRetrySidenote, onDeleteSidenote, onCopySidenote, onFollowUpSidenote, onRetrySidenoteTurn, reaction }: ConversationTurnBubbleProps) {
     const unifiedPanelHost = useUnifiedPanelHostForChat(taskId);
     const isUser = turn.role === 'user';
     const assistantProvider = turn.provider ?? provider;
@@ -1458,8 +1457,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
     // Shared with nested chat-markdown renderers (e.g. the expanded task_complete
     // body) so they resolve the same workspace and embed options as this turn.
     const chatRenderContext = useMemo<ChatRenderContextValue>(
-        () => ({ wsId, chatId: taskId, conversationMode, conversationOwnerKey, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled }),
-        [wsId, taskId, conversationMode, conversationOwnerKey, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled],
+        () => ({ wsId, chatId: taskId, conversationOwnerKey, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled }),
+        [wsId, taskId, conversationOwnerKey, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled],
     );
     const assistantRender = useMemo(
         () => isUser ? null : buildAssistantRender(turn, wsId, { htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled }),

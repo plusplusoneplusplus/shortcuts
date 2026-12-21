@@ -83,9 +83,7 @@ pub fn call(operation: &str, args: &Value) -> Result<Value, String> {
         | "exhaustedQuotaResetAt"
         | "usageRetryValid"
         | "usageWaitValid" => provider::call(operation, args),
-        "dateTimeCandidates" | "triggerLocalTime" | "validateScrubCron" | "slugifyName" => {
-            schedule::call(operation, args)
-        }
+        "validateScrubCron" | "slugifyName" => schedule::call(operation, args),
         "parseRepoEventTriggers"
         | "matchesRepoEventFilter"
         | "matchesRepoEventTrigger"

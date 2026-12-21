@@ -298,8 +298,7 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         // mode directive only on the turns where the model provably lacks
         // it. The executor adds any style block outside this display prefix.
         // Resolved through the shared resolver so this path honours the
-        // same rules as the programmatic enqueuers — in particular, a
-        // terminal conversation mode (sentinel) ignores `fields.mode`.
+        // same rules as the programmatic enqueuers.
         const displayContent = prependSelectedSkillsDirective(
             prependChatModeDirective(
                 body.content as string,

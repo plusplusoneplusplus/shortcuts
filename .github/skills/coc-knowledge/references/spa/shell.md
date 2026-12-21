@@ -246,7 +246,7 @@ hidden. It is laid out like the Claude app and is UI only:
   group's `projectChatId` (a `/chats/<that id>` link replaces itself with
   the project page, keeping its `?…` params; `?turnIndex=` jumps to that turn), or
   `NewChatArea orchestrator` to start it
-  (queued with `context.orchestrator`; the server runs it as a read-only Sentinel
+  (queued with `context.orchestrator`; the server runs it as a read-only chat
   and records it on the group). It uses the project chat look: a header with the
   project icon, name, ⋯ project menu (`ProjectMenuButton placement="header"`,
   Rename opens Settings) and Settings; `ChatDetail hideHeader` (messages use the
@@ -1314,11 +1314,7 @@ The right-panel maximum reserves that width, both resize handles, and 360px for
 the middle pane; the left-panel maximum reserves the dock minimum and the same
 fixed space. Viewport clamps do not replace either panel's persisted pixel width,
 so the chosen size returns when space becomes available. The collapsed left rail
-keeps the new-chat control, per-workspace running and queued controls, and a
-workspace-scoped shortcut to the most recent non-archived Sentinel chat. The
-Sentinel shortcut follows the chat list's recency and title rules, keeps the rail
-collapsed, and routes through the owning local workspace or clone-qualified
-remote workspace/group.
+keeps the new-chat control, per-workspace running and queued controls.
 Running and queued controls expand the workspace column.
 
 On mount and on a panel-scope chat selection change, the panel reconciles its open

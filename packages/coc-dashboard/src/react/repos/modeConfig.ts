@@ -1,7 +1,7 @@
-export type ChatMode = 'ask' | 'autopilot' | 'ralph' | 'sentinel';
+export type ChatMode = 'ask' | 'autopilot' | 'ralph';
 export type ChatModeCategory = 'primary' | 'workflow';
 export type ChatModeSurface = 'new-chat' | 'follow-up';
-export type ChatModeFeatureFlag = 'ralph' | 'sentinel';
+export type ChatModeFeatureFlag = 'ralph';
 
 export interface WorkflowRegistryEntry {
     mode: ChatMode;
@@ -58,19 +58,6 @@ export const WORKFLOW_REGISTRY: readonly WorkflowRegistryEntry[] = [
         text: 'text-purple-600 dark:text-purple-400',
         category: 'workflow',
         featureFlag: 'ralph',
-        surfaces: ['new-chat'],
-    },
-    {
-        mode: 'sentinel',
-        icon: '🛡️',
-        label: 'Sentinel',
-        tooltip: 'Sentinel — monitor recent chats and draft follow-ups for approval',
-        dotClass: 'bg-teal-500',
-        border: 'border-teal-500 dark:border-teal-400',
-        ring: 'focus-within:ring-teal-500/30',
-        text: 'text-teal-600 dark:text-teal-400',
-        category: 'workflow',
-        featureFlag: 'sentinel',
         surfaces: ['new-chat'],
     },
 ];

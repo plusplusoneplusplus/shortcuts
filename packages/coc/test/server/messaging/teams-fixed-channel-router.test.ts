@@ -76,7 +76,7 @@ describe('fixed Teams channel routing', () => {
         await router.handle(message('bind', '/binding set workspace-a sentinel-a'));
         expect(deps.fixedChannel!.bind).toHaveBeenCalledWith(expect.objectContaining({ messageId: 'bind' }), 'workspace-a', 'sentinel-a');
         await router.handle(message('help', '/help'));
-        expect(deps.sendReply).toHaveBeenCalledWith(expect.stringContaining('Sentinel bound to this Teams channel'), 'help');
+        expect(deps.sendReply).toHaveBeenCalledWith(expect.stringContaining('chat bound to this Teams channel'), 'help');
     });
 
     it('keeps duplicates from being acknowledged a second time', async () => {

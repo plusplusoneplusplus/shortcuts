@@ -91,7 +91,7 @@ The search box is hidden by default behind `searchVisible`. Ctrl+F / ⌘F routes
 pane owns **keyboard focus** — never mouse hover — through
 `useScopedFindShortcut(containerRef, onTrigger, opts)`
 (`react/hooks/useScopedFindShortcut.ts`). Every search-owning panel (chat list, git commit
-list, tasks, work items, the Sentinel To-do tab) uses it, so none can fight over `preventDefault` or swallow
+list, tasks, work items) uses it, so none can fight over `preventDefault` or swallow
 native find. Panels carry `data-find-scope` while mounted so a sibling never steals Ctrl+F
 from a different focused panel.
 

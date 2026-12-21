@@ -157,7 +157,7 @@ Wakeups bypass the queue/tick-completion path; `WakeupExecutor` owns them end to
 
 ## Follow-Up Mode Resolution
 
-`resolveFollowUpMode(store, processId, explicit?)` in `executors/follow-up-mode.ts` is the single source of truth for the mode a follow-up runs in. Every enqueue site — cron ticks, wakeup timer, requeue, and `POST /api/processes/:id/message` — calls it and sets `payload.mode`. Resolution order is explicit > `process.metadata.mode` > `'ask'`, except that a terminal persisted mode (`isTerminalChatMode`, today only `sentinel`) wins over an explicit mode and logs a warning: sentinel keeps its workflow identity in `metadata.mode`, so a per-turn switch would silently turn the dispatcher into an ordinary chat. `validateAndParseTask` defaults `payload.mode` to `autopilot` only for new chats (no `processId`). `FollowUpExecutor.executeFollowUp` requires `mode` and logs a fail-loud warning plus defaults to `'ask'` if it is missing.
+`resolveFollowUpMode(store, processId, explicit?)` in `executors/follow-up-mode.ts` is the single source of truth for the mode a follow-up runs in. Every enqueue site — cron ticks, wakeup timer, requeue, and `POST /api/processes/:id/message` — calls it and sets `payload.mode`. Resolution order is explicit > `process.metadata.mode` > `'ask'`, and a stored `sentinel` mode reads as `ask`. `validateAndParseTask` defaults `payload.mode` to `autopilot` only for new chats (no `processId`). `FollowUpExecutor.executeFollowUp` requires `mode` and logs a fail-loud warning plus defaults to `'ask'` if it is missing.
 
 ## API
 
@@ -181,7 +181,7 @@ Automated follow-ups create their user turn in `FollowUpExecutor` only when upst
 
 ## Server Lifecycle
 
-- **Startup:** if `cron.enabled`, `CronStore` and `CronExecutor` are constructed and every active timer is restored. Before re-arming — or directly on the shared SQLite DB when cron is disabled — `cancelLegacySentinelScanCrons` (`cron/legacy-sentinel-crons.ts`) cancels any live cron described `Sentinel workspace scan` left by the retired Sentinel scanner and logs the count once.
+- **Startup:** if `cron.enabled`, `CronStore` and `CronExecutor` are constructed and every active timer is restored.
 - **Shutdown:** `executor.shutdownAll()` disarms in-memory timers without changing persisted state. Active crons stay `active` and re-arm on next startup from `nextTickAt`; overdue ticks fire immediately.
 - **Config toggle:** `cron.enabled` is editable at runtime via `PUT /api/admin/config`, but infrastructure is constructed only at startup, so a restart is required for the change to take effect.
 

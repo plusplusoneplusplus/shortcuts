@@ -268,24 +268,15 @@ Live state arrives through `useBotControlUpdates`. Both popovers preserve the us
 breakdown and model footer and expose auto-compact settings when the context limit is
 unknown; gauge ticks derive from absolute tokens only when below a known limit.
 
-`WarmIndicatorDot` reflects this conversation process's backend warm-client state, with
-display and side effect split (`features/chat/hooks/`):
+`WarmIndicatorDot` reflects this conversation process's backend warm-client state
+(`features/chat/hooks/`):
 
 - **Display is stream-only.** `useWarmClientStatus({ workspaceId, processId, provider })` opens the
   provider-scoped warm-only SSE stream (`/processes/:id/stream?warm=1&provider=...` via `cloneApiBase`), maps
-  `warm_status` frames to `cold | warming | warm | active`, and resets to `cold` on
+  `warm_status` frames to `cold | warm | active`, and resets to `cold` on
   process/workspace change, error, or unmount. The initial snapshot makes an already-warm
   conversation show the dot immediately. The dot is **never** set from a POST response —
   the stream is the single source of truth, with no client-side TTL or decay.
-- **Side effect** is `useTypingPrewarmClient({ input, workspaceId, processId, provider,
-  enabled, debounceMs })`: the first non-empty input schedules one debounced
-  `client.processes.prewarm(processId, { workspace, provider })` through
-  `getCocClientForWorkspace`, fires at most once per typing window, re-arms on empty input
-  or a `(workspace, process, provider)` change, and swallows errors. The confirmed pending
-  provider drives both the POST and stream; otherwise they use the active provider. The
-  server prewarms under the process id warm key, so other conversations in the same cwd
-  stay cold. `FollowUpInputArea` gates it with
-  `enabled: !inputDisabled && !sending && !isActiveGeneration`.
 
 Claude and other non-warming providers only emit `cold`, so their dot is an invisible
 spacer.

@@ -98,7 +98,7 @@ describe('scoped rail job previews', () => {
         expect(screen.getByRole('dialog')).not.toHaveTextContent('Autopilot');
     });
 
-    it.each(['remote:server-a:ws-alpha', 'remote:server-a:group-alpha'])('updates mode live without borrowing the owner Sentinel identity on %s', routeId => {
+    it.each(['remote:server-a:ws-alpha', 'remote:server-a:group-alpha'])('updates mode live without borrowing the owner identity on %s', routeId => {
         const jobs = { ...preview, routeId, running: [{ ...preview.running[0], executionMode: 'ask' }] };
         const view = render(panel(jobs));
         hover();

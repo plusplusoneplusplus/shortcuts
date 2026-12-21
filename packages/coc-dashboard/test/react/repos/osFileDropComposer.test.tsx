@@ -45,8 +45,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     // Deliberately off: an OS file drop is a plain text edit and must not
     // depend on the session-context attachment flag.
     isSessionContextAttachmentsEnabled: () => false,
-    getPrewarmDebounceMs: () => 500,
-    getWarmClientTtlMs: () => 300000,
 }));
 
 vi.mock('../../../src/react/api/cocClient', () => ({

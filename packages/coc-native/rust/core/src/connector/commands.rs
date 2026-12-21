@@ -20,7 +20,7 @@
 //! - Platform-limited commands parse and show in help only when the caller
 //!   names that platform, so no connector advertises a command it cannot
 //!   handle.
-//! - In a Teams channel bound to a fixed repo and Sentinel, repo and topic
+//! - In a Teams channel bound to a fixed repo and chat, repo and topic
 //!   selection and `[chatid]` targets are `invalid`.
 //!
 //! The patterns are the TypeScript's `RegExp` sources, run by `regress` in
@@ -188,7 +188,7 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
 pub const MODE_SPECS: &[(&str, &str)] =
     &[("ask", "Read-only question"), ("autopilot", "Run a task"), ("ralph", "Work toward a goal")];
 
-/// Commands a fixed Teams channel (one repo, one Sentinel) does not support.
+/// Commands a fixed Teams channel (one repo, one chat) does not support.
 const FIXED_TEAMS_CHANNEL_COMMANDS: &[&str] =
     &["list-repos", "select-repo", "list-remotes", "list-topics", "create-topic", "select-topic"];
 
@@ -502,10 +502,10 @@ pub fn help_segments(platform: Option<Platform>, fixed_teams_channel: bool) -> V
     out.text("\n\n");
     out.push(Strong, "Chat", false);
     if fixed_channel {
-        out.text("\nSend plain text to the Sentinel bound to this Teams channel.\n");
+        out.text("\nSend plain text to the chat bound to this Teams channel.\n");
         out.push(Code, "/binding show", false);
         out.text(" — Show the channel binding.\n");
-        out.push(Code, "/binding set <workspace-id> <sentinel-id>", false);
+        out.push(Code, "/binding set <workspace-id> <chat-id>", false);
         out.text(" — Bind this channel (connected account only).");
     } else {
         out.text("\nSend plain text to continue the selected chat in its current mode.\nWithout a topic, a new chat starts.\n");
