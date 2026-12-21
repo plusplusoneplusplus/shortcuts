@@ -62,7 +62,7 @@ describe('resolveSkillConfig', () => {
             [globalSkillsDir, 'deploy'],
         ] as const) {
             fs.mkdirSync(path.join(dir, name), { recursive: true });
-            fs.writeFileSync(path.join(dir, name, 'SKILL.md'), `# ${name}\n`);
+            fs.writeFileSync(path.join(dir, name, 'SKILL.md'), `# ${name}\n${dir}\n`);
         }
 
         const result = await resolveSkillConfig(store, dataDir, undefined, repoDir, {
@@ -78,9 +78,9 @@ describe('resolveSkillConfig', () => {
         const staged = result.skillDirectories![0];
         expect(staged.startsWith(path.join(dataDir, 'skills-effective'))).toBe(true);
         expect(fs.readdirSync(staged)).toEqual(expect.arrayContaining(['deploy', 'format', 'review']));
-        expect(fs.realpathSync(path.join(staged, 'review'))).toBe(fs.realpathSync(path.join(projectSkillsDir, 'review')));
-        expect(fs.realpathSync(path.join(staged, 'format'))).toBe(fs.realpathSync(path.join(pluginSkillsDir, 'format')));
-        expect(fs.realpathSync(path.join(staged, 'deploy'))).toBe(fs.realpathSync(path.join(globalSkillsDir, 'deploy')));
+        expect(fs.readFileSync(path.join(staged, 'review', 'SKILL.md'), 'utf-8')).toBe(`# review\n${projectSkillsDir}\n`);
+        expect(fs.readFileSync(path.join(staged, 'format', 'SKILL.md'), 'utf-8')).toBe(`# format\n${pluginSkillsDir}\n`);
+        expect(fs.readFileSync(path.join(staged, 'deploy', 'SKILL.md'), 'utf-8')).toBe(`# deploy\n${globalSkillsDir}\n`);
     });
 
     it('prunes old staged skill folders', async () => {
