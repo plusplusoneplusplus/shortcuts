@@ -42,6 +42,14 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        loadGitHistory: async (root: string, options: { maxCount: number; skip: number; search?: string }, rev?: string) => {
+            const { loadNativeGit } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-native')>('@plusplusoneplusplus/coc-native');
+            const native = loadNativeGit();
+            return native.processGitHistory(await mockExecGit(native.prepareGitHistory(options, rev), root, {}));
+        },
+        // execGitArgsAsync delegates to forge execGitAsync.
+        // Route it to the same mock; an async wrapper turns sync throws into rejections.
+        execGitAsync: async (...args: any[]) => mockExecGit(...args),
         BranchService: vi.fn().mockImplementation(function () { return ({
             getBranchStatus: mockGetBranchStatus,
             hasUncommittedChanges: mockHasUncommittedChanges,
@@ -73,11 +81,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
-        loadGitHistory: async (root: string, options: { maxCount: number; skip: number; search?: string }, rev?: string) => {
-            const { loadNativeGit } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-native')>('@plusplusoneplusplus/coc-native');
-            const native = loadNativeGit();
-            return native.processGitHistory(await mockExecGit(native.prepareGitHistory(options, rev), root, {}));
-        },
         loadCommitFiles: async (root: string, commit: string) => {
             const { loadNativeGit } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-native')>('@plusplusoneplusplus/coc-native');
             const native = loadNativeGit();
@@ -92,9 +95,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             return native.processGitPatch(await mockExecGit(args, root, {}), options?.maxLines);
         },
         execGit: (...args: any[]) => mockExecGit(...args),
-        // execGitArgsAsync delegates to forge execGitAsync.
-        // Route it to the same mock; an async wrapper turns sync throws into rejections.
-        execGitAsync: async (...args: any[]) => mockExecGit(...args),
         GitRangeService: vi.fn().mockImplementation(function () { return ({
             getCurrentBranch: mockGetCurrentBranch,
             detectCommitRange: vi.fn(),

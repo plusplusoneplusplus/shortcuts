@@ -7,7 +7,7 @@
 import type { McpOAuthTokenStore } from '@plusplusoneplusplus/coc-native';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { GitOpsStore } from '@plusplusoneplusplus/forge';
+import type { GitOpsStore } from '@plusplusoneplusplus/coc-native';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { ConversationToolInventoryStore } from '../storage/conversation-tool-inventory-store';
 import type { Route } from '../types';

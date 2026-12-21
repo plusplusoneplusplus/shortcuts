@@ -17,11 +17,6 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 
-vi.mock('@plusplusoneplusplus/forge/git', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge/git')>();
-    return { ...actual, execGitAsync: vi.fn() };
-});
-
 // `gitHeadSha` reads the ref through the addon rather than spawning
 // `rev-parse`, so its broken-addon seam is `loadNativeGit` — which throws the
 // load error itself when the binary is missing the capability.
@@ -30,11 +25,12 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        execGitAsync: vi.fn(),
         loadNativeGit: () => ({ gitValidateRef: (...args: unknown[]) => mockGitValidateRef(...args) }),
     };
 });
 
-import { execGitAsync } from '@plusplusoneplusplus/forge/git';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { resolveParentHash } from '../../src/server/executors/commit-chat-executor';
 import { getFileDiff } from '../../src/server/llm-tools/diff-line-mapper';
 import { gitHeadSha } from '../../src/server/ralph/capture-baseline-sha';

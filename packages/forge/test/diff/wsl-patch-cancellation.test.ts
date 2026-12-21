@@ -12,11 +12,13 @@ import {
 
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return {
+    const { withWslGitTransport } = await import('../helpers/wsl-git-transport');
+    const mocked = {
         ...actual,
         ensureGitSafeDirectoryAsync: vi.fn(),
         getWslExecutablePath: () => process.execPath
     };
+    return { ...mocked, execGitAsync: withWslGitTransport(mocked) };
 });
 
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {

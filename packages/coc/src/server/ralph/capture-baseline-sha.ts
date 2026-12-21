@@ -11,7 +11,7 @@
  */
 
 import { loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import { execGitAsync } from '@plusplusoneplusplus/forge';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 

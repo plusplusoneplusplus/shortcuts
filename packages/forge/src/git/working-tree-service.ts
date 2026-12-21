@@ -1,133 +1,33 @@
 /**
  * WorkingTreeService — working-tree operations for the git module.
  *
- * Every git command here runs in the native addon: git runs on a libuv worker
- * and the porcelain parse happens in Rust, so nothing in this file spawns a
- * child process. The one exception is a repository inside a WSL distro, which
- * still reaches git through `wsl.exe` from Node — the addon runs git on the
- * host and never learns that WSL exists.
- *
- * Deleting an untracked file is `fs`, not git, and stays where it is.
+ * Every git command runs in the native addon, which also routes a repository
+ * inside a WSL distro through `wsl.exe` (file arguments translated into the
+ * distro's namespace). Deleting an untracked file is `fs`, not git, and stays
+ * where it is.
  */
 
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { loadNativeGit } from '@plusplusoneplusplus/coc-native';
+import { loadNativeForgeGitRepo, loadNativeGit, readWorkingTreeStatus, runRepoGit } from '@plusplusoneplusplus/coc-native';
 import { loadWorkingTreePatch } from '../diff/local-patch';
-import type { NativeGitAddon, NativeGitStatusEntry } from '@plusplusoneplusplus/coc-native';
+import type { NativeGitStatusEntry } from '@plusplusoneplusplus/coc-native';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
-import { runGitViaWsl, translateWslArgs } from './exec';
 import type { GitOperationResult } from '@plusplusoneplusplus/coc-native';
 import { GitChange, GitChangeStatus, GitChangeStage } from './types';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Internal helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Milliseconds a working-tree command gets when the caller does not pick one. */
-const DEFAULT_TIMEOUT_MS = 30_000;
-
-/** Per-call overrides for one working-tree git command. */
-interface RunGitOptions {
-    /** Milliseconds before the command is killed. Defaults to 30 000. */
-    timeout?: number;
-}
-
 /**
- * Coerce a timeout to the unsigned 32-bit integer the native boundary takes.
- *
- * N-API rejects the conversion for a float or a value past 2^32, where Node
- * merely behaved oddly; clamping keeps a sloppy caller working rather than
- * turning it into a new failure mode.
+ * Run one git command against this repository: 30 s unless `timeout` says
+ * otherwise, no `safe.directory` write, path-shaped arguments translated for
+ * a WSL distro. Rejects with `git <args> failed: <stderr>`.
  */
-function toUint32(value: number): number {
-    if (!Number.isFinite(value) || value < 0) {
-        return DEFAULT_TIMEOUT_MS;
-    }
-    return Math.min(Math.floor(value), 0xffffffff);
-}
-
-/**
- * The native git capability, and whether this repository has to take the WSL
- * path to reach git.
- *
- * The addon is loaded on both paths: even a WSL repository parses its porcelain
- * in Rust. Callers that would otherwise swallow a `NativeAddonLoadError` into
- * "no changes" or "no diff" call this before their try/catch, so a stale binary
- * still names the rebuild.
- */
-function native(repoRoot: string): { addon: NativeGitAddon; wsl: boolean } {
-    return {
-        addon: loadNativeGit(),
-        wsl: resolveWorkspaceExecutionContext(repoRoot).kind === 'wsl',
-    };
-}
-
-/**
- * Run one git command against this repository.
- *
- * Native host → the addon's runner, on a libuv worker. WSL → `wsl.exe` from
- * Node, with path-shaped arguments translated into the distro's namespace,
- * because the file paths this service is handed are the absolute host paths
- * `getAllChanges` built. Both paths reject with `git <args> failed: <stderr>`.
- */
-async function runGit(repoRoot: string, args: string[], options: RunGitOptions = {}): Promise<string> {
-    const { addon, wsl } = native(repoRoot);
-    const timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
-    if (wsl) {
-        const executionContext = resolveWorkspaceExecutionContext(repoRoot);
-        // Unreachable: `native()` just reported `wsl: true`. It exists to keep
-        // the narrowing honest rather than cast it away.
-        if (executionContext.kind !== 'wsl') {
-            throw new Error(`${repoRoot} is not a WSL repository`);
-        }
-        return runGitViaWsl(
-            executionContext,
-            translateWslArgs(['-C', repoRoot, ...args], executionContext),
-            { timeout, errorArgs: args },
-        );
-    }
-    return addon.execGit(args, repoRoot, { timeout: toUint32(timeout) });
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Working-tree status
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * `git status` arguments for the change list.
- *
- * `--untracked-files=all` lists every untracked file individually instead of
- * collapsing a fully-untracked directory into a single trailing-slash entry
- * (e.g. `Plans/`). Collapsed entries produce empty leaf names in the client's
- * file-tree builder; per-file entries render real filenames and let the
- * delete-untracked action operate per file.
- *
- * Only the WSL path spells them out — the native path knows them itself.
- */
-const STATUS_ARGS = ['status', '--porcelain', '-z', '--untracked-files=all'];
-
-/** A status this slow is a hang the Git tab should not sit waiting on. */
-const STATUS_TIMEOUT_MS = 15_000;
-
-/**
- * Read the working tree's change list, whichever side of WSL the repo is on.
- *
- * The porcelain parser lives in Rust and exists exactly once. A repo inside a
- * WSL distro still runs git through `wsl.exe` from here, then hands the text to
- * the same parser, so the two paths cannot drift.
- */
-async function readStatusEntries(
-    addon: NativeGitAddon,
-    repoRoot: string,
-): Promise<NativeGitStatusEntry[]> {
-    if (resolveWorkspaceExecutionContext(repoRoot).kind === 'wsl') {
-        const stdout = await runGit(repoRoot, STATUS_ARGS, { timeout: STATUS_TIMEOUT_MS });
-        return addon.parseGitStatusPorcelain(stdout);
-    }
-    return addon.gitStatusEntries(repoRoot, { timeout: STATUS_TIMEOUT_MS });
+function runGit(repoRoot: string, args: string[], options: { timeout?: number } = {}): Promise<string> {
+    return runRepoGit(args, repoRoot, { timeout: options.timeout, safeDirectory: false, translateArgs: true });
 }
 
 /**
@@ -277,9 +177,10 @@ export class WorkingTreeService {
         // while strict status reads reject them. A capability-stale binary is a
         // NativeAddonLoadError naming the rebuild, and swallowing it would
         // render an empty Git tab for a repository full of changes.
-        const addon = loadNativeGit();
+        loadNativeGit();
+        loadNativeForgeGitRepo();
         try {
-            const entries = await readStatusEntries(addon, repoRoot);
+            const entries = await readWorkingTreeStatus(repoRoot);
             const changes = entries.map(entry => toGitChange(entry, repoRoot, repositoryName));
             if (options?.includeStats) {
                 // One batched patch per populated section, never one diff per row.

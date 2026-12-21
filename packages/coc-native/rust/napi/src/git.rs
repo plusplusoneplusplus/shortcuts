@@ -51,7 +51,7 @@ use napi_derive::napi;
 
 static STATUS_READS: napi::tokio::sync::Semaphore = napi::tokio::sync::Semaphore::const_new(4);
 
-async fn run_status<T: Send + 'static>(
+pub(crate) async fn run_status<T: Send + 'static>(
     read: impl FnOnce() -> Result<T> + Send + 'static,
 ) -> Result<T> {
     let permit =
@@ -297,7 +297,7 @@ pub struct GitLogOptions {
 ///
 /// Read once per call rather than per commit, so every row on a page is
 /// described against the same instant.
-fn now_seconds() -> i64 {
+pub(crate) fn now_seconds() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs() as i64)

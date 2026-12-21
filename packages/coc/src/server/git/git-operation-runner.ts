@@ -8,7 +8,7 @@
  * everything else lives here so a fix to job or broadcast semantics lands once.
  */
 
-import type { GitOpJob, GitOpMetadata, GitOpStatus, GitOpType, GitOpsStore } from '@plusplusoneplusplus/forge';
+import type { GitOpJob, GitOpMetadata, GitOpStatus, GitOpType, GitOpsStore } from '@plusplusoneplusplus/coc-native';
 import { conflict } from '../errors';
 import { gitCache } from './git-cache';
 

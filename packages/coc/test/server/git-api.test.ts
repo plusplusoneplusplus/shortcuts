@@ -47,6 +47,22 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        loadGitHistory: async (root: string, options: import('@plusplusoneplusplus/coc-native').NativeGitLogOptions, rev?: string) => {
+            const { loadNativeGit } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-native')>('@plusplusoneplusplus/coc-native');
+            const native = loadNativeGit();
+            const raw: string = await mockForgeExecGit(native.prepareGitHistory(options, rev), root, {});
+            // Fixtures use the REST-only format; native DTOs reserve two display fields.
+            const supplied = raw.split('\0').map(entry => {
+                const fields = entry.split('\n');
+                if (fields.length < 7) return entry;
+                fields.splice(7, 0, '', '');
+                return fields.join('\n');
+            }).join('\0');
+            return native.processGitHistory(supplied);
+        },
+        detectRemoteUrl: vi.fn(async () => undefined),
+        // execGitArgsAsync delegates to forge execGitAsync.
+        execGitAsync: async (...args: any[]) => mockForgeExecGit(...args),
         BranchService: vi.fn().mockImplementation(function () { return ({
             getBranchStatus: vi.fn(async (...args: any[]) => mockGetBranchStatus(...args)),
             getRepositoryStatus: vi.fn(async (...args: any[]) => mockGetRepositoryStatus(...args)),
@@ -81,19 +97,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
-        loadGitHistory: async (root: string, options: import('@plusplusoneplusplus/coc-native').NativeGitLogOptions, rev?: string) => {
-            const { loadNativeGit } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-native')>('@plusplusoneplusplus/coc-native');
-            const native = loadNativeGit();
-            const raw: string = await mockForgeExecGit(native.prepareGitHistory(options, rev), root, {});
-            // Fixtures use the REST-only format; native DTOs reserve two display fields.
-            const supplied = raw.split('\0').map(entry => {
-                const fields = entry.split('\n');
-                if (fields.length < 7) return entry;
-                fields.splice(7, 0, '', '');
-                return fields.join('\n');
-            }).join('\0');
-            return native.processGitHistory(supplied);
-        },
         loadCommitFiles: async (root: string, commit: string, timeout: number) =>
             (await mockGitCommitFiles(root, commit, { timeout })).files,
         loadCommitShowPatch: async (root: string, commit: string, file?: string, options?: { contextLines?: number; maxLines?: number }) => {
@@ -106,10 +109,7 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             getCurrentBranch: vi.fn(async (...args: any[]) => mockGetCurrentBranch(...args)),
             detectCommitRange: vi.fn(),
         }); }),
-        detectRemoteUrl: vi.fn(async () => undefined),
         execGit: (...args: any[]) => mockForgeExecGit(...args),
-        // execGitArgsAsync delegates to forge execGitAsync.
-        execGitAsync: async (...args: any[]) => mockForgeExecGit(...args),
     };
 });
 

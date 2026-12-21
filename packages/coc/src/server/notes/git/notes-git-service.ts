@@ -6,7 +6,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { execGitAsync } from '@plusplusoneplusplus/forge/git';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { cloneRepository } from '../../git/git-clone';
 import type { NotesGitStatus, NotesGitLogEntry, NotesGitDiff, NotesGitDiffFile, NoteFileVersion, NotesGitSyncResult } from '@plusplusoneplusplus/coc-shared/coc';
 

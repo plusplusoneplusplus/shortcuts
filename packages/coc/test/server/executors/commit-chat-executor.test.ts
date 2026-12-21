@@ -53,8 +53,8 @@ vi.mock('../../../src/server/processes/output-file-manager', () => ({
 // Stub the one git command the executor runs. `importOriginal` + spread rather
 // than a bare object: forge's git entry point is imported for real elsewhere in
 // this graph, and a stub module would leave those imports undefined.
-vi.mock('@plusplusoneplusplus/forge/git', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge/git')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return { ...actual, execGitAsync: vi.fn() };
 });
 
@@ -136,7 +136,7 @@ describe('CommitChatExecutor', () => {
         vi.clearAllMocks();
         sdkMocks.resetAll();
         // Get reference to the mocked function
-        const gitModule = await import('@plusplusoneplusplus/forge/git');
+        const gitModule = await import('@plusplusoneplusplus/coc-native');
         mockExecGitAsync = gitModule.execGitAsync as unknown as ReturnType<typeof vi.fn>;
         mockExecGitAsync.mockResolvedValue('parent123');
     });

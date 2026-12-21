@@ -71,7 +71,7 @@ pub fn forge_git_parse_name_list(output: String) -> Vec<String> {
 /// The global `safe.directory` entry a WSL-hosted repository needs on
 /// Windows (`undefined` elsewhere); resolves the default distro when the path
 /// is a bare Linux path.
-async fn safe_directory_entry(repo_root: &str) -> Option<String> {
+pub(crate) async fn safe_directory_entry(repo_root: &str) -> Option<String> {
     let win32 = cfg!(windows);
     let distro = if safe_directory::needs_default_distro(repo_root, win32) {
         workspace::default_wsl_distro_async(win32).await

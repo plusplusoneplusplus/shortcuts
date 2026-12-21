@@ -38,7 +38,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
     return {
         ...actual,
-        loadGitHistory: (...args: unknown[]) => mockLoadGitHistory(...args),
         loadRangePatch: async (root: string, base: string, head: string, file: string, options?: { maxLines?: number }) => {
             const { loadNativeGit } = await vi.importActual<typeof import('@plusplusoneplusplus/coc-native')>('@plusplusoneplusplus/coc-native');
             return loadNativeGit().processGitPatch(await mockGetFileDiff(root, base, head, file, options), options?.maxLines);
@@ -50,6 +49,14 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             getCurrentBranch: mockGetCurrentBranch,
             resolveBaseRef: mockResolveBaseRef,
         }); }),
+    };
+});
+
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return {
+        ...actual,
+        loadGitHistory: (...args: unknown[]) => mockLoadGitHistory(...args),
     };
 });
 

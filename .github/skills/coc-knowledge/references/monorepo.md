@@ -224,8 +224,8 @@ See [server storage](server-architecture.md#storage-layout).
 
 `packages/coc-shared/src/git/origin-id.ts` owns browser-safe canonical identity:
 `gh_<owner>_<repo>`, `ado_<org>_<project>`, `git_<remoteHash>` or
-`local_<workspaceId>`. Forge's `computeRemoteHash` in
-`packages/forge/src/git/remote.ts` has protocol-sensitive semantics; it is not
+`local_<workspaceId>`. coc-native's `computeRemoteHash` in
+`packages/coc-native/src/shared-git.ts` has protocol-sensitive semantics; it is not
 interchangeable with canonical identity.
 
 Work-item mutations go through the origin-scoped `WorkItemService` and server

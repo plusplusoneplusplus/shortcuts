@@ -11,7 +11,7 @@
  * the native addon rather than blocking the event loop.
  */
 
-import { execGitAsync } from '@plusplusoneplusplus/forge/git';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
 

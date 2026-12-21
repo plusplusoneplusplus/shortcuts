@@ -35,7 +35,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
-        detectRemoteUrl: vi.fn(async () => undefined),
     };
 });
 
@@ -43,6 +42,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        detectRemoteUrl: vi.fn(async () => undefined),
         BranchService: vi.fn().mockImplementation(function () { return ({
             rebaseContinue: mockRebaseContinue,
             mergeContinue: mockMergeContinue,

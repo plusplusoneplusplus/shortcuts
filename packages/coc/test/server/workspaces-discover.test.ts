@@ -28,10 +28,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
             getCurrentBranch: vi.fn(),
             detectCommitRange: vi.fn(),
         }); }),
-        detectRemoteUrl: vi.fn(async () => undefined),
-        GitOpsStore: vi.fn().mockImplementation(function () { return ({
-            markStaleRunningJobs: vi.fn().mockResolvedValue(undefined),
-        }); }),
     };
 });
 
@@ -39,6 +35,10 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
     return {
         ...actual,
+        detectRemoteUrl: vi.fn(async () => undefined),
+        GitOpsStore: vi.fn().mockImplementation(function () { return ({
+            markStaleRunningJobs: vi.fn().mockResolvedValue(undefined),
+        }); }),
         BranchService: vi.fn().mockImplementation(function () { return ({
             getBranchStatus: vi.fn(),
             getBranchStatus: vi.fn(),

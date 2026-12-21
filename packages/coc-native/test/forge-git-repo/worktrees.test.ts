@@ -2,18 +2,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-native';
-import { addWorktree, removeWorktree, updateSubmodules, SUBMODULE_TIMEOUT, WORKTREE_TIMEOUT } from '../../src/git/worktrees';
+import { addWorktree, removeWorktree, updateSubmodules, SUBMODULE_TIMEOUT, WORKTREE_TIMEOUT } from '../../src/forge-git-repo';
 
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return {
-        ...actual,
-        resolveWorkspaceExecutionContext: vi.fn(),
-        translatePathForExecution: vi.fn((filePath: string) => `/mnt/c${filePath}`)
-    };
-});
-
+// Path translation for a WSL repository is Rust's (`forge_git::repo`,
+// `execution_path`), tested there; these are host paths, passed through.
 
 const repo = '/repo';
 const run = vi.fn();
@@ -21,7 +13,6 @@ const run = vi.fn();
 beforeEach(() => {
     vi.clearAllMocks();
     run.mockResolvedValue('');
-    vi.mocked(resolveWorkspaceExecutionContext).mockReturnValue({ kind: 'windows', workingDirectory: repo });
 });
 
 describe('addWorktree', () => {
@@ -35,11 +26,6 @@ describe('addWorktree', () => {
         expect(run).toHaveBeenCalledWith(['worktree', 'add', '--detach', '/wt/ro', 'abc123'], repo, { timeout: WORKTREE_TIMEOUT });
     });
 
-    it('gives git inside WSL a translated target path', async () => {
-        vi.mocked(resolveWorkspaceExecutionContext).mockReturnValue({ kind: 'wsl', distro: 'Ubuntu', linuxWorkingDirectory: repo, originalWorkingDirectory: repo });
-        await addWorktree(repo, { path: '/wt/one', branch: 'topic', base: 'main' }, run);
-        expect(run.mock.calls[0][0]).toEqual(['worktree', 'add', '-b', 'topic', '/mnt/c/wt/one', 'main']);
-    });
 
     it('passes a git failure to the caller', async () => {
         run.mockRejectedValue(new Error('git worktree add failed: already exists'));
@@ -56,12 +42,6 @@ describe('removeWorktree', () => {
     it('forces removal when asked', async () => {
         await removeWorktree(repo, '/wt/one', { force: true }, run);
         expect(run).toHaveBeenCalledWith(['worktree', 'remove', '--force', '/wt/one'], repo, { timeout: WORKTREE_TIMEOUT });
-    });
-
-    it('translates the path for a WSL repository', async () => {
-        vi.mocked(resolveWorkspaceExecutionContext).mockReturnValue({ kind: 'wsl', distro: 'Ubuntu', linuxWorkingDirectory: repo, originalWorkingDirectory: repo });
-        await removeWorktree(repo, '/wt/one', { force: true }, run);
-        expect(run.mock.calls[0][0]).toEqual(['worktree', 'remove', '--force', '/mnt/c/wt/one']);
     });
 });
 

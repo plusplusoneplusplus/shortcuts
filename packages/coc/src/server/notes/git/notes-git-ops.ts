@@ -9,7 +9,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
-import { execGitAsync } from '@plusplusoneplusplus/forge/git';
+import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { getNotesRoot } from '../notes-paths';
 import type { NoteFileVersion, NotesGitDiff, NotesGitLogEntry, NotesGitStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { NotesGitService } from './notes-git-service';

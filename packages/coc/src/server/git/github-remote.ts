@@ -2,7 +2,7 @@
  * Reading a checkout's GitHub origin: the origin remote URL and its owner/repo.
  */
 
-import { getRemoteUrl } from '@plusplusoneplusplus/forge';
+import { getRemoteUrl } from '@plusplusoneplusplus/coc-native';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 
 export function parseGitHubRemoteUrl(remoteUrl: string, host = 'github.com'): { owner: string; repo: string; url: string } | undefined {

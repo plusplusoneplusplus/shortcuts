@@ -1,7 +1,6 @@
 import * as path from 'node:path';
-import { loadNativeGit, type NativeGitRepositoryStatus, type NativeGitStatusEntry } from '@plusplusoneplusplus/coc-native';
-import { resolveWorkspaceExecutionContext, translatePathForExecution } from '@plusplusoneplusplus/coc-native';
-import { runGitViaWsl, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { loadNativeGit, runRepoGit, type NativeGitRepositoryStatus, type NativeGitStatusEntry } from '@plusplusoneplusplus/coc-native';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
 
 export interface MessagingGitStatus {
@@ -16,11 +15,8 @@ export type MessagingGitStatusReader = (rootPath: string) => Promise<MessagingGi
 /** Reuse native parsers without the UI services' empty-success fallbacks or safe.directory writes. */
 export const readMessagingGitStatus: MessagingGitStatusReader = async rootPath => {
     const addon = loadNativeGit();
-    const execution = resolveWorkspaceExecutionContext(rootPath);
-    const run = (args: string[]) => execution.kind === 'wsl'
-        ? runGitViaWsl(execution, ['-C', translatePathForExecution(rootPath, execution), ...args],
-            { timeout: 15_000, maxBuffer: 50 * 1024 * 1024 })
-        : addon.execGit(args, rootPath, { timeout: 15_000, maxBuffer: 50 * 1024 * 1024 });
+    // Host or WSL distro, decided in Rust; no safe.directory write.
+    const run = (args: string[]) => runRepoGit(args, rootPath, { timeout: 15_000, maxBuffer: 50 * 1024 * 1024, safeDirectory: false });
     const metadata = await run(['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '--untracked-files=all']);
     const changes = await run(['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all']);
     return {
