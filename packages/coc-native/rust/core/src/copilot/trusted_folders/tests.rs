@@ -19,6 +19,8 @@ fn strip_jsoncomments_fixture() -> String {
     strip_jsonc_comments("// User settings\n  // more\n{\"url\": \"https://a//b\"}\n")
 }
 
+// POSIX `path.resolve`: the addon passes `win32` for the host, so these hold on Unix hosts.
+#[cfg(unix)]
 #[test]
 fn normalizes_posix_folders() {
     assert_eq!(normalize_folder(false, "/repo/a/"), "/repo/a");
@@ -34,6 +36,8 @@ fn keeps_wsl_paths_as_text() {
     assert_eq!(normalize_folder(false, r"\\wsl.localhost\Ubuntu\x"), "//wsl.localhost/Ubuntu/x");
 }
 
+// POSIX `path.resolve`: the addon passes `win32` for the host, so these hold on Unix hosts.
+#[cfg(unix)]
 #[test]
 fn creates_the_file_and_folder() {
     let (_dir, path) = temp_config();
@@ -50,6 +54,8 @@ fn creates_the_file_and_folder() {
     );
 }
 
+// POSIX `path.resolve`: the addon passes `win32` for the host, so these hold on Unix hosts.
+#[cfg(unix)]
 #[test]
 fn appends_and_keeps_every_other_field_and_comment_free_output() {
     let (_dir, path) = temp_config();
@@ -67,6 +73,8 @@ fn appends_and_keeps_every_other_field_and_comment_free_output() {
     );
 }
 
+// POSIX `path.resolve`: the addon passes `win32` for the host, so these hold on Unix hosts.
+#[cfg(unix)]
 #[test]
 fn bad_or_odd_files_read_as_empty() {
     let (_dir, path) = temp_config();
@@ -91,4 +99,21 @@ fn an_unwritable_location_is_an_error() {
     let blocker = dir.path().join("file");
     std::fs::write(&blocker, "x").unwrap();
     assert!(ensure_trusted(&blocker.join("config.json"), false, "/a").is_err());
+}
+
+// Win32 rules are pure, so they run on every host.
+#[test]
+fn windows_folders_resolve_and_append() {
+    let (_dir, path) = temp_config();
+    assert_eq!(normalize_folder(true, r"C:\repo\a\"), r"C:\repo\a");
+    assert_eq!(normalize_folder(true, "C:/repo/./a/../b//"), r"C:\repo\b");
+    assert_eq!(
+        ensure_trusted(&path, true, r"C:\w\repo\").unwrap(),
+        Trust::Added(r"C:\w\repo".into())
+    );
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "{\n  \"trusted_folders\": [\n    \"C:\\\\w\\\\repo\"\n  ]\n}\n"
+    );
+    assert!(is_trusted(&path, true, "C:/w/repo"));
 }
