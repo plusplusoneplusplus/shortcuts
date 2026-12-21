@@ -118,11 +118,10 @@ vi.mock('../../../../src/react/repos/modeConfig', () => ({
         ask: { border: '', ring: '' },
         plan: { border: '', ring: '' },
         autopilot: { border: '', ring: '' },
-        sentinel: { border: '', ring: '' },
     },
-    MODE_ICONS: { ask: '?', plan: 'P', autopilot: 'A', sentinel: 'S' },
-    MODE_LABELS: { ask: 'Ask', plan: 'Plan', autopilot: 'Autopilot', sentinel: 'Sentinel' },
-    MODE_TOOLTIPS: { ask: 'Ask', plan: 'Plan', autopilot: 'Autopilot', sentinel: 'Sentinel' },
+    MODE_ICONS: { ask: '?', plan: 'P', autopilot: 'A' },
+    MODE_LABELS: { ask: 'Ask', plan: 'Plan', autopilot: 'Autopilot' },
+    MODE_TOOLTIPS: { ask: 'Ask', plan: 'Plan', autopilot: 'Autopilot' },
     cycleMode: (m: string) => (m === 'ask' ? 'plan' : 'ask'),
 }));
 
@@ -273,7 +272,6 @@ describe('FollowUpInputArea – container-driven compact footer', () => {
         it.each([
             { label: 'idle Send', props: {} },
             { label: 'busy Stop', props: { isActiveGeneration: true, onStop: vi.fn() } },
-            { label: 'Sentinel', props: { selectedMode: 'sentinel' as const, allowedModes: ['sentinel' as const] } },
         ])('keeps compact context usage beside the $label action in a narrow pane', ({ props }) => {
             setContainerWidth(560);
             render(<FollowUpInputArea {...defaultProps({

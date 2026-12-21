@@ -105,7 +105,6 @@ import { validateBotControlMetadata } from '../messaging/bot-control-metadata';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { readAutomationTurnSource } from '../processes/automation-turn-source';
 import { connectorMessagingOrigin, isMessagingJobOrigin } from '../messaging/job-notices';
-import { dropLegacyPrOutcomeReview } from '../processes/legacy-sentinel-tasks';
 import { readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
 
 // ============================================================================
@@ -426,13 +425,6 @@ async function applyEffortTierForProvider(task: QueuedTask, provider: ChatProvid
 // ProcessLifecycleRunner
 // ============================================================================
 
-const LEGACY_REFRAIN_ERROR = 'Sentinel refrains were removed; this queued job will not run.';
-
-/** A refrain job queued before Sentinel was removed; it never runs. */
-function isLegacyRefrainTask(task: Pick<QueuedTask, 'payload'>): boolean {
-    return !!(task.payload.context as { sentinelScheduledJob?: unknown } | undefined)?.sentinelScheduledJob;
-}
-
 export class ProcessLifecycleRunner extends BaseExecutor {
     private readonly onGenerateTitle: (processId: string, turns: ConversationTurn[]) => void;
     /** Active AI provider recorded on new processes for attribution. */
@@ -522,9 +514,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         }
 
         // Follow-up: reuse the existing process
-        if (isLegacyRefrainTask(task)) {
-            return { success: false, error: new Error(LEGACY_REFRAIN_ERROR), durationMs: Date.now() - startTime };
-        }
         if (isChatFollowUp(task.payload)) {
             const followUpPayload = task.payload as unknown as ChatPayload;
             task.processId = followUpPayload.processId;
@@ -533,9 +522,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             // Extract turnSource from payload context for cron/wakeup/trigger-triggered follow-ups
             const ctx = followUpPayload.context as Record<string, unknown> | undefined;
             const turnSource = readAutomationTurnSource(ctx);
-            if (await dropLegacyPrOutcomeReview(this.store, task)) {
-                return { success: true, result: 'Removed Sentinel PR outcome review skipped', durationMs: Date.now() - startTime };
-            }
             // Mark the target process as running BEFORE invoking the follow-up
             // executor. This closes a race where the queue has already broadcast
             // that this task is running while the process row still reads as
@@ -964,7 +950,6 @@ export class ProcessLifecycleRunner extends BaseExecutor {
 
         try {
             if (opts.cancelledTasks.has(task.id) || task.status === 'cancelled') throw new Error('Task cancelled');
-            if (isLegacyRefrainTask(task)) throw new Error(LEGACY_REFRAIN_ERROR);
             const result = await opts.executeByTypeFn(task, prompt);
             if (taskChatStyle !== undefined
                 && !(result && typeof result === 'object' && 'success' in result && result.success === false)) {

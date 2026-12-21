@@ -18,7 +18,6 @@ import { readBotControl } from '../../../utils/botControl';
 export interface ChatHeaderMetadata {
     /** Output of `buildMetadataProcess` — queue task merged with the process record. */
     metadataProcess: any;
-    /** Only set for flag-enabled Sentinel chats with a known owner. */
     turnsCount: number;
     isPending: boolean;
     /** Only set when forking is available for a completed chat. */

@@ -7,9 +7,6 @@ const triggersApi = {
     pause: vi.fn(),
     resume: vi.fn(),
     delete: vi.fn(),
-    pauseSentinelTodo: vi.fn(),
-    resumeSentinelTodo: vi.fn(),
-    removeSentinelTodo: vi.fn(),
 };
 const connect = vi.fn(() => ({ close: vi.fn() }));
 const client = { triggers: triggersApi, events: { connect } };
@@ -38,7 +35,6 @@ describe('SystemWatchersSection', () => {
         vi.clearAllMocks();
         triggersApi.list.mockResolvedValue([trigger('ci'), trigger('ci2', { processId: 'p2' }), trigger('rule', { processId: 'p2', binding, event: wake })]);
         triggersApi.pause.mockResolvedValue({});
-        triggersApi.removeSentinelTodo.mockResolvedValue({});
     });
 
     it('lists CI auto-fix from every chat, with chat links, and no bound rules', async () => {
@@ -97,7 +93,6 @@ describe('SystemWatchersSection', () => {
 describe('isWatcherEvent', () => {
     it('accepts trigger events for this workspace only', () => {
         expect(isWatcherEvent({ type: 'trigger-updated', workspaceId: 'ws' }, 'ws')).toBe(true);
-        expect(isWatcherEvent({ type: 'sentinel-todos-changed' }, 'ws')).toBe(false);
         expect(isWatcherEvent({ type: 'trigger-updated', workspaceId: 'other' }, 'ws')).toBe(false);
         expect(isWatcherEvent({ type: 'cron-updated', workspaceId: 'ws' }, 'ws')).toBe(false);
         expect(watcherChatHref('a b', 'p/1')).toBe('#repos/a%20b/chats/p%2F1');

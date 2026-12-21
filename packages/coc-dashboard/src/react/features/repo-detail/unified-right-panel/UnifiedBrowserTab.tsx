@@ -136,7 +136,7 @@ export function UnifiedBrowserTab({
     const [tabHistory, setTabHistory] = useState<{ entries: readonly BrowserTabEntry[]; index: number }>({ entries: [initial.entry], index: 0 });
     const tabHistoryRef = useRef(tabHistory);
     tabHistoryRef.current = tabHistory;
-    // A restored page whose owner is not known yet (a Sentinel chat still
+    // A restored page whose owner is not known yet (a chat still
     // loading) resolves once it is, unless the user has navigated since.
     const initialPending = useRef(initial.error !== null && Boolean(url && isCocAddressText(url)));
     useEffect(() => {

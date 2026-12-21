@@ -865,15 +865,15 @@ describe('Teams messaging ops (integration)', () => {
             expect((await post({ workspaceId: 'workspace-a', processId: sentinel.id })).status).toBe(200);
             expect((await post({ workspaceId: 'workspace-a', processId: sentinel.id, expectedBinding: null })).status).toBe(409);
             expect(await (await fetch(url)).json()).toMatchObject({ binding: { workspaceId: 'workspace-a', processId: sentinel.id } });
-            expect(await (await fetch(`${url}/sentinels?workspaceId=workspace-a`)).json())
-                .toEqual({ sentinels: [{ id: sentinel.id, title: sentinel.id }], nextOffset: null });
+            expect(await (await fetch(`${url}/chats?workspaceId=workspace-a`)).json())
+                .toEqual({ chats: [{ id: sentinel.id, title: sentinel.id }], nextOffset: null });
             vi.spyOn(store, 'getProcessSummaries').mockResolvedValueOnce({
                 entries: [{ id: sentinel.id, workspaceId: 'workspace-a', type: 'chat', status: 'completed',
                     startTime: new Date().toISOString(), promptPreview: '' }], total: 2,
             });
-            expect(await (await fetch(`${url}/sentinels?workspaceId=workspace-a`)).json())
-                .toEqual({ sentinels: [{ id: sentinel.id, title: sentinel.id }], nextOffset: 1 });
-            expect((await fetch(`${url}/sentinels?workspaceId=workspace-a&offset=-1`)).status).toBe(400);
+            expect(await (await fetch(`${url}/chats?workspaceId=workspace-a`)).json())
+                .toEqual({ chats: [{ id: sentinel.id, title: sentinel.id }], nextOffset: 1 });
+            expect((await fetch(`${url}/chats?workspaceId=workspace-a&offset=-1`)).status).toBe(400);
             await inbound({ channelId: 'channel-a', messageId: 'foreign-bind', text: '/binding set workspace-a sentinel-a', senderAadId: 'other' }, observe);
             expect(send).toHaveBeenCalledWith(expect.stringContaining('binding unavailable'), 'foreign-bind');
             ownSender.mockReturnValue(true);
@@ -1032,7 +1032,7 @@ describe('Teams messaging ops (integration)', () => {
         try {
             const { ops } = createTeamsMessaging({ dataDir: tmpDir });
             expect(Object.keys(ops).sort()).toEqual([
-                'getAttempt', 'getChannelBinding', 'getStatus', 'listAttempts', 'listSentinels',
+                'getAttempt', 'getChannelBinding', 'getStatus', 'listAttempts', 'listBindableChats',
                 'reconnect', 'setChannelBinding', 'updateConfig',
             ]);
             expect(ops.startSignIn).toBeUndefined();

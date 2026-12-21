@@ -18,10 +18,8 @@ fn park(scopes: &mut WarmScopes, key: &str, pin: bool, now: f64) -> u64 {
 #[test]
 fn status_names() {
     let names: Vec<_> =
-        [WarmStatus::Cold, WarmStatus::Warming, WarmStatus::Warm, WarmStatus::Active]
-            .map(WarmStatus::as_str)
-            .into();
-    assert_eq!(names, ["cold", "warming", "warm", "active"]);
+        [WarmStatus::Cold, WarmStatus::Warm, WarmStatus::Active].map(WarmStatus::as_str).into();
+    assert_eq!(names, ["cold", "warm", "active"]);
 }
 
 #[test]
@@ -100,8 +98,6 @@ fn stale_results_change_nothing() {
     assert!(!scopes.cold_started("a", old));
     assert!(scopes.cold_failed("a", old).is_empty());
     assert!(scopes.attach_failed("a", old).is_empty());
-    assert!(scopes.prewarm_failed("a", old).is_empty());
-    assert_eq!(scopes.prewarmed("a", old, 0.0), (true, vec![]));
     assert!(scopes.is_active("a"));
     assert!(scopes.cold_started("a", new));
 }
@@ -172,79 +168,6 @@ fn infinite_ttl_fires_at_once_like_set_timeout() {
     park(&mut scopes, "a", false, 42.0);
     assert_eq!(scopes.next_deadline(), Some(42.0));
     assert_eq!(scopes.take_due(42.0), ["a"]);
-}
-
-#[test]
-fn prewarm_starts_awaits_and_skips() {
-    let mut scopes = WarmScopes::new(TTL, 0.0);
-    let (generation, action, changes) = scopes.prewarm("a", false, 0.0);
-    assert_eq!(action, PrewarmAction::Start);
-    assert_eq!(changes, [change("a", WarmStatus::Warming)]);
-    assert_eq!(scopes.prewarm("a", false, 0.0), (generation, PrewarmAction::Await, vec![]));
-
-    // A turn arriving meanwhile attaches to the prewarm's start.
-    let (attached, path, changes) = scopes.acquire("a", false, 0.0);
-    assert_eq!((attached, path), (generation, AcquirePath::Attach));
-    assert_eq!(changes, [change("a", WarmStatus::Active)]);
-    assert_eq!(scopes.prewarm("a", false, 0.0).1, PrewarmAction::Skip, "a turn holds it");
-
-    assert_eq!(scopes.prewarmed("a", generation, 5.0), (false, vec![]));
-    assert_eq!(scopes.next_deadline(), None, "held: no idle deadline");
-    assert_eq!(scopes.release("a", true, 5.0).0, ReleaseAction::Park);
-    assert_eq!(scopes.prewarm("a", false, 6.0).1, PrewarmAction::Skip, "a client is parked");
-}
-
-#[test]
-fn prewarmed_client_parks_with_an_idle_deadline() {
-    let mut scopes = WarmScopes::new(TTL, 0.0);
-    let (generation, _, _) = scopes.prewarm("a", false, 0.0);
-    assert_eq!(
-        scopes.prewarmed("a", generation, 7.0),
-        (false, vec![change("a", WarmStatus::Warm)])
-    );
-    assert_eq!(scopes.next_deadline(), Some(7.0 + TTL));
-    assert_eq!(scopes.acquire("a", false, 8.0).1, AcquirePath::Hit);
-}
-
-#[test]
-fn prewarm_skips_when_warming_is_off_but_nan_still_warms() {
-    let mut off = WarmScopes::new(0.0, 0.0);
-    assert_eq!(off.prewarm("a", true, 0.0), (0, PrewarmAction::Skip, vec![]));
-    assert!(off.is_empty());
-    let mut nan = WarmScopes::new(f64::NAN, 0.0);
-    assert_eq!(nan.prewarm("a", false, 0.0).1, PrewarmAction::Start);
-}
-
-#[test]
-fn failed_prewarm_drops_the_entry_unless_a_turn_holds_it() {
-    let mut scopes = WarmScopes::new(TTL, 0.0);
-    let (generation, _, _) = scopes.prewarm("a", false, 0.0);
-    assert_eq!(scopes.prewarm_failed("a", generation), [change("a", WarmStatus::Cold)]);
-    assert!(!scopes.has("a"));
-
-    let (generation, _, _) = scopes.prewarm("b", false, 0.0);
-    scopes.acquire("b", false, 0.0);
-    assert!(scopes.prewarm_failed("b", generation).is_empty());
-    assert!(scopes.is_active("b"));
-    assert_eq!(scopes.attach_failed("b", generation), [change("b", WarmStatus::Cold)]);
-    assert!(!scopes.has("b"));
-}
-
-#[test]
-fn prewarm_failure_after_a_client_exists_is_ignored() {
-    let mut scopes = WarmScopes::new(TTL, 0.0);
-    let generation = park(&mut scopes, "a", false, 0.0);
-    assert!(scopes.prewarm_failed("a", generation).is_empty());
-    assert!(scopes.is_warm("a"));
-}
-
-#[test]
-fn stale_prewarm_asks_the_caller_to_stop_the_client() {
-    let mut scopes = WarmScopes::new(TTL, 0.0);
-    let (generation, _, _) = scopes.prewarm("a", false, 0.0);
-    assert_eq!(scopes.evict("a"), (Some(generation), vec![change("a", WarmStatus::Cold)]));
-    assert_eq!(scopes.prewarmed("a", generation, 0.0), (true, vec![]));
-    assert!(!scopes.has("a"));
 }
 
 #[test]
@@ -323,30 +246,13 @@ fn infinite_or_nan_cap_never_unpins() {
 }
 
 #[test]
-fn prewarm_with_pin_pins_new_and_existing_keys() {
-    let mut scopes = WarmScopes::new(TTL, 2.0);
-    let (generation, _, _) = scopes.prewarm("a", true, 0.0);
-    assert!(scopes.is_pinned("a"));
-    scopes.prewarmed("a", generation, 0.0);
-    assert_eq!(scopes.next_deadline(), None);
-
-    park(&mut scopes, "b", false, 0.0);
-    assert!(!scopes.is_pinned("b"));
-    assert_eq!(scopes.prewarm("b", true, 1.0).1, PrewarmAction::Skip);
-    assert!(scopes.is_pinned("b"), "a skipped prewarm still pins");
-    assert_eq!(scopes.next_deadline(), None);
-}
-
-#[test]
 fn status_changes_are_reported_once_per_change() {
     let mut scopes = WarmScopes::new(TTL, 0.0);
-    let (generation, _, first) = scopes.prewarm("a", false, 0.0);
-    assert_eq!(first, [change("a", WarmStatus::Warming)]);
-    let (_, _, held) = scopes.acquire("a", false, 0.0);
+    let (generation, _, held) = scopes.acquire("a", false, 0.0);
     assert_eq!(held, [change("a", WarmStatus::Active)]);
     let (_, _, again) = scopes.acquire("a", false, 0.0);
     assert!(again.is_empty());
-    scopes.prewarmed("a", generation, 0.0);
+    scopes.cold_started("a", generation);
     assert!(scopes.release("a", true, 0.0).1.is_empty());
     assert_eq!(scopes.release("a", true, 0.0).1, [change("a", WarmStatus::Warm)]);
     assert_eq!(scopes.evict("a").1, [change("a", WarmStatus::Cold)]);
@@ -365,9 +271,7 @@ fn status_and_queries() {
             && !scopes.is_active("a")
             && !scopes.is_pinned("a")
     );
-    let (generation, _, _) = scopes.prewarm("a", false, 0.0);
-    assert_eq!(scopes.status("a"), WarmStatus::Warming);
-    scopes.prewarmed("a", generation, 0.0);
+    park(&mut scopes, "a", false, 0.0);
     assert_eq!(scopes.status("a"), WarmStatus::Warm);
     scopes.acquire("a", true, 0.0);
     assert_eq!(scopes.status("a"), WarmStatus::Active);
@@ -379,7 +283,7 @@ fn status_and_queries() {
 #[test]
 fn idle_key_skips_held_and_starting_keys() {
     let mut scopes = WarmScopes::new(TTL, 0.0);
-    scopes.prewarm("starting", false, 0.0);
+    scopes.acquire("starting", false, 0.0);
     let generation = scopes.acquire("held", false, 0.0).0;
     scopes.cold_started("held", generation);
     assert_eq!(scopes.idle_key(), None);

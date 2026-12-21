@@ -588,10 +588,6 @@ export function formatMetadataText(process: any): string {
 
 export interface ConversationMetadataPopoverProps {
     process: any;
-    /**
-     * Supplied only for flag-enabled Sentinel chats with a known owner; shows
-     * the "Additional instructions" editor action.
-     */
     turnsCount?: number;
     /** When provided, a "Fork conversation" action button is shown at the bottom of the popover. */
     onFork?: () => void;

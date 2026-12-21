@@ -27,7 +27,7 @@ import { prepareWslImageOptions } from './wsl-image-attachments';
 import type { Attachment, SendMessageOptions, TokenUsage } from './types';
 import type { ToolEvent } from './types';
 import { denyAllPermissions } from './types';
-import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, PrewarmOptions, RewindResult, CompactResult } from './sdk-service-interface';
+import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, WarmClientRef, RewindResult, CompactResult } from './sdk-service-interface';
 import { RewindUnsupportedError, CompactUnsupportedError } from './sdk-service-interface';
 import type { IAccountQuotaResult } from './copilot-sdk-service';
 import type { ToolCall } from './tool-call';
@@ -1005,10 +1005,8 @@ export class CodexSDKService implements ISDKService {
     }
 
     /**
-     * Build the warm-client factory for Codex. Shared by {@link sendWarm}
-     * (cold-miss path) and {@link prewarm} so both park an identical client under
-     * the same key. The factory starts the `codex app-server` process; `stop`
-     * kills it and releases the client's tool-bridge route. The working
+     * Build the warm-client factory for Codex (the cold-miss path of
+     * {@link sendWarm}). It starts the `codex app-server` process; `stop` kills it and releases the client's tool-bridge route. The working
      * directory is a per-thread option, not baked in here.
      */
     private buildWarmFactory(): WarmClientFactory {
@@ -1028,26 +1026,12 @@ export class CodexSDKService implements ISDKService {
     }
 
     /**
-     * Pre-warm the Codex app-server process for the next turn without creating a
-     * session (AC-04). Idempotent and best-effort: no-ops when warming is
-     * disabled (TTL <= 0), when the Codex SDK is unavailable, or while a turn is
-     * in flight on the same key (handled by the registry). The client is parked
-     * under `makeWarmKey(CODEX_PROVIDER, warmKey)` so the next
-     * {@link sendMessage} reuses it; a send arriving mid-warm attaches to the
-     * in-flight warming.
-     */
-    public async prewarm(options: PrewarmOptions): Promise<void> {
-        if (this.disposed) return;
-        await this.warmEngine.prewarm(options, () => this.isAvailable(), () => this.buildWarmFactory());
-    }
-
-    /**
      * Current warm {@link WarmStatus} for a conversation's `(codex, warmKey)` key —
      * the synchronous snapshot read used by the CoC SSE bridge to emit an initial
-     * warm-status frame. Uses the same key as {@link prewarm}, so a freshly
-     * subscribed stream sees the live state (`warm`/`active`/`warming`/`cold`).
+     * warm-status frame. A freshly subscribed stream sees the live
+     * state (`warm`/`active`/`cold`).
      */
-    public getWarmStatus(options: PrewarmOptions): WarmStatus {
+    public getWarmStatus(options: WarmClientRef): WarmStatus {
         return this.warmEngine.getStatus(options.warmKey);
     }
 
