@@ -19,6 +19,7 @@ mod agent_turn;
 mod api_core;
 mod base;
 mod codex_app_server;
+mod codex_rollout;
 mod connector;
 mod copilot_http;
 mod cron;

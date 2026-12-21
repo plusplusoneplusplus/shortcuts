@@ -68,6 +68,21 @@ export type {
 } from './ado';
 export { CodexAppServerConnection, loadNativeCodexAppServer, nativeCodexAppServerStatus } from './codex-app-server';
 export {
+    codexRolloutSize,
+    loadNativeCodexRollout,
+    locateCodexRollout,
+    readCodexRolloutContextUsage,
+    readCodexRolloutModel,
+    readCodexRolloutTailTokens,
+    scanCodexRolloutCompactions,
+} from './codex-rollout';
+export type {
+    CodexRolloutCompaction,
+    CodexRolloutCompactionScan,
+    CodexRolloutContextUsage,
+    NativeCodexRolloutAddon,
+} from './codex-rollout';
+export {
     createAutopilotProgress,
     createTurnTimers,
     isAgentConnectionDisposed,

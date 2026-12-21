@@ -292,6 +292,7 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - Framing is `readline`'s: `\n`, `\r\n` or lone `\r`, untrimmed, last unterminated line delivered at EOF. `params`/`result` cross as JSON text and stay `undefined` when absent; `error.code` is any JSON value.
 - Server→client requests (truthy `method` plus any `id`, even `null`) are refused natively with `-32601 CoC does not handle <String(method)>`; the `request` event (method as JSON text) is only for the debug log.
 - Exit message: `Codex app-server exited (exit code N): <last 500 of trimmed stderr>`, stderr kept while under 8,192 UTF-16 units. A failed spawn is `spawn <cmd> ENOENT` with `code`. `close()` is `Codex app-server closed` and kills the process tree.
+- `rollout.rs` reads a thread's session rollout under `~/.codex/sessions/YYYY/MM/DD/` (`src/codex-rollout.ts`, `AsyncTask` on libuv): the newest `token_count` (context meter), the newest `turn_context` model (tail 64 KB, then head) and `compacted` records in whole lines from a byte offset (a line still being written waits; a line over 64 KB keeps its 200-unit head and is never parsed). Display metadata: every failure is `null` or an empty scan, never a rejection. The per-turn compaction watcher stays in coc-agent-sdk's `codex-rollout-usage.ts`.
 
 
 ## Agent turn engine

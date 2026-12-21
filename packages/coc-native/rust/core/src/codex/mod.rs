@@ -11,11 +11,14 @@
 //! - [`connection`]: Codex's [`crate::jsonrpc_stdio::Protocol`] on the shared
 //!   connection: server→client requests refused at once, close reasons
 //!   (`Codex app-server exited (exit code 3): <stderr>`).
+//! - [`rollout`]: the thread's session rollout JSONL: context meter, model and
+//!   auto-compactions.
 //!
 //! Threads, turns, steering, event translation and usage stay in TypeScript:
 //! they are provider policy over the caller's turn loop.
 
 pub mod connection;
+pub mod rollout;
 pub mod wire;
 
 pub use connection::{
