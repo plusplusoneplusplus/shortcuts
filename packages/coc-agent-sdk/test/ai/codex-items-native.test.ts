@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { readCodexToolItem, serializeToolResultWithImages } from '@plusplusoneplusplus/coc-native';
-import { CodexSDKService } from '../../src/codex-sdk-service';
+import { createCodexExecTurn, readCodexToolItem, serializeToolResultWithImages, type CodexExecOutput } from '@plusplusoneplusplus/coc-native';
 import type { ToolEvent } from '../../src/types';
 
 // Recorded from the TypeScript item normalization this port replaced
@@ -49,18 +48,24 @@ describe('Codex items through coc-native', () => {
     });
 });
 
-describe('CodexSDKService tool items', () => {
-    type Handle = (item: unknown, phase: string, options: unknown, toolCalls: Map<string, unknown>, started: Set<string>, completed: Set<string>, tracker: unknown) => Promise<void>;
-
+describe('Codex turn tool bookkeeping (native)', () => {
+    /** Feeds item events through a native turn the way the Codex service runs it. */
     function harness() {
-        const service = new CodexSDKService();
+        const turn = createCodexExecTurn();
         const events: ToolEvent[] = [];
-        const toolCalls = new Map<string, any>();
-        const started = new Set<string>();
-        const completed = new Set<string>();
-        const tracker = { enrichParameters: async (changes: unknown[]) => ({ changes, diff: 'DIFF' }) };
-        const handle = (item: unknown, phase: string) => (service as unknown as { handleCodexToolItem: Handle }).handleCodexToolItem
-            .call(service, item, phase, { onToolEvent: (e: ToolEvent) => events.push(e) }, toolCalls, started, completed, tracker);
+        const enrichParameters = async (changes: unknown[]) => ({ changes, diff: 'DIFF' });
+        const run = async (outputs: CodexExecOutput[]): Promise<void> => {
+            for (const output of outputs) {
+                if (output.kind === 'tool') events.push(JSON.parse(output.text!) as ToolEvent);
+                if (output.kind === 'enrich') {
+                    const parameters = await enrichParameters(JSON.parse(output.text!) as unknown[]);
+                    await run(turn.enriched(JSON.stringify(parameters), 1));
+                }
+            }
+        };
+        const handle = (item: unknown, phase: string) =>
+            run(turn.push(JSON.stringify({ type: `item.${phase}`, item }), 1));
+        const toolCalls = () => new Map((JSON.parse(turn.toolCalls) as Array<{ id: string }>).map(call => [call.id, call]));
         return { events, toolCalls, handle };
     }
 
@@ -75,7 +80,7 @@ describe('CodexSDKService tool items', () => {
             { type: 'tool-start', toolCallId: 'f1', toolName: 'apply_patch', parameters: { changes } },
             { type: 'tool-complete', toolCallId: 'f1', toolName: 'apply_patch', parameters: { changes, diff: 'DIFF' }, result: 'add: a.ts' },
         ]);
-        expect(toolCalls.get('f1')).toMatchObject({ status: 'completed', result: 'add: a.ts', args: { changes, diff: 'DIFF' } });
+        expect(toolCalls().get('f1')).toMatchObject({ status: 'completed', result: 'add: a.ts', args: { changes, diff: 'DIFF' } });
     });
 
     it('reports a completion without a start as start then failure', async () => {
@@ -85,7 +90,7 @@ describe('CodexSDKService tool items', () => {
             { type: 'tool-start', toolCallId: 'c1', toolName: 'shell', parameters: { command: 'false' } },
             { type: 'tool-failed', toolCallId: 'c1', toolName: 'shell', error: 'Command failed with exit code 1' },
         ]);
-        expect(toolCalls.get('c1')).toMatchObject({ status: 'failed', error: 'Command failed with exit code 1' });
+        expect(toolCalls().get('c1')).toMatchObject({ status: 'failed', error: 'Command failed with exit code 1' });
     });
 
     it('reports each changed todo list once', async () => {
@@ -105,7 +110,7 @@ describe('CodexSDKService tool items', () => {
 
     it('ignores items that are not tool calls', async () => {
         const { events, handle } = harness();
-        await handle({ type: 'agentMessage', id: 'm', text: 'hi' }, 'completed');
+        await handle({ type: 'reasoning', id: 'r', text: 'hi' }, 'completed');
         await handle(undefined, 'completed');
         expect(events).toEqual([]);
     });

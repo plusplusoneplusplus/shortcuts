@@ -13,6 +13,12 @@ import {
     RewindUnsupportedError,
     isRewindUnsupportedError,
 } from '@plusplusoneplusplus/coc-agent-sdk';
+import { codexCatalogModels } from '@plusplusoneplusplus/coc-native';
+
+/** One `codex debug models` entry as the service lists it (native mapping). */
+function catalogModel(model: Record<string, unknown>): Record<string, unknown> | undefined {
+    return codexCatalogModels(JSON.stringify({ models: [model] })).find(entry => entry.id === model.slug);
+}
 
 // ---------------------------------------------------------------------------
 // Helper: build a minimal mock @openai/codex-sdk module
@@ -266,7 +272,7 @@ describe('CodexSDKService — SDK mocked', () => {
     });
 
     it('maps only listable Codex catalog models', () => {
-        const mapCatalogModel = svc['mapCatalogModel'].bind(svc);
+        const mapCatalogModel = catalogModel;
 
         expect(mapCatalogModel({
             slug: 'gpt-5.5',
@@ -298,7 +304,7 @@ describe('CodexSDKService — SDK mocked', () => {
     // so a level the Codex SDK adds (`max`/`ultra`/`persistent`, new in 0.153.x)
     // silently disappears from the model's options unless the list is extended.
     it('keeps every reasoning level @openai/codex-sdk can report, in low→high order', () => {
-        const mapCatalogModel = svc['mapCatalogModel'].bind(svc);
+        const mapCatalogModel = catalogModel;
 
         // Deliberately shuffled — the mapper must sort, not preserve input order.
         expect(mapCatalogModel({
@@ -324,7 +330,7 @@ describe('CodexSDKService — SDK mocked', () => {
     });
 
     it('drops reasoning levels it does not recognise', () => {
-        const mapCatalogModel = svc['mapCatalogModel'].bind(svc);
+        const mapCatalogModel = catalogModel;
 
         expect(mapCatalogModel({
             slug: 'gpt-5.6',
