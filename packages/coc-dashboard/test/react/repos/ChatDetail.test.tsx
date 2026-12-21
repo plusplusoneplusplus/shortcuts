@@ -29,7 +29,7 @@ import { STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_F
 import { attachSelectionToChat, hasActiveChatAttachSubscriber, resetActiveChatAttach } from '../../../src/react/features/chat/activeChatAttach';
 import { createFileSelectionContextPayload } from '../../../src/react/features/chat/sessionContextDrag';
 import { resetNewChatSeedContext, drainNewChatSeedContext } from '../../../src/react/features/chat/newChatSeedContext';
-import type { PrStatusCardItem } from '../../../src/react/features/chat/conversation/PrStatusCard';
+import type { PrStatusCardItem } from '../../../src/react/features/chat/conversation/prStatusItem';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { useCurrentChatSend } from '../../../src/react/features/repo-detail/unified-right-panel/currentChatSend';
 import { CommentSidebar } from '../../../src/react/tasks/comments/CommentSidebar';

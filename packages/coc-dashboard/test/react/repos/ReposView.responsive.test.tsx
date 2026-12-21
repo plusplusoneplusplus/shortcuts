@@ -136,11 +136,6 @@ vi.mock('../../../src/react/tasks/TasksPanel', () => ({
     TasksPanel: () => null,
 }));
 
-vi.mock('../../../src/react/features/repo-detail/RepoInfoTab', () => ({
-    RepoInfoTab: () => null,
-}));
-
-
 vi.mock('../../../src/react/features/schedules/RepoSchedulesTab', () => ({
     RepoSchedulesTab: () => null,
 }));
