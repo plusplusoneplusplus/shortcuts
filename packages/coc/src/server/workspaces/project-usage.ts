@@ -7,7 +7,8 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { aggregateChatUsage, sumTokenUsage, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
+import { aggregateChatUsage, sumTokenUsage } from '@plusplusoneplusplus/coc-native';
 import type { TokenUsage } from '../../agents';
 import { PullRequestState } from '@plusplusoneplusplus/coc-api';
 import { bareTaskIdForProcess } from '../processes/record-pull-request-binding';

@@ -1,0 +1,475 @@
+{
+  "source": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+  "models": [
+    {
+      "modelId": "gpt-4.1",
+      "displayName": "GPT-4.1",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionOutputTokens": 8
+    },
+    {
+      "modelId": "gpt-5-mini",
+      "displayName": "GPT-5 mini",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.25,
+      "usdPerMillionCachedInputTokens": 0.025,
+      "usdPerMillionOutputTokens": 2
+    },
+    {
+      "modelId": "gpt-5.2",
+      "displayName": "GPT-5.2",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 1.75,
+      "usdPerMillionCachedInputTokens": 0.175,
+      "usdPerMillionOutputTokens": 14
+    },
+    {
+      "modelId": "gpt-5.2-codex",
+      "displayName": "GPT-5.2-Codex",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 1.75,
+      "usdPerMillionCachedInputTokens": 0.175,
+      "usdPerMillionOutputTokens": 14
+    },
+    {
+      "modelId": "gpt-5.3-codex",
+      "displayName": "GPT-5.3-Codex",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 1.75,
+      "usdPerMillionCachedInputTokens": 0.175,
+      "usdPerMillionOutputTokens": 14
+    },
+    {
+      "modelId": "gpt-5.4",
+      "displayName": "GPT-5.4",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 2.5,
+      "usdPerMillionCachedInputTokens": 0.25,
+      "usdPerMillionOutputTokens": 15
+    },
+    {
+      "modelId": "gpt-5.4-mini",
+      "displayName": "GPT-5.4 mini",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.75,
+      "usdPerMillionCachedInputTokens": 0.075,
+      "usdPerMillionOutputTokens": 4.5
+    },
+    {
+      "modelId": "gpt-5.4-nano",
+      "displayName": "GPT-5.4 nano",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.2,
+      "usdPerMillionCachedInputTokens": 0.02,
+      "usdPerMillionOutputTokens": 1.25
+    },
+    {
+      "modelId": "gpt-5.5",
+      "displayName": "GPT-5.5",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 5,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionOutputTokens": 30
+    },
+    {
+      "modelId": "gpt-5.6-luna",
+      "displayName": "GPT-5.6 Luna",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.2,
+      "usdPerMillionCachedInputTokens": 0.02,
+      "usdPerMillionCacheWriteTokens": 0.25,
+      "usdPerMillionOutputTokens": 1.2
+    },
+    {
+      "modelId": "gpt-5.6-sol",
+      "displayName": "GPT-5.6 Sol",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 4,
+      "usdPerMillionCachedInputTokens": 0.4,
+      "usdPerMillionCacheWriteTokens": 5,
+      "usdPerMillionOutputTokens": 20
+    },
+    {
+      "modelId": "gpt-5.6-terra",
+      "displayName": "GPT-5.6 Terra",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.2,
+      "usdPerMillionCacheWriteTokens": 2.5,
+      "usdPerMillionOutputTokens": 12
+    },
+    {
+      "modelId": "gpt-6-astra",
+      "displayName": "GPT-6 Astra",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 10,
+      "usdPerMillionCachedInputTokens": 1,
+      "usdPerMillionCacheWriteTokens": 12.5,
+      "usdPerMillionOutputTokens": 50
+    },
+    {
+      "modelId": "gpt-6-luna",
+      "displayName": "GPT-6 Luna",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.1,
+      "usdPerMillionCachedInputTokens": 0.01,
+      "usdPerMillionCacheWriteTokens": 0.125,
+      "usdPerMillionOutputTokens": 0.5
+    },
+    {
+      "modelId": "gpt-6-sol",
+      "displayName": "GPT-6 Sol",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.2,
+      "usdPerMillionCacheWriteTokens": 2.5,
+      "usdPerMillionOutputTokens": 10
+    },
+    {
+      "modelId": "gpt-6.1-sol",
+      "displayName": "GPT-6.1 Sol",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.1,
+      "usdPerMillionCacheWriteTokens": 2.5,
+      "usdPerMillionOutputTokens": 10
+    },
+    {
+      "modelId": "gpt-6.1-terra",
+      "displayName": "GPT-6.1 Terra",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 1,
+      "usdPerMillionCachedInputTokens": 0.05,
+      "usdPerMillionCacheWriteTokens": 1.25,
+      "usdPerMillionOutputTokens": 5
+    },
+    {
+      "modelId": "claude-haiku-4.5",
+      "displayName": "Claude Haiku 4.5",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 1,
+      "usdPerMillionCachedInputTokens": 0.1,
+      "usdPerMillionCacheWriteTokens": 1.25,
+      "usdPerMillionOutputTokens": 5
+    },
+    {
+      "modelId": "claude-sonnet-4",
+      "displayName": "Claude Sonnet 4",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 3,
+      "usdPerMillionCachedInputTokens": 0.3,
+      "usdPerMillionCacheWriteTokens": 3.75,
+      "usdPerMillionOutputTokens": 15
+    },
+    {
+      "modelId": "claude-sonnet-4.5",
+      "displayName": "Claude Sonnet 4.5",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 3,
+      "usdPerMillionCachedInputTokens": 0.3,
+      "usdPerMillionCacheWriteTokens": 3.75,
+      "usdPerMillionOutputTokens": 15
+    },
+    {
+      "modelId": "claude-sonnet-4.6",
+      "displayName": "Claude Sonnet 4.6",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 3,
+      "usdPerMillionCachedInputTokens": 0.3,
+      "usdPerMillionCacheWriteTokens": 3.75,
+      "usdPerMillionOutputTokens": 15
+    },
+    {
+      "modelId": "claude-opus-4.5",
+      "displayName": "Claude Opus 4.5",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 5,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionCacheWriteTokens": 6.25,
+      "usdPerMillionOutputTokens": 25
+    },
+    {
+      "modelId": "claude-opus-4.6",
+      "displayName": "Claude Opus 4.6",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 5,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionCacheWriteTokens": 6.25,
+      "usdPerMillionOutputTokens": 25
+    },
+    {
+      "modelId": "claude-opus-4.7",
+      "displayName": "Claude Opus 4.7",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 5,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionCacheWriteTokens": 6.25,
+      "usdPerMillionOutputTokens": 25
+    },
+    {
+      "modelId": "claude-opus-4.8",
+      "displayName": "Claude Opus 4.8",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 5,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionCacheWriteTokens": 6.25,
+      "usdPerMillionOutputTokens": 25
+    },
+    {
+      "modelId": "claude-opus-5",
+      "displayName": "Claude Opus 5",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 5,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionCacheWriteTokens": 6.25,
+      "usdPerMillionOutputTokens": 25
+    },
+    {
+      "modelId": "claude-sonnet-5",
+      "displayName": "Claude Sonnet 5",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.2,
+      "usdPerMillionCacheWriteTokens": 2.5,
+      "usdPerMillionOutputTokens": 10
+    },
+    {
+      "modelId": "claude-fable-5",
+      "displayName": "Claude Fable 5",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 10,
+      "usdPerMillionCachedInputTokens": 1,
+      "usdPerMillionCacheWriteTokens": 12.5,
+      "usdPerMillionOutputTokens": 50
+    },
+    {
+      "modelId": "claude-fable-5.1",
+      "displayName": "Claude Fable 5.1",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 10,
+      "usdPerMillionCachedInputTokens": 0.25,
+      "usdPerMillionCacheWriteTokens": 12.5,
+      "usdPerMillionOutputTokens": 50
+    },
+    {
+      "modelId": "gemini-2.5-pro",
+      "displayName": "Gemini 2.5 Pro",
+      "provider": "google",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 1.25,
+      "usdPerMillionCachedInputTokens": 0.125,
+      "usdPerMillionOutputTokens": 10
+    },
+    {
+      "modelId": "gemini-3-flash",
+      "displayName": "Gemini 3 Flash",
+      "provider": "google",
+      "releaseStatus": "Public preview",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.5,
+      "usdPerMillionCachedInputTokens": 0.05,
+      "usdPerMillionOutputTokens": 3
+    },
+    {
+      "modelId": "gemini-3.1-pro",
+      "displayName": "Gemini 3.1 Pro",
+      "provider": "google",
+      "releaseStatus": "Public preview",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.2,
+      "usdPerMillionOutputTokens": 12
+    },
+    {
+      "modelId": "gemini-3.5-flash",
+      "displayName": "Gemini 3.5 Flash",
+      "provider": "google",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 1.5,
+      "usdPerMillionCachedInputTokens": 0.15,
+      "usdPerMillionOutputTokens": 9
+    },
+    {
+      "modelId": "gemini-3.6-flash",
+      "displayName": "Gemini 3.6 Flash",
+      "provider": "google",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 0.75,
+      "usdPerMillionCachedInputTokens": 0.075,
+      "usdPerMillionOutputTokens": 3.75
+    },
+    {
+      "modelId": "gemini-3.7-flash",
+      "displayName": "Gemini 3.7 Flash",
+      "provider": "google",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 0.75,
+      "usdPerMillionCachedInputTokens": 0.075,
+      "usdPerMillionOutputTokens": 3.75
+    },
+    {
+      "modelId": "gemini-3.8-flash",
+      "displayName": "Gemini 3.8 Flash",
+      "provider": "google",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 0.75,
+      "usdPerMillionCachedInputTokens": 0.075,
+      "usdPerMillionOutputTokens": 3.75
+    },
+    {
+      "modelId": "grok-code-fast-1",
+      "displayName": "Grok Code Fast 1",
+      "provider": "xai",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.2,
+      "usdPerMillionCachedInputTokens": 0.02,
+      "usdPerMillionOutputTokens": 1.5
+    },
+    {
+      "modelId": "grok-4.5",
+      "displayName": "Grok 4.5",
+      "provider": "xai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionOutputTokens": 6
+    },
+    {
+      "modelId": "grok-4.6",
+      "displayName": "Grok 4.6",
+      "provider": "xai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionOutputTokens": 6
+    },
+    {
+      "modelId": "raptor-mini",
+      "displayName": "Raptor mini",
+      "provider": "github",
+      "releaseStatus": "Public preview",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 0.25,
+      "usdPerMillionCachedInputTokens": 0.025,
+      "usdPerMillionOutputTokens": 2
+    },
+    {
+      "modelId": "goldeneye",
+      "displayName": "Goldeneye",
+      "provider": "github",
+      "releaseStatus": "Public preview",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 1.25,
+      "usdPerMillionCachedInputTokens": 0.125,
+      "usdPerMillionOutputTokens": 10
+    },
+    {
+      "modelId": "mai-code-1-flash",
+      "displayName": "MAI-Code-1-Flash",
+      "provider": "microsoft",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.75,
+      "usdPerMillionCachedInputTokens": 0.075,
+      "usdPerMillionOutputTokens": 4.5
+    },
+    {
+      "modelId": "mai-code-1.1-flash",
+      "displayName": "MAI-Code-1.1-Flash",
+      "provider": "microsoft",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.2,
+      "usdPerMillionCachedInputTokens": 0.02,
+      "usdPerMillionOutputTokens": 1.2
+    },
+    {
+      "modelId": "kimi-k2.7-code",
+      "displayName": "Kimi K2.7 Code",
+      "provider": "moonshot",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 0.95,
+      "usdPerMillionCachedInputTokens": 0.19,
+      "usdPerMillionOutputTokens": 4
+    },
+    {
+      "modelId": "kimi-k3",
+      "displayName": "Kimi K3",
+      "provider": "moonshot",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 3,
+      "usdPerMillionCachedInputTokens": 0.3,
+      "usdPerMillionOutputTokens": 15
+    }
+  ]
+}

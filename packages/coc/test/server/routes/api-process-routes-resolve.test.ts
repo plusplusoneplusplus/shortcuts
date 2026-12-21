@@ -12,7 +12,7 @@ import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
-import { estimateCopilotTokenCost } from '@plusplusoneplusplus/forge';
+import { estimateCopilotTokenCost } from '@plusplusoneplusplus/coc-native';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 import { chatReadDepsOf, registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 

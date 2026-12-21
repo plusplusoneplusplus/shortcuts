@@ -5,13 +5,13 @@
  */
 
 import {
-    aggregateTokenUsageStats,
     aggregateTurnPerformance,
     isTurnPerformanceGroupBy,
     serializeProcess,
     TURN_PERFORMANCE_GROUP_BY_VALUES,
 } from '@plusplusoneplusplus/forge';
-import type { ProcessStore, TokenUsageStatsResponse, TurnPerformanceGroupBy, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/forge';
+import type { ProcessStore, TurnPerformanceGroupBy, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/forge';
+import { aggregateTokenUsageStats, type TokenUsageStatsResponse } from '@plusplusoneplusplus/coc-native';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
 
 export interface TurnPerformanceQuery {

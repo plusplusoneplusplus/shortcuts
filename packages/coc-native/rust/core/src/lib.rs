@@ -64,5 +64,6 @@ pub mod store;
 pub mod symbol_index;
 pub mod tool_result;
 pub mod transcripts;
+pub mod usage_cost;
 pub mod warm_scopes;
 pub mod watch;

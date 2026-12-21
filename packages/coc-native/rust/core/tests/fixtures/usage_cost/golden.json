@@ -1,0 +1,3513 @@
+{
+  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+  "table": [
+    {
+      "modelId": "gpt-4.1",
+      "displayName": "GPT-4.1",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionOutputTokens": 8
+    },
+    {
+      "modelId": "gpt-5-mini",
+      "displayName": "GPT-5 mini",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.25,
+      "usdPerMillionCachedInputTokens": 0.025,
+      "usdPerMillionOutputTokens": 2
+    },
+    {
+      "modelId": "gpt-5.2",
+      "displayName": "GPT-5.2",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 1.75,
+      "usdPerMillionCachedInputTokens": 0.175,
+      "usdPerMillionOutputTokens": 14
+    },
+    {
+      "modelId": "gpt-5.2-codex",
+      "displayName": "GPT-5.2-Codex",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 1.75,
+      "usdPerMillionCachedInputTokens": 0.175,
+      "usdPerMillionOutputTokens": 14
+    },
+    {
+      "modelId": "gpt-5.3-codex",
+      "displayName": "GPT-5.3-Codex",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 1.75,
+      "usdPerMillionCachedInputTokens": 0.175,
+      "usdPerMillionOutputTokens": 14
+    },
+    {
+      "modelId": "gpt-5.4",
+      "displayName": "GPT-5.4",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 2.5,
+      "usdPerMillionCachedInputTokens": 0.25,
+      "usdPerMillionOutputTokens": 15
+    },
+    {
+      "modelId": "gpt-5.4-mini",
+      "displayName": "GPT-5.4 mini",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.75,
+      "usdPerMillionCachedInputTokens": 0.075,
+      "usdPerMillionOutputTokens": 4.5
+    },
+    {
+      "modelId": "gpt-5.4-nano",
+      "displayName": "GPT-5.4 nano",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.2,
+      "usdPerMillionCachedInputTokens": 0.02,
+      "usdPerMillionOutputTokens": 1.25
+    },
+    {
+      "modelId": "gpt-5.5",
+      "displayName": "GPT-5.5",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 5,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionOutputTokens": 30
+    },
+    {
+      "modelId": "gpt-5.6-luna",
+      "displayName": "GPT-5.6 Luna",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.2,
+      "usdPerMillionCachedInputTokens": 0.02,
+      "usdPerMillionCacheWriteTokens": 0.25,
+      "usdPerMillionOutputTokens": 1.2
+    },
+    {
+      "modelId": "gpt-5.6-sol",
+      "displayName": "GPT-5.6 Sol",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 4,
+      "usdPerMillionCachedInputTokens": 0.4,
+      "usdPerMillionCacheWriteTokens": 5,
+      "usdPerMillionOutputTokens": 20
+    },
+    {
+      "modelId": "gpt-5.6-terra",
+      "displayName": "GPT-5.6 Terra",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.2,
+      "usdPerMillionCacheWriteTokens": 2.5,
+      "usdPerMillionOutputTokens": 12
+    },
+    {
+      "modelId": "gpt-6-astra",
+      "displayName": "GPT-6 Astra",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 10,
+      "usdPerMillionCachedInputTokens": 1,
+      "usdPerMillionCacheWriteTokens": 12.5,
+      "usdPerMillionOutputTokens": 50
+    },
+    {
+      "modelId": "gpt-6-luna",
+      "displayName": "GPT-6 Luna",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.1,
+      "usdPerMillionCachedInputTokens": 0.01,
+      "usdPerMillionCacheWriteTokens": 0.125,
+      "usdPerMillionOutputTokens": 0.5
+    },
+    {
+      "modelId": "gpt-6-sol",
+      "displayName": "GPT-6 Sol",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.2,
+      "usdPerMillionCacheWriteTokens": 2.5,
+      "usdPerMillionOutputTokens": 10
+    },
+    {
+      "modelId": "gpt-6.1-sol",
+      "displayName": "GPT-6.1 Sol",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.1,
+      "usdPerMillionCacheWriteTokens": 2.5,
+      "usdPerMillionOutputTokens": 10
+    },
+    {
+      "modelId": "gpt-6.1-terra",
+      "displayName": "GPT-6.1 Terra",
+      "provider": "openai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 1,
+      "usdPerMillionCachedInputTokens": 0.05,
+      "usdPerMillionCacheWriteTokens": 1.25,
+      "usdPerMillionOutputTokens": 5
+    },
+    {
+      "modelId": "claude-haiku-4.5",
+      "displayName": "Claude Haiku 4.5",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 1,
+      "usdPerMillionCachedInputTokens": 0.1,
+      "usdPerMillionCacheWriteTokens": 1.25,
+      "usdPerMillionOutputTokens": 5
+    },
+    {
+      "modelId": "claude-sonnet-4",
+      "displayName": "Claude Sonnet 4",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 3,
+      "usdPerMillionCachedInputTokens": 0.3,
+      "usdPerMillionCacheWriteTokens": 3.75,
+      "usdPerMillionOutputTokens": 15
+    },
+    {
+      "modelId": "claude-sonnet-4.5",
+      "displayName": "Claude Sonnet 4.5",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 3,
+      "usdPerMillionCachedInputTokens": 0.3,
+      "usdPerMillionCacheWriteTokens": 3.75,
+      "usdPerMillionOutputTokens": 15
+    },
+    {
+      "modelId": "claude-sonnet-4.6",
+      "displayName": "Claude Sonnet 4.6",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 3,
+      "usdPerMillionCachedInputTokens": 0.3,
+      "usdPerMillionCacheWriteTokens": 3.75,
+      "usdPerMillionOutputTokens": 15
+    },
+    {
+      "modelId": "claude-opus-4.5",
+      "displayName": "Claude Opus 4.5",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 5,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionCacheWriteTokens": 6.25,
+      "usdPerMillionOutputTokens": 25
+    },
+    {
+      "modelId": "claude-opus-4.6",
+      "displayName": "Claude Opus 4.6",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 5,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionCacheWriteTokens": 6.25,
+      "usdPerMillionOutputTokens": 25
+    },
+    {
+      "modelId": "claude-opus-4.7",
+      "displayName": "Claude Opus 4.7",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 5,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionCacheWriteTokens": 6.25,
+      "usdPerMillionOutputTokens": 25
+    },
+    {
+      "modelId": "claude-opus-4.8",
+      "displayName": "Claude Opus 4.8",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 5,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionCacheWriteTokens": 6.25,
+      "usdPerMillionOutputTokens": 25
+    },
+    {
+      "modelId": "claude-opus-5",
+      "displayName": "Claude Opus 5",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 5,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionCacheWriteTokens": 6.25,
+      "usdPerMillionOutputTokens": 25
+    },
+    {
+      "modelId": "claude-sonnet-5",
+      "displayName": "Claude Sonnet 5",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.2,
+      "usdPerMillionCacheWriteTokens": 2.5,
+      "usdPerMillionOutputTokens": 10
+    },
+    {
+      "modelId": "claude-fable-5",
+      "displayName": "Claude Fable 5",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 10,
+      "usdPerMillionCachedInputTokens": 1,
+      "usdPerMillionCacheWriteTokens": 12.5,
+      "usdPerMillionOutputTokens": 50
+    },
+    {
+      "modelId": "claude-fable-5.1",
+      "displayName": "Claude Fable 5.1",
+      "provider": "anthropic",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 10,
+      "usdPerMillionCachedInputTokens": 0.25,
+      "usdPerMillionCacheWriteTokens": 12.5,
+      "usdPerMillionOutputTokens": 50
+    },
+    {
+      "modelId": "gemini-2.5-pro",
+      "displayName": "Gemini 2.5 Pro",
+      "provider": "google",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 1.25,
+      "usdPerMillionCachedInputTokens": 0.125,
+      "usdPerMillionOutputTokens": 10
+    },
+    {
+      "modelId": "gemini-3-flash",
+      "displayName": "Gemini 3 Flash",
+      "provider": "google",
+      "releaseStatus": "Public preview",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.5,
+      "usdPerMillionCachedInputTokens": 0.05,
+      "usdPerMillionOutputTokens": 3
+    },
+    {
+      "modelId": "gemini-3.1-pro",
+      "displayName": "Gemini 3.1 Pro",
+      "provider": "google",
+      "releaseStatus": "Public preview",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.2,
+      "usdPerMillionOutputTokens": 12
+    },
+    {
+      "modelId": "gemini-3.5-flash",
+      "displayName": "Gemini 3.5 Flash",
+      "provider": "google",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 1.5,
+      "usdPerMillionCachedInputTokens": 0.15,
+      "usdPerMillionOutputTokens": 9
+    },
+    {
+      "modelId": "gemini-3.6-flash",
+      "displayName": "Gemini 3.6 Flash",
+      "provider": "google",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 0.75,
+      "usdPerMillionCachedInputTokens": 0.075,
+      "usdPerMillionOutputTokens": 3.75
+    },
+    {
+      "modelId": "gemini-3.7-flash",
+      "displayName": "Gemini 3.7 Flash",
+      "provider": "google",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 0.75,
+      "usdPerMillionCachedInputTokens": 0.075,
+      "usdPerMillionOutputTokens": 3.75
+    },
+    {
+      "modelId": "gemini-3.8-flash",
+      "displayName": "Gemini 3.8 Flash",
+      "provider": "google",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 0.75,
+      "usdPerMillionCachedInputTokens": 0.075,
+      "usdPerMillionOutputTokens": 3.75
+    },
+    {
+      "modelId": "grok-code-fast-1",
+      "displayName": "Grok Code Fast 1",
+      "provider": "xai",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.2,
+      "usdPerMillionCachedInputTokens": 0.02,
+      "usdPerMillionOutputTokens": 1.5
+    },
+    {
+      "modelId": "grok-4.5",
+      "displayName": "Grok 4.5",
+      "provider": "xai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionOutputTokens": 6
+    },
+    {
+      "modelId": "grok-4.6",
+      "displayName": "Grok 4.6",
+      "provider": "xai",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 2,
+      "usdPerMillionCachedInputTokens": 0.5,
+      "usdPerMillionOutputTokens": 6
+    },
+    {
+      "modelId": "raptor-mini",
+      "displayName": "Raptor mini",
+      "provider": "github",
+      "releaseStatus": "Public preview",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 0.25,
+      "usdPerMillionCachedInputTokens": 0.025,
+      "usdPerMillionOutputTokens": 2
+    },
+    {
+      "modelId": "goldeneye",
+      "displayName": "Goldeneye",
+      "provider": "github",
+      "releaseStatus": "Public preview",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 1.25,
+      "usdPerMillionCachedInputTokens": 0.125,
+      "usdPerMillionOutputTokens": 10
+    },
+    {
+      "modelId": "mai-code-1-flash",
+      "displayName": "MAI-Code-1-Flash",
+      "provider": "microsoft",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.75,
+      "usdPerMillionCachedInputTokens": 0.075,
+      "usdPerMillionOutputTokens": 4.5
+    },
+    {
+      "modelId": "mai-code-1.1-flash",
+      "displayName": "MAI-Code-1.1-Flash",
+      "provider": "microsoft",
+      "releaseStatus": "GA",
+      "category": "Lightweight",
+      "usdPerMillionInputTokens": 0.2,
+      "usdPerMillionCachedInputTokens": 0.02,
+      "usdPerMillionOutputTokens": 1.2
+    },
+    {
+      "modelId": "kimi-k2.7-code",
+      "displayName": "Kimi K2.7 Code",
+      "provider": "moonshot",
+      "releaseStatus": "GA",
+      "category": "Versatile",
+      "usdPerMillionInputTokens": 0.95,
+      "usdPerMillionCachedInputTokens": 0.19,
+      "usdPerMillionOutputTokens": 4
+    },
+    {
+      "modelId": "kimi-k3",
+      "displayName": "Kimi K3",
+      "provider": "moonshot",
+      "releaseStatus": "GA",
+      "category": "Powerful",
+      "usdPerMillionInputTokens": 3,
+      "usdPerMillionCachedInputTokens": 0.3,
+      "usdPerMillionOutputTokens": 15
+    }
+  ],
+  "modelIds": [
+    {
+      "name": "gpt-4.1",
+      "normalized": "gpt-4.1",
+      "priced": "gpt-4.1"
+    },
+    {
+      "name": "gpt-5-mini",
+      "normalized": "gpt-5-mini",
+      "priced": "gpt-5-mini"
+    },
+    {
+      "name": "gpt-5.2",
+      "normalized": "gpt-5.2",
+      "priced": "gpt-5.2"
+    },
+    {
+      "name": "gpt-5.2-codex",
+      "normalized": "gpt-5.2-codex",
+      "priced": "gpt-5.2-codex"
+    },
+    {
+      "name": "gpt-5.3-codex",
+      "normalized": "gpt-5.3-codex",
+      "priced": "gpt-5.3-codex"
+    },
+    {
+      "name": "gpt-5.4",
+      "normalized": "gpt-5.4",
+      "priced": "gpt-5.4"
+    },
+    {
+      "name": "gpt-5.4-mini",
+      "normalized": "gpt-5.4-mini",
+      "priced": "gpt-5.4-mini"
+    },
+    {
+      "name": "gpt-5.4-nano",
+      "normalized": "gpt-5.4-nano",
+      "priced": "gpt-5.4-nano"
+    },
+    {
+      "name": "gpt-5.5",
+      "normalized": "gpt-5.5",
+      "priced": "gpt-5.5"
+    },
+    {
+      "name": "gpt-5.6-luna",
+      "normalized": "gpt-5.6-luna",
+      "priced": "gpt-5.6-luna"
+    },
+    {
+      "name": "gpt-5.6-sol",
+      "normalized": "gpt-5.6-sol",
+      "priced": "gpt-5.6-sol"
+    },
+    {
+      "name": "gpt-5.6-terra",
+      "normalized": "gpt-5.6-terra",
+      "priced": "gpt-5.6-terra"
+    },
+    {
+      "name": "gpt-6-astra",
+      "normalized": "gpt-6-astra",
+      "priced": "gpt-6-astra"
+    },
+    {
+      "name": "gpt-6-luna",
+      "normalized": "gpt-6-luna",
+      "priced": "gpt-6-luna"
+    },
+    {
+      "name": "gpt-6-sol",
+      "normalized": "gpt-6-sol",
+      "priced": "gpt-6-sol"
+    },
+    {
+      "name": "gpt-6.1-sol",
+      "normalized": "gpt-6.1-sol",
+      "priced": "gpt-6.1-sol"
+    },
+    {
+      "name": "gpt-6.1-terra",
+      "normalized": "gpt-6.1-terra",
+      "priced": "gpt-6.1-terra"
+    },
+    {
+      "name": "claude-haiku-4.5",
+      "normalized": "claude-haiku-4.5",
+      "priced": "claude-haiku-4.5"
+    },
+    {
+      "name": "claude-sonnet-4",
+      "normalized": "claude-sonnet-4",
+      "priced": "claude-sonnet-4"
+    },
+    {
+      "name": "claude-sonnet-4.5",
+      "normalized": "claude-sonnet-4.5",
+      "priced": "claude-sonnet-4.5"
+    },
+    {
+      "name": "claude-sonnet-4.6",
+      "normalized": "claude-sonnet-4.6",
+      "priced": "claude-sonnet-4.6"
+    },
+    {
+      "name": "claude-opus-4.5",
+      "normalized": "claude-opus-4.5",
+      "priced": "claude-opus-4.5"
+    },
+    {
+      "name": "claude-opus-4.6",
+      "normalized": "claude-opus-4.6",
+      "priced": "claude-opus-4.6"
+    },
+    {
+      "name": "claude-opus-4.7",
+      "normalized": "claude-opus-4.7",
+      "priced": "claude-opus-4.7"
+    },
+    {
+      "name": "claude-opus-4.8",
+      "normalized": "claude-opus-4.8",
+      "priced": "claude-opus-4.8"
+    },
+    {
+      "name": "claude-opus-5",
+      "normalized": "claude-opus-5",
+      "priced": "claude-opus-5"
+    },
+    {
+      "name": "claude-sonnet-5",
+      "normalized": "claude-sonnet-5",
+      "priced": "claude-sonnet-5"
+    },
+    {
+      "name": "claude-fable-5",
+      "normalized": "claude-fable-5",
+      "priced": "claude-fable-5"
+    },
+    {
+      "name": "claude-fable-5.1",
+      "normalized": "claude-fable-5.1",
+      "priced": "claude-fable-5.1"
+    },
+    {
+      "name": "gemini-2.5-pro",
+      "normalized": "gemini-2.5-pro",
+      "priced": "gemini-2.5-pro"
+    },
+    {
+      "name": "gemini-3-flash",
+      "normalized": "gemini-3-flash",
+      "priced": "gemini-3-flash"
+    },
+    {
+      "name": "gemini-3.1-pro",
+      "normalized": "gemini-3.1-pro",
+      "priced": "gemini-3.1-pro"
+    },
+    {
+      "name": "gemini-3.5-flash",
+      "normalized": "gemini-3.5-flash",
+      "priced": "gemini-3.5-flash"
+    },
+    {
+      "name": "gemini-3.6-flash",
+      "normalized": "gemini-3.6-flash",
+      "priced": "gemini-3.6-flash"
+    },
+    {
+      "name": "gemini-3.7-flash",
+      "normalized": "gemini-3.7-flash",
+      "priced": "gemini-3.7-flash"
+    },
+    {
+      "name": "gemini-3.8-flash",
+      "normalized": "gemini-3.8-flash",
+      "priced": "gemini-3.8-flash"
+    },
+    {
+      "name": "grok-code-fast-1",
+      "normalized": "grok-code-fast-1",
+      "priced": "grok-code-fast-1"
+    },
+    {
+      "name": "grok-4.5",
+      "normalized": "grok-4.5",
+      "priced": "grok-4.5"
+    },
+    {
+      "name": "grok-4.6",
+      "normalized": "grok-4.6",
+      "priced": "grok-4.6"
+    },
+    {
+      "name": "raptor-mini",
+      "normalized": "raptor-mini",
+      "priced": "raptor-mini"
+    },
+    {
+      "name": "goldeneye",
+      "normalized": "goldeneye",
+      "priced": "goldeneye"
+    },
+    {
+      "name": "mai-code-1-flash",
+      "normalized": "mai-code-1-flash",
+      "priced": "mai-code-1-flash"
+    },
+    {
+      "name": "mai-code-1.1-flash",
+      "normalized": "mai-code-1.1-flash",
+      "priced": "mai-code-1.1-flash"
+    },
+    {
+      "name": "kimi-k2.7-code",
+      "normalized": "kimi-k2.7-code",
+      "priced": "kimi-k2.7-code"
+    },
+    {
+      "name": "kimi-k3",
+      "normalized": "kimi-k3",
+      "priced": "kimi-k3"
+    },
+    {
+      "name": "GPT-4.1",
+      "normalized": "gpt-4.1",
+      "priced": "gpt-4.1"
+    },
+    {
+      "name": "GPT-5 mini",
+      "normalized": "gpt-5-mini",
+      "priced": "gpt-5-mini"
+    },
+    {
+      "name": "GPT-5.2",
+      "normalized": "gpt-5.2",
+      "priced": "gpt-5.2"
+    },
+    {
+      "name": "GPT-5.2-Codex",
+      "normalized": "gpt-5.2-codex",
+      "priced": "gpt-5.2-codex"
+    },
+    {
+      "name": "GPT-5.3-Codex",
+      "normalized": "gpt-5.3-codex",
+      "priced": "gpt-5.3-codex"
+    },
+    {
+      "name": "GPT-5.4",
+      "normalized": "gpt-5.4",
+      "priced": "gpt-5.4"
+    },
+    {
+      "name": "GPT-5.4 mini",
+      "normalized": "gpt-5.4-mini",
+      "priced": "gpt-5.4-mini"
+    },
+    {
+      "name": "GPT-5.4 nano",
+      "normalized": "gpt-5.4-nano",
+      "priced": "gpt-5.4-nano"
+    },
+    {
+      "name": "GPT-5.5",
+      "normalized": "gpt-5.5",
+      "priced": "gpt-5.5"
+    },
+    {
+      "name": "GPT-5.6 Luna",
+      "normalized": "gpt-5.6-luna",
+      "priced": "gpt-5.6-luna"
+    },
+    {
+      "name": "GPT-5.6 Sol",
+      "normalized": "gpt-5.6-sol",
+      "priced": "gpt-5.6-sol"
+    },
+    {
+      "name": "GPT-5.6 Terra",
+      "normalized": "gpt-5.6-terra",
+      "priced": "gpt-5.6-terra"
+    },
+    {
+      "name": "GPT-6 Astra",
+      "normalized": "gpt-6-astra",
+      "priced": "gpt-6-astra"
+    },
+    {
+      "name": "GPT-6 Luna",
+      "normalized": "gpt-6-luna",
+      "priced": "gpt-6-luna"
+    },
+    {
+      "name": "GPT-6 Sol",
+      "normalized": "gpt-6-sol",
+      "priced": "gpt-6-sol"
+    },
+    {
+      "name": "GPT-6.1 Sol",
+      "normalized": "gpt-6.1-sol",
+      "priced": "gpt-6.1-sol"
+    },
+    {
+      "name": "GPT-6.1 Terra",
+      "normalized": "gpt-6.1-terra",
+      "priced": "gpt-6.1-terra"
+    },
+    {
+      "name": "Claude Haiku 4.5",
+      "normalized": "claude-haiku-4.5",
+      "priced": "claude-haiku-4.5"
+    },
+    {
+      "name": "Claude Sonnet 4",
+      "normalized": "claude-sonnet-4",
+      "priced": "claude-sonnet-4"
+    },
+    {
+      "name": "Claude Sonnet 4.5",
+      "normalized": "claude-sonnet-4.5",
+      "priced": "claude-sonnet-4.5"
+    },
+    {
+      "name": "Claude Sonnet 4.6",
+      "normalized": "claude-sonnet-4.6",
+      "priced": "claude-sonnet-4.6"
+    },
+    {
+      "name": "Claude Opus 4.5",
+      "normalized": "claude-opus-4.5",
+      "priced": "claude-opus-4.5"
+    },
+    {
+      "name": "Claude Opus 4.6",
+      "normalized": "claude-opus-4.6",
+      "priced": "claude-opus-4.6"
+    },
+    {
+      "name": "Claude Opus 4.7",
+      "normalized": "claude-opus-4.7",
+      "priced": "claude-opus-4.7"
+    },
+    {
+      "name": "Claude Opus 4.8",
+      "normalized": "claude-opus-4.8",
+      "priced": "claude-opus-4.8"
+    },
+    {
+      "name": "Claude Opus 5",
+      "normalized": "claude-opus-5",
+      "priced": "claude-opus-5"
+    },
+    {
+      "name": "Claude Sonnet 5",
+      "normalized": "claude-sonnet-5",
+      "priced": "claude-sonnet-5"
+    },
+    {
+      "name": "Claude Fable 5",
+      "normalized": "claude-fable-5",
+      "priced": "claude-fable-5"
+    },
+    {
+      "name": "Claude Fable 5.1",
+      "normalized": "claude-fable-5.1",
+      "priced": "claude-fable-5.1"
+    },
+    {
+      "name": "Gemini 2.5 Pro",
+      "normalized": "gemini-2.5-pro",
+      "priced": "gemini-2.5-pro"
+    },
+    {
+      "name": "Gemini 3 Flash",
+      "normalized": "gemini-3-flash",
+      "priced": "gemini-3-flash"
+    },
+    {
+      "name": "Gemini 3.1 Pro",
+      "normalized": "gemini-3.1-pro",
+      "priced": "gemini-3.1-pro"
+    },
+    {
+      "name": "Gemini 3.5 Flash",
+      "normalized": "gemini-3.5-flash",
+      "priced": "gemini-3.5-flash"
+    },
+    {
+      "name": "Gemini 3.6 Flash",
+      "normalized": "gemini-3.6-flash",
+      "priced": "gemini-3.6-flash"
+    },
+    {
+      "name": "Gemini 3.7 Flash",
+      "normalized": "gemini-3.7-flash",
+      "priced": "gemini-3.7-flash"
+    },
+    {
+      "name": "Gemini 3.8 Flash",
+      "normalized": "gemini-3.8-flash",
+      "priced": "gemini-3.8-flash"
+    },
+    {
+      "name": "Grok Code Fast 1",
+      "normalized": "grok-code-fast-1",
+      "priced": "grok-code-fast-1"
+    },
+    {
+      "name": "Grok 4.5",
+      "normalized": "grok-4.5",
+      "priced": "grok-4.5"
+    },
+    {
+      "name": "Grok 4.6",
+      "normalized": "grok-4.6",
+      "priced": "grok-4.6"
+    },
+    {
+      "name": "Raptor mini",
+      "normalized": "raptor-mini",
+      "priced": "raptor-mini"
+    },
+    {
+      "name": "Goldeneye",
+      "normalized": "goldeneye",
+      "priced": "goldeneye"
+    },
+    {
+      "name": "MAI-Code-1-Flash",
+      "normalized": "mai-code-1-flash",
+      "priced": "mai-code-1-flash"
+    },
+    {
+      "name": "MAI-Code-1.1-Flash",
+      "normalized": "mai-code-1.1-flash",
+      "priced": "mai-code-1.1-flash"
+    },
+    {
+      "name": "Kimi K2.7 Code",
+      "normalized": "kimi-k2.7-code",
+      "priced": "kimi-k2.7-code"
+    },
+    {
+      "name": "Kimi K3",
+      "normalized": "kimi-k3",
+      "priced": "kimi-k3"
+    },
+    {
+      "name": "GPT-5.3-Codex",
+      "normalized": "gpt-5.3-codex",
+      "priced": "gpt-5.3-codex"
+    },
+    {
+      "name": "gpt-5-3-codex-2026-01-15",
+      "normalized": "gpt-5.3-codex",
+      "priced": "gpt-5.3-codex"
+    },
+    {
+      "name": "gpt-5.3-codex-high",
+      "normalized": "gpt-5.3-codex",
+      "priced": "gpt-5.3-codex"
+    },
+    {
+      "name": "GPT 5.2 Codex 20260115",
+      "normalized": "gpt-5.2-codex",
+      "priced": "gpt-5.2-codex"
+    },
+    {
+      "name": "claude-sonnet-4-6",
+      "normalized": "claude-sonnet-4.6",
+      "priced": "claude-sonnet-4.6"
+    },
+    {
+      "name": "claude-sonnet-4-5-20250929",
+      "normalized": "claude-sonnet-4.5",
+      "priced": "claude-sonnet-4.5"
+    },
+    {
+      "name": "claude-opus-4-8-xhigh",
+      "normalized": "claude-opus-4.8",
+      "priced": "claude-opus-4.8"
+    },
+    {
+      "name": "Claude Haiku 4 5 latest",
+      "normalized": "claude-haiku-4.5",
+      "priced": "claude-haiku-4.5"
+    },
+    {
+      "name": "claude-opus-5-xhigh",
+      "normalized": "claude-opus-5",
+      "priced": "claude-opus-5"
+    },
+    {
+      "name": "claude-fable-5-1",
+      "normalized": "claude-fable-5.1",
+      "priced": "claude-fable-5.1"
+    },
+    {
+      "name": "claude-fable-5-1-xhigh",
+      "normalized": "claude-fable-5.1",
+      "priced": "claude-fable-5.1"
+    },
+    {
+      "name": "Claude Fable 5",
+      "normalized": "claude-fable-5",
+      "priced": "claude-fable-5"
+    },
+    {
+      "name": "gpt-6-sol-medium",
+      "normalized": "gpt-6-sol",
+      "priced": "gpt-6-sol"
+    },
+    {
+      "name": "claude-opus-4-1-20250805",
+      "normalized": "claude-opus-4-1-20250805",
+      "priced": null
+    },
+    {
+      "name": "unknown-model",
+      "normalized": "unknown-model",
+      "priced": null
+    },
+    {
+      "name": "",
+      "normalized": "",
+      "priced": null
+    },
+    {
+      "name": "   ",
+      "normalized": "",
+      "priced": null
+    },
+    {
+      "name": "---",
+      "normalized": "",
+      "priced": null
+    },
+    {
+      "name": "[1m]",
+      "normalized": "",
+      "priced": null
+    },
+    {
+      "name": "claude-sonnet-4.6[1m]",
+      "normalized": "claude-sonnet-4.6",
+      "priced": "claude-sonnet-4.6"
+    },
+    {
+      "name": "Claude Sonnet 4.6 (preview)",
+      "normalized": "claude-sonnet-4.6-preview",
+      "priced": null
+    },
+    {
+      "name": "gpt-5.5-low-latest",
+      "normalized": "gpt-5.5",
+      "priced": "gpt-5.5"
+    },
+    {
+      "name": "gpt-5.5-2026-01-01-high",
+      "normalized": "gpt-5.5",
+      "priced": "gpt-5.5"
+    },
+    {
+      "name": "GPT_5_MINI",
+      "normalized": "gpt-5-mini",
+      "priced": "gpt-5-mini"
+    },
+    {
+      "name": "o3",
+      "normalized": "o3",
+      "priced": null
+    },
+    {
+      "name": "gemini-3-pro",
+      "normalized": "gemini-3-pro",
+      "priced": null
+    },
+    {
+      "name": "grok-code-fast-1",
+      "normalized": "grok-code-fast-1",
+      "priced": "grok-code-fast-1"
+    },
+    {
+      "name": "auto",
+      "normalized": "auto",
+      "priced": null
+    },
+    {
+      "name": "copilot (default model)",
+      "normalized": "copilot-default-model",
+      "priced": null
+    },
+    {
+      "name": "ÉCLAIR-5",
+      "normalized": "clair-5",
+      "priced": null
+    },
+    {
+      "name": "gpt‐5.5",
+      "normalized": "gpt-5.5",
+      "priced": "gpt-5.5"
+    }
+  ],
+  "costs": [
+    {
+      "model": "gpt-5.5",
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0,
+        "totalUsd": 0,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-5.5",
+      "usage": {
+        "inputTokens": 1000,
+        "outputTokens": 500,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0.005,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.015,
+        "totalUsd": 0.02,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-5.5",
+      "usage": {
+        "inputTokens": 120000,
+        "outputTokens": 3000,
+        "cacheReadTokens": 80000,
+        "cacheWriteTokens": 10000
+      },
+      "cost": {
+        "inputUsd": 0.15,
+        "cachedInputUsd": 0.04,
+        "cacheWriteUsd": 0.05,
+        "outputUsd": 0.09,
+        "totalUsd": 0.32999999999999996,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-5.5",
+      "usage": {
+        "inputTokens": 100,
+        "outputTokens": 10,
+        "cacheReadTokens": 400,
+        "cacheWriteTokens": 50
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0.0002,
+        "cacheWriteUsd": 0.00025,
+        "outputUsd": 0.00030000000000000003,
+        "totalUsd": 0.00075,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-5.5",
+      "usage": {
+        "inputTokens": 1234567,
+        "outputTokens": 7654,
+        "cacheReadTokens": 333333,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 4.50617,
+        "cachedInputUsd": 0.1666665,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.22962000000000002,
+        "totalUsd": 4.9024564999999996,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-5-mini",
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0,
+        "totalUsd": 0,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-5-mini",
+      "usage": {
+        "inputTokens": 1000,
+        "outputTokens": 500,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0.00025,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.001,
+        "totalUsd": 0.00125,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-5-mini",
+      "usage": {
+        "inputTokens": 120000,
+        "outputTokens": 3000,
+        "cacheReadTokens": 80000,
+        "cacheWriteTokens": 10000
+      },
+      "cost": {
+        "inputUsd": 0.0075,
+        "cachedInputUsd": 0.002,
+        "cacheWriteUsd": 0.0025,
+        "outputUsd": 0.006,
+        "totalUsd": 0.018000000000000002,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-5-mini",
+      "usage": {
+        "inputTokens": 100,
+        "outputTokens": 10,
+        "cacheReadTokens": 400,
+        "cacheWriteTokens": 50
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0.00001,
+        "cacheWriteUsd": 0.0000125,
+        "outputUsd": 0.00002,
+        "totalUsd": 0.0000425,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-5-mini",
+      "usage": {
+        "inputTokens": 1234567,
+        "outputTokens": 7654,
+        "cacheReadTokens": 333333,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0.2253085,
+        "cachedInputUsd": 0.008333325,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.015308,
+        "totalUsd": 0.24894982499999999,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-sonnet-4.6",
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0,
+        "totalUsd": 0,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-sonnet-4.6",
+      "usage": {
+        "inputTokens": 1000,
+        "outputTokens": 500,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0.003,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.0075,
+        "totalUsd": 0.010499999999999999,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-sonnet-4.6",
+      "usage": {
+        "inputTokens": 120000,
+        "outputTokens": 3000,
+        "cacheReadTokens": 80000,
+        "cacheWriteTokens": 10000
+      },
+      "cost": {
+        "inputUsd": 0.09,
+        "cachedInputUsd": 0.024,
+        "cacheWriteUsd": 0.0375,
+        "outputUsd": 0.045,
+        "totalUsd": 0.1965,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-sonnet-4.6",
+      "usage": {
+        "inputTokens": 100,
+        "outputTokens": 10,
+        "cacheReadTokens": 400,
+        "cacheWriteTokens": 50
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0.00012,
+        "cacheWriteUsd": 0.0001875,
+        "outputUsd": 0.00015000000000000001,
+        "totalUsd": 0.0004575,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-sonnet-4.6",
+      "usage": {
+        "inputTokens": 1234567,
+        "outputTokens": 7654,
+        "cacheReadTokens": 333333,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 2.703702,
+        "cachedInputUsd": 0.09999989999999999,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.11481000000000001,
+        "totalUsd": 2.9185118999999995,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "CLAUDE-OPUS-4.8",
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0,
+        "totalUsd": 0,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "CLAUDE-OPUS-4.8",
+      "usage": {
+        "inputTokens": 1000,
+        "outputTokens": 500,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0.005,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.0125,
+        "totalUsd": 0.0175,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "CLAUDE-OPUS-4.8",
+      "usage": {
+        "inputTokens": 120000,
+        "outputTokens": 3000,
+        "cacheReadTokens": 80000,
+        "cacheWriteTokens": 10000
+      },
+      "cost": {
+        "inputUsd": 0.15,
+        "cachedInputUsd": 0.04,
+        "cacheWriteUsd": 0.0625,
+        "outputUsd": 0.075,
+        "totalUsd": 0.3275,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "CLAUDE-OPUS-4.8",
+      "usage": {
+        "inputTokens": 100,
+        "outputTokens": 10,
+        "cacheReadTokens": 400,
+        "cacheWriteTokens": 50
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0.0002,
+        "cacheWriteUsd": 0.0003125,
+        "outputUsd": 0.00025,
+        "totalUsd": 0.0007625,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "CLAUDE-OPUS-4.8",
+      "usage": {
+        "inputTokens": 1234567,
+        "outputTokens": 7654,
+        "cacheReadTokens": 333333,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 4.50617,
+        "cachedInputUsd": 0.1666665,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.19135,
+        "totalUsd": 4.8641865,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-opus-5",
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0,
+        "totalUsd": 0,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-opus-5",
+      "usage": {
+        "inputTokens": 1000,
+        "outputTokens": 500,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0.005,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.0125,
+        "totalUsd": 0.0175,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-opus-5",
+      "usage": {
+        "inputTokens": 120000,
+        "outputTokens": 3000,
+        "cacheReadTokens": 80000,
+        "cacheWriteTokens": 10000
+      },
+      "cost": {
+        "inputUsd": 0.15,
+        "cachedInputUsd": 0.04,
+        "cacheWriteUsd": 0.0625,
+        "outputUsd": 0.075,
+        "totalUsd": 0.3275,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-opus-5",
+      "usage": {
+        "inputTokens": 100,
+        "outputTokens": 10,
+        "cacheReadTokens": 400,
+        "cacheWriteTokens": 50
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0.0002,
+        "cacheWriteUsd": 0.0003125,
+        "outputUsd": 0.00025,
+        "totalUsd": 0.0007625,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-opus-5",
+      "usage": {
+        "inputTokens": 1234567,
+        "outputTokens": 7654,
+        "cacheReadTokens": 333333,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 4.50617,
+        "cachedInputUsd": 0.1666665,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.19135,
+        "totalUsd": 4.8641865,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-4.1",
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0,
+        "totalUsd": 0,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-4.1",
+      "usage": {
+        "inputTokens": 1000,
+        "outputTokens": 500,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0.002,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.004,
+        "totalUsd": 0.006,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-4.1",
+      "usage": {
+        "inputTokens": 120000,
+        "outputTokens": 3000,
+        "cacheReadTokens": 80000,
+        "cacheWriteTokens": 10000
+      },
+      "cost": {
+        "inputUsd": 0.06,
+        "cachedInputUsd": 0.04,
+        "cacheWriteUsd": 0.02,
+        "outputUsd": 0.024,
+        "totalUsd": 0.14400000000000002,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-4.1",
+      "usage": {
+        "inputTokens": 100,
+        "outputTokens": 10,
+        "cacheReadTokens": 400,
+        "cacheWriteTokens": 50
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0.0002,
+        "cacheWriteUsd": 0.0001,
+        "outputUsd": 0.00008,
+        "totalUsd": 0.00038,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gpt-4.1",
+      "usage": {
+        "inputTokens": 1234567,
+        "outputTokens": 7654,
+        "cacheReadTokens": 333333,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 1.802468,
+        "cachedInputUsd": 0.1666665,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.061232,
+        "totalUsd": 2.0303665,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "unknown-model",
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": null
+    },
+    {
+      "model": "unknown-model",
+      "usage": {
+        "inputTokens": 1000,
+        "outputTokens": 500,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": null
+    },
+    {
+      "model": "unknown-model",
+      "usage": {
+        "inputTokens": 120000,
+        "outputTokens": 3000,
+        "cacheReadTokens": 80000,
+        "cacheWriteTokens": 10000
+      },
+      "cost": null
+    },
+    {
+      "model": "unknown-model",
+      "usage": {
+        "inputTokens": 100,
+        "outputTokens": 10,
+        "cacheReadTokens": 400,
+        "cacheWriteTokens": 50
+      },
+      "cost": null
+    },
+    {
+      "model": "unknown-model",
+      "usage": {
+        "inputTokens": 1234567,
+        "outputTokens": 7654,
+        "cacheReadTokens": 333333,
+        "cacheWriteTokens": 0
+      },
+      "cost": null
+    },
+    {
+      "model": "claude-haiku-4.5",
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0,
+        "totalUsd": 0,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-haiku-4.5",
+      "usage": {
+        "inputTokens": 1000,
+        "outputTokens": 500,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0.001,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.0025,
+        "totalUsd": 0.0035,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-haiku-4.5",
+      "usage": {
+        "inputTokens": 120000,
+        "outputTokens": 3000,
+        "cacheReadTokens": 80000,
+        "cacheWriteTokens": 10000
+      },
+      "cost": {
+        "inputUsd": 0.03,
+        "cachedInputUsd": 0.008,
+        "cacheWriteUsd": 0.0125,
+        "outputUsd": 0.015,
+        "totalUsd": 0.0655,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-haiku-4.5",
+      "usage": {
+        "inputTokens": 100,
+        "outputTokens": 10,
+        "cacheReadTokens": 400,
+        "cacheWriteTokens": 50
+      },
+      "cost": {
+        "inputUsd": 0,
+        "cachedInputUsd": 0.00004,
+        "cacheWriteUsd": 0.0000625,
+        "outputUsd": 0.00005,
+        "totalUsd": 0.0001525,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "claude-haiku-4.5",
+      "usage": {
+        "inputTokens": 1234567,
+        "outputTokens": 7654,
+        "cacheReadTokens": 333333,
+        "cacheWriteTokens": 0
+      },
+      "cost": {
+        "inputUsd": 0.901234,
+        "cachedInputUsd": 0.0333333,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.03827,
+        "totalUsd": 0.9728373,
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+      }
+    },
+    {
+      "model": "gemini-3-pro",
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": null
+    },
+    {
+      "model": "gemini-3-pro",
+      "usage": {
+        "inputTokens": 1000,
+        "outputTokens": 500,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "cost": null
+    },
+    {
+      "model": "gemini-3-pro",
+      "usage": {
+        "inputTokens": 120000,
+        "outputTokens": 3000,
+        "cacheReadTokens": 80000,
+        "cacheWriteTokens": 10000
+      },
+      "cost": null
+    },
+    {
+      "model": "gemini-3-pro",
+      "usage": {
+        "inputTokens": 100,
+        "outputTokens": 10,
+        "cacheReadTokens": 400,
+        "cacheWriteTokens": 50
+      },
+      "cost": null
+    },
+    {
+      "model": "gemini-3-pro",
+      "usage": {
+        "inputTokens": 1234567,
+        "outputTokens": 7654,
+        "cacheReadTokens": 333333,
+        "cacheWriteTokens": 0
+      },
+      "cost": null
+    }
+  ],
+  "displayed": [
+    {
+      "input": {},
+      "displayed": null
+    },
+    {
+      "input": {
+        "actualUsdCost": 0.5
+      },
+      "displayed": {
+        "usd": 0.5,
+        "source": "native"
+      }
+    },
+    {
+      "input": {
+        "estimatedUsdCost": 0.25
+      },
+      "displayed": {
+        "usd": 0.25,
+        "source": "estimated"
+      }
+    },
+    {
+      "input": {
+        "actualUsdCost": 0,
+        "estimatedUsdCost": 1
+      },
+      "displayed": {
+        "usd": 0,
+        "source": "native"
+      }
+    },
+    {
+      "input": {
+        "cost": 3
+      },
+      "displayed": null
+    }
+  ],
+  "conversations": [
+    {
+      "defaultModel": "gpt-5.5",
+      "turns": [
+        {
+          "role": "user"
+        },
+        {
+          "role": "assistant",
+          "tokenUsage": {
+            "inputTokens": 1000,
+            "outputTokens": 200,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 1200,
+            "turnCount": 1
+          }
+        }
+      ],
+      "estimate": {
+        "estimatedUsdCost": 0.011,
+        "displayedUsdCost": 0.011,
+        "displayedUsdCostSource": "estimated",
+        "costBreakdown": {
+          "inputUsd": 0.005,
+          "cachedInputUsd": 0,
+          "cacheWriteUsd": 0,
+          "outputUsd": 0.006
+        },
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+        "unpricedTurnCount": 0,
+        "pricingUnavailable": false
+      }
+    },
+    {
+      "defaultModel": " gpt-5.5 ",
+      "turns": [
+        {
+          "role": "user"
+        },
+        {
+          "role": "assistant",
+          "tokenUsage": {
+            "inputTokens": 1000,
+            "outputTokens": 200,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 1200,
+            "turnCount": 1
+          }
+        },
+        {
+          "role": "user",
+          "model": "gpt-5-mini"
+        },
+        {
+          "role": "assistant",
+          "tokenUsage": {
+            "inputTokens": 5000,
+            "outputTokens": 300,
+            "cacheReadTokens": 4000,
+            "cacheWriteTokens": 0,
+            "totalTokens": 5300,
+            "turnCount": 1
+          }
+        }
+      ],
+      "estimate": {
+        "estimatedUsdCost": 0.011949999999999999,
+        "displayedUsdCost": 0.011949999999999999,
+        "displayedUsdCostSource": "estimated",
+        "costBreakdown": {
+          "inputUsd": 0.00525,
+          "cachedInputUsd": 0.0001,
+          "cacheWriteUsd": 0,
+          "outputUsd": 0.0066
+        },
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+        "unpricedTurnCount": 0,
+        "pricingUnavailable": false
+      }
+    },
+    {
+      "turns": [
+        {
+          "role": "assistant",
+          "tokenUsage": {
+            "inputTokens": 10,
+            "outputTokens": 1,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 11,
+            "turnCount": 1
+          }
+        }
+      ],
+      "estimate": {
+        "estimatedUsdCost": 0,
+        "costBreakdown": {
+          "inputUsd": 0,
+          "cachedInputUsd": 0,
+          "cacheWriteUsd": 0,
+          "outputUsd": 0
+        },
+        "unpricedTurnCount": 1,
+        "pricingUnavailable": true
+      }
+    },
+    {
+      "turns": [
+        {
+          "role": "assistant",
+          "tokenUsage": {
+            "inputTokens": 10,
+            "outputTokens": 1,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 11,
+            "turnCount": 1,
+            "actualUsdCost": 0.02
+          }
+        }
+      ],
+      "estimate": {
+        "actualUsdCost": 0.02,
+        "estimatedUsdCost": 0,
+        "displayedUsdCost": 0.02,
+        "displayedUsdCostSource": "native",
+        "costBreakdown": {
+          "inputUsd": 0,
+          "cachedInputUsd": 0,
+          "cacheWriteUsd": 0,
+          "outputUsd": 0
+        },
+        "unpricedTurnCount": 1,
+        "pricingUnavailable": false
+      }
+    },
+    {
+      "defaultModel": "claude-sonnet-4.6",
+      "turns": [
+        {
+          "role": "assistant",
+          "tokenUsage": {
+            "inputTokens": 30000,
+            "outputTokens": 900,
+            "cacheReadTokens": 20000,
+            "cacheWriteTokens": 5000,
+            "totalTokens": 30900,
+            "turnCount": 1,
+            "actualUsdCost": 0.11
+          }
+        },
+        {
+          "role": "assistant",
+          "tokenUsage": {
+            "inputTokens": 100,
+            "outputTokens": 2,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 102,
+            "turnCount": 1
+          }
+        }
+      ],
+      "estimate": {
+        "actualUsdCost": 0.11,
+        "estimatedUsdCost": 0.05357999999999999,
+        "displayedUsdCost": 0.11033,
+        "displayedUsdCostSource": "mixed",
+        "costBreakdown": {
+          "inputUsd": 0.0153,
+          "cachedInputUsd": 0.006,
+          "cacheWriteUsd": 0.01875,
+          "outputUsd": 0.01353
+        },
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+        "unpricedTurnCount": 0,
+        "pricingUnavailable": false
+      }
+    },
+    {
+      "defaultModel": "mystery",
+      "turns": [
+        {
+          "role": "assistant",
+          "tokenUsage": {
+            "inputTokens": 100,
+            "outputTokens": 2,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 102,
+            "turnCount": 1
+          }
+        },
+        {
+          "role": "user",
+          "model": "gpt-5.5"
+        },
+        {
+          "role": "assistant",
+          "tokenUsage": {
+            "inputTokens": 100,
+            "outputTokens": 2,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 102,
+            "turnCount": 1
+          }
+        }
+      ],
+      "estimate": {
+        "estimatedUsdCost": 0.00056,
+        "displayedUsdCost": 0.00056,
+        "displayedUsdCostSource": "estimated",
+        "costBreakdown": {
+          "inputUsd": 0.0005,
+          "cachedInputUsd": 0,
+          "cacheWriteUsd": 0,
+          "outputUsd": 0.000059999999999999995
+        },
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+        "unpricedTurnCount": 1,
+        "pricingUnavailable": false
+      }
+    },
+    {
+      "defaultModel": "gpt-5.5",
+      "turns": [
+        {
+          "role": "assistant",
+          "tokenUsage": {
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 0,
+            "turnCount": 1
+          }
+        },
+        {
+          "role": "tool",
+          "tokenUsage": {
+            "inputTokens": 5,
+            "outputTokens": 0,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 0,
+            "turnCount": 1
+          }
+        },
+        {
+          "role": "user",
+          "model": "   "
+        }
+      ],
+      "estimate": null
+    },
+    {
+      "defaultModel": "gpt-5.3-codex",
+      "turns": [
+        {
+          "role": "assistant",
+          "tokenUsage": {
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 7,
+            "turnCount": 1
+          }
+        },
+        {
+          "role": "assistant",
+          "tokenUsage": {
+            "inputTokens": 1,
+            "outputTokens": 0,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 1,
+            "turnCount": 1,
+            "actualUsdCost": 0
+          }
+        }
+      ],
+      "estimate": {
+        "actualUsdCost": 0,
+        "estimatedUsdCost": 0.00000175,
+        "displayedUsdCost": 0,
+        "displayedUsdCostSource": "mixed",
+        "costBreakdown": {
+          "inputUsd": 0.00000175,
+          "cachedInputUsd": 0,
+          "cacheWriteUsd": 0,
+          "outputUsd": 0
+        },
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+        "unpricedTurnCount": 0,
+        "pricingUnavailable": false
+      }
+    },
+    {
+      "turns": [],
+      "estimate": null
+    }
+  ],
+  "stats": {
+    "now": 1797854400000,
+    "processes": [
+      {
+        "id": "a",
+        "startTime": "2026-12-21T03:00:00.000Z",
+        "metadata": {
+          "model": "gpt-5.5"
+        },
+        "cumulativeTokenUsage": {
+          "inputTokens": 1000,
+          "outputTokens": 100,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 1100,
+          "turnCount": 1,
+          "cost": 1
+        }
+      },
+      {
+        "id": "b",
+        "startTime": "2026-12-21T07:30:00.000Z",
+        "metadata": {
+          "model": "claude-sonnet-4.6"
+        },
+        "cumulativeTokenUsage": {
+          "inputTokens": 100,
+          "outputTokens": 10,
+          "cacheReadTokens": 400,
+          "cacheWriteTokens": 0,
+          "totalTokens": 110,
+          "turnCount": 3,
+          "actualUsdCost": 0.5
+        }
+      },
+      {
+        "id": "c",
+        "startTime": "2026-12-20T23:30:00.000Z",
+        "metadata": {
+          "provider": "codex"
+        },
+        "cumulativeTokenUsage": {
+          "inputTokens": 50,
+          "outputTokens": 5,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 55,
+          "turnCount": 1,
+          "duration": 1200
+        }
+      },
+      {
+        "id": "d",
+        "startTime": "2026-12-19T12:00:00.000Z",
+        "metadata": {},
+        "cumulativeTokenUsage": {
+          "inputTokens": 70,
+          "outputTokens": 7,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 77,
+          "turnCount": 1,
+          "estimatedUsdCost": 0.3,
+          "displayedUsdCost": 0.3,
+          "displayedUsdCostSource": "estimated",
+          "pricingSource": "x",
+          "costBreakdown": {
+            "inputUsd": 0.1,
+            "cachedInputUsd": 0,
+            "cacheWriteUsd": 0,
+            "outputUsd": 0.2
+          }
+        }
+      },
+      {
+        "id": "e",
+        "startTime": "2026-12-01T12:00:00.000Z",
+        "metadata": {
+          "model": "gpt-5.5"
+        },
+        "cumulativeTokenUsage": {
+          "inputTokens": 9,
+          "outputTokens": 1,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 10,
+          "turnCount": 1,
+          "pricingUnavailable": true
+        }
+      },
+      {
+        "id": "f",
+        "startTime": "2026-12-21T09:00:00.000Z",
+        "metadata": {
+          "model": "gpt-5.5"
+        },
+        "cumulativeTokenUsage": {
+          "inputTokens": 2000,
+          "outputTokens": 300,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 2300,
+          "turnCount": 1,
+          "cost": 2,
+          "actualUsdCost": 0.01
+        }
+      },
+      {
+        "id": "g",
+        "startTime": "2026-12-21T10:00:00.000Z",
+        "metadata": {
+          "model": "  ",
+          "provider": ""
+        },
+        "cumulativeTokenUsage": {
+          "inputTokens": 1,
+          "outputTokens": 1,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 2,
+          "turnCount": 1
+        }
+      },
+      {
+        "id": "h",
+        "startTime": "2026-12-21T11:00:00.000Z",
+        "metadata": {
+          "model": "zeta"
+        },
+        "cumulativeTokenUsage": {
+          "inputTokens": 1,
+          "outputTokens": 1,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 2,
+          "turnCount": 1
+        }
+      }
+    ],
+    "cases": [
+      {
+        "options": {},
+        "result": {
+          "entries": [
+            {
+              "date": "2026-12-21",
+              "byModel": {
+                "gpt-5.5": {
+                  "inputTokens": 3000,
+                  "outputTokens": 400,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 3400,
+                  "turnCount": 2,
+                  "cost": 3,
+                  "actualUsdCost": 0.01,
+                  "estimatedUsdCost": 0.027,
+                  "costBreakdown": {
+                    "inputUsd": 0.015,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.012
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.01,
+                  "displayedUsdCostSource": "native"
+                },
+                "claude-sonnet-4.6": {
+                  "inputTokens": 500,
+                  "outputTokens": 10,
+                  "cacheReadTokens": 400,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 510,
+                  "turnCount": 3,
+                  "actualUsdCost": 0.5,
+                  "estimatedUsdCost": 0.00057,
+                  "costBreakdown": {
+                    "inputUsd": 0.00030000000000000003,
+                    "cachedInputUsd": 0.00012,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.00015000000000000001
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.5,
+                  "displayedUsdCostSource": "native"
+                },
+                "unknown": {
+                  "inputTokens": 1,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 2,
+                  "turnCount": 1,
+                  "pricingUnavailable": true
+                },
+                "zeta": {
+                  "inputTokens": 1,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 2,
+                  "turnCount": 1,
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 3502,
+                "outputTokens": 412,
+                "cacheReadTokens": 400,
+                "cacheWriteTokens": 0,
+                "totalTokens": 3914,
+                "turnCount": 7,
+                "cost": 3,
+                "actualUsdCost": 0.51,
+                "estimatedUsdCost": 0.02757,
+                "displayedUsdCost": 0.51,
+                "costBreakdown": {
+                  "inputUsd": 0.0153,
+                  "cachedInputUsd": 0.00012,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.012150000000000001
+                },
+                "displayedUsdCostSource": "native",
+                "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                "pricingUnavailable": true
+              }
+            },
+            {
+              "date": "2026-12-20",
+              "byModel": {
+                "codex (default model)": {
+                  "inputTokens": 50,
+                  "outputTokens": 5,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 55,
+                  "turnCount": 1,
+                  "duration": 1200,
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 50,
+                "outputTokens": 5,
+                "cacheReadTokens": 0,
+                "cacheWriteTokens": 0,
+                "totalTokens": 55,
+                "turnCount": 1,
+                "duration": 1200,
+                "pricingUnavailable": true
+              }
+            },
+            {
+              "date": "2026-12-19",
+              "byModel": {
+                "unknown": {
+                  "inputTokens": 70,
+                  "outputTokens": 7,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 77,
+                  "turnCount": 1,
+                  "estimatedUsdCost": 0.3,
+                  "displayedUsdCost": 0.3,
+                  "costBreakdown": {
+                    "inputUsd": 0.1,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.2
+                  },
+                  "displayedUsdCostSource": "estimated",
+                  "pricingSource": "x",
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 70,
+                "outputTokens": 7,
+                "cacheReadTokens": 0,
+                "cacheWriteTokens": 0,
+                "totalTokens": 77,
+                "turnCount": 1,
+                "estimatedUsdCost": 0.3,
+                "displayedUsdCost": 0.3,
+                "costBreakdown": {
+                  "inputUsd": 0.1,
+                  "cachedInputUsd": 0,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.2
+                },
+                "displayedUsdCostSource": "estimated",
+                "pricingSource": "x",
+                "pricingUnavailable": true
+              }
+            },
+            {
+              "date": "2026-12-01",
+              "byModel": {
+                "gpt-5.5": {
+                  "inputTokens": 9,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 10,
+                  "turnCount": 1,
+                  "pricingUnavailable": true,
+                  "estimatedUsdCost": 0.00007500000000000001,
+                  "costBreakdown": {
+                    "inputUsd": 0.000045,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.000029999999999999997
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.00007500000000000001,
+                  "displayedUsdCostSource": "estimated"
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 9,
+                "outputTokens": 1,
+                "cacheReadTokens": 0,
+                "cacheWriteTokens": 0,
+                "totalTokens": 10,
+                "turnCount": 1,
+                "estimatedUsdCost": 0.00007500000000000001,
+                "displayedUsdCost": 0.00007500000000000001,
+                "costBreakdown": {
+                  "inputUsd": 0.000045,
+                  "cachedInputUsd": 0,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.000029999999999999997
+                },
+                "displayedUsdCostSource": "estimated",
+                "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                "pricingUnavailable": true
+              }
+            }
+          ],
+          "models": [
+            "claude-sonnet-4.6",
+            "codex (default model)",
+            "gpt-5.5",
+            "unknown",
+            "zeta"
+          ],
+          "totalDays": 4
+        }
+      },
+      {
+        "options": {
+          "days": 7
+        },
+        "result": {
+          "entries": [
+            {
+              "date": "2026-12-21",
+              "byModel": {
+                "gpt-5.5": {
+                  "inputTokens": 3000,
+                  "outputTokens": 400,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 3400,
+                  "turnCount": 2,
+                  "cost": 3,
+                  "actualUsdCost": 0.01,
+                  "estimatedUsdCost": 0.027,
+                  "costBreakdown": {
+                    "inputUsd": 0.015,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.012
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.01,
+                  "displayedUsdCostSource": "native"
+                },
+                "claude-sonnet-4.6": {
+                  "inputTokens": 500,
+                  "outputTokens": 10,
+                  "cacheReadTokens": 400,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 510,
+                  "turnCount": 3,
+                  "actualUsdCost": 0.5,
+                  "estimatedUsdCost": 0.00057,
+                  "costBreakdown": {
+                    "inputUsd": 0.00030000000000000003,
+                    "cachedInputUsd": 0.00012,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.00015000000000000001
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.5,
+                  "displayedUsdCostSource": "native"
+                },
+                "unknown": {
+                  "inputTokens": 1,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 2,
+                  "turnCount": 1,
+                  "pricingUnavailable": true
+                },
+                "zeta": {
+                  "inputTokens": 1,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 2,
+                  "turnCount": 1,
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 3502,
+                "outputTokens": 412,
+                "cacheReadTokens": 400,
+                "cacheWriteTokens": 0,
+                "totalTokens": 3914,
+                "turnCount": 7,
+                "cost": 3,
+                "actualUsdCost": 0.51,
+                "estimatedUsdCost": 0.02757,
+                "displayedUsdCost": 0.51,
+                "costBreakdown": {
+                  "inputUsd": 0.0153,
+                  "cachedInputUsd": 0.00012,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.012150000000000001
+                },
+                "displayedUsdCostSource": "native",
+                "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                "pricingUnavailable": true
+              }
+            },
+            {
+              "date": "2026-12-20",
+              "byModel": {
+                "codex (default model)": {
+                  "inputTokens": 50,
+                  "outputTokens": 5,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 55,
+                  "turnCount": 1,
+                  "duration": 1200,
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 50,
+                "outputTokens": 5,
+                "cacheReadTokens": 0,
+                "cacheWriteTokens": 0,
+                "totalTokens": 55,
+                "turnCount": 1,
+                "duration": 1200,
+                "pricingUnavailable": true
+              }
+            },
+            {
+              "date": "2026-12-19",
+              "byModel": {
+                "unknown": {
+                  "inputTokens": 70,
+                  "outputTokens": 7,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 77,
+                  "turnCount": 1,
+                  "estimatedUsdCost": 0.3,
+                  "displayedUsdCost": 0.3,
+                  "costBreakdown": {
+                    "inputUsd": 0.1,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.2
+                  },
+                  "displayedUsdCostSource": "estimated",
+                  "pricingSource": "x",
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 70,
+                "outputTokens": 7,
+                "cacheReadTokens": 0,
+                "cacheWriteTokens": 0,
+                "totalTokens": 77,
+                "turnCount": 1,
+                "estimatedUsdCost": 0.3,
+                "displayedUsdCost": 0.3,
+                "costBreakdown": {
+                  "inputUsd": 0.1,
+                  "cachedInputUsd": 0,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.2
+                },
+                "displayedUsdCostSource": "estimated",
+                "pricingSource": "x",
+                "pricingUnavailable": true
+              }
+            }
+          ],
+          "models": [
+            "claude-sonnet-4.6",
+            "codex (default model)",
+            "gpt-5.5",
+            "unknown",
+            "zeta"
+          ],
+          "totalDays": 3
+        }
+      },
+      {
+        "options": {
+          "days": 1,
+          "timeZone": "America/Los_Angeles"
+        },
+        "result": {
+          "entries": [
+            {
+              "date": "2026-12-21",
+              "byModel": {
+                "gpt-5.5": {
+                  "inputTokens": 2000,
+                  "outputTokens": 300,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 2300,
+                  "turnCount": 1,
+                  "cost": 2,
+                  "actualUsdCost": 0.01,
+                  "estimatedUsdCost": 0.019,
+                  "costBreakdown": {
+                    "inputUsd": 0.01,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.009
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.01,
+                  "displayedUsdCostSource": "native"
+                },
+                "unknown": {
+                  "inputTokens": 1,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 2,
+                  "turnCount": 1,
+                  "pricingUnavailable": true
+                },
+                "zeta": {
+                  "inputTokens": 1,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 2,
+                  "turnCount": 1,
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 2002,
+                "outputTokens": 302,
+                "cacheReadTokens": 0,
+                "cacheWriteTokens": 0,
+                "totalTokens": 2304,
+                "turnCount": 3,
+                "cost": 2,
+                "actualUsdCost": 0.01,
+                "estimatedUsdCost": 0.019,
+                "displayedUsdCost": 0.01,
+                "costBreakdown": {
+                  "inputUsd": 0.01,
+                  "cachedInputUsd": 0,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.009
+                },
+                "displayedUsdCostSource": "native",
+                "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                "pricingUnavailable": true
+              }
+            },
+            {
+              "date": "2026-12-20",
+              "byModel": {
+                "gpt-5.5": {
+                  "inputTokens": 1000,
+                  "outputTokens": 100,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 1100,
+                  "turnCount": 1,
+                  "cost": 1,
+                  "estimatedUsdCost": 0.008,
+                  "costBreakdown": {
+                    "inputUsd": 0.005,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.003
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.008,
+                  "displayedUsdCostSource": "estimated"
+                },
+                "claude-sonnet-4.6": {
+                  "inputTokens": 500,
+                  "outputTokens": 10,
+                  "cacheReadTokens": 400,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 510,
+                  "turnCount": 3,
+                  "actualUsdCost": 0.5,
+                  "estimatedUsdCost": 0.00057,
+                  "costBreakdown": {
+                    "inputUsd": 0.00030000000000000003,
+                    "cachedInputUsd": 0.00012,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.00015000000000000001
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.5,
+                  "displayedUsdCostSource": "native"
+                },
+                "codex (default model)": {
+                  "inputTokens": 50,
+                  "outputTokens": 5,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 55,
+                  "turnCount": 1,
+                  "duration": 1200,
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 1550,
+                "outputTokens": 115,
+                "cacheReadTokens": 400,
+                "cacheWriteTokens": 0,
+                "totalTokens": 1665,
+                "turnCount": 5,
+                "cost": 1,
+                "estimatedUsdCost": 0.00857,
+                "displayedUsdCost": 0.508,
+                "costBreakdown": {
+                  "inputUsd": 0.0053,
+                  "cachedInputUsd": 0.00012,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.00315
+                },
+                "actualUsdCost": 0.5,
+                "duration": 1200,
+                "displayedUsdCostSource": "mixed",
+                "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                "pricingUnavailable": true
+              }
+            }
+          ],
+          "models": [
+            "claude-sonnet-4.6",
+            "codex (default model)",
+            "gpt-5.5",
+            "unknown",
+            "zeta"
+          ],
+          "totalDays": 2,
+          "timeZone": "America/Los_Angeles"
+        }
+      },
+      {
+        "options": {
+          "timeZone": "Asia/Tokyo"
+        },
+        "result": {
+          "entries": [
+            {
+              "date": "2026-12-21",
+              "byModel": {
+                "gpt-5.5": {
+                  "inputTokens": 3000,
+                  "outputTokens": 400,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 3400,
+                  "turnCount": 2,
+                  "cost": 3,
+                  "actualUsdCost": 0.01,
+                  "estimatedUsdCost": 0.027,
+                  "costBreakdown": {
+                    "inputUsd": 0.015,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.012
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.01,
+                  "displayedUsdCostSource": "native"
+                },
+                "claude-sonnet-4.6": {
+                  "inputTokens": 500,
+                  "outputTokens": 10,
+                  "cacheReadTokens": 400,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 510,
+                  "turnCount": 3,
+                  "actualUsdCost": 0.5,
+                  "estimatedUsdCost": 0.00057,
+                  "costBreakdown": {
+                    "inputUsd": 0.00030000000000000003,
+                    "cachedInputUsd": 0.00012,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.00015000000000000001
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.5,
+                  "displayedUsdCostSource": "native"
+                },
+                "codex (default model)": {
+                  "inputTokens": 50,
+                  "outputTokens": 5,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 55,
+                  "turnCount": 1,
+                  "duration": 1200,
+                  "pricingUnavailable": true
+                },
+                "unknown": {
+                  "inputTokens": 1,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 2,
+                  "turnCount": 1,
+                  "pricingUnavailable": true
+                },
+                "zeta": {
+                  "inputTokens": 1,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 2,
+                  "turnCount": 1,
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 3552,
+                "outputTokens": 417,
+                "cacheReadTokens": 400,
+                "cacheWriteTokens": 0,
+                "totalTokens": 3969,
+                "turnCount": 8,
+                "cost": 3,
+                "actualUsdCost": 0.51,
+                "estimatedUsdCost": 0.02757,
+                "displayedUsdCost": 0.51,
+                "costBreakdown": {
+                  "inputUsd": 0.0153,
+                  "cachedInputUsd": 0.00012,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.012150000000000001
+                },
+                "duration": 1200,
+                "displayedUsdCostSource": "native",
+                "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                "pricingUnavailable": true
+              }
+            },
+            {
+              "date": "2026-12-19",
+              "byModel": {
+                "unknown": {
+                  "inputTokens": 70,
+                  "outputTokens": 7,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 77,
+                  "turnCount": 1,
+                  "estimatedUsdCost": 0.3,
+                  "displayedUsdCost": 0.3,
+                  "costBreakdown": {
+                    "inputUsd": 0.1,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.2
+                  },
+                  "displayedUsdCostSource": "estimated",
+                  "pricingSource": "x",
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 70,
+                "outputTokens": 7,
+                "cacheReadTokens": 0,
+                "cacheWriteTokens": 0,
+                "totalTokens": 77,
+                "turnCount": 1,
+                "estimatedUsdCost": 0.3,
+                "displayedUsdCost": 0.3,
+                "costBreakdown": {
+                  "inputUsd": 0.1,
+                  "cachedInputUsd": 0,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.2
+                },
+                "displayedUsdCostSource": "estimated",
+                "pricingSource": "x",
+                "pricingUnavailable": true
+              }
+            },
+            {
+              "date": "2026-12-01",
+              "byModel": {
+                "gpt-5.5": {
+                  "inputTokens": 9,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 10,
+                  "turnCount": 1,
+                  "pricingUnavailable": true,
+                  "estimatedUsdCost": 0.00007500000000000001,
+                  "costBreakdown": {
+                    "inputUsd": 0.000045,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.000029999999999999997
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.00007500000000000001,
+                  "displayedUsdCostSource": "estimated"
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 9,
+                "outputTokens": 1,
+                "cacheReadTokens": 0,
+                "cacheWriteTokens": 0,
+                "totalTokens": 10,
+                "turnCount": 1,
+                "estimatedUsdCost": 0.00007500000000000001,
+                "displayedUsdCost": 0.00007500000000000001,
+                "costBreakdown": {
+                  "inputUsd": 0.000045,
+                  "cachedInputUsd": 0,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.000029999999999999997
+                },
+                "displayedUsdCostSource": "estimated",
+                "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                "pricingUnavailable": true
+              }
+            }
+          ],
+          "models": [
+            "claude-sonnet-4.6",
+            "codex (default model)",
+            "gpt-5.5",
+            "unknown",
+            "zeta"
+          ],
+          "totalDays": 3,
+          "timeZone": "Asia/Tokyo"
+        }
+      },
+      {
+        "options": {
+          "timeZone": "Not/AZone"
+        },
+        "result": {
+          "entries": [
+            {
+              "date": "2026-12-21",
+              "byModel": {
+                "gpt-5.5": {
+                  "inputTokens": 3000,
+                  "outputTokens": 400,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 3400,
+                  "turnCount": 2,
+                  "cost": 3,
+                  "actualUsdCost": 0.01,
+                  "estimatedUsdCost": 0.027,
+                  "costBreakdown": {
+                    "inputUsd": 0.015,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.012
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.01,
+                  "displayedUsdCostSource": "native"
+                },
+                "claude-sonnet-4.6": {
+                  "inputTokens": 500,
+                  "outputTokens": 10,
+                  "cacheReadTokens": 400,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 510,
+                  "turnCount": 3,
+                  "actualUsdCost": 0.5,
+                  "estimatedUsdCost": 0.00057,
+                  "costBreakdown": {
+                    "inputUsd": 0.00030000000000000003,
+                    "cachedInputUsd": 0.00012,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.00015000000000000001
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.5,
+                  "displayedUsdCostSource": "native"
+                },
+                "unknown": {
+                  "inputTokens": 1,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 2,
+                  "turnCount": 1,
+                  "pricingUnavailable": true
+                },
+                "zeta": {
+                  "inputTokens": 1,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 2,
+                  "turnCount": 1,
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 3502,
+                "outputTokens": 412,
+                "cacheReadTokens": 400,
+                "cacheWriteTokens": 0,
+                "totalTokens": 3914,
+                "turnCount": 7,
+                "cost": 3,
+                "actualUsdCost": 0.51,
+                "estimatedUsdCost": 0.02757,
+                "displayedUsdCost": 0.51,
+                "costBreakdown": {
+                  "inputUsd": 0.0153,
+                  "cachedInputUsd": 0.00012,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.012150000000000001
+                },
+                "displayedUsdCostSource": "native",
+                "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                "pricingUnavailable": true
+              }
+            },
+            {
+              "date": "2026-12-20",
+              "byModel": {
+                "codex (default model)": {
+                  "inputTokens": 50,
+                  "outputTokens": 5,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 55,
+                  "turnCount": 1,
+                  "duration": 1200,
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 50,
+                "outputTokens": 5,
+                "cacheReadTokens": 0,
+                "cacheWriteTokens": 0,
+                "totalTokens": 55,
+                "turnCount": 1,
+                "duration": 1200,
+                "pricingUnavailable": true
+              }
+            },
+            {
+              "date": "2026-12-19",
+              "byModel": {
+                "unknown": {
+                  "inputTokens": 70,
+                  "outputTokens": 7,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 77,
+                  "turnCount": 1,
+                  "estimatedUsdCost": 0.3,
+                  "displayedUsdCost": 0.3,
+                  "costBreakdown": {
+                    "inputUsd": 0.1,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.2
+                  },
+                  "displayedUsdCostSource": "estimated",
+                  "pricingSource": "x",
+                  "pricingUnavailable": true
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 70,
+                "outputTokens": 7,
+                "cacheReadTokens": 0,
+                "cacheWriteTokens": 0,
+                "totalTokens": 77,
+                "turnCount": 1,
+                "estimatedUsdCost": 0.3,
+                "displayedUsdCost": 0.3,
+                "costBreakdown": {
+                  "inputUsd": 0.1,
+                  "cachedInputUsd": 0,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.2
+                },
+                "displayedUsdCostSource": "estimated",
+                "pricingSource": "x",
+                "pricingUnavailable": true
+              }
+            },
+            {
+              "date": "2026-12-01",
+              "byModel": {
+                "gpt-5.5": {
+                  "inputTokens": 9,
+                  "outputTokens": 1,
+                  "cacheReadTokens": 0,
+                  "cacheWriteTokens": 0,
+                  "totalTokens": 10,
+                  "turnCount": 1,
+                  "pricingUnavailable": true,
+                  "estimatedUsdCost": 0.00007500000000000001,
+                  "costBreakdown": {
+                    "inputUsd": 0.000045,
+                    "cachedInputUsd": 0,
+                    "cacheWriteUsd": 0,
+                    "outputUsd": 0.000029999999999999997
+                  },
+                  "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                  "displayedUsdCost": 0.00007500000000000001,
+                  "displayedUsdCostSource": "estimated"
+                }
+              },
+              "dayTotal": {
+                "inputTokens": 9,
+                "outputTokens": 1,
+                "cacheReadTokens": 0,
+                "cacheWriteTokens": 0,
+                "totalTokens": 10,
+                "turnCount": 1,
+                "estimatedUsdCost": 0.00007500000000000001,
+                "displayedUsdCost": 0.00007500000000000001,
+                "costBreakdown": {
+                  "inputUsd": 0.000045,
+                  "cachedInputUsd": 0,
+                  "cacheWriteUsd": 0,
+                  "outputUsd": 0.000029999999999999997
+                },
+                "displayedUsdCostSource": "estimated",
+                "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+                "pricingUnavailable": true
+              }
+            }
+          ],
+          "models": [
+            "claude-sonnet-4.6",
+            "codex (default model)",
+            "gpt-5.5",
+            "unknown",
+            "zeta"
+          ],
+          "totalDays": 4
+        }
+      },
+      {
+        "options": {
+          "days": 0
+        },
+        "result": {
+          "entries": [],
+          "models": [],
+          "totalDays": 0
+        }
+      }
+    ],
+    "chats": {
+      "total": {
+        "inputTokens": 3631,
+        "outputTokens": 425,
+        "cacheReadTokens": 400,
+        "cacheWriteTokens": 0,
+        "totalTokens": 4056,
+        "turnCount": 10,
+        "cost": 3,
+        "actualUsdCost": 0.51,
+        "estimatedUsdCost": 0.32764499999999996,
+        "displayedUsdCost": 0.8180750000000001,
+        "costBreakdown": {
+          "inputUsd": 0.115345,
+          "cachedInputUsd": 0.00012,
+          "cacheWriteUsd": 0,
+          "outputUsd": 0.21218
+        },
+        "duration": 1200,
+        "displayedUsdCostSource": "mixed",
+        "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing, x",
+        "pricingUnavailable": true
+      },
+      "byModel": {
+        "gpt-5.5": {
+          "inputTokens": 3009,
+          "outputTokens": 401,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 3410,
+          "turnCount": 3,
+          "cost": 3,
+          "estimatedUsdCost": 0.027075000000000002,
+          "displayedUsdCost": 0.018075,
+          "costBreakdown": {
+            "inputUsd": 0.015045,
+            "cachedInputUsd": 0,
+            "cacheWriteUsd": 0,
+            "outputUsd": 0.012029999999999999
+          },
+          "actualUsdCost": 0.01,
+          "displayedUsdCostSource": "mixed",
+          "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+          "pricingUnavailable": true
+        },
+        "claude-sonnet-4.6": {
+          "inputTokens": 500,
+          "outputTokens": 10,
+          "cacheReadTokens": 400,
+          "cacheWriteTokens": 0,
+          "totalTokens": 510,
+          "turnCount": 3,
+          "actualUsdCost": 0.5,
+          "estimatedUsdCost": 0.00057,
+          "displayedUsdCost": 0.5,
+          "costBreakdown": {
+            "inputUsd": 0.00030000000000000003,
+            "cachedInputUsd": 0.00012,
+            "cacheWriteUsd": 0,
+            "outputUsd": 0.00015000000000000001
+          },
+          "displayedUsdCostSource": "native",
+          "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing"
+        },
+        "codex (default model)": {
+          "inputTokens": 50,
+          "outputTokens": 5,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 55,
+          "turnCount": 1,
+          "duration": 1200,
+          "pricingUnavailable": true
+        },
+        "unknown": {
+          "inputTokens": 71,
+          "outputTokens": 8,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 79,
+          "turnCount": 2,
+          "estimatedUsdCost": 0.3,
+          "displayedUsdCost": 0.3,
+          "costBreakdown": {
+            "inputUsd": 0.1,
+            "cachedInputUsd": 0,
+            "cacheWriteUsd": 0,
+            "outputUsd": 0.2
+          },
+          "displayedUsdCostSource": "estimated",
+          "pricingSource": "x",
+          "pricingUnavailable": true
+        },
+        "zeta": {
+          "inputTokens": 1,
+          "outputTokens": 1,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 2,
+          "turnCount": 1,
+          "pricingUnavailable": true
+        }
+      },
+      "chats": [
+        {
+          "id": "f",
+          "model": "gpt-5.5",
+          "usage": {
+            "inputTokens": 2000,
+            "outputTokens": 300,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 2300,
+            "turnCount": 1,
+            "cost": 2,
+            "actualUsdCost": 0.01,
+            "estimatedUsdCost": 0.019,
+            "costBreakdown": {
+              "inputUsd": 0.01,
+              "cachedInputUsd": 0,
+              "cacheWriteUsd": 0,
+              "outputUsd": 0.009
+            },
+            "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+            "displayedUsdCost": 0.01,
+            "displayedUsdCostSource": "native"
+          }
+        },
+        {
+          "id": "a",
+          "model": "gpt-5.5",
+          "usage": {
+            "inputTokens": 1000,
+            "outputTokens": 100,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 1100,
+            "turnCount": 1,
+            "cost": 1,
+            "estimatedUsdCost": 0.008,
+            "costBreakdown": {
+              "inputUsd": 0.005,
+              "cachedInputUsd": 0,
+              "cacheWriteUsd": 0,
+              "outputUsd": 0.003
+            },
+            "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+            "displayedUsdCost": 0.008,
+            "displayedUsdCostSource": "estimated"
+          }
+        },
+        {
+          "id": "b",
+          "model": "claude-sonnet-4.6",
+          "usage": {
+            "inputTokens": 500,
+            "outputTokens": 10,
+            "cacheReadTokens": 400,
+            "cacheWriteTokens": 0,
+            "totalTokens": 510,
+            "turnCount": 3,
+            "actualUsdCost": 0.5,
+            "estimatedUsdCost": 0.00057,
+            "costBreakdown": {
+              "inputUsd": 0.00030000000000000003,
+              "cachedInputUsd": 0.00012,
+              "cacheWriteUsd": 0,
+              "outputUsd": 0.00015000000000000001
+            },
+            "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+            "displayedUsdCost": 0.5,
+            "displayedUsdCostSource": "native"
+          }
+        },
+        {
+          "id": "d",
+          "model": "unknown",
+          "usage": {
+            "inputTokens": 70,
+            "outputTokens": 7,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 77,
+            "turnCount": 1,
+            "estimatedUsdCost": 0.3,
+            "displayedUsdCost": 0.3,
+            "costBreakdown": {
+              "inputUsd": 0.1,
+              "cachedInputUsd": 0,
+              "cacheWriteUsd": 0,
+              "outputUsd": 0.2
+            },
+            "displayedUsdCostSource": "estimated",
+            "pricingSource": "x",
+            "pricingUnavailable": true
+          }
+        },
+        {
+          "id": "c",
+          "model": "codex (default model)",
+          "usage": {
+            "inputTokens": 50,
+            "outputTokens": 5,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 55,
+            "turnCount": 1,
+            "duration": 1200,
+            "pricingUnavailable": true
+          }
+        },
+        {
+          "id": "e",
+          "model": "gpt-5.5",
+          "usage": {
+            "inputTokens": 9,
+            "outputTokens": 1,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 10,
+            "turnCount": 1,
+            "pricingUnavailable": true,
+            "estimatedUsdCost": 0.00007500000000000001,
+            "costBreakdown": {
+              "inputUsd": 0.000045,
+              "cachedInputUsd": 0,
+              "cacheWriteUsd": 0,
+              "outputUsd": 0.000029999999999999997
+            },
+            "pricingSource": "https://docs.github.com/en/enterprise-cloud@latest/copilot/reference/copilot-billing/models-and-pricing",
+            "displayedUsdCost": 0.00007500000000000001,
+            "displayedUsdCostSource": "estimated"
+          }
+        },
+        {
+          "id": "g",
+          "model": "unknown",
+          "usage": {
+            "inputTokens": 1,
+            "outputTokens": 1,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 2,
+            "turnCount": 1,
+            "pricingUnavailable": true
+          }
+        },
+        {
+          "id": "h",
+          "model": "zeta",
+          "usage": {
+            "inputTokens": 1,
+            "outputTokens": 1,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 2,
+            "turnCount": 1,
+            "pricingUnavailable": true
+          }
+        }
+      ]
+    },
+    "sum": {
+      "inputTokens": 3631,
+      "outputTokens": 425,
+      "cacheReadTokens": 400,
+      "cacheWriteTokens": 0,
+      "totalTokens": 4056,
+      "turnCount": 10,
+      "cost": 3,
+      "actualUsdCost": 0.51,
+      "duration": 1200,
+      "estimatedUsdCost": 0.3,
+      "displayedUsdCost": 0.3,
+      "costBreakdown": {
+        "inputUsd": 0.1,
+        "cachedInputUsd": 0,
+        "cacheWriteUsd": 0,
+        "outputUsd": 0.2
+      },
+      "displayedUsdCostSource": "estimated",
+      "pricingSource": "x",
+      "pricingUnavailable": true
+    },
+    "sumEmpty": {
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "totalTokens": 0,
+      "turnCount": 0
+    }
+  }
+}

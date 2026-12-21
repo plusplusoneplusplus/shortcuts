@@ -114,9 +114,6 @@ export {
 export { mergeConsecutiveContentItems } from './timeline-utils';
 export { deferSteeringCuts, type SteeringCutItem } from './steering-cuts';
 
-// Token Usage Stats
-export { TokenUsageStatsEntry, TokenUsageStatsResponse, aggregateTokenUsageStats, aggregateChatUsage, sumTokenUsage, type ChatTokenUsage, type ChatUsageAggregate } from './token-usage-stats';
-
 // Turn Performance (TTFT / TPS raw metric events)
 export { TurnPerformanceEvent, TurnPerformanceStatus } from './turn-performance-types';
 export {
@@ -129,26 +126,3 @@ export {
     aggregateTurnPerformance,
     isTurnPerformanceGroupBy,
 } from './turn-performance-stats';
-export {
-    COPILOT_MODEL_PRICING,
-    COPILOT_PRICING_SOURCE,
-    CopilotModelPricing,
-} from './copilot-pricing-data';
-export {
-    CopilotTokenCostBreakdown,
-    estimateCopilotTokenCost,
-    getCopilotModelPricing,
-    normalizeCopilotModelId,
-} from './copilot-token-cost';
-export {
-    DisplayedUsdCost,
-    DisplayedUsdCostInput,
-    DisplayedUsdCostSource,
-    resolveDisplayedUsdCost,
-    withDisplayedUsdCost,
-} from './displayed-usd-cost';
-export {
-    ConversationCostBreakdown,
-    ConversationCostEstimate,
-    computeConversationCostEstimate,
-} from './conversation-cost-estimate';
