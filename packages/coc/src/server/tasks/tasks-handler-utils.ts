@@ -5,12 +5,12 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
-import { scanDocumentsRecursively, scanFoldersRecursively, groupTaskDocuments } from '@plusplusoneplusplus/forge';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import { getWslUncRoot } from '@plusplusoneplusplus/coc-native';
-import type { ProcessStore, TaskFolder } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getRepoDataPath } from '../paths';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
+import type { TaskFolder } from '@plusplusoneplusplus/coc-native';
 
 /**
  * Directories outside the workspace that are trusted for **read-only** access.
@@ -99,38 +99,6 @@ export async function resolveRepoGroupReadRoots(
             ? [{ workspaceId: member.workspaceId, rootPath: path.resolve(member.rootPath) }]
             : []
     ));
-}
-
-// ============================================================================
-// Archive Folder Helper
-// ============================================================================
-
-/**
- * Build a TaskFolder node for the archive/ subfolder so it appears
- * as a navigable folder in the SPA's Miller columns.
- * Files inside get relativePath prefixed with 'archive/'.
- */
-export async function buildArchiveFolderNode(archiveDir: string): Promise<TaskFolder> {
-    const docs = await scanDocumentsRecursively(archiveDir, 'archive', true);
-    const { groups, singles } = groupTaskDocuments(docs);
-
-    const archiveNode: TaskFolder = {
-        name: 'archive',
-        folderPath: archiveDir,
-        relativePath: 'archive',
-        isArchived: true,
-        children: [],
-        tasks: [],
-        documentGroups: groups,
-        singleDocuments: singles,
-    };
-
-    // Scan sub-folders inside archive
-    const folderMap = new Map<string, TaskFolder>();
-    folderMap.set('archive', archiveNode);
-    await scanFoldersRecursively(archiveDir, 'archive', true, folderMap, archiveNode);
-
-    return archiveNode;
 }
 
 // ============================================================================

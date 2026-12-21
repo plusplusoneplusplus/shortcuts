@@ -12,6 +12,7 @@ import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { GitService, type NotesMirror, type NotesMirrorReconcile, type NotesMirrorResolution } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { useGlobalToast } from '../../contexts/ToastContext';
+import { startLiveRead } from '../../api/liveRead';
 
 const labelClass = 'text-xs w-28 shrink-0 text-[#616161] dark:text-[#999]';
 const inputClass =
@@ -34,7 +35,6 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
     const [status, setStatus] = useState<NotesMirror | null>(null);
     const [snapshot, setSnapshot] = useState({ gitRemote: '', intervalMinutes: '5' });
     const mountedRef = useRef(true);
-    const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
     const fetchStatus = useCallback(async () => {
         try {
@@ -60,11 +60,10 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                 setSnapshot({ gitRemote: remote, intervalMinutes: interval });
             })
             .catch(() => {});
-        fetchStatus();
-        timerRef.current = setInterval(fetchStatus, POLL_INTERVAL_MS);
+        const live = startLiveRead({ read: fetchStatus, everyMs: POLL_INTERVAL_MS });
         return () => {
             mountedRef.current = false;
-            if (timerRef.current) clearInterval(timerRef.current);
+            live.stop();
         };
     }, [workspaceId, fetchStatus, client]);
 

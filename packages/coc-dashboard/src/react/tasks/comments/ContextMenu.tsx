@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react
 import ReactDOM from 'react-dom';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { BottomSheet } from '../../ui/BottomSheet';
+import { useDismiss } from '../../hooks/ui/useDismiss';
 
 const VIEWPORT_MARGIN = 8;
 
@@ -331,28 +332,7 @@ export function ContextMenu({ position, items, onClose }: ContextMenuProps) {
         setClamped(clampMenuPosition(position, rect.width, rect.height));
     }, [position]);
 
-    useEffect(() => {
-        const handler = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
-        document.addEventListener('keydown', handler);
-        return () => document.removeEventListener('keydown', handler);
-    }, [onClose]);
-
-    useEffect(() => {
-        const handler = (e: MouseEvent) => {
-            if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-                onClose();
-            }
-        };
-        const timer = setTimeout(() => {
-            document.addEventListener('mousedown', handler);
-        }, 0);
-        return () => {
-            clearTimeout(timer);
-            document.removeEventListener('mousedown', handler);
-        };
-    }, [onClose]);
+    useDismiss(true, [menuRef], onClose);
 
     /**
      * Arrow / Enter navigation. Focus is scoped to whichever panel the event

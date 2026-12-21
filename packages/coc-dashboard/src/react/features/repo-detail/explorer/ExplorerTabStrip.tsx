@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKe
 import { cn } from '../../../ui/cn';
 import type { ExplorerTab } from './explorerTabsModel';
 import { FileNameIcon } from './FileTypeIcon';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 /** The full-path tooltip a tab shows on hover. */
 export function tabTooltip(tab: ExplorerTab): string {
@@ -104,6 +105,7 @@ export function ExplorerTabStrip({
     className,
 }: ExplorerTabStripProps) {
     const [menu, setMenu] = useState<MenuState | null>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
     const [draggingId, setDraggingId] = useState<string | null>(null);
     const tabRefs = useRef(new Map<string, HTMLDivElement>());
 
@@ -122,19 +124,7 @@ export function ExplorerTabStrip({
 
     const closeMenu = useCallback(() => setMenu(null), []);
 
-    useEffect(() => {
-        if (!menu) return;
-        const dismiss = () => setMenu(null);
-        const onKey = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') setMenu(null);
-        };
-        window.addEventListener('mousedown', dismiss);
-        window.addEventListener('keydown', onKey);
-        return () => {
-            window.removeEventListener('mousedown', dismiss);
-            window.removeEventListener('keydown', onKey);
-        };
-    }, [menu]);
+    useDismiss(menu !== null, [menuRef], closeMenu);
 
     const onTabKeyDown = (event: ReactKeyboardEvent, index: number) => {
         const tab = tabs[index];
@@ -304,11 +294,11 @@ export function ExplorerTabStrip({
 
             {menu && (
                 <div
+                    ref={menuRef}
                     role="menu"
                     aria-label="Tab actions"
                     data-testid="explorer-tab-menu"
                     style={{ top: menu.y, left: menu.x }}
-                    onMouseDown={event => event.stopPropagation()}
                     className="fixed z-50 min-w-[160px] py-1 rounded shadow-lg border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#252526] text-xs text-[#1e1e1e] dark:text-[#cccccc]"
                 >
                     {[

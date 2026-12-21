@@ -16,6 +16,7 @@ import { resolveCanonicalOriginId } from '../../repos/originScope';
 import { parsePrLinkHref } from './linkChipModel';
 import type { PrStatusLine } from './prStatusModel';
 import { StatusRow } from './PrHoverCard';
+import { startLiveRead } from '../../api/liveRead';
 
 /** Where a thread's PR watches live: the server running the chat, its workspace and the chat. */
 export interface PrAutoFixOwner {
@@ -108,9 +109,7 @@ export function usePrAutoFix(owner: PrAutoFixOwner | undefined, prUrl: string): 
         setLoaded(false);
         setError(null);
         if (!scope) {return;}
-        void read();
-        const timer = window.setInterval(() => { void read(); }, POLL_MS);
-        return () => window.clearInterval(timer);
+        return startLiveRead({ read, everyMs: POLL_MS }).stop;
     }, [scope]);
 
     const toggle = useCallback(async () => {

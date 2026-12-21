@@ -27,7 +27,6 @@ import type {
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type {
     AIProcess,
-    AutoFolderContext,
     ProcessOutputEvent,
     ProcessStore,
     QueuedTask,
@@ -98,6 +97,7 @@ import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
 import { resolveReplyText } from './reply-text';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
+import type { AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 /** Log prefix for every line this executor writes. */
 const CHAT_EXECUTOR_LOG_LABEL = '[ChatModeExecutor]';
 

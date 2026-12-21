@@ -44,12 +44,6 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
-        gatherFeatureContext: vi.fn().mockResolvedValue({
-            description: '',
-            planContent: undefined,
-            specContent: undefined,
-            relatedFiles: [],
-        }),
     };
 });
 vi.mock('../../src/agents', async (importOriginal) => {
@@ -57,14 +51,17 @@ vi.mock('../../src/agents', async (importOriginal) => {
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
-        gatherFeatureContext: vi.fn().mockResolvedValue({
-            description: '',
-            planContent: undefined,
-            specContent: undefined,
-            relatedFiles: [],
-        }),
     };
 });
+vi.mock('../../src/server/tasks/task-yaml', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../../src/server/tasks/task-yaml')>(),
+    gatherFeatureContext: vi.fn().mockResolvedValue({
+        description: '',
+        planContent: undefined,
+        specContent: undefined,
+        relatedFiles: [],
+    }),
+}));
 
 vi.mock('../../src/ai-invoker', () => ({
     createCLIAIInvoker: vi.fn().mockReturnValue(vi.fn()),
