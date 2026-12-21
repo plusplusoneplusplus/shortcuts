@@ -1,17 +1,28 @@
-import { CopilotSDKService, type MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { CopilotClient, CopilotSession } from '@github/copilot-sdk';
+import { CopilotSDKService, type CopilotSessionConfig, type MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 import { setTimeout as delay } from 'node:timers/promises';
 import { buildTeamsMcpAuthHandler, isTeamsMcpServer } from '../messaging/teams-native-auth';
 
-export type SdkMcpSession = Pick<CopilotSession, 'disconnect'> & {
+/** JSON a tool may be called with. */
+export type SdkToolArguments = string | number | boolean | null | SdkToolArguments[] | { [key: string]: SdkToolArguments };
+
+/** The Copilot CLI session RPCs an MCP operation uses (CLI `api.schema.json`). */
+export interface SdkMcpSession {
+    disconnect(): Promise<void>;
     rpc: {
-        mcp: Pick<CopilotSession['rpc']['mcp'], 'list' | 'listTools'>;
-        tools: Pick<CopilotSession['rpc']['tools'], 'initializeAndValidate' | 'getCurrentMetadata' | 'execute'>;
+        mcp: {
+            list(): Promise<{ servers: Array<{ name: string; status: string; [key: string]: unknown }> }>;
+            listTools(params: { serverName: string }): Promise<{ tools: Array<{ name: string; description?: string; [key: string]: unknown }> }>;
+        };
+        tools: {
+            initializeAndValidate(): Promise<unknown>;
+            getCurrentMetadata(): Promise<{ tools?: Array<{ name: string; description?: string; input_schema?: Record<string, unknown>; mcpServerName?: string; mcpToolName?: string }> }>;
+            execute(params: { name: string; arguments?: SdkToolArguments; [key: string]: unknown }): Promise<any>;
+        };
     };
-};
+}
 
 export interface SdkMcpClient {
-    createSession: (config: Parameters<CopilotClient['createSession']>[0]) => Promise<SdkMcpSession>;
+    createSession: (config: CopilotSessionConfig) => Promise<SdkMcpSession>;
     stop: () => Promise<unknown>;
 }
 
@@ -23,7 +34,7 @@ export class SdkMcpConnectionError extends Error {
 
 export function isSdkToolArguments(
     value: unknown,
-): value is Parameters<CopilotSession['rpc']['tools']['execute']>[0]['arguments'] {
+): value is SdkToolArguments {
     if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
     if (typeof value === 'number') return Number.isFinite(value);
     if (Array.isArray(value)) return value.every(isSdkToolArguments);

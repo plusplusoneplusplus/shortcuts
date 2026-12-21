@@ -19,12 +19,12 @@ export interface MockSession {
     sendAndWait: ReturnType<typeof vi.fn>;
     disconnect: ReturnType<typeof vi.fn>;
     setModel: ReturnType<typeof vi.fn>;
-}
-
-export interface MockStreamingSession extends MockSession {
+    /** Added by {@link eventDrivenSession}; calls `sendAndWait` and emits the turn events. */
     on: ReturnType<typeof vi.fn>;
     send: ReturnType<typeof vi.fn>;
 }
+
+export type MockStreamingSession = MockSession;
 
 export interface StreamingMockSessionResult {
     session: MockStreamingSession;
@@ -62,7 +62,7 @@ export function createMockSession(overrides?: Partial<{
     sendAndWaitError: Error;
 }>): MockSession {
     const sessionId = overrides?.sessionId ?? 'test-session-' + Math.random().toString(36).substring(7);
-    return {
+    return eventDrivenSession({
         sessionId,
         sendAndWait: overrides?.sendAndWaitError
             ? vi.fn().mockRejectedValue(overrides.sendAndWaitError)
@@ -71,7 +71,7 @@ export function createMockSession(overrides?: Partial<{
             ),
         disconnect: vi.fn().mockResolvedValue(undefined),
         setModel: vi.fn().mockResolvedValue(undefined),
-    };
+    } as MockSession);
 }
 
 /**
@@ -108,6 +108,57 @@ export function createStreamingMockSession(sessionId?: string): StreamingMockSes
 }
 
 /**
+ * CoC's Copilot client only drives turns through `session.on` + `session.send`
+ * (there is no `sendAndWait`). Older tests describe a turn with a
+ * `sendAndWait` mock; this adds `on`/`send` that call that mock and then emit
+ * `assistant.message` + `session.idle` (or `session.error` when it rejects),
+ * mutating the session in place so test references stay valid.
+ */
+export function eventDrivenSession<T>(session: T): T {
+    const s = session as any;
+    if (!s || typeof s !== 'object') return session;
+    if (typeof s.on === 'function' && typeof s.send === 'function') return session;
+    if (typeof s.sendAndWait !== 'function') return session;
+    const handlers: Array<(event: any) => void> = [];
+    const emit = (event: any) => { for (const h of [...handlers]) h(event); };
+    s.on = vi.fn().mockImplementation((typeOrHandler: string | ((event: any) => void), typed?: (event: any) => void) => {
+        const handler = typeof typeOrHandler === 'function'
+            ? typeOrHandler
+            : (event: any) => { if (event.type === typeOrHandler) typed?.(event); };
+        handlers.push(handler);
+        return () => {
+            const idx = handlers.indexOf(handler);
+            if (idx >= 0) handlers.splice(idx, 1);
+        };
+    });
+    s.send = vi.fn().mockImplementation(async (options: any) => {
+        const reply = Promise.resolve().then(() => s.sendAndWait(options));
+        reply.then(
+            (result: any) => {
+                if (result && typeof result === 'object' && 'data' in result) {
+                    emit({ type: 'assistant.message', data: result.data });
+                }
+                emit({ type: 'session.idle', data: {} });
+            },
+            (error: any) => {
+                emit({ type: 'session.error', data: { message: error?.message ?? String(error), stack: error?.stack } });
+            },
+        );
+        return 'mock-message-id';
+    });
+    return session;
+}
+
+/** Instance methods for a mock client whose sessions go through {@link eventDrivenSession}. */
+function eventDrivenClientMethods(mockClient: Record<string, any>): Record<string, any> {
+    return {
+        ...mockClient,
+        createSession: async (...args: any[]) => eventDrivenSession(await mockClient.createSession(...args)),
+        resumeSession: async (...args: any[]) => eventDrivenSession(await mockClient.resumeSession(...args)),
+    };
+}
+
+/**
  * Create a mock SDK module with MockCopilotClient class and mockClient.
  *
  * - No arguments: returns a default mock session (matching copilot-sdk-service.test.ts)
@@ -137,7 +188,7 @@ export function createMockSDKModule(sessionOrFactory?: any): MockSDKModule {
     class MockCopilotClient {
         constructor(options?: any) {
             capturedOptions.push(options);
-            Object.assign(this, mockClient);
+            Object.assign(this, eventDrivenClientMethods(mockClient));
         }
     }
 
@@ -174,7 +225,7 @@ export function createStreamingMockSDKModule(
     class MockCopilotClient {
         constructor(options?: any) {
             capturedOptions.push(options);
-            Object.assign(this, mockClient);
+            Object.assign(this, eventDrivenClientMethods(mockClient));
         }
     }
 

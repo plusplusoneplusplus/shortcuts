@@ -9,6 +9,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { RequestRunner } from '../../../../coc-agent-sdk/src/request-runner';
 import { SessionManager } from '../../../../coc-agent-sdk/src/session-manager';
 import { findCopilotSdkRuntimePath } from '../../../../coc-agent-sdk/src/sdk-client-factory';
+import { CopilotCliClient } from '@plusplusoneplusplus/coc-agent-sdk';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
 import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
@@ -42,7 +43,7 @@ describe('Copilot native canvas loader ownership', () => {
     let hosts: CanvasExtensionHostRegistry;
     let tools: ReturnType<typeof createCanvasExtensionTools>;
     let startHost: ReturnType<typeof vi.fn>;
-    let clients: CopilotClient[];
+    let clients: Array<{ stop(): Promise<unknown> }>;
 
     beforeEach(() => {
         root = fs.mkdtempSync(path.resolve('.canvas-cli-'));
@@ -114,6 +115,20 @@ describe('Copilot native canvas loader ownership', () => {
         return client;
     }
 
+    /** CoC's own Copilot client on the pinned runtime, as RequestRunner drives it in production. */
+    function cocClient(copilotHome = path.join(home, '.copilot')) {
+        const executable = findCopilotSdkRuntimePath();
+        if (!executable) throw new Error('Pinned Copilot runtime unavailable');
+        const env: Record<string, string> = {};
+        for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
+        const client = new CopilotCliClient({
+            command: executable, args: [], cwd: repo, useLoggedInUser: false, logLevel: 'error',
+            env: { ...env, COPILOT_HOME: copilotHome, HOME: home, USERPROFILE: home, COPILOT_AUTO_UPDATE: 'false' },
+        });
+        clients.push(client);
+        return client;
+    }
+
     function sessionConfig(baseUrl = 'http://127.0.0.1:1/v1'): SessionConfig {
         const executable = findCopilotSdkRuntimePath();
         if (!executable) throw new Error('Pinned Copilot runtime unavailable');
@@ -152,6 +167,7 @@ describe('Copilot native canvas loader ownership', () => {
     });
 
     it('replays the recorded pinned tool list with one real CoC extension process', async () => {
+        const handlers: Array<(event: unknown) => void> = [];
         const session = {
             sessionId: 'recorded-session', disconnect: vi.fn(),
             rpc: { tools: {
@@ -160,12 +176,25 @@ describe('Copilot native canvas loader ownership', () => {
                     ? { name: `coc_llm_tools-${name}`, mcpServerName: 'coc_llm_tools', mcpToolName: name }
                     : { name })) })),
             } },
-            sendAndWait: vi.fn(async () => {
-                for (const action of actions) {
-                    const result = await tools.find(tool => tool.name === action.name)!.handler(action.arguments) as any;
-                    expect(result.success).toBe(true);
-                }
-                return { data: { content: 'Canvas ready' } };
+            on: vi.fn((handler: (event: unknown) => void) => {
+                handlers.push(handler);
+                return () => handlers.splice(handlers.indexOf(handler), 1);
+            }),
+            // Runs the CoC tool calls the model would make, then reports the turn as the CLI does.
+            send: vi.fn(async () => {
+                void (async () => {
+                    for (const action of actions) {
+                        const result = await tools.find(tool => tool.name === action.name)!.handler(action.arguments) as any;
+                        expect(result.success).toBe(true);
+                    }
+                })().then(
+                    () => {
+                        for (const handler of [...handlers]) handler({ type: 'assistant.message', data: { content: 'Canvas ready' } });
+                        for (const handler of [...handlers]) handler({ type: 'session.idle', data: {} });
+                    },
+                    error => { for (const handler of [...handlers]) handler({ type: 'session.error', data: { message: String(error) } }); },
+                );
+                return 'message-1';
             }),
         };
         const client = {
@@ -217,11 +246,11 @@ describe('Copilot native canvas loader ownership', () => {
         const address = server.address();
         if (!address || typeof address === 'string') throw new Error('Missing fixture address');
         try {
-            const client = runtimeClient();
+            const client = cocClient();
             const create = client.createSession.bind(client);
             vi.spyOn(client, 'createSession').mockImplementation(config => create({
                 ...sessionConfig(`http://127.0.0.1:${address.port}/v1`), ...config,
-            }));
+            } as never));
             let inventorySeen = false;
             const runner = new RequestRunner(async () => ({ available: true }), async () => client, new SessionManager());
             const result = await runner.send({

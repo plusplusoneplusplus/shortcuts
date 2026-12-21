@@ -113,10 +113,14 @@ export class PromptAutocompleteService {
      * startup so that the first user keystroke gets a fast response.
      */
     async prewarm(): Promise<void> {
+        // Autocomplete is off unless the user turned it on; don't hold a
+        // Copilot process for the server's lifetime when it would never answer.
+        const prefs = this.readPreferences();
+        if (prefs.promptAutocomplete?.enabled !== true) return;
+        const aiConfig = resolveAiConfig(prefs, 'hybrid');
+        if (!aiConfig.enabled) return;
         const warmClient = await this.getOrCreateWarmClient();
         if (!warmClient || !this.options.aiService) return;
-        const prefs = this.readPreferences();
-        const aiConfig = resolveAiConfig(prefs, 'hybrid');
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 30_000);
         try {

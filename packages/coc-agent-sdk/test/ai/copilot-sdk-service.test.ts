@@ -8,6 +8,7 @@ import {
     createMockSDKModule,
     createStreamingMockSession,
     createStreamingMockSDKModule,
+    eventDrivenSession,
 } from '../helpers/mock-sdk';
 
 // Suppress logger output during tests
@@ -70,6 +71,7 @@ describe('CopilotSDKService - Client Initialization', () => {
     it('registers native Entra authentication only on the runtime client, not the credential probe', async () => {
         const { MockCopilotClient } = createMockSDKModule();
         createSdkClientMock.mockImplementation(options => new MockCopilotClient(options));
+        (service as any).availabilityCache = { available: true, sdkPath: '/fake/sdk' };
         vi.mocked(resolveCliStoredToken).mockImplementationOnce(async createProbe => {
             await createProbe();
             return undefined;
@@ -88,6 +90,7 @@ describe('CopilotSDKService - Client Initialization', () => {
     it('passes the fallback credential to each workspace client without retaining it', async () => {
         const { MockCopilotClient } = createMockSDKModule();
         createSdkClientMock.mockImplementation(options => new MockCopilotClient(options));
+        (service as any).availabilityCache = { available: true, sdkPath: '/fake/sdk' };
         vi.mocked(resolveCliStoredToken).mockResolvedValueOnce('gho_fixture_first');
         vi.mocked(resolveCliStoredToken).mockResolvedValueOnce('gho_fixture_second');
         await service.createClient('/workspace/first');
@@ -2004,41 +2007,6 @@ describe('CopilotSDKService - Non-streaming (sendAndWait)', () => {
             process.removeListener('unhandledRejection', listener);
         }
     });
-
-    it('should fall back to sendAndWait when session lacks on/send methods', async () => {
-        const mockSession = {
-            sessionId: 'basic-session',
-            sendAndWait: vi.fn().mockResolvedValue({ data: { content: 'Basic response' } }),
-            disconnect: vi.fn().mockResolvedValue(undefined),
-            // No on() or send() methods — streaming not supported
-        };
-
-        const mockClient = {
-            createSession: vi.fn().mockResolvedValue(mockSession),
-            stop: vi.fn().mockResolvedValue(undefined),
-        };
-
-        class MockCopilotClient {
-            constructor() {
-                Object.assign(this, mockClient);
-            }
-        }
-
-        const serviceAny = service as any;
-        createSdkClientMock.mockImplementation((opts: any) => new MockCopilotClient(opts));
-        serviceAny.availabilityCache = { available: true, sdkPath: '/fake/sdk' };
-
-        const result = await service.sendMessage({
-            prompt: 'Test',
-            workingDirectory: '/test',
-            timeoutMs: 200000, // Long timeout but no streaming support
-            loadDefaultMcpConfig: false,
-        });
-
-        expect(result.success).toBe(true);
-        expect(result.response).toBe('Basic response');
-        expect(mockSession.sendAndWait).toHaveBeenCalled();
-    });
 });
 
 // ============================================================================
@@ -2223,12 +2191,12 @@ describe('CopilotSDKService - Token Usage Tracking', () => {
         expect(usage.turnCount).toBe(1);
     });
 
-    it('should not include tokenUsage for non-streaming (sendAndWait) path', async () => {
-        const mockSession = {
+    it('should not include tokenUsage when the turn reports no usage events', async () => {
+        const mockSession = eventDrivenSession({
             sessionId: 'non-streaming-session',
             sendAndWait: vi.fn().mockResolvedValue({ data: { content: 'Basic response' } }),
             disconnect: vi.fn().mockResolvedValue(undefined),
-        };
+        });
 
         const mockClient = {
             createSession: vi.fn().mockResolvedValue(mockSession),
@@ -3160,11 +3128,11 @@ describe('CopilotSDKService - Client Invalidation on Stream Error', () => {
             resumeSession: vi.fn().mockRejectedValue(new Error('Session not found')),
             stop: vi.fn().mockResolvedValue(undefined),
         };
-        const mockSession = {
+        const mockSession = eventDrivenSession({
             sessionId: 'fresh-session',
             sendAndWait: vi.fn().mockResolvedValue({ data: { content: 'success!' } }),
             disconnect: vi.fn().mockResolvedValue(undefined),
-        };
+        });
         const mockClient2 = {
             createSession: vi.fn().mockResolvedValue(mockSession),
             resumeSession: vi.fn().mockRejectedValue(new Error('Session not found')),

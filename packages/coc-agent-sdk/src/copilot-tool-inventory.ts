@@ -1,4 +1,4 @@
-import type { CopilotSession } from '@github/copilot-sdk';
+import type { CopilotCliSession as CopilotSession } from './copilot-cli/client';
 import { bareCocLlmToolName, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
 import { createRuntimeToolInventory, unavailableToolInventory, type RuntimeToolInventory } from './tool-inventory';
 
@@ -32,7 +32,7 @@ export async function captureCopilotToolInventory(
             (async () => {
                 await rpc.initializeAndValidate();
                 if (stopped || signal?.aborted) throw new Error('Inventory discovery aborted');
-                return rpc.getCurrentMetadata();
+                return rpc.getCurrentMetadata() as Promise<{ tools?: Array<{ name: string; description?: string; mcpServerName?: string; mcpToolName?: string; input_schema?: Record<string, unknown> }> }>;
             })(),
             cancelled,
         ]);

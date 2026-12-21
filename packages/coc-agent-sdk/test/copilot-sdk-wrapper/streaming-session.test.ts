@@ -13,7 +13,6 @@ import {
     StreamingSessionRunOptions,
 } from '../../src/streaming-session';
 import type { ToolEvent } from '../../src/types';
-import type { ToolExecutionCompleteResult } from '@github/copilot-sdk';
 
 // Suppress logger output during tests
 
@@ -65,7 +64,7 @@ describe('StreamingSession — state transitions', () => {
         const image = { type: 'image' as const, data: 'aW1hZ2U=', mimeType: 'image/jpeg' };
         const sdkResult = (field === 'binaryResultsForLlm'
             ? { content: 'ok', binaryResultsForLlm: [image] }
-            : { content: 'ok', contents: [image] }) satisfies ToolExecutionCompleteResult;
+            : { content: 'ok', contents: [image] });
         emit({ type: 'tool.execution_start', data: { toolCallId: 'shot', toolName: 'browser', arguments: { action: 'screenshot' } } });
         emit({ type: 'tool.execution_complete', data: {
             toolCallId: 'shot', success: true, result: sdkResult,

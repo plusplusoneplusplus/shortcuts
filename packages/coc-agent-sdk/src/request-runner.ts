@@ -9,13 +9,11 @@
  */
 
 import type {
-    CopilotClient,
-    CopilotSession,
-    PermissionHandler,
-    SessionConfig,
-    AssistantMessageEvent,
-    SessionEvent,
-} from '@github/copilot-sdk';
+    CopilotCliClient as CopilotClient,
+    CopilotCliSession as CopilotSession,
+    CopilotSessionConfig as SessionConfig,
+} from './copilot-cli/client';
+import type { AssistantMessageEvent, PermissionHandler, SessionEvent } from './copilot-cli/types';
 import { ToolCall } from './tool-call';
 import { getAIServiceLogger, createSessionLogger } from './logger';
 import { loadEffectiveMcpConfig } from './mcp-config-loader';
@@ -841,10 +839,6 @@ export class RequestRunner {
         timeoutMs: number,
         attachments?: Attachment[],
     ): Promise<AssistantMessageEvent | undefined> {
-        if (typeof session.on !== 'function' || typeof session.send !== 'function') {
-            return session.sendAndWait({ prompt, attachments }, timeoutMs);
-        }
-
         let lastAssistantMessage: AssistantMessageEvent | undefined;
         let unsubscribe: (() => void) | undefined;
         let timeoutId: ReturnType<typeof setTimeout> | undefined;

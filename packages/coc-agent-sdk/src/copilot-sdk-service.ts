@@ -4,8 +4,7 @@
  * Singleton lifecycle, constructor wiring, and single-delegation public stubs.
  * All business logic lives in the collaborator classes imported below.
  *
- * @see sdk-loader.ts        — SDK availability check
- * @see sdk-client-factory.ts — per-request CopilotClient spawning
+ * @see sdk-client-factory.ts — per-request Copilot client (copilot-cli/client.ts) spawning
  * @see session-manager.ts   — active-session tracking / abort
  * @see streaming-session.ts  — streaming state machine
  * @see model-registry.ts    — model definitions and live listing
@@ -18,12 +17,11 @@ import { CopilotHttpClient } from './copilot-http/client';
 import { CopilotDirectError, directError } from './copilot-http/errors';
 import { validateTransport } from './copilot-http/config';
 import type { CopilotProviderConfig } from './copilot-http/types';
-import type { CopilotClient } from '@github/copilot-sdk';
+import type { CopilotCliClient as CopilotClient } from './copilot-cli/client';
 import { DEFAULT_MICROSOFT_CLIENT_ID } from '@plusplusoneplusplus/coc-native';
-import { findSdkBinaryPath } from './sdk-loader';
-import { loadCopilotSdk } from './sdk-esm-loader';
+import { loadNativeCopilotCli } from '@plusplusoneplusplus/coc-native';
 import { getAIServiceLogger } from './logger';
-import { createSdkClient, getLastCopilotElectronSpawn } from './sdk-client-factory';
+import { createSdkClient, getLastCopilotElectronSpawn, resolveCopilotCli } from './sdk-client-factory';
 import { resolveCliStoredToken } from './cli-stored-token';
 import {
     SendMessageOptions,
@@ -195,18 +193,18 @@ export class CopilotSDKService implements ISDKService {
         if (this.availabilityCache) return this.availabilityCache;
         const aiLog = getAIServiceLogger();
         aiLog.debug('Checking SDK availability');
-        const sdkPath = findSdkBinaryPath();
+        const sdkPath = resolveCopilotCli()?.path;
         if (!sdkPath) {
-            this.availabilityCache = { available: false, error: 'Copilot SDK not found. Please ensure @github/copilot-sdk is installed.' };
-            aiLog.debug('SDK not found');
+            this.availabilityCache = { available: false, error: 'Copilot CLI not found. Please ensure @github/copilot is installed.' };
+            aiLog.debug('Copilot CLI not found');
             return this.availabilityCache;
         }
         try {
-            await loadCopilotSdk();
+            loadNativeCopilotCli();
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            this.availabilityCache = { available: false, error: `Failed to load Copilot SDK: ${msg}` };
-            aiLog.error({ err }, 'Failed to load Copilot SDK ESM module');
+            this.availabilityCache = { available: false, error: `Failed to load the Copilot CLI connection: ${msg}` };
+            aiLog.error({ err }, 'Failed to load the native Copilot CLI connection');
             return this.availabilityCache;
         }
         this.streamErrorGuard.install();
@@ -247,8 +245,11 @@ export class CopilotSDKService implements ISDKService {
         return isStreamDestroyedError(errorMessage);
     }
 
+    /** A new (not yet started) Copilot client; fails while the CLI is unavailable. */
     public async createClient(cwd?: string, env?: Record<string, string>): Promise<CopilotClient> {
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
+        const availability = await this.isAvailable();
+        if (!availability.available) throw new Error(availability.error ?? 'Copilot CLI is unavailable');
         const gitHubToken = await resolveCliStoredToken(() => createSdkClient());
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
         return createSdkClient({

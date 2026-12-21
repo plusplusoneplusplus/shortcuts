@@ -1,9 +1,10 @@
 /**
- * Inference-free SDK runtime verification: COC_COPILOT_MCP_AUTH_RUNTIME=1.
+ * Inference-free runtime verification of CoC's Copilot client:
+ * COC_COPILOT_MCP_AUTH_RUNTIME=1.
  * The standalone CLI supplies the native vault inspection helpers.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { CopilotClient, RuntimeConnection, type CopilotSession, type SessionConfig } from '@github/copilot-sdk';
+import { CopilotCliClient, type CopilotCliSession, type CopilotSessionConfig } from '../../src/copilot-cli/client';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -26,14 +27,12 @@ interface NativeOAuthStore {
 
 describe.skipIf(process.env.COC_COPILOT_MCP_AUTH_RUNTIME !== '1')('Copilot MCP host auth runtime', () => {
     it.each([
-        { clientMode: 'copilot-cli', sessionMode: 'create' },
-        { clientMode: 'copilot-cli', sessionMode: 'resume' },
-        { clientMode: 'copilot-cli', sessionMode: 'fallback' },
-        { clientMode: 'empty', sessionMode: 'create' },
-    ] as const)('preserves mixed OAuth ownership in $clientMode mode on $sessionMode', async ({ clientMode, sessionMode }) => {
+        { sessionMode: 'create' },
+        { sessionMode: 'resume' },
+        { sessionMode: 'fallback' },
+    ] as const)('preserves mixed OAuth ownership on $sessionMode', async ({ sessionMode }) => {
+        const clientMode = 'copilot-cli' as string;
         const require = createRequire(import.meta.url);
-        const sdkManifest = path.resolve(path.dirname(require.resolve('@github/copilot-sdk')), '..', '..', 'package.json');
-        expect(JSON.parse(await fs.readFile(sdkManifest, 'utf8')).version).toBe('1.0.34');
         const cliPath = findCopilotSdkRuntimePath();
         const inspectorPath = findCopilotNativeCliPath();
         if (!cliPath || !inspectorPath) throw new Error('Installed SDK runtime or CLI vault inspector not found');
@@ -157,6 +156,7 @@ describe.skipIf(process.env.COC_COPILOT_MCP_AUTH_RUNTIME !== '1')('Copilot MCP h
         baseUrl = `http://127.0.0.1:${address.port}`;
         const config = path.join(root, 'config');
         await fs.mkdir(config);
+        for (const workspace of [0, 1]) await fs.mkdir(path.join(root, `workspace-${workspace}`));
         const store = native.mcpOauthStoreCreate(path.join(config, 'mcp-oauth-config'), 'fixture-inspector');
         const keys = [...managedPaths, genericPath].map(resource => native.mcpOauthStoreKey(`${baseUrl}${resource}`));
         const env = {
@@ -168,12 +168,9 @@ describe.skipIf(process.env.COC_COPILOT_MCP_AUTH_RUNTIME !== '1')('Copilot MCP h
             COPILOT_CACHE_HOME: path.join(root, 'cache'), COPILOT_PKG_CACHE_HOME: path.join(root, 'cache'),
             COPILOT_MCP_APPS: 'true',
         };
-        const createClient = (workspace: number) => new CopilotClient({
-            mode: clientMode, baseDirectory: path.join(root, `workspace-${workspace}`, 'sessions'),
-            connection: RuntimeConnection.forStdio({ path: cliPath, args: [], env }),
-        });
+        const createClient = (_workspace: number) => new CopilotCliClient({ command: cliPath, args: [], env });
         let client = createClient(0);
-        const handlers = nativeTokens.map((accessToken, workspace) => vi.fn((request: Parameters<NonNullable<SessionConfig['onMcpAuthRequest']>>[0]) => {
+        const handlers = nativeTokens.map((accessToken, workspace) => vi.fn((request: Parameters<NonNullable<CopilotSessionConfig['onMcpAuthRequest']>>[0]) => {
             expect(request.serverName).toBe('managed');
             expect(request.serverUrl).toBe(`${baseUrl}${managedPaths[workspace]}`);
             return { kind: 'token' as const, accessToken, expiresIn: 3600 };
@@ -189,7 +186,7 @@ describe.skipIf(process.env.COC_COPILOT_MCP_AUTH_RUNTIME !== '1')('Copilot MCP h
             expect(['127.0.0.1', 'localhost']).toContain(callback.hostname);
             await fetch(callback, { signal: AbortSignal.timeout(10000) });
         };
-        const waitTools = async (session: CopilotSession, serverName: string) => {
+        const waitTools = async (session: CopilotCliSession, serverName: string) => {
             await vi.waitFor(async () => {
                 if (serverError) throw serverError;
                 const tools = await session.rpc.mcp.listTools({ serverName });
@@ -209,16 +206,17 @@ describe.skipIf(process.env.COC_COPILOT_MCP_AUTH_RUNTIME !== '1')('Copilot MCP h
                 }
             }
         };
-        const configureClient = (currentClient: CopilotClient, refresh: boolean) => {
-            const instrument = (session: CopilotSession) => {
-                // Exercise RequestRunner without sending an inference request.
-                Object.defineProperty(session, 'send', { value: undefined, configurable: true });
-                const originalLogin = session.rpc.mcp.oauth.login.bind(session.rpc.mcp.oauth);
-                vi.spyOn(session.rpc.mcp.oauth, 'login').mockImplementation(params => {
+        const configureClient = (currentClient: CopilotCliClient, refresh: boolean) => {
+            const instrument = (session: CopilotCliSession) => {
+                // Exercise RequestRunner without sending an inference request:
+                // `send` runs the checks, then reports the turn as the CLI would.
+                const login = session.rpc.mcp.oauth.login;
+                const oauth = session.rpc.mcp.oauth;
+                Object.defineProperty(oauth, 'login', { configurable: true, value: (params: { serverName: string }) => {
                     loginCalls.push(params.serverName);
-                    return originalLogin(params);
-                });
-                vi.spyOn(session, 'sendAndWait').mockImplementation(async () => {
+                    return login(params);
+                } });
+                const turn = async () => {
                     await session.rpc.tools.initializeAndValidate();
                     await waitTools(session, 'managed');
                     await waitTools(session, 'generic');
@@ -231,8 +229,17 @@ describe.skipIf(process.env.COC_COPILOT_MCP_AUTH_RUNTIME !== '1')('Copilot MCP h
                         serverName: 'generic', originServerName: 'generic', toolName: 'fixture_tool', arguments: {},
                     });
                     expect(JSON.stringify(result)).toContain('fixture-tool-success');
-                    return { data: { content: 'fixture-success' } } as never;
-                });
+                };
+                Object.defineProperty(session, 'send', { configurable: true, value: async () => {
+                    void turn().then(
+                        () => {
+                            session.dispatch({ type: 'assistant.message', data: { content: 'fixture-success' } });
+                            session.dispatch({ type: 'session.idle', data: {} });
+                        },
+                        error => session.dispatch({ type: 'session.error', data: { message: String(error?.stack ?? error) } }),
+                    );
+                    return 'fixture-message';
+                } });
                 return session;
             };
             const create = currentClient.createSession.bind(currentClient);

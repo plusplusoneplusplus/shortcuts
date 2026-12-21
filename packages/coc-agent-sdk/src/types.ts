@@ -30,12 +30,13 @@ export type {
 // Permission types remain provider-owned — they are not part of the tool
 // contract and are only consumed on the Copilot path.
 import type {
+    McpAuthHandler as _McpAuthHandler,
     PermissionHandler as _PermissionHandler,
-} from '@github/copilot-sdk';
+} from './copilot-cli/types';
 
 export type {
     PermissionHandler, PermissionRequest, PermissionRequestResult,
-} from '@github/copilot-sdk';
+} from './copilot-cli/types';
 
 /**
  * Result classification for a structured tool invocation.
@@ -127,27 +128,6 @@ export interface Tool<TArgs = unknown> {
     skipPermission?: boolean;
 }
 
-// ----------------------------------------------------------------------------
-// Compile-time drift guard
-// ----------------------------------------------------------------------------
-// Asserts the tool contract above stays structurally interchangeable with the
-// Copilot SDK's, in both directions, so tool code written against either shape
-// keeps compiling. Every provider, Copilot included, now receives CoC tools over
-// MCP through `CocToolRuntime`, so no `Tool` reaches the SDK directly; if the
-// SDK's shape drifts, one of these assertions fails and points at the contract.
-// Type-only; emits no runtime code.
-type _Extends<A, B> = [A] extends [B] ? true : false;
-type _Assert<_T extends true> = never;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-type _ToolContractGuard = [
-    _Assert<_Extends<Tool<unknown>, import('@github/copilot-sdk').Tool<unknown>>>,
-    _Assert<_Extends<import('@github/copilot-sdk').Tool<unknown>, Tool<unknown>>>,
-    _Assert<_Extends<ToolInvocation, import('@github/copilot-sdk').ToolInvocation>>,
-    _Assert<_Extends<import('@github/copilot-sdk').ToolInvocation, ToolInvocation>>,
-    _Assert<_Extends<ToolResultObject, import('@github/copilot-sdk').ToolResultObject>>,
-    _Assert<_Extends<import('@github/copilot-sdk').ToolResultObject, ToolResultObject>>,
-];
-
 /**
  * Local implementation of the SDK's `defineTool` helper.
  * The SDK version is `function defineTool(name, config) { return { name, ...config }; }`
@@ -173,7 +153,6 @@ export function defineTool<T = unknown>(
  */
 export const approveAll: _PermissionHandler = () => ({ kind: 'approve-once' });
 
-export { loadCopilotSdk } from './sdk-esm-loader';
 
 /**
  * Tool result — either a plain string or a structured result object.
@@ -325,7 +304,7 @@ export interface SendMessageOptions {
      * Session `disconnect()` is still called per-request to release in-memory
      * resources, but the underlying CLI process stays alive for future calls.
      */
-    client?: import('@github/copilot-sdk').CopilotClient;
+    client?: import('./copilot-cli/client').CopilotCliClient;
     /**
      * Opt this turn into warm-client keep-alive. When `true` and the provider
      * supports warming (and warming is enabled via TTL), the provider keeps its
@@ -468,7 +447,7 @@ export interface SendMessageOptions {
      * Handler for permission requests from the Copilot CLI.
      * Without a handler, all permission requests are denied by default.
      */
-    onPermissionRequest?: import('@github/copilot-sdk').PermissionHandler;
+    onPermissionRequest?: _PermissionHandler;
 
     /**
      * Dangerous-command guard wiring for ask mode: the `dangerousCommandGuard.enabled`
@@ -609,7 +588,7 @@ export interface SendMessageOptions {
      * handler; other servers use same-session runtime OAuth login. Without the
      * map, this is session-wide: null/undefined cancels, not runtime fallback.
      */
-    onMcpAuthRequest?: import('@github/copilot-sdk').SessionConfig['onMcpAuthRequest'];
+    onMcpAuthRequest?: _McpAuthHandler;
 
     /**
      * Host-owned MCP identities (configured name -> exact URL); requires
@@ -693,7 +672,7 @@ You are in read-only mode. You may edit the plan file, attached note file, expli
  * **WARNING**: This allows the AI to perform any operation without restrictions.
  * Only use this in trusted environments or for testing purposes.
  */
-export const approveAllPermissions: import('@github/copilot-sdk').PermissionHandler = () => {
+export const approveAllPermissions: _PermissionHandler = () => {
     return { kind: 'approve-once' };
 };
 
@@ -701,7 +680,7 @@ export const approveAllPermissions: import('@github/copilot-sdk').PermissionHand
  * Permission handler that denies all permission requests.
  * This is the default behavior when no handler is provided.
  */
-export const denyAllPermissions: import('@github/copilot-sdk').PermissionHandler = () => {
+export const denyAllPermissions: _PermissionHandler = () => {
     return { kind: 'reject' };
 };
 

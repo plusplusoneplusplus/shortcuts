@@ -48,6 +48,28 @@ function makeContext() {
 }
 
 describe('PromptAutocompleteService', () => {
+    it('does not prewarm a Copilot client while autocomplete is off', async () => {
+        const aiService = { sendMessage: vi.fn(), createClient: vi.fn(async () => ({})) };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        await service.prewarm();
+        await writePrefs({ enabled: false, ai: { enabled: true } });
+        await service.prewarm();
+        await writePrefs({ enabled: true, ai: { enabled: false } });
+        await service.prewarm();
+        expect(aiService.createClient).not.toHaveBeenCalled();
+        expect(aiService.sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('prewarms one client with a tiny request when AI autocomplete is on', async () => {
+        await writePrefs({ enabled: true });
+        const client = {};
+        const aiService = { sendMessage: vi.fn(async () => ({ success: true, response: '{"completion":null}' })), createClient: vi.fn(async () => client) };
+        const service = new PromptAutocompleteService({ store: makeStore() as any, dataDir: tmpDir, aiService: aiService as any });
+        await service.prewarm();
+        expect(aiService.createClient).toHaveBeenCalledTimes(1);
+        expect(aiService.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ client }));
+    });
+
     it('returns deterministic history fallback when AI is disabled', async () => {
         await writePrefs({ enabled: true, ai: { enabled: false } });
         const store = makeStore();
