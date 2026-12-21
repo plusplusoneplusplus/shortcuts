@@ -330,6 +330,10 @@ fn forge_git_repo_matches_the_typescript() {
 
     let version = git(roots.get("work"), &["--version".into()], false).trim().to_owned();
     let loose = golden.get("gitVersion").and_then(Json::as_str) != Some(version.as_str());
+    // `merge-tree --write-tree --merge-base` needs git 2.40; older git
+    // answers every in-memory pick `unsupported` (callers fall back).
+    let picks_in_memory = coc_native_core::forge_git::parse_git_version(&version)
+        .is_some_and(|[major, minor]| major > 2.0 || (major == 2.0 && minor >= 40.0));
 
     let mut checked = 0;
     for step in golden.get("steps").unwrap().as_array().unwrap() {
@@ -354,7 +358,11 @@ fn forge_git_repo_matches_the_typescript() {
             continue;
         }
         let op = step.get("op").and_then(Json::as_str).unwrap();
-        let expected = normalize(step.get("expected").unwrap(), &roots, "", loose);
+        let expected = if op == "pr.pickCommitsInMemory" && !picks_in_memory {
+            obj(vec![("ok", obj(vec![("kind", Json::Str("unsupported".into()))]))])
+        } else {
+            normalize(step.get("expected").unwrap(), &roots, "", loose)
+        };
         // Option validation is the wrapper's (`RangeError`), replayed by the
         // boundary test.
         if let Some(Json::Str(text)) = expected.get("throws") {

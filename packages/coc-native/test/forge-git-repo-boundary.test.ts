@@ -129,7 +129,12 @@ afterAll(() => {
 
 describe('forge git repository boundary', () => {
     it('replays the golden through the wrapper', async () => {
-        const loose = golden.gitVersion !== git(base, ['--version']).trim();
+        const version = git(base, ['--version']).trim();
+        const loose = golden.gitVersion !== version;
+        // `merge-tree --write-tree --merge-base` needs git 2.40; older git
+        // answers every in-memory pick `unsupported` (callers fall back).
+        const [major, minor] = (version.match(/(\d+)\.(\d+)/) ?? []).slice(1).map(Number);
+        const picksInMemory = major > 2 || (major === 2 && minor >= 40);
         let checked = 0;
         for (const step of golden.steps) {
             const repo = step.repo ?? 'work';
@@ -152,7 +157,10 @@ describe('forge git repository boundary', () => {
             } catch (error) {
                 actual = { throws: normalize(String((error as Error).message), loose, 'error') };
             }
-            expect(actual, `step ${checked}: ${step.op} ${JSON.stringify(input)}`).toEqual(normalize(step.expected, loose));
+            const expected = step.op === 'pr.pickCommitsInMemory' && !picksInMemory
+                ? { ok: { kind: 'unsupported' } }
+                : normalize(step.expected, loose);
+            expect(actual, `step ${checked}: ${step.op} ${JSON.stringify(input)}`).toEqual(expected);
             checked++;
         }
         expect(checked).toBe(golden.steps.filter((s: any) => s.op).length);
