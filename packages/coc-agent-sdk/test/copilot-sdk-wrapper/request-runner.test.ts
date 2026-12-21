@@ -1752,6 +1752,26 @@ describe('RequestRunner.send() — unavailable default model', () => {
         expect(mockSession.sendAndWait).toHaveBeenCalledTimes(4);
     });
 
+    it('runs a turn on a repo default model the account lost on Auto, and later turns start there', async () => {
+        const { runner, mockSession } = makeRunner();
+        mockSession.sendAndWait
+            .mockRejectedValueOnce(unavailable)
+            .mockResolvedValueOnce({ data: { content: 'first' } })
+            .mockResolvedValueOnce({ data: { content: 'second' } })
+            .mockRejectedValueOnce(unavailable);
+
+        const first = await runner.send({ prompt: 'one', model: 'old-model', modelIsDefault: true, loadDefaultMcpConfig: false });
+        const second = await runner.send({ prompt: 'two', model: 'old-model', modelIsDefault: true, loadDefaultMcpConfig: false });
+        // The same model picked for a chat still fails.
+        const picked = await runner.send({ prompt: 'three', model: 'old-model', loadDefaultMcpConfig: false });
+
+        expect(first).toMatchObject({ success: true, response: 'first', effectiveModel: 'auto' });
+        expect(second).toMatchObject({ success: true, response: 'second', effectiveModel: 'auto' });
+        expect(picked).toMatchObject({ success: false, error: expect.stringContaining('"old-model" is not available') });
+        expect(mockSession.setModel.mock.calls.map(call => call[0])).toEqual(['auto', 'auto']);
+        expect(mockSession.sendAndWait).toHaveBeenCalledTimes(4);
+    });
+
     it('reports the second failure when Auto fails too', async () => {
         const { runner, mockSession } = makeRunner();
         mockSession.sendAndWait.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(new Error('Model "auto" is not available.'));
