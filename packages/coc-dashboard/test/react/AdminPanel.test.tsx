@@ -1419,7 +1419,7 @@ describe('AdminPanel', () => {
         ];
         const INTEGRATIONS_TOGGLES = [
             'toggle-kusto-enabled', 'toggle-mcp-oauth-enabled',
-            'toggle-bot-managed-conversations-enabled', 'toggle-work-items-sync-enabled',
+            'toggle-bot-managed-conversations-enabled',
         ];
 
         // The real connection card needs a well-formed status; it is only read.

@@ -627,9 +627,7 @@ capability, or the workspace is not a Git repo. Checked, it adds
 `worktree: { enabled: true, baseRef? }` to the launch body.
 
 `shared/WorktreeChip.tsx` (branch, base, status, copyable path) shows post-launch on
-the Ralph session detail (`RalphWorkflowPane` header, `session.worktree`) and the Work
-Item execution-history entry (`WorkItemDetail`, `execution.worktree` — see
-[work-items.md](work-items.md)). Its opt-in cleanup affordance
+the Ralph session detail (`RalphWorkflowPane` header, `session.worktree`). Its opt-in cleanup affordance
 (`onCleanup`/`canCleanup`/`cleanupError`, only for `status === 'active'`,
 `window.confirm`-gated) is driven by `shared/useWorktreeCleanup.ts`.
 
