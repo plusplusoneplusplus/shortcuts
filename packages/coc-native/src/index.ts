@@ -293,7 +293,7 @@ export { loadNativeSandboxCache, nativeSandboxCacheStatus, sandboxCloneBytes, sa
 export type { NativeSandboxCacheAddon } from './sandbox-cache';
 export { loadNativeSandboxQuota, nativeSandboxQuotaStatus, sandboxRepoLimits } from './sandbox-quota';
 export type { NativeSandboxQuotaAddon, NativeSandboxRepoLimit } from './sandbox-quota';
-export { sandboxParseRequestId, sandboxPlanRequest } from './sandbox-plan';
+export { sandboxBaseRefCandidates, sandboxParseRequestId, sandboxPlanRequest } from './sandbox-plan';
 export type { NativeSandboxPlanAddon, SandboxPlanResult, SandboxPlannedRepo, SandboxRequestIdResult } from './sandbox-plan';
 export { sandboxBuildWorktreeBranch, sandboxMatchesCopyPattern, sandboxSlugifyBranchComponent } from './sandbox-names';
 export type { NativeSandboxNamesAddon } from './sandbox-names';

@@ -43,7 +43,7 @@ import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
 import { addWorktree, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/forge';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, sandboxParseRequestId, sandboxPlanRequest, sandboxMatchesCopyPattern, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxParseWorktrees, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
+import { isPullRequestSettled, sandboxBaseRefCandidates, sandboxParseRequestId, sandboxPlanRequest, sandboxMatchesCopyPattern, sandboxCloneBytes, sandboxCloneSlug, sandboxLifecycleRoute, sandboxListClones, sandboxParseWorktrees, sandboxRepoKey, sandboxRepoLimits, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '@plusplusoneplusplus/coc-native';
 import type { SandboxPlannedRepo } from '@plusplusoneplusplus/coc-native';
 import { parseSandboxRepoUrl, type ParsedRepoUrl } from './repo-url';
 import { resolveSandboxLocation } from './location';
@@ -1562,14 +1562,8 @@ export class SandboxManager {
 
     /** Commit for `baseRef` (a remote branch, tag or commit), or the remote's default branch. */
     private async resolveBase(clone: string, baseRef?: string): Promise<string> {
-        const candidates: string[] = [];
-        if (baseRef) {
-            candidates.push(`refs/remotes/origin/${baseRef}`, `refs/tags/${baseRef}`, baseRef);
-        } else {
-            const head = (await this.git(['symbolic-ref', '--short', 'HEAD'], clone).catch(() => '')).trim();
-            if (head) {candidates.push(`refs/remotes/origin/${head}`);}
-            candidates.push('HEAD');
-        }
+        const head = baseRef ? undefined : (await this.git(['symbolic-ref', '--short', 'HEAD'], clone).catch(() => '')).trim();
+        const candidates = sandboxBaseRefCandidates(baseRef, head);
         for (const candidate of candidates) {
             const sha = (await this.git(['rev-parse', '--verify', '--quiet', `${candidate}^{commit}`], clone).catch(() => '')).trim();
             if (sha) {return sha;}
