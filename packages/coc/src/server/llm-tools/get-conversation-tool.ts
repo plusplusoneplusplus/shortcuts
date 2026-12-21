@@ -18,9 +18,12 @@
 
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ProcessStore, ConversationTurn, ToolCall } from '@plusplusoneplusplus/forge';
+import { parseRemoteCloneKey, type WorkspaceDirectory } from '../servers/workspace-directory';
 
 export interface GetConversationArgs {
     processId: string;
+    /** Remote clone key (`remote:<server>:<workspace>`) when the chat runs on another host. */
+    workspaceId?: string;
     maxChars?: number;
     includeToolCalls?: boolean;
     fromTurn?: number;
@@ -32,6 +35,8 @@ export interface GetConversationToolOptions {
     store: ProcessStore;
     /** Optional default workspace ID used when calling `getProcess`. */
     workspaceId?: string;
+    /** Routes reads of chats that run on other hosts through the remote-clone client. */
+    directory?: WorkspaceDirectory;
 }
 
 const DEFAULT_MAX_CHARS = 15_000;
@@ -347,20 +352,25 @@ export function compactTranscript(
  * @param options Tool options (store + optional workspaceId).
  */
 export function createGetConversationTool(options: GetConversationToolOptions) {
-    const { store, workspaceId: defaultWorkspaceId } = options;
+    const { store, workspaceId: defaultWorkspaceId, directory } = options;
 
     const tool = defineTool<GetConversationArgs>('get_conversation', {
         description:
             "Fetch a past conversation's transcript by processId, compacted to a token budget. " +
             'Use AFTER `search_conversations` finds a relevant session and you need to see what was discussed or done. ' +
             'Call with `includeToolCalls: false` first for a cheaper prose-only view; re-call with tool calls if you need to see what was executed. ' +
-            'Use `fromTurn`/`toTurn` to page a long conversation.',
+            'Use `fromTurn`/`toTurn` to page a long conversation. ' +
+            'For a chat on another host, pass the remote clone key from `search_conversations` as `workspaceId`; the latest turns are returned.',
         parameters: {
             type: 'object',
             properties: {
                 processId: {
                     type: 'string',
                     description: 'Process ID to fetch (from `search_conversations` results).',
+                },
+                workspaceId: {
+                    type: 'string',
+                    description: 'Remote clone key (`remote:<serverId>:<workspaceId>`) of a chat that runs on another host. Omit for local chats.',
                 },
                 maxChars: {
                     type: 'number',
@@ -395,8 +405,34 @@ export function createGetConversationTool(options: GetConversationToolOptions) {
             let title: string | undefined;
             let status: string | undefined;
             let startTime: string | undefined;
+            let remoteNote: string | undefined;
 
-            const proc = store.getProcess
+            if (args.workspaceId?.startsWith('remote:')) {
+                const remote = parseRemoteCloneKey(args.workspaceId);
+                if (!remote || !directory?.getRemoteChatTurns) {
+                    return { processId, totalTurns: 0, returnedTurns: 0, truncated: false, compactionLevel: 0 as const,
+                        transcript: '', note: 'Remote conversation reads are unavailable.' };
+                }
+                let read;
+                try {
+                    read = await directory.getRemoteChatTurns(remote.serverId, remote.workspaceId, processId);
+                } catch {
+                    // Transport details may contain endpoints; do not expose them.
+                    return { processId, totalTurns: 0, returnedTurns: 0, truncated: false, compactionLevel: 0 as const,
+                        transcript: '', note: 'Remote conversation is unavailable (host offline or unreachable).' };
+                }
+                if (!read) {
+                    return { processId, totalTurns: 0, returnedTurns: 0, truncated: false, compactionLevel: 0 as const,
+                        transcript: '', note: 'Conversation not found on the remote host.' };
+                }
+                ({ title, status, startTime } = read);
+                turns = read.turns;
+                if (read.totalTurns > read.turns.length) {
+                    remoteNote = `Only the latest ${read.turns.length} of ${read.totalTurns} turns were read from the remote host.`;
+                }
+            }
+
+            const proc = !turns && store.getProcess
                 ? await store.getProcess(processId, defaultWorkspaceId)
                 : undefined;
 
@@ -409,7 +445,9 @@ export function createGetConversationTool(options: GetConversationToolOptions) {
                         : (proc.startTime as unknown as string);
             }
 
-            if (store.getConversationTurns) {
+            if (turns) {
+                // Remote turns were already loaded above.
+            } else if (store.getConversationTurns) {
                 turns = await store.getConversationTurns(processId);
             } else if (proc) {
                 turns = proc.conversationTurns;
@@ -447,6 +485,7 @@ export function createGetConversationTool(options: GetConversationToolOptions) {
                 truncated: result.truncated || windowed.length !== turns.length,
                 compactionLevel: result.compactionLevel,
                 transcript: result.transcript,
+                ...(remoteNote ? { note: remoteNote } : {}),
             };
         },
     });

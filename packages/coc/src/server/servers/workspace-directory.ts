@@ -4,7 +4,7 @@ import type { JsonObject } from '@bufbuild/protobuf';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { randomUUID } from 'node:crypto';
 import {
-    ChatService, ChatView, httpStatusOf, createCocClient, createCocTransport, ServerService,
+    ChatService, ChatView, MessageView, turnFromProto, httpStatusOf, createCocClient, createCocTransport, ServerService,
 } from '@plusplusoneplusplus/coc-api';
 import { BranchService } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
@@ -42,7 +42,7 @@ function timestampOf(value: unknown): Timestamp | undefined {
  */
 
 import type { ChatProvider } from '../tasks/task-types';
-import type { ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { createCache, type CacheHandle } from '../cache';
@@ -169,6 +169,14 @@ export interface RemoteChatSummary {
     startTime?: string;
 }
 
+export interface RemoteChatTurns {
+    title?: string;
+    status?: string;
+    startTime?: string;
+    totalTurns: number;
+    turns: ConversationTurn[];
+}
+
 /** Internal read binding; never include endpoint details in tool output. */
 export interface RemoteChatReadTarget {
     effectiveUrl: string;
@@ -202,6 +210,13 @@ export interface WorkspaceDirectory {
         limit: number; offset: number; since?: Date; until?: Date;
         serverIdentity?: string; target?: RemoteChatReadTarget;
     }): Promise<{ entries: ProcessIndexEntry[]; total: number; target: RemoteChatReadTarget }>;
+    /**
+     * The latest turns of one remote chat (ChatService.GetChat + ListMessages), bound to the
+     * server identity the caller saw. Resolves undefined when the remote has no such chat.
+     */
+    getRemoteChatTurns?(serverId: string, workspaceId: string, processId: string, options?: {
+        serverIdentity?: string; limit?: number;
+    }): Promise<RemoteChatTurns | undefined>;
     /** Start a chat on a remote server. Throws an Error with a model-facing message. */
     startRemoteChat(request: RemoteChatRequest): Promise<RemoteChatResult>;
     /** One follow-up through the destination's ChatService.SendMessage. */
@@ -725,6 +740,36 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             }
             // Preserve the raw page length for pagination; the caller verifies ownership.
             return { entries: body.summaries, total: body.total, target };
+        },
+
+        async getRemoteChatTurns(serverId, workspaceId, processId, readOptions) {
+            const server = options.remoteServers?.list().find(s => s.id === serverId);
+            if (!server?.effectiveUrl) throw new RemoteServerOfflineError(server ? serverName(server) : serverId);
+            const target = { effectiveUrl: server.effectiveUrl, serverIdentity: server.serverIdentity };
+            if (readOptions?.serverIdentity && readOptions.serverIdentity !== target.serverIdentity) {
+                throw new Error('Remote destination changed during discovery');
+            }
+            const service = remoteChatService(target.effectiveUrl, listTimeoutMs);
+            const pageSize = Math.min(Math.max(1, readOptions?.limit ?? 200), 200);
+            try {
+                const { chat } = await service.getChat({ id: processId, view: ChatView.RECORD, workspaceId });
+                const proc: any = chat ? processFromChat(chat) : undefined;
+                if (!proc || proc.id !== processId || proc.metadata?.workspaceId !== workspaceId) return undefined;
+                const page = await service.listMessages({ chatId: processId, pageSize, view: MessageView.FULL });
+                assertCurrentTarget(serverId, target);
+                const turns = page.messages.filter(m => m.turn).map(m => turnFromProto(m.turn!)) as unknown as ConversationTurn[];
+                return {
+                    title: proc.customTitle || proc.title || proc.promptPreview || undefined,
+                    status: typeof proc.status === 'string' ? proc.status : undefined,
+                    startTime: typeof proc.startTime === 'string' ? proc.startTime : undefined,
+                    totalTurns: page.totalTurns,
+                    turns,
+                };
+            } catch (err) {
+                if (err instanceof ConnectError && err.code === Code.NotFound) return undefined;
+                if (err instanceof ConnectError) throw new RemoteRejectedError(err.rawMessage || err.message, RPC_HTTP_STATUS[err.code] ?? 500);
+                throw err;
+            }
         },
 
         async listRemoteChats(serverId, workspaceId, limit) {

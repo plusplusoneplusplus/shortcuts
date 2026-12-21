@@ -395,7 +395,7 @@ export function buildSearchConversationsAddon(
         directory,
         getDashboardDiscovery,
     });
-    const { tool: getTool } = createGetConversationTool({ store, workspaceId });
+    const { tool: getTool } = createGetConversationTool({ store, workspaceId, directory });
 
     return { tools: [searchTool, getTool], suffix: '' };
 }
