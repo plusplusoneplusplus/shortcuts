@@ -66,7 +66,17 @@ export type {
     NativeAdoRateLimit,
     NativeAdoRestClientOptions,
 } from './ado';
-export { CodexAppServerConnection, loadNativeCodexAppServer, nativeCodexAppServerStatus } from './codex-app-server';
+export { loadNativeCodexItems, readCodexToolItem, serializeToolResultWithImages } from './codex-items';
+export type { CodexToolCall, CodexToolItemView, CodexToolPhase, NativeCodexItemsAddon } from './codex-items';
+export { CodexAppServerClient, loadNativeCodexClient, nativeCodexClientStatus } from './codex-client';
+export type {
+    CodexAppServerEvent,
+    CodexAppServerInput,
+    CodexAppServerSpawnSpec,
+    CodexAppServerThread,
+    CodexAppServerThreadOptions,
+    NativeCodexClientAddon,
+} from './codex-client';
 export {
     codexRolloutSize,
     loadNativeCodexRollout,
@@ -101,12 +111,6 @@ export type {
     NativeCopilotHttpAddon,
     NativeCopilotHttpOptions,
 } from './copilot-http';
-export type {
-    CodexAppServerLogger,
-    CodexAppServerSpawnSpec,
-    NativeCodexAppServerAddon,
-    NativeCodexAppServerWireEvent,
-} from './codex-app-server';
 export { GitHubGraphqlResponseError, GitHubRequestError, loadNativeGitHub, NativeGitHubRestClient } from './github';
 export type {
     GitHubRequestErrorKind,

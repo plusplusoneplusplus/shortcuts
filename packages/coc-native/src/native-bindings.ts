@@ -286,33 +286,39 @@ export declare class NativeChangeScopes {
   take(topic: number): NativeChangeScope
 }
 
-/** A `codex app-server --listen stdio://` child speaking JSON-RPC on stdio. */
-export declare class NativeCodexAppServerConnection {
+/** A Codex client on one `codex app-server` process. */
+export declare class NativeCodexClient {
+  /** With `idleClose`, the process stops whenever no turn runs. */
+  constructor(idleClose: boolean)
   /**
-   * Spawn the app-server. Events arrive in batches (one per stdout read)
-   * through `onEvents`, which is held until the `closed` event or
-   * `dispose()`. Throws Node's spawn message when the program cannot start
-   * (`spawn <command> ENOENT`).
+   * Start the process now (prewarm). Rejects with the reason it could not
+   * start or `Codex app-server client is closed`.
    */
-  constructor(options: CodexAppServerConnectionOptions, onEvents: (arg: Array<CodexAppServerWireEvent>) => void)
-  get pid(): number
+  connect(spawn: CodexAppServerConnectionOptions): Promise<void>
   /**
-   * Why the connection closed, once it has (natively; the `closed` event
-   * may still be on its way).
+   * The `config` (JSON object text, e.g. `mcp_servers`) new and resumed
+   * threads load with; a change restarts a process that loaded threads.
    */
-  get closedReason(): string | null
+  setThreadConfig(configJson?: string | undefined | null): void
   /**
-   * Send a request and return its id, whose outcome is a `response` event
-   * (or the `closed` event). `null` when already closed.
+   * Run a turn on `threadId` (`null` starts a thread). `inputJson` is the
+   * SDK-style input as JSON text. Returns the turn's handle for `cancel`.
    */
-  request(method: string, paramsJson?: string | undefined | null): number | null
-  /** Send a notification; a no-op once closed. */
-  notify(method: string, paramsJson?: string | undefined | null): void
+  runTurn(spawn: CodexAppServerConnectionOptions, threadId: string | undefined | null, options: CodexClientThreadOptions, inputJson: string, onOutput: (arg: Array<CodexClientTurnOutput>) => void): number
+  /** Abort a turn: interrupt it once it runs; it ends `Request aborted`. */
+  cancel(turn: number): void
+  /** Whether a turn of `threadId` is running. */
+  hasActiveTurn(threadId: string): boolean
   /**
-   * Close (no `closed` event follows), release the callback and kill the
-   * server's process tree if it is still running.
+   * Steer the running turn of `threadId`; `false` when no turn is live or
+   * Codex refused.
    */
-  dispose(): void
+  steer(threadId: string, inputJson: string): Promise<boolean>
+  /**
+   * Stop the process; running turns end `Codex app-server closed`, later
+   * work `Codex app-server client is closed`.
+   */
+  close(): void
 }
 
 /** A direct Copilot HTTP client with its catalog cache. */
@@ -1400,35 +1406,27 @@ export interface CodexAppServerConnectionOptions {
   env?: Record<string, string>
 }
 
-/** A JSON-RPC error the app-server answered with. */
-export interface CodexAppServerWireError {
-  /** `error.code` as JSON text, when present (any JSON value). */
-  code?: string
-  /** `String(error.message ?? 'Codex app-server error')`. */
-  message: string
+/** Thread options, in the SDK's `ThreadOptions` vocabulary. */
+export interface CodexClientThreadOptions {
+  model?: string
+  workingDirectory?: string
+  /** `sandbox` (default `danger-full-access`). */
+  sandboxMode?: string
+  /** `approvalPolicy` (default `never`). */
+  approvalPolicy?: string
+  /** `turn/start`'s `effort`. */
+  modelReasoningEffort?: string
 }
 
 /**
- * One thing the app-server did, in wire order.
- *
- * - `notification`: `method`, `params` (JSON text; absent when the server
- *   sent none).
- * - `request`: `id` and `method` (both JSON text), `params`; already refused
- *   on the wire with `-32601`, reported for logging.
- * - `response`: `requestId` (from `request()`), then `result` (JSON text;
- *   absent when the server sent none) or `error`.
- * - `closed`: `reason`; the server exited and every pending request failed.
- *   Last and once; never sent after `dispose()`.
+ * One thing a turn produced: `event` (`event` is exec-style event JSON),
+ * then `done`, or `error` (`message`, what the turn throws). `done` or
+ * `error` comes last, once.
  */
-export interface CodexAppServerWireEvent {
+export interface CodexClientTurnOutput {
   kind: string
-  method?: string
-  params?: string
-  id?: string
-  requestId?: number
-  result?: string
-  error?: CodexAppServerWireError
-  reason?: string
+  event?: string
+  message?: string
 }
 
 /** Resolved Codex store inputs. */
@@ -1470,6 +1468,41 @@ export interface CodexRolloutContextUsage {
 
 /** A file's size in bytes, or `null` when it cannot be read. */
 export declare function codexRolloutSize(rolloutPath: string): Promise<number | null>
+
+/** One Codex item as a CoC tool call. */
+export interface CodexToolCall {
+  id: string
+  toolName: string
+  /** Tool parameters as JSON text. */
+  parameters: string
+  /** Set when the call succeeded and produced output. */
+  result?: string
+  /** Set when the call failed. */
+  error?: string
+  /**
+   * A completed, successful file change: replace `parameters` with the
+   * diff-enriched `changes`.
+   */
+  enrichChanges: boolean
+}
+
+/** What a Codex `item/*` notification's item means to CoC. */
+export interface CodexToolItemView {
+  /** The item is Codex's `todo_list` (never a tool call). */
+  todoList: boolean
+  /**
+   * A todo list's `[{ text, completed }]` entries as JSON text; absent
+   * without an id or entries.
+   */
+  todoItems?: string
+  /**
+   * The phase after promotion: an `updated` item with a final status
+   * counts as completed.
+   */
+  completed: boolean
+  /** The tool call, absent for items that are not one. */
+  tool?: CodexToolCall
+}
 
 /** Index-based merge plan so host-specific fields and references stay in JS. */
 export declare function collectToolCallMergePlan(turnsJson: string): Array<ToolCallMergePlan>
@@ -3806,6 +3839,12 @@ export declare function readCodexRolloutModel(rolloutPath: string): Promise<stri
 export declare function readCodexRolloutTailTokens(rolloutPath: string): Promise<number | null>
 
 /**
+ * Read one Codex item (JSON text) in `phase` (`started`, `updated` or
+ * `completed`). Unparseable JSON reads as an item that is nothing.
+ */
+export declare function readCodexToolItem(item: string, phase: string): CodexToolItemView
+
+/**
  * Status and still-valid access token for one server in the Copilot SDK's
  * `mcp-oauth-config` directory. `serverType` short-circuits stdio servers.
  */
@@ -4208,6 +4247,12 @@ export interface SeparatedPaste {
   question?: string
   pastedContent: string
 }
+
+/**
+ * A tool result (JSON text) as `{ content: [...] }` JSON text when it holds
+ * an inline image; `null` otherwise (and for unparseable JSON).
+ */
+export declare function serializeToolResultWithImages(value: string): string | null
 
 export declare function sharedChatConstants(): SharedChatConstants
 

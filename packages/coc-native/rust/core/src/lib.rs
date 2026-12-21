@@ -52,5 +52,6 @@ pub mod skills;
 pub mod sqlite;
 pub mod store;
 pub mod symbol_index;
+pub mod tool_result;
 pub mod transcripts;
 pub mod watch;

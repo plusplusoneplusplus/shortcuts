@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serializeToolResultWithImages } from '../src/tool-result-images';
+import { serializeToolResultWithImages } from '@plusplusoneplusplus/coc-native';
 
 const image = { type: 'image', data: 'aW1hZ2U=', mimeType: 'image/jpeg' };
 

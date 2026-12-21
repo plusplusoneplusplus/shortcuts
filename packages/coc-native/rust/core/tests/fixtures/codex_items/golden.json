@@ -1,0 +1,2300 @@
+{
+  "items": [
+    {
+      "item": {
+        "type": "command_execution",
+        "id": "c1",
+        "command": "ls -la",
+        "aggregated_output": "a\nb",
+        "exit_code": 0,
+        "status": "completed"
+      },
+      "started": {
+        "id": "c1",
+        "toolName": "shell",
+        "parameters": {
+          "command": "ls -la"
+        },
+        "result": "a\nb"
+      },
+      "completed": {
+        "id": "c1",
+        "toolName": "shell",
+        "parameters": {
+          "command": "ls -la"
+        },
+        "result": "a\nb"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "commandExecution",
+        "id": "c2",
+        "command": "false",
+        "aggregatedOutput": "",
+        "exitCode": 1,
+        "status": "failed"
+      },
+      "started": {
+        "id": "c2",
+        "toolName": "shell",
+        "parameters": {
+          "command": "false"
+        },
+        "error": "Command failed with exit code 1"
+      },
+      "completed": {
+        "id": "c2",
+        "toolName": "shell",
+        "parameters": {
+          "command": "false"
+        },
+        "error": "Command failed with exit code 1"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "commandExecution",
+        "id": "c3",
+        "command": "x",
+        "status": "FAILED"
+      },
+      "started": {
+        "id": "c3",
+        "toolName": "shell",
+        "parameters": {
+          "command": "x"
+        },
+        "error": "Command failed"
+      },
+      "completed": {
+        "id": "c3",
+        "toolName": "shell",
+        "parameters": {
+          "command": "x"
+        },
+        "error": "Command failed"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "commandExecution",
+        "id": "c4",
+        "command": "x",
+        "exitCode": 2.5,
+        "status": "errored",
+        "aggregatedOutput": ""
+      },
+      "started": {
+        "id": "c4",
+        "toolName": "shell",
+        "parameters": {
+          "command": "x"
+        },
+        "error": "Command failed with exit code 2.5"
+      },
+      "completed": {
+        "id": "c4",
+        "toolName": "shell",
+        "parameters": {
+          "command": "x"
+        },
+        "error": "Command failed with exit code 2.5"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "commandExecution",
+        "id": "c5",
+        "command": 42,
+        "aggregated_output": "",
+        "aggregatedOutput": "second",
+        "status": "in_progress"
+      },
+      "started": {
+        "id": "c5",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "result": "second"
+      },
+      "completed": {
+        "id": "c5",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "result": "second"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "commandExecution",
+        "id": "c6",
+        "exit_code": "3",
+        "exitCode": 1e+21,
+        "status": "failed"
+      },
+      "started": {
+        "id": "c6",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "error": "Command failed with exit code 1e+21"
+      },
+      "completed": {
+        "id": "c6",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "error": "Command failed with exit code 1e+21"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "command-execution",
+        "id": "c7",
+        "command": "",
+        "status": "completed",
+        "success": true
+      },
+      "started": {
+        "id": "c7",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "result": ""
+      },
+      "completed": {
+        "id": "c7",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "result": ""
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "file_change",
+        "id": "f1",
+        "changes": [
+          {
+            "path": "a.ts",
+            "kind": "add"
+          },
+          {
+            "path": "b.ts",
+            "kind": "update"
+          },
+          {
+            "path": "c.ts",
+            "kind": "add"
+          }
+        ],
+        "status": "completed"
+      },
+      "started": {
+        "id": "f1",
+        "toolName": "apply_patch",
+        "parameters": {
+          "changes": [
+            {
+              "path": "a.ts",
+              "kind": "add"
+            },
+            {
+              "path": "b.ts",
+              "kind": "update"
+            },
+            {
+              "path": "c.ts",
+              "kind": "add"
+            }
+          ]
+        },
+        "result": "add: a.ts, c.ts\nupdate: b.ts"
+      },
+      "completed": {
+        "id": "f1",
+        "toolName": "apply_patch",
+        "parameters": {
+          "enriched": true,
+          "changes": [
+            {
+              "path": "a.ts",
+              "kind": "add"
+            },
+            {
+              "path": "b.ts",
+              "kind": "update"
+            },
+            {
+              "path": "c.ts",
+              "kind": "add"
+            }
+          ]
+        },
+        "result": "add: a.ts, c.ts\nupdate: b.ts"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "fileChange",
+        "id": "f2",
+        "changes": [],
+        "status": "completed"
+      },
+      "started": {
+        "id": "f2",
+        "toolName": "apply_patch",
+        "parameters": {
+          "changes": []
+        },
+        "result": "File changes applied"
+      },
+      "completed": {
+        "id": "f2",
+        "toolName": "apply_patch",
+        "parameters": {
+          "enriched": true,
+          "changes": []
+        },
+        "result": "File changes applied"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "fileChange",
+        "id": "f3",
+        "changes": [
+          {
+            "path": "a.ts",
+            "kind": "delete"
+          }
+        ],
+        "status": "failed"
+      },
+      "started": {
+        "id": "f3",
+        "toolName": "apply_patch",
+        "parameters": {
+          "changes": [
+            {
+              "path": "a.ts",
+              "kind": "delete"
+            }
+          ]
+        },
+        "error": "File change failed"
+      },
+      "completed": {
+        "id": "f3",
+        "toolName": "apply_patch",
+        "parameters": {
+          "changes": [
+            {
+              "path": "a.ts",
+              "kind": "delete"
+            }
+          ]
+        },
+        "error": "File change failed"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "fileChange",
+        "id": "f4",
+        "changes": [
+          {
+            "kind": 3
+          },
+          {
+            "path": 7,
+            "kind": {
+              "type": "add"
+            }
+          }
+        ],
+        "status": "inProgress"
+      },
+      "started": {
+        "id": "f4",
+        "toolName": "apply_patch",
+        "parameters": {
+          "changes": [
+            {
+              "kind": 3
+            },
+            {
+              "path": 7,
+              "kind": {
+                "type": "add"
+              }
+            }
+          ]
+        },
+        "result": "update: (unknown), (unknown)"
+      },
+      "completed": {
+        "id": "f4",
+        "toolName": "apply_patch",
+        "parameters": {
+          "enriched": true,
+          "changes": [
+            {
+              "kind": 3
+            },
+            {
+              "path": 7,
+              "kind": {
+                "type": "add"
+              }
+            }
+          ]
+        },
+        "result": "update: (unknown), (unknown)"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "fileChange",
+        "id": "f5",
+        "changes": "not an array"
+      },
+      "started": {
+        "id": "f5",
+        "toolName": "apply_patch",
+        "parameters": {
+          "changes": []
+        },
+        "result": "File changes applied"
+      },
+      "completed": {
+        "id": "f5",
+        "toolName": "apply_patch",
+        "parameters": {
+          "enriched": true,
+          "changes": []
+        },
+        "result": "File changes applied"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "fileChange",
+        "id": "f6"
+      },
+      "started": {
+        "id": "f6",
+        "toolName": "apply_patch",
+        "parameters": {
+          "changes": []
+        },
+        "result": "File changes applied"
+      },
+      "completed": {
+        "id": "f6",
+        "toolName": "apply_patch",
+        "parameters": {
+          "enriched": true,
+          "changes": []
+        },
+        "result": "File changes applied"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcp_tool_call",
+        "id": "m1",
+        "server": "github",
+        "tool": "search",
+        "arguments": {
+          "q": "x",
+          "n": 2
+        },
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "one"
+            },
+            {
+              "type": "text",
+              "text": ""
+            },
+            {
+              "type": "text",
+              "text": "two"
+            }
+          ]
+        },
+        "status": "completed"
+      },
+      "started": {
+        "id": "m1",
+        "toolName": "search",
+        "parameters": {
+          "server": "github",
+          "arguments": {
+            "q": "x",
+            "n": 2
+          }
+        },
+        "result": "one\ntwo"
+      },
+      "completed": {
+        "id": "m1",
+        "toolName": "search",
+        "parameters": {
+          "server": "github",
+          "arguments": {
+            "q": "x",
+            "n": 2
+          }
+        },
+        "result": "one\ntwo"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m2",
+        "server": "coc_llm_tools",
+        "tool": "suggest_follow_ups",
+        "arguments": {
+          "items": [
+            "a"
+          ]
+        },
+        "result": "plain text",
+        "status": "completed"
+      },
+      "started": {
+        "id": "m2",
+        "toolName": "suggest_follow_ups",
+        "parameters": {
+          "items": [
+            "a"
+          ]
+        },
+        "result": "plain text"
+      },
+      "completed": {
+        "id": "m2",
+        "toolName": "suggest_follow_ups",
+        "parameters": {
+          "items": [
+            "a"
+          ]
+        },
+        "result": "plain text"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m3",
+        "server": "",
+        "tool": "",
+        "arguments": [
+          1,
+          2
+        ],
+        "status": "failed"
+      },
+      "started": {
+        "id": "m3",
+        "toolName": "mcp_tool",
+        "parameters": {
+          "arguments": {}
+        },
+        "error": "mcp_tool failed"
+      },
+      "completed": {
+        "id": "m3",
+        "toolName": "mcp_tool",
+        "parameters": {
+          "arguments": {}
+        },
+        "error": "mcp_tool failed"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m4",
+        "tool": "t",
+        "error": {
+          "message": "boom"
+        },
+        "status": "completed"
+      },
+      "started": {
+        "id": "m4",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "error": "boom"
+      },
+      "completed": {
+        "id": "m4",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "error": "boom"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m5",
+        "tool": "t",
+        "error": "flat error",
+        "result": "ignored"
+      },
+      "started": {
+        "id": "m5",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "error": "flat error"
+      },
+      "completed": {
+        "id": "m5",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "error": "flat error"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m6",
+        "tool": "t",
+        "error": {
+          "message": ""
+        },
+        "status": "failed"
+      },
+      "started": {
+        "id": "m6",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "error": "t failed"
+      },
+      "completed": {
+        "id": "m6",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "error": "t failed"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m7",
+        "server": 5,
+        "tool": "t",
+        "arguments": null,
+        "result": {
+          "content": [
+            {
+              "type": "image",
+              "data": "aW1hZ2U=",
+              "mimeType": "image/png"
+            }
+          ],
+          "textResultForLlm": "see image"
+        }
+      },
+      "started": {
+        "id": "m7",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "{\"content\":[{\"type\":\"text\",\"text\":\"see image\"},{\"type\":\"image\",\"data\":\"aW1hZ2U=\",\"mimeType\":\"image/png\"}]}"
+      },
+      "completed": {
+        "id": "m7",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "{\"content\":[{\"type\":\"text\",\"text\":\"see image\"},{\"type\":\"image\",\"data\":\"aW1hZ2U=\",\"mimeType\":\"image/png\"}]}"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m8",
+        "tool": "t",
+        "result": {
+          "structured": {
+            "a": 1,
+            "b": [
+              true,
+              null,
+              1.5e-7
+            ]
+          }
+        }
+      },
+      "started": {
+        "id": "m8",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "{\"structured\":{\"a\":1,\"b\":[true,null,1.5e-7]}}"
+      },
+      "completed": {
+        "id": "m8",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "{\"structured\":{\"a\":1,\"b\":[true,null,1.5e-7]}}"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m9",
+        "tool": "t",
+        "result": [
+          1,
+          "two"
+        ]
+      },
+      "started": {
+        "id": "m9",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "[1,\"two\"]"
+      },
+      "completed": {
+        "id": "m9",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "[1,\"two\"]"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m10",
+        "tool": "t",
+        "result": 12
+      },
+      "started": {
+        "id": "m10",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "12"
+      },
+      "completed": {
+        "id": "m10",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "12"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m11",
+        "tool": "t",
+        "result": false
+      },
+      "started": {
+        "id": "m11",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "false"
+      },
+      "completed": {
+        "id": "m11",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "false"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m12",
+        "tool": "t",
+        "result": null
+      },
+      "started": {
+        "id": "m12",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        }
+      },
+      "completed": {
+        "id": "m12",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        }
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m13",
+        "tool": "t",
+        "result": {
+          "content": [
+            {
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "started": {
+        "id": "m13",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "{\"content\":[{\"type\":\"text\"}]}"
+      },
+      "completed": {
+        "id": "m13",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "{\"content\":[{\"type\":\"text\"}]}"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "mcpToolCall",
+        "id": "m14",
+        "tool": "t",
+        "result": {
+          "content": "str",
+          "attachments": [
+            {
+              "type": "file",
+              "url": "data:IMAGE/JPEG;base64,aW1hZ2U="
+            }
+          ]
+        }
+      },
+      "started": {
+        "id": "m14",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "{\"content\":[{\"type\":\"text\",\"text\":\"str\"},{\"type\":\"image\",\"data\":\"aW1hZ2U=\",\"mimeType\":\"IMAGE/JPEG\"}]}"
+      },
+      "completed": {
+        "id": "m14",
+        "toolName": "t",
+        "parameters": {
+          "arguments": {}
+        },
+        "result": "{\"content\":[{\"type\":\"text\",\"text\":\"str\"},{\"type\":\"image\",\"data\":\"aW1hZ2U=\",\"mimeType\":\"IMAGE/JPEG\"}]}"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "web_search",
+        "id": "w1",
+        "query": "rust napi"
+      },
+      "started": {
+        "id": "w1",
+        "toolName": "web_search",
+        "parameters": {
+          "query": "rust napi"
+        },
+        "result": "Searched: rust napi"
+      },
+      "completed": {
+        "id": "w1",
+        "toolName": "web_search",
+        "parameters": {
+          "query": "rust napi"
+        },
+        "result": "Searched: rust napi"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "webSearch",
+        "id": "w2"
+      },
+      "started": {
+        "id": "w2",
+        "toolName": "web_search",
+        "parameters": {
+          "query": ""
+        },
+        "result": "Search completed"
+      },
+      "completed": {
+        "id": "w2",
+        "toolName": "web_search",
+        "parameters": {
+          "query": ""
+        },
+        "result": "Search completed"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "dynamic_tool_call",
+        "id": "d1",
+        "tool": "spawnAgent",
+        "arguments": {
+          "prompt": "do it",
+          "threadId": "t-9"
+        },
+        "status": "completed"
+      },
+      "started": {
+        "id": "d1",
+        "toolName": "task",
+        "parameters": {
+          "prompt": "do it",
+          "threadId": "t-9",
+          "agent_id": "t-9",
+          "agent_type": "codex"
+        },
+        "result": "Agent started with agent_id: t-9"
+      },
+      "completed": {
+        "id": "d1",
+        "toolName": "task",
+        "parameters": {
+          "prompt": "do it",
+          "threadId": "t-9",
+          "agent_id": "t-9",
+          "agent_type": "codex"
+        },
+        "result": "Agent started with agent_id: t-9"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "dynamicToolCall",
+        "id": "d2",
+        "tool": "spawn_agent",
+        "arguments": {
+          "agent_type": "reviewer",
+          "agent_id": 5,
+          "agentId": "a-1"
+        },
+        "contentItems": [
+          {
+            "type": "inputText",
+            "text": "started"
+          }
+        ]
+      },
+      "started": {
+        "id": "d2",
+        "toolName": "task",
+        "parameters": {
+          "agent_type": "reviewer",
+          "agent_id": "a-1",
+          "agentId": "a-1"
+        },
+        "result": "started"
+      },
+      "completed": {
+        "id": "d2",
+        "toolName": "task",
+        "parameters": {
+          "agent_type": "reviewer",
+          "agent_id": "a-1",
+          "agentId": "a-1"
+        },
+        "result": "started"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "dynamicToolCall",
+        "id": "d3",
+        "tool": "task",
+        "arguments": {
+          "agent_type": 7
+        },
+        "success": false
+      },
+      "started": {
+        "id": "d3",
+        "toolName": "task",
+        "parameters": {
+          "agent_type": "codex"
+        },
+        "error": "task failed"
+      },
+      "completed": {
+        "id": "d3",
+        "toolName": "task",
+        "parameters": {
+          "agent_type": "codex"
+        },
+        "error": "task failed"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "dynamicToolCall",
+        "id": "d4",
+        "tool": "wait_agent",
+        "arguments": {
+          "receiver_thread_id": "r-1"
+        },
+        "status": "completed"
+      },
+      "started": {
+        "id": "d4",
+        "toolName": "read_agent",
+        "parameters": {
+          "receiver_thread_id": "r-1",
+          "agent_id": "r-1",
+          "wait": true
+        },
+        "result": "Agent r-1 completed"
+      },
+      "completed": {
+        "id": "d4",
+        "toolName": "read_agent",
+        "parameters": {
+          "receiver_thread_id": "r-1",
+          "agent_id": "r-1",
+          "wait": true
+        },
+        "result": "Agent r-1 completed"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "dynamicToolCall",
+        "id": "d5",
+        "tool": "readAgent",
+        "arguments": {
+          "wait": false
+        }
+      },
+      "started": {
+        "id": "d5",
+        "toolName": "read_agent",
+        "parameters": {
+          "wait": false
+        },
+        "result": "Agent wait completed"
+      },
+      "completed": {
+        "id": "d5",
+        "toolName": "read_agent",
+        "parameters": {
+          "wait": false
+        },
+        "result": "Agent wait completed"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "dynamicToolCall",
+        "id": "d6",
+        "tool": "wait",
+        "arguments": {
+          "wait": null,
+          "agent_id": "z"
+        },
+        "content_items": [
+          {
+            "text": "line1"
+          },
+          {
+            "text": "line2"
+          },
+          {
+            "text": 3
+          }
+        ]
+      },
+      "started": {
+        "id": "d6",
+        "toolName": "read_agent",
+        "parameters": {
+          "wait": true,
+          "agent_id": "z"
+        },
+        "result": "line1\nline2"
+      },
+      "completed": {
+        "id": "d6",
+        "toolName": "read_agent",
+        "parameters": {
+          "wait": true,
+          "agent_id": "z"
+        },
+        "result": "line1\nline2"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "dynamicToolCall",
+        "id": "d7",
+        "tool": "lookup",
+        "namespace": "docs",
+        "arguments": "raw string"
+      },
+      "started": {
+        "id": "d7",
+        "toolName": "lookup",
+        "parameters": {
+          "namespace": "docs",
+          "arguments": {
+            "arguments": "raw string"
+          }
+        }
+      },
+      "completed": {
+        "id": "d7",
+        "toolName": "lookup",
+        "parameters": {
+          "namespace": "docs",
+          "arguments": {
+            "arguments": "raw string"
+          }
+        }
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "dynamicToolCall",
+        "id": "d8",
+        "tool": "lookup",
+        "arguments": null,
+        "result": ""
+      },
+      "started": {
+        "id": "d8",
+        "toolName": "lookup",
+        "parameters": {
+          "arguments": null
+        },
+        "result": ""
+      },
+      "completed": {
+        "id": "d8",
+        "toolName": "lookup",
+        "parameters": {
+          "arguments": null
+        },
+        "result": ""
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "dynamicToolCall",
+        "id": "d9",
+        "arguments": {
+          "x": 1
+        },
+        "status": "failed"
+      },
+      "started": {
+        "id": "d9",
+        "toolName": "dynamic_tool",
+        "parameters": {
+          "x": 1
+        },
+        "error": "dynamic_tool failed"
+      },
+      "completed": {
+        "id": "d9",
+        "toolName": "dynamic_tool",
+        "parameters": {
+          "x": 1
+        },
+        "error": "dynamic_tool failed"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "dynamicToolCall",
+        "id": "d10",
+        "tool": "lookup",
+        "status": "failed",
+        "result": ""
+      },
+      "started": {
+        "id": "d10",
+        "toolName": "lookup",
+        "parameters": {},
+        "result": ""
+      },
+      "completed": {
+        "id": "d10",
+        "toolName": "lookup",
+        "parameters": {},
+        "result": ""
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "dynamicToolCall",
+        "id": "d11",
+        "tool": "lookup",
+        "status": "failed",
+        "contentItems": null,
+        "content_items": [
+          {
+            "text": "why"
+          }
+        ]
+      },
+      "started": {
+        "id": "d11",
+        "toolName": "lookup",
+        "parameters": {},
+        "error": "why"
+      },
+      "completed": {
+        "id": "d11",
+        "toolName": "lookup",
+        "parameters": {},
+        "error": "why"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "dynamicToolCall",
+        "id": "d12",
+        "tool": "lookup",
+        "error": {
+          "message": "nope"
+        },
+        "result": "r"
+      },
+      "started": {
+        "id": "d12",
+        "toolName": "lookup",
+        "parameters": {},
+        "error": "nope"
+      },
+      "completed": {
+        "id": "d12",
+        "toolName": "lookup",
+        "parameters": {},
+        "error": "nope"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "collab_agent_tool_call",
+        "id": "a1",
+        "tool": "spawnAgent",
+        "prompt": "review",
+        "receiverThreadIds": [
+          "r1",
+          "",
+          4,
+          "r2"
+        ],
+        "newThreadId": "r3",
+        "senderThreadId": "s1",
+        "model": "gpt-5",
+        "reasoningEffort": "high",
+        "status": "completed"
+      },
+      "started": {
+        "id": "a1",
+        "toolName": "task",
+        "parameters": {
+          "agent_type": "codex",
+          "description": "review",
+          "prompt": "review",
+          "agent_id": "r1",
+          "agent_ids": [
+            "r1",
+            "r2",
+            "r3"
+          ],
+          "sender_thread_id": "s1",
+          "model": "gpt-5",
+          "reasoning_effort": "high"
+        },
+        "result": "Agent started with agent_id: r1, r2, r3"
+      },
+      "completed": {
+        "id": "a1",
+        "toolName": "task",
+        "parameters": {
+          "agent_type": "codex",
+          "description": "review",
+          "prompt": "review",
+          "agent_id": "r1",
+          "agent_ids": [
+            "r1",
+            "r2",
+            "r3"
+          ],
+          "sender_thread_id": "s1",
+          "model": "gpt-5",
+          "reasoning_effort": "high"
+        },
+        "result": "Agent started with agent_id: r1, r2, r3"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "collabAgentToolCall",
+        "id": "a2",
+        "tool": "spawn_agent",
+        "status": "inProgress"
+      },
+      "started": {
+        "id": "a2",
+        "toolName": "task",
+        "parameters": {
+          "agent_type": "codex"
+        },
+        "result": "Agent started"
+      },
+      "completed": {
+        "id": "a2",
+        "toolName": "task",
+        "parameters": {
+          "agent_type": "codex"
+        },
+        "result": "Agent started"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "collabAgentToolCall",
+        "id": "a3",
+        "tool": "wait",
+        "receiver_thread_ids": [
+          "r1"
+        ],
+        "agentsStates": {
+          "r1": {
+            "status": "completed",
+            "message": "done"
+          },
+          "r2": {
+            "status": "running",
+            "message": null
+          },
+          "r3": 5
+        },
+        "status": "completed"
+      },
+      "started": {
+        "id": "a3",
+        "toolName": "read_agent",
+        "parameters": {
+          "agent_id": "r1",
+          "agent_ids": [
+            "r1"
+          ],
+          "agents_states": {
+            "r1": {
+              "status": "completed",
+              "message": "done"
+            },
+            "r2": {
+              "status": "running",
+              "message": null
+            }
+          },
+          "agent_status": "completed",
+          "agent_message": "done",
+          "wait": true
+        },
+        "result": "r1 completed: done"
+      },
+      "completed": {
+        "id": "a3",
+        "toolName": "read_agent",
+        "parameters": {
+          "agent_id": "r1",
+          "agent_ids": [
+            "r1"
+          ],
+          "agents_states": {
+            "r1": {
+              "status": "completed",
+              "message": "done"
+            },
+            "r2": {
+              "status": "running",
+              "message": null
+            }
+          },
+          "agent_status": "completed",
+          "agent_message": "done",
+          "wait": true
+        },
+        "result": "r1 completed: done"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "collabAgentToolCall",
+        "id": "a4",
+        "tool": "wait",
+        "agents_states": {
+          "2": {
+            "status": "ok"
+          },
+          "10": {
+            "status": "ok"
+          },
+          "x": {
+            "message": ""
+          }
+        }
+      },
+      "started": {
+        "id": "a4",
+        "toolName": "read_agent",
+        "parameters": {
+          "agents_states": {
+            "2": {
+              "status": "ok"
+            },
+            "10": {
+              "status": "ok"
+            },
+            "x": {
+              "message": ""
+            }
+          },
+          "wait": true
+        },
+        "result": "2 ok\n10 ok\nx unknown"
+      },
+      "completed": {
+        "id": "a4",
+        "toolName": "read_agent",
+        "parameters": {
+          "agents_states": {
+            "2": {
+              "status": "ok"
+            },
+            "10": {
+              "status": "ok"
+            },
+            "x": {
+              "message": ""
+            }
+          },
+          "wait": true
+        },
+        "result": "2 ok\n10 ok\nx unknown"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "collabToolCall",
+        "id": "a5",
+        "tool": "sendInput",
+        "prompt": "more",
+        "receiverThreadId": "r1",
+        "status": "failed"
+      },
+      "started": {
+        "id": "a5",
+        "toolName": "codex_send_input",
+        "parameters": {
+          "operation": "sendInput",
+          "prompt": "more",
+          "agent_id": "r1",
+          "agent_ids": [
+            "r1"
+          ]
+        },
+        "error": "sendInput completed for r1"
+      },
+      "completed": {
+        "id": "a5",
+        "toolName": "codex_send_input",
+        "parameters": {
+          "operation": "sendInput",
+          "prompt": "more",
+          "agent_id": "r1",
+          "agent_ids": [
+            "r1"
+          ]
+        },
+        "error": "sendInput completed for r1"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "collabToolCall",
+        "id": "a6",
+        "tool": "closeAgent",
+        "status": "failed"
+      },
+      "started": {
+        "id": "a6",
+        "toolName": "codex_close_agent",
+        "parameters": {
+          "operation": "closeAgent"
+        },
+        "error": "closeAgent failed"
+      },
+      "completed": {
+        "id": "a6",
+        "toolName": "codex_close_agent",
+        "parameters": {
+          "operation": "closeAgent"
+        },
+        "error": "closeAgent failed"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "collabToolCall",
+        "id": "a7",
+        "tool": "list  agents-now",
+        "error": "gone"
+      },
+      "started": {
+        "id": "a7",
+        "toolName": "codex_list_agents_now",
+        "parameters": {
+          "operation": "list  agents-now"
+        },
+        "error": "gone"
+      },
+      "completed": {
+        "id": "a7",
+        "toolName": "codex_list_agents_now",
+        "parameters": {
+          "operation": "list  agents-now"
+        },
+        "error": "gone"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "collabToolCall",
+        "id": "a8",
+        "tool": "aBCdE1F",
+        "receiverThreadIds": [],
+        "receiverThreadId": "r1",
+        "receiver_thread_id": "r1",
+        "agentsStates": "bad",
+        "agents_states": {
+          "r1": {
+            "status": "idle",
+            "message": "hi"
+          }
+        }
+      },
+      "started": {
+        "id": "a8",
+        "toolName": "codex_a_bcd_e1_f",
+        "parameters": {
+          "operation": "aBCdE1F",
+          "agent_id": "r1",
+          "agent_ids": [
+            "r1"
+          ],
+          "agents_states": {
+            "r1": {
+              "status": "idle",
+              "message": "hi"
+            }
+          },
+          "agent_status": "idle",
+          "agent_message": "hi"
+        },
+        "result": "r1 idle: hi"
+      },
+      "completed": {
+        "id": "a8",
+        "toolName": "codex_a_bcd_e1_f",
+        "parameters": {
+          "operation": "aBCdE1F",
+          "agent_id": "r1",
+          "agent_ids": [
+            "r1"
+          ],
+          "agents_states": {
+            "r1": {
+              "status": "idle",
+              "message": "hi"
+            }
+          },
+          "agent_status": "idle",
+          "agent_message": "hi"
+        },
+        "result": "r1 idle: hi"
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "collabToolCall",
+        "id": "a9",
+        "agentsStates": {},
+        "status": "completed"
+      },
+      "started": {
+        "id": "a9",
+        "toolName": "codex_collab_agent_tool_call",
+        "parameters": {
+          "operation": "collabAgentToolCall"
+        },
+        "result": "collabAgentToolCall completed"
+      },
+      "completed": {
+        "id": "a9",
+        "toolName": "codex_collab_agent_tool_call",
+        "parameters": {
+          "operation": "collabAgentToolCall"
+        },
+        "result": "collabAgentToolCall completed"
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "agentMessage",
+        "id": "x1",
+        "text": "hello"
+      },
+      "started": null,
+      "completed": null,
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "reasoning",
+        "id": "x2"
+      },
+      "started": null,
+      "completed": null,
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "commandExecution",
+        "command": "no id"
+      },
+      "started": null,
+      "completed": null,
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "commandExecution",
+        "id": "",
+        "command": "empty id"
+      },
+      "started": null,
+      "completed": null,
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "",
+        "id": "x3"
+      },
+      "started": null,
+      "completed": null,
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "id": "x4"
+      },
+      "started": null,
+      "completed": null,
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "todo_list",
+        "id": "t1",
+        "items": [
+          {
+            "text": "one",
+            "completed": true
+          },
+          {
+            "text": "  ",
+            "completed": true
+          },
+          {
+            "text": "two",
+            "completed": 0
+          },
+          {
+            "completed": "yes"
+          },
+          null,
+          {
+            "text": " three﻿",
+            "completed": "x"
+          }
+        ]
+      },
+      "started": null,
+      "completed": null,
+      "terminal": false,
+      "todoList": true,
+      "todo": [
+        {
+          "text": "one",
+          "completed": true
+        },
+        {
+          "text": "two",
+          "completed": false
+        },
+        {
+          "text": " three﻿",
+          "completed": true
+        }
+      ]
+    },
+    {
+      "item": {
+        "type": "todoList",
+        "id": "t2",
+        "items": []
+      },
+      "started": null,
+      "completed": null,
+      "terminal": false,
+      "todoList": true,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "todo-list",
+        "items": [
+          {
+            "text": "a"
+          }
+        ]
+      },
+      "started": null,
+      "completed": null,
+      "terminal": false,
+      "todoList": true,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "todoList",
+        "id": "t3",
+        "items": "nope"
+      },
+      "started": null,
+      "completed": null,
+      "terminal": false,
+      "todoList": true,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "commandExecution",
+        "id": "s1",
+        "status": "Completed"
+      },
+      "started": {
+        "id": "s1",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "result": ""
+      },
+      "completed": {
+        "id": "s1",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "result": ""
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "commandExecution",
+        "id": "s2",
+        "success": false
+      },
+      "started": {
+        "id": "s2",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "result": ""
+      },
+      "completed": {
+        "id": "s2",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "result": ""
+      },
+      "terminal": true,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "commandExecution",
+        "id": "s3",
+        "status": 1
+      },
+      "started": {
+        "id": "s3",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "result": ""
+      },
+      "completed": {
+        "id": "s3",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "result": ""
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    },
+    {
+      "item": {
+        "type": "commandExecution",
+        "id": "s4",
+        "success": "true"
+      },
+      "started": {
+        "id": "s4",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "result": ""
+      },
+      "completed": {
+        "id": "s4",
+        "toolName": "shell",
+        "parameters": {
+          "command": ""
+        },
+        "result": ""
+      },
+      "terminal": false,
+      "todoList": false,
+      "todo": null
+    }
+  ],
+  "results": [
+    {
+      "value": {
+        "content": "ok",
+        "binaryResultsForLlm": [
+          {
+            "type": "image",
+            "data": "aW1hZ2U=",
+            "mimeType": "image/jpeg"
+          }
+        ],
+        "contents": [
+          {
+            "type": "text",
+            "text": "ok"
+          },
+          {
+            "type": "image",
+            "data": "aW1hZ2U=",
+            "mimeType": "image/jpeg"
+          }
+        ]
+      },
+      "serialized": "{\"content\":[{\"type\":\"text\",\"text\":\"ok\"},{\"type\":\"image\",\"data\":\"aW1hZ2U=\",\"mimeType\":\"image/jpeg\"}]}"
+    },
+    {
+      "value": "ordinary text",
+      "serialized": null
+    },
+    {
+      "value": {
+        "content": [
+          {
+            "type": "text",
+            "text": "ordinary text"
+          }
+        ]
+      },
+      "serialized": null
+    },
+    {
+      "value": {
+        "binaryResultsForLlm": [
+          {
+            "type": "image",
+            "mimeType": "image/jpeg"
+          }
+        ]
+      },
+      "serialized": null
+    },
+    {
+      "value": {
+        "contents": [
+          {
+            "type": "image",
+            "data": "aW1hZ2U=",
+            "mimeType": "image/svg+xml"
+          }
+        ]
+      },
+      "serialized": null
+    },
+    {
+      "value": {
+        "contents": [
+          {
+            "type": "image",
+            "data": "<invalid>",
+            "mimeType": "image/jpeg"
+          }
+        ]
+      },
+      "serialized": null
+    },
+    {
+      "value": {
+        "attachments": [
+          {
+            "type": "file",
+            "url": "file:///screenshot.jpeg",
+            "mime": "image/jpeg"
+          }
+        ]
+      },
+      "serialized": null
+    },
+    {
+      "value": [
+        {
+          "type": "text",
+          "text": "ok"
+        },
+        {
+          "type": "image",
+          "source": {
+            "type": "base64",
+            "media_type": "image/jpeg",
+            "data": "aW1hZ2U="
+          }
+        }
+      ],
+      "serialized": "{\"content\":[{\"type\":\"text\",\"text\":\"ok\"},{\"type\":\"image\",\"data\":\"aW1hZ2U=\",\"mimeType\":\"image/jpeg\"}]}"
+    },
+    {
+      "value": {
+        "content": "",
+        "contents": [
+          {
+            "type": "text",
+            "text": "ok"
+          },
+          {
+            "type": "image",
+            "data": "aW1hZ2U=",
+            "mimeType": "image/jpeg"
+          }
+        ]
+      },
+      "serialized": "{\"content\":[{\"type\":\"text\",\"text\":\"ok\"},{\"type\":\"image\",\"data\":\"aW1hZ2U=\",\"mimeType\":\"image/jpeg\"}]}"
+    },
+    {
+      "value": {
+        "type": "image",
+        "data": "QUJD",
+        "mimeType": "IMAGE/WEBP"
+      },
+      "serialized": "{\"content\":[{\"type\":\"image\",\"data\":\"QUJD\",\"mimeType\":\"IMAGE/WEBP\"}]}"
+    },
+    {
+      "value": {
+        "type": "image",
+        "data": "QUJD===",
+        "mimeType": "image/png"
+      },
+      "serialized": null
+    },
+    {
+      "value": {
+        "type": "image",
+        "data": "",
+        "mimeType": "image/png"
+      },
+      "serialized": null
+    },
+    {
+      "value": {
+        "type": "image",
+        "data": "QU=JD",
+        "mimeType": "image/png"
+      },
+      "serialized": null
+    },
+    {
+      "value": {
+        "type": "image",
+        "source": {
+          "type": "url",
+          "data": "QUJD",
+          "media_type": "image/png"
+        },
+        "data": "QUJE",
+        "mimeType": "image/gif"
+      },
+      "serialized": "{\"content\":[{\"type\":\"image\",\"data\":\"QUJE\",\"mimeType\":\"image/gif\"}]}"
+    },
+    {
+      "value": {
+        "type": "image",
+        "source": {
+          "type": "base64",
+          "data": "QUJD"
+        },
+        "data": "QUJE",
+        "mimeType": "image/gif"
+      },
+      "serialized": null
+    },
+    {
+      "value": {
+        "type": "file",
+        "url": "data:image/jpg;base64,QUJD"
+      },
+      "serialized": "{\"content\":[{\"type\":\"image\",\"data\":\"QUJD\",\"mimeType\":\"image/jpg\"}]}"
+    },
+    {
+      "value": {
+        "type": "file",
+        "url": "data:image/jpg;base64,QUJD\n"
+      },
+      "serialized": null
+    },
+    {
+      "value": {
+        "type": "file",
+        "url": "data:image/jpg;charset=x;base64,QUJD"
+      },
+      "serialized": null
+    },
+    {
+      "value": {
+        "type": "file",
+        "url": "DATA:image/gif;BASE64,QUJD"
+      },
+      "serialized": "{\"content\":[{\"type\":\"image\",\"data\":\"QUJD\",\"mimeType\":\"image/gif\"}]}"
+    },
+    {
+      "value": {
+        "textResultForLlm": "tr",
+        "output": "out",
+        "attachments": [
+          {
+            "type": "image",
+            "data": "QUJD",
+            "mimeType": "image/png"
+          },
+          {
+            "type": "image",
+            "data": "QUJD",
+            "mimeType": "image/png"
+          },
+          {
+            "type": "image",
+            "data": "QUJD",
+            "mimeType": "image/gif"
+          }
+        ]
+      },
+      "serialized": "{\"content\":[{\"type\":\"text\",\"text\":\"tr\"},{\"type\":\"image\",\"data\":\"QUJD\",\"mimeType\":\"image/png\"},{\"type\":\"image\",\"data\":\"QUJD\",\"mimeType\":\"image/gif\"}]}"
+    },
+    {
+      "value": {
+        "content": 5,
+        "output": "",
+        "contents": [
+          {
+            "type": "text",
+            "text": "t1"
+          },
+          {
+            "type": "text",
+            "text": 3
+          },
+          null,
+          {
+            "type": "image",
+            "data": "QUJD",
+            "mimeType": "image/png"
+          },
+          {
+            "type": "text",
+            "text": "t2"
+          }
+        ]
+      },
+      "serialized": "{\"content\":[{\"type\":\"text\",\"text\":\"t1\"},{\"type\":\"image\",\"data\":\"QUJD\",\"mimeType\":\"image/png\"},{\"type\":\"text\",\"text\":\"t2\"}]}"
+    },
+    {
+      "value": [
+        null,
+        1,
+        "s",
+        {
+          "type": "image",
+          "data": "QUJD",
+          "mimeType": "image/png"
+        }
+      ],
+      "serialized": "{\"content\":[{\"type\":\"image\",\"data\":\"QUJD\",\"mimeType\":\"image/png\"}]}"
+    },
+    {
+      "value": {
+        "content": "a \"quoted\"   line\u0001",
+        "contents": [
+          {
+            "type": "image",
+            "data": "QUJD",
+            "mimeType": "image/png"
+          }
+        ]
+      },
+      "serialized": "{\"content\":[{\"type\":\"text\",\"text\":\"a \\\"quoted\\\"   line\\u0001\"},{\"type\":\"image\",\"data\":\"QUJD\",\"mimeType\":\"image/png\"}]}"
+    },
+    {
+      "value": null,
+      "serialized": null
+    },
+    {
+      "value": 12,
+      "serialized": null
+    },
+    {
+      "value": [],
+      "serialized": null
+    }
+  ]
+}

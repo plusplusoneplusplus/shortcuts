@@ -39,7 +39,7 @@ import type {
 } from './types';
 import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
 import type { ToolEvent } from './types';
-import { serializeToolResultWithImages } from './tool-result-images';
+import { serializeToolResultWithImages } from '@plusplusoneplusplus/coc-native';
 import { denyAllPermissions } from './types';
 import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult, PrewarmOptions } from './sdk-service-interface';
 import { resolvePinnedWarmMax } from './warm-client-config';

@@ -8,10 +8,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { CodexSDKService } from '../../src/codex-sdk-service';
-import { CodexAppServerClient } from '../../src/codex-app-server-client';
+import { CodexAppServerClient } from '@plusplusoneplusplus/coc-native';
 import { cocToolBridgeServer } from '../../src/llm-tools/bridge-server';
 
-const FAKE = path.resolve(__dirname, '../fixtures/fake-codex-app-server.mjs');
+const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/codex_client/fake-app-server.mjs');
 
 function makeService(): CodexSDKService {
     const svc = new CodexSDKService();

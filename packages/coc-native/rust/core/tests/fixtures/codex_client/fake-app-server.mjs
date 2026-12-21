@@ -1,4 +1,4 @@
-// A fake `codex app-server --listen stdio://` for CodexAppServerClient tests.
+// A fake `codex app-server --listen stdio://` for CodexClient tests (Rust and coc-native TS).
 // Speaks the JSON-RPC subset CoC uses, shaped like codex-cli 0.170.0.
 // A prompt containing "wait" holds its turn open until it is steered or
 // interrupted. FAKE_CODEX_LOG, when set, gets one line per spawn and request.
