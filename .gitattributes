@@ -16,6 +16,7 @@ packages/coc-native/test/fixtures/transcripts/** -text
 # native build is skipped on a cache hit, since only the build rewrites them.
 packages/coc-native/src/native-bindings.ts text eol=lf
 packages/coc-native/src/generated-*.ts text eol=lf
+packages/coc-agent-sdk/src/generated-*.ts text eol=lf
 packages/coc-shared/src/**/generated-*.ts text eol=lf
 packages/coc-shared/src/coc/config/config-types.ts text eol=lf
 packages/coc-core/src/errors/generated-codes.ts text eol=lf
