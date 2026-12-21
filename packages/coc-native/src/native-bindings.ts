@@ -3575,6 +3575,21 @@ export interface NativeSandboxParsedRepoUrl {
   name: string
 }
 
+export interface NativeSandboxPlan {
+  ok: boolean
+  repos: Array<NativeSandboxPlannedRepo>
+  available: Array<NativeSandboxPlannedRepo>
+  error?: string
+}
+
+export interface NativeSandboxPlannedRepo {
+  parsed: NativeSandboxParsedRepoUrl
+  name: string
+  baseRef?: string
+  readOnly: boolean
+  setupCommand?: string
+}
+
 export interface NativeSandboxRepoLimit {
   target: string
   limit: number
@@ -3583,6 +3598,12 @@ export interface NativeSandboxRepoLimit {
 export interface NativeSandboxRepoUrlParse {
   ok: boolean
   value?: NativeSandboxParsedRepoUrl
+  error?: string
+}
+
+export interface NativeSandboxRequestId {
+  ok: boolean
+  value?: string
   error?: string
 }
 
@@ -4664,7 +4685,12 @@ export declare function sandboxMatchesCopyPattern(relPath: string, pattern: stri
 
 export declare function sandboxParseRepoUrl(input: string): NativeSandboxRepoUrlParse
 
+export declare function sandboxParseRequestId(value?: any | undefined | null): NativeSandboxRequestId
+
 export declare function sandboxParseWorktrees(output: string): Array<NativeSandboxWorktree>
+
+/** Plans a create request's `repos` and `available` lists, or the first 400 message. */
+export declare function sandboxPlanRequest(repos?: any | undefined | null, available?: any | undefined | null): NativeSandboxPlan
 
 export declare function sandboxReleaseAction(status: string, parkMode: string, hasUnsavedWork: boolean, force: boolean, hasUncommittedWork: boolean): string
 

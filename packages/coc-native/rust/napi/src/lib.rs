@@ -56,6 +56,7 @@ mod repo_files;
 mod sandbox_cache;
 mod sandbox_lifecycle;
 mod sandbox_names;
+mod sandbox_plan;
 mod sandbox_quota;
 mod sandbox_repo_url;
 mod shared_chat;
