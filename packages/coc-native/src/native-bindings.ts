@@ -2483,17 +2483,17 @@ export interface EffectiveSkillsFolder {
 }
 
 /**
+ * Add `folder` to `trusted_folders` unless it is listed. Throws when the
+ * file cannot be written.
+ */
+export declare function ensureCopilotFolderTrusted(configPath: string, folder: string): CopilotFolderTrust
+
+/**
  * Whether a file can go to Claude as a base64 image block (content first,
  * extension as the fallback, 10 MB limit); `null` when it is not an image at
  * all.
  */
 export declare function evaluateClaudeImageFile(filePath: string): ClaudeImageFileEvaluation | null
-
-/**
- * Add `folder` to `trusted_folders` unless it is listed. Throws when the
- * file cannot be written.
- */
-export declare function ensureCopilotFolderTrusted(configPath: string, folder: string): CopilotFolderTrust
 
 /**
  * Run `git -C <repoRoot> <args>` and resolve with its trimmed stdout.
