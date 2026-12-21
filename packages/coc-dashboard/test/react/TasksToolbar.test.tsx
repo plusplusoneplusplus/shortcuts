@@ -30,8 +30,6 @@ function renderToolbar(overrides?: {
         taskActions: <div />,
         selectedFolderPath: null,
         onQueueFolder: vi.fn(),
-        toolbarOverflowOpen: false,
-        setToolbarOverflowOpen: vi.fn(),
         statusFilter: overrides?.statusFilter ?? [],
         onStatusFilterChange: overrides?.onStatusFilterChange ?? vi.fn(),
     };
@@ -116,13 +114,12 @@ describe('TasksToolbar — status filter pills', () => {
             taskActions: <div />,
             selectedFolderPath: null,
             onQueueFolder: vi.fn(),
-            toolbarOverflowOpen: true,
-            setToolbarOverflowOpen: vi.fn(),
             statusFilter: ['pending'] as TaskStatusValue[],
             onStatusFilterChange: vi.fn(),
         };
 
         render(<TasksToolbar {...props} />);
+        fireEvent.click(screen.getByTestId('tasks-toolbar-overflow-btn'));
 
         for (const pill of STATUS_PILLS) {
             expect(screen.getByTestId(`task-filter-mobile-${pill.status}`)).toBeTruthy();
@@ -132,6 +129,15 @@ describe('TasksToolbar — status filter pills', () => {
         const pendingLabel = screen.getByTestId('task-filter-mobile-pending');
         const checkbox = pendingLabel.querySelector('input[type="checkbox"]') as HTMLInputElement;
         expect(checkbox.checked).toBe(true);
+    });
+
+    it('closes the overflow menu on an outside press but not on a press inside it', () => {
+        renderToolbar({ isMobile: true });
+        fireEvent.click(screen.getByTestId('tasks-toolbar-overflow-btn'));
+        fireEvent.mouseDown(screen.getByTestId('tasks-toolbar-overflow-menu'));
+        expect(screen.getByTestId('tasks-toolbar-overflow-menu')).toBeTruthy();
+        fireEvent.mouseDown(document.body);
+        expect(screen.queryByTestId('tasks-toolbar-overflow-menu')).toBeNull();
     });
 
     it('each status pill has the correct title tooltip', () => {

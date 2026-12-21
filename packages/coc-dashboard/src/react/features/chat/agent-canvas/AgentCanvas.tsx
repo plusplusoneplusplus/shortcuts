@@ -14,6 +14,7 @@ import type { AgentRunNode } from './types';
 import { AcIcons, roleIcon } from './icons';
 import { formatRunDuration } from './format';
 import './agent-canvas.css';
+import { useDismiss } from '../../../hooks/ui/useDismiss';
 
 export interface AgentCanvasProps {
     /** The orchestrator root whose subtree is the agent run tree. */
@@ -108,18 +109,8 @@ export function AgentCanvas({ root, onOpenAgentDetail }: AgentCanvasProps) {
     });
 
     const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
-    useEffect(() => {
-        if (!zoomMenuOpen) {
-            return;
-        }
-        const close = (e: MouseEvent) => {
-            if (!(e.target as HTMLElement).closest('.cz-wrap')) {
-                setZoomMenuOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', close);
-        return () => document.removeEventListener('mousedown', close);
-    }, [zoomMenuOpen]);
+    const zoomRef = useRef<HTMLSpanElement>(null);
+    useDismiss(zoomMenuOpen, [zoomRef], () => setZoomMenuOpen(false));
     const currentPct = Math.round(state.scale * 100);
 
     // Default view: 100% zoom, content centered in the viewport. Re-centers on
@@ -236,7 +227,7 @@ export function AgentCanvas({ root, onOpenAgentDetail }: AgentCanvasProps) {
 
             <div className="canvas-toolbar" data-no-drag>
                 <button type="button" onClick={zoomOut} title="Zoom out"><AcIcons.Collapse size={14} /></button>
-                <span className="cz-wrap">
+                <span ref={zoomRef} className="cz-wrap">
                     <button
                         type="button"
                         className="cz"

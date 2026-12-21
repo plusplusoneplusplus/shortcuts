@@ -66,7 +66,6 @@ function TasksPanelInner({ wsId, repos, onOpenGenerateDialog, initialNavState, o
     const [initialParams] = useState(() => parseTaskHashParams(location.hash, wsId));
     const scrollRef = useRef<HTMLDivElement>(null);
     const { isMobile } = useBreakpoint();
-    const [toolbarOverflowOpen, setToolbarOverflowOpen] = useState(false);
     const [statusFilter, setStatusFilter] = useState<TaskStatusValue[]>([]);
     const [tasksFolder, setTasksFolder] = useState('.vscode/tasks');
     const [folderPaths, setFolderPaths] = useState<string[]>([]);
@@ -103,21 +102,6 @@ function TasksPanelInner({ wsId, repos, onOpenGenerateDialog, initialNavState, o
     }, []);
     const folderActions = useFolderActions(wsId, { onArchived: () => setUndoAvailable(true) });
     const fileActions = useFileActions(wsId, { onArchived: () => setUndoAvailable(true) });
-
-    // ── Close toolbar overflow when clicking outside ──────────────────
-    useEffect(() => {
-        if (!toolbarOverflowOpen) return;
-        const handler = (e: MouseEvent) => {
-            const target = e.target as Node;
-            const btn = document.querySelector('[data-testid="tasks-toolbar-overflow-btn"]');
-            const menu = document.querySelector('[data-testid="tasks-toolbar-overflow-menu"]');
-            if (btn && !btn.contains(target) && menu && !menu.contains(target)) {
-                setToolbarOverflowOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handler);
-        return () => document.removeEventListener('mousedown', handler);
-    }, [toolbarOverflowOpen]);
 
     // ── Sibling repos (same remote URL, different workspace) ──────────
     const siblingRepos = (repos ?? []).filter(r => {
@@ -255,8 +239,6 @@ function TasksPanelInner({ wsId, repos, onOpenGenerateDialog, initialNavState, o
                 }
                 selectedFolderPath={selectedFolderPath}
                 onQueueFolder={(fp) => queueDispatch({ type: 'OPEN_DIALOG', folderPath: fp })}
-                toolbarOverflowOpen={toolbarOverflowOpen}
-                setToolbarOverflowOpen={setToolbarOverflowOpen}
                 statusFilter={statusFilter}
                 onStatusFilterChange={setStatusFilter}
             />

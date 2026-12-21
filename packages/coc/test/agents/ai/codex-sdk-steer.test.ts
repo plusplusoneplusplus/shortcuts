@@ -56,7 +56,7 @@ describe('CodexSDKService steering', () => {
                 },
             });
             expect(result.success).toBe(true);
-            // The turn can end before steerSession's answer reaches us.
+            // The turn can finish before the steer call's own answer is handled.
             await steering;
             expect(steered).toBe(true);
             expect(result.response).toBe('steered: also do X');

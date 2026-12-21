@@ -20,6 +20,7 @@ import type { CanvasComment, UpdateCanvasCommentRequest } from '@plusplusoneplus
 import type { CanvasDoc } from '../canvasRecords';
 import { buildAskAiPrompt, buildCommentsMessage } from '../canvas-panel-model';
 import { commentsApi } from '../../../api/comments';
+import { startLiveRead } from '../../../api/liveRead';
 
 export interface UseCanvasCommentsOptions {
     client: CocClient;
@@ -93,12 +94,11 @@ export function useCanvasComments({
     const awaitingAi = loadNonce > 0 && comments.some(c => c.status === 'sent');
     useEffect(() => {
         if (!awaitingAi) return;
-        const timer = setInterval(() => {
-            commentsApi(client).list(workspaceId, 'artifact', canvasId)
-                .then(loaded => { if (ownerRef.current === owner) setComments(loaded); })
-                .catch(() => { /* try again next tick */ });
-        }, SENT_COMMENTS_POLL_MS);
-        return () => clearInterval(timer);
+        return startLiveRead({
+            everyMs: SENT_COMMENTS_POLL_MS, readNow: false,
+            read: () => commentsApi(client).list(workspaceId, 'artifact', canvasId)
+                .then(loaded => { if (ownerRef.current === owner) setComments(loaded); }),
+        }).stop;
     }, [awaitingAi, client, workspaceId, canvasId, owner]);
 
     const askAi = useCallback((text = selection) => {

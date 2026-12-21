@@ -1048,7 +1048,7 @@ describe('useGitAutoPullController', () => {
     it('re-reads the status on demand', async () => {
         const { result } = setup();
         await waitFor(() => expect(clientFor(WS).git.getAutoPullStatus).toHaveBeenCalledTimes(1));
-        act(() => result.current.refreshStatus());
+        await act(async () => { await result.current.refreshStatus(); });
         expect(clientFor(WS).git.getAutoPullStatus).toHaveBeenCalledTimes(2);
     });
 

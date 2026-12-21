@@ -16,8 +16,6 @@ import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setChatPinned } from '../../api/chatUpdates';
 import { setProjectThreadPinned } from '../../repos/repoGroupService';
-import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
-import { serverChangesLive, subscribeServerChanges } from '../../api/serverChanges';
 import { isoTime } from '../../utils/protoTime';
 import {
     GLOBAL_WORKSPACE_ID, THREAD_PINS_CHANGED_EVENT, chatHash, chatTitle, notifyThreadPinsChanged, projectHash, threadState, withPanelThread,
@@ -26,6 +24,7 @@ import {
 import { sandboxChatState, sandboxThreadState } from './ProjectView';
 import type { ProjectSandboxThreads } from './InboxView';
 import { summaryFromChat } from '../../api/chatRecords';
+import { startLiveRead } from '../../api/liveRead';
 
 /** Most pinned chats read at once. */
 export const PINNED_CHATS_LIMIT = 200;
@@ -133,52 +132,26 @@ export function usePinnedThreads(
     const reload = useRef<() => void>(() => {});
 
     useEffect(() => {
-        let live = true;
-        let pending = false;
-        let again = false;
-        let loadedAt = 0;
-        const client = getSpaCocClient();
+        let mounted = true;
         const rpc = createRpcClient(ChatService, rpcTargetForBaseUrl());
-        const load = () => {
-            if (pending) { again = true; return; }
-            pending = true;
-            loadedAt = Date.now();
-            rpc.listChats({ allProjects: true, pinnedOnly: true, includeDone: true, includeDetail: true, pageSize: PINNED_CHATS_LIMIT })
-                .then(res => {
-                    if (!live) return;
-                    setChats(res.chats.map(pinnedChatRow));
-                    // Chats unpinned here are now read as unpinned; sandbox threads wait for their listing.
-                    setHidden(prev => keepOnly(prev, key => key.includes('|')));
-                })
-                .catch(() => { /* keep the last list */ })
-                .finally(() => {
-                    pending = false;
-                    if (live && again) { again = false; load(); }
-                });
-        };
-        reload.current = load;
-        load();
-        let trailing: number | undefined;
-        const onSignal = () => {
-            if (backgroundRefreshPaused() || trailing !== undefined) return;
-            trailing = window.setTimeout(() => {
-                trailing = undefined;
-                if (live) load();
-            }, Math.max(0, loadedAt + SIGNAL_GAP_MS - Date.now()));
-        };
-        const unsubscribe = subscribeServerChanges(client, 'chats', onSignal);
-        window.addEventListener(THREAD_PINS_CHANGED_EVENT, load);
-        const timer = window.setInterval(() => {
-            if (backgroundRefreshPaused()) return;
-            if (serverChangesLive(client) && Date.now() - loadedAt < SIGNALLED_REFRESH_MS) return;
-            load();
-        }, REFRESH_MS);
+        const live = startLiveRead({
+            everyMs: REFRESH_MS,
+            signals: { client: getSpaCocClient(), topics: ['chats'], gapMs: SIGNAL_GAP_MS, everyMs: SIGNALLED_REFRESH_MS },
+            // A failed read keeps the last list.
+            read: async () => {
+                const res = await rpc.listChats({ allProjects: true, pinnedOnly: true, includeDone: true, includeDetail: true, pageSize: PINNED_CHATS_LIMIT });
+                if (!mounted) return;
+                setChats(res.chats.map(pinnedChatRow));
+                // Chats unpinned here are now read as unpinned; sandbox threads wait for their listing.
+                setHidden(prev => keepOnly(prev, key => key.includes('|')));
+            },
+        });
+        reload.current = live.refresh;
+        window.addEventListener(THREAD_PINS_CHANGED_EVENT, live.refresh);
         return () => {
-            live = false;
-            unsubscribe();
-            window.removeEventListener(THREAD_PINS_CHANGED_EVENT, load);
-            window.clearTimeout(trailing);
-            window.clearInterval(timer);
+            mounted = false;
+            live.stop();
+            window.removeEventListener(THREAD_PINS_CHANGED_EVENT, live.refresh);
         };
     }, []);
 

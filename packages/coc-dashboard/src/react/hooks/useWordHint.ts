@@ -12,11 +12,11 @@ let dictionaryPromise: Promise<WordHintDictionary> | null = null;
 
 function loadDictionary(): Promise<WordHintDictionary> {
     dictionaryPromise ??= Promise.all([
-        import('../data/english-words'),
-        import('../data/tech-words'),
+        import('../data/english-words.txt?raw'),
+        import('../data/tech-words.txt?raw'),
     ]).then(([english, tech]) => {
         // Order sets rank: tech terms come after every English word.
-        dictionary = buildWordHintDictionary(`${english.ENGLISH_WORDS}\n${tech.TECH_WORDS}`);
+        dictionary = buildWordHintDictionary(`${english.default}\n${tech.default}`);
         return dictionary;
     });
     return dictionaryPromise;

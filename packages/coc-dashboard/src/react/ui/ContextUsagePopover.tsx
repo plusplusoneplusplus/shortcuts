@@ -5,8 +5,9 @@
  * model footer, and the optional auto-compact threshold marker + status badge.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { cn } from './cn';
+import { useDismiss } from '../hooks/ui/useDismiss';
 
 export function formatTokenCount(n: number): string {
     if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -49,25 +50,12 @@ export function useContextUsagePopover() {
         triggerRef.current?.focus();
     }, []);
 
-    useEffect(() => {
-        if (!pinned) return;
-        const dismiss = () => {
-            setHovered(false);
-            setPinned(false);
-            setFocusWithin(false);
-        };
-        const onPointerDown = (event: MouseEvent) => {
-            if (containerRef.current && !containerRef.current.contains(event.target as Node)) dismiss();
-        };
-        // Escape with focus outside the container (e.g. Safari does not focus clicked buttons).
-        const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') dismiss(); };
-        document.addEventListener('mousedown', onPointerDown);
-        document.addEventListener('keydown', onKeyDown);
-        return () => {
-            document.removeEventListener('mousedown', onPointerDown);
-            document.removeEventListener('keydown', onKeyDown);
-        };
-    }, [pinned]);
+    // Escape also closes when focus is outside the container (e.g. Safari does not focus clicked buttons).
+    useDismiss(pinned, [containerRef], () => {
+        setHovered(false);
+        setPinned(false);
+        setFocusWithin(false);
+    });
 
     const containerProps = {
         ref: containerRef,

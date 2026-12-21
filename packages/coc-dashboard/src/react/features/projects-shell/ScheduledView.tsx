@@ -25,7 +25,7 @@ import { formatCronInterval } from '../repo-detail/unified-right-panel/chatAutom
 import { chatHash, type ProjectKind } from './projectsModel';
 import { ScheduleForm } from '../schedules/ScheduleForm';
 import { describeScheduleNextRun, describeScheduleTimer } from '../schedules/scheduleTypes';
-import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
+import { startLiveRead } from '../../api/liveRead';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
 
@@ -220,10 +220,8 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
         [...unreadable, ...(scheduleReads?.failedServers ?? []), ...(followUpReads?.failedServers ?? [])],
     ), [unreachable, unreadable, scheduleReads?.offlineServers, scheduleReads?.failedServers, followUpReads?.offlineServers, followUpReads?.failedServers]);
     useEffect(() => {
-        void reload();
         // Wake-ups fire and loops tick on their own: refresh while the page is visible.
-        const timer = setInterval(() => { if (!backgroundRefreshPaused()) void reload(); }, REFRESH_MS);
-        return () => clearInterval(timer);
+        return startLiveRead({ read: reload, everyMs: REFRESH_MS }).stop;
     }, [reload]);
 
     const actOnFollowUp = useCallback(async (item: ChatFollowUp, action: 'cancel' | 'pause' | 'resume') => {

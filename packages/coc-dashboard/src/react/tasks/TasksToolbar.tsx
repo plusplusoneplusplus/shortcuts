@@ -1,5 +1,5 @@
-import type { RefObject } from 'react';
-import type { ReactElement } from 'react';
+import { useRef, useState, type ReactElement, type RefObject } from 'react';
+import { useDismiss } from '../hooks/ui/useDismiss';
 import { Button } from '../ui/Button';
 import { STATUS_PILLS, type TaskStatusValue } from './hooks/useTaskTree';
 
@@ -18,8 +18,6 @@ interface TasksToolbarProps {
     taskActions: ReactElement;
     selectedFolderPath: string | null;
     onQueueFolder: (folderPath: string) => void;
-    toolbarOverflowOpen: boolean;
-    setToolbarOverflowOpen: (v: boolean | ((prev: boolean) => boolean)) => void;
     statusFilter: TaskStatusValue[];
     onStatusFilterChange: (statuses: TaskStatusValue[]) => void;
 }
@@ -42,11 +40,13 @@ export function TasksToolbar({
     taskActions,
     selectedFolderPath,
     onQueueFolder,
-    toolbarOverflowOpen,
-    setToolbarOverflowOpen,
     statusFilter,
     onStatusFilterChange,
 }: TasksToolbarProps) {
+    const [overflowOpen, setOverflowOpen] = useState(false);
+    const overflowRef = useRef<HTMLDivElement>(null);
+    useDismiss(overflowOpen, [overflowRef], () => setOverflowOpen(false));
+
     const allActive = statusFilter.length === 0;
     const toggleStatus = (status: TaskStatusValue) => {
         if (statusFilter.includes(status)) {
@@ -164,17 +164,17 @@ export function TasksToolbar({
                 </Button>
             )}
             {isMobile && (
-                <div className="relative">
+                <div ref={overflowRef} className="relative">
                     <Button
                         variant="secondary"
                         size="sm"
-                        onClick={() => setToolbarOverflowOpen(prev => !prev)}
+                        onClick={() => setOverflowOpen(prev => !prev)}
                         data-testid="tasks-toolbar-overflow-btn"
                         title="More actions"
                     >
                         ⋯
                     </Button>
-                    {toolbarOverflowOpen && (
+                    {overflowOpen && (
                         <div
                             className="absolute right-0 top-full mt-1 w-48 bg-white dark:bg-[#252526] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded shadow-lg z-50"
                             data-testid="tasks-toolbar-overflow-menu"
@@ -183,7 +183,7 @@ export function TasksToolbar({
                                 <button
                                     className="w-full text-left px-3 py-2.5 text-sm hover:bg-[#5b4bdb]/10 text-[#1e1e1e] dark:text-[#cccccc]"
                                     data-testid="tasks-toolbar-overflow-queue-folder"
-                                    onClick={() => { setToolbarOverflowOpen(false); onQueueFolder(selectedFolderPath); }}
+                                    onClick={() => { setOverflowOpen(false); onQueueFolder(selectedFolderPath); }}
                                 >
                                     ▶ Queue Folder
                                 </button>
@@ -191,7 +191,7 @@ export function TasksToolbar({
                             <button
                                 className="w-full text-left px-3 py-2.5 text-sm hover:bg-[#5b4bdb]/10 text-[#1e1e1e] dark:text-[#cccccc]"
                                 data-testid="tasks-toolbar-overflow-new-folder"
-                                onClick={() => { setToolbarOverflowOpen(false); onNewFolder(); }}
+                                onClick={() => { setOverflowOpen(false); onNewFolder(); }}
                             >
                                 + New Folder
                             </button>

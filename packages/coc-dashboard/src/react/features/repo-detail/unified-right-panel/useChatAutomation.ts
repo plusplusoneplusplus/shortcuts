@@ -24,7 +24,7 @@ import {
 import { cronsApi, triggersApi } from '../../../api/chatAutomations';
 import { chatReads } from '../../../api/chatReads';
 import { chatRpc } from '../../../api/chatRpc';
-import { backgroundRefreshPaused } from '../../../shared/backgroundRefresh';
+import { startLiveRead } from '../../../api/liveRead';
 
 /** Polling backstop for missed socket events, while the window is visible. */
 // Cron, trigger and wake-up changes arrive as /ws events; this is only a safety re-read.
@@ -112,14 +112,13 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
             return;
         }
         setLoading(true);
-        void load();
+        const live = startLiveRead({ read: load, everyMs: POLL_MS });
         const target = { ownerWorkspaceId, processId };
         const connection = client.events.connect({
             workspaceId: ownerWorkspaceId,
-            onMessage: message => { if (isChatAutomationEvent(message, target)) void load(); },
+            onMessage: message => { if (isChatAutomationEvent(message, target)) live.refresh(); },
         });
-        const timer = setInterval(() => { if (!backgroundRefreshPaused()) void load(); }, POLL_MS);
-        return () => { sequence.current++; connection.close(); clearInterval(timer); };
+        return () => { sequence.current++; connection.close(); live.stop(); };
     }, [client, load, ownerWorkspaceId, processId]);
 
     const groups = useMemo(() => owner === null ? [] : buildChatAutomation({ owner, crons, triggers, usageLimitRetry }),

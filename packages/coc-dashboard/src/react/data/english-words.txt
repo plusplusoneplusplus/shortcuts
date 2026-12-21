@@ -1,15 +1,3 @@
-/**
- * Common English words, most frequent first (one per line).
- *
- * Source: google-10000-english, `google-10000-english-usa-no-swears.txt`
- * https://github.com/first20hours/google-10000-english
- * Derived from the Google Web Trillion Word Corpus (Brants & Franz, LDC);
- * subsets distributed by Peter Norvig under the MIT license; corpus editing
- * and cleanup by Josh Kaufman.
- *
- * Loaded lazily by `useWordHint` via dynamic `import()`.
- */
-export const ENGLISH_WORDS = `
 the
 of
 and
@@ -9894,4 +9882,3 @@ arbor
 mediawiki
 configurations
 poison
-`;
