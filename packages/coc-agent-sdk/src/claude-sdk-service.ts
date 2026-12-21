@@ -26,8 +26,7 @@
  */
 
 import { prepareWslImageOptions } from './wsl-image-attachments';
-import { createAnswerFallback } from './answer-fallback';
-import { ClaudePromptDelivery } from './claude-prompt-delivery';
+import { createClaudeTurn, type ClaudeTurnOutput, type NativeClaudeTurn } from '@plusplusoneplusplus/coc-native';
 import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-native';
 import type {
     SendMessageOptions,
@@ -38,12 +37,10 @@ import type {
     Attachment,
 } from './types';
 import type { ReasoningEffort } from '@plusplusoneplusplus/coc-shared';
-import type { ToolEvent } from './types';
-import { serializeToolResultWithImages } from '@plusplusoneplusplus/coc-native';
+import type { ProviderCompactionEvent, ToolEvent } from './types';
 import { denyAllPermissions } from './types';
 import type { ISDKService, IAvailabilityResult, IModelInfo, IInvocationResult, TransformOptions, TransformResult, RewindResult, CompactResult, CompactSessionOptions, PrewarmOptions } from './sdk-service-interface';
 import { resolvePinnedWarmMax } from './warm-client-config';
-import { createClaudeCompactionTracker, type ClaudeStatusFrame } from './claude-compaction';
 import { CompactUnsupportedError } from './sdk-service-interface';
 import type { IAccountQuotaResult, IAccountQuotaSnapshot } from './copilot-sdk-service';
 import type { ToolCall } from './tool-call';
@@ -87,9 +84,7 @@ import * as readline from 'readline';
 import { acquireClaudeCredential } from '@plusplusoneplusplus/coc-native';
 import { buildClaudePluginQueryOptions } from './claude-plugins';
 import { findEffectiveSkillsFolder, withoutShadowedPluginSkills } from './effective-skills';
-import { TurnText } from './text-blocks';
 import { captureProcessTree, terminateProcessTree } from './process-tree';
-import { ClaudePartialTextStream, type ClaudeStreamEvent } from './claude-partial-text';
 
 // ============================================================================
 // @anthropic-ai/claude-agent-sdk type stubs
@@ -247,19 +242,6 @@ interface ClaudeStreamingUserMessage {
     priority?: 'now' | 'next' | 'later';
 }
 
-/**
- * Task-lifecycle messages the SDK emits over the `type:'system'` channel while a
- * backgrounded task (Bash `run_in_background`, native `Agent`/`Task` subagent, or
- * `backgroundTasks()`) runs.
- */
-export interface ClaudeTaskSystemMessage {
-    type: 'system';
-    subtype: 'task_started' | 'task_updated' | 'task_progress' | 'task_notification';
-    task_id?: string;
-    status?: 'completed' | 'failed' | 'stopped';
-    [key: string]: unknown;
-}
-
 export interface ClaudeRateLimitInfo {
     status: 'allowed' | 'allowed_warning' | 'rejected';
     resetsAt?: number;
@@ -379,20 +361,7 @@ interface ClaudeSystemSubtypeMap {
     session_state_changed: ClaudeSessionStateChangedMessage;
     compact_boundary: ClaudeCompactBoundaryMessage;
     permission_denied: ClaudePermissionDeniedMessage;
-    status: ClaudeSystemMessage & ClaudeStatusFrame & { subtype: 'status' };
-}
-
-/** Terminal task-update statuses that drain a tracked background task. */
-const CLAUDE_TERMINAL_TASK_STATUSES: ReadonlySet<string> = new Set(['completed', 'failed', 'killed']);
-
-/** Active background task tracked for keep-alive + `onBackgroundTasksChanged`. */
-interface ClaudeBackgroundTaskEntry {
-    id: string;
-    /** The tool call that launched it, when known: the same task is also named by this id. */
-    toolUseId?: string;
-    kind: 'agent' | 'shell';
-    type?: string;
-    description?: string;
+    status: ClaudeSystemMessage & { subtype: 'status'; status?: string | null; compact_result?: 'success' | 'failed'; compact_error?: string };
 }
 
 type ClaudeSDKMessage = ClaudeAssistantMessage | ClaudeUserMessage | ClaudeResultMessage | ClaudeSystemMessage | ClaudeRateLimitEvent | ClaudeSessionStateChangedMessage | ClaudeTaskStartedMessage | ClaudeTaskNotificationMessage | ClaudeTaskUpdatedMessage | ClaudeCompactBoundaryMessage | ClaudePermissionDeniedMessage | Record<string, unknown>;
@@ -990,15 +959,11 @@ export class ClaudeSDKService implements ISDKService {
         // Notify caller of session ID immediately so abort can be wired up.
         options.onSessionCreated?.(sessionId);
 
-        const reply = new TurnText(chunk => options.onStreamingChunk?.(chunk));
-        const answerFallback = createAnswerFallback();
+        // What each frame means (reply text, tool events, background tasks,
+        // usage, when the turn settles) is decided natively
+        // (`coc-native` `claude/turn.rs`); created once the session is known.
+        let turn: NativeClaudeTurn | undefined;
         const toolCalls = new Map<string, ToolCall>();
-        const startedToolCalls = new Set<string>();
-        // Tool calls started but not yet answered by a `tool_result`. Drives
-        // idle-timeout suppression: a tool blocked on a user widget emits
-        // nothing while it waits.
-        const activeToolCalls = new Set<string>();
-        let tokenUsage: TokenUsage | undefined;
         let latestRateLimitInfo: ClaudeRateLimitInfo | null = null;
 
         const publishProviderSessionId = (providerSessionId: string | undefined) => {
@@ -1056,72 +1021,21 @@ export class ClaudeSDKService implements ISDKService {
         // Set when the user ended an idle turn's background tasks: the turn
         // completes as a success even if the CLI exits hard while closing.
         let backgroundTasksStopped = false;
-        // Durable rewind anchor for this turn (AC-04): the transcript uuid of
-        // the user message that opened it. Persisted onto the user turn's
-        // `sdkEventId` and later fed back to `rewindSession()`.
-        let userMessageEventId: string | undefined;
         const onTurnAbort = () => {
             if (cliPid !== undefined && !treeCleanup) treeCleanup = this.endCliProcessTree(cliPid);
         };
         abortController.signal.addEventListener('abort', onTurnAbort);
 
-        // Background tasks (background Bash, backgrounded subagents) tracked for
-        // keep-alive settlement and the `onBackgroundTasksChanged` UI callback.
-        const backgroundTasks = new Map<string, ClaudeBackgroundTaskEntry>();
-        // True once the turn has its terminal signal and only background work
-        // holds it open: the model is idle and can take a new message now.
-        let agentIdle = false;
-        const emitBackgroundTasksChanged = () => {
+        // Background tasks (background Bash, backgrounded subagents): the
+        // native turn tracks them and hands over the `onBackgroundTasksChanged`
+        // summary as JSON.
+        const emitBackgroundTasksChanged = (summary: string) => {
             if (!options.onBackgroundTasksChanged) return;
-            const toSummary = (entry: ClaudeBackgroundTaskEntry) => ({
-                id: entry.id,
-                ...(entry.type ? { type: entry.type } : {}),
-                ...(entry.description ? { description: entry.description } : {}),
-            });
-            const entries = Array.from(backgroundTasks.values());
             try {
-                options.onBackgroundTasksChanged({
-                    backgroundAgents: entries.filter(e => e.kind === 'agent').map(toSummary),
-                    backgroundShells: entries.filter(e => e.kind === 'shell').map(toSummary),
-                    backgroundTotalActive: backgroundTasks.size,
-                    backgroundWaitingForDrain: backgroundTasks.size > 0,
-                    agentIdle: agentIdle && backgroundTasks.size > 0,
-                });
+                options.onBackgroundTasksChanged(JSON.parse(summary));
             } catch {
                 // Observational only; never fail the turn on a renderer error.
             }
-        };
-        const registerBackgroundTask = (
-            id: string | undefined,
-            kind: ClaudeBackgroundTaskEntry['kind'],
-            type?: string,
-            description?: string,
-            toolUseId?: string,
-        ) => {
-            if (!id) return;
-            // One task is named twice: by its launching tool call (toolu_...) and by
-            // its task id. Both frames describe the same entry.
-            const names = [id, toolUseId].filter((n): n is string => !!n);
-            const known = Array.from(backgroundTasks.values()).find(e => names.some(n => n === e.id || n === e.toolUseId));
-            // Background work settles through drain/idle frames that span turns,
-            // which a live session cannot attribute: finish this turn the classic
-            // way and close the live session after it.
-            if (live) live.retire = true;
-            if (known) {
-                const merged: ClaudeBackgroundTaskEntry = {
-                    id: known.id === known.toolUseId || known.id === toolUseId ? id : known.id,
-                    kind: known.kind === 'agent' || kind === 'agent' ? 'agent' : 'shell',
-                    ...(toolUseId ?? known.toolUseId ? { toolUseId: toolUseId ?? known.toolUseId } : {}),
-                    ...(type || known.type ? { type: type ?? known.type } : {}),
-                    ...(description || known.description ? { description: description ?? known.description } : {}),
-                };
-                if (JSON.stringify(merged) === JSON.stringify(known) && merged.id === known.id) return;
-                backgroundTasks.delete(known.id);
-                backgroundTasks.set(merged.id, merged);
-            } else {
-                backgroundTasks.set(id, { id, kind, ...(toolUseId ? { toolUseId } : {}), ...(type ? { type } : {}), ...(description ? { description } : {}) });
-            }
-            emitBackgroundTasksChanged();
         };
         // Idle watchdog for the turn: aborts the controller when the stream goes
         // quiet for the whole window. The flag lets the settle paths report an
@@ -1134,15 +1048,15 @@ export class ClaudeSDKService implements ISDKService {
             // A tool call still in flight (e.g. ask_user blocked on a user
             // widget) or pending background work means the session is quiet on
             // purpose — blocked, not idle. The wall-clock cap still applies.
-            isIdleSuppressed: () => activeToolCalls.size > 0 || backgroundTasks.size > 0,
+            isIdleSuppressed: () => !!turn && (turn.activeToolCount > 0 || turn.backgroundTaskCount > 0),
             onIdleSuppressed: elapsedMs => {
                 getSDKLogger().debug(
                     {
                         provider: CLAUDE_PROVIDER,
                         event: 'claude_idle_timeout_suppressed',
                         elapsedMs,
-                        activeToolCount: activeToolCalls.size,
-                        backgroundTaskCount: backgroundTasks.size,
+                        activeToolCount: turn?.activeToolCount ?? 0,
+                        backgroundTaskCount: turn?.backgroundTaskCount ?? 0,
                     },
                     'Idle timeout suppressed — tool call(s)/background task(s) in flight; rescheduling',
                 );
@@ -1160,30 +1074,20 @@ export class ClaudeSDKService implements ISDKService {
         // context-window snapshot was already captured at turn end (before the
         // input gate closed), while the subprocess could still answer.
         const completedResult = (): IInvocationResult => {
-            reply.finish();
+            // An empty chunk signals end-of-stream.
+            options.onStreamingChunk?.('');
+            const usage = turn?.tokenUsage;
+            const tokenUsage = usage ? JSON.parse(usage) as TokenUsage : undefined;
+            const userMessageEventId = turn?.userMessageEventId ?? undefined;
             return {
                 success: true,
-                response: reply.response,
+                response: turn?.response ?? '',
                 sessionId: currentSessionId,
                 ...(tokenUsage ? { tokenUsage } : {}),
                 effectiveModel: model,
                 ...(toolCalls.size > 0 ? { toolCalls: Array.from(toolCalls.values()) } : {}),
                 ...(userMessageEventId ? { userMessageEventId } : {}),
             } as IInvocationResult;
-        };
-
-        const settleBackgroundTasks = (...ids: Array<string | undefined>) => {
-            let changed = false;
-            for (const id of ids) {
-                if (!id) continue;
-                for (const [key, entry] of backgroundTasks) {
-                    if (key === id || entry.toolUseId === id) {
-                        backgroundTasks.delete(key);
-                        changed = true;
-                    }
-                }
-            }
-            if (changed) emitBackgroundTasksChanged();
         };
 
         try {
@@ -1255,7 +1159,7 @@ export class ClaudeSDKService implements ISDKService {
                             provider: CLAUDE_PROVIDER,
                             event: 'claude_background_drain_timeout',
                             drainCapMs,
-                            backgroundTaskCount: backgroundTasks.size,
+                            backgroundTaskCount: turn?.backgroundTaskCount ?? 0,
                         },
                         'Claude background-task drain exceeded the wall-clock cap; closing input and aborting',
                     );
@@ -1278,13 +1182,15 @@ export class ClaudeSDKService implements ISDKService {
                     return current(toolName, input, callbackOptions);
                 }
                 : canUseTool;
-            const promptDelivery = new ClaudePromptDelivery(crypto.randomUUID());
+            // The prompt's uuid: the CLI stores the prompt under it, so it is the
+            // turn's rewind anchor once the CLI took the prompt.
+            const promptUuid = crypto.randomUUID();
             if (live) {
                 inputGate = live.inputGate;
                 live.canUseTool = canUseTool;
-                for (const message of this.buildClaudeInitialMessages(options, promptDelivery.uuid)) inputGate.push(message);
+                for (const message of this.buildClaudeInitialMessages(options, promptUuid)) inputGate.push(message);
             } else {
-                inputGate = new ClaudeInputGate(this.buildClaudeInitialMessages(options, promptDelivery.uuid));
+                inputGate = new ClaudeInputGate(this.buildClaudeInitialMessages(options, promptUuid));
             }
             // In a packaged desktop build the SDK's own `require.resolve` of the
             // native binary yields an unspawnable `app.asar` path; pass the
@@ -1354,6 +1260,8 @@ export class ClaudeSDKService implements ISDKService {
             const liveSession = live;
             // True while this turn runs on a live session that stays open after it.
             const liveTurn = () => !!liveSession && !liveSession.retire;
+            const claudeTurn = createClaudeTurn(promptUuid, currentSessionId, liveTurn());
+            turn = claudeTurn;
 
             // Capture the context-window snapshot at turn end while the SDK
             // subprocess is still alive, then close the input gate. Closing the
@@ -1370,7 +1278,8 @@ export class ClaudeSDKService implements ISDKService {
                 watchdog.stopUsagePolling();
                 if (!contextUsageCaptured) {
                     contextUsageCaptured = true;
-                    tokenUsage = addClaudeContextUsage(tokenUsage, await this.safeGetClaudeContextUsage(handle));
+                    const context = await this.safeGetClaudeContextUsage(handle);
+                    if (context) claudeTurn.addContextUsage(JSON.stringify(context));
                 }
                 // A live session stays open: the turn just stops reading frames.
                 if (liveTurn()) liveTurnSettled = true;
@@ -1393,24 +1302,6 @@ export class ClaudeSDKService implements ISDKService {
                     extractClaudeContextSnapshot(await this.safeGetClaudeContextUsage(handle)),
             });
 
-            // "The turn has produced a terminal signal of some kind; only
-            // pending background work is holding the gate open." Set by a
-            // terminal assistant frame (`message.stop_reason: 'end_turn'`) and
-            // by a `result` frame that deferred settle. The signal is held
-            // rather than acted on immediately: the turn only settles once no
-            // background task is still tracked, so an early terminal frame can
-            // never cut off in-flight background work. Re-checked after each
-            // background-task drain, so a terminal signal that arrived before
-            // the final task notification still settles the turn instead of
-            // leaving it hanging until the drain cap aborts it.
-            let turnTerminalSignalSeen = false;
-            // Narrower: an `end_turn` frame is final for the WHOLE turn, so it
-            // settles the moment the last task drains. A `result` is final only
-            // for its own turn — the SDK re-invokes after a background task
-            // reports — so it settles through the quiet window instead.
-            let terminalAssistantSeen = false;
-            // Set once the turn starts to settle; no message may join after it.
-            let settling = false;
             // Steering joins the running turn with priority 'next'. After a
             // terminal signal the model is idle: a turn held open only by
             // background work takes the message right away (it reopens the
@@ -1418,8 +1309,7 @@ export class ClaudeSDKService implements ISDKService {
             // A turn already settling (or with nothing holding it open) refuses
             // and the caller queues the message as its own turn.
             activeSession.steer = (prompt, attachments) => {
-                if (settling || abortController.signal.aborted) return false;
-                if (turnTerminalSignalSeen && backgroundTasks.size === 0) return false;
+                if (abortController.signal.aborted || !claudeTurn.steerAllowed()) return false;
                 // Images sent mid-turn go in as image blocks, like a new turn's.
                 let content: ClaudeStreamingUserMessage['message']['content'];
                 try {
@@ -1433,18 +1323,16 @@ export class ClaudeSDKService implements ISDKService {
                     parent_tool_use_id: null,
                     priority: 'next',
                 });
-                if (pushed && turnTerminalSignalSeen) {
-                    turnTerminalSignalSeen = false;
-                    terminalAssistantSeen = false;
-                    agentIdle = false;
-                    clearPostDrainSettle();
-                    emitBackgroundTasksChanged();
+                if (pushed) {
+                    const reopened = claudeTurn.steerPushed();
+                    if (reopened.length > 0) {
+                        clearPostDrainSettle();
+                        void runTurnOutputs(reopened);
+                    }
                 }
                 return pushed;
             };
             const settleNow = async (): Promise<void> => {
-                settling = true;
-                agentIdle = false;
                 clearDrainCap();
                 clearPostDrainSettle();
                 await captureContextUsageThenClose();
@@ -1453,25 +1341,22 @@ export class ClaudeSDKService implements ISDKService {
             // tasks) and complete the turn as a success instead of a Stop. The
             // tree is captured before the input closes, while the CLI runs.
             activeSession.stopBackgroundTasks = async () => {
-                if (settling || abortController.signal.aborted || !agentIdle || backgroundTasks.size === 0) return false;
+                if (abortController.signal.aborted) return false;
+                const stopped = claudeTurn.stopBackgroundTasks();
+                if (!stopped) return false;
                 backgroundTasksStopped = true;
                 if (cliPid !== undefined && !treeCleanup) treeCleanup = this.endCliProcessTree(cliPid);
-                backgroundTasks.clear();
-                emitBackgroundTasksChanged();
-                await settleNow();
+                await runTurnOutputs(stopped);
                 return true;
             };
-            // The turn's own work is done; only background tasks keep it open.
-            const markAgentIdle = () => {
-                if (agentIdle || backgroundTasks.size === 0) return;
-                agentIdle = true;
-                emitBackgroundTasksChanged();
-            };
+            // Background tasks drained after a `result`: settle once the stream
+            // stays quiet (a re-invocation may still follow); any frame restarts it.
             const armPostDrainSettle = () => {
                 if (postDrainSettleTimer || CLAUDE_POST_DRAIN_SETTLE_GRACE_MS <= 0) return;
                 postDrainSettleTimer = setTimeout(() => {
                     postDrainSettleTimer = undefined;
-                    if (backgroundTasks.size > 0) return;
+                    const outputs = claudeTurn.postDrainFired();
+                    if (outputs.length === 0) return;
                     getSDKLogger().debug(
                         {
                             provider: CLAUDE_PROVIDER,
@@ -1480,25 +1365,11 @@ export class ClaudeSDKService implements ISDKService {
                         },
                         'Claude background tasks drained and the stream went quiet; closing input',
                     );
-                    void settleNow();
+                    void runTurnOutputs(outputs);
                 }, CLAUDE_POST_DRAIN_SETTLE_GRACE_MS);
                 postDrainSettleTimer.unref?.();
             };
-            const settleIfReady = async (): Promise<void> => {
-                // A live turn settles on its `result` only, so no frame of this
-                // turn is left for the next turn to read.
-                if (liveTurn()) return;
-                if (!turnTerminalSignalSeen || backgroundTasks.size > 0) return;
-                if (terminalAssistantSeen) {
-                    await settleNow();
-                    return;
-                }
-                armPostDrainSettle();
-            };
 
-            const compactionTracker = createClaudeCompactionTracker(
-                options.onCompaction ? event => watchdog.reportCompaction(event) : undefined,
-            );
             let inventoryCaptured = false;
             const captureInventory = async (frame?: Record<string, unknown>) => {
                 if (inventoryCaptured || !options.onToolInventory || abortController.signal.aborted) return;
@@ -1506,6 +1377,120 @@ export class ClaudeSDKService implements ISDKService {
                 await options.onToolInventory(frame
                     ? captureClaudeToolInventory(frame, inventoryTools)
                     : unavailableToolInventory(CLAUDE_PROVIDER));
+            };
+            // The `ToolCall` records the result carries, from the native tool events.
+            const recordToolEvent = (event: ToolEvent, args: Record<string, unknown>) => {
+                const now = new Date();
+                const existing = toolCalls.get(event.toolCallId);
+                if (event.type === 'tool-start') {
+                    toolCalls.set(event.toolCallId, {
+                        id: event.toolCallId,
+                        name: event.toolName ?? 'unknown_tool',
+                        status: 'running',
+                        startTime: now,
+                        args,
+                        ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
+                    });
+                } else if (event.type === 'tool-complete' || event.type === 'tool-failed') {
+                    const outcome = event.type === 'tool-failed'
+                        ? { status: 'failed' as const, error: event.error ?? 'Claude tool failed' }
+                        : { status: 'completed' as const, result: event.result ?? '' };
+                    if (existing) {
+                        existing.endTime = now;
+                        existing.args = args;
+                        Object.assign(existing, outcome);
+                    } else {
+                        toolCalls.set(event.toolCallId, {
+                            id: event.toolCallId,
+                            name: event.toolName ?? 'unknown_tool',
+                            startTime: now,
+                            endTime: now,
+                            args,
+                            ...outcome,
+                        });
+                    }
+                }
+                this.emitToolEvent(options, event);
+            };
+            // A failed `result` ends the turn with this.
+            let failure: IInvocationResult | undefined;
+            // Runs the native turn's outputs in order. `frame` is the frame they
+            // came from, for logging.
+            const runTurnOutputs = async (outputs: ClaudeTurnOutput[], frame?: ClaudeSDKMessage): Promise<void> => {
+                for (const output of outputs) {
+                    switch (output.kind) {
+                        case 'chunk':
+                            options.onStreamingChunk?.(output.text ?? '');
+                            break;
+                        case 'sessionId':
+                            publishProviderSessionId(output.text);
+                            break;
+                        case 'inventory':
+                            await captureInventory(output.json ? JSON.parse(output.json) as Record<string, unknown> : undefined);
+                            break;
+                        case 'tool':
+                            recordToolEvent(JSON.parse(output.json!) as ToolEvent, JSON.parse(output.args!) as Record<string, unknown>);
+                            break;
+                        case 'backgroundTasks':
+                            emitBackgroundTasksChanged(output.json!);
+                            break;
+                        case 'retireLive':
+                            // Background work settles through drain/idle frames that
+                            // span turns, which a live session cannot attribute:
+                            // finish this turn the classic way and close it after.
+                            if (liveSession) liveSession.retire = true;
+                            break;
+                        case 'armDrainCap':
+                            armDrainCap();
+                            break;
+                        case 'armPostDrain':
+                            armPostDrainSettle();
+                            break;
+                        case 'settle':
+                            await settleNow();
+                            break;
+                        case 'fail':
+                            if (frame && this.isResultMessage(frame)) {
+                                this.logClaudeResultFailure(frame, {
+                                    requestedModel: options.model,
+                                    effectiveModel: model,
+                                    workingDirectory: options.workingDirectory,
+                                    permissionMode: permissionOptions.permissionMode,
+                                    mcpServerNames,
+                                    latestRateLimitInfo,
+                                });
+                            }
+                            failure = {
+                                success: false,
+                                error: output.text ?? 'Claude returned an unsuccessful result',
+                                sessionId: currentSessionId,
+                                effectiveModel: model,
+                            };
+                            break;
+                        case 'compaction':
+                            try {
+                                if (options.onCompaction) watchdog.reportCompaction(JSON.parse(output.json!) as ProviderCompactionEvent);
+                            } catch {
+                                // Observational only: never fails the turn.
+                            }
+                            break;
+                        case 'rateLimit': {
+                            const info = JSON.parse(output.json!) as ClaudeRateLimitInfo;
+                            getSDKLogger().debug(
+                                '[ClaudeQuota] session rate_limit_event — status=%s type=%s utilization=%s',
+                                info.status,
+                                info.rateLimitType ?? '(none)',
+                                info.utilization ?? info.surpassedThreshold ?? '(none)',
+                            );
+                            latestRateLimitInfo = info;
+                            this.lastRateLimitInfo = info;
+                            break;
+                        }
+                        case 'permissionDenied':
+                            this.logClaudePermissionDenied(JSON.parse(output.json!) as ClaudeSystemSubtypeMap['permission_denied'], permissionOptions.permissionMode);
+                            break;
+                    }
+                }
             };
             watchdog.start();
 
@@ -1518,208 +1503,27 @@ export class ClaudeSDKService implements ISDKService {
                 }) }
                 : handle;
             const liveReused = !!liveSession && liveSession.handle === handle && liveSession.lastUsedAt > 0;
-            const partialText = new ClaudePartialTextStream();
             for await (const msg of frames) {
                 // Every provider frame counts as activity, whatever its type.
                 watchdog.resetIdleTimer();
-                promptDelivery.onFrame(msg);
-                // Claude Code stores the prompt under the uuid CoC sent with
-                // it, so once the CLI took the prompt that uuid is the turn's
-                // rewind anchor (the CLI echoes user messages only with
-                // --replay-user-messages, which CoC does not pass).
-                if (!userMessageEventId && promptDelivery.stamped) userMessageEventId = promptDelivery.uuid;
+                // First half: prompt delivery and the rewind anchor, the session
+                // id and the tool inventory.
+                const first = claudeTurn.push(JSON.stringify(msg));
                 if (abortController.signal.aborted) break;
                 // The stream is not quiet — a re-invocation (or anything else)
                 // is still arriving, so restart the post-drain window.
                 clearPostDrainSettle();
-                publishProviderSessionId(this.extractSessionId(msg));
-                if (this.isClaudeSystemSubtype(msg, 'init')) {
-                    await captureInventory(msg);
-                } else if (this.isAssistantMessage(msg) || this.isResultMessage(msg)) {
-                    await captureInventory();
-                }
+                await runTurnOutputs(first, msg);
                 if (abortController.signal.aborted) break;
-                if (this.isClaudeStreamEvent(msg)) {
-                    // Token streaming (`includePartialMessages`): main-agent text
-                    // deltas go out as they arrive; the finished message below
-                    // then skips what was already sent.
-                    if (!msg.parent_tool_use_id) {
-                        const text = partialText.onStreamEvent(msg.event, reply.lastChunk);
-                        if (text) {
-                            reply.append(text);
-                            if (text.trim()) answerFallback.onText();
-                        }
-                    }
-                } else if (this.isAssistantMessage(msg)) {
-                    const isMainAgent = !msg.parent_tool_use_id;
-                    // Blocks of one message are one reply; only a new message
-                    // (text after a tool call) starts a new paragraph.
-                    let firstText = true;
-                    for (const block of msg.message.content) {
-                        if (this.isClaudeTextBlock(block)) {
-                            const streamed = isMainAgent
-                                ? partialText.consumeFinishedText(msg.message.id, block.text)
-                                : { streamed: false as const };
-                            if (streamed.streamed) {
-                                firstText = false;
-                                if (streamed.rest) {
-                                    reply.append(streamed.rest);
-                                }
-                                answerFallback.onText();
-                                continue;
-                            }
-                            const newBlock = firstText;
-                            firstText = false;
-                            reply.append(block.text, newBlock);
-                            if (isMainAgent) answerFallback.onText();
-                        } else if (isMainAgent && isClaudeThinkingBlock(block)) {
-                            answerFallback.onThinking(block.thinking);
-                        } else if (this.isClaudeToolUseBlock(block)) {
-                            const recovered = isMainAgent ? answerFallback.onToolUse(normalizeClaudeToolName(block.name)) : undefined;
-                            if (recovered) {
-                                reply.append(recovered, true);
-                            }
-                            this.handleClaudeToolUse(block, options, toolCalls, startedToolCalls, msg.parent_tool_use_id ?? undefined, activeToolCalls);
-                            // A tool launched with run_in_background keeps the
-                            // session alive until its task_notification settles.
-                            if (isClaudeBackgroundToolUse(block)) {
-                                const toolName = normalizeClaudeToolName(block.name ?? '');
-                                registerBackgroundTask(block.id, toolName === 'task' ? 'agent' : 'shell', toolName, undefined, block.id);
-                            }
-                        }
-                    }
-                    // The final assistant message (`stop_reason: 'end_turn'`)
-                    // settles the turn when no `result`/idle frame follows. Held
-                    // behind settleIfReady so pending background work is not cut off.
-                    if (this.isTerminalAssistantMessage(msg)) {
-                        terminalAssistantSeen = true;
-                        turnTerminalSignalSeen = true;
-                        await settleIfReady();
-                        if (!settling && !liveTurn()) markAgentIdle();
-                    }
-                } else if (this.isUserMessage(msg)) {
-                    userMessageEventId = this.captureClaudeRewindAnchor(msg, userMessageEventId);
-                    this.handleClaudeUserToolResults(msg, options, toolCalls, activeToolCalls);
-                } else if (this.isResultMessage(msg)) {
-                    if (msg.subtype !== 'success' || msg.is_error) {
-                        this.logClaudeResultFailure(msg, {
-                            requestedModel: options.model,
-                            effectiveModel: model,
-                            workingDirectory: options.workingDirectory,
-                            permissionMode: permissionOptions.permissionMode,
-                            mcpServerNames,
-                            latestRateLimitInfo,
-                        });
-                        const errText = this.formatClaudeResultFailureError(msg);
-                        return {
-                            success: false,
-                            error: errText,
-                            sessionId: currentSessionId,
-                            effectiveModel: model,
-                        };
-                    }
-                    // Accumulate usage across every turn (turn 1 + each
-                    // background re-invocation); addClaudeUsage sums in place.
-                    tokenUsage = addClaudeUsage(tokenUsage, msg);
-                    // If the result contains text not yet emitted, add it.
-                    if (typeof msg.result === 'string' && msg.result && reply.response === '') {
-                        reply.append(msg.result);
-                    }
-                    // Fast path / common case: no background work pending, so close
-                    // the input stream and let the SDK settle the turn immediately.
-                    // When background work is pending, keep the gate open until the
-                    // SDK reports idle, bounded by the drain cap.
-                    if (backgroundTasks.size === 0) {
-                        await settleNow();
-                    } else {
-                        // A `result` IS a terminal signal — the only thing still
-                        // holding the gate open is the tracked background work,
-                        // so record it and let the drain settle the turn.
-                        turnTerminalSignalSeen = true;
-                        armDrainCap();
-                        markAgentIdle();
-                    }
-                } else if (this.isRateLimitEvent(msg)) {
-                    getSDKLogger().debug(
-                        '[ClaudeQuota] session rate_limit_event — status=%s type=%s utilization=%s',
-                        msg.rate_limit_info.status,
-                        msg.rate_limit_info.rateLimitType ?? '(none)',
-                        msg.rate_limit_info.utilization ?? msg.rate_limit_info.surpassedThreshold ?? '(none)',
-                    );
-                    latestRateLimitInfo = msg.rate_limit_info;
-                    this.lastRateLimitInfo = msg.rate_limit_info;
-                } else if (this.isClaudeSystemSubtype(msg, 'task_started')) {
-                    registerBackgroundTask(
-                        msg.task_id,
-                        msg.subagent_type ? 'agent' : 'shell',
-                        msg.task_type ?? msg.subagent_type,
-                        msg.description,
-                        msg.tool_use_id,
-                    );
-                } else if (this.isClaudeSystemSubtype(msg, 'task_updated')) {
-                    const status = msg.patch?.status;
-                    if (status && CLAUDE_TERMINAL_TASK_STATUSES.has(status)) {
-                        settleBackgroundTasks(msg.task_id);
-                        // Draining the final task may release a terminal signal
-                        // that arrived while the task was still running.
-                        await settleIfReady();
-                    } else if (msg.patch?.is_backgrounded === true) {
-                        registerBackgroundTask(msg.task_id, 'shell');
-                    }
-                } else if (this.isClaudeSystemSubtype(msg, 'task_notification')) {
-                    settleBackgroundTasks(msg.task_id, msg.tool_use_id);
-                    // Draining the final task may release a terminal signal
-                    // that arrived while the task was still running.
-                    await settleIfReady();
-                } else if (this.isClaudeSystemSubtype(msg, 'session_state_changed')) {
-                    // Authoritative turn-over signal: the SDK's background drain
-                    // loop has exited. Settle regardless of our local tracking.
-                    // A live turn already settled on its `result`; a trailing
-                    // idle frame from an earlier turn must not end this one.
-                    if (msg.state === 'idle' && !liveTurn()) {
-                        await settleNow();
-                    }
-                } else if (this.isClaudeSystemSubtype(msg, 'status')) {
-                    compactionTracker.onStatus(msg);
-                } else if (this.isClaudeSystemSubtype(msg, 'compact_boundary')) {
-                    compactionTracker.onBoundary(msg);
-                } else if (this.isClaudeSystemSubtype(msg, 'permission_denied')) {
-                    // Purely observational — never fails or short-circuits the
-                    // turn. Headless with no canUseTool callback, an `ask`
-                    // decision is terminal and otherwise surfaces only as a
-                    // generic failed tool call, so a gap in
-                    // ASK_MODE_AUTO_APPROVED_TOOLS fails silently until a user
-                    // reports it. This line makes the whole class greppable on
-                    // first occurrence.
-                    //
-                    // The native AskUserQuestion is denied on purpose by
-                    // resolveClaudeDisallowedTools whenever CoC's own `ask_user`
-                    // tool is present, so its deny-rule denial is expected noise
-                    // and logs at debug rather than warn.
-                    //
-                    // Neither `tool_input` nor the rejection `message` body is
-                    // logged: both can carry prompt content.
-                    const expectedDenial = msg.tool_name === NATIVE_ASK_USER_BUILT_IN_TOOL;
-                    const denialFields = {
-                        provider: CLAUDE_PROVIDER,
-                        event: 'claude_tool_permission_denied',
-                        toolName: msg.tool_name,
-                        toolUseId: msg.tool_use_id,
-                        permissionMode: permissionOptions.permissionMode,
-                        decisionReasonType: msg.decision_reason_type,
-                        decisionReason: msg.decision_reason,
-                    };
-                    const denialText = 'Claude auto-denied a tool call (headless, no canUseTool callback)';
-                    if (expectedDenial) getSDKLogger().debug(denialFields, denialText);
-                    else getSDKLogger().warn(denialFields, denialText);
-                }
+                await runTurnOutputs(claudeTurn.process(), msg);
+                if (failure) return failure;
                 if (liveTurnSettled) break;
             }
 
             // The reused process ended before answering (it exited between
             // turns): nothing reached the user yet, so the caller may retry.
             if (liveReused && !liveTurnSettled && !abortController.signal.aborted
-                && !reply.hasChunks && startedToolCalls.size === 0) {
+                && !claudeTurn.hasChunks && claudeTurn.startedToolCount === 0) {
                 const lost: IInvocationResult = { success: false, error: 'Claude live session ended', sessionId: currentSessionId };
                 LIVE_SESSION_LOST.add(lost);
                 return lost;
@@ -1742,7 +1546,7 @@ export class ClaudeSDKService implements ISDKService {
             // The stream ended before the CLI took the prompt (a resumed
             // session that exited, or a result from earlier work): nothing
             // answered it, so this is not a finished turn.
-            if (!promptDelivery.accepted && !abortController.signal.aborted && !backgroundTasksStopped) {
+            if (!claudeTurn.accepted && !abortController.signal.aborted && !backgroundTasksStopped) {
                 getSDKLogger().warn(
                     { provider: CLAUDE_PROVIDER, event: 'claude_prompt_not_taken', sessionId: currentSessionId, resumed: !!options.sessionId },
                     'Claude turn ended without taking the prompt',
@@ -1779,10 +1583,8 @@ export class ClaudeSDKService implements ISDKService {
             clearDrainCap();
             clearPostDrainSettle();
             // The turn is over (stopped, aborted or failed), so no task is still its own.
-            if (backgroundTasks.size > 0) {
-                backgroundTasks.clear();
-                agentIdle = false;
-                emitBackgroundTasksChanged();
+            for (const output of turn?.teardown() ?? []) {
+                if (output.kind === 'backgroundTasks') emitBackgroundTasksChanged(output.json!);
             }
             abortController.signal.removeEventListener('abort', onTurnAbort);
             // Stop reports done only once this chat's processes are gone.
@@ -1806,12 +1608,6 @@ export class ClaudeSDKService implements ISDKService {
         }
     }
 
-    private formatClaudeResultFailureError(msg: ClaudeResultMessage): string {
-        if (typeof msg.result === 'string' && msg.result) return msg.result;
-        if (typeof msg.subtype === 'string' && msg.subtype) return `Claude returned ${msg.subtype}`;
-        return 'Claude returned an unsuccessful result';
-    }
-
     private logClaudeResultFailure(
         msg: ClaudeResultMessage,
         context: ClaudeResultFailureLogContext,
@@ -1820,6 +1616,35 @@ export class ClaudeSDKService implements ISDKService {
             buildClaudeResultFailureLogFields(msg, context),
             'Claude SDK result message reported failure',
         );
+    }
+
+    /**
+     * A `permission_denied` frame: purely observational, never fails or
+     * short-circuits the turn. Headless with no canUseTool callback, an `ask`
+     * decision is terminal and otherwise surfaces only as a generic failed
+     * tool call, so a gap in ASK_MODE_AUTO_APPROVED_TOOLS fails silently until
+     * a user reports it. This line makes the whole class greppable on first
+     * occurrence.
+     *
+     * The native AskUserQuestion is denied on purpose by
+     * resolveClaudeDisallowedTools whenever CoC's own `ask_user` tool is
+     * present, so its deny-rule denial is expected noise and logs at debug
+     * rather than warn. Neither `tool_input` nor the rejection `message` body
+     * is logged: both can carry prompt content.
+     */
+    private logClaudePermissionDenied(msg: ClaudeSystemSubtypeMap['permission_denied'], permissionMode: string | undefined): void {
+        const fields = {
+            provider: CLAUDE_PROVIDER,
+            event: 'claude_tool_permission_denied',
+            toolName: msg.tool_name,
+            toolUseId: msg.tool_use_id,
+            permissionMode,
+            decisionReasonType: msg.decision_reason_type,
+            decisionReason: msg.decision_reason,
+        };
+        const text = 'Claude auto-denied a tool call (headless, no canUseTool callback)';
+        if (msg.tool_name === NATIVE_ASK_USER_BUILT_IN_TOOL) getSDKLogger().debug(fields, text);
+        else getSDKLogger().warn(fields, text);
     }
 
     private logClaudeSDKException(err: unknown, context: ClaudeExceptionLogContext): void {
@@ -2077,98 +1902,11 @@ export class ClaudeSDKService implements ISDKService {
         return this.liveSessions.size;
     }
 
-    private extractSessionId(msg: ClaudeSDKMessage): string | undefined {
-        if (typeof msg !== 'object' || msg === null) return undefined;
-        const sessionId = (msg as Record<string, unknown>).session_id;
-        return typeof sessionId === 'string' && sessionId.trim() ? sessionId : undefined;
-    }
-
-    private isClaudeStreamEvent(msg: ClaudeSDKMessage): msg is { type: 'stream_event'; event?: ClaudeStreamEvent; parent_tool_use_id?: string | null } {
-        return typeof msg === 'object' && msg !== null && (msg as Record<string, unknown>).type === 'stream_event';
-    }
-
-    private isAssistantMessage(msg: ClaudeSDKMessage): msg is ClaudeAssistantMessage {
-        return (
-            typeof msg === 'object' &&
-            msg !== null &&
-            (msg as Record<string, unknown>).type === 'assistant' &&
-            typeof (msg as ClaudeAssistantMessage).message === 'object' &&
-            Array.isArray((msg as ClaudeAssistantMessage).message.content)
-        );
-    }
-
-    /**
-     * Narrow to the single successful terminal condition observed in the trace:
-     * an `assistant` message whose nested `message.stop_reason` is `'end_turn'`
-     * (the model finished its turn with a final answer). Every other stop
-     * reason — `tool_use`, `max_tokens`, a refusal, etc. — is deliberately NOT
-     * a terminal-success signal and must not settle the turn on its own.
-     */
-    private isTerminalAssistantMessage(msg: ClaudeSDKMessage): msg is ClaudeAssistantMessage {
-        return this.isAssistantMessage(msg) && msg.message.stop_reason === 'end_turn';
-    }
-
-    private isClaudeTextBlock(block: ClaudeContentBlock): block is ClaudeTextBlock {
-        return (
-            typeof block === 'object' &&
-            block !== null &&
-            (block as Record<string, unknown>).type === 'text' &&
-            typeof (block as Record<string, unknown>).text === 'string'
-        );
-    }
-
-    private isClaudeToolUseBlock(block: ClaudeContentBlock): block is ClaudeToolUseBlock {
-        return (
-            typeof block === 'object' &&
-            block !== null &&
-            (block as Record<string, unknown>).type === 'tool_use' &&
-            typeof (block as Record<string, unknown>).id === 'string' &&
-            typeof (block as Record<string, unknown>).name === 'string'
-        );
-    }
-
-    private isUserMessage(msg: ClaudeSDKMessage): msg is ClaudeUserMessage {
-        return (
-            typeof msg === 'object' &&
-            msg !== null &&
-            (msg as Record<string, unknown>).type === 'user'
-        );
-    }
-
-    /**
-     * Pick the transcript uuid that anchors a rewind of this turn (AC-04).
-     *
-     * The SDK emits `type:'user'` for far more than the prompt itself — every
-     * tool result comes back on the same channel, and resumed sessions replay
-     * earlier turns. Forking at one of those would keep the prompt the rewind is
-     * meant to drop, so only the first non-replay, non-synthetic, non-tool-result
-     * frame counts. Anything else (including a frame with no uuid) leaves the
-     * turn without an anchor, i.e. simply not rewindable.
-     */
-    private captureClaudeRewindAnchor(msg: ClaudeUserMessage, current: string | undefined): string | undefined {
-        if (current) return current;
-        if (typeof msg.uuid !== 'string' || msg.uuid.length === 0) return current;
-        if (msg.isReplay || msg.isSynthetic) return current;
-        if (msg.parent_tool_use_id) return current;
-        if (containsClaudeToolResultBlock(msg.message?.content)) return current;
-        return msg.uuid;
-    }
-
     private isResultMessage(msg: ClaudeSDKMessage): msg is ClaudeResultMessage {
         return (
             typeof msg === 'object' &&
             msg !== null &&
             (msg as Record<string, unknown>).type === 'result'
-        );
-    }
-
-    private isRateLimitEvent(msg: ClaudeSDKMessage): msg is ClaudeRateLimitEvent {
-        return (
-            typeof msg === 'object' &&
-            msg !== null &&
-            (msg as Record<string, unknown>).type === 'rate_limit_event' &&
-            typeof (msg as ClaudeRateLimitEvent).rate_limit_info === 'object' &&
-            (msg as ClaudeRateLimitEvent).rate_limit_info !== null
         );
     }
 
@@ -2218,268 +1956,6 @@ export class ClaudeSDKService implements ISDKService {
             return undefined;
         } finally {
             if (timer) clearTimeout(timer);
-        }
-    }
-
-    private handleClaudeToolUse(
-        block: ClaudeToolUseBlock,
-        options: SendMessageOptions,
-        toolCalls: Map<string, ToolCall>,
-        startedToolCalls: Set<string>,
-        parentToolCallId?: string,
-        activeToolCalls?: Set<string>,
-    ): void {
-        const id = block.id ?? crypto.randomUUID();
-        const toolName = normalizeClaudeToolName(block.name ?? 'unknown_tool');
-        const parameters = this.normalizeClaudeToolInput(toolName, block.input);
-
-        if (!startedToolCalls.has(id)) {
-            startedToolCalls.add(id);
-            activeToolCalls?.add(id);
-            const now = new Date();
-            toolCalls.set(id, {
-                id,
-                name: toolName,
-                status: 'running',
-                startTime: now,
-                args: parameters,
-                ...(parentToolCallId ? { parentToolCallId } : {}),
-            });
-            this.emitToolEvent(options, {
-                type: 'tool-start',
-                toolCallId: id,
-                toolName,
-                parameters,
-                ...(parentToolCallId ? { parentToolCallId } : {}),
-            });
-        }
-    }
-
-    private handleClaudeUserToolResults(
-        msg: ClaudeUserMessage,
-        options: SendMessageOptions,
-        toolCalls: Map<string, ToolCall>,
-        activeToolCalls?: Set<string>,
-    ): void {
-        const handledIds = new Set<string>();
-        for (const block of this.getToolResultBlocks(msg)) {
-            handledIds.add(block.tool_use_id);
-            activeToolCalls?.delete(block.tool_use_id);
-            this.handleClaudeToolResult(block.tool_use_id, block.content, !!block.is_error, options, toolCalls);
-        }
-
-        const fallbackId = typeof msg.parent_tool_use_id === 'string' && msg.parent_tool_use_id
-            ? msg.parent_tool_use_id
-            : undefined;
-        if (fallbackId && !handledIds.has(fallbackId) && msg.tool_use_result !== undefined) {
-            activeToolCalls?.delete(fallbackId);
-            this.handleClaudeToolResult(fallbackId, msg.tool_use_result, false, options, toolCalls);
-        }
-    }
-
-    private getToolResultBlocks(msg: ClaudeUserMessage): ClaudeToolResultBlock[] {
-        const content = msg.message?.content;
-        if (!Array.isArray(content)) return [];
-        return content.filter((block): block is ClaudeToolResultBlock => (
-            typeof block === 'object' &&
-            block !== null &&
-            (block as Record<string, unknown>).type === 'tool_result' &&
-            typeof (block as Record<string, unknown>).tool_use_id === 'string'
-        ));
-    }
-
-    private handleClaudeToolResult(
-        toolCallId: string,
-        content: unknown,
-        isError: boolean,
-        options: SendMessageOptions,
-        toolCalls: Map<string, ToolCall>,
-    ): void {
-        const existing = toolCalls.get(toolCallId);
-        const toolName = existing?.name ?? 'unknown_tool';
-        const parentToolCallId = existing?.parentToolCallId;
-        const result = this.stringifyClaudeToolResult(content);
-        const resultMetadata = this.extractClaudeToolResultMetadata(toolName, content, result);
-        const now = new Date();
-
-        if (existing) {
-            existing.status = isError ? 'failed' : 'completed';
-            existing.endTime = now;
-            if (resultMetadata.parameters) {
-                existing.args = { ...existing.args, ...resultMetadata.parameters };
-            }
-            if (isError) {
-                existing.error = result || 'Claude tool failed';
-            } else {
-                existing.result = result;
-            }
-        } else {
-            toolCalls.set(toolCallId, {
-                id: toolCallId,
-                name: toolName,
-                status: isError ? 'failed' : 'completed',
-                startTime: now,
-                endTime: now,
-                args: resultMetadata.parameters ?? {},
-                ...(isError ? { error: result || 'Claude tool failed' } : { result }),
-            });
-        }
-
-        const completedParameters = toolCalls.get(toolCallId)?.args;
-        this.emitToolEvent(options, isError
-            ? {
-                type: 'tool-failed',
-                toolCallId,
-                toolName,
-                ...(parentToolCallId ? { parentToolCallId } : {}),
-                error: result || 'Claude tool failed',
-            }
-            : {
-                type: 'tool-complete',
-                toolCallId,
-                toolName,
-                ...(parentToolCallId ? { parentToolCallId } : {}),
-                ...(completedParameters ? { parameters: completedParameters } : {}),
-                result,
-            });
-    }
-
-    private normalizeClaudeToolInput(toolName: string, input: unknown): Record<string, unknown> {
-        const parameters = (typeof input === 'object' && input !== null && !Array.isArray(input))
-            ? { ...(input as Record<string, unknown>) }
-            : {};
-
-        if (toolName === 'task') {
-            const agentType = typeof parameters.subagent_type === 'string'
-                ? parameters.subagent_type
-                : typeof parameters.agent_type === 'string'
-                    ? parameters.agent_type
-                    : 'claude';
-            return {
-                ...parameters,
-                agent_type: agentType,
-            };
-        }
-
-        if (toolName === 'read_agent') {
-            if (typeof parameters.agent_id !== 'string' && typeof parameters.task_id === 'string') {
-                parameters.agent_id = parameters.task_id;
-            }
-            if (typeof parameters.block === 'boolean' && parameters.wait == null) {
-                parameters.wait = parameters.block;
-            }
-            if (typeof parameters.timeout === 'number') {
-                parameters.timeout_ms = parameters.timeout;
-                parameters.timeout = Math.ceil(parameters.timeout / 1000);
-            }
-        }
-
-        return parameters;
-    }
-
-    private extractClaudeToolResultMetadata(
-        toolName: string,
-        content: unknown,
-        result: string,
-    ): { parameters?: Record<string, unknown> } {
-        if (toolName === 'task') {
-            const parameters: Record<string, unknown> = {};
-            if (typeof content === 'object' && content !== null && !Array.isArray(content)) {
-                const record = content as Record<string, unknown>;
-                const agentId = typeof record.agentId === 'string' ? record.agentId : undefined;
-                const agentType = typeof record.agentType === 'string' ? record.agentType : undefined;
-                if (agentId) {
-                    parameters.agent_id = agentId;
-                    parameters.agent_ids = [agentId];
-                }
-                if (agentType) {
-                    parameters.agent_type = agentType;
-                }
-                if (typeof record.status === 'string') {
-                    parameters.agent_status = record.status;
-                }
-                if (typeof record.outputFile === 'string') {
-                    parameters.output_file = record.outputFile;
-                }
-                if (typeof record.description === 'string') {
-                    parameters.description = record.description;
-                }
-                if (typeof record.prompt === 'string') {
-                    parameters.prompt = record.prompt;
-                }
-            }
-
-            const textAgentId = this.extractClaudeAgentId(result);
-            if (textAgentId && typeof parameters.agent_id !== 'string') {
-                parameters.agent_id = textAgentId;
-                parameters.agent_ids = [textAgentId];
-            }
-
-            return Object.keys(parameters).length > 0 ? { parameters } : {};
-        }
-
-        if (toolName === 'read_agent') {
-            const parameters: Record<string, unknown> = {};
-            if (typeof content === 'object' && content !== null && !Array.isArray(content)) {
-                const record = content as Record<string, unknown>;
-                const agentId = typeof record.agentId === 'string'
-                    ? record.agentId
-                    : typeof record.task_id === 'string'
-                        ? record.task_id
-                        : undefined;
-                if (agentId) parameters.agent_id = agentId;
-                if (typeof record.status === 'string') parameters.agent_status = record.status;
-            }
-            const textAgentId = this.extractClaudeAgentId(result);
-            if (textAgentId && typeof parameters.agent_id !== 'string') {
-                parameters.agent_id = textAgentId;
-            }
-            return Object.keys(parameters).length > 0 ? { parameters } : {};
-        }
-
-        return {};
-    }
-
-    private extractClaudeAgentId(text: string): string | undefined {
-        const match = /\bagentId:\s*([A-Za-z0-9._:-]+)/.exec(text)
-            ?? /\bagent_id:\s*([A-Za-z0-9._:-]+)/.exec(text);
-        return match?.[1];
-    }
-
-    private stringifyClaudeToolResult(content: unknown): string {
-        const withImages = serializeToolResultWithImages(content);
-        if (withImages !== undefined) return withImages;
-        if (content == null) return '';
-        if (typeof content === 'string') return content;
-        if (Array.isArray(content)) {
-            return content
-                .map(item => this.stringifyClaudeToolResult(item))
-                .filter(text => text.length > 0)
-                .join('\n');
-        }
-        if (typeof content === 'object') {
-            const record = content as Record<string, unknown>;
-            if (record.type === 'text' && typeof record.text === 'string') return record.text;
-            if (Array.isArray(record.content)) {
-                const parts = record.content
-                    .map(item => this.stringifyClaudeToolResult(item))
-                    .filter(text => text.length > 0);
-                if (parts.length > 0) return parts.join('\n');
-            }
-            if (record.status === 'async_launched' && typeof record.agentId === 'string') {
-                const description = typeof record.description === 'string' ? `: ${record.description}` : '';
-                return `Agent started with agent_id: ${record.agentId}${description}`;
-            }
-            const stdout = typeof record.stdout === 'string' ? record.stdout : '';
-            const stderr = typeof record.stderr === 'string' ? record.stderr : '';
-            if (stdout || stderr) return [stdout, stderr].filter(Boolean).join('\n');
-            if (typeof record.output === 'string') return record.output;
-            if (typeof record.result === 'string') return record.result;
-        }
-        try {
-            return JSON.stringify(content);
-        } catch {
-            return String(content);
         }
     }
 
@@ -2980,17 +2456,6 @@ export function registerClaudeSDKService(options: { cocHome?: string } = {}): Cl
     return svc;
 }
 
-/** True when a user message's content carries any `tool_result` block. */
-function containsClaudeToolResultBlock(content: unknown): boolean {
-    if (!Array.isArray(content)) return false;
-    return content.some(
-        (block) =>
-            typeof block === 'object' &&
-            block !== null &&
-            (block as Record<string, unknown>).type === 'tool_result',
-    );
-}
-
 /** True for an SDK `type: 'user'` message (used by the compaction summary fallback). */
 function isClaudeUserMessage(msg: ClaudeSDKMessage): msg is ClaudeUserMessage {
     return typeof msg === 'object' && msg !== null && (msg as Record<string, unknown>).type === 'user';
@@ -3028,31 +2493,6 @@ function extractClaudeUserMessageText(msg: ClaudeUserMessage): string {
 function normalizeBridgedToolName(name: string): string {
     const prefix = `mcp__${COC_LLM_TOOLS_MCP_SERVER_NAME}__`;
     return name.startsWith(prefix) ? name.slice(prefix.length) : name;
-}
-
-/**
- * True when a tool_use block requests background execution
- * (`run_in_background: true`) — e.g. background Bash or a backgrounded subagent.
- * Such tools return immediately and keep running after the turn's `result`, so
- * the keep-alive loop must not settle until they report back.
- */
-function isClaudeBackgroundToolUse(block: ClaudeToolUseBlock): boolean {
-    const input = block.input;
-    return (
-        typeof input === 'object' &&
-        input !== null &&
-        !Array.isArray(input) &&
-        (input as Record<string, unknown>).run_in_background === true
-    );
-}
-
-function isClaudeThinkingBlock(block: ClaudeContentBlock): block is { type: 'thinking'; thinking: string } {
-    return (
-        typeof block === 'object' &&
-        block !== null &&
-        (block as Record<string, unknown>).type === 'thinking' &&
-        typeof (block as Record<string, unknown>).thinking === 'string'
-    );
 }
 
 /**
@@ -3379,17 +2819,6 @@ function addStatusField(fields: Record<string, unknown>, key: string, value: unk
     addStringField(fields, key, value);
 }
 
-function emptyClaudeTokenUsage(): TokenUsage {
-    return {
-        inputTokens: 0,
-        outputTokens: 0,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        totalTokens: 0,
-        turnCount: 0,
-    };
-}
-
 function claudeUsageNumber(value: number | undefined): number {
     return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
@@ -3397,47 +2826,6 @@ function claudeUsageNumber(value: number | undefined): number {
 function positiveClaudeUsageNumber(value: number | undefined): number | undefined {
     const normalized = claudeUsageNumber(value);
     return normalized > 0 ? normalized : undefined;
-}
-
-function addClaudeUsage(current: TokenUsage | undefined, msg: Pick<ClaudeResultMessage, 'usage' | 'total_cost_usd' | 'duration_ms' | 'num_turns'>): TokenUsage | undefined {
-    if (!msg.usage) return current;
-
-    const result = current ? { ...current } : emptyClaudeTokenUsage();
-    // Claude's `input_tokens` counts only the uncached part of the prompt.
-    // TokenUsage.inputTokens is the whole prompt (cache reads and writes
-    // included), as the other providers report it and as the usage views and
-    // cost estimates read it, so add the cache counts in.
-    const cacheRead = claudeUsageNumber(msg.usage.cache_read_input_tokens);
-    const cacheWrite = claudeUsageNumber(msg.usage.cache_creation_input_tokens);
-    result.inputTokens += claudeUsageNumber(msg.usage.input_tokens) + cacheRead + cacheWrite;
-    result.outputTokens += claudeUsageNumber(msg.usage.output_tokens);
-    result.cacheReadTokens += cacheRead;
-    result.cacheWriteTokens += cacheWrite;
-    result.totalTokens = result.inputTokens + result.outputTokens;
-    result.turnCount += Math.max(1, claudeUsageNumber(msg.num_turns));
-    if (msg.total_cost_usd != null && Number.isFinite(msg.total_cost_usd)) {
-        result.actualUsdCost = (result.actualUsdCost ?? 0) + msg.total_cost_usd;
-    }
-    if (msg.duration_ms != null && Number.isFinite(msg.duration_ms)) {
-        result.duration = (result.duration ?? 0) + msg.duration_ms;
-    }
-    return result;
-}
-
-/**
- * Apply a `type:'system'` task-lifecycle message to an in-flight background-task
- * set. `task_started` marks a task in flight; terminal `task_notification`
- * messages clear it. `task_updated`/`task_progress` are informational pings and
- * intentionally have no effect so they cannot double-count a single task.
- */
-export function applyClaudeTaskInflight(inflight: Set<string>, msg: ClaudeTaskSystemMessage): void {
-    const taskId = typeof msg.task_id === 'string' && msg.task_id ? msg.task_id : undefined;
-    if (!taskId) return;
-    if (msg.subtype === 'task_started') {
-        inflight.add(taskId);
-    } else if (msg.subtype === 'task_notification') {
-        inflight.delete(taskId);
-    }
 }
 
 function sumClaudeTokenEntries(entries: ClaudeTokenEntry[] | undefined): number | undefined {
@@ -3482,8 +2870,8 @@ function sumClaudeMessageBreakdown(breakdown: ClaudeMessageBreakdown | undefined
  * Map a `getContextUsage()` reply onto the context fields of {@link TokenUsage},
  * keeping only the fields the reply actually carries.
  *
- * Shared by the turn-end merge ({@link addClaudeContextUsage}) and the mid-turn
- * poll, so a mid-turn snapshot is computed exactly the way the final one is.
+ * Used by the mid-turn poll and compaction; the turn-end merge runs the same
+ * rules natively (coc-native `claude/turn.rs` `context_snapshot`).
  * Returns `undefined` when the reply carries no context numbers at all.
  */
 export function extractClaudeContextSnapshot(
@@ -3507,23 +2895,6 @@ export function extractClaudeContextSnapshot(
         ...(conversationTokens != null ? { conversationTokens } : {}),
     };
     return Object.keys(snapshot).length > 0 ? snapshot : undefined;
-}
-
-export function addClaudeContextUsage(current: TokenUsage | undefined, context: ClaudeContextUsage | undefined): TokenUsage | undefined {
-    if (!context) return current;
-
-    let result = current;
-    if (!result && context.apiUsage) {
-        result = addClaudeUsage(undefined, { usage: context.apiUsage, num_turns: 1 });
-    }
-    const snapshot = extractClaudeContextSnapshot(context);
-
-    if (!result && snapshot) {
-        result = emptyClaudeTokenUsage();
-    }
-    if (!result) return undefined;
-
-    return snapshot ? Object.assign(result, snapshot) : result;
 }
 
 export function mapClaudeRateLimitInfoToQuota(info: ClaudeRateLimitInfo): IAccountQuotaResult {
