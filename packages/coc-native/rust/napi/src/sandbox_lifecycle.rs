@@ -16,6 +16,15 @@ pub fn sandbox_parse_worktrees(output: String) -> Vec<NativeSandboxWorktree> {
 }
 
 #[napi]
+pub fn sandbox_worktree_has_uncommitted_changes(
+    output: String,
+    worktree_path: String,
+    worktree_paths: Vec<String>,
+) -> bool {
+    core::worktree_has_uncommitted_changes(&output, &worktree_path, &worktree_paths)
+}
+
+#[napi]
 pub fn sandbox_worktree_holds_work(
     uncommitted: bool,
     unpushed_commits: f64,
