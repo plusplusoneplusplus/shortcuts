@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BROWSER_CURSOR_TAG, buildBrowserCursorExpression, type BrowserCursorCommand, type BrowserCursorPoint } from '../src/browser-control-cursor';
-import { buildBrowserDomExpression, type BrowserDomReadPage, type BrowserDomSnapshot } from '../src/browser-control-dom';
+import { BROWSER_CURSOR_TAG, buildBrowserCursorExpression, type BrowserCursorCommand, type BrowserCursorPoint } from '../../src/browser-control/browser-control-cursor';
+import { buildBrowserDomExpression, type BrowserDomReadPage, type BrowserDomSnapshot } from '../../src/browser-control/browser-control-dom';
 
 interface Overlay { host: HTMLElement; layer: HTMLElement; cursor: HTMLElement; point?: BrowserCursorPoint }
 

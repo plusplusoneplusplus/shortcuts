@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skip = (!!process.env.CI && process.env.COC_DESKTOP_E2E !== '1')
     || (process.platform === 'linux' && !process.env.DISPLAY)
-    || !existsSync(path.join(here, '../../dist/browser-control-page.js'));
+    || !existsSync(path.join(here, '../../../coc/dist/browser-control/index.js'));
 
 describe.skipIf(skip)('shared browser-control page in real Electron', () => {
     it('types/clicks/selects with trusted events, handles frames/shadow DOM and invalidates navigation refs', async () => {

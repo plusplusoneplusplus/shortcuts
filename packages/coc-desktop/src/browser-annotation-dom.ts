@@ -1,4 +1,4 @@
-import { browserClipRect } from './browser-control-clip';
+import { browserClipRect } from '@plusplusoneplusplus/coc/browser-control';
 import { browserAnnotationSnapshot, type BrowserAnnotationPageSnapshot, type BrowserAnnotationElementSnapshot } from './browser-annotation-snapshot';
 
 export interface BrowserAnnotationRect {

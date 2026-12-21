@@ -56,6 +56,9 @@ import { createQueueInfrastructure } from './infrastructure/queue-infrastructure
 import { sweepOrphanedRunningProcesses, collectResumableFollowUpProcessIds } from './processes/finalize-orphaned-turn';
 import { clearStaleBackgroundCommandStatus, watchBackgroundCommandStatus } from './processes/background-command-status';
 import { backgroundCommandsTracker } from './streaming/background-tasks-registry';
+import { ServerBrowser } from './server-browser/server-browser';
+import { BrowserStreamServer } from './server-browser/browser-stream-server';
+import { ServerBrowserRuntime, serverBrowserChatKey } from './server-browser/server-browser-runtime';
 import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from './processes/restart-intent';
 import { isSandboxWorkspaceId } from './sandboxes/sandbox-service';
 import { reenqueuePendingAskUserResumes } from './processes/resume-pending-ask-user-answers';
@@ -148,6 +151,8 @@ interface CloseHandlerDeps {
     queuePersistence: { dispose(): void };
     wsServer: ProcessWebSocketServer;
     terminalWsServer?: { closeAll(): void };
+    serverBrowser?: { stop(): Promise<void> };
+    browserStream?: { closeAll(): void };
     rpcWsServer?: { close(): void };
     terminalSessionManager?: { destroyAll(): void };
     languageServerInfra?: { dispose(): Promise<void> };
@@ -239,6 +244,8 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.adoDispose?.();
 
         deps.terminalSessionManager?.destroyAll();
+        deps.browserStream?.closeAll();
+        await deps.serverBrowser?.stop();
         deps.terminalWsServer?.closeAll();
         deps.rpcWsServer?.close();
         await deps.languageServerInfra?.dispose();
@@ -373,6 +380,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // store + queue bridge live) after the queue infra is created; the late-bound
     // getter passed to createQueueInfrastructure reads this once routes register.
     let sendMessageCapability: import('./llm-tools/send-to-conversation-tool').SendMessageFn | undefined;
+    const serverBrowser = new ServerBrowser();
+    const useServerBrowser = () => runtimeConfigService.config.browserControl.serverBrowserEnabled === true;
     let getBrowserRuntime: (() => import('@plusplusoneplusplus/coc-shared/coc').BrowserControlRuntime | undefined) | undefined;
     let browserState: import('./llm-tools/browser-tools').BrowserToolStateStore | undefined;
     let sendToConversationRuntime: import('./llm-tools/send-to-conversation-tool').SendToConversationRuntimeOptions | undefined;
@@ -940,7 +949,13 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         toolInventoryStore,
         setEnqueueChat: (fn) => { enqueueChatCapability = fn; },
         setSendMessage: (fn) => { sendMessageCapability = fn; },
-        setBrowserControl: (getRuntime, state) => { getBrowserRuntime = getRuntime; browserState = state; },
+        setBrowserControl: (getRuntime, state) => {
+            getBrowserRuntime = () => {
+                const desktop = getRuntime();
+                return desktop && new ServerBrowserRuntime(desktop, serverBrowser, useServerBrowser);
+            };
+            browserState = state;
+        },
         setLaunchRalph: (fn) => { launchRalphCapability = fn; },
         setAskUserQuestionRelay: (relay) => { askUserQuestionRelay = relay; },
         setSendToConversationRuntime: (runtime) => { sendToConversationRuntime = runtime; },
@@ -1078,6 +1093,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     // Page streams (EventService.Watch) over WebSockets, outside the browser's 6 HTTP connections.
     const rpcWsServer = createRpcWebSocketServer(() => handleRpc.router());
+    const browserStream = new BrowserStreamServer(store, serverBrowser, () => useServerBrowser() && wsServer.browserControl.getEnabled());
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     wsServer = createWebSocketInfrastructure(
@@ -1091,6 +1107,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             if (typeof workspaceId !== 'string') return;
             browserState?.delete(workspaceId, process.id);
             browserNavigationApprovals.forgetConversation(workspaceId, process.id);
+            void serverBrowser.closeChat(serverBrowserChatKey(workspaceId, process.id)).catch(() => {});
             chatPadStore.deletePad(workspaceId, process.id);
         },
         event => {
@@ -1099,6 +1116,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             releaseOrchestratorWarmClients(event, sdkServiceRegistry);
         },
         rpcWsServer,
+        browserStream,
     );
     wsServer.onProcessEvent((message, workspaceId) => {
         signalServerMessage(changeFeed, message);
@@ -1117,7 +1135,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     wsServer.browserControl.setNavigationApprovalEnabledGetter(() => runtimeConfigService.config.browserControl.navigationApprovalEnabled !== false);
     wsServer.browserControl.setCursorOverlayEnabledGetter(() => runtimeConfigService.config.browserControl.cursorOverlayEnabled !== false);
     wsServer.browserControl.setNavigationApprovals(browserNavigationApprovals);
-    runtimeConfigService.onChange(() => wsServer.browserControl.syncPolicies());
+    runtimeConfigService.onChange(() => {
+        wsServer.browserControl.syncPolicies();
+        if (!useServerBrowser() || !wsServer.browserControl.getEnabled()) void serverBrowser.stop();
+        browserStream.syncEnabled();
+    });
     const { taskWatcher, notesWatcher } =
         await createWatcherInfrastructure(store, dataDir, wsServer, bridge, notesSearchService, watchService);
 
@@ -1234,6 +1256,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, wsServer,
             terminalWsServer: terminalInfra?.terminalWsServer,
             rpcWsServer,
+            serverBrowser,
+            browserStream,
             terminalSessionManager: terminalInfra?.terminalSessionManager,
             languageServerInfra,
             remoteServerConnector,

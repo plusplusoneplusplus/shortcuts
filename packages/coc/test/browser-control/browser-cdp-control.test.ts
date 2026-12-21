@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { browserControlEventFromCdp, createCdpBrowserControl, withCdpControl } from '../src/browser-cdp-control';
-import type { BrowserCdpEventListener } from '../src/browser-host-contract';
+import { browserControlEventFromCdp, createCdpBrowserControl } from '../../src/browser-control/browser-cdp-control';
+import type { BrowserCdpEventListener } from '../../src/browser-control/browser-cdp-control';
 
 function transport(reply: (method: string, params?: Record<string, unknown>, session?: string) => unknown = () => ({})) {
     const listeners = new Set<BrowserCdpEventListener>();
@@ -159,9 +159,9 @@ describe('CDP browser control adapter', () => {
 
     it('subscribes through the view transport and unsubscribes cleanly', () => {
         const t = transport();
-        const view = withCdpControl({ cdp: t.cdp, onCdpEvent: t.onCdpEvent });
+        const control = createCdpBrowserControl({ cdp: t.cdp, onCdpEvent: t.onCdpEvent });
         const events: unknown[] = [];
-        const off = view.control.onEvent(event => events.push(event));
+        const off = control.onEvent(event => events.push(event));
         t.emit('Runtime.executionContextsCleared', {});
         t.emit('Network.loadingFinished', {});
         off();

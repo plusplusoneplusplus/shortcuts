@@ -10,10 +10,8 @@ import { dispatchClickOnce, ClickOnceError, type ClickOncePolicy } from './brows
 import { validateHtmlPagePath, type HtmlPageBounds } from './html-page-policy';
 import type { BrowserHistoryStore } from './browser-history';
 import { BrowserHumanTakeover } from './browser-human-takeover';
-import { BrowserControlQueue } from './browser-control-queue';
-import { lazyBrowserControl } from './browser-control-engine';
+import { BrowserControlQueue, lazyBrowserControl, runBrowserPageCommand, type BrowserControlPage } from '@plusplusoneplusplus/coc/browser-control';
 import { withRichClipboard, type RichClipboard } from './browser-rich-clipboard';
-import type { BrowserControlPage } from './browser-control-page';
 import { BrowserDemoRecorders } from './browser-demo-recorder';
 import { BrowserAnnotationTab, type BrowserAnnotationEndReason, type BrowserAnnotationTabSink } from './browser-annotation-tab';
 import type { BrowserDemoOwner } from './browser-demo-session';
@@ -691,52 +689,8 @@ export class BrowserHostManager {
                 case 'open':
                     if (!created && view.snapshot().url !== command.url) await view.navigate(command.url!);
                     break;
-                case 'select': break;
-                case 'frames': return { tab: this.controlId(selected), ...page.frameMetadata(command.offset) };
-                case 'snapshot': {
-                    const snapshot = await page.snapshot({ ref: command.ref, all: command.all });
-                    const interactive = command.ref || command.all ? await page.snapshot() : snapshot;
-                    return {
-                        tab: this.controlId(selected), title: snapshot.title, url: snapshot.url,
-                        elements: snapshot.elements, interactiveElements: interactive.elements,
-                        ...page.frameMetadata(0, undefined, command.ref),
-                    };
-                }
-                case 'read': {
-                    return { tab: this.controlId(selected), ...await page.readPage(command.ref, command.offset ?? 0, command.frame),
-                        ...page.frameMetadata(0, command.frame, command.ref) };
-                }
-                case 'eval': return { tab: this.controlId(selected), ...await page.evaluateForTool(command.js!, command.frame),
-                    ...page.frameMetadata(0, command.frame) };
-                case 'screenshot': {
-                    const image = await page.screenshot(command.ref, command.format);
-                    const { title, url } = view.snapshot();
-                    return { tab: this.controlId(selected), title, url, image, ...page.frameMetadata(0, undefined, command.ref) };
-                }
-                case 'click': await page.click(command.ref!); break;
-                case 'type': await page.type(command.ref!, command.text!, command.submit); break;
-                case 'select_option': await page.selectOption(command.ref!, command.value!); break;
-                case 'press': await page.press(command.key!, command.frame); break;
-                case 'scroll': await page.scroll((command.direction ?? 'down') as 'up' | 'down' | 'left' | 'right', command.ref, command.frame); break;
-                case 'navigate': await view.nav(command.direction as 'back' | 'forward' | 'reload'); break;
-                case 'wait': await page.wait(command.text ?? command.ms!, activeSignal, command.frame); break;
             }
-            // A navigation can still start after readiness (WebKit runs a form.submit() scheduled during load
-            // late); when it takes the document mid-snapshot, the page is settling, so wait and read again.
-            for (let attempt = 1; ; attempt++) {
-                activeSignal.throwIfAborted();
-                await view.waitForControlReady?.(activeSignal);
-                while (view.snapshot().loading) {
-                    await delay(25, undefined, { signal: activeSignal });
-                    activeSignal.throwIfAborted();
-                }
-                try {
-                    const snapshot = await page.snapshot();
-                    return { tab: this.controlId(selected), title: snapshot.title, url: snapshot.url, elements: snapshot.elements, ...page.frameMetadata() };
-                } catch (error) {
-                    if (attempt >= SETTLE_SNAPSHOT_ATTEMPTS || !(error instanceof Error) || !DOCUMENT_GONE.test(error.message)) throw error;
-                }
-            }
+            return runBrowserPageCommand(page, view, this.controlId(selected), command, activeSignal);
         }, signal);
     }
 

@@ -2,7 +2,7 @@ import { BrowserHostError } from './browser-host-contract';
 import type {
     BrowserControl, BrowserControlEvaluation, BrowserControlEvent, BrowserControlEventListener, BrowserControlFrameInfo, BrowserControlFrameTree,
     BrowserControlViewport,
-} from './browser-control-engine';
+} from '@plusplusoneplusplus/coc/browser-control';
 
 /** Sends one per-view helper op; replies carry the op's `result`. */
 export type WkWebViewControlRequest = (op: string, payload: Record<string, unknown>) => Promise<unknown>;

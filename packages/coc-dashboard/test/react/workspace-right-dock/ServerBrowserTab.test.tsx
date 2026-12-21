@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamServerMessage } from '@plusplusoneplusplus/coc-shared/coc';
+import { BrowserTab } from '../../../src/react/features/repo-detail/unified-right-panel/ServerBrowserTab';
+import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { useServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/useServerBrowserChat';
+import { closeServerBrowserPage } from '../../../src/react/features/repo-detail/unified-right-panel/serverBrowser';
+import { readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { subscribeWorkspaceDockReveal } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
+
+const mocks = vi.hoisted(() => ({ enabled: undefined as boolean | undefined, open: vi.fn() }));
+vi.mock('../../../src/react/api/runtimeConfig', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/api/runtimeConfig')>(),
+    fetchRuntimeConfig: () => mocks.enabled === undefined ? new Promise(() => {}) : Promise.resolve({ features: { browserControlEnabled: true, serverBrowserEnabled: mocks.enabled } }),
+}));
+vi.mock('../../../src/react/api/serverChanges', () => ({ subscribeServerChanges: () => () => {}, subscribeServerConnected: () => () => {} }));
+vi.mock('../../../src/react/repos/cloneRouting', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/repos/cloneRouting')>(),
+    useCloneBaseUrl: () => 'http://127.0.0.1:4100',
+}));
+vi.mock('../../../src/react/repos/cloneRegistry', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/react/repos/cloneRegistry')>(),
+    resolveCloneRoute: () => ({ kind: 'remote', baseUrl: 'http://127.0.0.1:4100' }),
+}));
+vi.mock('../../../src/react/features/repo-detail/unified-right-panel/UnifiedBrowserTab', () => ({
+    UnifiedBrowserTab: ({ url, openElsewhere }: { url?: string; openElsewhere?: (url: string) => boolean }) => (
+        <button data-testid="local-tab" onClick={() => openElsewhere?.('http://localhost:3000/')}>{url}</button>
+    ),
+}));
+
+class FakeSocket {
+    static readonly OPEN = 1;
+    static all: FakeSocket[] = [];
+    readyState = 1;
+    sent: BrowserStreamClientMessage[] = [];
+    onopen?: () => void;
+    onmessage?: (event: { data: unknown }) => void;
+    onclose?: (event: { code: number }) => void;
+    constructor(readonly url: string) { FakeSocket.all.push(this); }
+    send(data: string) { this.sent.push(JSON.parse(data)); }
+    close() { this.readyState = 3; }
+    receive(message: BrowserStreamServerMessage) { act(() => this.onmessage?.({ data: JSON.stringify(message) })); }
+    drop(code: number) { this.readyState = 3; act(() => this.onclose?.({ code })); }
+}
+const page = (id: string, extra = {}) => ({ id, title: 'Dev app', url: 'http://localhost:3000/', loading: false, canGoBack: false, canGoForward: false, ...extra });
+
+function Chat({ processId = 'p' }: { processId?: string }) {
+    useServerBrowserChat('ws', 'remote:srv:ws', processId);
+    return null;
+}
+const onNavigate = vi.fn();
+const onPageState = vi.fn();
+const Tab = ({ viewId, url }: { viewId: string; url?: string }) => (
+    <BrowserTab panelScope="scope" tabId="tab" viewId={viewId} sessionKey="ws" url={url} active visible
+        onNavigate={onNavigate} onPageState={onPageState} resolveCocPage={() => 'none'} />
+);
+const ui = (tab: React.ReactNode, chat = <Chat />) => (
+    <UnifiedPanelHostProvider host={{ workspaceId: 'scope', chatId: null }}>{chat}{tab}</UnifiedPanelHostProvider>
+);
+let view = 0;
+let viewId: string;
+const socket = async () => { await waitFor(() => expect(FakeSocket.all.length).toBeGreaterThan(0)); return FakeSocket.all.at(-1)!; };
+/** The connection once the tab has taken it over. */
+const tabSocket = async () => { await screen.findByTestId('server-browser-tab'); return socket(); };
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    mocks.enabled = true;
+    FakeSocket.all = [];
+    viewId = `view-${++view}`;
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+});
+afterEach(() => { cleanup(); closeServerBrowserPage(viewId); vi.unstubAllGlobals(); });
+
+describe('BrowserTab with a server browser', () => {
+    it('opens a local address in the browser of the chat\'s server and follows the page', async () => {
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        const ws = await tabSocket();
+        expect(ws.url).toBe('ws://127.0.0.1:4100/ws/browser?workspaceId=ws&processId=p');
+        expect(screen.queryByTestId('local-tab')).toBeNull();
+        ws.receive({ type: 'tabs', tabs: [] });
+        expect(ws.sent).toEqual([{ type: 'open', tab: viewId, url: 'http://localhost:3000/' }]);
+        ws.receive({ type: 'tabs', tabs: [page(viewId, { canGoBack: true })] });
+        expect(onPageState).toHaveBeenLastCalledWith('tab', { url: 'http://localhost:3000/', title: 'Dev app' });
+        expect(screen.getByTestId('server-browser-view')).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('Back'));
+        expect(ws.sent.at(-1)).toEqual({ type: 'nav', tab: viewId, action: 'back' });
+        // Its page is not opened again when it goes away; the user decides.
+        ws.receive({ type: 'tabs', tabs: [] });
+        expect(ws.sent.filter(message => message.type === 'open')).toHaveLength(1);
+        fireEvent.click(screen.getByText('Open again'));
+        expect(ws.sent.filter(message => message.type === 'open')).toHaveLength(2);
+    });
+
+    it('keeps other addresses, and chats of servers without the setting, on this computer', async () => {
+        render(ui(<Tab viewId={viewId} url="https://example.com/" />));
+        await socket();
+        expect(screen.getByTestId('local-tab')).toHaveTextContent('https://example.com/');
+        cleanup();
+        FakeSocket.all = [];
+        mocks.enabled = false;
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        await waitFor(() => expect(screen.getByTestId('local-tab')).toBeInTheDocument());
+        expect(FakeSocket.all).toHaveLength(0);
+    });
+
+    it('loads a local address nowhere until the owning server has answered', () => {
+        mocks.enabled = undefined;
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        expect(screen.getByTestId('server-browser-pending')).toBeInTheDocument();
+        expect(screen.queryByTestId('local-tab')).toBeNull();
+    });
+
+    it('moves between this computer and the server as the address changes', async () => {
+        const { rerender } = render(ui(<Tab viewId={viewId} />));
+        const ws = await socket();
+        ws.receive({ type: 'tabs', tabs: [] });
+        fireEvent.click(screen.getByTestId('local-tab'));
+        expect(onNavigate).toHaveBeenCalledWith('tab', 'http://localhost:3000/');
+        rerender(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        await waitFor(() => expect(ws.sent.some(message => message.type === 'open')).toBe(true));
+        ws.receive({ type: 'tabs', tabs: [page(viewId)] });
+        const address = screen.getByLabelText('Address');
+        fireEvent.change(address, { target: { value: 'https://example.com/' } });
+        fireEvent.keyDown(address, { key: 'Enter' });
+        expect(onNavigate).toHaveBeenLastCalledWith('tab', 'https://example.com/');
+        expect(ws.sent.at(-1)).toEqual({ type: 'close', tab: viewId });
+        expect(screen.getByTestId('local-tab')).toBeInTheDocument();
+    });
+
+    it('stays with its own chat when another chat comes on screen', async () => {
+        const { rerender } = render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        const first = await tabSocket();
+        first.receive({ type: 'tabs', tabs: [page(viewId)] });
+        rerender(ui(<Tab viewId={viewId} url="http://localhost:3000/" />, <Chat processId="other" />));
+        await waitFor(() => expect(FakeSocket.all).toHaveLength(2));
+        expect(first.readyState).toBe(1);
+        fireEvent.click(screen.getByLabelText('Reload'));
+        expect(first.sent.at(-1)).toMatchObject({ type: 'nav', tab: viewId });
+    });
+
+    it('says when the server turned its browser off, and does not reconnect', async () => {
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        const ws = await tabSocket();
+        ws.receive({ type: 'tabs', tabs: [page(viewId)] });
+        vi.useFakeTimers();
+        ws.drop(BROWSER_STREAM_OFF);
+        act(() => { vi.advanceTimersByTime(60_000); });
+        vi.useRealTimers();
+        expect(screen.getByRole('status')).toHaveTextContent('turned off');
+        expect(FakeSocket.all).toHaveLength(1);
+    });
+
+    it('reconnects after a drop without opening the page twice', async () => {
+        render(ui(<Tab viewId={viewId} url="http://localhost:3000/" />));
+        const ws = await tabSocket();
+        ws.receive({ type: 'tabs', tabs: [page(viewId)] });
+        vi.useFakeTimers();
+        ws.drop(1006);
+        expect(screen.getByRole('status')).toHaveTextContent('Reconnecting');
+        act(() => { vi.advanceTimersByTime(1100); });
+        vi.useRealTimers();
+        expect(FakeSocket.all).toHaveLength(2);
+        FakeSocket.all[1].receive({ type: 'tabs', tabs: [page(viewId)] });
+        expect(FakeSocket.all[1].sent.filter(message => message.type === 'open')).toEqual([]);
+        expect(screen.queryByRole('status')).toBeNull();
+    });
+});
+
+describe('useServerBrowserChat', () => {
+    it('shows pages the agent opens, quietly when they were already open', async () => {
+        const [old, fresh] = [`old-${viewId}`, `new-${viewId}`];
+        const reveal = vi.fn();
+        const unsubscribe = subscribeWorkspaceDockReveal('scope', reveal);
+        render(ui(null));
+        const ws = await socket();
+        ws.receive({ type: 'tabs', tabs: [page(old)] });
+        const tabs = () => readUnifiedPanelState('scope').workspaceTabs.map(tab => tab.resourceId);
+        expect(tabs()).toEqual([old]);
+        expect(reveal).not.toHaveBeenCalled();
+        ws.receive({ type: 'tabs', tabs: [page(old), page(fresh, { title: 'Second' })] });
+        expect(tabs()).toEqual([old, fresh]);
+        expect(reveal).toHaveBeenCalledOnce();
+        unsubscribe();
+        closeServerBrowserPage(fresh);
+        expect(ws.sent).toEqual([{ type: 'close', tab: fresh }]);
+        closeServerBrowserPage(old);
+    });
+});

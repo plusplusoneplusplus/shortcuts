@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BrowserHostError } from '../src/browser-host-contract';
-import type { BrowserControlEvent } from '../src/browser-control-engine';
-import { BrowserFrameRegistry } from '../src/browser-frame-registry';
+import type { BrowserControlEvent } from '@plusplusoneplusplus/coc/browser-control';
+import { BrowserFrameRegistry } from '@plusplusoneplusplus/coc/browser-control';
 import { WkWebViewBrowserControl } from '../src/wkwebview-browser-control';
 
 interface FakeFrame { parent: string | null; owner: number | null; token: string; url: string; name?: string; worlds: Map<string, string>; owned: Set<number> }

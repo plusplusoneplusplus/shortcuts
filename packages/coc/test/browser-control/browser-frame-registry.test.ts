@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BrowserFrameRegistry } from '../src/browser-frame-registry';
-import { createCdpBrowserControl } from '../src/browser-cdp-control';
-import type { BrowserCdpEventListener as BrowserCdpListener } from '../src/browser-host-contract';
+import { BrowserFrameRegistry } from '../../src/browser-control/browser-frame-registry';
+import { createCdpBrowserControl } from '../../src/browser-control/browser-cdp-control';
+import type { BrowserCdpEventListener as BrowserCdpListener } from '../../src/browser-control/browser-cdp-control';
 
 function fixture() {
     let event!: BrowserCdpListener;

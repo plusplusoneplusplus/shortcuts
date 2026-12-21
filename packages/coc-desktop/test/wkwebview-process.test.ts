@@ -6,7 +6,7 @@ import * as path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserHostError } from '../src/browser-host-contract';
 import { BROWSER_ANNOTATION_WORLD, BrowserAnnotationTab } from '../src/browser-annotation-tab';
-import { BrowserControlPage } from '../src/browser-control-page';
+import { BrowserControlPage } from '@plusplusoneplusplus/coc/browser-control';
 import { WkWebViewBrowserControl } from '../src/wkwebview-browser-control';
 import { WkWebViewProcess } from '../src/wkwebview-process';
 

@@ -1,0 +1,155 @@
+import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { getBrowserSearchEngine } from '../../../utils/config';
+import { isMacPlatform } from '../../../utils/composerKeyboardShortcuts';
+import { BrowserAddressBar } from './BrowserAddressBar';
+import { NativeViewNavButtons, nativeViewToolbar, nativeViewToolbarButton } from './NativeViewTab';
+import { ServerBrowserView } from './ServerBrowserView';
+import { acquireServerBrowser, bindServerBrowserPage, boundServerBrowserChat, closeServerBrowserPage, shownServerBrowserChat, subscribeShownServerBrowserChats, type ServerBrowserChat, type ServerBrowserConnection } from './serverBrowser';
+import { UnifiedBrowserTab, type UnifiedBrowserTabProps } from './UnifiedBrowserTab';
+import { isLoopbackUrl, resolveTypedBrowserAddress } from './unifiedBrowserTabs';
+import { isCocAddressText } from './unifiedPanelAddresses';
+
+/**
+ * A panel browser tab. While the chat beside the panel uses its server's own browser, local
+ * addresses mean that server, so they open there; every other page opens on this computer.
+ */
+export function BrowserTab({ panelScope, ...props }: UnifiedBrowserTabProps & { panelScope: string }) {
+    const { viewId, tabId, url, onNavigate } = props;
+    const shown = useSyncExternalStore(subscribeShownServerBrowserChats, () => shownServerBrowserChat(panelScope));
+    // Follows addresses the user or the agent opened, not where a page on this computer redirected.
+    const [local, setLocal] = useState(() => isLoopbackUrl(url));
+    const chat = boundServerBrowserChat(viewId) ?? (local && shown?.state === 'on' ? shown.chat : undefined);
+    useEffect(() => { if (local && chat) bindServerBrowserPage(viewId, chat); }, [local, chat, viewId]);
+
+    if (local && chat) {
+        return <ServerBrowserTab {...props} key={viewId} chat={chat} onLeave={address => { closeServerBrowserPage(viewId); setLocal(false); onNavigate(tabId, address); }} />;
+    }
+    // Loading the address here first would reach this computer's own local server.
+    if (local && shown?.state === 'unknown') return <div className="min-h-0 flex-1" data-testid="server-browser-pending" />;
+    return <UnifiedBrowserTab {...props} openElsewhere={address => {
+        if (!shown || !isLoopbackUrl(address)) return false;
+        setLocal(true);
+        onNavigate(tabId, address);
+        return true;
+    }} />;
+}
+
+function useServerBrowser(chat: ServerBrowserChat): ServerBrowserConnection | null {
+    const [connection, setConnection] = useState<ServerBrowserConnection | null>(null);
+    useEffect(() => {
+        const held = acquireServerBrowser(chat);
+        setConnection(held.connection);
+        return held.release;
+    }, [chat]);
+    return connection;
+}
+
+type ServerBrowserTabProps = UnifiedBrowserTabProps & {
+    chat: ServerBrowserChat;
+    /** The user typed an address that this browser does not open. */
+    onLeave(address: string): void;
+};
+
+function ServerBrowserTab({ chat, ...props }: ServerBrowserTabProps) {
+    const connection = useServerBrowser(chat);
+    return connection ? <ConnectedTab {...props} connection={connection} /> : null;
+}
+
+function ConnectedTab({ connection, viewId, tabId, url, active, visible, onPageState, onLeave }: Omit<ServerBrowserTabProps, 'chat'> & { connection: ServerBrowserConnection }) {
+    const { connected, off, tabs } = useSyncExternalStore(connection.subscribe, connection.getSnapshot);
+    const tab = tabs?.find(candidate => candidate.id === viewId);
+    const [error, setError] = useState<string | null>(null);
+    const [seen, markSeen] = useReducer(() => true, false);
+    const address = useRef<HTMLInputElement>(null);
+    const wanted = useRef<string>();
+    // The tab's stored address can still be the one it leaves when this view first shows.
+    if (wanted.current === undefined && isLoopbackUrl(url)) wanted.current = url;
+
+    useEffect(() => connection.onError((id, message) => { if (id === viewId) setError(message); }), [connection, viewId]);
+
+    const go = (target: string) => {
+        wanted.current = target;
+        setError(null);
+        connection.send({ type: tab ? 'navigate' : 'open', tab: viewId, url: target });
+    };
+    // A page that is not there yet opens once; one that went away waits for the user.
+    const asked = useRef(false);
+    useEffect(() => {
+        if (tab) { asked.current = true; markSeen(); return; }
+        if (!connected || asked.current || !wanted.current) return;
+        asked.current = true;
+        connection.send({ type: 'open', tab: viewId, url: wanted.current });
+    }, [connected, connection, tab, viewId, url]);
+
+    const pageUrl = tab?.url;
+    const title = tab?.title;
+    const reportPage = useRef(onPageState);
+    reportPage.current = onPageState;
+    useEffect(() => {
+        if (pageUrl === undefined) return;
+        wanted.current = pageUrl;
+        reportPage.current(tabId, { url: pageUrl, title: title ?? '' });
+    }, [tabId, pageUrl, title]);
+
+    const nav = (action: 'back' | 'forward' | 'reload') => {
+        setError(null);
+        connection.send({ type: 'nav', tab: viewId, action });
+    };
+    const openTyped = (typed: string) => {
+        if (isCocAddressText(typed)) { onLeave(typed); return; }
+        const result = resolveTypedBrowserAddress(typed, getBrowserSearchEngine());
+        if (!result.ok) { setError(result.reason); return; }
+        if (isLoopbackUrl(result.url)) go(result.url);
+        else onLeave(result.url);
+        return result.url;
+    };
+
+    const message = error ?? (seen && !tab && connected ? 'This page was closed.' : null);
+    return (
+        <div
+            className="flex min-h-0 flex-1 flex-col bg-white text-[#1f1f1f] dark:bg-[#1e1e1e] dark:text-[#cccccc]"
+            data-testid="server-browser-tab"
+            onKeyDown={event => {
+                const mac = isMacPlatform();
+                if (event.defaultPrevented || event.altKey || event.shiftKey || !(mac ? event.metaKey : event.ctrlKey)) return;
+                const key = event.key.toLowerCase();
+                if (key === 'r' && tab) { if (!event.repeat) nav('reload'); }
+                else if (key === 'l') { address.current?.focus(); address.current?.select(); }
+                else return;
+                event.preventDefault();
+                event.stopPropagation();
+            }}
+        >
+            <div className={`flex min-w-0 flex-wrap ${nativeViewToolbar}`} data-testid="browser-toolbar">
+                <NativeViewNavButtons
+                    canGoBack={tab?.canGoBack ?? false}
+                    canGoForward={tab?.canGoForward ?? false}
+                    disabled={!tab || !connected}
+                    onNav={action => { if (action !== 'stop') nav(action); }}
+                    testIdPrefix="browser"
+                />
+                <BrowserAddressBar
+                    inputRef={address}
+                    url={pageUrl ?? url}
+                    enabled={active && visible}
+                    ownerKey={viewId}
+                    invalid={error !== null}
+                    onEdit={() => setError(null)}
+                    onOpen={openTyped}
+                />
+            </div>
+            {!connected && (off || tabs) && (
+                <div role="status" className="px-3 py-1.5 text-[11px] text-[#616161] dark:text-[#9d9d9d]">
+                    {off ? "The browser on the chat's server is turned off." : 'Reconnecting…'}
+                </div>
+            )}
+            {message && (
+                <div role="alert" className="flex items-center gap-2 px-3 py-1.5 text-[11px] text-[#a1260d] dark:text-[#f48771]" data-testid="server-browser-error">
+                    <span className="min-w-0 break-words">{message}</span>
+                    {!tab && connected && wanted.current && <button className={nativeViewToolbarButton} type="button" onClick={() => go(wanted.current!)}>Open again</button>}
+                </div>
+            )}
+            {tab && <ServerBrowserView connection={connection} tab={viewId} shown={active && visible} />}
+        </div>
+    );
+}

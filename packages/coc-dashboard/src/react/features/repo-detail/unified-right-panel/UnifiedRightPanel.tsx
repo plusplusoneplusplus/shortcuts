@@ -128,7 +128,8 @@ import { UnifiedTabView } from './UnifiedTabView';
 import { useWorkspaceSettingsOwner } from '../../repo-settings/WorkspaceSettingsHost';
 import { openPanelWorkspaceResource, panelGitInput, panelNotesInput, panelWorkspaceResourceInput } from './unifiedPanelWorkspaceResources';
 import { UnifiedHtmlPageTab } from './UnifiedHtmlPageTab';
-import { UnifiedBrowserTab } from './UnifiedBrowserTab';
+import { BrowserTab } from './ServerBrowserTab';
+import { closeServerBrowserPage } from './serverBrowser';
 import { attachBrowserWebview, removeBrowserWebview } from './browserWebviewLayerStore';
 import {
     browserLabelForUrl, browserOpenInput, browserSessionKey, canvasPageInput, duplicateBrowserTabInput, isSameCocPageTab, normalizeBrowserUrl,
@@ -954,6 +955,7 @@ export function UnifiedRightPanel({
         } else if (tab?.kind === 'browser') {
             removeBrowserWebview(tab.resourceId);
             desktopBrowserBridge()?.close(tab.resourceId);
+            closeServerBrowserPage(tab.resourceId);
         }
         // Closing a pane's file ends the split and shows the other pane's file.
         const currentSplit = splitRef.current;
@@ -2264,7 +2266,8 @@ export function UnifiedRightPanel({
                                         onErrorChange={handleErrorChange}
                                     />
                                 ) : tab.kind === 'browser' ? (
-                                    <UnifiedBrowserTab
+                                    <BrowserTab
+                                        panelScope={workspaceId}
                                         workspaceId={tab.ownerWorkspaceId}
                                         routingRef={tab.ownerRoutingRef ?? null}
                                         tabId={tab.id}

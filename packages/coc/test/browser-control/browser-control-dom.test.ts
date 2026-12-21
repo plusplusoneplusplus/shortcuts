@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildBrowserDomExpression, type BrowserDomCommand, type BrowserDomReadPage, type BrowserDomScope, type BrowserDomSnapshot, type BrowserDomSnapshotChunk, type BrowserDomTarget, type BrowserDomTextMatch } from '../src/browser-control-dom';
-import { BrowserControlPage } from '../src/browser-control-page';
-import { createCdpBrowserControl, type BrowserCdpTransport } from '../src/browser-cdp-control';
+import { buildBrowserDomExpression, type BrowserDomCommand, type BrowserDomReadPage, type BrowserDomScope, type BrowserDomSnapshot, type BrowserDomSnapshotChunk, type BrowserDomTarget, type BrowserDomTextMatch } from '../../src/browser-control/browser-control-dom';
+import { BrowserControlPage } from '../../src/browser-control/browser-control-page';
+import { createCdpBrowserControl, type BrowserCdpTransport } from '../../src/browser-control/browser-cdp-control';
 
 const cdpPage = (cdp: BrowserCdpTransport['cdp']) => new BrowserControlPage(createCdpBrowserControl({ cdp }));
 

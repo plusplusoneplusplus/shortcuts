@@ -5,9 +5,9 @@ const http = require('node:http');
 const path = require('node:path');
 const { app, BrowserWindow, nativeImage } = require('electron');
 const { ElectronBrowserCdp } = require('../../dist/electron-browser-cdp.js');
-const { BrowserControlQueue } = require('../../dist/browser-control-queue.js');
-const { BrowserControlPage } = require('../../dist/browser-control-page.js');
-const { createCdpBrowserControl } = require('../../dist/browser-cdp-control.js');
+const { BrowserControlQueue } = require('@plusplusoneplusplus/coc/browser-control');
+const { BrowserControlPage } = require('@plusplusoneplusplus/coc/browser-control');
+const { createCdpBrowserControl } = require('@plusplusoneplusplus/coc/browser-control');
 let win;
 let cdp;
 

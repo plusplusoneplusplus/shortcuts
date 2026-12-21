@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { browserClipRect } from '../src/browser-control-clip';
+import { browserClipRect } from '../../src/browser-control/browser-control-clip';
 
 afterEach(() => { vi.restoreAllMocks(); document.documentElement.removeAttribute('style'); document.body.removeAttribute('style'); document.body.replaceChildren(); });
 

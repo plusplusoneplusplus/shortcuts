@@ -1,10 +1,11 @@
-import type { BrowserCdpEventListener, BrowserHostedView } from './browser-host-contract';
 import type {
     BrowserControl, BrowserControlEvaluation, BrowserControlEvent, BrowserControlFrameInfo, BrowserControlFrameTree,
     BrowserControlKeyInput, BrowserControlMouseInput, BrowserControlViewport,
 } from './browser-control-engine';
 
-/** The main-only CDP transport of a Chromium engine view (Electron debugger or the WebView2 helper). */
+export type BrowserCdpEventListener = (method: string, params: Record<string, unknown>, sessionId?: string) => void;
+
+/** The CDP transport of one Chromium page (Electron debugger, the WebView2 helper or the server's headless Chromium). */
 export interface BrowserCdpTransport {
     cdp(method: string, params?: Record<string, unknown>, sessionId?: string): Promise<unknown>;
     onCdpEvent?(listener: BrowserCdpEventListener): () => void;
@@ -154,9 +155,4 @@ export function createCdpBrowserControl(transport: BrowserCdpTransport): Browser
 
 function defined<T extends Record<string, unknown>>(value: T): Record<string, unknown> {
     return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined));
-}
-
-/** Attaches the CDP-backed `control` to a Chromium engine view. */
-export function withCdpControl<T extends BrowserCdpTransport & Partial<BrowserHostedView>>(view: T): T & { readonly control: BrowserControl } {
-    return Object.assign(view, { control: createCdpBrowserControl(view) });
 }

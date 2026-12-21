@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BrowserAnnotationTab, BROWSER_ANNOTATION_WORLD } from '../src/browser-annotation-tab';
 import type { BrowserCdpEventListener } from '../src/browser-host-contract';
 import { buildBrowserAnnotationExpression } from '../src/browser-annotation-dom';
-import { withCdpControl } from '../src/browser-cdp-control';
+import { withCdpControl } from '../src/browser-cdp-view';
 
 function deferred<T = void>() {
     let resolve!: (value: T) => void;

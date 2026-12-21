@@ -122,7 +122,7 @@ export class BrowserControlPage {
         let reply: Promise<unknown>;
         try { reply = control.evaluate(buildBrowserCursorExpression({ op: 'remove' })); }
         catch (error) { reply = Promise.reject(error); }
-        reply.catch(error => { console.warn('[coc-desktop] Browser cursor overlay failed:', error instanceof Error ? error.message : error); });
+        reply.catch(error => { console.warn('[browser-control] Browser cursor overlay failed:', error instanceof Error ? error.message : error); });
     }
 
     /**
@@ -149,7 +149,7 @@ export class BrowserControlPage {
             // The page resolves points the caller could not, such as a focused field or a whole-page scroll.
             const point = value as BrowserCursorPoint | undefined;
             if (drawn !== command && this.cursorEnabled && this.cursorDrawn && point && Number.isFinite(point.x) && Number.isFinite(point.y)) this.cursorPoint = { x: point.x, y: point.y };
-        }, error => { console.warn('[coc-desktop] Browser cursor overlay failed:', error instanceof Error ? error.message : error); });
+        }, error => { console.warn('[browser-control] Browser cursor overlay failed:', error instanceof Error ? error.message : error); });
     }
 
     dispose(): void {

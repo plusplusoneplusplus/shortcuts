@@ -41,6 +41,13 @@ interface Pending {
     switchBack?: boolean;
 }
 
+/** A turn that may only look at the browser is limited to actions that read it. */
+export function assertBrowserInputAllowed(command: BrowserCommand, inputAllowed = true): void {
+    if (!inputAllowed && !['tabs', 'snapshot', 'read', 'frames', 'wait', 'screenshot'].includes(command.action)) {
+        throw new Error('demo-no-input: ask the user before acting in the browser');
+    }
+}
+
 /** Targeted messages never enter the global broadcast/container event channel. */
 export class BrowserControlRelay implements BrowserControlRuntime {
     private enabled = () => false;
@@ -350,9 +357,7 @@ export class BrowserControlRelay implements BrowserControlRuntime {
     }
 
     execute(workspaceId: string, processId: string, command: BrowserCommand, selectedTab?: string, signal?: AbortSignal, controllingTurnId?: string, observedTakeoverRevision?: number, inputAllowed = true): Promise<BrowserCommandResult> {
-        if (!inputAllowed && !['tabs', 'snapshot', 'read', 'frames', 'wait', 'screenshot'].includes(command.action)) {
-            return Promise.reject(new Error('demo-no-input: ask the user before acting in the browser'));
-        }
+        try { assertBrowserInputAllowed(command, inputAllowed); } catch (error) { return Promise.reject(error); }
         if (!this.getEnabled()) return Promise.reject(new Error('Browser control is disabled'));
         this.syncPolicies();
         const framesEnabled = this.getFramesEnabled();

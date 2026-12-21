@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BrowserControlPage } from '../src/browser-control-page';
-import { createCdpBrowserControl } from '../src/browser-cdp-control';
-import type { BrowserCdpEventListener as BrowserCdpListener } from '../src/browser-host-contract';
+import { BrowserControlPage } from '../../src/browser-control/browser-control-page';
+import { createCdpBrowserControl } from '../../src/browser-control/browser-cdp-control';
+import type { BrowserCdpEventListener as BrowserCdpListener } from '../../src/browser-control/browser-cdp-control';
 
 function fixture() {
     const send = vi.fn(async (method: string, _params?: Record<string, unknown>): Promise<unknown> => method === 'Runtime.evaluate'

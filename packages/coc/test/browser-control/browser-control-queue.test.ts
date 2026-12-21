@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BrowserControlQueue, ControlDeadline } from '../src/browser-control-queue';
-import { createCdpBrowserControl, type BrowserCdpTransport } from '../src/browser-cdp-control';
+import { BrowserControlQueue, ControlDeadline } from '../../src/browser-control/browser-control-queue';
+import { createCdpBrowserControl, type BrowserCdpTransport } from '../../src/browser-control/browser-cdp-control';
 
 const cdpQueue = (cdp: BrowserCdpTransport['cdp']) => new BrowserControlQueue(createCdpBrowserControl({ cdp }));
 

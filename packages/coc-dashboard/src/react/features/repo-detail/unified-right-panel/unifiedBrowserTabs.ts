@@ -58,6 +58,11 @@ function isLoopbackHost(hostname: string): boolean {
         || /^127(?:\.\d{1,3}){3}$/.test(hostname);
 }
 
+/** An address that means "this machine", so which machine opens it matters. */
+export function isLoopbackUrl(url: string | undefined): boolean {
+    return url !== undefined && URL.canParse(url) && /^https?:$/.test(new URL(url).protocol) && isLoopbackHost(new URL(url).hostname);
+}
+
 /** A host a bare entry may name: localhost, an IP literal, or a dotted domain with a letter TLD. */
 function isPlausibleHost(hostname: string): boolean {
     if (hostname === 'localhost' || hostname.endsWith('.localhost')) return true;

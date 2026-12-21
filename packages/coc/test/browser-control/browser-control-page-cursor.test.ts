@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BrowserControlPage } from '../src/browser-control-page';
-import { createCdpBrowserControl } from '../src/browser-cdp-control';
-import type { BrowserCursorCommand } from '../src/browser-control-cursor';
-import type { BrowserCdpEventListener as BrowserCdpListener } from '../src/browser-host-contract';
+import { BrowserControlPage } from '../../src/browser-control/browser-control-page';
+import { createCdpBrowserControl } from '../../src/browser-control/browser-cdp-control';
+import type { BrowserCursorCommand } from '../../src/browser-control/browser-control-cursor';
+import type { BrowserCdpEventListener as BrowserCdpListener } from '../../src/browser-control/browser-cdp-control';
 
 interface Overlay { layer: HTMLElement; cursor: HTMLElement }
 const overlay = () => (window as Window & { __cocCursorOverlay?: Overlay }).__cocCursorOverlay;
@@ -195,7 +195,7 @@ describe('browser control cursor overlay wiring', () => {
         page.setCursorOverlay(true);
         await page.click('e1');
         page.removeCursor(createCdpBrowserControl({ cdp: () => { throw new Error('Synthetic detached view'); } }));
-        await vi.waitFor(() => expect(console.warn).toHaveBeenCalledWith('[coc-desktop] Browser cursor overlay failed:', 'Synthetic detached view'));
+        await vi.waitFor(() => expect(console.warn).toHaveBeenCalledWith('[browser-control] Browser cursor overlay failed:', 'Synthetic detached view'));
     });
 
     it('glides in from the last point on a new document after navigation', async () => {
@@ -245,6 +245,6 @@ describe('browser control cursor overlay wiring', () => {
         const shot = await page.screenshot();
         expect(shot.data).toBe('aGVsbG8=');
         expect(send.mock.calls.filter(([method]) => method.startsWith('Input.'))).toHaveLength(5);
-        if (mode === 'reject') expect(console.warn).toHaveBeenCalledWith('[coc-desktop] Browser cursor overlay failed:', 'Synthetic CSP failure');
+        if (mode === 'reject') expect(console.warn).toHaveBeenCalledWith('[browser-control] Browser cursor overlay failed:', 'Synthetic CSP failure');
     });
 });

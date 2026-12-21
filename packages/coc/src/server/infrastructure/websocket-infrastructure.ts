@@ -46,10 +46,11 @@ export function createWebSocketInfrastructure(
     onProcessRemoved?: (process: AIProcess) => void,
     onProcessLifecycle?: NonNullable<ProcessStore['onProcessChange']>,
     rpcWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
+    browserWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
 ): ProcessWebSocketServer {
     const wsServer = new ProcessWebSocketServer();
     wsServer.attachConnectionHandler();
-    attachWebSocketUpgradeHandler(server, wsServer, terminalWsServer, languageServerWsServer, rpcWsServer);
+    attachWebSocketUpgradeHandler(server, wsServer, terminalWsServer, languageServerWsServer, rpcWsServer, browserWsServer);
 
     wsServer.onGitChanged((workspaceId) => {
         gitInfoCache.invalidate(workspaceId);

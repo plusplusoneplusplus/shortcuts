@@ -37,7 +37,7 @@ Routes are hashes such as `#repos/<selection>/chats/<id>`. `layout/dashboardRout
 - **My Work:** a virtual workspace for tasks and synced notes (`myWork.enabled`).
 - **Dreams:** optional background review that suggests improvements (`dreams.enabled`, plus an opt-in per repo).
 - **Pop-outs:** chat, notes, Git review and canvas can open in their own window. Check the result with `popOutOpened`, because the desktop app returns no window handle.
-- **Browser:** web tabs need the desktop app; see [desktop rules](../../../../../packages/coc-desktop/AGENTS.md).
+- **Browser:** when a chat's server runs its own browser, local addresses open there and are streamed into the panel, in a web browser too. Other web tabs need the desktop app; see [desktop rules](../../../../../packages/coc-desktop/AGENTS.md).
 
 ## UI conventions
 

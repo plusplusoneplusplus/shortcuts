@@ -73,7 +73,7 @@ describe('Config', () => {
                 resolvedThreadArchive: { enabled: false, days: 30 },
             });
             expect(DEFAULT_CONFIG.terminal).toEqual({ enabled: true });
-            expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true });
+            expect(DEFAULT_CONFIG.browserControl).toEqual({ enabled: false, framesEnabled: true, richPasteEnabled: true, backgroundEnabled: true, navigationApprovalEnabled: true, humanTakeoverEnabled: false, cursorOverlayEnabled: true, demoRecordingEnabled: false, annotationEnabled: true, serverBrowserEnabled: false });
             expect(DEFAULT_CONFIG).not.toHaveProperty('sentinel');
             expect(DEFAULT_CONFIG.canvasExtensions).toEqual({ enabled: false, singletonPerSession: true });
             expect(DEFAULT_CONFIG.dreams).toEqual({
@@ -1148,6 +1148,7 @@ timeout: 300
                 '  cursorOverlayEnabled: false',
                 '  demoRecordingEnabled: true',
                 '  annotationEnabled: false',
+                '  serverBrowserEnabled: true',
                 'teamsIc3OwnCommands:',
                 '  workspaceId: ws-fixture',
                 'teamsReactionDelegation:',
@@ -1548,6 +1549,7 @@ timeout: 300
                     "humanTakeoverEnabled": false,
                     "navigationApprovalEnabled": true,
                     "richPasteEnabled": true,
+                    "serverBrowserEnabled": false,
                   },
                   "canvas": {
                     "enabled": true,
@@ -1818,6 +1820,7 @@ timeout: 300
                   "browserControl.humanTakeoverEnabled": "default",
                   "browserControl.navigationApprovalEnabled": "default",
                   "browserControl.richPasteEnabled": "default",
+                  "browserControl.serverBrowserEnabled": "default",
                   "canvas.enabled": "default",
                   "canvasExtensions.enabled": "default",
                   "canvasExtensions.singletonPerSession": "default",
