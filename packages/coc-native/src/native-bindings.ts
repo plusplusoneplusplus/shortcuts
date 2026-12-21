@@ -1415,6 +1415,12 @@ export declare function aggregateChatUsage(recordsIn: Array<UsageRecordInput>): 
  */
 export declare function aggregateTokenUsageStats(recordsIn: Array<UsageRecordInput>, days: number | undefined | null, timeZone: string | undefined | null, nowMs: number): UsageStatsTotals
 
+/**
+ * Completed events grouped by `groupBy` (`provider` when empty) with TTFT
+ * and TPS distributions per group. Throws for an unknown dimension.
+ */
+export declare function aggregateTurnPerformance(events: Array<TurnPerformanceEventInput>, groupBy: Array<string>): TurnPerformanceTotals
+
 export interface AnchorContext {
   contextBefore: string
   contextAfter: string
@@ -4666,6 +4672,12 @@ export interface PendingMcpOAuth {
 }
 
 /**
+ * Where each item of a reply's timeline goes once mid-text steering markers
+ * move to the end of the text they interrupted.
+ */
+export declare function planSteeringCuts(items: Array<SteeringCutInput>): Array<SteeringCutOutput>
+
+/**
  * Plan a mirror copy of one tree over another: the old `copyDirContents`
  * decisions, in the order it made them.
  */
@@ -5451,6 +5463,25 @@ export interface SseFrame {
   id?: string
 }
 
+/**
+ * A timeline item as cutting sees it: `kind` is `steering`, `content` or
+ * `other`; `content` is a content item's text.
+ */
+export interface SteeringCutInput {
+  kind: string
+  content?: string
+}
+
+/**
+ * One result item: input item `index`, or a copy of that content item
+ * holding `content.slice(start, end)` when `start` is set.
+ */
+export interface SteeringCutOutput {
+  index: number
+  start?: number
+  end?: number
+}
+
 export interface StoppedChatResumeState {
   resumable: boolean
   reason?: 'strict-resume-failed'
@@ -5677,6 +5708,60 @@ export declare function translatePathForHostFilesystem(targetPath: string, conte
 export declare function translatePathForHostFilesystemAsync(targetPath: string, context?: NativeWorkspaceExecutionContext | undefined | null): Promise<string>
 
 export declare function trimTrailingPathSeparators(p: string): string
+
+/** One metric's distribution; values absent when `n` is 0. */
+export interface TurnPerformanceDistributionOutput {
+  p50?: number
+  p90?: number
+  p99?: number
+  mean?: number
+  min?: number
+  max?: number
+  n: number
+}
+
+/** The fields of a turn performance event the aggregation reads. */
+export interface TurnPerformanceEventInput {
+  turnIndex: number
+  workspaceId?: string
+  provider?: string
+  model?: string
+  kind?: string
+  startedAt: string
+  ttftMs?: number
+  outputTokens?: number
+  tpsGeneration?: number
+  tpsWall?: number
+  status: string
+}
+
+/** Every turn performance group-by dimension, in API order. */
+export declare function turnPerformanceGroupByValues(): Array<string>
+
+export interface TurnPerformanceGroupOutput {
+  key: Array<TurnPerformanceKeyEntry>
+  turnCount: number
+  ttftMs: TurnPerformanceDistributionOutput
+  tpsGeneration: TurnPerformanceDistributionOutput
+  tpsWall: TurnPerformanceDistributionOutput
+  outputTokens: number
+}
+
+/** One entry of a group key: `text` or `number`. */
+export interface TurnPerformanceKeyEntry {
+  dimension: string
+  text?: string
+  number?: number
+}
+
+export interface TurnPerformanceTotals {
+  groups: Array<TurnPerformanceGroupOutput>
+  groupBy: Array<string>
+  totalEvents: number
+  nonCompleted: number
+  noFirstToken: number
+  noTokenUsage: number
+}
 
 /**
  * Whether an update mask is accepted, given whether each path is updatable.

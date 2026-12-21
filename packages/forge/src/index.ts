@@ -116,18 +116,6 @@ export {
     BuildCliCommandResult,
     BuildCliCommandOptions,
     mergeConsecutiveContentItems,
-    deferSteeringCuts,
-    SteeringCutItem,
-    TurnPerformanceEvent,
-    TurnPerformanceStatus,
-    AggregateTurnPerformanceOptions,
-    TURN_PERFORMANCE_GROUP_BY_VALUES,
-    TurnPerformanceDistribution,
-    TurnPerformanceGroup,
-    TurnPerformanceGroupBy,
-    TurnPerformanceStatsResponse,
-    aggregateTurnPerformance,
-    isTurnPerformanceGroupBy,
 } from './ai';
 export type { AIInvoker, AIInvokerOptions, AIInvokerResult, ProcessTracker, SessionMetadata, JobProgress, PromptItem } from './ai';
 export { DEFAULT_AI_TIMEOUT_MS, DEFAULT_AI_IDLE_TIMEOUT_MS } from './ai/timeout-defaults';
