@@ -297,6 +297,18 @@ interface RawWorkspace {
 const DEFAULT_LIST_TIMEOUT_MS = 4_000;
 const DEFAULT_START_TIMEOUT_MS = 15_000;
 
+function isTimeout(error: unknown): boolean {
+    let current = error;
+    for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+        if (current instanceof ConnectError && current.code === Code.DeadlineExceeded) return true;
+        const value = current as { name?: unknown; code?: unknown; message?: unknown; cause?: unknown };
+        if (value.name === 'TimeoutError' || value.code === 'ETIMEDOUT' || value.code === 'UND_ERR_CONNECT_TIMEOUT'
+            || (typeof value.message === 'string' && /^timed out after \d+ms$/.test(value.message))) return true;
+        current = value.cause;
+    }
+    return false;
+}
+
 // Last-known remote entries per server id, served while a server is unreachable.
 // Module-level so per-turn local-only directories never allocate a handle.
 let sharedLastKnown: CacheHandle<WorkspaceDirectoryEntry[]> | undefined;
@@ -993,6 +1005,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             let serverIdentity: string;
             let model = request.model;
             let reasoningEffort: string | undefined;
+            let verificationStep = 'server health';
             try {
                 const health = await requestJson(`${target.effectiveUrl}/api/health`, listTimeoutMs);
                 assertCurrentTarget(server.id, target);
@@ -1004,6 +1017,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     throw new RemoteChatAdmissionError('Remote server does not support safe follow-up mode changes. No follow-up was sent.', 'not-started');
                 }
                 serverIdentity = health.serverIdentity;
+                verificationStep = 'ChatService.GetChat';
                 const detail = await rejectedAsRest(async () => {
                     const { chat } = await remoteChatService(target.effectiveUrl, listTimeoutMs)
                         .getChat({ id: request.processId, view: ChatView.RECORD, workspaceId: request.workspaceId });
@@ -1019,6 +1033,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 if ((model || request.effortTier) && !provider) throw new Error('Remote provider unavailable');
                 if (!model && request.effortTier) {
                     // Read the owning server's configured mapping, never origin defaults.
+                    verificationStep = 'ExtensionService.GetExtension';
                     const tier = await remoteEffortTier(target.effectiveUrl, provider!, request.effortTier);
                     assertCurrentTarget(server.id, target);
                     if (!isRemoteId(tier?.model)
@@ -1029,6 +1044,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     reasoningEffort = tier.reasoningEffort;
                 }
                 if (model && resolveModelForProvider(provider!, model).coerced) throw new Error('Incompatible remote model');
+                verificationStep = 'server health recheck';
                 const before = await requestJson(`${target.effectiveUrl}/api/health`, listTimeoutMs);
                 assertCurrentTarget(server.id, target);
                 if (before?.serverIdentity !== serverIdentity) throw new Error('Remote owner changed');
@@ -1037,7 +1053,8 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 }
             } catch (error) {
                 if (error instanceof RemoteChatAdmissionError) { throw error; }
-                throw new RemoteChatAdmissionError('Remote chat ownership or follow-up settings could not be verified. No follow-up was sent.', 'not-started');
+                const reason = isTimeout(error) ? 'timed out' : 'failed';
+                throw new RemoteChatAdmissionError(`Remote follow-up verification ${reason} at ${verificationStep}. No follow-up was sent.`, 'not-started');
             }
             let body: any;
             let resultDelivery: import('../delegation/remote-delegation-return').UnavailableRemoteResult | undefined;

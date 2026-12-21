@@ -2450,10 +2450,13 @@ describe('ClaudeSDKService.sendMessage', () => {
         });
 
         const options = queryFn.mock.calls[0][0].options;
-        expect(options.additionalDirectories).toEqual(expect.arrayContaining([
-            path.resolve('/writable'),
-            path.resolve('/reference'),
-        ]));
+        expect(options.additionalDirectories).toContain(path.resolve('/writable'));
+        // Added directories are writable in Claude's sandbox, so read-only
+        // ones go in as permission rules instead.
+        expect(options.additionalDirectories).not.toContain(path.resolve('/reference'));
+        const rule = process.platform === 'win32' ? '//' + path.resolve('/reference').replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_: string, d: string) => d.toLowerCase()) + '/**' : '//reference/**';
+        expect(options.allowedTools).toContain(`Read(${rule})`);
+        expect(options.disallowedTools).toContain(`Edit(${rule})`);
         expect(options.sandbox).toEqual({
             enabled: true,
             failIfUnavailable: true,

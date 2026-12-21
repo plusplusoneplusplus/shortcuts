@@ -46,7 +46,11 @@ export async function pluginSnapshotForSandbox(
                 }
             }
         }
-        await walk(root, '');
+        try {
+            await walk(root, '');
+        } catch (error) {
+            throw new Error(`Cannot forward skill or plugin files from "${root}": ${error instanceof Error ? error.message : String(error)}. Make the files available locally or disable the skill or plugin; no remote sandbox was started.`);
+        }
         return files;
     }
 
@@ -61,12 +65,13 @@ export async function pluginSnapshotForSandbox(
         }
     }
     const globalConfig = await resolveSkillConfig(store, dataDir, undefined, undefined, { ...folders, strict: true });
+    const disabled = new Set(globalConfig.disabledSkills ?? []);
     if (globalEnabled) {
         for (const root of globalConfig.skillDirectories ?? []) {
             const isSkill = await isSkillFile(path.join(root, 'SKILL.md'));
             if (isSkill) {
                 const name = path.basename(root);
-                if (!seen.has(name)) {
+                if (!seen.has(name) && !disabled.has(name)) {
                     globalSkills.push({ name, files: await filesIn(root) });
                     seen.add(name);
                 }
@@ -74,7 +79,7 @@ export async function pluginSnapshotForSandbox(
             }
             const entries = await fs.readdir(root, { withFileTypes: true });
             for (const entry of entries) {
-                if (!entry.isDirectory() || seen.has(entry.name)) continue;
+                if (!entry.isDirectory() || seen.has(entry.name) || disabled.has(entry.name)) continue;
                 const skillRoot = path.join(root, entry.name);
                 const present = await isSkillFile(path.join(skillRoot, 'SKILL.md'));
                 if (!present) continue;

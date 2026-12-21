@@ -1155,7 +1155,9 @@ export class ClaudeSDKService implements ISDKService {
             const canUseTool = guardsAskModeShell
                 ? this.buildAskModeCanUseTool(options)
                 : undefined;
-            const effectiveAllowedTools = [...allowedTools, ...askModeAllowed];
+            const readOnlyRules = claudeReadOnlyRules(options.readOnlyDirectories);
+            const effectiveAllowedTools = [...allowedTools, ...askModeAllowed, ...readOnlyRules.allow];
+            const effectiveDisallowedTools = [...disallowedTools, ...readOnlyRules.deny];
             const drainCapMs = this.resolveBackgroundDrainCapMs(options);
             // Arm the drain cap lazily — only when a `result` defers settle with
             // background work still tracked. A no-background turn never arms it.
@@ -1232,7 +1234,7 @@ export class ClaudeSDKService implements ISDKService {
                     ...systemPromptOptions,
                     ...(Object.keys(mcpServers).length > 0 ? { mcpServers } : {}),
                     ...(effectiveAllowedTools.length > 0 ? { allowedTools: effectiveAllowedTools } : {}),
-                    ...(disallowedTools.length > 0 ? { disallowedTools } : {}),
+                    ...(effectiveDisallowedTools.length > 0 ? { disallowedTools: effectiveDisallowedTools } : {}),
                     ...resumeOptions,
                     ...(liveCanUseTool ? { canUseTool: liveCanUseTool } : {}),
                     ...buildClaudePluginOptions(options),
@@ -2034,7 +2036,6 @@ export class ClaudeSDKService implements ISDKService {
     private resolveAdditionalDirectories(options: SendMessageOptions): string[] {
         const candidates = [
             ...(options.additionalDirectories ?? []),
-            ...(options.readOnlyDirectories ?? []),
             path.join(os.homedir(), '.coc'),
             os.tmpdir(),
         ];
@@ -2664,6 +2665,41 @@ export const NATIVE_ASK_USER_BUILT_IN_TOOL = 'AskUserQuestion';
  * every chat mode is what keeps the emitted `disallowedTools` constant across a
  * mid-chat mode switch. Exported for unit tests.
  */
+/**
+ * Permission rules that keep read-only folders read-only for Claude Code.
+ * They are not `--add-dir` folders, since every added directory is writable
+ * in Claude's sandbox and a sandbox `denyWrite` does not take a folder back
+ * out of it; instead `Read(...)` lets Claude read them without a prompt and
+ * `Edit(...)` deny rules block its edit tools and join the sandbox's write
+ * denies for shell commands. Exported for unit tests.
+ */
+export function claudeReadOnlyRules(
+    dirs: string[] | undefined,
+    platform: NodeJS.Platform = process.platform,
+): { allow: string[]; deny: string[] } {
+    const allow: string[] = [];
+    const deny: string[] = [];
+    for (const dir of dirs ?? []) {
+        if (!dir) continue;
+        const pattern = claudeAbsoluteRulePath(dir, platform);
+        allow.push(`Read(${pattern})`);
+        deny.push(`Edit(${pattern})`);
+    }
+    return { allow, deny };
+}
+
+/**
+ * An absolute folder as a Claude Code permission-rule path: `//` from the
+ * filesystem root, POSIX form (Windows `C:\a` becomes `//c/a`), every file under it.
+ */
+function claudeAbsoluteRulePath(dir: string, platform: NodeJS.Platform): string {
+    let resolved = (platform === 'win32' ? path.win32 : path.posix).resolve(dir);
+    if (platform === 'win32') {
+        resolved = resolved.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+    }
+    return `/${resolved.replace(/\/+$/, '')}/**`;
+}
+
 export function resolveClaudeDisallowedTools(options: SendMessageOptions): string[] {
     const disallowed: string[] = [];
     if (options.tools?.some(tool => tool.name === 'ask_user')) {

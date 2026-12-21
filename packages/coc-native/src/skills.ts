@@ -43,9 +43,17 @@ export interface NativeSkillsAddon {
     readSkillFolder: typeof Bindings.readSkillFolder;
     readSkillDirectory: typeof Bindings.readSkillDirectory;
     parseSkillMd: typeof Bindings.parseSkillMd;
+    findEffectiveSkillsFolder: typeof Bindings.findEffectiveSkillsFolder;
+    withoutShadowedPluginSkills: typeof Bindings.withoutShadowedPluginSkills;
 }
 
-const FUNCTIONS = ['readSkillFolder', 'readSkillDirectory', 'parseSkillMd'] as const;
+const FUNCTIONS = [
+    'readSkillFolder',
+    'readSkillDirectory',
+    'parseSkillMd',
+    'findEffectiveSkillsFolder',
+    'withoutShadowedPluginSkills',
+] as const;
 
 function isSkillsAddon(addon: unknown): addon is NativeSkillsAddon {
     const candidate = addon as NativeSkillsAddon | null;
@@ -101,4 +109,49 @@ export async function readSkillDirectory(skillDir: string, name: string): Promis
 /** Parse `SKILL.md` text: frontmatter fields and the prompt body. */
 export function parseSkillMd(content: string): NativeParsedSkillMd {
     return JSON.parse(loadNativeSkills().parseSkillMd(content)) as NativeParsedSkillMd;
+}
+
+/** Marker file of a staged "effective skills" folder. */
+export const EFFECTIVE_SKILLS_MARKER = '.coc-effective-skills.json';
+
+/**
+ * A staged "effective skills" folder: CoC stages the winning skill of each
+ * name as one folder and passes it as the only `skillDirectories` entry.
+ */
+export interface EffectiveSkillsFolder {
+    /** The staged folder: one subfolder per winning skill. */
+    root: string;
+    /** Claude plugin folder holding the project and Global winners, when there are any. */
+    claudePlugin?: string;
+    /** Skill folders of plugins that lost a name to a higher layer. */
+    shadowedPluginSkills: string[];
+}
+
+/** The staged folder among `skillDirectories` (found by its marker), if there is one. */
+export function findEffectiveSkillsFolder(skillDirectories: readonly string[] | undefined): EffectiveSkillsFolder | undefined {
+    const found = loadNativeSkills().findEffectiveSkillsFolder(skillDirectories ? [...skillDirectories] : undefined);
+    if (!found) return undefined;
+    return {
+        root: found.root,
+        shadowedPluginSkills: found.shadowedPluginSkills,
+        ...(found.claudePlugin ? { claudePlugin: found.claudePlugin } : {}),
+    };
+}
+
+/**
+ * Claude loads a plugin whole, so a plugin skill that lost its name to a
+ * higher layer would still be listed: this swaps each such plugin for a copy
+ * without those skills (under `<claudePlugin>-mirrors`, keyed by the plugin,
+ * its content and the hidden skills, never rewritten). Throws when a plugin
+ * can't be read or copied, since the original would show the hidden skills.
+ */
+export function withoutShadowedPluginSkills(
+    pluginDirectories: readonly string[],
+    folder: EffectiveSkillsFolder,
+): string[] {
+    return loadNativeSkills().withoutShadowedPluginSkills([...pluginDirectories], {
+        root: folder.root,
+        claudePlugin: folder.claudePlugin,
+        shadowedPluginSkills: [...folder.shadowedPluginSkills],
+    });
 }

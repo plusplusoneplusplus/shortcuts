@@ -43,6 +43,7 @@ mod forge_tasks;
 mod forge_utils;
 mod git;
 mod github;
+mod image_file;
 mod mcp_bridge;
 mod mcp_config;
 mod mcp_oauth;
