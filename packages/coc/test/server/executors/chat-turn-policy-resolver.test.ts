@@ -201,6 +201,7 @@ describe('resolveChatTurnPolicy', () => {
 
         expect(policy.reasoningEffort).toBe('high');
         expect(policy.modelId).toBe('gpt-5');
+        expect(policy.modelIsDefault).toBe(false);
     });
 
     it('applies the persisted preference when the turn carries no explicit effort', async () => {
@@ -237,6 +238,8 @@ describe('resolveChatTurnPolicy', () => {
 
         expect(policy.modelId).toBe('claude-sonnet-4.6');
         expect(policy.reasoningEffort).toBeUndefined();
+        // The repo default may run on Auto when the account lost it.
+        expect(policy.modelIsDefault).toBe(true);
     });
 
     it('ignores a saved effort the model no longer supports, even without a recovery hook', async () => {

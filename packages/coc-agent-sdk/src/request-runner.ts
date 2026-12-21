@@ -131,6 +131,8 @@ export class RequestRunner {
      * turns without a chosen model start on Auto instead of failing first.
      */
     private cliDefaultModelUnavailable = false;
+    /** Default models (`options.modelIsDefault`) the CLI reported unavailable. */
+    private readonly unavailableDefaultModels = new Set<string>();
 
     constructor(
         private readonly isAvailable: () => Promise<SDKAvailabilityResult>,
@@ -601,19 +603,26 @@ export class RequestRunner {
                     detachAutopilotGuard?.();
                 }
             };
-            if (!options.model && this.cliDefaultModelUnavailable) {
+            // A default model (the CLI's own, or a repo default the user never
+            // picked for this chat) can be one the account no longer has.
+            const defaultModel = !options.model || options.modelIsDefault === true;
+            const knownUnavailable = options.model
+                ? this.unavailableDefaultModels.has(options.model)
+                : this.cliDefaultModelUnavailable;
+            if (defaultModel && knownUnavailable) {
                 await session.setModel(AUTO_MODEL);
                 effectiveModel = AUTO_MODEL;
             }
             try {
                 await runTurn();
             } catch (error) {
-                // The Copilot CLI's own default model can be one the account no
-                // longer has. The turn never started, so run it on Auto instead.
-                if (options.model || effectiveModel === AUTO_MODEL || !isModelUnavailableError(error)) throw error;
+                // The turn never started on an unavailable default model, so
+                // run it on Auto instead. A model the user picked still fails.
+                if (!defaultModel || effectiveModel === AUTO_MODEL || !isModelUnavailableError(error)) throw error;
                 throwIfAborted();
-                this.cliDefaultModelUnavailable = true;
-                sessionLog.warn({ err: error }, 'Copilot default model is not available; using Auto');
+                if (options.model) this.unavailableDefaultModels.add(options.model);
+                else this.cliDefaultModelUnavailable = true;
+                sessionLog.warn({ err: error, model: options.model }, 'Copilot default model is not available; using Auto');
                 await session.setModel(AUTO_MODEL);
                 effectiveModel = AUTO_MODEL;
                 await runTurn();

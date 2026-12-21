@@ -336,6 +336,12 @@ export interface SendMessageOptions {
     /** Optional model override (e.g., 'gpt-5', 'claude-sonnet-4.6') */
     model?: string;
     /**
+     * `model` is a default (a per-repo default model), not one the user picked
+     * for this chat. Copilot runs the turn on Auto when the account no longer
+     * has it, as it does for the CLI's own default; a picked model still fails.
+     */
+    modelIsDefault?: boolean;
+    /**
      * SDK session ID to resume. When provided, `sendMessage()` calls
      * `client.resumeSession()` instead of `client.createSession()`, letting
      * the SDK server supply full conversation history natively.

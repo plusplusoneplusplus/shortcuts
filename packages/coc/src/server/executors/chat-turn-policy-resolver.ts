@@ -103,6 +103,11 @@ export interface ChatTurnPolicy {
     contextTier: ReturnType<typeof getCopilotContextTierForModel>;
     /** Catalog metadata for the resolved model — reused by callers for logging. */
     modelMetadata: ModelInfo | undefined;
+    /**
+     * The model is the per-repo default, not one picked for this chat, so a
+     * provider may run the turn on its Auto model when the account lost it.
+     */
+    modelIsDefault: boolean;
 }
 
 // ============================================================================
@@ -118,15 +123,17 @@ export interface ChatTurnPolicy {
  * existing log wording.
  */
 export function resolveChatTurnModel(input: ChatTurnModelInput): string | undefined {
+    return resolveChatTurnModelSource(input).model;
+}
+
+/** {@link resolveChatTurnModel}, plus whether the model is the per-repo default. */
+function resolveChatTurnModelSource(input: ChatTurnModelInput): { model: string | undefined; fromDefault: boolean } {
     const providerModel = resolveModelForProvider(input.provider, input.requestedModel);
     if (providerModel.coerced) {
         input.onCoerced?.({ requestedModel: providerModel.requestedModel, source: 'requested' });
     }
-    if (providerModel.model) {
-        return providerModel.model;
-    }
-    if (!input.dataDir || !input.workspaceId) {
-        return providerModel.model;
+    if (providerModel.model || !input.dataDir || !input.workspaceId) {
+        return { model: providerModel.model, fromDefault: false };
     }
 
     const defaultModel = resolveDefaultModel(input.dataDir, input.workspaceId, input.defaultModelMode);
@@ -134,7 +141,7 @@ export function resolveChatTurnModel(input: ChatTurnModelInput): string | undefi
     if (resolvedDefault.coerced) {
         input.onCoerced?.({ requestedModel: resolvedDefault.requestedModel, source: 'default' });
     }
-    return resolvedDefault.model;
+    return { model: resolvedDefault.model, fromDefault: !!resolvedDefault.model };
 }
 
 // ============================================================================
@@ -170,7 +177,7 @@ export function resolvePersistedReasoningEffort(
  * context tier) shared by first turns and follow-ups.
  */
 export async function resolveChatTurnPolicy(input: ChatTurnPolicyInput): Promise<ChatTurnPolicy> {
-    const modelId = resolveChatTurnModel(input);
+    const { model: modelId, fromDefault } = resolveChatTurnModelSource(input);
 
     const modelMetadata = await input.getModelMetadata(modelId);
 
@@ -222,5 +229,6 @@ export async function resolveChatTurnPolicy(input: ChatTurnPolicyInput): Promise
         reasoningEffort: selection.reasoningEffort,
         contextTier,
         modelMetadata,
+        modelIsDefault: fromDefault && selection.modelId === modelId,
     };
 }
