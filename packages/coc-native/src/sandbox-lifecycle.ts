@@ -2,13 +2,17 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 import type { NativeAddonStatus } from './types';
 
-const FUNCTIONS = ['sandboxLifecycleRoute', 'sandboxParseWorktrees', 'sandboxReleaseAction', 'sandboxWorktreeHasUncommittedChanges', 'sandboxWorktreeHoldsWork'] as const;
+const FUNCTIONS = ['sandboxBaseRefError', 'sandboxLifecycleRoute', 'sandboxParseWorktrees', 'sandboxReleaseAction', 'sandboxWorktreeHasUncommittedChanges', 'sandboxWorktreeHoldsWork'] as const;
 
 export type NativeSandboxLifecycleAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
 export type SandboxReleaseAction = 'park' | 'remove' | 'refuse-uncommitted-work';
 export type SandboxParkMode = 'never' | 'if-work' | 'always';
 export type SandboxLifecycleOperation = 'ensure-ready' | 'restore' | 'revive';
 export type SandboxLifecycleRoute = 'ready' | 'restore-parked' | 'revive-removed' | 'recover-missing-ready' | 'not-found' | 'invalid-state' | 'not-ready';
+
+export function sandboxBaseRefError(value: string): string | undefined {
+    return loadNativeSandboxLifecycle().sandboxBaseRefError(value) ?? undefined;
+}
 
 export function sandboxParseWorktrees(output: string): Array<{ dir: string; branch?: string }> {
     return loadNativeSandboxLifecycle().sandboxParseWorktrees(output);

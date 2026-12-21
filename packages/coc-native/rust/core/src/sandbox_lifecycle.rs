@@ -26,6 +26,22 @@ pub struct Worktree {
     pub branch: Option<String>,
 }
 
+pub fn base_ref_error(value: &[u16]) -> Option<&'static str> {
+    if value.len() > 255 {
+        return Some("baseRef must be at most 255 characters");
+    }
+    if value.first() == Some(&u16::from(b'-')) {
+        return Some("baseRef must not start with \"-\"");
+    }
+    if value.iter().any(|&unit| unit <= 0x20 || unit == 0x7f) {
+        return Some("baseRef must not contain whitespace or control characters");
+    }
+    if value.windows(2).any(|pair| pair == [u16::from(b'.'), u16::from(b'.')]) {
+        return Some("baseRef must not contain \"..\"");
+    }
+    None
+}
+
 pub fn parse_worktrees(output: &str) -> Vec<Worktree> {
     output
         .replace("\r\n", "\n")
@@ -146,6 +162,21 @@ pub fn release_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validates_base_refs_in_utf16_units_and_preserves_error_precedence() {
+        let validate = |value: &str| base_ref_error(&value.encode_utf16().collect::<Vec<_>>());
+        assert_eq!(validate("main"), None);
+        assert_eq!(validate(&format!("{}a", "😀".repeat(127))), None);
+        assert_eq!(validate(&"😀".repeat(128)), Some("baseRef must be at most 255 characters"));
+        assert_eq!(validate("-a .."), Some("baseRef must not start with \"-\""));
+        assert_eq!(
+            validate("a \u{7f}.."),
+            Some("baseRef must not contain whitespace or control characters")
+        );
+        assert_eq!(validate("a..b"), Some("baseRef must not contain \"..\""));
+        assert_eq!(base_ref_error(&[0xd800]), None);
+    }
 
     #[test]
     fn parses_worktree_porcelain_without_bare_entries() {

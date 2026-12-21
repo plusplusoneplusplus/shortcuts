@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { sandboxLifecycleRoute, sandboxParseWorktrees, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '../src/sandbox-lifecycle';
+import { sandboxBaseRefError, sandboxLifecycleRoute, sandboxParseWorktrees, sandboxReleaseAction, sandboxWorktreeHasUncommittedChanges, sandboxWorktreeHoldsWork } from '../src/sandbox-lifecycle';
 
 describe('native sandbox lifecycle routing', () => {
+    it('validates base refs using JavaScript UTF-16 lengths and error precedence', () => {
+        expect(sandboxBaseRefError(`${'😀'.repeat(127)}a`)).toBeUndefined();
+        expect(sandboxBaseRefError('😀'.repeat(128))).toBe('baseRef must be at most 255 characters');
+        expect(sandboxBaseRefError('\ud800')).toBeUndefined();
+        expect(sandboxBaseRefError('-a ..')).toBe('baseRef must not start with "-"');
+        expect(sandboxBaseRefError('a\u007f..')).toBe('baseRef must not contain whitespace or control characters');
+        expect(sandboxBaseRefError('a..b')).toBe('baseRef must not contain ".."');
+    });
+
     it('parses worktree listings while ignoring bare and malformed entries', () => {
         expect(sandboxParseWorktrees(
             'worktree /bare.git\r\nbare\r\n\r\nworktree /one\r\nbranch refs/heads/topic\r\n\r\nworktree /two\r\ndetached\r\n\r\nworktree \r\n\r\nworktree /three\nbranch refs/heads/\n',
