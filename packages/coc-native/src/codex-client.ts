@@ -55,12 +55,16 @@ export interface CodexAppServerThread {
 /** The slice of the addon this capability needs. */
 export interface NativeCodexClientAddon {
     NativeCodexClient: typeof Bindings.NativeCodexClient;
+    codexReadRateLimits: typeof Bindings.codexReadRateLimits;
+    codexCompactThread: typeof Bindings.codexCompactThread;
 }
 
 function isCodexClientAddon(addon: unknown): addon is NativeCodexClientAddon {
     const candidate = addon as Partial<NativeCodexClientAddon> | null;
     return typeof candidate?.NativeCodexClient === 'function' &&
-        typeof candidate.NativeCodexClient.prototype?.runTurn === 'function';
+        typeof candidate.NativeCodexClient.prototype?.runTurn === 'function' &&
+        typeof candidate.codexReadRateLimits === 'function' &&
+        typeof candidate.codexCompactThread === 'function';
 }
 
 /** Required Codex client capability; a missing or stale addon is a hard error. */
@@ -233,4 +237,32 @@ export class CodexAppServerClient {
             if (!ended) this.native.cancel(turn);
         }
     }
+}
+
+/**
+ * `account/rateLimits/read` on a fresh `codex app-server` (10 s), the
+ * process stopped afterwards: the answer's `result`, `undefined` when it had
+ * none.
+ */
+export async function readCodexRateLimits(spawn: CodexAppServerSpawnSpec, addon?: NativeCodexClientAddon): Promise<unknown> {
+    const result = await (addon ?? loadNativeCodexClient()).codexReadRateLimits(spawnOptions(spawn))
+        .catch((error: Error) => { throw turnError(error.message); });
+    return result === null ? undefined : JSON.parse(result);
+}
+
+/** A finished compaction's token totals; `unsupported` when the app-server has no `thread/compact/start`. */
+export type CodexCompaction =
+    | { unsupported: true }
+    | { unsupported: false; firstTotal?: number; latestTotal?: number };
+
+/**
+ * Compact `threadId` on a fresh `codex app-server` (`thread/resume`, then
+ * `thread/compact/start`, done at `thread/compacted` or a `contextCompaction`
+ * item). No deadline. The thread must not be loaded on another app-server.
+ */
+export async function compactCodexThread(spawn: CodexAppServerSpawnSpec, threadId: string, addon?: NativeCodexClientAddon): Promise<CodexCompaction> {
+    const done = await (addon ?? loadNativeCodexClient()).codexCompactThread(spawnOptions(spawn), threadId)
+        .catch((error: Error) => { throw turnError(error.message); });
+    if (done.unsupported) return { unsupported: true };
+    return { unsupported: false, firstTotal: done.firstTotal ?? undefined, latestTotal: done.latestTotal ?? undefined };
 }

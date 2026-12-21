@@ -1429,6 +1429,23 @@ export interface CodexClientTurnOutput {
   message?: string
 }
 
+/**
+ * A compaction's outcome: `unsupported` when the app-server has no
+ * `thread/compact/start`, else the first (pre-compaction) and last token
+ * totals seen.
+ */
+export interface CodexCompaction {
+  unsupported: boolean
+  firstTotal?: number
+  latestTotal?: number
+}
+
+/**
+ * Compact `threadId` on a fresh app-server (`thread/resume`, then
+ * `thread/compact/start`). No deadline. Rejects with the error text.
+ */
+export declare function codexCompactThread(spawn: CodexAppServerConnectionOptions, threadId: string): Promise<CodexCompaction>
+
 /** Resolved Codex store inputs. */
 export interface CodexMcpOAuthStoreOptions {
   /** `$CODEX_HOME/.credentials.json`. */
@@ -1436,6 +1453,12 @@ export interface CodexMcpOAuthStoreOptions {
   /** `process.platform`; the keyring is read on `darwin` and `linux`. */
   platform: string
 }
+
+/**
+ * `account/rateLimits/read` on a fresh app-server (10 s): the `result` as
+ * JSON text, `null` when the answer had none. Rejects with the error text.
+ */
+export declare function codexReadRateLimits(spawn: CodexAppServerConnectionOptions): Promise<string | null>
 
 /** One `compacted` record. */
 export interface CodexRolloutCompaction {

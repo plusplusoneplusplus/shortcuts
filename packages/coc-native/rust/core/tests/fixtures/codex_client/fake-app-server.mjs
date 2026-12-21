@@ -2,6 +2,12 @@
 // Speaks the JSON-RPC subset CoC uses, shaped like codex-cli 0.170.0.
 // A prompt containing "wait" holds its turn open until it is steered or
 // interrupted. FAKE_CODEX_LOG, when set, gets one line per spawn and request.
+// FAKE_RPC picks the one-shot RPC behaviour: rate limits ('exit', 'hang',
+// 'error', else a result) and compaction ('unsupported', 'compact-error',
+// 'item', 'exit', else `thread/compacted`); resume of thread `missing` fails.
+// FAKE_RESUME_FRAMES / FAKE_COMPACT_FRAMES (JSON arrays of {method, params})
+// replace the notifications sent after a resume / compaction ack.
+// FAKE_LOG_PARAMS adds each request's params to its log line.
 import readline from 'node:readline';
 import fs from 'node:fs';
 
@@ -36,9 +42,17 @@ function finish(threadId, turnId, text) {
     active.delete(threadId);
 }
 
+function frames(json) {
+    for (const { method, params } of JSON.parse(json)) notify(method, params);
+}
+
+function usage(threadId, total) {
+    notify('thread/tokenUsage/updated', { threadId, turnId: 'c', tokenUsage: { last: { totalTokens: total }, total: { totalTokens: total * 10 } } });
+}
+
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
     const msg = JSON.parse(line);
-    if (msg.method) log(`${msg.method}${msg.params?.config ? ' config' : ''}`);
+    if (msg.method) log(`${msg.method}${msg.params?.config ? ' config' : ''}${process.env.FAKE_LOG_PARAMS ? ` ${JSON.stringify(msg.params ?? null)}` : ''}`);
     switch (msg.method) {
         case 'initialize':
             return send({ id: msg.id, result: { userAgent: 'fake' } });
@@ -47,9 +61,38 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
             loaded.add(id);
             return send({ id: msg.id, result: { thread: { id } } });
         }
-        case 'thread/resume':
-            loaded.add(msg.params.threadId);
-            return send({ id: msg.id, result: { thread: { id: msg.params.threadId } } });
+        case 'thread/resume': {
+            const { threadId } = msg.params;
+            if (threadId === 'missing') return send({ id: msg.id, error: { code: -32600, message: 'thread not found' } });
+            loaded.add(threadId);
+            send({ id: msg.id, result: { thread: { id: threadId } } });
+            if (process.env.FAKE_RESUME_FRAMES) frames(process.env.FAKE_RESUME_FRAMES);
+            else if (process.env.FAKE_RPC !== undefined) usage(threadId, 5000);
+            return;
+        }
+        case 'account/rateLimits/read': {
+            const mode = process.env.FAKE_RPC;
+            if (mode === 'exit') { process.stderr.write('not signed in'); process.exit(2); }
+            if (mode === 'hang') return;
+            if (mode === 'error') return send({ id: msg.id, error: { code: -32000, message: 'rate limits unavailable' } });
+            const result = process.env.FAKE_RATE_LIMITS ? JSON.parse(process.env.FAKE_RATE_LIMITS) : { rateLimits: { primary: { usedPercent: 42, windowDurationMins: 300 } } };
+            return send({ id: msg.id, result });
+        }
+        case 'thread/compact/start': {
+            const mode = process.env.FAKE_RPC;
+            const { threadId } = msg.params;
+            if (mode === 'unsupported') return send({ id: msg.id, error: { code: -32601, message: 'Method not found' } });
+            if (mode === 'compact-error') return send({ id: msg.id, error: { code: -32000, message: 'compaction failed' } });
+            if (mode === 'exit') { process.stderr.write('crashed while compacting'); process.exit(4); }
+            send({ id: msg.id, result: {} });
+            if (process.env.FAKE_COMPACT_FRAMES) return frames(process.env.FAKE_COMPACT_FRAMES);
+            usage('other-thread', 1);
+            usage(threadId, 3000);
+            usage(threadId, 1200);
+            if (mode === 'item') notify('item/completed', { threadId, turnId: 'c', item: { type: 'contextCompaction', id: 'cc' } });
+            else notify('thread/compacted', { threadId, turnId: 'c' });
+            return;
+        }
         case 'turn/start': {
             const { threadId, input } = msg.params;
             if (!loaded.has(threadId)) return send({ id: msg.id, error: { code: -32600, message: 'thread not loaded' } });
