@@ -159,7 +159,7 @@ mod tests {
         fs::create_dir(&clone).unwrap();
         fs::write(clone.join("HEAD"), "1234").unwrap();
         let original = fs::metadata(&unreadable).unwrap().permissions();
-        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0)).unwrap();
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
 
         let clones = list_clones(temp.path());
         let bytes = clone_bytes(temp.path());
