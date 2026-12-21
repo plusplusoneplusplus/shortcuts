@@ -1,10 +1,10 @@
 //! The Agent Client Protocol (ACP v1) client wire layer: newline-delimited
 //! JSON-RPC 2.0 over an agent child process's stdio.
 //!
-//! Ported from `coc-agent-sdk`'s `acp/acp-connection.ts`, whose callers
-//! (`AcpSDKService`, the Freehand provider) now drive this through
-//! `coc-native`'s `AcpConnection` wrapper. Pinned to that TypeScript by
-//! `tests/fixtures/acp/golden.json`.
+//! The connection was ported from `coc-agent-sdk`'s `acp/acp-connection.ts`
+//! and stays pinned to it by `tests/fixtures/acp/golden.json`. The turn
+//! logic was ported from `AcpSDKService`, which now drives [`AcpTurn`]
+//! through `coc-native`'s `AcpTurn` wrapper.
 //!
 //! - [`wire`]: line framing, inbound classification and outbound encoding,
 //!   sans IO.
@@ -14,11 +14,22 @@
 //!   by the caller, close-on-exit with the stderr tail, dispose with a
 //!   whole-tree kill) with ACP's framing, classification and close reasons.
 //!
-//! What a turn means (initialize, session/new, prompts, permissions, usage)
-//! stays in TypeScript: it is provider policy around caller callbacks.
+//! - [`turn`]: what a `session/update` means to a CoC turn, sans IO.
+//! - [`session`]: the JSON a turn sends (handshake, MCP servers, prompt
+//!   blocks, permission requests and answers), sans IO.
+//! - [`client`]: one cold turn on a fresh agent process ([`AcpTurn`]) and
+//!   the availability probe.
+//!
+//! The usage the agent records outside ACP (Freehand's session files), the
+//! idle and wall-clock timers and CoC's tool bridge stay in TypeScript.
 
+pub mod client;
 pub mod connection;
+pub mod session;
+pub mod turn;
 pub mod wire;
+
+pub use client::{probe, AcpTurn, TurnError, TurnOutput, TurnSink, TurnSpec};
 
 pub use connection::{Acp, AcpConnection, AcpError, AcpEvent, AcpSpawnOptions};
 pub use wire::RpcError;

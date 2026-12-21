@@ -1,5 +1,5 @@
 /**
- * AcpSDKService against a real child process: test/fixtures/mock-acp-agent.mjs,
+ * AcpSDKService against a real child process: coc-native's rust/core/tests/fixtures/acp_turn/mock-agent.mjs,
  * a scripted ACP v1 agent speaking newline-delimited JSON-RPC on stdio.
  */
 import { describe, it, expect, afterEach } from 'vitest';
@@ -11,7 +11,7 @@ import { RewindUnsupportedError, CompactUnsupportedError } from '../../src/sdk-s
 import { approveAllPermissions } from '../../src/types';
 import type { ToolEvent } from '../../src/types';
 
-const MOCK_AGENT = path.join(__dirname, '..', 'fixtures', 'mock-acp-agent.mjs');
+const MOCK_AGENT = path.join(__dirname, '..', '..', '..', 'coc-native', 'rust', 'core', 'tests', 'fixtures', 'acp_turn', 'mock-agent.mjs');
 
 function makeService(overrides: Partial<AcpAgentSpec> = {}): AcpSDKService {
     return new AcpSDKService({
@@ -187,6 +187,30 @@ describe('AcpSDKService.sendMessage', () => {
         expect(result.response).toBe('permission:always');
     });
 
+    it('denies when the permission handler throws', async () => {
+        const result = await service().sendMessage({
+            prompt: 'PERMISSION',
+            onPermissionRequest: () => { throw new Error('handler broke'); },
+        });
+        expect(result.response).toBe('permission:no');
+    });
+
+    it('records the permission on the tool call', async () => {
+        const result = await service().sendMessage({ prompt: 'PERMISSION', onPermissionRequest: approveAllPermissions });
+        const call = result.toolCalls?.find(c => c.id === 'p1');
+        expect(call?.permissionRequest?.kind).toBe('shell');
+        expect(call?.permissionResult?.approved).toBe(true);
+    });
+
+    it('does not idle-time out while a permission prompt is pending', async () => {
+        const result = await service().sendMessage({
+            prompt: 'PERMISSION',
+            idleTimeoutMs: 100,
+            onPermissionRequest: request => new Promise(resolve => setTimeout(() => resolve(approveAllPermissions(request, { sessionId: '' })), 400)),
+        });
+        expect(result.response).toBe('permission:yes');
+    });
+
     it('reports usage updates', async () => {
         const result = await service().sendMessage({ prompt: 'USAGE' });
         expect(result.tokenUsage).toMatchObject({ currentTokens: 1234, tokenLimit: 200000, cost: 0.5 });
@@ -354,6 +378,18 @@ describe('AcpSDKService cancellation and timeouts', () => {
         const { turn } = await startHangingTurn(service(), { prompt: '', signal: controller.signal });
         controller.abort();
         expect((await turn).error).toBe('Request aborted');
+    });
+
+    it('aborts before the prompt when the signal fires while the session opens', async () => {
+        const controller = new AbortController();
+        const result = await service().sendMessage({
+            prompt: 'hello',
+            signal: controller.signal,
+            onToolInventory: async () => { controller.abort(); },
+        });
+        expect(result.success).toBe(false);
+        expect(result.error).toBe('Request aborted');
+        expect(result.sessionId).toBeTruthy();
     });
 
     it('fails an idle turn with the idle-timeout message', async () => {
