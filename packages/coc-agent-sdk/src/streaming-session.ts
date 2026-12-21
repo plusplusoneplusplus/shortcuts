@@ -1,10 +1,12 @@
 /**
- * StreamingSession — thin orchestrator that wires collaborators.
+ * StreamingSession — runs one Copilot `session.send` to its result.
  *
- * Delegates state management to `StreamingStateMachine`, timer management
- * to `TurnEngine`, and telemetry to `SessionTelemetry`.
- * The session itself handles SDK event dispatch, message sending,
- * and cleanup coordination.
+ * Every session event goes to the native Copilot turn
+ * (`@plusplusoneplusplus/coc-native` `createCopilotTurn`, Rust), which
+ * decides what it means: reply text, usage, compaction events, tool calls
+ * and when the run settles or fails. This class runs those decisions: the
+ * timers (`TurnEngine`), the session calls, tool-call records
+ * (`SessionTelemetry`), todo reads and the result promise.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * Race conditions addressed
@@ -26,16 +28,18 @@ import { createSessionLogger } from './logger';
 import type { ToolCall } from './tool-call';
 import type { Attachment, ProviderCompactionEvent, TokenUsage } from './types';
 import type { DeliveryMode } from '@plusplusoneplusplus/coc-shared';
-import { StreamingStateMachine, StreamingState } from './streaming-state-machine';
+import { createCopilotTurn, type CopilotTurnOutput, type NativeCopilotTurn } from '@plusplusoneplusplus/coc-native';
 import { TurnEngine } from './turn-engine';
 import { SessionTelemetry } from './session-telemetry';
-import { createAnswerFallback } from './answer-fallback';
-import { separateTextBlock } from './text-blocks';
-import { bareCocLlmToolName } from './llm-tools/mcp-config';
 import type { CapturedToolExecutionResult } from './tool-result-images';
 
-// Re-export for backward compatibility
-export { StreamingState } from './streaming-state-machine';
+/** A run's lifecycle: Idle until `run()`, Streaming until it settles or fails. */
+export const enum StreamingState {
+    Idle      = 'Idle',
+    Streaming = 'Streaming',
+    Settled   = 'Settled',
+    Cancelled = 'Cancelled',
+}
 
 // ============================================================================
 // Types
@@ -199,10 +203,10 @@ import type { ToolEvent } from './types';
 
 export class StreamingSession {
     // ── Collaborators ────────────────────────────────────────────────────────
-    private readonly stateMachine = new StreamingStateMachine();
+    /** The run's decisions, in Rust. Set by `run()`. */
+    private turn?: NativeCopilotTurn;
     private timers!: TurnEngine;
     private telemetry!: SessionTelemetry;
-    private readonly answerFallback = createAnswerFallback();
 
     // ── Session subscription ─────────────────────────────────────────────────
     private unsubscribe?: () => void;
@@ -210,35 +214,6 @@ export class StreamingSession {
     // ── Promise control ──────────────────────────────────────────────────────
     private resolve?: (value: StreamingResult) => void;
     private reject?: (error: Error) => void;
-
-    // ── Background task tracking ────────────────────────────────────────────
-    private waitingForBackgroundTasks = false;
-    /** The main agent's latest assistant.message had no text and no tool calls. */
-    private lastAnswerEmpty = false;
-
-    // ── Rewind anchor ────────────────────────────────────────────────────────
-    /**
-     * Event id of the FIRST `user.message` event observed during this run.
-     * A single run() == one send() == one CoC user turn; capturing the earliest
-     * user.message ensures truncation later removes the whole turn and
-     * everything after it, even if steering/queuing emits more than one.
-     */
-    private userMessageEventId?: string;
-    /** The last text chunk sent, and whether a message ended since (the next delta starts a new one). */
-    private lastChunk?: string;
-    private messageEnded = false;
-
-    private pendingCompaction?: ProviderCompactionEvent;
-    /** A reply boundary arrived, but disconnect would cancel native compaction. */
-    private compactionDeferred = false;
-
-    // ── Steering ─────────────────────────────────────────────────────────────
-    /** Steers sent into this run; each one adds a `user.message` event. */
-    private steersAccepted = 0;
-    /** `user.message` events seen; the first one is this run's own prompt. */
-    private userMessagesSeen = 0;
-    /** session.idle arrived while a steer was outstanding; settle is deferred. */
-    private idleDeferred = false;
 
     // ── Misc ─────────────────────────────────────────────────────────────────
     private streamingStartTime = 0;
@@ -251,7 +226,10 @@ export class StreamingSession {
      * Can only be called once per instance.
      */
     run(session: IStreamableSession, options: StreamingSessionRunOptions): Promise<StreamingResult> {
-        this.stateMachine.start(); // throws if not Idle
+        if (this.turn) {
+            throw new Error('StreamingSession.run() can only be called once per instance');
+        }
+        this.turn = createCopilotTurn(!!options.onStreamingChunk);
 
         this.session = session;
         this.options = options;
@@ -278,26 +256,21 @@ export class StreamingSession {
      * an accepted steer is always answered inside this run.
      */
     async steer(prompt: string, attachments?: Attachment[]): Promise<boolean> {
-        if (!this.stateMachine.isStreaming || !this.session.send) { return false; }
-        this.steersAccepted++;
+        if (!this.turn || !this.session.send || !this.turn.steerStarted()) { return false; }
         try {
             await this.session.send({ prompt, ...(attachments?.length ? { attachments } : {}), mode: 'immediate' });
             return true;
         } catch (error) {
-            this.steersAccepted--;
             this.sessionLog.debug({ err: error }, 'Steer send failed');
-            if ((this.idleDeferred || this.compactionDeferred) && !this.steerPending) { this.settleWithResult(); }
+            this.apply(this.turn.steerFailed());
             return false;
         }
     }
 
-    /** True while an accepted steer has not shown up as a `user.message` yet. */
-    private get steerPending(): boolean {
-        return this.steersAccepted > Math.max(0, this.userMessagesSeen - 1);
-    }
-
-    // ── Accessors for tests (backward compat with existing test assertions) ─
-    private get state(): StreamingState { return this.stateMachine.state; }
+    // ── Accessors for tests ──────────────────────────────────────────────────
+    private get state(): StreamingState { return (this.turn?.state ?? StreamingState.Idle) as StreamingState; }
+    private get isStreaming(): boolean { return this.turn?.state === StreamingState.Streaming; }
+    private get waitingForBackgroundTasks(): boolean { return this.turn?.waitingForBackgroundTasks ?? false; }
     private get turnEndGraceTimer(): ReturnType<typeof setTimeout> | null {
         return this.timers?.hasTurnEndGraceTimer ? ({} as any) : null;
     }
@@ -333,14 +306,14 @@ export class StreamingSession {
                 // user widget) emits no SDK events while waiting; the
                 // agent is provably not idle, just blocked on a tool.
                 // The wall-clock `timeoutMs` still applies as a hard cap.
-                isIdleSuppressed: () => this.telemetry.activeToolCalls.size > 0 || !!this.pendingCompaction,
+                isIdleSuppressed: () => this.telemetry.activeToolCalls.size > 0 || !!this.turn?.compactionPending,
                 onIdleSuppressed: (elapsedMs: number) => {
                     this.sessionLog.debug(
                         {
                             elapsedMs,
                             activeToolCount: this.telemetry.activeToolCalls.size,
                             activeTools: this.telemetry.getActiveToolDescriptions(),
-                            compactionId: this.pendingCompaction?.id,
+                            compactionPending: this.turn?.compactionPending,
                         },
                         'Idle timeout suppressed — tool call(s) or compaction in flight; rescheduling',
                     );
@@ -355,27 +328,7 @@ export class StreamingSession {
                     this.settleError(new Error(`Request idle-timed out after ${effectiveIdleMs}ms with no activity`));
                 },
                 onTurnEndGrace: () => {
-                    if (this.idleDeferred) {
-                        this.sessionLog.debug('Steered message never arrived after idle — settling');
-                        this.settleWithResult();
-                        return;
-                    }
-                    if (this.steerPending) {
-                        this.sessionLog.debug('Turn-end grace fired but a steer is outstanding — skipping');
-                        return;
-                    }
-                    if (this.waitingForBackgroundTasks) {
-                        this.sessionLog.debug('Turn-end grace fired but background tasks still active — skipping');
-                        return;
-                    }
-                    if (this.stateMachine.isStreaming && (
-                        this.telemetry.allMessages.length > 0
-                        || this.telemetry.response
-                        || this.answerFallback.hasPending()
-                    )) {
-                        this.sessionLog.debug({ turn: this.telemetry.turnCount }, 'Settling after turn_end grace period');
-                        this.settleWithResult();
-                    }
+                    if (this.turn) this.apply(this.turn.graceFired());
                 },
             },
         );
@@ -406,58 +359,116 @@ export class StreamingSession {
         });
     }
 
-    // ── State machine ────────────────────────────────────────────────────────
+    // ── Settling ─────────────────────────────────────────────────────────────
 
-    private cleanup(error = 'Session ended before context compaction completed'): void {
-        this.failPendingCompaction(error);
+    private cleanup(): void {
         if (this.unsubscribe) {
             this.unsubscribe();
         }
         this.timers.cleanup();
     }
 
-    private failPendingCompaction(error: string): void {
-        if (this.pendingCompaction) {
-            this.emitCompaction({ ...this.pendingCompaction, phase: 'failed', error });
-            this.pendingCompaction = undefined;
-        }
-    }
-
-    private settle(value: StreamingResult): void {
-        if (this.stateMachine.settle()) {
-            this.cleanup();
-            this.resolve!(value);
-        }
-    }
-
+    /** Fail the run with `error` (a pending compaction fails with it). */
     private settleError(error: Error): void {
-        if (this.stateMachine.cancel()) {
-            this.cleanup(error.message);
-            this.reject!(error);
-        }
+        if (this.turn) this.apply(this.turn.fail(error.message), error);
     }
 
-    private settleWithResult(): void {
-        if (this.stateMachine.isStreaming && this.pendingCompaction) {
-            this.compactionDeferred = true;
-            this.timers.cancelTurnEndGrace();
-            this.sessionLog.debug({ compactionId: this.pendingCompaction.id }, 'Draining compaction before session disconnect');
+    // ── Event dispatcher ─────────────────────────────────────────────────────
+
+    private handleEvent(event: ISessionEvent): void {
+        if (!this.turn) return;
+        switch (event.type) {
+            case 'assistant.intent':
+                this.sessionLog.debug({ intent: event.data?.intent }, 'Assistant intent');
+                return;
+            case 'session.info':
+                this.sessionLog.debug({ infoType: event.data?.infoType, message: event.data?.message }, 'Session info');
+                return;
+            case 'assistant.turn_start':
+                this.sessionLog.debug(
+                    { elapsedMs: Date.now() - this.streamingStartTime, activeToolCalls: this.telemetry.activeToolCalls.size },
+                    'Turn starting',
+                );
+                break;
+            case 'assistant.message': {
+                const requests = event.data?.toolRequests;
+                this.sessionLog.debug({ chars: event.data?.content?.length ?? 0 }, 'Received message');
+                if (requests?.length) {
+                    this.sessionLog.debug(
+                        { toolRequestCount: requests.length, toolNames: requests.map(t => t.name) },
+                        'Message includes tool requests',
+                    );
+                }
+                break;
+            }
+            case 'abort':
+                this.sessionLog.debug({ reason: event.data?.reason }, 'Session aborted — settling with partial result');
+                break;
+            case 'session.error':
+                this.sessionLog.debug({ errorType: event.data?.errorType, errorMessage: event.data?.message }, 'Session error event');
+                break;
+        }
+        let outputs: CopilotTurnOutput[];
+        try {
+            outputs = this.turn.push(JSON.stringify(event), Date.now());
+        } catch (error) {
+            this.sessionLog.debug({ err: error, type: event.type }, 'Unreadable session event');
             return;
         }
-        if (this.stateMachine.isStreaming) {
-            const recovered = this.answerFallback.takePending();
-            if (recovered) {
-                this.telemetry.allMessages.push(recovered);
-                this.emitStreamingChunk(recovered);
+        this.apply(outputs, undefined, event);
+    }
+
+    /**
+     * Run the turn's actions in order. `error` is the original error of a
+     * failure raised outside the event stream; `event` the event that
+     * produced the actions (tool results keep their object form).
+     */
+    private apply(outputs: CopilotTurnOutput[], error?: Error, event?: ISessionEvent): void {
+        for (const output of outputs) {
+            switch (output.kind) {
+                case 'chunk': this.emitStreamingChunk(output.text ?? ''); break;
+                case 'activity': this.timers.resetIdleTimer(); break;
+                case 'startGrace': this.timers.startTurnEndGrace(); break;
+                case 'cancelGrace': this.timers.cancelTurnEndGrace(); break;
+                case 'toolStart': this.handleToolStart(output, event); break;
+                case 'toolComplete': this.handleToolComplete(output, event); break;
+                case 'toolProgress': this.handleToolProgress(output); break;
+                case 'compaction': {
+                    const compaction = JSON.parse(output.json!) as ProviderCompactionEvent;
+                    this.sessionLog.debug({ compaction }, 'Provider compaction');
+                    this.timers.reportCompaction(compaction);
+                    break;
+                }
+                case 'contextUsage':
+                    if (this.options.onTokenUsage) {
+                        try {
+                            this.options.onTokenUsage(JSON.parse(output.json!));
+                        } catch (cbError) {
+                            this.sessionLog.debug({ err: cbError }, 'onTokenUsage callback error');
+                        }
+                    }
+                    break;
+                case 'backgroundTasks':
+                    this.sessionLog.debug('Background tasks active — deferring settle to session.idle');
+                    this.notifyBackgroundTasksChanged(true);
+                    break;
+                case 'readTodos': this.handleTodosChanged(); break;
+                case 'settle': this.settle(output); break;
+                case 'fail': {
+                    const failure = error ?? new Error(output.error ?? 'Unknown session error');
+                    this.sessionLog.error({ errorMessage: failure.message }, 'Session error');
+                    this.cleanup();
+                    this.reject!(failure);
+                    break;
+                }
             }
         }
-        const joinedMessages = this.telemetry.allMessages.length > 0
-            ? this.telemetry.allMessages.filter(m => m.trim()).join('\n\n')
-            : '';
-        const result = joinedMessages || this.telemetry.response;
-        const elapsedMs = Date.now() - this.streamingStartTime;
+    }
+
+    private settle(output: CopilotTurnOutput): void {
+        const response = output.text ?? '';
         this.sessionLog.info(
-            { totalChars: result.length, turns: this.telemetry.turnCount, messages: this.telemetry.allMessages.length, elapsedMs },
+            { totalChars: response.length, turns: output.turnCount, elapsedMs: Date.now() - this.streamingStartTime },
             'Streaming completed',
         );
         if (this.telemetry.activeToolCalls.size > 0) {
@@ -466,91 +477,17 @@ export class StreamingSession {
                 'WARNING: tool call(s) still active at settle',
             );
         }
-        this.settle({
-            response: result,
-            tokenUsage: this.telemetry.buildTokenUsage(),
-            turnCount: this.telemetry.turnCount,
+        this.cleanup();
+        this.resolve!({
+            response,
+            tokenUsage: output.json ? JSON.parse(output.json) as TokenUsage : undefined,
+            turnCount: output.turnCount ?? 0,
             toolCalls: this.telemetry.getCapturedToolCalls(),
-            userMessageEventId: this.userMessageEventId,
+            userMessageEventId: output.id ?? undefined,
         });
     }
 
-    // ── Event dispatcher ─────────────────────────────────────────────────────
-
-    private handleEvent(event: ISessionEvent): void {
-        switch (event.type) {
-            case 'user.message':              this.handleUserMessage(event);   break;
-            case 'assistant.message_delta':   this.handleMessageDelta(event);  break;
-            case 'assistant.message':         this.handleMessage(event);       break;
-            case 'assistant.turn_start':      this.handleTurnStart();          break;
-            case 'assistant.turn_end':        this.handleTurnEnd();            break;
-            case 'session.idle':              this.handleSessionIdle();        break;
-            case 'session.error':             this.handleSessionError(event);  break;
-            case 'assistant.usage':           this.handleUsage(event);         break;
-            case 'session.usage_info':        this.handleUsageInfo(event.data); break;
-            case 'tool.execution_start':      this.handleToolStart(event);     break;
-            case 'tool.execution_complete':   this.handleToolComplete(event);  break;
-            case 'tool.execution_progress':   this.handleToolProgress(event);  break;
-            case 'session.compaction_start':  this.handleCompactionStart(event);    break;
-            case 'session.compaction_complete': this.handleCompactionComplete(event); break;
-            case 'session.background_tasks_changed':
-                this.handleBackgroundTasksChanged(); break;
-            case 'session.todos_changed':     this.handleTodosChanged();       break;
-            case 'assistant.intent':
-                this.sessionLog.debug({ intent: event.data?.intent }, 'Assistant intent');
-                break;
-            case 'session.info':
-                this.sessionLog.debug({ infoType: event.data?.infoType, message: event.data?.message }, 'Session info');
-                break;
-            case 'abort':
-                this.sessionLog.debug({ reason: event.data?.reason }, 'Session aborted — settling with partial result');
-                this.failPendingCompaction('Session ended before context compaction completed');
-                this.settleWithResult();
-                break;
-        }
-    }
-
-    // ── Event handlers ───────────────────────────────────────────────────────
-
-    /**
-     * Capture the copilot-sdk `user.message` event id as the durable rewind
-     * anchor for this turn. Only the first one seen is kept: per the AC-01
-     * multi-event-turn rule, steering/queued sends may emit additional
-     * user.message events within one run, but truncating at the earliest event
-     * drops the whole turn and everything after it. Events without an `id` are
-     * ignored, leaving the turn non-rewindable.
-     */
-    private handleUserMessage(event: ISessionEvent): void {
-        this.compactionDeferred = false;
-        this.userMessagesSeen++;
-        if (this.idleDeferred && !this.steerPending) {
-            // The steered message is running now; its own idle settles the run.
-            this.idleDeferred = false;
-            this.timers.cancelTurnEndGrace();
-        }
-        if (this.userMessageEventId || !event.id) { return; }
-        this.userMessageEventId = event.id;
-        this.sessionLog.debug({ userMessageEventId: event.id }, 'Captured user.message event id');
-    }
-
-    private handleMessageDelta(event: ISessionEvent): void {
-        let delta = event.data?.deltaContent || '';
-        if (delta && this.messageEnded) {
-            delta = separateTextBlock(this.lastChunk, delta);
-        }
-        this.telemetry.response += delta;
-        if (delta) {
-            this.messageEnded = false;
-            this.timers.resetIdleTimer();
-            if (!event.agentId && !event.data?.parentToolCallId && delta.trim()) {
-                this.answerFallback.onText();
-            }
-            this.emitStreamingChunk(delta);
-        }
-    }
-
     private emitStreamingChunk(chunk: string): void {
-        this.lastChunk = chunk;
         if (this.options.onStreamingChunk) {
             try {
                 this.options.onStreamingChunk(chunk);
@@ -558,86 +495,6 @@ export class StreamingSession {
                 this.sessionLog.debug({ err: cbError }, 'onStreamingChunk callback error');
             }
         }
-    }
-
-    private handleMessage(event: ISessionEvent): void {
-        const messageContent = event.data?.content || '';
-        if (messageContent) {
-            this.telemetry.allMessages.push(messageContent);
-            this.messageEnded = true;
-        }
-        if (!event.agentId && !event.data?.parentToolCallId) {
-            this.lastAnswerEmpty = !messageContent.trim() && !event.data?.toolRequests?.length;
-            if (messageContent.trim()) this.answerFallback.onText();
-            if (event.data?.reasoningText) this.answerFallback.onThinking(event.data.reasoningText);
-            for (const request of event.data?.toolRequests ?? []) {
-                const recovered = this.answerFallback.onToolUse(bareCocLlmToolName(request.name, request.mcpServerName, request.mcpToolName));
-                if (recovered) {
-                    this.timers.resetIdleTimer();
-                }
-            }
-        }
-        this.sessionLog.debug(
-            { messageNum: this.telemetry.allMessages.length, chars: messageContent.length },
-            'Received message',
-        );
-        if (event.data?.toolRequests?.length) {
-            const toolNames = event.data.toolRequests.map(t => t.name);
-            this.sessionLog.debug(
-                { toolRequestCount: event.data.toolRequests.length, toolNames },
-                'Message includes tool requests',
-            );
-        }
-        // If no delta chunks were received but we have a streaming callback,
-        // emit the full message as a single chunk so SSE consumers get content.
-        if (this.options.onStreamingChunk && messageContent && !this.telemetry.response) {
-            this.timers.resetIdleTimer();
-            this.emitStreamingChunk(separateTextBlock(this.lastChunk, messageContent));
-        }
-    }
-
-    private handleTurnStart(): void {
-        this.compactionDeferred = false;
-        const elapsedMs = Date.now() - this.streamingStartTime;
-        this.sessionLog.debug({ elapsedMs, activeToolCalls: this.telemetry.activeToolCalls.size }, 'Turn starting');
-        if (this.timers.hasTurnEndGraceTimer) {
-            this.timers.cancelTurnEndGrace();
-            this.sessionLog.debug('Cancelled turn_end grace timer — new turn starting');
-        }
-    }
-
-    private handleTurnEnd(): void {
-        this.telemetry.turnCount++;
-        this.sessionLog.debug({ turn: this.telemetry.turnCount, messages: this.telemetry.allMessages.length }, 'Turn ended');
-        if (this.stateMachine.isStreaming) {
-            this.timers.startTurnEndGrace();
-        }
-    }
-
-    private handleSessionIdle(): void {
-        this.sessionLog.debug({ turns: this.telemetry.turnCount }, 'Session idle');
-        this.waitingForBackgroundTasks = false;
-        if (this.steerPending) {
-            this.idleDeferred = true;
-            this.timers.startTurnEndGrace();
-            this.sessionLog.debug('Session idle with a steer outstanding — deferring settle');
-            return;
-        }
-        this.settleWithResult();
-    }
-
-    /**
-     * session.background_tasks_changed signals that background work exists.
-     * Set the waiting flag and cancel the grace timer; settlement is deferred
-     * to session.idle which only fires once all background tasks drain.
-     */
-    private handleBackgroundTasksChanged(): void {
-        this.compactionDeferred = false;
-        if (this.waitingForBackgroundTasks) { return; }
-        this.waitingForBackgroundTasks = true;
-        this.timers.cancelTurnEndGrace();
-        this.sessionLog.debug('Background tasks active — deferring settle to session.idle');
-        this.notifyBackgroundTasksChanged(true);
     }
 
     /** Fire the onBackgroundTasksChanged callback if provided. */
@@ -655,154 +512,48 @@ export class StreamingSession {
         }
     }
 
-    /**
-     * Infinite-session compaction the SDK runs on its own. `threshold` runs in
-     * the background while the turn continues; the others block until done.
-     * Sub-agent compactions and manual ones (CoC's `/compact`, which reports
-     * through `compactSession`) are not forwarded.
-     */
-    private handleCompactionStart(event: ISessionEvent): void {
-        const data = compactionData(event);
-        if (event.agentId || data.trigger === 'manual') { return; }
-        this.timers.resetIdleTimer();
-        const id = data.compactionAttemptId ?? event.id ?? `copilot-compaction-${Date.now()}`;
-        this.pendingCompaction = {
-            id,
-            phase: 'started',
-            ...copilotCompactionTrigger(data.trigger),
-            ...(typeof data.currentTokens === 'number' ? { tokensBefore: data.currentTokens } : {}),
-        };
-        this.emitCompaction(this.pendingCompaction);
-    }
+    // ── Tool calls ───────────────────────────────────────────────────────────
 
-    private handleCompactionComplete(event: ISessionEvent): void {
-        const data = compactionData(event);
-        if (event.agentId || data.trigger === 'manual') { return; }
-        this.timers.resetIdleTimer();
-        const id = data.compactionAttemptId ?? this.pendingCompaction?.id ?? event.id ?? `copilot-compaction-${Date.now()}`;
-        if (id === this.pendingCompaction?.id) { this.pendingCompaction = undefined; }
-        const success = data.success === true;
-        const error = typeof data.error === 'string' ? data.error : data.outcomeReason ?? data.outcome;
-        if (success && typeof data.postCompactionTokens === 'number') {
-            this.handleUsageInfo({
-                currentTokens: data.postCompactionTokens, tokenLimit: data.tokenLimit,
-                systemTokens: data.systemTokens, toolDefinitionsTokens: data.toolDefinitionsTokens,
-                conversationTokens: data.conversationTokens,
-            });
-        }
-        this.emitCompaction({
-            id,
-            phase: success ? 'completed' : 'failed',
-            ...copilotCompactionTrigger(data.trigger),
-            ...(typeof data.preCompactionTokens === 'number' ? { tokensBefore: data.preCompactionTokens } : {}),
-            ...(success && typeof data.postCompactionTokens === 'number' ? { tokensAfter: data.postCompactionTokens } : {}),
-            ...(!success && error ? { error } : {}),
-        });
-        if (!this.pendingCompaction && this.compactionDeferred && !this.steerPending && !this.waitingForBackgroundTasks) {
-            this.compactionDeferred = false;
-            this.settleWithResult();
-        }
-    }
-
-    private emitCompaction(event: import('./types').ProviderCompactionEvent): void {
-        this.sessionLog.debug({ compaction: event }, 'Provider compaction');
-        this.timers.reportCompaction(event);
-    }
-
-    private handleSessionError(event: ISessionEvent): void {
-        const errorMessage = event.data?.message || 'Unknown session error';
-        if (this.lastAnswerEmpty && isEmptyAnswerError(event)) {
-            // The model chose to say nothing (e.g. a repeat thread result it was
-            // told not to announce); the Copilot runtime reports that as an error.
-            this.sessionLog.info({ errorMessage }, 'Empty final answer — settling as a silent turn');
-            this.settleWithResult();
-            return;
-        }
-        this.sessionLog.error({ errorMessage }, 'Session error');
-        this.settleError(new Error(`Copilot session error: ${errorMessage}`));
-    }
-
-    private handleUsage(event: ISessionEvent): void {
-        this.telemetry.recordUsage({
-            inputTokens:      event.data?.inputTokens,
-            outputTokens:     event.data?.outputTokens,
-            cacheReadTokens:  event.data?.cacheReadTokens,
-            cacheWriteTokens: event.data?.cacheWriteTokens,
-            cost:             event.data?.cost,
-            duration:         event.data?.duration,
-        });
+    private handleToolStart(output: CopilotTurnOutput, event?: ISessionEvent): void {
+        // The event's own arguments object; the JSON copy only without one.
+        const args = event?.data?.arguments
+            ?? (output.json === undefined || output.json === null ? undefined : JSON.parse(output.json) as unknown);
         this.sessionLog.debug(
-            { turn: this.telemetry.buildTokenUsage()?.turnCount, inputTokens: event.data?.inputTokens ?? 0, outputTokens: event.data?.outputTokens ?? 0 },
-            'Token usage',
+            { toolName: output.name, toolCallId: output.id, args: output.json?.substring(0, 200) },
+            'Tool execution started',
         );
-    }
-
-    private handleUsageInfo(data: ISessionEvent['data']): void {
-        this.telemetry.recordUsageInfo({
-            tokenLimit:            data?.tokenLimit,
-            currentTokens:         data?.currentTokens,
-            systemTokens:          data?.systemTokens,
-            toolDefinitionsTokens: data?.toolDefinitionsTokens,
-            conversationTokens:    data?.conversationTokens,
-        });
-        const usage = this.telemetry.buildTokenUsage();
-        this.sessionLog.debug(
-            { tokenLimit: usage?.tokenLimit, currentTokens: usage?.currentTokens },
-            'Session usage info',
-        );
-        // Copilot is the one provider that already streams context-window data
-        // mid-turn, so it needs no poll — just forward each event on. Telemetry
-        // recording above is untouched, keeping the turn-end result identical.
-        if (this.options.onTokenUsage) {
-            try {
-                this.options.onTokenUsage(this.telemetry.buildContextUsageSnapshot());
-            } catch (cbError) {
-                this.sessionLog.debug({ err: cbError }, 'onTokenUsage callback error');
-            }
-        }
-    }
-
-    private handleToolStart(event: ISessionEvent): void {
-        this.timers.resetIdleTimer();
-        const truncatedArgs = event.data?.arguments
-            ? JSON.stringify(event.data.arguments).substring(0, 200)
-            : undefined;
-        const toolName = event.data?.toolName
-            ? bareCocLlmToolName(event.data.toolName, event.data.mcpServerName, event.data.mcpToolName)
-            : undefined;
-        this.sessionLog.debug({ toolName, toolCallId: event.data?.toolCallId, args: truncatedArgs }, 'Tool execution started');
-
         const { event: toolEvent } = this.telemetry.recordToolStart({
-            toolCallId:       event.data?.toolCallId,
-            toolName,
-            parentToolCallId: event.data?.parentToolCallId,
-            arguments:        event.data?.arguments,
+            toolCallId:       output.id ?? undefined,
+            toolName:         output.name ?? undefined,
+            parentToolCallId: output.parentId ?? undefined,
+            arguments:        args,
         });
-
         if (this.options.onToolEvent) {
             try { this.options.onToolEvent(toolEvent); } catch { /* non-fatal */ }
         }
     }
 
-    private handleToolComplete(event: ISessionEvent): void {
-        this.timers.resetIdleTimer();
-
+    private handleToolComplete(output: CopilotTurnOutput, event?: ISessionEvent): void {
+        // The event's own result object, so captured images keep their shape.
+        const result = event?.data?.result
+            ?? (output.json === undefined || output.json === null ? undefined : JSON.parse(output.json) as CapturedToolExecutionResult);
+        const success = output.success === true;
         const { event: toolEvent, tracked, durationMs } = this.telemetry.recordToolComplete({
-            toolCallId:       event.data?.toolCallId,
-            success:          event.data?.success,
-            result:           event.data?.result,
-            error:            event.data?.error,
-            parentToolCallId: event.data?.parentToolCallId,
+            toolCallId:       output.id ?? undefined,
+            success,
+            result,
+            error:            event?.data?.error ?? (output.error ? { message: output.error } : undefined),
+            parentToolCallId: output.parentId ?? undefined,
         });
 
-        if (event.data?.success) {
+        if (success) {
             this.sessionLog.debug(
-                { toolName: tracked?.toolName, toolCallId: event.data?.toolCallId, durationMs, resultChars: event.data?.result?.content?.length ?? 0, success: true },
+                { toolName: tracked?.toolName, toolCallId: output.id, durationMs, resultChars: result?.content?.length ?? 0, success: true },
                 'Tool execution completed',
             );
         } else {
             this.sessionLog.debug(
-                { toolName: tracked?.toolName, toolCallId: event.data?.toolCallId, durationMs, success: false, errorMsg: event.data?.error?.message || '(no error message)' },
+                { toolName: tracked?.toolName, toolCallId: output.id, durationMs, success: false, errorMsg: output.error || '(no error message)' },
                 'Tool execution failed',
             );
         }
@@ -812,16 +563,29 @@ export class StreamingSession {
         }
 
         const interceptors = this.options.toolResultInterceptors;
-        if (interceptors && toolEvent.toolName && event.data?.success) {
+        if (interceptors && toolEvent.toolName && success) {
             const fn = interceptors[toolEvent.toolName];
             if (fn) {
                 try {
-                    const resultStr = typeof event.data?.result?.content === 'string'
-                        ? event.data.result.content
-                        : (typeof event.data?.result === 'string' ? event.data.result : undefined);
+                    const resultStr = typeof result?.content === 'string'
+                        ? result.content
+                        : (typeof result === 'string' ? result : undefined);
                     fn(toolEvent.parameters ?? {}, resultStr, toolEvent.toolCallId);
                 } catch { /* non-fatal */ }
             }
+        }
+    }
+
+    private handleToolProgress(output: CopilotTurnOutput): void {
+        const toolCallId = output.id ?? '(unknown)';
+        const tracked    = this.telemetry.activeToolCalls.get(toolCallId);
+        this.sessionLog.debug(
+            { toolName: tracked?.toolName, toolCallId, progressMessage: output.text },
+            'Tool progress',
+        );
+        const { event: toolEvent } = this.telemetry.recordToolProgress(toolCallId, output.text ?? undefined);
+        if (toolEvent && this.options.onToolEvent) {
+            try { this.options.onToolEvent(toolEvent); } catch { /* non-fatal */ }
         }
     }
 
@@ -850,7 +614,7 @@ export class StreamingSession {
                 }))
                 .filter(todo => todo.title.trim() || todo.description?.trim());
             const snapshot = JSON.stringify(todos);
-            if (snapshot === this.lastTodos || !this.stateMachine.isStreaming) return;
+            if (snapshot === this.lastTodos || !this.isStreaming) return;
             this.lastTodos = snapshot;
             const toolCallId = `${this.session!.sessionId}:todos:${++this.todoSnapshots}:${Date.now()}`;
             const started = this.telemetry.recordToolStart({ toolCallId, toolName: 'update_todos', arguments: { todos } });
@@ -862,50 +626,4 @@ export class StreamingSession {
             this.sessionLog.debug({ err: error instanceof Error ? error.message : String(error) }, 'Could not read session todos');
         });
     }
-
-    private handleToolProgress(event: ISessionEvent): void {
-        const toolCallId = event.data?.toolCallId || '(unknown)';
-        const tracked    = this.telemetry.activeToolCalls.get(toolCallId);
-        this.sessionLog.debug(
-            { toolName: tracked?.toolName, toolCallId, progressMessage: event.data?.progressMessage },
-            'Tool progress',
-        );
-        const { event: toolEvent } = this.telemetry.recordToolProgress(toolCallId, event.data?.progressMessage);
-        if (toolEvent && this.options.onToolEvent) {
-            try { this.options.onToolEvent(toolEvent); } catch { /* non-fatal */ }
-        }
-    }
-}
-
-/** Fields of `session.compaction_start` / `session.compaction_complete` read here. */
-interface CopilotCompactionData {
-    compactionAttemptId?: string;
-    trigger?: string;
-    currentTokens?: number;
-    preCompactionTokens?: number;
-    postCompactionTokens?: number;
-    tokenLimit?: number;
-    systemTokens?: number;
-    toolDefinitionsTokens?: number;
-    conversationTokens?: number;
-    success?: boolean;
-    error?: unknown;
-    outcome?: string;
-    outcomeReason?: string;
-}
-
-/** Copilot's error for a turn whose final answer came back empty. */
-function isEmptyAnswerError(event: ISessionEvent): boolean {
-    return event.data?.errorType === 'query' && /^No response was returned\b/.test(event.data?.message ?? '');
-}
-
-function compactionData(event: ISessionEvent): CopilotCompactionData {
-    return (event.data ?? {}) as CopilotCompactionData;
-}
-
-/** Map the SDK's `CompactionTrigger` onto the provider-neutral trigger. */
-function copilotCompactionTrigger(trigger: string | undefined): Pick<import('./types').ProviderCompactionEvent, 'trigger' | 'execution'> {
-    if (trigger === 'threshold') { return { trigger: 'threshold', execution: 'background' }; }
-    if (trigger === 'context_limit_retry') { return { trigger: 'overflow', execution: 'blocking' }; }
-    return { trigger: 'other' };
 }

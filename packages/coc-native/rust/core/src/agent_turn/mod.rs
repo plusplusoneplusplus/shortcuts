@@ -11,9 +11,11 @@
 //! - [`autopilot`]: stop Autopilot "continue" nudges once a nudged turn made
 //!   no progress.
 //! - [`stream_errors`]: classify broken-pipe and disposed-connection errors.
+//! - [`text_blocks`]: start each later text block of a turn as a new paragraph.
 
 pub mod autopilot;
 pub mod stream_errors;
+pub mod text_blocks;
 pub mod timers;
 
 pub use autopilot::{AutopilotEvent, AutopilotProgress, AutopilotStop};

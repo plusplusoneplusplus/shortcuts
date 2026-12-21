@@ -23,6 +23,7 @@ mod codex_items;
 mod codex_rollout;
 mod connector;
 mod copilot_http;
+mod copilot_turn;
 mod cron;
 mod dangerous_command;
 mod devtunnel;

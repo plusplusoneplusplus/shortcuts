@@ -24,9 +24,8 @@ Forge imports directly from this package.
 | `copilot-coc-tools.ts` | `registerCopilotCocTools()` / `isCocToolPermissionRequest()` — Copilot wiring for the `coc_llm_tools` MCP bridge (see *CoC LLM Tools over MCP*) |
 | `stream-error-guard.ts` | `StreamErrorGuard` + `isStreamDestroyedError()`/`isConnectionDisposedError()` |
 | `session-manager.ts` | Active session tracking, cancellation, and steer targets (`attachSteerTarget`/`steer`): only the running streaming turn of a session accepts a steer; `CopilotSDKService.steerSession` goes through it |
-| `streaming-session.ts` | Streaming orchestrator (`StreamingSession.run()`). `steer()` sends `mode: 'immediate'` and returns false once settling; while a steered `user.message` is outstanding, `session.idle` defers settle (turn-end grace timer is the fallback), so an accepted steer is answered in the same run |
-| `answer-fallback.ts` | Provider-neutral `createAnswerFallback()` shared by Copilot and Claude; recovers thinking-only answers before normalized `suggest_follow_ups` calls |
-| `streaming-state-machine.ts` | Pure state machine: `Idle → Streaming → Settled \| Cancelled` |
+| `streaming-session.ts` | Streaming orchestrator (`StreamingSession.run()`). Each session event goes to coc-native's `createCopilotTurn` (Rust `copilot/turn.rs`), which decides text, usage, compaction events, tool calls and settling; this class runs the actions (timers, session calls, `SessionTelemetry`, todo reads). `steer()` sends `mode: 'immediate'` and returns false once settling; while a steered `user.message` is outstanding, `session.idle` defers settle (turn-end grace timer is the fallback), so an accepted steer is answered in the same run |
+| `answer-fallback.ts` | `createAnswerFallback()` for Claude (Copilot's copy is in Rust `copilot/turn.rs`); recovers thinking-only answers before normalized `suggest_follow_ups` calls |
 | `turn-engine.ts` | Shared turn lifecycle: timers, caller abort-signal linking, usage polling, compaction notifications, and cleanup |
 | `idle-watchdog.ts` | `IdleWatchdog` — shared idle + wall-clock timers used by every provider; `idleTimeoutErrorMessage()` is the single error text |
 | `session-telemetry.ts` | Token usage accumulation, tool-call tracking |
@@ -82,7 +81,7 @@ supplies context-window fallbacks, not selectable models.
 
 ## CopilotSDKService Architecture
 
-A **facade singleton**; all logic lives in collaborators: `SdkLoader` (binary discovery/loading), `createSdkClient` (client spawning), `RequestRunner` (sendMessage/transform), `SessionManager` (tracking/abort), `StreamingStateMachine`, `SessionTimerManager`, `SessionTelemetry`, `StreamErrorGuard`, `fetchModelsFromClient` (model listing).
+A **facade singleton**; all logic lives in collaborators: `SdkLoader` (binary discovery/loading), `createSdkClient` (client spawning), `RequestRunner` (sendMessage/transform), `SessionManager` (tracking/abort), `StreamingSession` (on the native Copilot turn), `SessionTimerManager`, `SessionTelemetry` (tool calls), `StreamErrorGuard`, `fetchModelsFromClient` (model listing).
 
 ### Per-session client isolation
 
@@ -463,13 +462,13 @@ when to emit the empty end-of-stream chunk.
 - **Background tasks:** settlement deferred until `backgroundTasks` drains to zero
 - **Shells that outlive the turn:** a detached/async `bash` shell does not hold `session.idle`, so the turn ends while it runs. After `sendWithStreaming` settles, `RequestRunner` reads the session's experimental `tasks.list` RPC once (`listRunningCopilotShells`, 2s cap, `[]` on a missing RPC or an error) and sends running shell tasks that carry a `pid` as one `onBackgroundTasksChanged` snapshot with `afterTurn: true`. Claude holds its turn open while background shells run and stops them with it, so it never sends `afterTurn`; Codex and ACP agents report no background shells, so a command they leave running is invisible to CoC.
 
-State machine: `Idle → Streaming → Settled | Cancelled`.
+State: `Idle → Streaming → Settled | Cancelled`, kept by the native turn (`turn.state`); the first settle or failure wins, so Copilot's doubled `abort` event is harmless.
 
 ### Thinking-only answer recovery
 
-Copilot and Claude share `createAnswerFallback()` from `answer-fallback.ts`. When a main-agent `suggest_follow_ups` call has no visible text since the previous tool call, it returns the latest non-empty readable thinking text, trimmed. Visible text suppresses recovery; every tool call clears the thinking and visible-text state. Callers normalize tool names. Other tools and opaque reasoning never produce recovered text.
+Claude uses `createAnswerFallback()` from `answer-fallback.ts`; Copilot runs the same rules in Rust (`copilot/turn.rs` `AnswerFallback`). When a main-agent `suggest_follow_ups` call has no visible text since the previous tool call, it returns the latest non-empty readable thinking text, trimmed. Visible text suppresses recovery; every tool call clears the thinking and visible-text state. Callers normalize tool names. Other tools and opaque reasoning never produce recovered text.
 
-Copilot feeds non-whitespace main-agent `content` and text deltas into `onText`, `reasoningText` into `onThinking`, and each `toolRequests[].name` into `onToolUse`. Events with top-level `agentId` or `data.parentToolCallId` do not affect recovery. Recovered text remains pending until settle, then enters `telemetry.allMessages` and streams; later visible text or another tool clears it. This avoids exposing thinking when Copilot emits its visible answer in a post-tool turn. Recovery resets the idle timer.
+Copilot feeds non-whitespace main-agent `content` and text deltas into `onText`, `reasoningText` into `onThinking`, and each `toolRequests[].name` into `onToolUse`. Events with top-level `agentId` or `data.parentToolCallId` do not affect recovery. Recovered text remains pending until settle, then joins the run's messages and streams; later visible text or another tool clears it. This avoids exposing thinking when Copilot emits its visible answer in a post-tool turn. Recovery resets the idle timer.
 
 ## Stream Error Guard
 
