@@ -34,7 +34,7 @@ import { getLinkHandlersConfig } from '../../../hooks/useLinkHandlers';
 import type { ToolGroupCategory, GroupContentItem, GroupOrderedItem } from './tool-calls/toolGroupUtils';
 import { groupConsecutiveToolChunks, filterWhisperChunks } from './tool-calls/toolGroupUtils';
 import { getLatestProgressNote } from './latestProgressNote';
-import type { WhisperGroupChunk } from './tool-calls/toolGroupUtils';
+import type { ToolChunk, ToolGroupChunk, WhisperGroupChunk } from './tool-calls/toolGroupUtils';
 import { ToolCallGroupView } from './tool-calls/ToolCallGroupView';
 import { normalizeToolForDisplay } from './tool-calls/toolNormalization';
 import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
@@ -226,27 +226,7 @@ interface RenderToolCall {
     approvalOutcome?: ToolCallApprovalOutcome;
 }
 
-type RenderChunk =
-    | { kind: 'content';    key: string; html?: string; toolId?: string; parentToolId?: string }
-    | { kind: 'tool';       key: string; html?: string; toolId?: string; parentToolId?: string }
-    | {
-        kind:         'tool-group';
-        key:          string;
-        category:     ToolGroupCategory;
-        /** Ordered list of RenderToolCall IDs that are collapsed into this group. */
-        toolIds:      string[];
-        /** Absorbed single-line content messages (rendered inline when expanded). */
-        contentItems: GroupContentItem[];
-        /** Interleaved order of tools and content for faithful rendering. */
-        orderedItems: GroupOrderedItem[];
-        /** Epoch ms of the earliest startTime among grouped tools (undefined if none have timing). */
-        startTime?:   number;
-        /** Epoch ms of the latest endTime among grouped tools (undefined if any are still running). */
-        endTime?:     number;
-        /** true only when every tool in the group has status === 'completed'. */
-        allSucceeded: boolean;
-        parentToolId?: string;
-      };
+type RenderChunk = ToolChunk | ToolGroupChunk;
 
 function useCopyFeedback() {
     const [copied, setCopied] = useState(false);
@@ -2315,7 +2295,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                 openUnifiedPasteTab(unifiedPanelHost.workspaceId, largePasteParts.pasteContent, {
                                     ownerWorkspaceId: wsId,
                                     ownerRoutingRef: sourceSelectionId ?? wsId,
-                                    chatId: taskId,
+                                    chatId: taskId ?? null,
                                 });
                             } : undefined}
                         />
@@ -2472,7 +2452,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                 );
                             } else if (chunk.kind === 'whisper-group') {
                                 flushContent();
-                                const wg = chunk as unknown as WhisperGroupChunk;
+                                const wg = chunk;
                                 nodes.push(
                                     <WhisperCollapsedGroup
                                         sourceSelectionId={sourceSelectionId}

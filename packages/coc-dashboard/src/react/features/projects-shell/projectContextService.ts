@@ -3,9 +3,10 @@
  * repos every chat in the project works in, and the repo pickers' listings from
  * the accounts connected on the project's server.
  */
+import type { MessageInitShape } from '@bufbuild/protobuf';
 import {
     CheckoutState, ContextKind, ProjectService,
-    type ContextItem, type ListRemoteReposRequest, type RemoteEntry,
+    type ContextItem, type ListRemoteReposRequestSchema, type RemoteEntry,
 } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 
@@ -140,7 +141,7 @@ export async function cloneProjectContextItem(groupId: string, itemId: string, b
     }));
 }
 
-async function listRemote(source: ListRemoteReposRequest['source'], baseUrl?: string): Promise<RemoteEntry[]> {
+async function listRemote(source: MessageInitShape<typeof ListRemoteReposRequestSchema>['source'], baseUrl?: string): Promise<RemoteEntry[]> {
     return (await projects(baseUrl).listRemoteRepos({ source })).entries;
 }
 

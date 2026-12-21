@@ -193,7 +193,7 @@ export interface ChatListPaneProps {
     /** Mark a single completed task as unread. */
     onMarkUnread?: (taskId: string) => void;
     onSelectTask: (id: string, task?: any) => void;
-    onPauseResume: (options?: QueuePauseOptions) => void;
+    onPauseResume: (options?: QueuePauseOptions) => void | Promise<void>;
     /** Epoch milliseconds or ISO timestamp when the queue pause expires. */
     pausedUntil?: number | string;
     /** Whether the autopilot scheduler is currently paused. */
@@ -203,7 +203,7 @@ export interface ChatListPaneProps {
     /** True while the pause/resume autopilot request is in-flight. */
     isAutopilotPauseLoading?: boolean;
     /** Toggle autopilot pause/resume. */
-    onPauseResumeAutopilot?: (options?: QueuePauseOptions) => void;
+    onPauseResumeAutopilot?: (options?: QueuePauseOptions) => void | Promise<void>;
     /** Why the ALL queue is currently paused — 'manual' (user) or 'quota' (watcher). */
     pauseSource?: 'manual' | 'quota';
     /** Why the autopilot queue is currently paused — 'manual' (user) or 'quota' (watcher). */
@@ -2599,7 +2599,7 @@ export function ChatListPane({
                             variant="ghost"
                             size="sm"
                             disabled={isPauseResumeLoading}
-                            onClick={onPauseResume}
+                            onClick={() => onPauseResume()}
                             data-testid="repo-pause-resume-btn-empty"
                         >
                             ▶ Resume
@@ -2946,7 +2946,7 @@ export function ChatListPane({
                                 View Task
                             </Button>
                         )}
-                        <Button variant="ghost" size="sm" disabled={isPauseResumeLoading} onClick={onPauseResume} data-testid="queue-banner-resume-btn">
+                        <Button variant="ghost" size="sm" disabled={isPauseResumeLoading} onClick={() => onPauseResume()} data-testid="queue-banner-resume-btn">
                             ▶ Resume
                         </Button>
                     </div>
@@ -3808,6 +3808,7 @@ export function ChatListPane({
             chatCount={summarizeDialogIds.length}
             onClose={() => setSummarizeDialogOpen(false)}
             onConfirm={async (userPrompt) => {
+                if (!workspaceId) return;
                 const data = await summarizeChats(cloneClient, {
                     processIds: summarizeDialogIds,
                     workspaceId,

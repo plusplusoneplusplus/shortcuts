@@ -3,7 +3,9 @@ import { getServerHealth, type RemoteServer, type RemoteServerHealth, type Serve
 
 const POLL_INTERVAL_MS = 30_000;
 
-export interface ServerHealthState extends Omit<RemoteServerHealth, 'serverId' | 'kind'> {
+export interface ServerHealthState extends Omit<RemoteServerHealth, 'serverId' | 'kind' | 'lastChecked'> {
+    /** Unset until the first check answers. */
+    lastChecked?: number;
     server: RemoteServer;
     kind: RemoteServer['kind'];
 }

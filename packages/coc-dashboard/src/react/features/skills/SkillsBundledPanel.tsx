@@ -205,7 +205,7 @@ export function SkillsBundledPanel() {
                     {scanResult && !scanResult.success && (
                         <div className="text-xs text-[#f14c4c]">{scanResult.error || 'Scan failed'}</div>
                     )}
-                    {scanResult?.skills?.length > 0 && (
+                    {scanResult && scanResult.skills.length > 0 && (
                         <div>
                             <div className="text-xs text-[#848484] mb-1">Found {scanResult.skills.length} skill(s):</div>
                             <ul className="flex flex-col gap-1">
