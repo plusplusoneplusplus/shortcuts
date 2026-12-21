@@ -13,7 +13,9 @@ function installedChromium(): string | undefined {
 }
 
 const store = { getProcess: async (id: string) => (id === 'p' || id === 'q' ? { id, metadata: { workspaceId: 'ws' } } : undefined) as never };
-const eventually = <T>(check: () => T) => vi.waitFor(check, { timeout: 10_000, interval: 20 });
+/** As long as the server itself allows; the first start on a busy Windows machine takes over 10 seconds. */
+const CHROMIUM_START_MS = 30_000;
+const eventually = <T>(check: () => T, timeout = 10_000) => vi.waitFor(check, { timeout, interval: 20 });
 
 /** Width and height of a JPEG. */
 function jpegSize(jpeg: Buffer): [number, number] {
@@ -105,7 +107,7 @@ describe('BrowserStreamServer', () => {
             const viewer = new Viewer(url);
             await eventually(() => expect(viewer.tabs).toEqual([]));
             viewer.send({ type: 'open', tab: 'view-1', url: `${base}/` });
-            await eventually(() => expect(viewer.tabs).toEqual([{ id: 'view-1', title: 'Home', url: `${base}/`, loading: false, canGoBack: false, canGoForward: false }]));
+            await eventually(() => expect(viewer.tabs).toEqual([{ id: 'view-1', title: 'Home', url: `${base}/`, loading: false, canGoBack: false, canGoForward: false }]), CHROMIUM_START_MS);
 
             viewer.send({ type: 'watch', seq: 7, tab: 'view-1', width: 400, height: 300, scale: 2 });
             await eventually(() => expect(viewer.frames.map(frame => jpegSize(frame.jpeg))).toContainEqual([800, 600]));
@@ -147,7 +149,7 @@ describe('BrowserStreamServer', () => {
             await eventually(() => expect(viewer.errors.join()).toContain('opens only pages'));
             viewer.send({ type: 'close', tab: 'view-1' });
             await eventually(() => expect(viewer.tabs!.map(tab => tab.title)).toEqual(['Second']));
-        }, 30_000);
+        }, 60_000);
 
         it('shares pages with the agent, keeps chats apart and keeps pages when a viewer leaves', async () => {
             const runtime = new ServerBrowserRuntime({ getEnabled: () => true, execute: vi.fn() }, browser, () => true);
@@ -170,6 +172,6 @@ describe('BrowserStreamServer', () => {
             expect(other.tabs).toEqual([]);
             await browser.closeChat('["ws","p"]');
             await eventually(() => expect(again.tabs).toEqual([]));
-        }, 30_000);
+        }, 60_000);
     });
 });

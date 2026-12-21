@@ -2,13 +2,15 @@ import type * as http from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStreamServerMessage } from '@plusplusoneplusplus/coc-shared/coc';
+import type { BROWSER_STREAM_OFF, BrowserStreamClientMessage, BrowserStreamServerMessage } from '@plusplusoneplusplus/coc-shared/coc';
 import { getServerLogger } from '../logging/server-logger';
 import type { ServerBrowser } from './server-browser';
 import { serverBrowserChatKey } from './server-browser-runtime';
 import type { ServerBrowserTab } from './server-browser-tab';
 import type { FrameViewer } from './tab-screencast';
 
+/** Restated because the server loads no code from coc-shared; the type keeps the two equal. */
+const STREAM_OFF: typeof BROWSER_STREAM_OFF = 4003;
 const HEARTBEAT_MS = 30_000;
 /** Page events come in bursts; viewers get one tab list for each. */
 const TABS_DELAY_MS = 30;
@@ -48,7 +50,7 @@ export class BrowserStreamServer {
 
     /** Disconnects viewers after the server's own browser was turned off. */
     syncEnabled(): void {
-        if (!this.enabled()) for (const viewer of this.viewers) viewer.socket.close(BROWSER_STREAM_OFF, 'Server browser is off');
+        if (!this.enabled()) for (const viewer of this.viewers) viewer.socket.close(STREAM_OFF, 'Server browser is off');
     }
 
     closeAll(): void {
@@ -60,7 +62,7 @@ export class BrowserStreamServer {
 
     private async connect(socket: WebSocket, request: http.IncomingMessage): Promise<void> {
         socket.on('error', error => getServerLogger().warn({ err: error }, 'Browser stream WebSocket error'));
-        if (!this.enabled()) { socket.close(BROWSER_STREAM_OFF, 'Server browser is off'); return; }
+        if (!this.enabled()) { socket.close(STREAM_OFF, 'Server browser is off'); return; }
         const query = new URL(request.url!, 'http://localhost').searchParams;
         const workspaceId = query.get('workspaceId') ?? '';
         const processId = query.get('processId') ?? '';
