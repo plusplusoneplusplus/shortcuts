@@ -41,8 +41,8 @@
     "test:run": "vitest run"
   },
   "peerDependencies": {
-    "@openai/codex-sdk": ">=0.1.0",
-    "@anthropic-ai/claude-agent-sdk": ">=0.3.233"
+    "@anthropic-ai/claude-agent-sdk": "^0.3.352",
+    "@openai/codex-sdk": "^0.179.0"
   },
   "peerDependenciesMeta": {
     "@openai/codex-sdk": {
@@ -54,8 +54,8 @@
   },
   "dependencies": {
     "@plusplusoneplusplus/coc-core": "^0.1.0",
-    "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
+    "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "pino": "^9.x"
   },
   "optionalDependencies": {

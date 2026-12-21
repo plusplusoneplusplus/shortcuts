@@ -161,7 +161,7 @@
     "coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "tldts": "^7.4.19"
+    "tldts": "^7.6.9"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
