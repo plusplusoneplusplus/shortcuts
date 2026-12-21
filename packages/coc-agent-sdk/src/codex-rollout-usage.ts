@@ -21,8 +21,6 @@ import {
 } from '@plusplusoneplusplus/coc-native';
 import type { ProviderCompactionEvent } from './types';
 
-export { codexRolloutSize, readCodexRolloutModel, scanCodexRolloutCompactions } from '@plusplusoneplusplus/coc-native';
-export type { CodexRolloutCompaction, CodexRolloutCompactionScan, CodexRolloutContextUsage } from '@plusplusoneplusplus/coc-native';
 
 export interface ReadCodexRolloutOptions {
     /** `~/.codex/sessions` root to search. */
