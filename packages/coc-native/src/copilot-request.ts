@@ -26,6 +26,7 @@ export interface NativeCopilotRequestAddon {
     copilotMcpServersChoice: typeof Bindings.copilotMcpServersChoice;
     copilotUsesStreaming: typeof Bindings.copilotUsesStreaming;
     copilotPermissionRoute: typeof Bindings.copilotPermissionRoute;
+    copilotReadOnlyWriteRoot: typeof Bindings.copilotReadOnlyWriteRoot;
     copilotOauthProbeServers: typeof Bindings.copilotOauthProbeServers;
     isCopilotModelUnavailableError: typeof Bindings.isCopilotModelUnavailableError;
     copilotAnswerOutcome: typeof Bindings.copilotAnswerOutcome;
@@ -38,6 +39,7 @@ function isCopilotRequestAddon(addon: unknown): addon is NativeCopilotRequestAdd
         && typeof candidate.copilotMcpServersChoice === 'function'
         && typeof candidate.copilotUsesStreaming === 'function'
         && typeof candidate.copilotPermissionRoute === 'function'
+        && typeof candidate.copilotReadOnlyWriteRoot === 'function'
         && typeof candidate.copilotOauthProbeServers === 'function'
         && typeof candidate.isCopilotModelUnavailableError === 'function'
         && typeof candidate.copilotAnswerOutcome === 'function'

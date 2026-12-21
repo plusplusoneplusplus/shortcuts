@@ -2157,6 +2157,14 @@ export declare function copilotPermissionRoute(isCocTool: boolean, hasReadOnlyDi
 
 export declare function copilotPlanSession(facts: CopilotRequestFacts): CopilotSessionPlan
 
+/**
+ * The read-only root a Copilot file write would land in, or `null`. Targets
+ * are the write request's paths (`fileName`, `resolvedPath`, both sides of
+ * each `fileEdits` entry); a writable root inside a read-only one wins for
+ * targets inside it. Paths compare as given and through their real paths.
+ */
+export declare function copilotReadOnlyWriteRoot(targets: Array<string>, writableRoots: Array<string>, readOnlyRoots: Array<string>): string | null
+
 /** One request's choices, with every directory already resolved. */
 export interface CopilotRequestFacts {
   hasModel: boolean

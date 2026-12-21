@@ -186,3 +186,81 @@ fn answer_outcomes() {
     assert_eq!(answer_outcome(true, 2), AnswerOutcome::ToolsOnly);
     assert_eq!(answer_outcome(true, 0), AnswerOutcome::NoResponse);
 }
+
+mod read_only_writes {
+    use super::super::read_only_write_root;
+
+    fn v(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn refuses_writes_inside_a_read_only_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().to_string_lossy().into_owned();
+        let repo = format!("{root}/repo");
+        let ro = format!("{root}/ro");
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::create_dir_all(&ro).unwrap();
+        let writable = v(&[&repo]);
+        let read_only = v(&[&ro]);
+        let hit = |targets: &[&str]| {
+            read_only_write_root(&v(targets), &writable, &read_only).map(str::to_owned)
+        };
+
+        assert_eq!(hit(&[&format!("{ro}/new.txt")]), Some(ro.clone()));
+        assert_eq!(hit(&[&format!("{ro}/deep/er/new.txt")]), Some(ro.clone()));
+        assert_eq!(hit(&[&ro]), Some(ro.clone()));
+        assert_eq!(hit(&[&format!("{repo}/a.txt")]), None);
+        // A move out of the read-only root touches it too.
+        assert_eq!(hit(&[&format!("{repo}/a.txt"), &format!("{ro}/a.txt")]), Some(ro.clone()));
+        // `..` can't climb out of the check, and a sibling with a shared prefix is not inside.
+        assert_eq!(hit(&[&format!("{repo}/../ro/x.txt")]), Some(ro.clone()));
+        assert_eq!(hit(&[&format!("{ro}-other/x.txt")]), None);
+        assert_eq!(hit(&[""]), None);
+        assert_eq!(read_only_write_root(&v(&[&format!("{ro}/x")]), &writable, &[]), None);
+    }
+
+    #[test]
+    fn a_more_specific_root_wins() {
+        let root = "/work";
+        // Read-only inside a writable parent: still read-only.
+        assert_eq!(
+            read_only_write_root(&v(&["/work/docs/a.md"]), &v(&[root]), &v(&["/work/docs"])),
+            Some("/work/docs")
+        );
+        // Writable inside a read-only parent: writable.
+        assert_eq!(
+            read_only_write_root(&v(&["/work/out/a.md"]), &v(&["/work/out"]), &v(&[root])),
+            None
+        );
+        assert_eq!(
+            read_only_write_root(&v(&["/work/src/a.md"]), &v(&["/work/out"]), &v(&[root])),
+            Some(root)
+        );
+        // The same folder listed both ways stays read-only.
+        assert_eq!(read_only_write_root(&v(&["/work/a"]), &v(&[root]), &v(&[root])), Some(root));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn compares_through_real_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real_ro = tmp.path().join("real-ro");
+        std::fs::create_dir_all(&real_ro).unwrap();
+        let link = tmp.path().join("link-ro");
+        std::os::unix::fs::symlink(&real_ro, &link).unwrap();
+        let link = link.to_string_lossy().into_owned();
+        let real = std::fs::canonicalize(&real_ro).unwrap().to_string_lossy().into_owned();
+        // Root named through a link, target through the real path (the CLI's `resolvedPath`).
+        assert_eq!(
+            read_only_write_root(&v(&[&format!("{real}/new/file.txt")]), &[], &v(&[&link])),
+            Some(link.as_str())
+        );
+        // And the other way round.
+        assert_eq!(
+            read_only_write_root(&v(&[&format!("{link}/file.txt")]), &[], &v(&[&real])),
+            Some(real.as_str())
+        );
+    }
+}

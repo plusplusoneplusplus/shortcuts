@@ -12,6 +12,9 @@
 //! resolution (Node's `path.resolve`) and logging.
 
 use std::collections::HashSet;
+use std::path::Path;
+
+use coc_base::workspace::Host;
 
 /// Copilot's own router; every account has it.
 pub const AUTO_MODEL: &str = "auto";
@@ -280,6 +283,65 @@ pub fn answer_outcome(response_is_empty: bool, turn_count: u32) -> AnswerOutcome
         AnswerOutcome::ToolsOnly
     } else {
         AnswerOutcome::NoResponse
+    }
+}
+
+/// The read-only root a file write would land in, if any.
+///
+/// The CLI's sandbox is the first guard, but it can let a write through (its
+/// working directory is writable by default, and built-in file tools only ask
+/// to bypass a policy it knows), so writes are also checked here. A target is
+/// refused when it is inside a read-only root and not inside a writable root
+/// that itself sits inside that read-only root: the more specific root wins.
+/// Roots and targets are compared as given and, where they exist, through
+/// their real paths (`/tmp` vs `/private/tmp`).
+pub fn read_only_write_root<'a>(
+    targets: &[String],
+    writable_roots: &[String],
+    read_only_roots: &'a [String],
+) -> Option<&'a str> {
+    let host = Host::current();
+    let spellings = |path: &str| -> Vec<String> {
+        let mut out = vec![path.to_owned()];
+        if let Some(real) = real_path_of(path) {
+            if real != path {
+                out.push(real);
+            }
+        }
+        out
+    };
+    let within = |target: &str, root: &str| {
+        spellings(target)
+            .iter()
+            .any(|t| spellings(root).iter().any(|r| host.is_within_directory(t, r)))
+    };
+    targets.iter().filter(|t| !t.is_empty()).find_map(|target| {
+        read_only_roots.iter().find_map(|read_only| {
+            let blocked = within(target, read_only)
+                && !writable_roots.iter().any(|writable| {
+                    writable != read_only && within(writable, read_only) && within(target, writable)
+                });
+            blocked.then_some(read_only.as_str())
+        })
+    })
+}
+
+/// The real path of `path`, through its nearest existing ancestor when it
+/// does not exist yet (a file about to be created).
+fn real_path_of(path: &str) -> Option<String> {
+    let path = Path::new(path);
+    let mut rest = Vec::new();
+    let mut current = path;
+    loop {
+        if let Ok(real) = std::fs::canonicalize(current) {
+            let mut out = real;
+            for part in rest.iter().rev() {
+                out.push(part);
+            }
+            return Some(out.to_string_lossy().into_owned());
+        }
+        rest.push(current.file_name()?.to_owned());
+        current = current.parent()?;
     }
 }
 

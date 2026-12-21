@@ -1,3 +1,4 @@
+import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import { createCopilotModelFallback, loadNativeCopilotRequest } from '../src';
 
@@ -88,5 +89,12 @@ describe('Copilot request capability', () => {
         expect(fallback.retryOnAuto('gpt-x', true, 'gpt-x', 'Model "gpt-x" is not available')).toBe(true);
         expect(fallback.startOnAuto('gpt-x', true)).toBe(true);
         expect(fallback.startOnAuto('gpt-y', true)).toBe(false);
+    });
+
+    it('names the read-only root a file write lands in', () => {
+        const ro = path.resolve('/w/ro');
+        expect(native.copilotReadOnlyWriteRoot([path.join(ro, 'a.txt')], [path.resolve('/w')], [ro])).toBe(ro);
+        expect(native.copilotReadOnlyWriteRoot([path.join(ro, 'out', 'a.txt')], [path.join(ro, 'out')], [ro])).toBeNull();
+        expect(native.copilotReadOnlyWriteRoot([path.resolve('/w/a.txt')], [], [ro])).toBeNull();
     });
 });

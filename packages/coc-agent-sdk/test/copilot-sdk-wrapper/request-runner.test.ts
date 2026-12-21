@@ -671,6 +671,55 @@ describe('RequestRunner.send() — non-streaming path', () => {
         expect(approve).not.toHaveBeenCalled();
     });
 
+    it('refuses file writes inside read-only roots even when the sandbox lets them through', async () => {
+        const approve = vi.fn().mockReturnValue({ kind: 'approve-once' });
+        const { runner, mockClient, mockSession } = makeRunner();
+        (mockSession as any).rpc = {
+            permissions: { paths: { add: vi.fn().mockResolvedValue({ success: true }) } },
+            options: { update: vi.fn().mockResolvedValue({ success: true }) },
+        };
+        const work = path.resolve('/work');
+        const reference = path.resolve('/work/reference');
+        await runner.send({
+            prompt: 'edit',
+            workingDirectory: work,
+            additionalDirectories: [path.resolve('/work/reference/out')],
+            readOnlyDirectories: [reference],
+            onPermissionRequest: approve,
+            loadDefaultMcpConfig: false,
+        });
+        const { onPermissionRequest } = mockClient.createSession.mock.calls[0][0];
+        const ask = (request: Record<string, unknown>) => onPermissionRequest(request, { sessionId: 'session-1' });
+
+        // The edit tool creating a file under the read-only root (cwd is writable but less specific).
+        expect(ask({ kind: 'write', fileName: path.join(reference, 'new.txt'), diff: '' })).toEqual({
+            kind: 'reject',
+            feedback: `${reference} is read-only in this chat; do not write there.`,
+        });
+        // A move whose target side is read-only, named only in fileEdits.
+        expect(ask({
+            kind: 'write',
+            fileName: path.join(work, 'a.txt'),
+            fileEdits: [{ before: { path: path.join(work, 'a.txt'), content: 'x' }, after: { path: path.join(reference, 'a.txt'), content: 'x' } }],
+        })).toMatchObject({ kind: 'reject' });
+        expect(approve).not.toHaveBeenCalled();
+
+        // Writable folder inside the read-only root, the working directory, and non-write kinds go to the handler.
+        expect(ask({ kind: 'write', fileName: path.join(reference, 'out', 'r.txt') })).toEqual({ kind: 'approve-once' });
+        expect(ask({ kind: 'write', fileName: path.join(work, 'b.txt') })).toEqual({ kind: 'approve-once' });
+        expect(ask({ kind: 'read', path: path.join(reference, 'x.txt') })).toEqual({ kind: 'approve-once' });
+        expect(ask({ kind: 'shell', fullCommandText: 'ls' })).toEqual({ kind: 'approve-once' });
+        expect(approve).toHaveBeenCalledTimes(4);
+    });
+
+    it('leaves write requests to the handler when there are no read-only roots', async () => {
+        const approve = vi.fn().mockReturnValue({ kind: 'approve-once' });
+        const { runner, mockClient } = makeRunner();
+        await runner.send({ prompt: 'edit', workingDirectory: path.resolve('/work'), onPermissionRequest: approve, loadDefaultMcpConfig: false });
+        const { onPermissionRequest } = mockClient.createSession.mock.calls[0][0];
+        expect(onPermissionRequest({ kind: 'write', fileName: path.resolve('/elsewhere/x') }, { sessionId: 's' })).toEqual({ kind: 'approve-once' });
+    });
+
     it('returns successful result with response text', async () => {
         const mockSession = createMockSession({ sendAndWaitResponse: { data: { content: 'hello' } } });
         const mockClient = {

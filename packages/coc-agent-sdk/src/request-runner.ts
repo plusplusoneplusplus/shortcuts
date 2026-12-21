@@ -121,6 +121,33 @@ function planCopilotSession(options: SendMessageOptions): CopilotSessionPlan {
     });
 }
 
+/**
+ * The read-only root a Copilot file write would land in. The CLI's sandbox
+ * can let such a write through (its working directory is writable, and its
+ * file tools only ask to bypass a policy it knows), so write requests are
+ * checked against the roots here too. Writable roots are the sandbox's
+ * read-write paths plus the working directory; one inside a read-only root
+ * wins for writes inside it.
+ */
+function readOnlyWriteRoot(request: PermissionRequest, plan: CopilotSessionPlan, options: SendMessageOptions): string | undefined {
+    if (request.kind !== 'write' || !plan.sandbox) return undefined;
+    const write = request as PermissionRequest & {
+        fileName?: unknown;
+        resolvedPath?: unknown;
+        fileEdits?: Array<{ before?: { path?: unknown }; after?: { path?: unknown } }>;
+    };
+    const targets = [
+        write.fileName,
+        write.resolvedPath,
+        ...(Array.isArray(write.fileEdits) ? write.fileEdits.flatMap(edit => [edit?.before?.path, edit?.after?.path]) : []),
+    ].filter((target): target is string => typeof target === 'string' && target.length > 0)
+        .map(target => resolvePolicyDirectory(options, target));
+    if (targets.length === 0) return undefined;
+    const writable = [...plan.sandbox.readwritePaths];
+    if (options.workingDirectory) writable.push(path.resolve(options.workingDirectory));
+    return loadNativeCopilotRequest().copilotReadOnlyWriteRoot(targets, writable, plan.sandbox.readonlyPaths) ?? undefined;
+}
+
 // ============================================================================
 // RequestRunner
 // ============================================================================
@@ -283,7 +310,12 @@ export class RequestRunner {
                         !!options.readOnlyDirectories?.length,
                         !!(request as PermissionRequest & { requestSandboxBypass?: boolean }).requestSandboxBypass,
                     );
+                    const readOnlyRoot = route === 'handler' ? readOnlyWriteRoot(request, plan, options) : undefined;
+                    if (readOnlyRoot) {
+                        sessionLog.info({ toolCallId: request.toolCallId || undefined, readOnlyRoot }, 'Refused a file write inside a read-only folder');
+                    }
                     const handlerResult = route === 'approve-once' ? { kind: 'approve-once' as const }
+                        : readOnlyRoot ? { kind: 'reject' as const, feedback: `${readOnlyRoot} is read-only in this chat; do not write there.` }
                         : route === 'reject' ? { kind: 'reject' as const }
                         : effectiveHandler(request, invocation);
                     if (handlerResult && typeof (handlerResult as Promise<PermissionRequestResult>).then === 'function') {

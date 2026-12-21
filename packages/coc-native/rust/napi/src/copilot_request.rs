@@ -192,3 +192,16 @@ impl NativeCopilotModelFallback {
         )
     }
 }
+
+/// The read-only root a Copilot file write would land in, or `null`. Targets
+/// are the write request's paths (`fileName`, `resolvedPath`, both sides of
+/// each `fileEdits` entry); a writable root inside a read-only one wins for
+/// targets inside it. Paths compare as given and through their real paths.
+#[napi]
+pub fn copilot_read_only_write_root(
+    targets: Vec<String>,
+    writable_roots: Vec<String>,
+    read_only_roots: Vec<String>,
+) -> Option<String> {
+    request::read_only_write_root(&targets, &writable_roots, &read_only_roots).map(str::to_owned)
+}
