@@ -327,6 +327,11 @@ export declare class NativeCodexClient {
    */
   setThreadConfig(configJson?: string | undefined | null): void
   /**
+   * Skill folders (one subfolder per skill) Codex offers besides its own;
+   * a change restarts a process that loaded threads.
+   */
+  setSkillRoots(roots: Array<string>): void
+  /**
    * Run a turn on `threadId` (`null` starts a thread). `inputJson` is the
    * SDK-style input as JSON text. Returns the turn's handle for `cancel`.
    */
@@ -4485,6 +4490,8 @@ export declare function sandboxReleaseAction(status: string, parkMode: string, h
 export declare function sandboxRepoKey(host: string, segments: Array<string>): string
 
 export declare function sandboxRepoLimits(text: string): Array<NativeSandboxRepoLimit>
+
+export declare function sandboxWorktreeHasUncommittedChanges(output: string, worktreePath: string, worktreePaths: Array<string>): boolean
 
 export declare function sandboxWorktreeHoldsWork(uncommitted: boolean, unpushedCommits: number, unmergedCommits: number): boolean
 

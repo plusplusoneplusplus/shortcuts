@@ -72,6 +72,7 @@ import * as path from 'path';
 import * as readline from 'readline';
 import { acquireClaudeCredential } from '@plusplusoneplusplus/coc-native';
 import { buildClaudePluginQueryOptions } from './claude-plugins';
+import { findEffectiveSkillsFolder, withoutShadowedPluginSkills } from './effective-skills';
 import { TurnText } from './text-blocks';
 import { captureProcessTree, terminateProcessTree } from './process-tree';
 import { ClaudePartialTextStream, type ClaudeStreamEvent } from './claude-partial-text';
@@ -802,6 +803,24 @@ const runtimeRequire = createRequire(__filename);
  * Construction is cheap — no SDK is loaded until the first call to
  * `isAvailable()` or `sendMessage()`.
  */
+/**
+ * Claude's plugin options: the chat's plugins (which replace Claude's own) plus
+ * the plugin CoC staged for the project and Global skills, which Claude cannot
+ * read through `skillDirectories`.
+ */
+function buildClaudePluginOptions(options: SendMessageOptions): ReturnType<typeof buildClaudePluginQueryOptions> | { plugins: Array<{ type: 'local'; path: string }> } | Record<string, never> {
+    const folder = findEffectiveSkillsFolder(options.skillDirectories);
+    const skillPlugin = folder?.claudePlugin;
+    if (options.pluginDirectories) {
+        const pluginDirectories = folder ? withoutShadowedPluginSkills(options.pluginDirectories, folder) : options.pluginDirectories;
+        return buildClaudePluginQueryOptions(
+            skillPlugin ? [...pluginDirectories, skillPlugin] : pluginDirectories,
+            options.workingDirectory,
+        );
+    }
+    return skillPlugin ? { plugins: [{ type: 'local' as const, path: skillPlugin }] } : {};
+}
+
 export class ClaudeSDKService implements ISDKService {
     private availabilityCache: IAvailabilityResult | null = null;
     private queryFn: ((options: ClaudeQueryOptions) => ClaudeQueryHandle) | null = null;
@@ -1391,6 +1410,7 @@ export class ClaudeSDKService implements ISDKService {
                 options.mcpServers ?? null, (options.tools ?? []).map(tool => tool.name).sort(),
                 options.workingDirectory ?? null, options.additionalDirectories ?? null,
                 options.readOnlyDirectories ?? null, options.pluginDirectories ?? null,
+                findEffectiveSkillsFolder(options.skillDirectories)?.claudePlugin ?? null,
                 options.environmentVariables ?? null,
                 options.dangerousCommandGuard?.enabled === true, claudeExecutable ?? null,
             ]) : '';
@@ -1510,9 +1530,7 @@ export class ClaudeSDKService implements ISDKService {
                     ...(disallowedTools.length > 0 ? { disallowedTools } : {}),
                     ...(options.sessionId ? { resume: options.sessionId } : { sessionId }),
                     ...(liveCanUseTool ? { canUseTool: liveCanUseTool } : {}),
-                    ...(options.pluginDirectories
-                        ? buildClaudePluginQueryOptions(options.pluginDirectories, options.workingDirectory)
-                        : {}),
+                    ...buildClaudePluginOptions(options),
                     ...(options.environmentVariables && Object.keys(options.environmentVariables).length > 0
                         ? { env: { ...process.env, ...options.environmentVariables } }
                         : {}),

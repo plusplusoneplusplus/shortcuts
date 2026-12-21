@@ -50,6 +50,7 @@ import { type MidTurnTokenUsage } from './mid-turn-usage';
 import { idleTimeoutErrorMessage } from './idle-watchdog';
 import { linkAbortSignal, TurnEngine } from './turn-engine';
 import { resolveCodexExecutablePath } from './codex-exec-path';
+import { findEffectiveSkillsFolder } from './effective-skills';
 import type { CocToolBridgeRegistration } from './llm-tools/bridge-server';
 import { unavailableToolInventory } from './tool-inventory';
 import { createRequire } from 'module';
@@ -467,7 +468,7 @@ interface CodexClient {
 }
 
 /** A turn client: {@link CodexAppServerClient}, whose extras are optional so tests can stub it. */
-type AppServerTurnClient = CodexClient & Partial<Pick<CodexAppServerClient, 'connect' | 'close' | 'setThreadConfig' | 'steer'>>;
+type AppServerTurnClient = CodexClient & Partial<Pick<CodexAppServerClient, 'connect' | 'close' | 'setThreadConfig' | 'setSkillRoots' | 'steer'>>;
 
 /**
  * Constructor options accepted by the `Codex` client. Only `config` is used by
@@ -734,17 +735,23 @@ export class CodexSDKService implements ISDKService {
         const extraConfig = options.codexThreadConfig && Object.keys(options.codexThreadConfig).length > 0
             ? options.codexThreadConfig
             : undefined;
-        if (!this.codexCtor || ((!tools || tools.length === 0) && !env && (!extraConfig || baseClient))) {
+        // Staged skills are offered per app-server process, so like thread
+        // config they go to the warm client or a fresh one, never the shared one.
+        const skillRoots = findEffectiveSkillsFolder(options.skillDirectories)?.root;
+        const ownConfig = !!extraConfig || !!skillRoots;
+        if (!this.codexCtor || ((!tools || tools.length === 0) && !env && (!ownConfig || baseClient))) {
             // No tools: reuse the warm client when one was acquired for this
             // turn, otherwise the shared cold-turn client. Only the warm client
             // takes the turn's own thread config; the shared one never does.
             (baseClient as AppServerTurnClient | undefined)?.setThreadConfig?.(extraConfig);
+            (baseClient as AppServerTurnClient | undefined)?.setSkillRoots?.(skillRoots ? [skillRoots] : []);
             return { client: baseClient ?? this.sdk!, cleanup: () => {} };
         }
         if (!tools || tools.length === 0) {
-            // Environment variables or thread config only: a fresh client.
+            // Environment variables, thread config or staged skills only: a fresh client.
             const client = this.createAppServerClient({ idleClose: true, ...(env ? { env } : {}) });
             if (extraConfig) client.setThreadConfig?.(extraConfig);
+            if (skillRoots) client.setSkillRoots?.([skillRoots]);
             return { client, cleanup: () => client.close?.() };
         }
 
@@ -777,12 +784,14 @@ export class CodexSDKService implements ISDKService {
                 this.warmBridgeRegistrations.set(warmClient, registration);
             }
             warmClient.setThreadConfig?.(threadConfig(registration));
+            warmClient.setSkillRoots?.(skillRoots ? [skillRoots] : []);
             return { client: warmClient, cleanup: () => runtime.dispose() };
         }
 
         const registration = await cocToolBridgeServer.register(runtime);
         const client = this.createAppServerClient({ idleClose: true, ...(env ? { env } : {}) });
         client.setThreadConfig?.(threadConfig(registration));
+        if (skillRoots) client.setSkillRoots?.([skillRoots]);
         return {
             client,
             cleanup: () => {
