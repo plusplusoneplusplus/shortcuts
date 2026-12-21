@@ -61,33 +61,6 @@ export interface PerRepoPreferences {
     enabled: boolean;
     intervalMinutes: number;
   };
-  /** Work-item feature preferences scoped to this workspace. Never stores credentials. */
-  workItems?: {
-    sync?: {
-      github?: {
-        /** GitHub hostname (defaults to github.com); enterprise hosts require explicit selection. */
-        host?: string;
-        /** Exact gh-cli account read by the native auth SDK on this workspace's owning server. */
-        login?: string;
-        /** Optional non-secret owner override when origin cannot identify the GitHub repo. */
-        owner?: string;
-        /** Optional non-secret repository-name override when origin cannot identify the GitHub repo. */
-        repo?: string;
-        /** Whether background GitHub→local polling is active for imported GitHub-backed Epics. Defaults to true. */
-        pollingEnabled?: boolean;
-        /** Background GitHub→local polling cadence in minutes. Defaults to 5. */
-        pollIntervalMinutes?: number;
-      };
-      azureBoards?: {
-        /** Azure Boards project name for this workspace. Organization URL is global provider config. */
-        project?: string;
-        /** Whether background Azure Boards→local polling is active for imported Azure Boards-backed Epics. Defaults to true. */
-        pollingEnabled?: boolean;
-        /** Background Azure Boards→local polling cadence in minutes. Defaults to 5. */
-        pollIntervalMinutes?: number;
-      };
-    };
-  };
   /** Workspace opt-in for reviewable dream cards. Global dreams.enabled must also be on. */
   dreams?: {
     enabled?: boolean;

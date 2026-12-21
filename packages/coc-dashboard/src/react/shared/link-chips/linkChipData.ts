@@ -15,7 +15,7 @@ import { getWorkspaceSelectionId, parseRemoteCloneKey } from '../../repos/cloneI
 import { resolveRepoOriginScope } from '../../repos/originScope';
 import type { RepoData } from '../../repos/repoGrouping';
 import { mapPrDetailToCardPr } from '../../features/chat/conversation/usePrChatStatusItems';
-import type { PrStatusCardPr } from '../../features/chat/conversation/PrStatusCard';
+import type { PrStatusCardPr } from '../../features/chat/conversation/prStatusItem';
 import {
     chatChipInfo,
     prChipState,

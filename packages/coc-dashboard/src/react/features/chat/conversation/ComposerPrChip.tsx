@@ -25,7 +25,7 @@ import { ComposerPrChecksPopover, type ComposerPrChecksAutoFix } from './Compose
 import { ComposerPrReviewersPopover } from './ComposerPrReviewersPopover';
 import { usePrAutoFixTrigger, type UsePrAutoFixTriggerResult } from './usePrAutoFixTrigger';
 import { usePrAutoMergeMutation, type UsePrAutoMergeMutationResult } from './usePrAutoMergeMutation';
-import type { PrStatusCardItem } from './PrStatusCard';
+import type { PrStatusCardItem } from './prStatusItem';
 import { usePanelWorkspaceResourceOpener } from '../../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
 
 /** CI auto-fix wiring passed from the connected chip stack (AC-05). */

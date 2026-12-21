@@ -39,7 +39,7 @@ vi.mock('../../src/react/features/chat/hooks/useContainerWidth', () => ({
 }));
 
 import { ComposerPrChip } from '../../src/react/features/chat/conversation/ComposerPrChip';
-import type { PrStatusCardItem } from '../../src/react/features/chat/conversation/PrStatusCard';
+import type { PrStatusCardItem } from '../../src/react/features/chat/conversation/prStatusItem';
 import type { PrIdentity } from '../../src/react/features/pull-requests/pr-utils';
 
 const KEY = 'gh_owner_repo:42';
