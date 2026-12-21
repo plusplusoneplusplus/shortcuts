@@ -77,7 +77,13 @@ url = "2"
 psl = "2"
 # Provider adapters run their independent reads together and honour a caller's
 # cancellation token (`coc-base` re-exports tokio-util's).
-tokio = { version = "1", default-features = false, features = ["macros", "rt", "sync", "time"] }
+tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "sync", "time"] }
+# The LLM-tool bridge's loopback MCP server (`mcp_bridge`); already in the
+# tree for the front server.
+bytes = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 coc-base = { path = "../base" }
 
 [dev-dependencies]

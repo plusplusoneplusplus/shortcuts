@@ -288,8 +288,9 @@ describe('CocToolBridgeServer Streamable HTTP /mcp', () => {
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe('text/event-stream');
         const reader = res.body!.getReader();
+        // A slow reader may get several keep-alive frames in one read.
         const first = new TextDecoder().decode((await reader.read()).value);
-        expect(first).toBe(': keep-alive\n\n');
+        expect(first).toMatch(/^(: keep-alive\n\n)+$/);
 
         resolveAnswer('yes');
         let text = '';

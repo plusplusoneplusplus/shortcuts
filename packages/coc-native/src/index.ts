@@ -116,6 +116,13 @@ export type {
     ClaudeCliRequestHandler,
     NativeClaudeCliAddon,
 } from './claude-cli';
+export { loadNativeCocToolBridge, NativeCocToolBridgeServer } from './coc-tool-bridge';
+export type {
+    CocToolBridgeHost,
+    CocToolBridgeRequest,
+    NativeCocToolBridgeAddon,
+    NativeCocToolBridgeRegistration,
+} from './coc-tool-bridge';
 export {
     CopilotCliClosedError,
     CopilotCliConnection,
