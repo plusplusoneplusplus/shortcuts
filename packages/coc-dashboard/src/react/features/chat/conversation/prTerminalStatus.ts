@@ -2,10 +2,9 @@
  * The single source of truth for "this pull request is settled".
  *
  * A terminal PR needs nothing further from the user and can never change state
- * again, which is why the same predicate drives three different behaviours:
- * {@link PrStatusCard} mutes terminal rows, {@link isPrItemActive} stops polling
- * them, and {@link partitionComposerPrChips} folds them into the composer's
- * "earlier PRs" row.
+ * again, which is why the same predicate drives two different behaviours:
+ * {@link isPrItemActive} stops polling them, and {@link partitionComposerPrChips}
+ * folds them into the composer's "earlier PRs" row.
  */
 
 /** PR lifecycle states that are settled — no further user action or polling. */

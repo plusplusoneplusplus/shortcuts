@@ -627,9 +627,7 @@ capability, or the workspace is not a Git repo. Checked, it adds
 `worktree: { enabled: true, baseRef? }` to the launch body.
 
 `shared/WorktreeChip.tsx` (branch, base, status, copyable path) shows post-launch on
-the Ralph session detail (`RalphWorkflowPane` header, `session.worktree`) and the Work
-Item execution-history entry (`WorkItemDetail`, `execution.worktree` — see
-[work-items.md](work-items.md)). Its opt-in cleanup affordance
+the Ralph session detail (`RalphWorkflowPane` header, `session.worktree`). Its opt-in cleanup affordance
 (`onCleanup`/`canCleanup`/`cleanupError`, only for `status === 'active'`,
 `window.confirm`-gated) is driven by `shared/useWorktreeCleanup.ts`.
 
@@ -857,8 +855,7 @@ Settled PRs fold to keep the thread banner compact. The pure
 (`sortNewestFirst`) and returns `{ head, folded }`:
 
 1. Only `ready` + terminal chips fold (`isFoldableComposerPrChip`, keyed off shared
-   `conversation/prTerminalStatus.ts`, also used by `PrStatusCard` and
-   `prStatusFreshness`).
+   `conversation/prTerminalStatus.ts`, also used by `prStatusFreshness`).
 2. `loading` and `error` chips are pinned and never fold.
 3. With nothing else expanded, the newest settled chip stays expanded, so the stack is
    never chip-less.
@@ -916,12 +913,6 @@ Force-refresh threads `{ force }` through
 `getForOrigin`/`getReviewersForOrigin`/`getChecksForOrigin` to `?force=true`; the
 reviewers and checks routes honour it by evicting their subresource caches, and the
 detail route already evicts sub-caches.
-
-`PrStatusCard` and its pure helpers — `describeAutoMerge` /
-`autoMergeLabel` / `prProviderFromUrl`, `summarizeLifecycleStatus` /
-`summarizeMergeStatus` in `prMergeStatusSummary.ts`, the
-`features/pull-requests/PrChecksSummary.tsx` chips, and `prStatusFreshness.ts` — stay
-exported and unit-tested but are mounted nowhere.
 
 ## Pull Requests panel tool
 

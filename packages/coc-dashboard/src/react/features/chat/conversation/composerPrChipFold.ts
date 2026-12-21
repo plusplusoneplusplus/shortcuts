@@ -25,7 +25,7 @@
  */
 import { prStatusBadge } from '../../pull-requests/pr-utils';
 import { isTerminalPrStatus } from './prTerminalStatus';
-import type { PrStatusCardItem } from './PrStatusCard';
+import type { PrStatusCardItem } from './prStatusItem';
 
 /** Open/draft chips shown before even they start folding (rule 4). */
 export const DEFAULT_ACTIVE_CAP = 3;

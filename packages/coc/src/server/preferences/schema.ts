@@ -173,31 +173,6 @@ const ActivityFiltersSchema = z.object({
     typeFilter: z.string().optional().catch(undefined),
 }).strip().transform(dropIfEmpty);
 
-const WorkItemsSyncGithubSchema = z.object({
-    // Invalid auth selections remain unusable rather than restoring a prior account during a patch.
-    host: z.string().optional().catch(''),
-    login: z.string().optional().catch(''),
-    owner: z.string().trim().min(1).max(100).optional().catch(undefined),
-    repo: z.string().trim().min(1).max(100).optional().catch(undefined),
-    pollingEnabled: z.boolean().optional().catch(undefined),
-    pollIntervalMinutes: z.number().int().min(1).max(1440).optional().catch(undefined),
-}).strip().transform(dropIfEmpty);
-
-const WorkItemsSyncAzureBoardsSchema = z.object({
-    project: z.string().trim().min(1).max(200).optional().catch(undefined),
-    pollingEnabled: z.boolean().optional().catch(undefined),
-    pollIntervalMinutes: z.number().int().min(1).max(1440).optional().catch(undefined),
-}).strip().transform(dropIfEmpty);
-
-const WorkItemsSyncSchema = z.object({
-    github: WorkItemsSyncGithubSchema.optional().catch(undefined),
-    azureBoards: WorkItemsSyncAzureBoardsSchema.optional().catch(undefined),
-}).strip().transform(dropIfEmpty);
-
-const WorkItemsPreferencesSchema = z.object({
-    sync: WorkItemsSyncSchema.optional().catch(undefined),
-}).strip().transform(dropIfEmpty);
-
 const DreamsPreferencesSchema = z.object({
     enabled: z.boolean().optional().catch(undefined),
 }).strip().transform(dropIfEmpty);
@@ -313,7 +288,6 @@ export const PerRepoPreferencesSchema = z.object({
         .optional(),
     sync: SyncSchema.optional(),
     autoPull: AutoPullSchema.optional().catch(undefined),
-    workItems: WorkItemsPreferencesSchema.optional(),
     dreams: DreamsPreferencesSchema.optional().catch(undefined),
     enabledMcpTools: EnabledMcpToolsSchema.optional(),
 }).strip();

@@ -10,9 +10,8 @@ import {
     PR_STATUS_POLL_INTERVAL_MS,
     isPrItemActive,
     shouldPollPrStatusItems,
-    formatUpdatedAgo,
 } from '../../src/react/features/chat/conversation/prStatusFreshness';
-import type { PrStatusCardItem, PrAutoMergeInfo } from '../../src/react/features/chat/conversation/PrStatusCard';
+import type { PrStatusCardItem, PrAutoMergeInfo } from '../../src/react/features/chat/conversation/prStatusItem';
 import type { PrCheckRow, CheckStatus } from '../../src/react/features/pull-requests/pr-derived-data';
 import type { Reviewer } from '../../src/react/features/pull-requests/pr-utils';
 
@@ -125,24 +124,5 @@ describe('shouldPollPrStatusItems', () => {
 
     it('exposes a ~45s poll cadence', () => {
         expect(PR_STATUS_POLL_INTERVAL_MS).toBe(45_000);
-    });
-});
-
-describe('formatUpdatedAgo', () => {
-    const base = 1_000_000_000_000;
-    it('returns empty when there is no recorded update', () => {
-        expect(formatUpdatedAgo(undefined, base)).toBe('');
-    });
-    it('formats sub-5s as "just now"', () => {
-        expect(formatUpdatedAgo(base, base + 2_000)).toBe('updated just now');
-    });
-    it('formats seconds, minutes, hours, and days', () => {
-        expect(formatUpdatedAgo(base, base + 30_000)).toBe('updated 30s ago');
-        expect(formatUpdatedAgo(base, base + 5 * 60_000)).toBe('updated 5m ago');
-        expect(formatUpdatedAgo(base, base + 3 * 3_600_000)).toBe('updated 3h ago');
-        expect(formatUpdatedAgo(base, base + 2 * 86_400_000)).toBe('updated 2d ago');
-    });
-    it('never goes negative when the clock is skewed', () => {
-        expect(formatUpdatedAgo(base, base - 10_000)).toBe('updated just now');
     });
 });
