@@ -1,3 +1,5 @@
+import * as os from 'os';
+import * as path from 'path';
 import { nextPendingToDrain } from '@plusplusoneplusplus/coc-native';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload, ChatMode } from '../tasks/task-types';
@@ -34,6 +36,7 @@ import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
 import { resolveSkillConfig } from '../executors/skill-config-resolver';
 import { TitleGenerationService } from '../executors/title-generator';
 import { ExecutorRegistry } from '../executors/executor-registry';
+import { chatPluginSkillDirectories, isGlobalSkillsPluginEnabled } from '../plugins';
 import { RalphSessionStore } from '../ralph/ralph-session-store';
 import { orchestrateRalphIteration } from '../ralph/orchestrate-iteration';
 import { orchestrateFinalCheck } from '../ralph/orchestrate-final-check';
@@ -292,7 +295,11 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             aiService: this.aiService,
             defaultWorkingDirectory: this.defaultWorkingDirectory,
         });
-        const skillCfg = (wsId: string | undefined, workDir?: string) => {
+        const skillCfg = async (
+            wsId: string | undefined,
+            workDir?: string,
+            context?: { chatId?: string },
+        ) => {
             // Live-read the configured global skill-folder settings so the
             // resolver honors `skills.globalExtraFolders` and
             // `skills.autoDetectDefaultFolders` at execution time.
@@ -301,9 +308,21 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             // YAML per task, so a malformed config surfaces once at load time
             // instead of silently degrading every execution to default folders.
             const skillFolders = this.queueConfig.getSkillFolders();
+            const plugins = this.queueConfig.getPlugins();
+            const unifiedSkills = plugins.enabled && plugins.unifiedSkills;
+            const pluginContext = { projectId: wsId, chatId: context?.chatId };
+            const [pluginSkillDirectories, globalEnabled] = unifiedSkills
+                ? await Promise.all([
+                    chatPluginSkillDirectories(this.dataDir ?? path.join(os.homedir(), '.coc'), pluginContext),
+                    isGlobalSkillsPluginEnabled(this.dataDir ?? path.join(os.homedir(), '.coc'), pluginContext),
+                ])
+                : [[], true];
             return resolveSkillConfig(store, this.dataDir, wsId, workDir, {
                 globalExtraFolders: skillFolders.globalExtraFolders,
                 autoDetectDefaultFolders: skillFolders.autoDetectDefaultFolders,
+                unifiedSkills,
+                pluginSkillDirectories,
+                globalEnabled,
             });
         };
         this.executors = new ExecutorRegistry(store, {

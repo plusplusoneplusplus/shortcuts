@@ -13,9 +13,15 @@
  *   - `idleTimeoutMs` of 0/undefined disables the idle timer; `timeoutMs` of
  *     0/undefined (or no `onTimeout`) disables the wall-clock cap.
  *
+ * The decisions (which timer is due, suppression, the turn-end grace period)
+ * run natively (coc-native's agent turn timers); this class keeps one
+ * `setTimeout` to the next deadline and calls back.
+ *
  * Callers own what happens on fire — typically: log, flag, abort the turn's
  * AbortController, and settle with the idle-timeout error text.
  */
+
+import { createTurnTimers, type NativeTurnTimers } from '@plusplusoneplusplus/coc-native';
 
 export interface IdleWatchdogOptions {
     /** Idle window in ms. 0/undefined = disabled. */
@@ -33,62 +39,103 @@ export interface IdleWatchdogOptions {
     timeoutMs?: number;
     /** Called when the wall-clock cap expires. Required for the cap to arm. */
     onTimeout?: (elapsedMs: number) => void;
+    /** Turn-end grace period in ms, armed by {@link IdleWatchdog.turnEnd}. 0/undefined = off. */
+    turnEndGraceMs?: number;
+    /** Called when the turn-end grace period expires with no new turn_start. */
+    onTurnEndGrace?: () => void;
 }
 
 export class IdleWatchdog {
-    private idleTimerId?: ReturnType<typeof setTimeout>;
-    private overallTimerId?: ReturnType<typeof setTimeout>;
+    private readonly timers: NativeTurnTimers;
+    private timerId?: ReturnType<typeof setTimeout>;
+    private armedFor?: number;
     private disposed = false;
 
-    constructor(private readonly options: IdleWatchdogOptions) {}
+    constructor(private readonly options: IdleWatchdogOptions) {
+        // The wall-clock cap arms only with a callback to call.
+        this.timers = createTurnTimers(options.onTimeout ? options.timeoutMs ?? 0 : 0, options.idleTimeoutMs ?? 0, options.turnEndGraceMs ?? 0);
+    }
 
     /** Whether the idle timer is configured (window > 0). */
     get idleEnabled(): boolean {
-        const ms = this.options.idleTimeoutMs ?? 0;
-        return Number.isFinite(ms) && ms > 0;
+        return this.timers.idleMs != null;
+    }
+
+    /** Whether the turn-end grace timer is armed. */
+    get graceArmed(): boolean {
+        return this.timers.graceArmed;
     }
 
     /** Arm the wall-clock cap (if configured) and the idle timer. */
     start(): void {
         if (this.disposed) return;
-        const timeoutMs = this.options.timeoutMs ?? 0;
-        if (this.options.onTimeout && Number.isFinite(timeoutMs) && timeoutMs > 0) {
-            this.overallTimerId = setTimeout(() => {
-                this.overallTimerId = undefined;
-                this.options.onTimeout!(timeoutMs);
-            }, timeoutMs);
-        }
-        this.reset();
+        this.timers.start(Date.now());
+        this.schedule();
     }
 
     /** Restart the idle window. Call on every provider event. */
     reset(): void {
         if (this.disposed || !this.idleEnabled) return;
-        const idleMs = this.options.idleTimeoutMs!;
-        if (this.idleTimerId !== undefined) clearTimeout(this.idleTimerId);
-        this.idleTimerId = setTimeout(() => {
-            this.idleTimerId = undefined;
-            if (this.disposed) return;
-            if (this.options.isSuppressed?.()) {
-                this.options.onSuppressed?.(idleMs);
-                this.reset();
-                return;
-            }
-            this.options.onIdle(idleMs);
-        }, idleMs);
+        this.timers.activity(Date.now());
+        this.schedule();
+    }
+
+    /** `turn_end`: arm the grace timer (if configured) unless it is armed. */
+    turnEnd(): void {
+        if (this.disposed) return;
+        this.timers.turnEnd(Date.now());
+        this.schedule();
+    }
+
+    /** `turn_start`: cancel the grace timer. */
+    turnStart(): void {
+        if (this.disposed) return;
+        this.timers.turnStart();
+        this.schedule();
     }
 
     /** Clear every timer. Idempotent; safe to call from a `finally`. */
     dispose(): void {
         this.disposed = true;
-        if (this.idleTimerId !== undefined) {
-            clearTimeout(this.idleTimerId);
-            this.idleTimerId = undefined;
+        this.timers.dispose();
+        this.clear();
+    }
+
+    private clear(): void {
+        if (this.timerId !== undefined) clearTimeout(this.timerId);
+        this.timerId = undefined;
+        this.armedFor = undefined;
+    }
+
+    /** Keep one timeout, at the earliest deadline. */
+    private schedule(): void {
+        const next = this.disposed ? null : this.timers.nextDeadline();
+        if (next == null) { this.clear(); return; }
+        if (next === this.armedFor) return;
+        this.clear();
+        this.armedFor = next;
+        this.timerId = setTimeout(() => this.fire(), Math.max(0, next - Date.now()));
+    }
+
+    private fire(): void {
+        this.timerId = undefined;
+        this.armedFor = undefined;
+        if (this.disposed) return;
+        const now = Date.now();
+        for (const kind of this.timers.takeDue(now)) {
+            if (this.disposed) return;
+            if (kind === 'timeout') {
+                this.options.onTimeout?.(this.options.timeoutMs!);
+            } else if (kind === 'grace') {
+                this.options.onTurnEndGrace?.();
+            } else {
+                const idleMs = this.options.idleTimeoutMs!;
+                const suppressed = this.options.isSuppressed?.() === true;
+                if (this.timers.idleFired(now, suppressed)) this.options.onIdle(idleMs);
+                else if (suppressed) this.options.onSuppressed?.(idleMs);
+            }
         }
-        if (this.overallTimerId !== undefined) {
-            clearTimeout(this.overallTimerId);
-            this.overallTimerId = undefined;
-        }
+        this.schedule();
     }
 }
 

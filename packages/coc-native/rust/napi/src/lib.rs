@@ -15,6 +15,7 @@
 
 mod acp;
 mod ado;
+mod agent_turn;
 mod api_core;
 mod base;
 mod codex_client;

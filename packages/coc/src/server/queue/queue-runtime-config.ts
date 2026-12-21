@@ -65,6 +65,8 @@ export interface QueueSensitiveInputConfig {
 export interface QueuePluginsConfig {
     /** `plugins.enabled`: chats load CoC-managed plugins and no native ones. */
     enabled: boolean;
+    /** `plugins.unifiedSkills`: resolve project, plugin and Global skills in one chain. */
+    unifiedSkills: boolean;
 }
 
 export interface QueueRalphFinalCheckPolicy {
@@ -151,7 +153,10 @@ function readFromSnapshot(config: ResolvedCLIConfig): {
         },
         dangerousCommandGuard: config.dangerousCommandGuard,
         sensitiveInput: { enabled: config.features.sensitiveInput === true },
-        plugins: { enabled: config.plugins?.enabled === true },
+        plugins: {
+            enabled: config.plugins?.enabled === true,
+            unifiedSkills: config.plugins?.unifiedSkills === true,
+        },
     };
 }
 
@@ -244,6 +249,7 @@ export function createFixedQueueRuntimeConfig(overrides: {
 
     const plugins: QueuePluginsConfig = overrides.plugins ?? {
         enabled: file?.plugins?.enabled ?? DEFAULT_CONFIG.plugins.enabled,
+        unifiedSkills: file?.plugins?.unifiedSkills ?? DEFAULT_CONFIG.plugins.unifiedSkills,
     };
 
     return Object.freeze({

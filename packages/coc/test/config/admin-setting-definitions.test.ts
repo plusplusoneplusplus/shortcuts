@@ -943,6 +943,7 @@ describe('feature toggle settings-tab placement', () => {
         'canvasExtensions.enabled': 'features',
         'canvasExtensions.singletonPerSession': 'features',
         'plugins.enabled': 'features',
+        'plugins.unifiedSkills': 'features',
         'browserControl.backgroundEnabled': 'browser',
         'browserControl.navigationApprovalEnabled': 'browser',
         'browserControl.enabled': 'browser',

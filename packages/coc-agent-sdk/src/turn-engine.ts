@@ -6,9 +6,8 @@
  *   - idle timeout (resets on activity)
  *   - turn-end grace timer (2s after turn_end, cancelled by turn_start)
  *
- * The wall-clock and idle timers are delegated to the shared {@link IdleWatchdog}
- * so Copilot and the other providers run the exact same idle semantics; the
- * turn-end grace timer has no analogue elsewhere and stays here.
+ * All three run in the shared {@link IdleWatchdog} (native timer decisions), so
+ * Copilot and the other providers run the exact same idle semantics.
  *
  * All timers fire callbacks provided by the caller (the orchestrator).
  * No direct state machine or SDK interaction.
@@ -63,7 +62,6 @@ const DEFAULT_TURN_END_GRACE_MS = 2000;
 
 export class TurnEngine {
     private readonly watchdog: IdleWatchdog;
-    private _turnEndGraceTimer: ReturnType<typeof setTimeout> | null = null;
     private _idleTimedOut = false;
     private _wallClockTimedOut = false;
     private readonly usagePollers = new Set<MidTurnUsagePoller>();
@@ -93,6 +91,8 @@ export class TurnEngine {
                 this._idleTimedOut = true;
                 callbacks.onIdleTimeout(elapsedMs);
             },
+            turnEndGraceMs: this.config.turnEndGraceMs,
+            onTurnEndGrace: () => this.callbacks.onTurnEndGrace?.(),
         });
     }
 
@@ -101,7 +101,7 @@ export class TurnEngine {
 
     /** Whether a turn-end grace timer is currently active. */
     get hasTurnEndGraceTimer(): boolean {
-        return this._turnEndGraceTimer !== null;
+        return this.watchdog.graceArmed;
     }
 
     /** Start the overall and idle timers. Call once after session starts. */
@@ -150,19 +150,12 @@ export class TurnEngine {
 
     /** Start the turn-end grace timer (call on turn_end). No-op if already active. */
     startTurnEndGrace(): void {
-        if (this._turnEndGraceTimer) { return; }
-        this._turnEndGraceTimer = setTimeout(() => {
-            this._turnEndGraceTimer = null;
-            this.callbacks.onTurnEndGrace?.();
-        }, this.config.turnEndGraceMs);
+        this.watchdog.turnEnd();
     }
 
     /** Cancel the turn-end grace timer (call on turn_start). */
     cancelTurnEndGrace(): void {
-        if (this._turnEndGraceTimer) {
-            clearTimeout(this._turnEndGraceTimer);
-            this._turnEndGraceTimer = null;
-        }
+        this.watchdog.turnStart();
     }
 
     /** Clear all timers. Call on settlement or cancellation. */
@@ -170,7 +163,6 @@ export class TurnEngine {
         if (this.disposed) return;
         this.disposed = true;
         this.watchdog.dispose();
-        this.cancelTurnEndGrace();
         this.stopUsagePolling();
         const cleanups = this.cleanups.splice(0);
         for (const cleanup of cleanups) this.runCleanup(cleanup);

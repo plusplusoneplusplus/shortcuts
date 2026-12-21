@@ -11,6 +11,20 @@ pub fn sandbox_worktree_holds_work(
 }
 
 #[napi]
+pub fn sandbox_lifecycle_route(operation: String, status: String, root_exists: bool) -> String {
+    match core::lifecycle_route(&operation, &status, root_exists) {
+        core::LifecycleRoute::Ready => "ready",
+        core::LifecycleRoute::RestoreParked => "restore-parked",
+        core::LifecycleRoute::ReviveRemoved => "revive-removed",
+        core::LifecycleRoute::RecoverMissingReady => "recover-missing-ready",
+        core::LifecycleRoute::NotFound => "not-found",
+        core::LifecycleRoute::InvalidState => "invalid-state",
+        core::LifecycleRoute::NotReady => "not-ready",
+    }
+    .to_owned()
+}
+
+#[napi]
 pub fn sandbox_release_action(
     status: String,
     park_mode: String,
