@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 
 use coc_native_core::codex::client::{CodexClient, ThreadOptions, TurnOutput};
+use coc_native_core::codex::rpc;
 use coc_native_core::codex::CodexAppServerSpawnOptions;
 use napi::bindgen_prelude::{Env, Function, PromiseRaw, Result};
 use napi::threadsafe_function::ThreadsafeFunctionCallMode;
@@ -164,4 +165,60 @@ impl NativeCodexClient {
     pub fn close(&self) {
         self.client.close();
     }
+}
+
+/// A compaction's outcome: `unsupported` when the app-server has no
+/// `thread/compact/start`, else the first (pre-compaction) and last token
+/// totals seen.
+#[napi(object)]
+pub struct CodexCompaction {
+    pub unsupported: bool,
+    pub first_total: Option<f64>,
+    pub latest_total: Option<f64>,
+}
+
+/// Run `work` on its own thread and settle a promise with its result.
+fn on_thread<'env, T, F>(env: &'env Env, work: F) -> Result<PromiseRaw<'env, T>>
+where
+    T: Send + 'static + napi::bindgen_prelude::ToNapiValue,
+    F: FnOnce() -> std::result::Result<T, String> + Send + 'static,
+{
+    let (reply, rx) = napi::tokio::sync::oneshot::channel();
+    std::thread::Builder::new()
+        .name("codex-rpc".into())
+        .spawn(move || {
+            let _ = reply.send(work());
+        })
+        .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+    env.spawn_future(async move {
+        match rx.await {
+            Ok(Ok(value)) => Ok(value),
+            Ok(Err(message)) => Err(napi::Error::from_reason(message)),
+            Err(_) => Err(napi::Error::from_reason("Codex app-server RPC stopped")),
+        }
+    })
+}
+
+/// `account/rateLimits/read` on a fresh app-server (10 s): the `result` as
+/// JSON text, `null` when the answer had none. Rejects with the error text.
+#[napi(ts_return_type = "Promise<string | null>")]
+pub fn codex_read_rate_limits<'env>(env: &'env Env, spawn: CodexAppServerConnectionOptions) -> Result<PromiseRaw<'env, Option<String>>> {
+    let spawn = spawn_options(spawn);
+    on_thread(env, move || rpc::read_rate_limits(&spawn, rpc::RATE_LIMITS_TIMEOUT))
+}
+
+/// Compact `threadId` on a fresh app-server (`thread/resume`, then
+/// `thread/compact/start`). No deadline. Rejects with the error text.
+#[napi(ts_return_type = "Promise<CodexCompaction>")]
+pub fn codex_compact_thread<'env>(
+    env: &'env Env,
+    spawn: CodexAppServerConnectionOptions,
+    thread_id: String,
+) -> Result<PromiseRaw<'env, CodexCompaction>> {
+    let spawn = spawn_options(spawn);
+    on_thread(env, move || match rpc::compact_thread(&spawn, &thread_id) {
+        Ok(done) => Ok(CodexCompaction { unsupported: false, first_total: done.first_total, latest_total: done.latest_total }),
+        Err(rpc::CompactError::Unsupported) => Ok(CodexCompaction { unsupported: true, first_total: None, latest_total: None }),
+        Err(rpc::CompactError::Failed(message)) => Err(message),
+    })
 }

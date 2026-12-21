@@ -21,6 +21,7 @@
 //! The Codex service's per-turn tool bookkeeping stays in TypeScript.
 
 pub mod client;
+pub mod rpc;
 pub mod connection;
 pub mod items;
 pub mod rollout;

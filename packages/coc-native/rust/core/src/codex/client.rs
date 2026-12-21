@@ -53,7 +53,7 @@ pub const CLOSED: &str = "Codex app-server closed";
 /// The error for work handed to a closed client.
 pub const CLIENT_CLOSED: &str = "Codex app-server client is closed";
 
-const CLIENT_INFO: &str = r#"{"clientInfo":{"name":"coc","title":"Copilot of Copilot","version":"0.1.0"},"capabilities":null}"#;
+pub(crate) const CLIENT_INFO: &str = r#"{"clientInfo":{"name":"coc","title":"Copilot of Copilot","version":"0.1.0"},"capabilities":null}"#;
 
 /// Thread options, in the SDK's `ThreadOptions` vocabulary.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

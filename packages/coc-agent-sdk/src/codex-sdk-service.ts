@@ -39,7 +39,7 @@ import { WarmClientEngine } from './warm-client-runner';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { CodexAppServerClient, loadNativeGit, readCodexRolloutModel, readCodexToolItem, type CodexToolPhase, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
+import { CodexAppServerClient, compactCodexThread, loadNativeGit, readCodexRateLimits, readCodexRolloutModel, readCodexToolItem, type CodexCompaction, type CodexToolPhase, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
@@ -52,9 +52,7 @@ import { linkAbortSignal, TurnEngine } from './turn-engine';
 import { resolveCodexExecutablePath } from './codex-exec-path';
 import type { CocToolBridgeRegistration } from './llm-tools/bridge-server';
 import { unavailableToolInventory } from './tool-inventory';
-import { spawn } from 'child_process';
 import { createRequire } from 'module';
-import * as readline from 'readline';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs/promises';
@@ -571,40 +569,6 @@ interface CodexRateLimitsResult {
     rateLimitsByLimitId?: Record<string, CodexRateLimitEntry>;
 }
 
-/** A single JSON-RPC frame received from `codex app-server` over stdio. */
-interface CodexAppServerRpcMessage {
-    id?: number;
-    method?: string;
-    params?: unknown;
-    result?: unknown;
-    error?: { code?: number; message?: string };
-}
-
-/**
- * `thread/tokenUsage/updated` notification params. The app-server emits this
- * right after `thread/resume` (the pre-compaction baseline) and again after the
- * compaction turn (the reduced context). `tokenUsage.last.totalTokens` is the
- * context occupancy; `total` accumulates usage across the thread.
- */
-interface CodexTokenUsageUpdatedParams {
-    threadId?: string;
-    turnId?: string;
-    tokenUsage?: {
-        total?: { totalTokens?: number };
-        last?: { totalTokens?: number };
-        modelContextWindow?: number;
-    };
-}
-
-/**
- * `thread/compacted` notification params (deprecated upstream in favor of a
- * `contextCompaction` `item/completed`).
- */
-interface CodexThreadCompactedParams {
-    threadId?: string;
-    turnId?: string;
-}
-
 // ============================================================================
 // Internal active-session record
 // ============================================================================
@@ -994,150 +958,9 @@ export class CodexSDKService implements ISDKService {
         return this.readRateLimitsViaStdioAppServer();
     }
 
-    /**
-     * Spawn `codex app-server --listen stdio://`, run a JSON-RPC exchange over
-     * its stdio, and settle with the caller's result. Shared by the quota and
-     * compaction paths: it owns spawn (via {@link resolveCodexSpawn}), stderr
-     * capture, readline framing, the JSON-RPC 2.0 envelope, optional timeout, and
-     * cleanup, while `run` drives the provider-specific message flow.
-     *
-     * `resolve`/`reject` handed to `run` clear the timer and tear down the child
-     * before settling, so a single call site settles the promise exactly once.
-     */
-    private runAppServerRpc<T>(opts: {
-        timeout?: { ms: number; message: string };
-        /** Build the "exited before finishing" error from the exit code + captured stderr. */
-        buildExitError: (code: number | null, stderr: string) => Error;
-        run: (ctx: {
-            send: (msg: Record<string, unknown>) => void;
-            onLine: (handler: (msg: CodexAppServerRpcMessage) => void) => void;
-            resolve: (value: T) => void;
-            reject: (error: Error) => void;
-        }) => void;
-    }): Promise<T> {
-        return new Promise<T>((resolve, reject) => {
-            const { command, prefixArgs } = this.resolveCodexSpawn();
-            const child = spawn(command, [...prefixArgs, 'app-server', '--listen', 'stdio://'], {
-                stdio: ['pipe', 'pipe', 'pipe'],
-                windowsHide: true,
-            });
-
-            // Capture stderr so a packaged-desktop launch failure (wrong runtime,
-            // an `app.asar` path, missing auth) surfaces its real reason instead
-            // of a bare "exited before finishing" message.
-            let stderr = '';
-            const captureStderr = (chunk: Buffer | string) => {
-                if (stderr.length < 8192) stderr += chunk.toString();
-            };
-            child.stderr?.on('data', captureStderr);
-
-            const rl = readline.createInterface({ input: child.stdout! });
-            let settled = false;
-            let timer: ReturnType<typeof setTimeout> | undefined;
-
-            const cleanup = (killChild = true) => {
-                if (settled) return;
-                settled = true;
-                if (timer !== undefined) clearTimeout(timer);
-                rl.close();
-                if (killChild) child.kill('SIGTERM');
-                child.removeListener('error', settleReject);
-                child.removeListener('exit', onExit);
-                child.stdin?.removeListener('error', settleReject);
-                child.stderr?.removeListener('error', settleReject);
-                child.stderr?.removeListener('data', captureStderr);
-                rl.removeAllListeners();
-            };
-
-            const settleResolve = (value: T) => {
-                if (settled) return;
-                cleanup();
-                resolve(value);
-            };
-            const settleReject = (error: Error) => {
-                if (settled) return;
-                cleanup();
-                reject(error);
-            };
-
-            child.on('error', settleReject);
-            child.stdin?.on('error', settleReject);
-            child.stderr?.on('error', settleReject);
-            rl.on('error', settleReject);
-            rl.on('close', () => {
-                if (!settled) settleReject(new Error('Codex app-server stdio closed before completing RPC'));
-            });
-
-            const onExit = (code: number | null) => {
-                if (!settled) {
-                    cleanup(false);
-                    reject(opts.buildExitError(code ?? null, stderr.trim()));
-                }
-            };
-            child.on('exit', onExit);
-
-            const timeout = opts.timeout;
-            if (timeout) {
-                timer = setTimeout(() => settleReject(new Error(timeout.message)), timeout.ms);
-            }
-
-            const lineHandlers: Array<(msg: CodexAppServerRpcMessage) => void> = [];
-            rl.on('line', (line) => {
-                if (settled) return;
-                let msg: CodexAppServerRpcMessage;
-                try {
-                    msg = JSON.parse(line) as CodexAppServerRpcMessage;
-                } catch {
-                    return; // Ignore non-JSON lines
-                }
-                for (const handler of lineHandlers) handler(msg);
-            });
-
-            // Every message carries the JSON-RPC 2.0 envelope so the daemon
-            // accepts it (bare messages without `jsonrpc` are rejected).
-            const send = (msg: Record<string, unknown>) => {
-                child.stdin!.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
-            };
-            const onLine = (handler: (msg: CodexAppServerRpcMessage) => void) => {
-                lineHandlers.push(handler);
-            };
-
-            opts.run({ send, onLine, resolve: settleResolve, reject: settleReject });
-        });
-    }
-
-    /** Spawn `codex app-server --listen stdio://`, send RPC messages, and return rate limits. */
-    private readRateLimitsViaStdioAppServer(): Promise<CodexRateLimitsResult> {
-        return this.runAppServerRpc<CodexRateLimitsResult>({
-            timeout: { ms: 10_000, message: 'Codex app-server stdio RPC timed out' },
-            buildExitError: (code, stderr) => new Error(
-                'Codex app-server stdio exited before returning rate limits'
-                + (code != null ? ` (exit code ${code})` : '')
-                + (stderr ? `: ${stderr.slice(0, 500)}` : ''),
-            ),
-            run: ({ send, onLine, resolve, reject }) => {
-                onLine((msg) => {
-                    // Wait for the rateLimits response (id: 2)
-                    if (msg.id === 2) {
-                        if (msg.error) {
-                            reject(new Error(msg.error.message ?? 'Codex RPC error'));
-                        } else {
-                            resolve(msg.result as CodexRateLimitsResult);
-                        }
-                    }
-                });
-
-                send({
-                    method: 'initialize',
-                    id: 0,
-                    params: {
-                        clientInfo: { name: 'coc', title: 'Copilot of Copilot', version: '0.1.0' },
-                    },
-                });
-                send({ method: 'initialized', params: {} });
-                send({ method: 'account/rateLimits/read', id: 2, params: {} });
-            },
-        });
+    /** `account/rateLimits/read` on a fresh `codex app-server` (coc-native, 10 s). */
+    private async readRateLimitsViaStdioAppServer(): Promise<CodexRateLimitsResult> {
+        return await readCodexRateLimits(this.resolveCodexSpawn()) as CodexRateLimitsResult;
     }
 
     /** Map Codex rate limits response to the IAccountQuotaResult format. */
@@ -1979,108 +1802,28 @@ export class CodexSDKService implements ISDKService {
             );
         }
 
-        return this.runAppServerRpc<CompactResult>({
-            buildExitError: (code, stderr) => new Error(
-                'Codex app-server stdio exited before completing compaction'
-                + (code != null ? ` (exit code ${code})` : '')
-                + (stderr ? `: ${stderr.slice(0, 500)}` : ''),
-            ),
-            run: ({ send, onLine, resolve, reject }) => {
-                let firstTotal: number | undefined;
-                let latestTotal: number | undefined;
+        // thread/resume then thread/compact/start on a fresh app-server
+        // (coc-native); done at thread/compacted or a contextCompaction item.
+        const done = await this.compactOnAppServer(sessionId);
+        if (done.unsupported) throw new CompactUnsupportedError(CODEX_PROVIDER);
+        // The first observed total is the pre-compaction baseline (emitted by
+        // resume); the last is the reduced total. messagesRemoved is not
+        // derivable from the app-server frames (same convention as Claude);
+        // the last total IS the post-compaction usage, so report it as the
+        // snapshot (Codex has no per-segment breakdown).
+        const { firstTotal, latestTotal } = done;
+        const tokensRemoved = firstTotal != null && latestTotal != null ? Math.max(0, firstTotal - latestTotal) : 0;
+        return {
+            success: true,
+            tokensRemoved,
+            messagesRemoved: 0,
+            ...(latestTotal != null ? { contextUsage: { currentTokens: latestTotal } } : {}),
+        };
+    }
 
-                const settleSuccess = () => {
-                    // The first observed total is the pre-compaction baseline
-                    // (emitted by resume); the last is the reduced total. Ordering-
-                    // robust, so it does not matter whether the baseline notification
-                    // arrives before or after the resume ack.
-                    const tokensRemoved = firstTotal != null && latestTotal != null
-                        ? Math.max(0, firstTotal - latestTotal)
-                        : 0;
-                    // messagesRemoved is not derivable from the app-server frames
-                    // (same convention as Claude, which also reports 0); the
-                    // summary text lives in the rewritten rollout and the display
-                    // turn only consumes the two counters, so omit summaryContent.
-                    // The last observed total IS the post-compaction usage, so
-                    // report it as the snapshot. Codex has no per-segment
-                    // breakdown, so only the total travels; the caller derives
-                    // the conversation segment by subtraction.
-                    resolve({
-                        success: true,
-                        tokensRemoved,
-                        messagesRemoved: 0,
-                        ...(latestTotal != null ? { contextUsage: { currentTokens: latestTotal } } : {}),
-                    });
-                };
-
-                onLine((msg) => {
-                    // thread/resume response (id 1): loads the persisted thread.
-                    // On success, kick off compaction; an error here (unknown
-                    // thread) fails fast with the id in the message.
-                    if (msg.id === 1) {
-                        if (msg.error) {
-                            reject(new Error(
-                                `Codex thread/resume failed for thread ${sessionId}: `
-                                + (msg.error.message ?? 'unknown error'),
-                            ));
-                            return;
-                        }
-                        send({ method: 'thread/compact/start', id: 2, params: { threadId: sessionId } });
-                        return;
-                    }
-
-                    // thread/compact/start ack (id 2): only errors matter — the
-                    // ack itself is an empty object; completion is a notification.
-                    if (msg.id === 2 && msg.error) {
-                        if (msg.error.code === -32601) {
-                            reject(new CompactUnsupportedError(CODEX_PROVIDER));
-                        } else {
-                            reject(new Error(msg.error.message ?? 'Codex compaction RPC error'));
-                        }
-                        return;
-                    }
-
-                    // Track token totals for this thread across resume + compaction.
-                    if (msg.method === 'thread/tokenUsage/updated') {
-                        const params = msg.params as CodexTokenUsageUpdatedParams | undefined;
-                        if (params?.threadId === sessionId) {
-                            const total = params.tokenUsage?.last?.totalTokens ?? params.tokenUsage?.total?.totalTokens;
-                            if (typeof total === 'number') {
-                                if (firstTotal == null) firstTotal = total;
-                                latestTotal = total;
-                            }
-                        }
-                        return;
-                    }
-
-                    // Completion — primary (deprecated) notification.
-                    if (msg.method === 'thread/compacted') {
-                        const params = msg.params as CodexThreadCompactedParams | undefined;
-                        if (params?.threadId === sessionId) settleSuccess();
-                        return;
-                    }
-
-                    // v2 ThreadItem uses camelCase; retain the snake-case variant.
-                    if (msg.method === 'item/completed') {
-                        const params = msg.params as { threadId?: string; item?: { type?: string; item_type?: string } } | undefined;
-                        const itemType = params?.item?.type ?? params?.item?.item_type;
-                        if ((itemType === 'contextCompaction' || itemType === 'context_compaction') && params?.threadId === sessionId) {
-                            settleSuccess();
-                        }
-                    }
-                });
-
-                send({
-                    method: 'initialize',
-                    id: 0,
-                    params: {
-                        clientInfo: { name: 'coc', title: 'Copilot of Copilot', version: '0.1.0' },
-                    },
-                });
-                send({ method: 'initialized', params: {} });
-                send({ method: 'thread/resume', id: 1, params: { threadId: sessionId } });
-            },
-        });
+    /** Compact a thread on its own fresh app-server (coc-native). */
+    private compactOnAppServer(threadId: string): Promise<CodexCompaction> {
+        return compactCodexThread(this.resolveCodexSpawn(), threadId);
     }
 
     public async abortSession(sessionId: string): Promise<boolean> {
