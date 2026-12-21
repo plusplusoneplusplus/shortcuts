@@ -72,9 +72,6 @@ fn plan_list(
                     base_ref = Some(trimmed.to_owned());
                 }
             }
-            // Any other falsy JS value counts as unset; everything else is a type error.
-            Some(Value::Bool(false)) => {}
-            Some(Value::Number(number)) if number.as_f64() == Some(0.0) => {}
             Some(_) => return Err(format!("{prefix}: baseRef must be a string")),
         }
 

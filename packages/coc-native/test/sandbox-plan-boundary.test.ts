@@ -16,6 +16,9 @@ describe('native sandbox request planning', () => {
     it('returns the 400 message for bad input, including untyped values', () => {
         expect(sandboxPlanRequest(undefined, undefined)).toEqual({ ok: false, error: 'repos must list at least one repo' });
         expect(sandboxPlanRequest([{ url: 5 }], undefined)).toEqual({ ok: false, error: 'repos[0]: repo url is required' });
+        for (const baseRef of [false, 0]) {
+            expect(sandboxPlanRequest([{ url: 'https://github.com/a/b', baseRef }], undefined)).toEqual({ ok: false, error: 'repos[0]: baseRef must be a string' });
+        }
         expect(sandboxParseRequestId(' k ')).toEqual({ ok: true, value: 'k' });
         expect(sandboxParseRequestId(7)).toMatchObject({ ok: false });
     });
