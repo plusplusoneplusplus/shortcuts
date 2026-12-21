@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { readCodexRolloutContextUsage, readCodexRolloutModel } from '../../src/codex-rollout-usage';
+import { readCodexRolloutModel } from '@plusplusoneplusplus/coc-native';
+import { readCodexRolloutContextUsage } from '../../src/codex-rollout-usage';
 
 // ── Fixture helpers ─────────────────────────────────────────────────────────
 

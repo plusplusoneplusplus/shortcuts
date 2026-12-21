@@ -11,7 +11,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { StreamingSession, type ISessionEvent, type IStreamableSession } from '../../src/streaming-session';
 import { createClaudeCompactionTracker } from '../../src/claude-compaction';
-import { createCodexCompactionWatcher, scanCodexRolloutCompactions } from '../../src/codex-rollout-usage';
+import { scanCodexRolloutCompactions } from '@plusplusoneplusplus/coc-native';
+import { createCodexCompactionWatcher } from '../../src/codex-rollout-usage';
 import { createFreehandUsageReader, parseFreehandJournalCompactions } from '../../src/acp/freehand-usage';
 import type { ProviderCompactionEvent } from '../../src/types';
 
