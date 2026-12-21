@@ -26,20 +26,20 @@
  * Lifecycle states per key
  * ────────────────────────
  *   - (absent)  — no warm client; next {@link acquire} cold-starts one.
- *   - warming   — a factory() call is in flight (from {@link prewarm} or a
- *                 concurrent {@link acquire}); later callers attach to it.
+ *   - starting  — a cold {@link acquire}'s factory() call is in flight; later
+ *                 callers attach to it.
  *   - ready     — a handle is parked, idle TTL ticking toward teardown.
  *   - active    — one or more turns are in flight (refcounted); the idle TTL is
- *                 paused and {@link prewarm} no-ops.
+ *                 paused.
  *
  * TTL semantics
  * ─────────────
- * `ttlMs <= 0` disables warming entirely: {@link prewarm} no-ops and
- * {@link release} tears the client down immediately even on clean completion.
+ * `ttlMs <= 0` disables warming entirely: {@link release} tears the client down
+ * immediately even on clean completion.
  *
  * Pinned keys
  * ───────────
- * An {@link acquire} or {@link prewarm} with `{ pin: true }` pins the key: its
+ * An {@link acquire} with `{ pin: true }` pins the key: its
  * parked client gets no idle timer and stays up until it is evicted (abort/
  * error release, {@link evict}, {@link evictAll}). At most `maxPinned` keys are
  * pinned at once; pinning past the cap unpins the least recently pinned-used
@@ -79,12 +79,11 @@ export type WarmClientFactory = () => Promise<WarmClientHandle>;
  * WarmClientRegistryOptions.onStateChange} on every transition. This is the
  * registry's public state vocabulary (the internal `ready` state surfaces as
  * `warm`, and an absent key surfaces as `cold`):
- *   - `warming` — a factory() call is in flight and no turn holds the key;
  *   - `warm`    — a handle is parked and idle, ready for the next acquire;
  *   - `active`  — one or more turns are in flight on the key;
  *   - `cold`    — no warm client exists for the key (absent / torn down).
  */
-export type WarmStatus = 'warming' | 'warm' | 'active' | 'cold';
+export type WarmStatus = 'warm' | 'active' | 'cold';
 
 /**
  * Listener invoked on every key state transition. Must not throw — the registry
@@ -116,14 +115,14 @@ export interface WarmClientRegistryOptions {
     /**
      * Idle TTL in milliseconds. After a turn releases the client cleanly, the
      * client is parked for this long before being stopped. `<= 0` disables
-     * warming entirely (immediate teardown on release; {@link prewarm} no-ops).
+     * warming entirely (immediate teardown on release).
      */
     ttlMs: number;
     /** Optional structured logger for diagnostics. */
     logger?: WarmRegistryLogger;
     /**
-     * Optional listener fired on every key state transition (absent/cold →
-     * warming → warm → active → cold). Used to push warm state to interested
+     * Optional listener fired on every key state transition (cold →
+     * active → warm → cold). Used to push warm state to interested
      * observers (e.g. the SPA warm indicator via SSE). Only emitted on an actual
      * change of {@link WarmStatus}; redundant same-status mutations are coalesced.
      */
@@ -136,7 +135,7 @@ export interface WarmClientRegistryOptions {
     maxPinned?: number;
 }
 
-/** Per-call pin request for {@link WarmClientRegistry.acquire}/{@link WarmClientRegistry.prewarm}. */
+/** Per-call pin request for {@link WarmClientRegistry.acquire}. */
 export interface WarmPinOptions {
     /** Keep this key's parked client alive with no idle TTL (subject to `maxPinned`). */
     pin?: boolean;
@@ -147,7 +146,7 @@ interface WarmRecord {
     readonly generation: number;
     /** Parked, ready-to-reuse handle (set once its start resolves). */
     handle?: WarmClientHandle;
-    /** In-flight start, from prewarm or a cold-miss acquire. */
+    /** In-flight start of a cold-miss acquire. */
     warming?: Promise<WarmClientHandle>;
 }
 
@@ -207,7 +206,7 @@ export class WarmClientRegistry {
      *
      * Marks the entry active (pausing its idle TTL) and:
      *   - returns the parked handle immediately on a warm hit, or
-     *   - attaches to an in-flight warm (from prewarm or a concurrent acquire), or
+     *   - attaches to a concurrent acquire's in-flight start, or
      *   - cold-starts a new client via `factory` on a cold miss.
      *
      * The caller MUST pair every successful `acquire` with exactly one
@@ -281,63 +280,8 @@ export class WarmClientRegistry {
     }
 
     /**
-     * Pre-warm the client for a key without creating a session (AC-04).
-     *
-     * Idempotent and side-effect-light:
-     *   - no-op when warming is disabled (`ttlMs <= 0`),
-     *   - no-op during an active turn,
-     *   - no-op (returns the in-flight warm) when already warm or warming.
-     *
-     * On success the client is parked with the idle TTL started, ready for the
-     * next {@link acquire}. A real send arriving mid-warm will attach to the same
-     * in-flight warming via {@link acquire}.
-     *
-     * The returned promise resolves when warming settles (success or failure);
-     * callers may ignore it (fire-and-forget) or await it for idempotency.
-     */
-    prewarm(key: string, factory: WarmClientFactory, options?: WarmPinOptions): Promise<void> {
-        const step = this.scopes.prewarm(key, options?.pin === true, Date.now());
-        this.schedule(); // a pin may have moved idle deadlines
-        if (step.action === 'skip') return Promise.resolve(); // disabled, active, or already warm
-        const record = this.record(key, step.generation);
-        if (step.action === 'await') {
-            return (record.warming ?? Promise.resolve()).then(() => undefined, () => undefined);
-        }
-
-        let warming: Promise<WarmClientHandle>;
-        try {
-            warming = factory();
-        } catch (err) {
-            warming = Promise.reject(err);
-        }
-        record.warming = warming;
-        this.emit(step.changes); // absent → warming
-        return warming.then(
-            (handle) => {
-                const done = this.scopes.prewarmed(key, step.generation, Date.now());
-                if (done.stale) {
-                    // Evicted mid-warm — stop the freshly created client.
-                    handle.stop().catch(() => undefined);
-                    return;
-                }
-                record.handle = handle;
-                record.warming = undefined;
-                this.emit(done.changes); // warming → warm
-                this.schedule();
-                this.logger?.debug({ key }, 'Prewarm complete; client parked');
-            },
-            (err) => {
-                if (this.records.get(key) === record && !record.handle) record.warming = undefined;
-                this.emit(this.scopes.prewarmFailed(key, step.generation)); // warming → cold (rolled back)
-                this.forget(key, step.generation);
-                this.logger?.debug({ key, err: err instanceof Error ? err.message : String(err) }, 'Prewarm failed');
-            },
-        );
-    }
-
-    /**
      * Evict a key: cancel its idle TTL, remove the entry, and stop its client
-     * (awaiting an in-flight warm first so a mid-warm eviction never leaks).
+     * (awaiting an in-flight start first so a mid-start eviction never leaks).
      */
     async evict(key: string): Promise<void> {
         const step = this.scopes.evict(key);
@@ -370,7 +314,7 @@ export class WarmClientRegistry {
         await Promise.allSettled(keys.map((key) => this.evict(key)));
     }
 
-    /** Whether an entry (warming, ready, or active) exists for the key. */
+    /** Whether an entry (starting, ready, or active) exists for the key. */
     has(key: string): boolean {
         return this.scopes.has(key);
     }
@@ -408,7 +352,7 @@ export class WarmClientRegistry {
         return this.scopes.isActive(key);
     }
 
-    /** Number of tracked entries (warming, ready, or active). */
+    /** Number of tracked entries (starting, ready, or active). */
     size(): number {
         return this.scopes.size;
     }

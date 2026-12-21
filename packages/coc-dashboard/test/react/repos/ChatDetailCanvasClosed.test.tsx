@@ -109,8 +109,6 @@ vi.mock('../../../src/react/utils/config', async (importOriginal) => ({
     isChatStyleSelectorEnabled: () => false,
     getDefaultChatStyle: () => 'default',
     isSessionContextAttachmentsEnabled: () => false,
-    getPrewarmDebounceMs: () => 500,
-    getWarmClientTtlMs: () => 300000,
     isCanvasEnabled: () => true,
     isChatProviderSwitchingEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',

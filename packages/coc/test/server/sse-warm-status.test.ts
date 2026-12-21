@@ -46,10 +46,10 @@ function createMockRes(): ServerResponse & { _chunks: string[]; _ended: boolean 
  * returns a fixed current status from getCurrentStatus so the warm-only stream's
  * initial snapshot can be driven (AC-02). Defaults to `cold`.
  */
-function createSpyBridge(currentStatus: 'cold' | 'warming' | 'warm' | 'active' = 'cold') {
+function createSpyBridge(currentStatus: 'cold' | 'warm' | 'active' = 'cold') {
     const unregister = vi.fn();
     const register = vi.fn(() => unregister);
-    const getCurrentStatus = vi.fn((_provider: string, _processId: string, _workingDirectory?: string) => currentStatus);
+    const getCurrentStatus = vi.fn((_provider: string, _processId: string) => currentStatus);
     return { register, unregister, getCurrentStatus } as unknown as WarmStatusBridge & {
         register: ReturnType<typeof vi.fn>;
         unregister: ReturnType<typeof vi.fn>;
@@ -68,9 +68,9 @@ describe('emitWarmStatus', () => {
 
     it('emits a warm-status event with the given status', () => {
         const store = createEmitOnlyStore();
-        emitWarmStatus(store as any, 'proc-1', 'warming');
+        emitWarmStatus(store as any, 'proc-1', 'active');
         expect(store.emitProcessEvent).toHaveBeenCalledTimes(1);
-        expect(store.emitProcessEvent).toHaveBeenCalledWith('proc-1', { type: 'warm-status', warmStatus: 'warming' });
+        expect(store.emitProcessEvent).toHaveBeenCalledWith('proc-1', { type: 'warm-status', warmStatus: 'active' });
     });
 });
 
@@ -115,14 +115,14 @@ describe('SSE warm_status relay', () => {
         const res = createMockRes();
         await handleProcessStream(req, res, 'p-warm-2', store, createSpyBridge());
 
-        for (const status of ['warming', 'active', 'warm', 'cold'] as const) {
+        for (const status of ['active', 'warm', 'cold'] as const) {
             outputCallback!({ type: 'warm-status', warmStatus: status } as unknown as ProcessOutputEvent);
         }
 
         const statuses = parseSSEFrames(res._chunks)
             .filter(f => f.event === 'warm_status')
             .map(f => (f.data as { status: string }).status);
-        expect(statuses).toEqual(['warming', 'active', 'warm', 'cold']);
+        expect(statuses).toEqual(['active', 'warm', 'cold']);
     });
 
     it('ignores a warm-status event with no status', async () => {
@@ -376,7 +376,7 @@ describe('handleProcessStream warm-only mode (?warm=1)', () => {
         const res = createMockRes();
         await handleProcessStream(warmReq(), res, 'p-warm-snap', store, bridge);
 
-        expect(bridge.getCurrentStatus).toHaveBeenCalledWith('copilot', 'p-warm-snap', '/repo');
+        expect(bridge.getCurrentStatus).toHaveBeenCalledWith('copilot', 'p-warm-snap');
         const warm = parseSSEFrames(res._chunks).filter(f => f.event === 'warm_status');
         expect(warm).toHaveLength(1);
         expect(warm[0].data).toEqual({ status: 'warm' });
@@ -387,14 +387,14 @@ describe('handleProcessStream warm-only mode (?warm=1)', () => {
         store.processes.set(proc.id, proc);
 
         const res = createMockRes();
-        // Snapshot warming, then a transition to warm arrives.
-        await handleProcessStream(warmReq(), res, 'p-warm-after', store, createSpyBridge('warming'));
+        // Snapshot active, then a transition to warm arrives.
+        await handleProcessStream(warmReq(), res, 'p-warm-after', store, createSpyBridge('active'));
         outputCallback!({ type: 'warm-status', warmStatus: 'warm' } as unknown as ProcessOutputEvent);
 
         const statuses = parseSSEFrames(res._chunks)
             .filter(f => f.event === 'warm_status')
             .map(f => (f.data as { status: string }).status);
-        expect(statuses).toEqual(['warming', 'warm']);
+        expect(statuses).toEqual(['active', 'warm']);
     });
 
     it('sends an explicit cold snapshot for unsupported providers and keeps the stream open', async () => {
