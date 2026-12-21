@@ -61,7 +61,7 @@ export type AdminSettingValueSpec =
 
 // ── UI specs (admin Features card) ────────────────────────────────────────────
 
-export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'devTools' | 'workItems' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsMessages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';
+export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'devTools' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsMessages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';
 
 export interface FeatureGroupSpec {
     id: FeatureGroupId;
@@ -76,7 +76,6 @@ export const FEATURE_CARD_GROUPS: readonly FeatureGroupSpec[] = [
     { id: 'uiChat', heading: 'Chat Interface', testId: 'feature-group-ui-chat' },
     { id: 'editorFiles', heading: 'Editors & Files', testId: 'feature-group-editor-files' },
     { id: 'devTools', heading: 'Development Tools', testId: 'feature-group-dev-tools' },
-    { id: 'workItems', heading: 'Work Items', testId: 'feature-group-work-items' },
     { id: 'aiModes', heading: 'AI Execution Modes', testId: 'feature-group-ai-modes' },
     { id: 'review', heading: 'Code Review & Collaboration', testId: 'feature-group-review' },
     { id: 'infrastructure', heading: 'Infrastructure', testId: 'feature-group-infrastructure' },

@@ -111,33 +111,6 @@ export function applyRepoPreferencesPatch(
         };
     }
 
-    // Deep-merge work-item preferences so updating polling cadence does
-    // not clear the workspace GitHub owner/repo override.
-    if (patch.workItems && current.workItems) {
-        merged.workItems = {
-            ...current.workItems,
-            ...patch.workItems,
-            sync: patch.workItems.sync || current.workItems.sync
-                ? {
-                    ...(current.workItems.sync ?? {}),
-                    ...(patch.workItems.sync ?? {}),
-                    github: patch.workItems.sync?.github || current.workItems.sync?.github
-                        ? {
-                            ...(current.workItems.sync?.github ?? {}),
-                            ...(patch.workItems.sync?.github ?? {}),
-                        }
-                        : undefined,
-                    azureBoards: patch.workItems.sync?.azureBoards || current.workItems.sync?.azureBoards
-                        ? {
-                            ...(current.workItems.sync?.azureBoards ?? {}),
-                            ...(patch.workItems.sync?.azureBoards ?? {}),
-                        }
-                        : undefined,
-                }
-                : undefined,
-        };
-    }
-
     // Explicitly set linkedRepoIds to empty array when client sends [] to clear.
     if (Array.isArray(raw.linkedRepoIds) && raw.linkedRepoIds.length === 0) {
         delete merged.linkedRepoIds;

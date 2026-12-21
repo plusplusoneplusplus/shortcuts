@@ -11,7 +11,7 @@ import { ComposerPrChip } from './ComposerPrChip';
 import { ComposerPrFoldRow } from './ComposerPrFoldRow';
 import { partitionComposerPrChips, summarizeFoldedPrChips } from './composerPrChipFold';
 import { usePrChatStatusItems, type UsePrChatStatusItemsOptions } from './usePrChatStatusItems';
-import type { PrStatusCardItem } from './PrStatusCard';
+import type { PrStatusCardItem } from './prStatusItem';
 import { normalizeChatMode, type ChatMode } from '../../../repos/modeConfig';
 import { prReads } from '../../../api/pullRequests';
 

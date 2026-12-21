@@ -156,6 +156,13 @@ describe('electron-builder packaging config', () => {
             expect(pkg.devDependencies?.esbuild).toBeUndefined();
         });
 
+        it('leaves the libraries the dashboard bundles out of the server package', () => {
+            // electron-builder packs every production dependency, so one listed
+            // here ships twice: once in the bundle and once in node_modules.
+            const names = Object.keys(cocPackage().dependencies ?? {});
+            expect(names.filter(name => /^(react(-dom)?|monaco-editor|pdfjs-dist|katex|recharts)$|^@(tiptap|excalidraw|xterm|tanstack)\//.test(name))).toEqual([]);
+        });
+
         it('unpacks the @esbuild native binaries from the asar', () => {
             // esbuild spawns its platform binary (`@esbuild/win32-x64/esbuild.exe`,
             // `@esbuild/darwin-arm64/bin/esbuild`) as a child process, and you

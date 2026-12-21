@@ -326,7 +326,6 @@ function typeCheckPublicSurface(): string {
       SeenStateEntry,
       SeenStateMap,
       UnseenCountResponse,
-      WorkItem,
       WorkspaceInfo,
     } from '@plusplusoneplusplus/coc-shared/coc';
 
@@ -382,15 +381,6 @@ function typeCheckPublicSurface(): string {
       name: 'Repo A',
       rootPath: 'C:\\\\repos\\\\repo-a',
     };
-    const workItem: WorkItem = {
-      id: 'wi-1',
-      repoId: 'repo-a',
-      title: 'Title',
-      description: 'Description',
-      status: 'planning',
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    };
     const queue: QueueListResponse = {
       queued: [],
       running: [],
@@ -434,7 +424,6 @@ function typeCheckPublicSurface(): string {
       model,
       process,
       workspace,
-      workItem,
       queue,
       seenEntry,
       seenMap,
