@@ -67,6 +67,14 @@ export type {
     NativeAdoRestClientOptions,
 } from './ado';
 export { CodexAppServerConnection, loadNativeCodexAppServer, nativeCodexAppServerStatus } from './codex-app-server';
+export {
+    createAutopilotProgress,
+    createTurnTimers,
+    isAgentConnectionDisposed,
+    isAgentStreamDestroyed,
+    loadNativeAgentTurn,
+} from './agent-turn';
+export type { NativeAgentTurnAddon, NativeAutopilotProgress, NativeTurnTimers, TurnTimerKind } from './agent-turn';
 export { NativeCopilotHttpClient, copilotHttpDefaultBindings, loadNativeCopilotHttp, nativeCopilotHttpStatus } from './copilot-http';
 export type {
     CopilotHttpCredential,
