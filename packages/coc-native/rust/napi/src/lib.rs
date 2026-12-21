@@ -19,6 +19,7 @@ mod agent_turn;
 mod api_core;
 mod base;
 mod claude_cli;
+mod claude_options;
 mod claude_session;
 mod claude_turn;
 mod codex_client;

@@ -92,7 +92,7 @@ import * as readline from 'readline';
 import { acquireClaudeCredential } from '@plusplusoneplusplus/coc-native';
 import { buildClaudePluginQueryOptions } from './claude-plugins';
 import { findEffectiveSkillsFolder, withoutShadowedPluginSkills } from './effective-skills';
-import { captureProcessTree, terminateProcessTree } from '@plusplusoneplusplus/coc-native';
+import { captureProcessTree, claudeStopsAfterTool, planClaudeSession, terminateProcessTree } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // @anthropic-ai/claude-agent-sdk type stubs
@@ -373,20 +373,6 @@ interface ClaudeSystemSubtypeMap {
 }
 
 type ClaudeSDKMessage = ClaudeAssistantMessage | ClaudeUserMessage | ClaudeResultMessage | ClaudeSystemMessage | ClaudeRateLimitEvent | ClaudeSessionStateChangedMessage | ClaudeTaskStartedMessage | ClaudeTaskNotificationMessage | ClaudeTaskUpdatedMessage | ClaudeCompactBoundaryMessage | ClaudePermissionDeniedMessage | Record<string, unknown>;
-
-/**
- * Tools auto-approved in ask/read-only mode. Under `acceptEdits` the SDK only
- * auto-accepts file edits, so Bash, WebFetch and WebSearch would otherwise be
- * denied (no canUseTool callback, headless — no human to answer the prompt).
- * Full Bash is allowed because the <coc-read-only-mode> directive CoC prepends
- * to each ask-mode user turn already prevents editing git-tracked files; shell
- * execution (tests, grep, etc.) is
- * safe. WebFetch and WebSearch are read-only network access — they cannot touch
- * the filesystem or mutate the repo, so read-only mode has no reason to block
- * them. Entries are bare tool names: a rule without scope content matches every
- * use of that tool.
- */
-const ASK_MODE_AUTO_APPROVED_TOOLS = ['Bash', 'WebFetch', 'WebSearch'] as const;
 
 /**
  * The running query as this service reads it: CoC's own {@link ClaudeQuery}
@@ -1011,8 +997,24 @@ export class ClaudeSDKService implements ISDKService {
             }
         };
 
-        const model = this.normalizeClaudeModel(options.model);
-        const permissionOptions = this.resolveClaudePermissionOptions(options.mode);
+        const plan = planClaudeSession({
+            model: options.model,
+            reasoningEffort: options.reasoningEffort,
+            mode: options.mode,
+            workingDirectory: options.workingDirectory,
+            additionalDirectories: options.additionalDirectories,
+            readOnlyDirectories: options.readOnlyDirectories,
+            excludedTools: options.excludedTools,
+            toolNames: options.tools?.map(tool => tool.name),
+            systemMessage: options.systemMessage?.content,
+            systemMessageMode: options.systemMessage?.mode,
+            dangerousCommandGuard: options.dangerousCommandGuard?.enabled === true,
+        });
+        const model = plan.model;
+        const permissionOptions: Pick<NonNullable<ClaudeQueryOptions['options']>, 'permissionMode' | 'allowDangerouslySkipPermissions'> =
+            plan.allowDangerouslySkipPermissions
+                ? { permissionMode: plan.permissionMode, allowDangerouslySkipPermissions: true }
+                : { permissionMode: plan.permissionMode };
         let mcpServerNames = inferClaudeMcpServerNamesFromOptions(options);
 
         // Streaming-input gate that keeps the query() session alive past the
@@ -1100,9 +1102,13 @@ export class ClaudeSDKService implements ISDKService {
 
         try {
             options = await prepareWslImageOptions(options);
-            const effort = this.normalizeClaudeEffort(options.reasoningEffort);
-            const disallowedTools = resolveClaudeDisallowedTools(options);
-            const systemPromptOptions = resolveClaudeSystemPromptOptions(options.systemMessage);
+            const effort = plan.effort as ReasoningEffort | undefined;
+            const disallowedTools = plan.disallowedTools;
+            const systemPromptOptions: Pick<NonNullable<ClaudeQueryOptions['options']>, 'systemPrompt'> = !plan.systemPrompt
+                ? {}
+                : plan.systemPrompt.mode === 'replace'
+                    ? { systemPrompt: plan.systemPrompt.text }
+                    : { systemPrompt: { type: 'preset', preset: 'claude_code', append: plan.systemPrompt.text } };
             const claudeExecutable = this.resolveClaudeExecutablePath();
 
             // Pinned chats reuse a live `query()` whose fixed settings match.
@@ -1139,19 +1145,12 @@ export class ClaudeSDKService implements ISDKService {
                 if (toolRegistration && live?.registration === toolRegistration) toolRuntime?.dispose();
                 else cleanup();
             };
-            const isAskMode = permissionOptions.permissionMode === 'acceptEdits';
-            // With the guard on, `Bash` has to leave the allow list: an allow
-            // rule short-circuits the permission engine, so a tool named there
-            // never reaches `canUseTool` and could never be gated. Dropping it
-            // routes every ask-mode shell call through the callback below, which
-            // re-grants the benign ones. WebFetch/WebSearch stay allow-listed —
-            // the guard screens shell only.
-            const guardsAskModeShell = isAskMode && options.dangerousCommandGuard?.enabled === true;
-            const askModeAllowed = isAskMode
-                ? ASK_MODE_AUTO_APPROVED_TOOLS.filter(
-                      tool => !(guardsAskModeShell && isScreenedShellTool(tool)),
-                  )
-                : [];
+            // With the guard on, `Bash` leaves the allow list (an allow rule
+            // short-circuits the permission engine, so it could never be gated):
+            // every ask-mode shell call goes through the callback below, which
+            // re-grants the benign ones. WebFetch/WebSearch stay allow-listed.
+            const guardsAskModeShell = plan.guardsAskModeShell;
+            const askModeAllowed = plan.askModeAllowedTools;
             const canUseTool = guardsAskModeShell
                 ? this.buildAskModeCanUseTool(options)
                 : undefined;
@@ -1215,15 +1214,15 @@ export class ClaudeSDKService implements ISDKService {
                     },
                     ...(claudeExecutable ? { pathToClaudeCodeExecutable: claudeExecutable } : {}),
                     ...(options.workingDirectory ? { cwd: options.workingDirectory } : {}),
-                    additionalDirectories: this.resolveAdditionalDirectories(options),
-                    ...(options.readOnlyDirectories?.length ? {
+                    additionalDirectories: plan.additionalDirectories,
+                    ...(plan.sandbox ? {
                         sandbox: {
                             enabled: true,
                             failIfUnavailable: true,
                             allowUnsandboxedCommands: false,
                             filesystem: {
-                                allowWrite: this.resolveWritableDirectories(options),
-                                denyWrite: options.readOnlyDirectories,
+                                allowWrite: plan.sandbox.allowWrite,
+                                denyWrite: plan.sandbox.denyWrite,
                             },
                         },
                     } : {}),
@@ -1977,113 +1976,6 @@ export class ClaudeSDKService implements ISDKService {
     }
 
     /**
-     * Normalize model ID for Claude Code.
-     *
-     * CoC's shared model registry uses dotted marketing IDs such as
-     * `claude-sonnet-4.6`, while Claude Code expects the CLI model form
-     * `claude-sonnet-4-6`. Translate that narrow alias shape at the provider
-     * boundary so stored process metadata and UI preferences can remain
-     * provider-agnostic.
-     */
-    private normalizeClaudeModel(model: string | undefined): string | undefined {
-        if (!model) return undefined;
-        const trimmed = model.trim();
-        if (!trimmed) return undefined;
-        const normalized = trimmed.toLowerCase();
-        if (normalized === 'claude-provider-default' || normalized === 'provider-default') {
-            return undefined;
-        }
-        const dottedMarketingId = normalized.match(/^claude-(sonnet|opus|haiku)-(\d+)\.(\d+)$/);
-        if (dottedMarketingId) {
-            const [, family, major, minor] = dottedMarketingId;
-            return `claude-${family}-${major}-${minor}`;
-        }
-        // Pass through short family aliases returned by Claude Code's supportedModels().
-        // Claude Code also accepts context-suffixed aliases from settings
-        // (for example, "opus[1m]").
-        if (/^(opus|sonnet|haiku|fable)(\[[^\]]+\])?$/.test(normalized)) return trimmed;
-        // Only pass through Claude model IDs; reject Copilot/Codex model IDs.
-        if (normalized.startsWith('claude')) return trimmed;
-        return undefined;
-    }
-
-    /**
-     * Normalize a requested reasoning effort for Claude Code's `effort` option.
-     *
-     * CoC's {@link ReasoningEffort} (`low`/`medium`/`high`/`xhigh`) is a subset of
-     * the SDK's `EffortLevel`, so recognized values pass straight through; the SDK
-     * silently downgrades a level the selected model does not support. Unknown or
-     * absent values (including `max`, which CoC does not yet surface) return
-     * `undefined` so no `effort` is sent and Claude's adaptive thinking decides.
-     */
-    private normalizeClaudeEffort(effort: string | undefined): ReasoningEffort | undefined {
-        if (!effort) return undefined;
-        const normalized = effort.trim().toLowerCase();
-        return (CLAUDE_EFFORT_LEVELS as readonly string[]).includes(normalized)
-            ? (normalized as ReasoningEffort)
-            : undefined;
-    }
-
-    /**
-     * Builds the list of absolute directories Claude may access beyond its
-     * working directory. Always includes `~/.coc` (CoC's data/skills dir) and
-     * the system temp directory so out-of-repo skill files and temp artifacts
-     * are readable, plus any caller-provided directories. Paths are resolved
-     * to absolute form and de-duplicated (case-insensitively on Windows).
-     */
-    private resolveAdditionalDirectories(options: SendMessageOptions): string[] {
-        const candidates = [
-            ...(options.additionalDirectories ?? []),
-            ...(options.readOnlyDirectories ?? []),
-            path.join(os.homedir(), '.coc'),
-            os.tmpdir(),
-        ];
-
-        const seen = new Set<string>();
-        const result: string[] = [];
-        for (const dir of candidates) {
-            if (!dir) continue;
-            const resolved = path.resolve(dir);
-            const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            result.push(resolved);
-        }
-        return result;
-    }
-
-    private resolveWritableDirectories(options: SendMessageOptions): string[] {
-        const candidates = [
-            ...(options.additionalDirectories ?? []),
-            ...(options.workingDirectory ? [options.workingDirectory] : []),
-            path.join(os.homedir(), '.coc'),
-            os.tmpdir(),
-        ];
-        const seen = new Set<string>();
-        return candidates.flatMap(candidate => {
-            const resolved = path.resolve(candidate);
-            const key = process.platform === 'win32' || process.platform === 'darwin'
-                ? resolved.toLowerCase()
-                : resolved;
-            if (seen.has(key)) return [];
-            seen.add(key);
-            return [resolved];
-        });
-    }
-
-    private resolveClaudePermissionOptions(
-        mode: SendMessageOptions['mode'],
-    ): Pick<NonNullable<ClaudeQueryOptions['options']>, 'permissionMode' | 'allowDangerouslySkipPermissions'> {
-        if (mode === 'autopilot') {
-            return {
-                permissionMode: 'bypassPermissions',
-                allowDangerouslySkipPermissions: true,
-            };
-        }
-        return { permissionMode: 'acceptEdits' };
-    }
-
-    /**
      * The ask-mode permission callback, installed only while the
      * dangerous-command guard is enabled.
      *
@@ -2493,45 +2385,6 @@ function extractClaudeUserMessageText(msg: ClaudeUserMessage): string {
 }
 
 /**
- * Strip the `mcp__<server>__` prefix Claude Code prepends to MCP tool names so
- * CoC's bridged tools (e.g. `mcp__coc_llm_tools__ask_user`) surface to
- * `onToolEvent`, tool-call capture, and the process timeline as their bare names
- * (`ask_user`) — matching how Copilot and Codex report the same tools.
- */
-function normalizeBridgedToolName(name: string): string {
-    const prefix = `mcp__${COC_LLM_TOOLS_MCP_SERVER_NAME}__`;
-    return name.startsWith(prefix) ? name.slice(prefix.length) : name;
-}
-
-/**
- * `PostToolUse` hook that ends the turn once the main agent calls
- * `suggest_follow_ups`. That tool is the last step and allows no text after
- * it, but Claude Code nudges a final step with no visible text ("Your previous
- * response had no visible output…"), and the model then writes its answer a
- * second time. Stopping here skips that extra model call.
- */
-export async function stopAfterClaudeFollowUps(input: unknown): Promise<Record<string, unknown>> {
-    const hookInput = input as { tool_name?: unknown; agent_id?: unknown } | null;
-    if (hookInput?.agent_id || typeof hookInput?.tool_name !== 'string') return {};
-    return normalizeClaudeToolName(hookInput.tool_name) === 'suggest_follow_ups'
-        ? { continue: false, stopReason: 'Follow-up suggestions sent.' }
-        : {};
-}
-
-function normalizeClaudeToolName(name: string): string {
-    const normalized = normalizeBridgedToolName(name);
-    switch (normalized) {
-        case 'Agent':
-        case 'Task':
-            return 'task';
-        case 'TaskOutput':
-            return 'read_agent';
-        default:
-            return normalized;
-    }
-}
-
-/**
  * Normalize a forge `MCPServerConfig` into the Claude Code `mcpServers` shape.
  * Returns `undefined` for configs missing the fields Claude requires.
  */
@@ -2655,26 +2508,16 @@ function inferClaudeMcpServerNamesFromOptions(options: SendMessageOptions): stri
 export const NATIVE_ASK_USER_BUILT_IN_TOOL = 'AskUserQuestion';
 
 /**
- * Built-in tool names to block on the Claude Code session. We block the native
- * `AskUserQuestion` whenever CoC's own `ask_user` replacement is present, since
- * CoC can service `ask_user` but not the native built-in, plus every name in the
- * turn's `excludedTools`.
- *
- * This derives purely from the tool array, so CoC registering `ask_user` in
- * every chat mode is what keeps the emitted `disallowedTools` constant across a
- * mid-chat mode switch. Exported for unit tests.
+ * `PostToolUse` hook that ends the turn once the main agent calls
+ * `suggest_follow_ups`, the last step: otherwise Claude Code nudges a final
+ * step with no visible text and the model writes its answer twice.
  */
-export function resolveClaudeDisallowedTools(options: SendMessageOptions): string[] {
-    const disallowed: string[] = [];
-    if (options.tools?.some(tool => tool.name === 'ask_user')) {
-        disallowed.push(NATIVE_ASK_USER_BUILT_IN_TOOL);
-    }
-    // Turns that take tools away (a project orchestrator, a PR-outcome review)
-    // name Claude's built-ins here; the session must not offer them either.
-    for (const name of options.excludedTools ?? []) {
-        if (!disallowed.includes(name)) disallowed.push(name);
-    }
-    return disallowed;
+export async function stopAfterClaudeFollowUps(input: unknown): Promise<Record<string, unknown>> {
+    const hookInput = input as { tool_name?: unknown; agent_id?: unknown } | null;
+    const toolName = typeof hookInput?.tool_name === 'string' ? hookInput.tool_name : undefined;
+    return claudeStopsAfterTool(toolName, !!hookInput?.agent_id)
+        ? { continue: false, stopReason: 'Follow-up suggestions sent.' }
+        : {};
 }
 
 /**
@@ -2686,16 +2529,6 @@ function claudeAttachmentDisplayName(attachment: Attachment): string {
     const displayName = attachment.displayName?.trim();
     if (displayName) return displayName;
     return path.basename(attachment.path);
-}
-
-function resolveClaudeSystemPromptOptions(
-    systemMessage: SystemMessageConfig | undefined,
-): Pick<NonNullable<ClaudeQueryOptions['options']>, 'systemPrompt'> {
-    const content = systemMessage?.content;
-    if (!content || content.trim().length === 0) return {};
-    return systemMessage.mode === 'replace'
-        ? { systemPrompt: content }
-        : { systemPrompt: { type: 'preset', preset: 'claude_code', append: content } };
 }
 
 function collectClaudeRequestSensitiveValues(options: SendMessageOptions): string[] {
